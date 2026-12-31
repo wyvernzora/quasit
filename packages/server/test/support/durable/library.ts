@@ -9,6 +9,12 @@ export function launchedLibrary() {
   return library;
 }
 
+/** The names of the steps the run has saved, by their number. */
+export async function savedSteps(id: string) {
+  const steps = await launchedLibrary().getAllOperationResults(id, undefined, undefined, false);
+  return new Map(steps.map(({ function_id, function_name }) => [function_id, function_name ?? ""]));
+}
+
 /** Do `first` before the library stores such a thing, until its next launch. A step comes with its number. */
 export function beforeStoring(
   what: "recordOperationResult" | "recordWorkflowOutput" | "recordWorkflowError",

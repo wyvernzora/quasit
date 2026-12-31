@@ -32,8 +32,8 @@ export function preparingHere(own: Own) {
 export async function startHere(durable: DurableWorker, run: Admitted, own: Own, schedule?: ReadSchedule) {
   const prepare = preparingHere(own);
   preparing.set(run.id, async sealed => {
-    const { envelope, load } = await prepare(run.id, sealed);
-    return { envelope, load: reading => load({ ...reading, ...(schedule && { schedule }) }) };
+    const { load, ...given } = await prepare(run.id, sealed);
+    return { ...given, load: reading => load({ ...reading, ...(schedule && { schedule }) }) };
   });
   durable.runs().ready();
   await durable.runs().start({ id: run.id, input: run.sealed, timeoutMs: 600_000, attributes: {} });

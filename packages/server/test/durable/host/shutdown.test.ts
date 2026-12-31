@@ -219,9 +219,9 @@ durableTest(
     }
     await durable.launch();
     durable.runs().ready();
-    await expect
-      .poll(() => Promise.all(ids.map(id => statusOf(durable.database, id))), patience)
-      .not.toContain("PENDING");
+    for (const id of ids) {
+      await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+    }
     expect(waiting).toHaveLength(10);
   },
 );

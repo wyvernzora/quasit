@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 import type { JsonObject } from "@quasit/core";
 
-import { type CraftedStep, saveSteps, type Steps, stepsOf } from "../../support/durable/crafted.ts";
+import { type CraftedStep, type Root, saveSteps, type Steps, stepsOf } from "../../support/durable/crafted.ts";
 import { preparing } from "../../support/durable/evaluated.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { interruptions, storedSteps } from "../../support/durable/recorded.ts";
@@ -62,15 +62,23 @@ export async function closedUnbegun(durable: DurableWorker, input: JsonObject = 
   return { id, made: () => ({ begun: begun.mock.calls.length, calls: execute.mock.calls.length }) };
 }
 
-/** What becomes of a run that saved these steps, once it is taken up. `change` is made to what is stored of them. */
+interface Changed {
+  readonly input?: JsonObject;
+  /** What the steps say of the root that the run was not admitted with. */
+  readonly root?: Partial<Root>;
+  /** Made to what is stored of the steps. */
+  readonly change?: (id: string) => Promise<unknown>;
+}
+
+/** What becomes of a run that saved these steps, once it is taken up. */
 export async function takenUp(
   durable: DurableWorker,
   history: History,
-  { input = {}, change }: { readonly input?: JsonObject; readonly change?: (id: string) => Promise<unknown> } = {},
+  { input = {}, change, root: savedRoot = {} }: Changed = {},
 ) {
   const { database } = durable;
   const { id, made } = await closedUnbegun(durable, input);
-  await saveSteps(database, id, history(stepsOf({ target: "root", revision: root.revision, input })));
+  await saveSteps(database, id, history(stepsOf({ target: "root", revision: root.revision, input, ...savedRoot })));
   await change?.(id);
   const saved = await storedSteps(database, id);
   const loads = countLoads(id);

@@ -5,10 +5,10 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 import { workUnderWay } from "../../../dist/durable/closing.js";
 import { openJournal } from "../../../dist/durable/journal/open.js";
 import { readRunTime } from "../../../dist/durable/journal/workflow-time.js";
-import { savedSteps } from "../../../dist/durable/library.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { builtRing } from "./built-ring.ts";
+import { savedSteps } from "./library.ts";
 import { record, released } from "./recorded.ts";
 
 /** A context outside any run. */

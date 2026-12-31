@@ -20,9 +20,10 @@ const dataSource = new NodePostgresDataSource("quasit-local-changes", localChang
 
 /**
  * Change the database the runs are kept in, as the step `name` of the run that calls this. What `change` does through
- * `db` is committed with its answer, so a run that is taken up again gets that answer and nothing is changed twice.
- * If it throws, nothing is changed and the run gets a `SafeFailure`, the same one when it is taken up again. What the
- * library itself fails with, as when the run was cancelled, passes as it is, since the library acts on it.
+ * `db` is committed with its answer, so a body that is executed again gets that answer and nothing is changed twice.
+ * An evaluated run that has saved a step is not evaluated again. If `change` throws, nothing is changed and the run gets
+ * a `SafeFailure`, the same one each time. What the library itself fails with, as when the run was cancelled, passes as
+ * it is, since the library acts on it.
  *
  * Nothing sent through `db` leaves the transaction: a query that comes after that has ended is refused. A refusal that
  * nothing handles ends the process, so `change` awaits all it starts, also when some of it fails.

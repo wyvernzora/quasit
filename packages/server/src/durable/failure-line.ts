@@ -25,19 +25,20 @@ export function failureLine(runId: string, error: unknown): LogEntry | undefined
     return undefined;
   }
   if (error instanceof RunInterrupted) {
-    const { code, reason, position, count } = error;
-    return { level: "warn", msg: "run interrupted", code, runId, reason, position, count };
+    return { level: "warn", msg: "run interrupted", code: error.code, runId, ...shownBy(error) };
   }
   if (error instanceof MarkFailed) {
-    const { reason, position, count } = error;
-    const line = { level: "error", msg: "run not evaluated", code: "interruption_mark_failed" } as const;
-    return { ...line, runId, reason, position, count };
+    const code = "interruption_mark_failed";
+    return { level: "error", msg: "run not evaluated", code, runId, ...shownBy(error) };
   }
   if (error instanceof ReplayError) {
     return { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId, reason: error.message };
   }
   return { level: "error", msg: "run not evaluated", runId, ...causeOf(error) };
 }
+
+/** Why the run is interrupted, without the path of the step that shows it. */
+const shownBy = ({ found: { reason, position, count } }: RunInterrupted | MarkFailed) => ({ reason, position, count });
 
 /** The line for a run that could not be put together, whatever the error. Its task never began, so none of it is told. */
 export const preparationLine = (runId: string, error: unknown): LogEntry => ({

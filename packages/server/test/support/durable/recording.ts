@@ -4,9 +4,9 @@ import type { Journal } from "@quasit/core";
 
 import { workUnderWay } from "../../../dist/durable/closing.js";
 import { openJournal } from "../../../dist/durable/journal/open.js";
-import { savedSteps } from "../../../dist/durable/library.js";
 
 import { builtRing } from "./built-ring.ts";
+import { savedSteps } from "./library.ts";
 
 let use: (journal: Journal) => Promise<void>;
 let now: () => number;

@@ -16,7 +16,7 @@ export interface CraftedStep {
   readonly body: object;
 }
 
-type Failure = "timeout" | "cancelled" | "provider";
+type Failure = "timeout" | "cancelled" | "provider" | "unavailable";
 
 const at = 1_700_000_000_000;
 const chargedBytes = 0;
@@ -29,8 +29,14 @@ const failed = (error: Failure) => ({
 const succeeded = (output: JsonObject) => ({ status: "succeeded" as const, output });
 const outcomeOf = (end: Failure | JsonObject) => (typeof end === "string" ? failed(end) : succeeded(end));
 
+export interface Root {
+  readonly target: string;
+  readonly revision: string;
+  readonly input: JsonObject;
+}
+
 /** The steps of a run whose root is this. Each call has the input `{}`, and its path as its alias. */
-export function stepsOf(root: { readonly target: string; readonly revision: string; readonly input: JsonObject }) {
+export function stepsOf(root: Root) {
   const taskAt = (path: string): StepSubject =>
     path === "0" ? root : { alias: path, target: "child", revision: "child", input: {} };
   const leafAt = (path: string): StepSubject => ({ alias: path, target: "own/tool", leaf: true, input: {} });

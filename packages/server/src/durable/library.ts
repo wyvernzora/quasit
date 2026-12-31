@@ -175,12 +175,6 @@ export const stopsRun = (error: unknown) =>
 /** Whether a query that lists runs or steps took longer than the launch's `queryTimeoutMs`, or was cancelled in the database. */
 export const isQueryTimeout = (error: unknown) => error instanceof LibraryError.DBOSQueryTimeoutError;
 
-/** The names of the steps the run has saved, by their number from 0. */
-export async function savedSteps(id: string) {
-  const steps = await launchedDatabase().getAllOperationResults(id, undefined, undefined, false);
-  return new Map(steps.map(({ function_id, function_name }) => [function_id, function_name ?? ""]));
-}
-
 /** What the library keeps of a step: what it answered or what it threw, as text in the format named beside it. */
 export interface StoredOperation {
   readonly workflow_uuid: string;

@@ -90,7 +90,7 @@ async function prepare(
   sealed: string,
   { server, tasks, handlers, disposing }: Hosting,
 ): Promise<PreparedRun> {
-  const { task, input, test, limits, terms } = await openEnvelope(sealed, { keys: builtRing, lineage: id });
+  const { task, input, test, limits, terms, snapshot } = await openEnvelope(sealed, { keys: builtRing, lineage: id });
   const graph = graphOf(...tasks);
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }, disposing) };
@@ -104,7 +104,8 @@ async function prepare(
       decorateEdge: liveCalls({ terms, isTest: test !== undefined, clock, stop, ...server }),
     }),
   };
-  return { envelope: { task, input, ...(test && { test }), limits }, load: () => Promise.resolve(loaded) };
+  const revision = snapshot.tasks[0]?.revision;
+  return { envelope: { task, input, ...(test && { test }), limits }, revision, load: () => Promise.resolve(loaded) };
 }
 
 /** Close the library with whatever goes on, and launch it again, which takes up the runs that have not ended. */

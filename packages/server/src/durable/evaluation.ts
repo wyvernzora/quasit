@@ -24,6 +24,8 @@ import type { RunBody, Storing } from "./workflow.js";
 export interface PreparedRun {
   /** The run as it was admitted. Its limits also size its records, so they are the same at every launch. */
   readonly envelope: Pick<EnvelopeBody, "task" | "input" | "test" | "limits">;
+  /** The revision of the root that it was admitted with. */
+  readonly revision: string | undefined;
   /** Read all else of the run. It must record no step, and is called only once the run's saved steps were read. */
   readonly load: (reading: Reading) => Promise<LoadedRun>;
 }
@@ -54,6 +56,9 @@ export interface Evaluating {
   readonly time?: TimeSource;
 }
 
+/** A run that is evaluated has saved none. */
+const noSteps: ReadonlyMap<number, string> = new Map();
+
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
 export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
   return async (id, sealed, closing, { park, storing }) => {
@@ -63,9 +68,13 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
     let lineOf: typeof failureLine = preparationLine;
     try {
       const runTime = await awaitRunTime(id, reading);
-      const { envelope, load } = await prepare(id, sealed);
+      const { envelope, revision, load } = await prepare(id, sealed);
+      const keyId = sealingKeyId(sealed);
       lineOf = failureLine;
-      const steps = await answeredSteps({ id, keys, envelope }, db, reading);
+      const result = await answeredSteps({ id, keys, keyId, envelope, revision }, db, reading);
+      if (result !== undefined) {
+        return result;
+      }
       lineOf = preparationLine;
       const loaded = { envelope, ...(await load(reading)) };
       lineOf = failureLine;
@@ -74,7 +83,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       await refuseStopped(id, reading);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
-      const attempt = { id, keys, keyId: sealingKeyId(sealed), steps, closing, clock, late, checkOwner, park, storing };
+      const attempt = { id, keys, keyId, steps: noSteps, closing, clock, late, checkOwner, park, storing };
       return await evaluate(run, attempt).finally(() => Promise.allSettled(late));
     } catch (error) {
       if (stopsRun(error)) {

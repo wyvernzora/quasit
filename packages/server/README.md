@@ -492,8 +492,8 @@ is none. A process has the library open once at a time.
   settles and so leaves the run pending. A body does any of these only once nothing that it began can still act.
   Its run counts until its steps are stored and, if the body returned or threw, until the library has
   stored that too or has left the run to the execution that owns it now. When the grace ends before that,
-  or the library fails to store the end, the run can stay pending. The next launch takes it up from its
-  saved steps, and [ends it as interrupted](#evaluated-runs), whatever its first end was, unless its root was closed.
+  or the library fails to store the end, the run can stay pending. The next launch
+  [ends it](#evaluated-runs) as its root had ended, if that was saved, and as interrupted if only other steps were.
 - A body still executing when the grace ends goes on until it ends or the process does. Once the close has
   ended the library refuses its later steps. Until the body has ended too, the same process cannot open
   durable runs again, so its work never goes on beside that of a later launch.
@@ -510,9 +510,10 @@ console.
 [`evaluateRun`](../core/README.md#evaluating-a-run-against-a-journal) over the
 [journal](#durable-journal-records) in the run's own steps. The run's input is its sealed envelope, and
 its result a sealed `close` with the root's output. Each time the run is taken up, the body asks a
-function that it is given for the envelope, reads the run's saved steps, and then asks for the run's
-tasks, how to ask its sources and what to evaluate it with. None of that may record a step. The body
-asks the [sources](#sources-of-tools) only where no earlier attempt has recorded their answer.
+function that it is given for the envelope and reads the run's saved steps. Only if there are none does it ask for
+the run's tasks, how to ask its [sources](#sources-of-tools) and what to evaluate it with, and evaluate it. None of
+that may record a step. A run that has saved any is never evaluated again: it ends as its root had ended, or as
+interrupted.
 
 `openDurableHost` in `src/durable/host/` opens the durable runs with such a function. It is given the key
 ring, the store of task revisions, the connections, the key-value store, the policy and the log. These
@@ -525,15 +526,12 @@ Saved records are sized by the envelope's `maxBytes`, or by the root's input whe
 input over the run's limit is recorded, and the run then ends as `limit`.
 
 - A run that fails ends with its code, once its tasks and tools have stopped.
-- A run that is no longer the evaluation its journal holds ends as `internal`, before any new tool runs.
-  The body then logs `{"level":"error","msg":"run not repeatable","code":"replay_mismatch",...}` with the
-  `runId` and a `reason`. That names the first step that differs by its position, kind and path, or the
-  result whose [charge](../core/README.md#evaluating-a-run-against-a-journal) cannot be its call's, or the
-  `enter` of a task that is missing beside later steps of the task or, for a called task, whose end cannot be
-  its own. It names none when the saved steps do not begin with the discovery, or when the evaluation
-  ends without reaching all of them. A saved step whose name is not one of this server's is named by its position
-  alone. A call's open or result beside a step that is not its other half is named by its position, its
-  path and `leaf-open` or `leaf-result`, words that no stored name has. The library stores only `internal`.
+- A run that is taken up and whose root had ended has that end, whatever else its steps say of a time that was over
+  or of a cancellation, and also if its own time is over by now. A root that succeeded gives the run its output, with
+  the time at which it ended, sealed as any result. One that failed or was cancelled gives it the code alone. No
+  stored task is read for it and no source asked, so it needs neither. That end counts only if no step before it is
+  missing, every task in it has ended, the root was entered if it succeeded, and the names of the root's own steps
+  are those of the task, the revision and the exact input that the run was admitted with, and of that outcome.
 - A run that is taken up and has saved a step, but not the end of its root, ends as `run_interrupted`: what it
   saved does not say how it could safely go on. No stored task is read, no source asked, no task begun and no
   call made, whether the run's time is over or not. The first of these reasons that applies is stored with it,
@@ -570,7 +568,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 - What a run has saved is checked before any reason is looked for: that each step opens for its number, its name
   and its kind, and that all of them can be the steps of one run. A step that does not open ends the run with
   the code of its [record](#durable-journal-records). So does one that failed because its record was refused.
-  Steps that are not of one run, or do not begin with the discovery, end it as `internal`, with the line
+  Steps that are not of one run, do not begin with the discovery, or have an end of the root that does not count,
+  end it as `internal`, with the line
   `{"level":"error","msg":"run not repeatable","code":"replay_mismatch",...}` and the `reason`. Any other saved
   failure of a step, also that its time was over, ends the run as `internal`. None of these runs gets a mark.
 - A run that any other error ends, such as a refused record or a failure of the database, is logged as
@@ -607,14 +606,12 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   returns after that, and so does the run. A busy process notices late. A root that had answered or failed in
   time keeps that, however long its calls and its driver then take to end. What the stop makes of its
   calls is recorded, and so is the root's close, and only that close as it is recorded says what the run came
-  to. So a run that differs from its journal, meets a failure of the database or is found to be another
+  to. So a run that meets a failure of the database or is found to be another
   execution's says so after its time as well. An attempt that was stopped for another reason ends for that
   one. The run itself ends only once its tasks and tools have stopped, also when its root was closed long
   before.
 - A run whose root was closed as the runs began to close, but had not stopped yet, is left pending as any other
-  run under way.
-- A run in which a task had ended by time is not sure to take the same way when it is evaluated again, as
-  [core](../core/README.md#evaluating-a-run-against-a-journal) says. If it takes another, it ends as `internal`.
+  run under way. The next launch ends it as its root had ended.
 - A task records when it has its turn, and until when it may run, also if it is stopped before its
   driver is opened. It records neither if it was refused, if its input breaks its contract, if a test
   run answered it, if it was cancelled before its turn, or if it could not start, because its limit is
@@ -734,7 +731,7 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   listed again for each call, over the connection that then executes it, which must be the one of the terms
   and still applied when the list is there. A new value of a secret is used from the next call on. A call
   that is refused for any of this fails with `Tool unavailable or no longer permitted`, which its task can
-  catch, and stays refused when the run is taken up again.
+  catch.
 - **The time** of the run is looked at again for each new call, and so are that of the task which makes it and
   whether either was stopped: just before the connection is taken, just before its source is asked and just
   before the tool begins, though the process was too busy to stop the task. A call that finds a time over
@@ -761,8 +758,9 @@ A step is recorded after it returns, so one whose process dies in between is exe
 leases would find its own keys taken. A body therefore changes leases, key-value entries and whatever
 else is in the runs' own database with `localChange`. It is given the step's name and a function, which
 gets a connection with a transaction open, may build the stores of `src/store/` over it, and
-answers a string. The change and its answer are committed together, so however often the run is taken up
-again it gets the first answer, and the change is made once.
+answers a string. The change and its answer are committed together, so the change is made once, and a body
+that is executed again gets the first answer. An [evaluated run](#evaluated-runs) that has saved a step is not
+evaluated again, so it asks for no answer twice.
 
 Nothing sent through that connection leaves the function's transaction, and a query that comes after the
 transaction has ended is refused. A refusal that nothing handles ends the process, as any unhandled
@@ -771,7 +769,7 @@ rejection does. So the function awaits every operation it starts, also when anot
 
 - If the change fails, nothing it did is stored. What the function throws is turned into a `SafeFailure`
   with a code before the library sees it, so that is what the library records and what the body gets,
-  also when the run is taken up again. What the library itself fails with, such as a lost connection, a
+  also when it is executed again. What the library itself fails with, such as a lost connection, a
   run cancelled meanwhile or a commit that Postgres refuses, comes to the body as it is, in place of the
   function's failure if both happen, and the library may record it as it is. A function that catches a
   failed query must throw again, since its transaction can no longer be committed. A body that needs to
@@ -787,9 +785,9 @@ rejection does. So the function awaits every operation it starts, also when anot
   places without a limit, and a cancellation does not always end that.
 - A change that is executing when its run is cancelled is rolled back, unless it was about to commit.
 - `close` waits for a change under way to end, also beyond its grace. One that ends after the grace is
-  rolled back, unless it was about to commit, and the next launch makes it.
+  rolled back, unless it was about to commit, and is made only if the body is executed again.
 
-An answer describes the past: a run that won a lease and is taken up again later still reads that it won,
+An answer describes the past: a body that won a lease and is executed again later still reads that it won,
 and nothing checks that the lease is held.
 
 The step's name and the answer are recorded as given, so a body seals what must not be read there. The
@@ -2690,15 +2688,15 @@ read from the configuration, and no run that it serves goes through them.
   revision, the mode, whether the call has a result, the exact input, whether that conflicts with a pin, a
   refusal and an outcome. Two steps that differ in any of these, in the sign of a zero too, have different names. All but the digest is stored in the clear, and two steps
   of one lineage with the same subject have the same digest. The digest's key is derived from the key
-  that sealed the run's envelope, so a replay finds the same names after another key became the
-  current one, as long as the ring still has the first.
+  that sealed the run's envelope, so the names of a run's root can be checked after another key
+  became the current one, as long as the ring still has the first.
 - **Journal.** `openJournal` answers core's `Journal` for the run that calls it, over the library's
   steps. The run's first step, 0, is its [discovery](#sources-of-tools), what the sources of its tools
-  list, which is recorded also when it has none. Core's position `n` is step `n + 1`. The journal is given the
-  names of the saved steps, which are read before anything else, and refuses those that do not begin
-  with the discovery, or that have a name of another form, with core's `ReplayError`. It times each step by
-  the clock that the run's own time is counted by, which a change of the system clock does not move while
-  the attempt goes on. A record is refused outside its own run, where the library
+  list, which is recorded also when it has none. Core's position `n` is step `n + 1`. The journal can be
+  given the names of saved steps, and refuses those that do not begin with the discovery, or that have a name
+  of another form, with core's `ReplayError`. An evaluated run gives it none, since it has saved none.
+  It times each step by the clock that the run's own time is counted by, which a change of the system clock
+  does not move while the attempt goes on. A record is refused outside its own run, where the library
   would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
   library stopped, since another attempt may own the run by then. What is recorded after a close began
   is stored until all of the run has stopped. If the library ever asks for a step that was among the saved

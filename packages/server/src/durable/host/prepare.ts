@@ -53,7 +53,8 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
         }),
       };
     };
-    return { envelope: { task: envelope.task, input: envelope.input, ...(test && { test }), limits }, load };
+    const { task, input, snapshot } = envelope;
+    return { envelope: { task, input, ...(test && { test }), limits }, revision: snapshot.tasks[0]?.revision, load };
   };
 }
 

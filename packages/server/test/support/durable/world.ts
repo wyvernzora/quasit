@@ -152,5 +152,6 @@ export function prepared(database: string, id: string, envelope: Pick<EnvelopeBo
   const drivers = { fake: driverOf(handlersOf(database, id)) };
   const host = { drivers, policy: () => true, tools: toolsOf(database, id) };
   const loaded = { tasks: inMemoryCatalog(tasks), discover: () => Promise.resolve([]), hostOf: () => host };
-  return { envelope, load: () => Promise.resolve(loaded) };
+  const revision = tasks.find(({ manifest }) => manifest.name === envelope.task)?.revision;
+  return { envelope, revision, load: () => Promise.resolve(loaded) };
 }

@@ -10,10 +10,13 @@ import { storedSteps } from "../support/durable/recorded.ts";
 import { durableTest } from "../support/durable/test.ts";
 import { columnsHolding, logged } from "../support/durable/traces.ts";
 
-/** Run to the end with a text of its own in all that it handles, and find where that text was left. */
+/**
+ * Run to the end with a text of its own in all that it handles, and find where that text was left. Other tests look for
+ * `sentinel` in the same database, so it is not in this one.
+ */
 async function traces(workflow: typeof sealedRun, carrier: typeof sealed, database: string) {
   const id = randomUUID();
-  const text = `sentinel-${randomUUID()}`;
+  const text = `carried-${randomUUID()}`;
   const envelope = await carrier.write(id, envelopeHead, { task: text, input: { text }, ...bare });
   const log = await logged(async () => {
     const handle = await DBOS.startWorkflow(workflow, { workflowID: id })(envelope);
@@ -46,7 +49,7 @@ durableTest("a run leaves what it handled in none of the library's tables and lo
 durableTest("an evaluated run leaves neither its values nor its messages in any of them", async ({ durable }) => {
   const runs = durable.runs();
   runs.ready();
-  const text = `sentinel-${randomUUID()}`;
+  const text = `carried-${randomUUID()}`;
   const start = async (task: string, limits: { maxBytes?: number } = {}) => {
     const id = randomUUID();
     const input = await envelopeOf(id, task, { text }, limits);

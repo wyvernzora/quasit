@@ -24,7 +24,7 @@ interface Call {
   unclosedTasks: number;
 }
 
-const rootPath = "0";
+export const rootPath = "0";
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 

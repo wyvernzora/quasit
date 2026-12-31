@@ -3,7 +3,6 @@ import {
   isQueryTimeout,
   readStoredError,
   readStoredValue,
-  savedSteps,
   type StoredOperation,
   storedOperations,
 } from "../library.js";
@@ -72,7 +71,3 @@ function refusalOf(position: number, error: unknown) {
   const refused = Object.values(refusalCodes).find(known => known === code);
   return refused ? new RecordRefusal(refused) : new Error(`The saved step ${String(position)} is a failure`);
 }
-
-/** The names of the steps the run has saved, by their number, however long the database takes to answer. */
-export const awaitSavedSteps = (id: string, reading: Reading) =>
-  readPatiently(id, { read: () => savedSteps(id), isPassing: isQueryTimeout, waiting }, reading);

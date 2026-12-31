@@ -1,33 +1,24 @@
 import { codes, ReplayError } from "@quasit/core";
 
 import type { FoundInterruption, InterruptionReason } from "../../store/interruptions/store.js";
-import { encodeJson } from "../encode-json.js";
-import type { EnvelopeBody, FrameBodies } from "../frames/kinds.js";
+import type { FrameBodies } from "../frames/kinds.js";
 import { type FrameSealing, openFrame } from "../frames/seal.js";
-import { ceilingsFor } from "../journal/ceilings.js";
 import { stepNameForm } from "../journal/open.js";
 import { type SavedOperation, savedOperations } from "../journal/saved-steps.js";
-import type { KeyRing } from "../key-ring.js";
 import type { Reading } from "../patient-read.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 import { stepTags } from "../step-name.js";
 
 import { Evidence } from "./evidence.js";
+import { ceilingsOf, type FoundRun, type RootClose, rootCheck } from "./root.js";
 import { namedStep } from "./scan.js";
-import { CallTree } from "./tree.js";
-
-/** A run that was taken off the queue, as its envelope has it. */
-export interface FoundRun {
-  readonly id: string;
-  readonly keys: KeyRing;
-  readonly envelope: Pick<EnvelopeBody, "input" | "limits">;
-}
+import { CallTree, rootPath } from "./tree.js";
 
 /** What the saved steps of a run show, all of which were read and are its own. */
 export interface SavedHistory {
-  /** The root is closed and nothing of the run is missing. */
-  readonly isComplete: boolean;
-  /** Why the run is interrupted if it is not complete. */
+  /** How the root ended, if it did and nothing of the run is missing. */
+  readonly close: RootClose | undefined;
+  /** Why the run is interrupted if there is no such end. */
   readonly interruption: FoundInterruption;
 }
 
@@ -45,28 +36,25 @@ type StepBody = FrameBodies[(typeof kinds)[keyof typeof kinds]];
 /**
  * Go through all that the run has saved, or answer nothing if that is nothing. Each step is opened for its own number,
  * name and place, and the first that is not what this server can have saved there ends the run: with a `RecordRefusal`
- * for its record, or a `ReplayError` for its place among the others. No body is kept.
+ * for its record, or a `ReplayError` for its place among the others. Of the bodies only the root's end is kept.
  */
-export async function savedHistory({ id, keys, envelope }: FoundRun, reading: Reading) {
+export async function savedHistory(run: FoundRun, reading: Reading) {
+  const { id, keys, envelope } = run;
   const sealing = { keys, lineage: id, maxBytes: ceilingsOf(envelope).frame };
   const evidence = new Evidence();
-  const tree = new CallTree(evidence);
+  const findings = { tree: new CallTree(evidence), evidence, root: rootCheck(run) };
   let isEmpty = true;
+  let close: RootClose | undefined;
   for await (const saved of savedOperations(id, reading)) {
     if (isEmpty) {
       isEmpty = false;
       await openDiscovery(saved, sealing);
     } else {
-      await addStep(saved, sealing, { tree, evidence });
+      close = await addStep(saved, sealing, findings);
     }
   }
-  tree.end();
-  return isEmpty ? undefined : conclusionOf(tree, evidence);
-}
-
-/** As an evaluation has them: core records the root's input before it charges it, so that alone can be over the limit. */
-function ceilingsOf({ input, limits }: FoundRun["envelope"]) {
-  return ceilingsFor(Math.max(limits.maxBytes, Buffer.byteLength(encodeJson(input, Infinity))));
+  findings.tree.end();
+  return isEmpty ? undefined : conclusionOf(findings, close);
 }
 
 async function openDiscovery({ sealed, ...operation }: SavedOperation, sealing: FrameSealing) {
@@ -79,10 +67,13 @@ async function openDiscovery({ sealed, ...operation }: SavedOperation, sealing: 
 interface Findings {
   readonly tree: CallTree;
   readonly evidence: Evidence;
+  readonly root: ReturnType<typeof rootCheck>;
 }
 
-async function addStep({ sealed, ...operation }: SavedOperation, sealing: FrameSealing, { tree, evidence }: Findings) {
+/** Answers the end of the root if it is that, after which there can be no other step. */
+async function addStep({ sealed, ...operation }: SavedOperation, sealing: FrameSealing, findings: Findings) {
   const { position, name } = operation;
+  const { tree, evidence, root } = findings;
   const step = namedStep(position, name);
   const { path } = step;
   const body = await openFrame(sealed, { kind: kinds[step.tag], path, operation }, sealing);
@@ -91,6 +82,19 @@ async function addStep({ sealed, ...operation }: SavedOperation, sealing: FrameS
   noteStop(body, reason => {
     evidence.note(reason, { position, path });
   });
+  return path === rootPath ? checkRoot(root, name, body) : undefined;
+}
+
+/** An open and an entry share the name's digest, and the tree has checked that of the entry. */
+function checkRoot(root: Findings["root"], name: string, body: StepBody) {
+  if ("driver" in body) {
+    root.checkOpen(name);
+  }
+  if (!("status" in body)) {
+    return undefined;
+  }
+  root.checkClose(name, body);
+  return body;
 }
 
 /** Note what a step's body says of a time that was over or of a call that was cancelled. */
@@ -112,12 +116,14 @@ function noteStop(body: StepBody, note: (reason: InterruptionReason) => void) {
   }
 }
 
-function conclusionOf(tree: CallTree, evidence: Evidence): SavedHistory {
+function conclusionOf({ tree, evidence }: Findings, close: RootClose | undefined): SavedHistory {
   const interruption = evidence.strongest();
   // Nobody knows whether such a call was made, whatever was saved after it.
-  const isComplete = tree.isClosed && interruption.reason !== "unanswered_call";
-  if (isComplete && tree.hasGap) {
+  if (!close || interruption.reason === "unanswered_call") {
+    return { close: undefined, interruption };
+  }
+  if (tree.hasGap) {
     throw new ReplayError("The saved steps of a run that has ended are not all there");
   }
-  return { isComplete, interruption };
+  return { close, interruption };
 }
