@@ -14,6 +14,7 @@ import { applyProductsSchema } from "../../../src/store/saved/products/schema.js
 import type { decisions } from "../durable/decisions.js";
 import { savedWorkspace } from "../durable/saves.js";
 
+import { heldCalls } from "./held-calls.js";
 import { id } from "./saving.js";
 
 type Outcome = PreparationOutcome | { readonly state: "busy" };
@@ -32,26 +33,8 @@ export function productOf({ abi, driver, authored }: PreparationRequest, given?:
 
 /** A runner that keeps every request until the test answers it. */
 export function heldRunner() {
-  const requests: PreparationRequest[] = [];
-  const calls: ReturnType<typeof callAt>[] = [];
-  const callAt = () => ({
-    begun: Promise.withResolvers<PreparationRequest>(),
-    answer: Promise.withResolvers<Outcome>(),
-  });
-  const call = (index: number) => (calls[index] ??= callAt());
-  return {
-    requests,
-    prepare: (request: PreparationRequest) => {
-      const { begun, answer } = call(requests.push(request) - 1);
-      begun.resolve(request);
-      return answer.promise;
-    },
-    /** Resolves once so many requests have come before this one and it has too. */
-    begun: (index: number) => call(index).begun.promise,
-    answer: (index: number, outcome: Outcome) => {
-      call(index).answer.resolve(outcome);
-    },
-  };
+  const { ask, ...held } = heldCalls<PreparationRequest, Outcome>();
+  return { ...held, prepare: ask };
 }
 
 /** A runner that answers at once, and what it was asked for. */

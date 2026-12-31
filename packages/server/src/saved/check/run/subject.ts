@@ -1,16 +1,42 @@
 import { createHash } from "node:crypto";
 
 import { encodeJson } from "../../../durable/encode-json.js";
-import type { MemberRows } from "../../../store/saved/validation/membership.js";
+import type { Queryable } from "../../../store/queryable.js";
+import { type MemberRows, namedCases } from "../../../store/saved/validation/membership.js";
 import type { Digest } from "../../identity/ids.js";
-import type { SavedCase } from "../../save/membership.js";
+import type { CheckGrant } from "../grant.js";
 import type { CheckExecution, CheckRequest } from "../queue.js";
+import { storedCalls } from "../read/selection.js";
 import { type CheckSubject, subjectOf } from "../subject.js";
 
 const maxTextBytes = 64 * 1024 * 1024;
 
+/** The members of a snapshot with what only their content says, which never changes. */
+export type Members = Pick<CheckSubject, "tasks" | "cases">;
+
+/** What there is to grant before any content is read. It is no subject to check. */
+export const unreadSubject = (
+  execution: CheckExecution,
+  { membershipDigest, tasks, cases }: MemberRows,
+): CheckSubject => ({
+  ...execution,
+  membershipDigest,
+  tasks: tasks.map(task => ({ ...task, calls: null })),
+  cases: cases.map(({ id, taskId, version, digest }) => ({ id, taskId, version, digest, name: "" })),
+});
+
+/** It reads the versions of all members of what was granted, which has no place in a decision. */
+export async function membersOf(db: Queryable, grant: CheckGrant, rows: MemberRows): Promise<Members> {
+  const calls = await storedCalls(db, grant);
+  return {
+    tasks: rows.tasks.map(task => ({ ...task, calls: calls.get(task.id) ?? null })),
+    cases: await namedCases(db, rows.cases),
+  };
+}
+
 /** What one run was started on: the subject for the checker, and what a decision compares it by. */
 export interface PreparedRun {
+  /** Frozen, so that it stays what its digest is of. */
   readonly subject: CheckSubject;
   readonly rows: MemberRows;
   readonly requestKey: Digest;
@@ -44,8 +70,16 @@ function digestOfSubject({ scope, tasks, cases, ...subject }: CheckSubject) {
   return digestOf(text);
 }
 
-export function preparedRun(execution: CheckExecution, rows: MemberRows, cases: readonly SavedCase[]): PreparedRun {
-  const { membershipDigest, tasks } = rows;
-  const subject = subjectOf({ ...execution, membershipDigest, tasks, cases });
+function freeze<Value>(value: Value): Value {
+  if (typeof value === "object" && value !== null) {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export function preparedRun(execution: CheckExecution, rows: MemberRows, members: Members): PreparedRun {
+  const { membershipDigest } = rows;
+  const subject = freeze(subjectOf({ ...execution, membershipDigest, ...members }));
   return { subject, rows, requestKey: keyOf(execution), subjectDigest: digestOfSubject(subject) };
 }

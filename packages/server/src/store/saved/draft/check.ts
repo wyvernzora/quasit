@@ -6,7 +6,8 @@ import type { Queryable } from "../../queryable.js";
 /** A check of a draft that nobody has finished. */
 export type PendingCheck = CheckRequest<SaveScope>;
 
-interface CheckRow {
+/** How a check of a draft is stored, whether asked for or done. Both lists are null where it is of every task. */
+export interface CheckRow {
   readonly snapshotId: string;
   readonly contextId: string;
   readonly draft: string;
@@ -24,14 +25,14 @@ ON CONFLICT (singleton) DO UPDATE SET snapshot_id = excluded.snapshot_id, contex
 
 const uncheckedOf = ({ contextId, scope }: PendingCheck) => ({ contextId, coverage: scope.coverage });
 
-export async function pendingCheck(db: Queryable): Promise<PendingCheck | undefined> {
-  const [row] = (await guarded(db.query(readCheck))).rows as CheckRow[];
-  if (!row) {
-    return undefined;
-  }
-  const { snapshotId, contextId, draft, changed, callers } = row;
+export function checkOf({ snapshotId, contextId, draft, changed, callers }: CheckRow): PendingCheck {
   const coverage = changed && callers ? { changed, callers } : "all";
   return { snapshotId, contextId, scope: { kind: "save", draft: BigInt(draft), coverage } };
+}
+
+export async function pendingCheck(db: Queryable): Promise<PendingCheck | undefined> {
+  const [row] = (await guarded(db.query(readCheck))).rows as CheckRow[];
+  return row && checkOf(row);
 }
 
 /**

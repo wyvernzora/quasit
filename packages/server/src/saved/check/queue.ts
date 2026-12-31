@@ -113,8 +113,10 @@ export function combined(earlier: Unchecked | undefined, { contextId, coverage }
   return { contextId, coverage: { changed, callers } };
 }
 
-async function untilAborted<T>(completion: Promise<T>, signal: AbortSignal) {
-  const cancelled = () => new QuasitError(codes.cancelled, "The wait for the check was cancelled");
+export const cancelled = () => new QuasitError(codes.cancelled, "The wait for the check was cancelled");
+
+/** The completion, unless `signal` aborts before it, which rejects as `cancelled`. */
+export async function untilAborted<T>(completion: Promise<T>, signal: AbortSignal) {
   // The completion may have settled already, and would win the race.
   if (signal.aborted) {
     throw cancelled();

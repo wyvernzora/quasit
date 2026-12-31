@@ -23,10 +23,13 @@ export async function holdsScope(db: Queryable, snapshotId: string, scope: Expli
   return (rows as { readonly isInside: boolean }[])[0]?.isInside;
 }
 
-/** The members of a snapshot as its rows have them, in the order of their IDs. The name of a case is in its content. */
+/**
+ * The members of a snapshot as its rows have them, in the order of their IDs. What a task calls and the name of a case
+ * are in their content.
+ */
 export interface MemberRows {
   readonly membershipDigest: Digest;
-  readonly tasks: readonly SubjectTask[];
+  readonly tasks: readonly Omit<SubjectTask, "calls">[];
   readonly cases: readonly (Omit<SavedCase, "name"> & SizedVersion)[];
 }
 

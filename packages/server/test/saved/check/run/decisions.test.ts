@@ -2,13 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { expect, it } from "vitest";
 
-import { claimRun, finishRun } from "../../../../src/saved/check/run/decisions.js";
-import { preparedRun } from "../../../../src/saved/check/run/subject.js";
+import { claimRun, finishRun, grantRead } from "../../../../src/saved/check/run/decisions.js";
+import { membersOf, preparedRun } from "../../../../src/saved/check/run/subject.js";
 import type { CheckContext } from "../../../../src/saved/check/context.js";
 import { holdSelection, releaseSelection } from "../../../../src/saved/check/selection/decisions.js";
 import { preparationAbis } from "../../../../src/saved/prepare/product.js";
 import type { Queryable } from "../../../../src/store/queryable.js";
-import { memberRows, namedCases } from "../../../../src/store/saved/validation/membership.js";
 import { endAttempt } from "../../../../src/store/saved/validation/attempts.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
@@ -32,11 +31,13 @@ withPostgres("the attempts of a check", (url, databaseName) => {
     }
     /** Another attempt at the same, made of what is stored now. */
     const attempt = async () => {
-      const rows = await memberRows(pool, result.draftId);
-      if (!rows) {
-        throw new Error("The snapshot is gone");
+      const execution = { ...held.request, attemptId: randomUUID() };
+      const granted = await stores.decide(({ db }) => grantRead(db, rules, execution));
+      if (!granted) {
+        throw new Error("Nobody waits for the check");
       }
-      return preparedRun({ ...held.request, attemptId: randomUUID() }, rows, await namedCases(pool, rows.cases));
+      const { grant, rows } = granted;
+      return preparedRun(execution, rows, await membersOf(pool, grant, rows));
     };
     return { workspace, held, attempt, version: String(result.tasks[0]?.versionId), snapshotId: result.draftId };
   }
@@ -151,10 +152,12 @@ withPostgres("the attempts of a check", (url, databaseName) => {
     const { workspace, held, attempt } = await reviewing();
     const { stores, rules } = workspace;
     const run = await attempt();
+    const next = await attempt();
     await claim(workspace, run);
     await stores.decide(({ db }) => releaseSelection(db, rules, held));
     expect(await finish(workspace, run)).toBe(false);
-    expect(await claim(workspace, await attempt())).toEqual({ state: "stale" });
+    expect(await claim(workspace, next)).toEqual({ state: "stale" });
+    await expect(attempt()).rejects.toThrow("Nobody waits for the check");
   });
 
   it("keep their snapshot until they ran out", async () => {

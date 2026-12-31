@@ -16,7 +16,7 @@ export interface DraftFeedOptions {
   readonly reads: Queryable;
   readonly rules: CheckRules;
   readonly queue: Pick<SavedCheckQueue<unknown>, "request" | "withdrawSave">;
-  /** Hears of what kept a check from being made. It must not throw. */
+  /** Hears of what kept a check from being asked for. One that failed is told by whoever makes it. It must not throw. */
   readonly onFailure: (cause: unknown) => void;
 }
 
@@ -74,7 +74,7 @@ export class DraftFeed {
   }
 
   async #check() {
-    const { decide, reads, rules, queue, onFailure } = this.#options;
+    const { decide, reads, rules, queue } = this.#options;
     let wakes = this.#wakes;
     const request = await decide(({ db }) => presentCheck(db, rules));
     if (!request) {
@@ -88,9 +88,6 @@ export class DraftFeed {
     if (outcome.status === "superseded") {
       // Whoever asked for the newer one sees to it.
       return;
-    }
-    if (outcome.status === "unavailable") {
-      onFailure(outcome.cause);
     }
     wakes = this.#wakes;
     if (await pendingCheck(reads)) {

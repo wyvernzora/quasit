@@ -170,7 +170,7 @@ withPostgres("the feed of the draft's checks", (url, databaseName) => {
     await createTasks(workspace, ["a"]);
     const times: number[] = [];
     const done = Promise.withResolvers<undefined>();
-    const { feed, failures } = feeding(workspace, async () => {
+    const { feed } = feeding(workspace, async () => {
       if (times.push(performance.now()) === 1) {
         throw new Error("The checker crashed");
       }
@@ -178,7 +178,6 @@ withPostgres("the feed of the draft's checks", (url, databaseName) => {
       done.resolve(undefined);
     });
     await feed.wake();
-    expect(failures).toMatchObject([{ message: "The checker crashed" }]);
     await done.promise;
     expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThan(950);
     expect(await workspace.pendingCheck()).toBeUndefined();

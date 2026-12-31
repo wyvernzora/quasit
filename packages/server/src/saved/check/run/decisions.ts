@@ -9,12 +9,15 @@ import {
   removeExpiredAttempts,
   startAttempt,
 } from "../../../store/saved/validation/attempts.js";
-import { memberRows } from "../../../store/saved/validation/membership.js";
-import { isPinned } from "../../../store/saved/validation/pins.js";
+import { type MemberRows, memberRows } from "../../../store/saved/validation/membership.js";
+import { waitingActors } from "../../../store/saved/validation/pins.js";
 import { type CheckContext, contextIdOf } from "../context.js";
+import { CheckGrant } from "../grant.js";
+import type { CheckExecution, CheckRequest } from "../queue.js";
 import type { CheckRules } from "../rules.js";
+import type { CheckSubject } from "../subject.js";
 
-import type { PreparedRun } from "./subject.js";
+import { type PreparedRun, unreadSubject } from "./subject.js";
 
 /** How long an attempt holds. Longer than a check may take, or its result comes too late to count. */
 const leaseMs = 120_000;
@@ -40,17 +43,53 @@ const attemptOf = ({ subject, requestKey, subjectDigest }: PreparedRun): CheckAt
 });
 
 /** Whether the draft waits for this check, or someone who asked for a test or a review does. */
-function isWanted(session: Queryable, { snapshotId, contextId, scope }: PreparedRun["subject"]) {
+async function isWanted(session: Queryable, { snapshotId, contextId, scope }: CheckRequest) {
   return scope.kind === "save"
     ? isRequested(session, { snapshotId, contextId, scope })
-    : isPinned(session, { snapshotId, contextId, scope });
+    : (await waitingActors(session, { snapshotId, contextId, scope })).length > 0;
 }
 
-/** The context, if a check of the subject is still wanted and all that it was made from is as it was. */
-async function unchangedContext(session: Queryable, rules: CheckRules, { subject, rows }: PreparedRun) {
-  if (!(await isWanted(session, subject))) {
-    return undefined;
+/** Nothing if the draft does not wait for this check, nor anyone who may have it made. */
+async function grantFor(session: Queryable, rules: CheckRules, asked: CheckSubject): Promise<CheckGrant | undefined> {
+  const subject = structuredClone(asked);
+  const { snapshotId, contextId, scope } = subject;
+  if (scope.kind === "save") {
+    const isAsked = await isRequested(session, { snapshotId, contextId, scope });
+    return isAsked ? CheckGrant.forStoredSave({ ...subject, scope }) : undefined;
   }
+  // One who waits but may not have the check made any more is no reason to refuse it to another.
+  for (const waiting of await waitingActors(session, { snapshotId, contextId, scope })) {
+    const grant = await CheckGrant.forActor(subject, waiting, actor => rules.mayCheck(session, actor));
+    if (grant) {
+      return grant;
+    }
+  }
+  return undefined;
+}
+
+/** What is known of the members of a snapshot before their content is read, and the grant to read it. */
+export interface GrantedRead {
+  readonly grant: CheckGrant;
+  readonly rows: MemberRows;
+}
+
+/**
+ * For a check whose turn has come. Nothing if its snapshot is gone, or if there is nobody left to make it for. That is
+ * asked again when the check is claimed, which gives the grant to check.
+ */
+export async function grantRead(
+  session: Queryable,
+  rules: CheckRules,
+  execution: CheckExecution,
+): Promise<GrantedRead | undefined> {
+  await lockHeads(session);
+  const rows = await memberRows(session, execution.snapshotId);
+  const grant = rows && (await grantFor(session, rules, unreadSubject(execution, rows)));
+  return grant && { grant, rows };
+}
+
+/** The context, if all that a check was made from is as it was. */
+async function unchangedContext(session: Queryable, rules: CheckRules, { subject, rows }: PreparedRun) {
   const context = await rules.contextOf(session, subject.scope);
   if (contextIdOf(context) !== subject.contextId) {
     return undefined;
@@ -60,7 +99,8 @@ async function unchangedContext(session: Queryable, rules: CheckRules, { subject
 
 export async function claimRun(session: Queryable, rules: CheckRules, run: PreparedRun): Promise<ClaimedRun> {
   await lockAttempts(session);
-  const context = await unchangedContext(session, rules, run);
+  const grant = await grantFor(session, rules, run.subject);
+  const context = grant && (await unchangedContext(session, rules, run));
   if (!context) {
     return { state: "stale" };
   }
@@ -70,7 +110,8 @@ export async function claimRun(session: Queryable, rules: CheckRules, run: Prepa
 
 /**
  * End the attempt and let `write` store what it found, in one transaction. Answers false, and has stored nothing, if
- * the attempt ran out or anything it was made from is another by now.
+ * the attempt ran out, nobody waits or anything it was made from is another by now. It asks for nobody's permission,
+ * since what is stored allows nothing by itself, and whoever goes by it is asked for theirs.
  */
 export async function finishRun(
   session: Queryable,
@@ -79,7 +120,8 @@ export async function finishRun(
   write: (session: Queryable) => Promise<void>,
 ): Promise<boolean> {
   await lockAttempts(session);
-  if (!(await endAttempt(session, attemptOf(run))) || !(await unchangedContext(session, rules, run))) {
+  const isHeld = await endAttempt(session, attemptOf(run));
+  if (!isHeld || !(await isWanted(session, run.subject)) || !(await unchangedContext(session, rules, run))) {
     return false;
   }
   await write(session);

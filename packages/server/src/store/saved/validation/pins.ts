@@ -117,15 +117,15 @@ export async function readPin(db: Queryable, pinId: string): Promise<Pin | undef
   return { request: { snapshotId, contextId, scope: scopeOf(row) }, actor };
 }
 
-const selectSame = `SELECT FROM quasit_selection_pin
+const selectActors = `SELECT DISTINCT actor FROM quasit_selection_pin
 WHERE snapshot_id = $1 AND context_id = $2 AND scope = $3 AND root_task IS NOT DISTINCT FROM $4
-  AND case_id IS NOT DISTINCT FROM $5 AND expires_at > clock_timestamp() LIMIT 1`;
+  AND case_id IS NOT DISTINCT FROM $5 AND expires_at > clock_timestamp()`;
 
-/** Whether anyone still waits for exactly this check. */
-export async function isPinned(db: Queryable, { snapshotId, contextId, scope }: Pin["request"]): Promise<boolean> {
+/** Everyone who still waits for exactly this check. */
+export async function waitingActors(db: Queryable, { snapshotId, contextId, scope }: Pin["request"]) {
   const { root = null, caseId = null } = scope.kind === "test" ? scope : {};
-  const values = [snapshotId, contextId, scope.kind, root, caseId];
-  return (await guarded(db.query(selectSame, values))).rowCount === 1;
+  const { rows } = await guarded(db.query(selectActors, [snapshotId, contextId, scope.kind, root, caseId]));
+  return (rows as Pick<Pin, "actor">[]).map(({ actor }) => actor);
 }
 
 /**
