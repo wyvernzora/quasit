@@ -17,6 +17,7 @@
     "build": "tsc -b"
   },
   "dependencies": {
-    "@quasit/core": "workspace:*"
+    "@quasit/core": "workspace:*",
+    "undici": "8.14.1"
   }
 }

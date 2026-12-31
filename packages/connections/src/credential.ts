@@ -38,9 +38,26 @@ export function credential(value: Json, secrets: Secrets, name: string, path: st
   return { header, secret: heldSecret(secrets, secret, name, path + "/secret") } satisfies Credential;
 }
 
+/**
+ * The drivers set the type of a body and the URL names the host, so the credential cannot replace either. The rest
+ * belong to the client that sends: it leaves a `Connection` out, or a `Content-Length` where there is no body, and
+ * the request would go without its credential. So it would under `__proto__`, which an object of headers loses.
+ */
+const ownHeaders = new Set([
+  "content-type",
+  "host",
+  "connection",
+  "content-length",
+  "transfer-encoding",
+  "upgrade",
+  "expect",
+  "keep-alive",
+  "__proto__",
+]);
+
 function headerName(value: Json | undefined, path: string) {
   const header = nonemptyText(value, path);
-  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header) || header.toLowerCase() === "content-type") {
+  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(header) || ownHeaders.has(header.toLowerCase())) {
     throw new Error("Invalid header name at " + path);
   }
   return header;
@@ -56,7 +73,7 @@ function secretName(value: Json | undefined, path: string) {
 }
 
 function heldSecret(secrets: Secrets, secret: string, connection: string, path: string) {
-  // The host checked the value when it was set, so it is a header value that fetch never quotes in an error.
+  // The host checked the value when it was set, so it is a header value that no client quotes in an error.
   const found = secrets(secret);
   if (typeof found === "string") {
     throw new SecretError(found, path, `Secret ${secret} for connection ${connection} ${reasons[found]}`);

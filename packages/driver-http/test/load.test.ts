@@ -45,6 +45,16 @@ it.each([
     },
     "/t/auth/header",
   ],
+  [
+    "the host as the header of a credential over HTTP",
+    { t: { driver: "http", baseUrl: "http://t.example", auth: { header: "Host", secret: "a" } } },
+    "Invalid header name at /t/auth/header",
+  ],
+  [
+    "the host as the header of a credential over HTTPS",
+    { t: { driver: "http", baseUrl: "https://t.example", auth: { header: "Host", secret: "a" } } },
+    "Invalid header name at /t/auth/header",
+  ],
   ["a non-URL base", { t: { driver: "http", baseUrl: "tickets" } }, "/t/baseUrl"],
   ["a base with credentials", { t: { driver: "http", baseUrl: "https://u:p@t.example" } }, "/t/baseUrl"],
   ["a base with a query", { t: { driver: "http", baseUrl: "https://t.example/?a=1" } }, "/t/baseUrl"],

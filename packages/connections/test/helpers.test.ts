@@ -14,8 +14,20 @@ it("rejects a URL that is not text", () => {
   expect(() => baseUrl(["https://t.example"], "/c/url")).toThrow(new Error("Expected nonempty text at /c/url"));
 });
 
-it("rejects a header name that is not a token", () => {
-  expect(() => credential({ header: "X Key", secret: "a" }, secretsOf({ a: "x" }), "c", "/c/auth")).toThrow(
+it.each([
+  ["is not a token", "X Key"],
+  ["names the type of the body", "Content-Type"],
+  ["names the host", "Host"],
+  ["names the host in lower case", "host"],
+  ["says how a connection is kept", "Connection"],
+  ["says how long the body is", "Content-Length"],
+  ["says how the body is framed", "Transfer-Encoding"],
+  ["asks for another protocol", "Upgrade"],
+  ["asks for a go-ahead", "Expect"],
+  ["says how long a connection is kept", "Keep-Alive"],
+  ["is that of an object's prototype", "__proto__"],
+])("rejects a header name that %s", (_, header) => {
+  expect(() => credential({ header, secret: "a" }, secretsOf({ a: "x" }), "c", "/c/auth")).toThrow(
     new Error("Invalid header name at /c/auth/header"),
   );
 });
