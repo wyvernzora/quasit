@@ -209,6 +209,11 @@ export class Deadline<T> {
     return promise;
   }
 
+  /** What a task that ended or was stopped came to: what was known of it first. */
+  outcome(): { value: T } | { error: QuasitError } {
+    return this.#outcome ?? { error: failure(this.signal) };
+  }
+
   /** The caller can leave before uncooperative work settles. The engine still tracks cleanup. */
   async observe(work: Promise<T>) {
     const stopped = Promise.withResolvers<T>();

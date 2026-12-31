@@ -15,18 +15,23 @@ export function describeFailure({ code, message }: QuasitError): Failure {
   return { error: code, message: message.slice(0, maxMessage).toWellFormed() };
 }
 
+/** How a call ends that failed so. */
+export function failedOutcome(error: unknown): CallOutcome {
+  const failure = describeFailure(failureOf(error));
+  const errorText = reportedError(error);
+  return {
+    status: failure.error === codes.cancelled ? "cancelled" : "failed",
+    ...failure,
+    ...(errorText !== undefined && { errorText }),
+  };
+}
+
 /** Run a call to its end. Its failure is data. */
 export async function outcomeOf(run: () => Promise<JsonObject>): Promise<CallOutcome> {
   try {
     return { status: "succeeded", output: await run() };
   } catch (error) {
-    const failure = describeFailure(failureOf(error));
-    const errorText = reportedError(error);
-    return {
-      status: failure.error === codes.cancelled ? "cancelled" : "failed",
-      ...failure,
-      ...(errorText !== undefined && { errorText }),
-    };
+    return failedOutcome(error);
   }
 }
 

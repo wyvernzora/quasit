@@ -59,6 +59,8 @@ export async function unlessAborted<T>(
   }
 }
 
+const callerOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+
 /**
  * Matches the positions of one evaluation with those its journal has saved. A difference, a failure of the journal or
  * the host's own signal stops the evaluation for good: `signal` aborts, no more positions are taken and what is being
@@ -75,6 +77,12 @@ export class Replay implements History {
   readonly #cancel = () => {
     this.#stop(cancelled());
   };
+  /** What is still to be stored of each task by its path: its open and its entry, and the calls of host tools it made. */
+  readonly #storing = new Map<string, Set<Promise<unknown>>>();
+  /** The last close that was taken, until it is stored. It waits for those before it, so for all tasks below its own. */
+  #lastClose: Promise<unknown> | undefined;
+  /** The last close that was taken before that of the task at each path, until the task's own is stored. */
+  readonly #closesBefore = new Map<string, Promise<unknown> | undefined>();
   #next = 0;
   #unmatched: number;
   #failure: { readonly error: unknown } | undefined;
@@ -91,15 +99,23 @@ export class Replay implements History {
     }
   }
 
-  /** Take the next position, synchronously. `write` makes its body, and runs once every saved position is matched. */
+  /**
+   * Take the next position, synchronously. `write` makes its body. It runs once every saved position is matched and every
+   * close that was taken before is stored, and for a close also all that is below it. A result, whose position is older
+   * than what it says, is stored only after the closes that were taken until then, but for those from its own caller's on,
+   * which wait for it. So a caller that goes on or ends while a task that it left still stops has nothing stored of that
+   * before the task's end is.
+   */
   take<K extends StepKind>(
     step: Omit<JournalStep<K>, "protocol">,
     write: (at: number) => Promise<JournalBodies[K]>,
   ): Taken<Recorded<K>> {
     const isSaved = this.#journal.saved.has(this.#next);
-    const body = this.#record({ protocol: journalProtocol, ...step }, write);
+    const before = this.#storedBefore(step);
+    const body = this.#record({ protocol: journalProtocol, ...step }, before, write);
     // A failure stops the evaluation, also when nothing waits for this body.
     body.catch(() => undefined);
+    this.#noteStoring(step, body);
     return { isSaved, body };
   }
 
@@ -158,7 +174,39 @@ export class Replay implements History {
     return ended.value;
   }
 
-  async #record<K extends StepKind>(step: JournalStep<K>, write: (at: number) => Promise<JournalBodies[K]>) {
+  #storedBefore({ kind, path }: Pick<JournalStep, "kind" | "path">) {
+    const within = kind === "close" ? (this.#storing.get(path) ?? []) : [];
+    return [...(this.#lastClose ? [this.#lastClose] : []), ...within];
+  }
+
+  #noteStoring({ kind, path, subject }: Pick<JournalStep, "kind" | "path" | "subject">, body: Promise<unknown>) {
+    if (kind === "close") {
+      this.#closesBefore.set(path, this.#lastClose);
+      this.#lastClose = body;
+      void Promise.allSettled([body]).then(() => {
+        this.#closesBefore.delete(path);
+        if (this.#lastClose === body) {
+          this.#lastClose = undefined;
+        }
+      });
+      return;
+    }
+    const task = subject.leaf ? callerOf(path) : path;
+    const storing = this.#storing.get(task) ?? new Set();
+    this.#storing.set(task, storing.add(body));
+    void Promise.allSettled([body]).then(() => {
+      storing.delete(body);
+      if (storing.size === 0) {
+        this.#storing.delete(task);
+      }
+    });
+  }
+
+  async #record<K extends StepKind>(
+    step: JournalStep<K>,
+    before: readonly Promise<unknown>[],
+    write: (at: number) => Promise<JournalBodies[K]>,
+  ) {
     if (this.signal.aborted) {
       throw cancelled();
     }
@@ -166,7 +214,7 @@ export class Replay implements History {
     try {
       const name = this.#journal.name(step);
       this.#match(position, name, step);
-      return await this.#journal.record(position, name, step, at => this.#write(() => write(at)));
+      return await this.#journal.record(position, name, step, at => this.#write(step, before, () => write(at)));
     } catch (error) {
       this.#stop(error);
       throw cancelled();
@@ -193,9 +241,27 @@ export class Replay implements History {
     }
   }
 
-  async #write<B>(write: () => Promise<B>): Promise<B> {
+  /** What a result waits for once it is known. A close of its caller, or of a task above that, waits for the result. */
+  #closeBeforeResult(path: string) {
+    const caller = callerOf(path);
+    return this.#closesBefore.has(caller) ? this.#closesBefore.get(caller) : this.#lastClose;
+  }
+
+  async #write<B>(
+    { kind, path }: JournalStep,
+    before: readonly Promise<unknown>[],
+    write: () => Promise<B>,
+  ): Promise<B> {
     await this.#caughtUp.promise;
+    if (before.length > 0) {
+      // One that fails stops the evaluation.
+      await Promise.allSettled(before);
+    }
     const body = await write();
+    const close = kind === "result" ? this.#closeBeforeResult(path) : undefined;
+    if (close) {
+      await Promise.allSettled([close]);
+    }
     // A journal may keep a rejection as the call's result, so what was stopped has none at all.
     return this.signal.aborted ? new Promise<never>(() => undefined) : body;
   }

@@ -32,7 +32,7 @@ export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained"
    * deadline is restarted once the driver is opened. The task may have been stopped by then.
    */
   enter?(): Promise<boolean>;
-  /** Resolves once every call of the task has ended. */
+  /** Resolves once every call of the task has ended, or was left to end by itself. */
   drain(): Promise<unknown>;
 }
 

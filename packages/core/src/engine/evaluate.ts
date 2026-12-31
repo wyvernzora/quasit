@@ -3,6 +3,7 @@ import { ceilingsOf, limitsFor } from "../budget/limits.js";
 import type { Clock, Counting } from "../budget/deadline.js";
 import { RunBudget } from "../budget/run.js";
 import { codes, QuasitError } from "../errors.js";
+import { CallQueue } from "../journal/call-queue.js";
 import { openCall, type OpenedCall } from "../journal/open-call.js";
 import { deliver } from "../journal/outcome.js";
 import type { Journal } from "../journal/port.js";
@@ -80,38 +81,33 @@ export interface EvaluationHandle {
    * A task's deadline aborts its signal, and so does going over its `maxBytes`, `maxTokens` or `maxModelRequests`. Any
    * other limit only refuses a call. The root is closed after such a stop, or after it has returned or failed, once all
    * its calls have ended, and that does not wait for its driver. An output or a failure that came in time stays the
-   * outcome however long this takes. A called task waits for its driver, so one whose driver ignores its signal holds
-   * its caller and `result`, and so does a tool that ignores its own. The host's own limit on a run is what ends such a
-   * run.
+   * outcome however long this takes.
+   *
+   * A caller hears at once that the time of a task it called is over, and may go on while that task still stops. What
+   * the caller then does is stored only after the close of that task and all below it, and it begins no call before that
+   * task has ended, was disposed and is closed. A task that ends otherwise, or that an earlier attempt had
+   * entered, holds its caller until its driver has ended. A tool that ignores its signal holds `result`. The host's own
+   * limit on a run is what ends such a run.
    */
   readonly result: Promise<JsonObject>;
   /** Resolves once every driver has ended and was disposed and no tool runs any more, never before `result` settles. Never rejects. */
   readonly settled: Promise<void>;
 }
 
-/** What is heard of the root before all of it has ended. */
-interface RootWatch {
-  /** Gets the timeout if the root's time is over and it had neither returned nor failed. */
-  readonly giveNotice: (timeout: QuasitError) => void;
-  readonly leaveDriver: (ended: Promise<void>) => void;
-}
+/** Gets the timeout if the root's time is over and it had neither returned nor failed. */
+type GiveNotice = (timeout: QuasitError) => void;
 
 /** Evaluate a run against its journal: what the journal holds is answered from it, and the rest is done and recorded. */
 export function evaluateRun(host: EvaluationHost, run: EvaluatedRun, journal: Journal): EvaluationHandle {
   const replay = new Replay(journal, run.signal);
   const notice = Promise.withResolvers<never>();
-  let driver = Promise.resolve();
-  const evaluation = evaluateRoot(host, run, replay, {
-    giveNotice: notice.reject,
-    leaveDriver: ended => {
-      driver = ended;
-    },
-  });
+  const turns = new Turns(replay);
+  const evaluation = evaluateRoot(host, run, turns, notice.reject);
   const result = replay.conclude(evaluation);
   const response = Promise.race([result, notice.promise]);
   // A host may wait for the result alone.
   response.catch(() => undefined);
-  const settled = Promise.allSettled([result, evaluation]).then(() => driver);
+  const settled = Promise.allSettled([result, evaluation]).then(() => turns.leftEnded());
   return { response, result, settled };
 }
 
@@ -151,10 +147,10 @@ async function findRoot(host: EvaluationHost, run: EvaluatedRun) {
   return { root, data, modes, bind };
 }
 
-async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Replay, watch: RootWatch) {
+async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, turns: Turns, giveNotice: GiveNotice) {
+  const { replay } = turns;
   const { root, data, modes, bind } = await findRoot(host, run);
   const path = "0";
-  const turns = new Turns(replay);
   const evaluation = {
     turns,
     context: { modes, onCleanupError: host.onCleanupError },
@@ -165,8 +161,11 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
     const target = await bind(budget);
     const callerEnd = run.deadlineAt ?? Number.MAX_SAFE_INTEGER;
     const bounds = { timeoutMs, callerEnd };
-    const { leaveDriver } = watch;
-    return runTask(evaluation, { path, target, budget, opened, bounds, leaveDriver }, data);
+    const leaveDriver = (ended: Promise<void>) => {
+      turns.leave(ended);
+    };
+    const queue = new CallQueue(path, turns);
+    return runTask(evaluation, { path, target, budget, opened, bounds, queue, leaveDriver }, data);
   }
 
   const { end } = openCall(turns, path, root, { input: data });
@@ -178,7 +177,7 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       const budget = new RunBudget(ceilings, replay.signal, undefined, timeOf(run, replay, path));
       budget.deadline.stopped().catch((error: unknown) => {
         if (failureCode(error) === codes.timeout) {
-          watch.giveNotice(failed(run, error));
+          giveNotice(failed(run, error));
         }
       });
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));

@@ -20,6 +20,7 @@ export class Turns {
   #waiting: Turn[] = [];
   /** The paths of what goes on by itself. More than one do when a task stops while its calls are under way. */
   readonly #moving = new Set<string>();
+  readonly #left = new Set<Promise<unknown>>();
 
   constructor(readonly replay: Replay) {}
 
@@ -33,6 +34,16 @@ export class Turns {
     if (this.#moving.size === 0) {
       this.#pass();
     }
+  }
+
+  /** Nothing waits for this work any more but the end of the evaluation. */
+  leave(work: Promise<unknown>) {
+    this.#left.add(work);
+  }
+
+  /** Resolves once all that was left has ended. Never rejects. */
+  async leftEnded() {
+    await Promise.allSettled(this.#left);
   }
 
   add(turn: Turn) {

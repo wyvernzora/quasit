@@ -5,7 +5,6 @@ import { pinCall, type PinnedCall } from "../bind/pin.js";
 import type { RunBudget } from "../budget/run.js";
 import { refuseOversized } from "../call/child-scope.js";
 import { hostRun } from "../call/dispatch.js";
-import { failureCode } from "../engine/run-error.js";
 import type { RunContext } from "../engine/run-setup.js";
 import { codes, QuasitError } from "../errors.js";
 import { executeTask, type TaskCall, type TaskCalls } from "../invocation/execute.js";
@@ -14,10 +13,12 @@ import { testCall } from "../test-run/call.js";
 import { describeTool } from "../tools/describe.js";
 
 import { byteCharge } from "./byte-charge.js";
-import { callQueue, type PendingCall } from "./call-queue.js";
-import { type Entered, openCall, type OpenedCall } from "./open-call.js";
-import { deliver, describeFailure, failureOf } from "./outcome.js";
-import { cancelled, stopOf, unlessAborted } from "./replay.js";
+import { CallQueue, type PendingCall } from "./call-queue.js";
+import { calledTask, taskFailure, unstarted } from "./called-task.js";
+import { type Entered, openCall, type OpenedCall, type Sent } from "./open-call.js";
+import { deliver, describeFailure, failedOutcome, failureOf } from "./outcome.js";
+import type { CallOutcome } from "./port.js";
+import { stopOf, unlessAborted } from "./replay.js";
 import type { TimeBounds } from "./time.js";
 import type { Turns } from "./turns.js";
 
@@ -46,6 +47,9 @@ interface Caller extends PlacedTask {
 interface OpenedTask extends PlacedTask {
   readonly opened: OpenedCall;
   readonly bounds: TimeBounds;
+  readonly queue: CallQueue;
+  /** Called once an entry of the task that no earlier attempt had recorded is stored. */
+  readonly onNewEntry?: () => void;
   /** Only the root ends without its driver. */
   readonly leaveDriver?: TaskCall["leaveDriver"];
 }
@@ -53,12 +57,11 @@ interface OpenedTask extends PlacedTask {
 /** Run a task and the calls it makes, to the end of all of it but a driver that it leaves. */
 export function runTask(
   evaluation: Evaluation,
-  { opened, bounds, leaveDriver, ...task }: OpenedTask,
+  { opened, bounds, queue, onNewEntry, leaveDriver, ...task }: OpenedTask,
   input: JsonObject,
 ) {
   const { turns, context, isTimed } = evaluation;
   const { path, target, budget } = task;
-  const queue = callQueue(path, turns);
   const caller = { ...task, deadlineAt: bounds.callerEnd };
   const enter = async () => {
     const entered = await opened.enter(bounds);
@@ -72,6 +75,10 @@ export function runTask(
     freeWhenStopped(budget, () => {
       turns.resume(path);
     });
+    // What is saved below a task that an earlier attempt entered is gone through and charged before its caller goes on.
+    if (!entered.isSaved) {
+      onNewEntry?.();
+    }
     return isTimed && !entered.isSaved;
   };
   const calls = { ...taskCalls(evaluation, caller, queue), startedAt: opened.at, enter };
@@ -106,7 +113,7 @@ export async function toItsEnd({ deadline }: RunBudget, work: Promise<JsonObject
 }
 
 /** A task's calls. Each takes its positions when it is issued, and is answered when it has its turn. */
-function taskCalls(evaluation: Evaluation, caller: Caller, queue: ReturnType<typeof callQueue>): TaskCalls {
+function taskCalls(evaluation: Evaluation, caller: Caller, queue: CallQueue): TaskCalls {
   const { bindings } = caller.target;
   const { deadline } = caller.budget;
   const { signal } = deadline;
@@ -133,10 +140,10 @@ function taskCalls(evaluation: Evaluation, caller: Caller, queue: ReturnType<typ
     },
     drained() {
       if (!signal.aborted) {
-        queue.drained();
+        queue.reportDrained();
       }
     },
-    drain: queue.drain,
+    drain: () => queue.drain(),
   };
 }
 
@@ -154,25 +161,39 @@ interface Request {
 }
 
 function grantedCall(evaluation: Evaluation, caller: Caller, path: string, request: Request): PendingCall {
-  const { target, run, ...sent } = admit(evaluation, caller, path, request);
-  const { isSaved, end } = openCall(evaluation.turns, path, target, { ...sent, alias: request.alias });
-  const isRefused = "refusal" in sent;
+  const { target, run, stop, failure: refusal, ...sent } = admit(evaluation, caller, path, request);
+  const { isSaved, end, close } = openCall(evaluation.turns, path, target, { ...sent, alias: request.alias });
+  const failure = () => refusal ?? unstarted(caller.budget);
+  let hasTurn = false;
+  const closeNow = (take: NonNullable<typeof close>) => {
+    const outcome = hasTurn && stop ? stop() : failedOutcome(failure());
+    take(outcome);
+    return outcome;
+  };
   return {
     path,
     isSaved,
-    answer: async () => deliver(await end(run)),
-    cancel: () => end(isRefused ? run : () => Promise.reject(unstarted(caller.budget))),
+    answer: async leave => {
+      hasTurn = true;
+      return deliver(await end(opened => run(opened, leave)));
+    },
+    cancel: () => end(() => Promise.reject(failure())),
+    ...(close && { stop: () => closeNow(close) }),
   };
 }
 
-/** What a call that never began ends with: the limit that its caller ran out of, or else a cancellation. */
-function unstarted({ deadline }: RunBudget) {
-  const stop = stopOf(deadline);
-  return stop?.code === codes.limit ? stop : cancelled();
+/** What a call sends and what it does in its turn. */
+interface Admitted extends Omit<Sent, "alias"> {
+  readonly target: BoundTool;
+  readonly run: (opened: OpenedCall, leave: () => void) => Promise<JsonObject>;
+  /** How a task that had its turn ended, which this stops. */
+  readonly stop?: () => CallOutcome;
+  /** Of a call that was refused. */
+  readonly failure?: QuasitError;
 }
 
 /** Charge the call, and work out what its target would receive, or why it is refused, in the served engine's order. */
-function admit(evaluation: Evaluation, caller: Caller, path: string, { alias, bound, args }: Request) {
+function admit(evaluation: Evaluation, caller: Caller, path: string, { alias, bound, args }: Request): Admitted {
   const { budget } = caller;
   const { charge, chargedBytes } = byteCharge();
   let target = bound;
@@ -194,10 +215,12 @@ function admit(evaluation: Evaluation, caller: Caller, path: string, { alias, bo
     return {
       target,
       refusal: { ...describeFailure(failure), chargedBytes: chargedBytes() },
-      run: () => Promise.reject(failure),
+      ...refused(failure),
     };
   }
 }
+
+const refused = (failure: QuasitError) => ({ failure, run: () => Promise.reject(failure) });
 
 type AdmittedCall = PinnedCall & { readonly alias: string };
 
@@ -208,7 +231,7 @@ function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number)
     return undefined;
   } catch (error) {
     const refusal = { error: codes.limit, message: "Exceeded maxBytes", chargedBytes };
-    return { target, refusal, run: () => Promise.reject(failureOf(error)) };
+    return { target, refusal, ...refused(failureOf(error)) };
   }
 }
 
@@ -225,16 +248,23 @@ function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, 
     };
   }
   const { limits } = target.task.manifest;
-  const run = async (opened: OpenedCall) => {
+  const { begin, leaveInTime, stop } = calledTask(alias, budget.deadline);
+  const run = async (opened: OpenedCall, leave: () => void) => {
     try {
       const { turns, isTimed } = evaluation;
       const history = isTimed ? turns.replay.historyOf(path) : undefined;
       const scope = budget.child(limits, input.bytes, { beginsLater: isTimed, history });
+      const queue = new CallQueue(path, turns);
+      begin(scope.deadline, queue);
+      const onNewEntry = () => {
+        leaveInTime(scope.deadline, leave);
+      };
       const bounds = { timeoutMs: limits?.timeoutMs ?? Infinity, callerEnd: caller.deadlineAt };
-      return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope, opened, bounds }, input.data));
+      const task = { path, target, budget: scope, opened, bounds, queue, onNewEntry };
+      return await toItsEnd(scope, runTask(evaluation, task, input.data));
     } catch (error) {
-      throw new QuasitError(failureCode(error), "Task failed: " + alias);
+      throw taskFailure(alias, error);
     }
   };
-  return { run };
+  return { run, stop };
 }
