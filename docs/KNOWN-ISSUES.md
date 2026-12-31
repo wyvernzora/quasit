@@ -684,6 +684,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   such as `08P01`, fails the statement first, and the driver's event comes after `close()` has stopped
   counting the end as a loss. The write is still reported as failed. Without a close under way the
   loss is reported. A fix would probe the session before the close stops counting.
+- **One request to save can hold the server for ten seconds.** Each source, each options text and each
+  input is held to a megabyte, and what the tools of a task pin is not. 200 replacements in one source
+  of that size take 0.7 to 0.8 seconds in one piece (`applyEdits` in
+  `packages/server/src/saved/save/edits.ts`, called from `prepareSave`), and 200 sources with one
+  replacement each 0.8 to 1.5. Every task that an edit touches has the pins of its tools parsed and
+  encoded again, whatever the edit (`toolOf`, `taskDigest` and `encodeTask` in
+  `packages/server/src/saved/save/authored.ts`): with 200 stored tasks that each pin 48,000 numbers,
+  about 613 kB, one request of 200 renames took 10 to 11.5 seconds on a loaded machine, and 200
+  replacements beside them 14 to 20. Other requests wait meanwhile. A transaction that is open
+  meanwhile would be idle for longer than the five seconds the database gives it
+  (`idle_in_transaction_session_timeout` in `packages/server/src/store/open/postgres.ts`), so a save
+  must not be prepared inside one while this stands. It takes stored tasks and a request written for
+  it. Nothing serves a save yet. A fix would hold what a task pins to a bound as its other texts are,
+  keep the stored text of pins that no edit gives, or give the event loop a turn between edits.
+- **The diagnostics of a save take a task and a case with one ID for each other.** `withNewJson` of
+  `ProposedDraft` (`packages/server/src/saved/save/proposed.ts`) holds the IDs of members whose
+  options or input an edit wrote, without their kind. If a task and a case have the same ID, writing
+  the input of the case has the stored options of the task read as well once the task gets a new
+  version, and the reverse, so a save can report a broken text that it did not write. What is stored
+  is right. `acceptSave` makes every new ID at random, so two do not meet unless a client chose them.
+  Nothing serves a save yet. A fix would keep the kind with the ID.
+- **A name of a new task that a built-in tool or a connection has is answered without a pointer.**
+  `prepareSave` in `packages/server/src/saved/save/prepare.ts` lets the `QuasitError` of
+  `packages/server/src/saved/link/names.ts` through: `invalid` with "Duplicate tool name" and the name
+  from the request for a built-in tool, or with "Tools of others are named inside the connection" and
+  the name for a connection, and neither a reason, the index of the edit nor a pointer as a
+  `SaveRefusal` has. Nothing serves a save yet. A fix would answer it as the other refusals of a save.
+- **A case cannot be moved out of a task that the same request deletes.** `moveCase` to another task
+  followed by `deleteTask` of the first is refused as `contradictory` when the case is among the cases
+  that the removal names, and is a `caseInventory` conflict when it is not
+  (`packages/server/src/saved/commands/parse.ts`, `packages/server/src/saved/save/preconditions.ts`).
+  Two requests do it. Nothing serves a save yet. A fix would take the cases that the request itself
+  moves out of what a removal must name.
+- **The preconditions of a save tell two spellings of one removal apart.** `preconditionsOf` in
+  `packages/server/src/saved/commands/accept.ts` encodes a removal with its names in the order of the
+  body, so `{"op", "caseId", "confirm"}` and the same with `confirm` first give different
+  preconditions. The bytes of the two requests differ as well, and a retry is compared by those too,
+  so a receipt decides as it would anyway. A fix would encode the fields of a removal in one fixed
+  order.
+- **What a tool pins is kept as a value, not as it was written.** `with` and `expected` of a tool are
+  stored from the parsed request (`pinsText` in `packages/server/src/saved/save/authored.ts`): names
+  that read as integers come out in numeric order, `1e2` is stored as `100` and `1.0` as `1`, a number
+  too small for a double as `0`, and a fraction with more digits than a double holds as the nearest
+  double. An integer that would be rounded is refused. The request's own bytes are kept exactly for
+  its receipt. A fix would take a pin as text, as the options of a task are taken.
 
 ## Console
 
@@ -1464,3 +1509,11 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   waited for it" fails only by the test's own time limit of thirty seconds when the session is not
   given up, since it waits for `lost` before it asserts. The code is right in both. A fix would assert
   the cancellation's code in the first and what the waiting statement got before `lost` in the second.
+- **Four faults in the preparation of a save pass its tests.** Skipping the comparison of what a
+  discard saw live (`liveVersion` in `packages/server/src/saved/save/preconditions.ts`), trimming the
+  options of a task before they are hashed, trimming the text of a replacement, and leaving the
+  options of a new task unmarked as written (`createTask` in
+  `packages/server/src/saved/save/edits.ts`), so that no diagnostic is made for them, each leave
+  `packages/server/test/saved/save` passing. The code does all four rightly. A fix would discard a
+  task and a case whose live version has moved, would save options and a replacement that begin and
+  end with white space, and would create a task with broken options.
