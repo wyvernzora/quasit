@@ -13,6 +13,7 @@ import { Turns } from "../journal/turns.js";
 import type { JsonObject } from "../json.js";
 import { snapshotJson } from "../snapshot-json.js";
 import { resolveTask } from "../task/resolve.js";
+import { callModes } from "../test-run/plan.js";
 import { bindRun } from "../tools/discover.js";
 
 import type { EngineOptions, InvokeOptions } from "./interface.js";
@@ -126,7 +127,8 @@ function timeOf({ clock, deadlineAt = Infinity }: EvaluatedRun, replay: Replay, 
 /** Find the root's task. `bind` charges its input and binds its tools, which can take some of its time. */
 async function findRoot(host: EvaluationHost, run: EvaluatedRun) {
   const { data, bytes } = snapshotJson(run.input);
-  const { modes, ...tools } = engineTools(host.tools ?? [], host.sources ?? [])(run.test ? { test: run.test } : {});
+  const tools = engineTools(host.tools ?? [], host.sources ?? [])({});
+  const modes = run.test === undefined ? undefined : callModes(run.test, "exact");
   const { tasks } = await host.tasks.snapshot();
   const drivers = new Map(Object.entries(host.drivers));
   const resolve = (name: string) => resolveTask(tasks, drivers, name);

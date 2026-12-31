@@ -18,28 +18,31 @@ export interface TestPlan {
 export type CallMode = "pinned" | "mocked" | "live" | "refused";
 
 /**
- * A JSON value's canonical text, so two values are equal when their texts are: the order of keys does not count, and
- * numbers compare by value, so `0` and `-0` are one.
+ * When the input of a recorded call is that of a call which it answers. By value neither the order of keys nor the sign
+ * of a zero counts. Exact inputs differ in nothing that the target could tell apart, in neither of these two either.
  */
-function canonical(value: Json): string {
+type InputMatch = "byValue" | "exact";
+
+/** A text that two JSON values share if they match. */
+function matchedText(value: Json, match: InputMatch): string {
   if (typeof value === "number") {
-    return String(value);
+    return match === "exact" && Object.is(value, -0) ? "-0" : String(value);
   }
   if (typeof value !== "object" || value === null) {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return "[" + value.map(canonical).join(",") + "]";
+    return "[" + value.map(item => matchedText(item, match)).join(",") + "]";
   }
-  const keys = Object.keys(value).sort();
-  return "{" + keys.map(key => JSON.stringify(key) + ":" + canonical(value[key] as Json)).join(",") + "}";
+  const keys = match === "exact" ? Object.keys(value) : Object.keys(value).sort();
+  return "{" + keys.map(key => JSON.stringify(key) + ":" + matchedText(value[key] as Json, match)).join(",") + "}";
 }
 
 const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 interface Answers {
-  /** The output of the first recorded entry for each canonical input. */
+  /** The output of the first recorded entry for each input's text. */
   readonly recorded: ReadonlyMap<string, JsonObject>;
   readonly fixed?: JsonObject;
 }
@@ -57,7 +60,7 @@ function isAnswer(entry: unknown): entry is JsonObject & { output: JsonObject } 
  * One target's answers, or undefined when they are not a list of answers with at most one fixed. Throws when an input
  * or an output is not JSON data.
  */
-function readAnswers(entries: unknown): Answers | undefined {
+function readAnswers(entries: unknown, match: InputMatch): Answers | undefined {
   if (!isList(entries)) {
     return undefined;
   }
@@ -71,7 +74,7 @@ function readAnswers(entries: unknown): Answers | undefined {
     if (entry.input === undefined && fixed === undefined) {
       fixed = output;
     } else if (isObject(entry.input)) {
-      const key = canonical(snapshotJson(entry.input).data);
+      const key = matchedText(snapshotJson(entry.input).data, match);
       if (!recorded.has(key)) {
         recorded.set(key, output);
       }
@@ -83,10 +86,10 @@ function readAnswers(entries: unknown): Answers | undefined {
 }
 
 /** Each target's answers, without the targets that have none, or undefined when one target's are not answers. */
-function answersByTarget(answers: JsonObject) {
+function answersByTarget(answers: JsonObject, match: InputMatch) {
   const byTarget = new Map<string, Answers>();
   for (const [target, entries] of Object.entries(answers)) {
-    const read = readAnswers(entries);
+    const read = readAnswers(entries, match);
     if (!read) {
       return undefined;
     }
@@ -98,7 +101,7 @@ function answersByTarget(answers: JsonObject) {
 }
 
 /** Read the plan once, from a copy, so the host cannot change it while the run reads it. */
-function copyPlan(plan: unknown) {
+function copyPlan(plan: unknown, match: InputMatch) {
   const copy: unknown = structuredClone(plan);
   if (!isObject(copy) || !only(copy, ["live", "answers"])) {
     return undefined;
@@ -107,7 +110,7 @@ function copyPlan(plan: unknown) {
   if (!isObject(answers)) {
     return undefined;
   }
-  const byTarget = answersByTarget(answers);
+  const byTarget = answersByTarget(answers, match);
   if (!byTarget) {
     return undefined;
   }
@@ -121,10 +124,10 @@ function copyPlan(plan: unknown) {
  * The rule of a test run's calls. A plan that is not of the shape above, with no other member anywhere, or has two
  * fixed answers for one target, is `invalid`.
  */
-export function callModes(plan: unknown) {
+export function callModes(plan: unknown, match: InputMatch = "byValue") {
   let read: ReturnType<typeof copyPlan>;
   try {
-    read = copyPlan(plan);
+    read = copyPlan(plan, match);
   } catch {
     read = undefined;
   }
@@ -133,10 +136,10 @@ export function callModes(plan: unknown) {
   }
   const { live, byTarget } = read;
   return {
-    /** The first recorded answer whose input equals the call's full input, or else the fixed answer. */
+    /** The first recorded answer whose input matches the call's full input, or else the fixed answer. */
     answer(target: string, input: JsonObject) {
       const found = byTarget.get(target);
-      const recorded = found?.recorded.get(canonical(input));
+      const recorded = found?.recorded.get(matchedText(input, match));
       if (recorded) {
         return { mode: "pinned" as const, output: recorded };
       }
