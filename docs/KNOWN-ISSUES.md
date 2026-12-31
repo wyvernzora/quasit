@@ -396,6 +396,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   refused by the database and records nothing. The run IDs that the server makes today are 36
   characters long. Nothing uses this store yet. A fix would refuse an ID over a stated length as
   `invalid` where the text is checked.
+- **An expired lease acquisition that was not released keeps its row until its key is claimed again.**
+  A claim in `packages/server/src/store/leases/acquisition.ts` replaces the expired row of a key it
+  wins and leaves those of other keys. With one key for each piece of work,
+  `quasit_lease_acquisitions` then grows without limit, by a row for each lease that was never
+  released. The store behind the lease tools removes the expired rows of other keys on every claim
+  that names a key. Nothing uses this table yet. A fix would have a claim also delete some expired
+  rows that it can lock without waiting (`FOR UPDATE SKIP LOCKED`), so that the order in which rows
+  are locked stays as it is.
 
 ## Console
 
