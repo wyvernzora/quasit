@@ -581,6 +581,19 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/saved/receipts/request-id.ts` and `store.ts` beside it refuse ill-formed
   text through the shared `validText`, whose message is "ID or task name is not valid text". Nothing
   uses the receipts yet. A fix would name the field.
+- **A failure of a subject whose ID has about 2,700 bytes or more cannot be stored.**
+  `quasit_failure_episode` and `quasit_failure_event` in `packages/server/src/store/notices/events.ts`
+  have the subject in their primary key. The rule for the name of a connection in
+  `packages/connections/src/load-connections.ts` allows a longer ID, and Postgres refuses the index
+  entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
+  the failure is kept. An ID of 2,600 random bytes was stored. Nothing uses the tables yet. A fix
+  would bound the ID where a connection is named, or key the tables by a digest of it.
+- **A run that was interrupted at its deadline is recorded as a timeout, while its summary calls it
+  interrupted.** `failureReason` in `packages/server/src/runs/episodes/ended-run.ts` gives `timeout`
+  for any failed, cancelled or interrupted run with a proven deadline. `classify` in
+  `packages/server/src/durable/history/summary/classification.ts` reads a stop only on a cancelled
+  run. The failure is recorded either way, under two names. Nothing calls `recordEndedRun` yet. A fix
+  would decide one rule for both.
 
 ## Console
 
@@ -1187,3 +1200,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/saved/receipts/store.ts` deleted every epoch up to the one it is given,
   every test would pass. A fix would retire the older epoch first, so that its receipt could be
   deleted, and then retire the later one.
+- **No test shows that a subject recovers while another of its kind still fails.** The test "ends the
+  episode of the subject that recovers, and of no other of its kind" in
+  `packages/server/test/store/notices/events.test.ts` checks that the other subject is still failing,
+  and not that the first one recovered. A change that ends no episode while two subjects of one kind
+  fail passes every test. A fix would fail the first subject again and expect a new episode.
+- **No test shows that a run that succeeded at its deadline is no failure.** The case "that succeeded"
+  in `packages/server/test/runs/episodes/ended-run.test.ts` has no stop. If
+  `packages/server/src/runs/episodes/ended-run.ts` looked at the deadline before the status, a run
+  that succeeded would be stored as a `timeout`, and every test would pass. A fix would add a
+  succeeded run with a deadline stop to the cases that store nothing.
