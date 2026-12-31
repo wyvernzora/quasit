@@ -390,6 +390,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   insert it with all its members in one transaction, and change none after. Nothing uses these tables
   yet. A fix would be a trigger that refuses to add, replace or remove a member of a snapshot that
   some validation names.
+- **A run whose ID is longer than about 2,600 bytes cannot get a cancellation request.** The index of
+  pending requests in `packages/server/src/store/cancellation/store.ts` holds the run's ID beside the
+  time of the request, and Postgres refuses an index row over 2,704 bytes. A request for such a run is
+  refused by the database and records nothing. The run IDs that the server makes today are 36
+  characters long. Nothing uses this store yet. A fix would refuse an ID over a stated length as
+  `invalid` where the text is checked.
 
 ## Console
 
