@@ -79,6 +79,17 @@ USING unnest($1::text[], $2::text[]) AS released(key, id)
 WHERE lease.key = released.key AND lease.id = released.id`;
 
 /**
+ * Lock all of these keys in the order in which the functions below lock theirs, so that a caller that needs several of
+ * them, each for other keys, can wait for no other in a circle. A key without a row gets one, which `claimLeases` drops
+ * again for a key that it is asked for. With one for any other key the transaction must not commit.
+ */
+export async function lockLeases(db: Queryable, given: readonly string[]) {
+  const keys = [...new Set(given)];
+  validText(...keys);
+  await guarded(db.query(lockClaimedKeys, [keys, keys.map(() => randomUUID())]));
+}
+
+/**
  * Try the keys in order and take up to `limit` that nobody holds, in the order of their positions. Waits for every
  * other transaction that has one of the keys locked. `db` is a session in a transaction of the caller, here and in the
  * functions below, and nothing is won unless that commits. The transaction must be at `READ COMMITTED`: at `REPEATABLE

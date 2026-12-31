@@ -5,6 +5,7 @@ import {
   claimLeases,
   type LeaseAcquisition,
   leaseAcquisitionSchema,
+  lockLeases,
   releaseLeases,
   requireLeases,
 } from "../../../src/store/leases/acquisition.js";
@@ -253,8 +254,13 @@ withPostgres("lease acquisitions", (_, database) => {
       () => writeMarker(waiter, "ordered", outstanding),
       () => release(waiter, outstanding),
     ];
+    const claimBeside = () =>
+      transact(waiter, async () => {
+        await lockLeases(waiter, ["order-a", "order-B"]);
+        await claimLeases(waiter, { keys: ["order-a", "order-B"], ttlSeconds, limit: 2 });
+      });
     const lockRow = "SELECT key FROM quasit_lease_acquisitions WHERE key = $1 FOR UPDATE NOWAIT";
-    for (const operation of operations) {
+    for (const operation of [claimBeside, ...operations]) {
       await blocker.query("BEGIN");
       await blocker.query(lockRow, ["order-B"]);
       const waiting = operation();
