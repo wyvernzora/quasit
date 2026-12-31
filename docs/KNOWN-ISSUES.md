@@ -940,6 +940,39 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   diagnostic in form. The process that prepares tasks cannot send such a value, since its answer is
   checked before anything encodes it, and nothing else is a runner but the tests. A fix would check
   the diagnostic before it is encoded.
+- **A row with a partly null key to a member of a snapshot keeps the snapshot as a reference would.**
+  `unreferencedCondition` in `packages/server/src/store/saved/collect.ts` counts a row as a reference
+  when its column for the snapshot's ID is set. With a composite foreign key of which another column
+  is null, Postgres holds no reference, yet the snapshot is not collected while that row is there. No
+  table has such a key yet, and nothing calls the collection. A fix would require every column of the
+  key to be set.
+- **A version that something else references when its snapshot is collected can stay for good.**
+  `collectSnapshots` in `packages/server/src/store/saved/collect.ts` looks only at the versions of the
+  snapshots that it deletes. A version that a row outside any snapshot references at that moment
+  stays, and no later collection looks at it again unless another snapshot that is deleted has it.
+  Nothing references a version directly yet. A fix would also select versions that no member names.
+- **A writer that locks a snapshot, a member or a version before the head can deadlock with a
+  collection.** `collectSnapshots` in `packages/server/src/store/saved/collect.ts` locks the row of
+  the head, then the tables in the mode of a delete, then snapshots, their task members and their case
+  members, and last the case versions and task versions that it deletes. A transaction that holds one
+  of the later rows and then asks for the head waits for the collection while the collection waits for
+  it, and Postgres ends one of them with `40P01`. The same holds without a row: a transaction that
+  adds a foreign key to one of these tables, or builds an index on one, and then asks for the head or
+  adds a key to another of them holds a lock of a table that the collection waits for. Nothing applies
+  the schema of the saved tables at a start yet, and a start holds a lock that no other process
+  shares. Were that schema applied while another process collects, a statement of a later version that
+  appended such a table after the indexes could fail so; today's schema has none. Nothing calls the
+  collection yet. A fix is that every writer, and every transaction that adds a key to these tables,
+  takes the head first.
+- **A save of the draft can deadlock with a transaction that adds foreign keys to two of the saved
+  tables.** `draftInserts` in `packages/server/src/store/saved/draft/write.ts` inserts task versions,
+  then case versions, then the snapshot and its members, and each insert locks its table in the mode
+  of a write. Adding a foreign key locks the table it references in a mode that conflicts with that
+  one. A transaction that adds a key to one of the later tables and then a key to an earlier one waits
+  for the save while the save waits for it, and Postgres ends one of them with `40P01`; a save that is
+  ended so answers as unavailable and changes nothing. No statement of the server adds such keys, and
+  nothing applies the schema of these tables while a save can run. A fix would have a transaction that
+  adds keys to these tables take the row of the head first, as a save does.
 
 ## Console
 
