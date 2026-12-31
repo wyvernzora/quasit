@@ -338,6 +338,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   nested too deeply to be copied. Nothing uses this code yet. A fix would bound a request's names
   where the reserver is wired, tell the usage of failed requests too, and put the limits of a grant
   into the API document.
+- **A page of durable runs leaves its filters and a run's epoch to whoever first uses it.**
+  `readRunPage` (`packages/server/src/durable/history/metadata.ts`) passes the attributes and statuses
+  it is asked for to the durable library unchecked. Text that the database cannot hold in JSON, a NUL
+  or a lone surrogate, then fails with the database's own error. A list of more than 65,535 statuses
+  can leave the page never settling: the database refuses the statement as a protocol error, which the
+  library takes for a lost connection and tries again without end. A run that was queued without an
+  application version has `null` as its epoch where the type says `undefined` (`runRecord` in
+  `packages/server/src/durable/records.ts`); the server always queues with one. A run whose
+  transaction commits long after it began can appear above a position that a reader has passed, and
+  paging on does not show it. Nothing uses this code yet. A fix would check the filters where a
+  request is read, and answer `undefined` for an absent epoch.
 
 ## Console
 
