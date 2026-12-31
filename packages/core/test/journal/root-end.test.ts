@@ -2,8 +2,9 @@ import { setImmediate } from "node:timers/promises";
 
 import { expect, it, onTestFinished } from "vitest";
 
-import { codes, type Journal, type JsonObject, QuasitError, ReplayError } from "@quasit/core";
+import { codes, type JsonObject, QuasitError, ReplayError } from "@quasit/core";
 
+import { holding, latch, settledOf } from "../support/held.js";
 import { attemptOn, ending, hostTool, memoryJournal, outline } from "../support/journal.js";
 import { family, limited, world } from "../support/journal-world.js";
 import { runTime } from "../support/run-time.js";
@@ -12,43 +13,6 @@ import type { Handler } from "../support/test-run.js";
 const timeoutMs = 100;
 const timeout = expect.objectContaining({ code: codes.timeout }) as unknown;
 const broken = new Error("the journal is broken");
-
-/** Something that a test holds, and that tells when it was reached. */
-function latch<T = undefined>() {
-  const reached = Promise.withResolvers<undefined>();
-  const { promise, resolve, reject } = Promise.withResolvers<T>();
-  const pass = () => {
-    reached.resolve(undefined);
-    return promise;
-  };
-  return { reached: reached.promise, pass, resolve, reject };
-}
-
-/** A journal that stores one step, named `<kind> <path>`, only once the test lets it, or fails there. */
-function holding(place: string) {
-  const memory = memoryJournal();
-  const held = latch();
-  const record: Journal["record"] = async (position, name, step, write) => {
-    if (`${step.kind} ${step.path}` === place) {
-      await held.pass();
-    }
-    return memory.record(position, name, step, write);
-  };
-  return { journal: { ...memory, record }, held };
-}
-
-/** What has settled of an evaluation once all that could go on did, by name. */
-async function settledOf(run: Pick<ReturnType<typeof attemptOn>, "response" | "result" | "settled">) {
-  const done: string[] = [];
-  for (const name of ["response", "result", "settled"] as const) {
-    const note = () => done.push(name);
-    run[name].then(note, note);
-  }
-  for (let turn = 0; turn < 10; turn++) {
-    await setImmediate();
-  }
-  return done;
-}
 
 const revisions = family.map(one => (one.manifest.name === "root" ? limited(one, { timeoutMs }) : one));
 const clocked = () => {
