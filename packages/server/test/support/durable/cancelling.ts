@@ -47,6 +47,7 @@ export async function unlaunched() {
   return {
     database,
     library,
+    client,
     pool,
     enqueue,
     /** Put a run on the queue and take it off as an execution does. */
