@@ -6,6 +6,7 @@ import { type FrameSealing, openFrame } from "../frames/seal.js";
 import { stepNameForm } from "../journal/open.js";
 import { type SavedOperation, savedOperations } from "../journal/saved-steps.js";
 import type { Reading } from "../patient-read.js";
+import { operationReader } from "../private/receipts.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 import { stepTags } from "../step-name.js";
 
@@ -42,7 +43,7 @@ export async function savedHistory(run: FoundRun, reading: Reading) {
   const { id, keys, envelope } = run;
   const sealing = { keys, lineage: id, maxBytes: ceilingsOf(envelope).frame };
   const evidence = new Evidence();
-  const findings = { tree: new CallTree(evidence), evidence, root: rootCheck(run) };
+  const findings = { tree: new CallTree(evidence), evidence, root: rootCheck(run), checkReceipt: operationReader() };
   let isEmpty = true;
   let close: RootClose | undefined;
   for await (const saved of savedOperations(id, reading)) {
@@ -68,17 +69,19 @@ interface Findings {
   readonly tree: CallTree;
   readonly evidence: Evidence;
   readonly root: ReturnType<typeof rootCheck>;
+  readonly checkReceipt: ReturnType<typeof operationReader>;
 }
 
 /** Answers the end of the root if it is that, after which there can be no other step. */
 async function addStep({ sealed, ...operation }: SavedOperation, sealing: FrameSealing, findings: Findings) {
   const { position, name } = operation;
-  const { tree, evidence, root } = findings;
+  const { tree, evidence, root, checkReceipt } = findings;
   const step = namedStep(position, name);
   const { path } = step;
   const body = await openFrame(sealed, { kind: kinds[step.tag], path, operation }, sealing);
   const isSuccess = "status" in body && body.status === "succeeded";
   tree.add({ position, step, isRefused: "timeRefusal" in body, isSuccess });
+  checkReceipt({ position, step, body });
   noteStop(body, reason => {
     evidence.note(reason, { position, path });
   });

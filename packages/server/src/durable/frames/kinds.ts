@@ -2,11 +2,14 @@ import type {
   Contract,
   ConversationMessage,
   JsonObject,
+  QuasitError,
   Recorded,
   SchemaTier,
   TaskLimits,
   TestPlan,
 } from "@quasit/core";
+
+import type { LeaseRecord } from "../../engine/tools/private/leases.js";
 
 /** All of a tool but what executes it, so that a saved call can be checked once the tool has changed or is gone. */
 export interface StoredTool {
@@ -134,6 +137,30 @@ export type OpenBody = Recorded<"open"> & {
 };
 
 /**
+ * What a call of a test run did to the run's private state, whatever its caller was told: the call can have run out of
+ * time or of bytes after that. No task, trace, log or error has any of it.
+ */
+export interface OperationReceipt extends LeaseRecord {
+  /** The instant at which it was applied, which is when the call was issued: the `at` of its open. */
+  readonly at: number;
+  /**
+   * How many operations of the run were applied before it. A call takes its positions in the journal when it is issued
+   * and is applied when it has its turn, so this can be another order than that of the steps.
+   */
+  readonly order: number;
+  /** How the operation itself ended, with the SHA-256 of its output's text. */
+  readonly outcome:
+    | { readonly status: "succeeded"; readonly digest: string }
+    | { readonly status: "failed"; readonly error: QuasitError["code"] };
+}
+
+/** What core records of a host tool's result, and what the server adds to it. */
+export type ResultBody = Recorded<"result"> & {
+  /** Absent if the call was not applied to a private state, as one is not that was answered or refused. */
+  readonly operation?: OperationReceipt;
+};
+
+/**
  * The body of each kind of frame. Those that core records have the time at which the step took its position: for an
  * open and for a host tool's result when the call was issued, for a task's entry when its time began and for its close
  * when it ended.
@@ -143,7 +170,7 @@ export interface FrameBodies {
   readonly discovery: DiscoveryBody;
   readonly open: OpenBody;
   readonly enter: Recorded<"enter">;
-  readonly result: Recorded<"result">;
+  readonly result: ResultBody;
   readonly close: Recorded<"close">;
   readonly message: MessageBody;
   readonly retry: RetryBody;

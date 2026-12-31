@@ -1,6 +1,7 @@
 import type { Json } from "@quasit/core";
 
 import { encodeJson } from "../encode-json.js";
+import { receiptRoom } from "../journal/ceilings.js";
 import type { KeyRing } from "../key-ring.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 import { openRecord, type Operation, sealRecord } from "../sealed-record.js";
@@ -9,7 +10,7 @@ import type { FrameBodies, FrameKind } from "./kinds.js";
 import { checkRules } from "./schemas.js";
 
 /** The version of every kind's schema. Any change to one is another version. */
-export const frameVersion = 8;
+export const frameVersion = 9;
 
 /** Which frame: its kind, and the path of the call it belongs to. */
 export interface FrameHead<K extends FrameKind> {
@@ -28,14 +29,17 @@ export interface FrameSealing {
   readonly keys: KeyRing;
   /** The ID that the run and its forks share. */
   readonly lineage: string;
-  /** The most bytes the frame's text may have. It is on the encoded text, which can be longer than what it came from. */
+  /**
+   * The most bytes the frame's text may have, beside the room of a result for its receipt. It is on the encoded text,
+   * which can be longer than what it came from.
+   */
   readonly maxBytes: number;
 }
 
 /** Where a frame is sealed for, and how. */
 function sealingOf({ kind, path, operation }: FrameHead<FrameKind>, { keys, lineage, maxBytes }: FrameSealing) {
   const place = { lineage, path, kind, version: frameVersion, ...(operation && { operation }) };
-  return { place, keys, maxBytes };
+  return { place, keys, maxBytes: kind === "result" ? maxBytes + receiptRoom : maxBytes };
 }
 
 /** The one string to store for a frame. A frame that could not be read back is refused here instead. */

@@ -93,6 +93,17 @@ durableTest.for<[string, History, string]>([
   expect(log).toContain(`The saved steps are not those of one run at position ${where}`);
 });
 
+durableTest("a run is refused whose saved result has the receipt of another call", async ({ durable }) => {
+  const operation = { at: 1, order: 0, outcome: { status: "failed", error: "tool" } };
+  const history: History = ({ task, enter, call, result, close }) => {
+    const ended = result("0/0", "provider");
+    const receipted = { ...ended, body: { ...ended.body, operation } };
+    return { 1: task("0"), 2: enter("0"), 3: call("0/0"), 4: receipted, 5: close("0", {}) };
+  };
+  const refused = { end: "record_invalid", marks: [], isUntouched: true, made: nothing };
+  expect(await takenUp(durable, history)).toMatchObject(refused);
+});
+
 const one: History = ({ task, enter }) => ({ 1: task("0"), 2: enter("0") });
 
 /** Change the last saved step of the run. */

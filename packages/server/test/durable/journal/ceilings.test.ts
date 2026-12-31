@@ -5,6 +5,7 @@ import type { Json, JsonObject } from "@quasit/core";
 import { encodeJson } from "../../../src/durable/encode-json.js";
 import { frameVersion, openFrame, sealFrame } from "../../../src/durable/frames/seal.js";
 import { ceilingsFor, maxNameBytes } from "../../../src/durable/journal/ceilings.js";
+import { privateOperations } from "../../../src/durable/private/operations.js";
 import { stepNames } from "../../../src/durable/step-name.js";
 import { fakeRing } from "../../support/durable/fake-ring.js";
 import { refusal, refused } from "../../support/durable/refused.js";
@@ -60,6 +61,30 @@ it.each(worst)("a value of exactly the limit is recorded: %s", async (_, value) 
 it("a record has room for half as much again as its values, with 65,536 bytes beside them", () => {
   expect(ceilingsFor(0)).toEqual({ frame: 65_536, subject: 65_536 });
   expect(ceilingsFor(700_001)).toEqual({ frame: 1_050_002 + 65_536, subject: 2 * 1_050_002 + 65_536 });
+});
+
+it("the largest claim is recorded with all that it won, in a run that may have no more bytes than it takes", async () => {
+  const keyOf = (index: number) => String(index).padStart(4, "0").padEnd(512, "\u0001");
+  const entries = Array.from({ length: 1000 }, (_, index) => ({ key: keyOf(index) }));
+  const operations = privateOperations();
+  const input = { entries, ttlSeconds: 604_800 };
+  const at = Number.MAX_SAFE_INTEGER - 604_800_000;
+  const output = await operations.apply({ tool: "lease/claim", path: "0/1", at, input });
+  const operation = operations.receiptOf("0/1");
+  expect(operation?.acquired).toHaveLength(1000);
+  const head = { kind: "result", path: "0/1" } as const;
+  const own = { ...sealing, maxBytes: ceilingsFor(counted(input) + counted(output)).frame };
+  const body = {
+    at,
+    status: "succeeded",
+    output,
+    chargedBytes: counted(output),
+    ...(operation && { operation }),
+  } as const;
+  expect(await openFrame(await sealFrame(head, body, own), head, own)).toEqual(body);
+  // What its keys take of the receipt is in the values, so that the rest of it alone needs the room.
+  const withoutKeys = operation?.acquired?.map(win => ({ ...win, key: "" }));
+  expect(counted({ ...operation, acquired: withoutKeys ?? [] } as unknown as Json)).toBeLessThan(131_072);
 });
 
 it("the longest failure is recorded, also in a run that may have no bytes", async () => {

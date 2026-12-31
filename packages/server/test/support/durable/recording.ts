@@ -4,11 +4,12 @@ import type { Journal } from "@quasit/core";
 
 import { workUnderWay } from "../../../dist/durable/closing.js";
 import { openJournal } from "../../../dist/durable/journal/open.js";
+import { type PrivateOperations, privateOperations } from "../../../dist/durable/private/operations.js";
 
 import { builtRing } from "./built-ring.ts";
 import { savedSteps } from "./library.ts";
 
-let use: (journal: Journal) => Promise<void>;
+let use: (journal: Journal, operations: PrivateOperations) => Promise<void>;
 let now: () => number;
 const discover = () => Promise.resolve([]);
 
@@ -17,6 +18,7 @@ const recording = DBOS.registerWorkflow(
   async () => {
     const id = String(DBOS.workflowID);
     const steps = await savedSteps(id);
+    const operations = privateOperations();
     const recording = {
       id,
       keys: builtRing,
@@ -24,11 +26,12 @@ const recording = DBOS.registerWorkflow(
       maxBytes: 100_000,
       steps,
       discover,
+      operations,
       storing: workUnderWay(),
       now,
     };
     const { journal } = await openJournal(recording);
-    await use(journal);
+    await use(journal, operations);
   },
   { name: "recording" },
 );

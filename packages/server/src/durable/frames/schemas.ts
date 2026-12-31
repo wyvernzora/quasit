@@ -8,6 +8,7 @@ import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 import { type FrameKind, retryReasons } from "./kinds.js";
 import { closed, distinct, flag, json, listOf, maxUnits, type Schema, sha256, text } from "./parts.js";
+import { receipt } from "./receipt.js";
 import { grantList, terms, toolList } from "./terms.js";
 import { testRules } from "./test-rules.js";
 
@@ -45,7 +46,7 @@ const report = { type: "string", maxUnits: maxToolErrorText };
 /** Only a tool that failed reports a text. */
 const failedTool = { type: "object", properties: { status: { const: "failed" }, error: { const: codes.tool } } };
 const failedCall = {
-  ...closed({ ...failure, chargedBytes: safeCount }, { errorText: report }),
+  ...closed({ ...failure, chargedBytes: safeCount }, { errorText: report, operation: receipt }),
   dependentSchemas: { errorText: failedTool },
 };
 
@@ -95,7 +96,7 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   discovery: closed({ at: time, listing: listOf(source, "name") }),
   open: closed({ at: safeCount, name: text, driver: text }, { ...callOptions, timeRefusal: flag }),
   enter: closed({ at: safeCount, deadlineAt: safeCount }),
-  result: tagged("status", [closed({ ...success, chargedBytes: safeCount }), failedCall]),
+  result: tagged("status", [closed({ ...success, chargedBytes: safeCount }, { operation: receipt }), failedCall]),
   close: tagged("status", [closed(success), closed(failure)]),
   message: closed({ at: time, message }),
   retry: closed({ at: time, reason: { enum: retryReasons } }),

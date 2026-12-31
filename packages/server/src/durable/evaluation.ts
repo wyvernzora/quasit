@@ -17,6 +17,7 @@ import { awaitRunTime } from "./journal/workflow-time.js";
 import type { KeyRing } from "./key-ring.js";
 import { refuseLostInStep, stopsRun } from "./library.js";
 import { type Reading, type ReadSchedule, readSchedule, refuseStopped } from "./patient-read.js";
+import { privateOperations } from "./private/operations.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
 import type { RunBody, Storing } from "./workflow.js";
@@ -129,7 +130,8 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
   // Core records the root's input before it charges it, so that alone can be over the limit.
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
-  const recording = { id, keys, keyId, maxBytes, steps, storing, now };
+  const operations = privateOperations();
+  const recording = { id, keys, keyId, maxBytes, steps, operations, storing, now };
   const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
   const output = await settle(
     (signal, stop) =>

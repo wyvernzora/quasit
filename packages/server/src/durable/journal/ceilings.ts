@@ -15,6 +15,14 @@ export const maxNameBytes = 50_000;
 const besideValues = maxNameBytes + 15_536;
 
 /**
+ * Room that the record of a call's result has beside its ceiling, for what the call did to the private state of its
+ * run. The most is the wins of a claim of 1,000 entries, each with an ID, an expiry, a position and the names of these
+ * in under 100 bytes. The keys themselves need none: they are in the call's input, which core charged to the same limit
+ * as the output beside them.
+ */
+export const receiptRoom = 131_072;
+
+/**
  * The most bytes that `encodeJson` can write for a value of which core counted `maxBytes`. Core counts the text of
  * `JSON.stringify`, which has a negative zero as `0`, a byte short. Each one in a list or an object has at least another
  * byte beside it, a comma or a bracket, so at most every second byte is one.

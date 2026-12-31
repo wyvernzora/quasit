@@ -5,6 +5,7 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 import { workUnderWay } from "../../../dist/durable/closing.js";
 import { openJournal } from "../../../dist/durable/journal/open.js";
 import { readRunTime } from "../../../dist/durable/journal/workflow-time.js";
+import { privateOperations } from "../../../dist/durable/private/operations.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { builtRing } from "./built-ring.ts";
@@ -33,7 +34,8 @@ export const bodyOf =
     const time = await readRunTime(id);
     const discover = () => Promise.resolve([]);
     const recording = { id, keys: builtRing, keyId: "fake", maxBytes: 1000, steps, discover, storing: workUnderWay() };
-    await openJournal({ ...recording, now: Date.now });
+    const operations = privateOperations();
+    await openJournal({ ...recording, operations, now: Date.now });
     const inStep = await DBOS.runStep(() => timeOrRefusal(id), { name: "step" });
     const child = await DBOS.startWorkflow(foreign)(id);
     const inForeign = await child.getResult();

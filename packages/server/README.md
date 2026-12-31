@@ -3105,9 +3105,19 @@ read from the configuration, and no run that it serves goes through them.
   milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
   `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
   refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
-  version, now 8, and a frame of another version does not open. The server adds one member of its own to what
+  version, now 9, and a frame of another version does not open. The server adds one member of its own to what
   core records: `timeRefusal: true` in the `open` of a call that was refused because its caller's time was
   over, which core does not get back. Any other `open` lacks it, and no other kind may have it, nor the root.
+- **Receipts.** The server adds one to the `result` of a call that acted on the
+  [private state](#sources-of-tools) of a test run, as `operation`, and core does not get it back either. It is
+  there whatever the result says, since a call can run out of time or of bytes after it was applied. It has the
+  instant at which the call was applied, which is the `at` of its open, how many operations of the run were
+  applied before it, and how the operation ended: the SHA-256 of its output's text, or the code it was rejected
+  with. That of a claim has the key, the ID, the expiry and the position of each win, and that of a release the
+  key and the ID of each win it was for, an empty list when there is none. The tool and its input are those of
+  the open, which is the step right before. A run is refused as `record_invalid` if a receipt is not of the
+  call beside it, or if a call has none that cannot have ended so without. Nothing but the sealed record has
+  a receipt: no task, trace, log or error.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.
@@ -3139,7 +3149,8 @@ read from the configuration, and no run that it serves goes through them.
   have, or the bytes of the root's input when that is more, since core records the input before it
   charges it: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
   Core counts the text of `JSON.stringify`, where `-0` is one byte short, and at most every second
-  byte of a value is such a zero. The 65,536 bytes hold two texts of 1,024 characters of at most 6
+  byte of a value is such a zero. A `result` has 131,072 bytes more for a receipt, whose keys are in the
+  call's input and so in `L`. The 65,536 bytes hold two texts of 1,024 characters of at most 6
   bytes each and 50,000 bytes for the path and the names: those of the target and its driver, and the
   revision. That room is in bytes of the JSON text, escapes included: a driver's name of 15,000
   NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its

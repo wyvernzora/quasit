@@ -1,9 +1,10 @@
 import { codes, type Journal, journalProtocol, type JournalStep, ReplayError, type SavedStep } from "@quasit/core";
 
-import type { FrameBodies, FrameKind, Listing } from "../frames/kinds.js";
+import type { FrameBodies, FrameKind, Listing, OperationReceipt } from "../frames/kinds.js";
 import type { FrameSealing, StepHead } from "../frames/seal.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
+import type { PrivateOperations } from "../private/operations.js";
 import { savedStepOf, stepNames } from "../step-name.js";
 import type { Storing } from "../workflow.js";
 
@@ -36,6 +37,8 @@ export interface RunRecording {
   /** Ask the sources of the run's tools, unless an earlier attempt did. What it throws is stored as the run's failure. */
   readonly discover: () => Promise<readonly Listing[]>;
   readonly storing: Storing;
+  /** The private state that the run's calls act on, restored to what the saved steps say. */
+  readonly operations: PrivateOperations;
   /** Whole milliseconds since the epoch, by which each step is timed. */
   readonly now: () => number;
 }
@@ -44,7 +47,8 @@ export interface RunRecording {
  * The journal of the run that calls, which must not have recorded a step before, for this attempt at it. What earlier
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
-export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, storing, now }: RunRecording) {
+export async function openJournal(recording: RunRecording) {
+  const { id, keys, keyId, maxBytes, steps, discover, operations, storing, now } = recording;
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -64,8 +68,15 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, 
         // Now, since the write waits for the call's turn.
         const at = now();
         const { kind, path } = step;
-        const marked = async () => ({ ...(await write(at)), at, ...timeRefusalOf(step) }) as FrameBodies[typeof kind];
-        return asCores(await recordNew({ kind, path, operation: { position: position + 1, name } }, marked));
+        const marked = async () => {
+          const body = await write(at);
+          return { ...body, at, ...timeRefusalOf(step), ...receiptOf(step, operations) } as FrameBodies[typeof kind];
+        };
+        const stored = await recordNew({ kind, path, operation: { position: position + 1, name } }, marked);
+        if (kind === "result") {
+          operations.settle(path, (stored as FrameBodies["result"]).operation);
+        }
+        return asCores(stored);
       }),
   };
   return {
@@ -81,10 +92,17 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, 
 const timeRefusalOf = ({ kind, subject }: JournalStep) =>
   kind === "open" && subject.refusal?.error === codes.timeout ? { timeRefusal: true } : {};
 
-/** What core gave to be recorded, without the journal's own mark. */
+/** What a call did to the private state, which is known once it has ended, whatever its end says of that. */
+function receiptOf({ kind, path }: JournalStep, operations: PrivateOperations) {
+  const operation = kind === "result" ? operations.receiptOf(path) : undefined;
+  return operation && { operation };
+}
+
+/** What core gave to be recorded, without what the journal itself adds. */
 function asCores<Body extends object>(body: Body) {
-  const recorded: Body & { timeRefusal?: true } = { ...body };
+  const recorded: Body & { timeRefusal?: true; operation?: OperationReceipt } = { ...body };
   delete recorded.timeRefusal;
+  delete recorded.operation;
   return recorded;
 }
 

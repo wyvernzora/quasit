@@ -58,6 +58,10 @@ const terms = {
   ],
 };
 
+const lease = { key: "\u0000", id: "00000000-0000-4000-8000-00000000000a" };
+const win = { ...lease, expiresAt: at + 1000, position: 999 };
+const receipt = { at, order: 0, outcome: { status: "succeeded", digest: sha256 } } as const;
+
 const retry = { at, reason: "provider" } as const;
 const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   envelope: [
@@ -107,6 +111,17 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   enter: [{ at, deadlineAt: at + 1000 }],
   result: [
     { at, status: "succeeded", output: value, chargedBytes: 12 },
+    { at, status: "succeeded", output: value, chargedBytes: 12, operation: receipt },
+    { at, status: "succeeded", output: {}, chargedBytes: 2, operation: { ...receipt, acquired: [] } },
+    { at, status: "succeeded", output: {}, chargedBytes: 2, operation: { ...receipt, released: [lease] } },
+    {
+      ...{ at, status: "failed", error: "limit", message: "Exceeded maxBytes", chargedBytes: 0 },
+      operation: { ...receipt, acquired: [win, { ...win, key: "b" }] },
+    },
+    {
+      ...{ at, status: "failed", error: "tool", message: "", errorText: "why", chargedBytes: 3 },
+      operation: { ...receipt, outcome: { status: "failed", error: "tool" } },
+    },
     {
       at,
       status: "failed",
@@ -272,6 +287,27 @@ const wrongTerms: object[] = [
   { sources: [{ name: "a" }] },
 ];
 
+const wrongReceipts: unknown[] = [
+  "sentinel",
+  { ...receipt, sentinel: 1 },
+  { ...receipt, at: at + 0.5 },
+  { ...receipt, at: undefined },
+  { ...receipt, order: -1 },
+  { ...receipt, order: undefined },
+  { ...receipt, outcome: undefined },
+  { ...receipt, outcome: { status: "succeeded", digest: "sentinel" } },
+  { ...receipt, outcome: { status: "succeeded" } },
+  { ...receipt, outcome: { status: "failed", error: "sentinel" } },
+  { ...receipt, outcome: { status: "failed", error: "tool", message: "sentinel" } },
+  { ...receipt, acquired: [{ ...win, id: "sentinel" }] },
+  { ...receipt, acquired: [{ ...win, sentinel: 1 }] },
+  { ...receipt, acquired: [{ ...win, position: 1000 }] },
+  { ...receipt, acquired: [lease] },
+  { ...receipt, acquired: [win, { ...win, position: 1 }] },
+  { ...receipt, released: [win] },
+  { ...receipt, released: [lease, { ...lease, id: win.id.replace("a", "b") }] },
+];
+
 const source = { name: "a", status: "listed", tools: [strictTool], grants: [grant] };
 const wrongListings: unknown[][] = [
   ["sentinel"],
@@ -327,6 +363,9 @@ it.each([
   ["result", { at, status: "failed", error: "tool", message: "", errorText: "x".repeat(1025), chargedBytes: 1025 }],
   // Each is two units of UTF-16 and one code point.
   ["result", { at, status: "failed", error: "tool", message: "", errorText: "😀".repeat(513), chargedBytes: 2052 }],
+  ...wrongReceipts.map(operation => ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, operation }]),
+  ["open", { at, name: "a", driver: "host", operation: receipt }],
+  ["close", { at, status: "succeeded", output: {}, operation: receipt }],
   ["close", { at, status: "succeeded", output: {}, chargedBytes: 2 }],
   ["close", { at, status: "failed", error: "tool", message: "", chargedBytes: 0 }],
   ["close", { at, status: "failed", error: "tool", message: "", errorText: "sentinel" }],
