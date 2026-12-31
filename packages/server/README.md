@@ -615,8 +615,12 @@ the rules that say who may ask and what a check is made in now. All checks of a 
 - What a finished check stores is one transaction. If the connection is lost before Postgres answers its
   `COMMIT`, nobody is told a result, and either all of it is stored or nothing.
 - A test or a review with nothing wrong is stored in `quasit_validation` under the ID of its attempt. It
-  holds for an hour from its claim, which whoever goes by it has to compare under the lock. `readEvidence`
-  rejects evidence that is not of the snapshot, the settings and the scope that its row says.
+  allows new decisions for an hour from its claim, and `expires_at` repeats until when. Nothing removes it.
+- Evidence names the version of the checkers it was made under, a digest of its whole subject and a checksum
+  of all that it says. `readEvidence` rejects evidence that does not fit these, its row or the snapshot and
+  scope that it is asked for. The checksum detects accidental change. It authenticates nothing.
+- Expired evidence, and what earlier checkers found, stays readable. Whoever decides by evidence asks
+  `stillHolds` under the lock, which answers false for both and for another context.
 - `applyCheckSchema` creates the tables of the attempts and the feedback, and start-up does not call it.
   Both keep their snapshot from being deleted. Whoever deletes snapshots takes the lock of the workspace and
   then calls `removeExpiredPins` and `removeExpiredAttempts` first.

@@ -15,8 +15,16 @@ import { heldCalls } from "./held-calls.js";
 
 /** Evidence as plain JSON text, in place of the form it will be kept in. */
 export const plainEvidence: EvidenceCodec = {
-  encode: evidence => Buffer.from(JSON.stringify(evidence)),
-  decode: bytes => JSON.parse(Buffer.from(bytes).toString()) as CheckEvidence,
+  encode: evidence => Buffer.from(JSON.stringify({ form: 1, ...evidence })),
+  decode: bytes => {
+    const { form, ...evidence } = JSON.parse(Buffer.from(bytes).toString()) as CheckEvidence & {
+      readonly form: number;
+    };
+    if (form !== 1) {
+      throw new Error("Another form");
+    }
+    return evidence;
+  },
 };
 
 /** A checker that keeps every subject until the test answers it. */

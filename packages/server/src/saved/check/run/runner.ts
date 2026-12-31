@@ -128,7 +128,7 @@ export class CheckRunner {
   }
 
   /** What to store of a report, with everything encoded that a decision would otherwise wait for. */
-  #finding({ subject }: PreparedRun, { context, claimedAt }: Claimed, report: CheckReport): Finding {
+  #finding({ subject, subjectDigest }: PreparedRun, { context, claimedAt }: Claimed, report: CheckReport): Finding {
     const { scope } = subject;
     if (scope.kind === "save") {
       const bytes = reportBytes(report);
@@ -139,7 +139,7 @@ export class CheckRunner {
         },
       };
     }
-    const evidence = evidenceOf({ subject, context, checkedAt: claimedAt }, report);
+    const evidence = evidenceOf({ subject, subjectDigest, context, checkedAt: claimedAt }, report);
     if (!evidence) {
       return { write: () => Promise.resolve() };
     }

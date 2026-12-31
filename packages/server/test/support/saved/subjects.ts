@@ -1,5 +1,5 @@
 import type { ExplicitScope, SaveScope } from "../../../src/saved/check/queue.js";
-import type { CaseReport, TaskReport } from "../../../src/saved/check/result.js";
+import type { CaseReport, TaskReport, UnresolvedEdge } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { Digest } from "../../../src/saved/identity/ids.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
@@ -51,3 +51,12 @@ export const cleanTask = (name: string): TaskReport => ({
 });
 
 export const cleanCase = (name: string): CaseReport => ({ caseId: `case of ${name}`, findings: [], omitted: 0 });
+
+/** A tool that nobody could ask while checking. */
+export const unasked: UnresolvedEdge = {
+  alias: "send",
+  connection: id("c1"),
+  tool: "send",
+  contract: digest,
+  basis: "pinned",
+};

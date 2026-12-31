@@ -43,25 +43,30 @@ export interface PreparedRun {
   readonly subjectDigest: Digest;
 }
 
-const digestOf = (text: string) => createHash("sha256").update(text).digest("hex") as Digest;
+export const digestOf = (text: string) => createHash("sha256").update(text).digest("hex") as Digest;
 
 /** Two attempts at one draft have the same key whatever tasks they cover, since only one of them can count. */
-function keyOf({ snapshotId, contextId, scope }: CheckRequest) {
+export function keyOf({ snapshotId, contextId, scope }: CheckRequest) {
   const selected = scope.kind === "test" ? [scope.root, scope.caseId ?? null] : [];
   const what = scope.kind === "save" ? [String(scope.draft)] : selected;
   return digestOf(JSON.stringify(["quasit saved check", snapshotId, contextId, scope.kind, ...what]));
 }
 
-function digestOfSubject({ scope, tasks, cases, ...subject }: CheckSubject) {
+/**
+ * One digest of the whole subject. Its context ID stands for the context, with the rules of a test. Stored evidence
+ * repeats the digest, so that another way to make it, or to make a key, would leave that evidence unreadable.
+ */
+export function digestOfSubject({ scope, tasks, cases, ...subject }: CheckSubject) {
   const { attemptId, snapshotId, contextId, membershipDigest } = subject;
   const covered = scope.kind === "save" && scope.coverage !== "all" ? scope.coverage : null;
   const text = encodeJson(
     [
       ["quasit saved check subject", attemptId, keyOf({ snapshotId, contextId, scope }), membershipDigest],
       covered && [[...covered.changed], [...covered.callers]],
-      tasks.map(({ id, name, version, digest, driver, abi, product }) => [
+      tasks.map(({ id, name, version, digest, driver, abi, product, calls }) => [
         ...[id, name, version, digest, driver, abi],
         product,
+        calls && [...calls],
       ]),
       cases.map(({ id, taskId, name, version, digest }) => [id, taskId, name, version, digest]),
     ],

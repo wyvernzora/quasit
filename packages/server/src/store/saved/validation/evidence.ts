@@ -1,10 +1,11 @@
 import { codes, QuasitError } from "@quasit/core";
 
 import {
+  type AskedSubject,
   type CheckEvidence,
   type EvidenceCodec,
   type EvidenceRow,
-  requireSameSubject,
+  isEvidenceOf,
   storedScopes,
 } from "../../../saved/check/run/evidence.js";
 import { guarded, validText } from "../../failure.js";
@@ -40,26 +41,34 @@ const selectRow = `SELECT saved.id, saved.snapshot_id AS "snapshotId", saved.set
 FROM quasit_validation AS saved JOIN quasit_snapshot AS snapshot ON snapshot.id = saved.snapshot_id
 WHERE saved.id = $1 AND octet_length(saved.evidence) > 0`;
 
+type StoredRow = EvidenceRow & { readonly evidence: Uint8Array | null };
+
+function evidenceIn({ evidence: bytes, ...row }: StoredRow, codec: EvidenceCodec, asked: AskedSubject) {
+  try {
+    const evidence = bytes && codec.decode(bytes);
+    if (evidence && isEvidenceOf(evidence, row, asked)) {
+      return evidence;
+    }
+  } catch {
+    // Its own error may quote what is stored.
+  }
+  throw new QuasitError(codes.internal, "Stored evidence is not of what it is stored for");
+}
+
 /**
- * The evidence of a check, or nothing if there is none. Rejects for one that cannot be read or is of something else than
- * its row says. It never changes, so read it before a decision, which then compares its context and expiry with what
- * is so under the lock.
+ * The evidence of a check, or nothing if there is none. Rejects for one that cannot be read, was changed, or is of
+ * something else than its row or `asked` says. One that has expired or was made by earlier checkers is read as any
+ * other. It never changes, so read it before a decision, which then asks under the lock whether it `stillHolds`.
  */
 export async function readEvidence(
   db: Queryable,
   codec: EvidenceCodec,
   validationId: string,
+  asked: AskedSubject,
 ): Promise<CheckEvidence | undefined> {
   validText(validationId);
-  const { rows } = await guarded(db.query(selectRow, [validationId]));
-  const [row] = rows as (EvidenceRow & { readonly evidence: Uint8Array | null })[];
-  if (!row) {
-    return undefined;
-  }
-  if (!row.evidence) {
-    throw new QuasitError(codes.internal, "Stored evidence is longer than any that is stored");
-  }
-  const evidence = codec.decode(row.evidence);
-  requireSameSubject(evidence, row);
-  return evidence;
+  // The caller can go on to change what it passed.
+  const own = structuredClone(asked);
+  const [row] = (await guarded(db.query(selectRow, [validationId]))).rows as StoredRow[];
+  return row && evidenceIn(row, codec, own);
 }
