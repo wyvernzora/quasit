@@ -4,7 +4,7 @@ import type { JsonObject } from "../json.js";
 import type { TokenUsage } from "../token-usage.js";
 
 import { limitsFor } from "./limits.js";
-import { Deadline } from "./deadline.js";
+import { type Counting, Deadline } from "./deadline.js";
 
 type Meter = "maxBytes" | "maxModelRequests" | "maxTokens" | "maxToolCalls";
 
@@ -15,9 +15,9 @@ export class RunBudget {
   readonly #ceiling: number;
   #left: TaskLimits;
 
-  constructor(limits: TaskLimits, signal: AbortSignal, parent?: RunBudget) {
+  constructor(limits: TaskLimits, signal: AbortSignal, parent?: RunBudget, counting?: Counting) {
     this.#left = { ...limits };
-    this.deadline = new Deadline(limits.timeoutMs, parent?.deadline ?? signal);
+    this.deadline = new Deadline(limits.timeoutMs, parent?.deadline ?? signal, counting);
     this.#accounts = [...(parent ? parent.#accounts : []), this];
     this.#ceiling = parent ? parent.#ceiling : limits.maxConcurrency;
   }
@@ -44,8 +44,11 @@ export class RunBudget {
     return left;
   }
 
-  /** `charged` is the call's input, already charged to every ancestor. The child's own account is charged it too. */
-  child(limits?: Partial<TaskLimits>, charged = 0) {
+  /**
+   * `charged` is the call's input, already charged to every ancestor. The child's own account is charged it too. A
+   * timeout of zero refuses the child, also if its time were to begin later.
+   */
+  child(limits?: Partial<TaskLimits>, charged = 0, counting?: Counting) {
     const left = this.remaining();
     left.maxDepth--;
     // Concurrency bounds one invocation's own calls. Only the engine's ceiling caps a child's manifest.
@@ -56,7 +59,7 @@ export class RunBudget {
     if (charged > own.maxBytes) {
       throw new QuasitError(codes.limit, "Exceeded maxBytes");
     }
-    const scope = new RunBudget(own, this.deadline.signal, this);
+    const scope = new RunBudget(own, this.deadline.signal, this, counting);
     scope.#left.maxBytes -= charged;
     scope.deadline.check();
     return scope;

@@ -1,7 +1,8 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
-import { codes, type JsonObject } from "@quasit/core";
+import { codes, type JsonObject, limitsFor } from "@quasit/core";
 
+import { RunBudget } from "../../dist/budget/run.js";
 import { fixture } from "../support/budget.js";
 
 it("reserves the last call once across siblings and resets capacity for a new run", async () => {
@@ -264,3 +265,29 @@ it("leaves no deadline timer behind for a child call refused for its input's siz
     vi.useRealTimers();
   }
 });
+
+it.each(["the process", "the host"])(
+  "a child refused as it is made leaves no timer, by the clock of %s",
+  async whose => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+    let isOver = false;
+    // The parent's time ends right after the child's timer was armed.
+    const now = () => {
+      isOver ||= vi.getTimerCount() > 1;
+      return isOver ? 1000 : 0;
+    };
+    const isHosts = whose === "the host";
+    if (!isHosts) {
+      vi.spyOn(performance, "now").mockImplementation(now);
+    }
+    const counting = isHosts ? { clock: { now } } : {};
+    const parent = new RunBudget(limitsFor({ timeoutMs: 1000 }), new AbortController().signal, undefined, counting);
+    expect(() => parent.child()).toThrow(expect.objectContaining({ code: codes.timeout }));
+    await parent.deadline.observe(Promise.resolve({}));
+    expect(vi.getTimerCount()).toBe(0);
+  },
+);

@@ -9,22 +9,46 @@ function failure(signal: AbortSignal) {
   return signal.reason instanceof Stop ? signal.reason : new Stop(codes.cancelled, "Invocation cancelled");
 }
 
+/** Only goes forward. What its milliseconds are counted from does not matter. */
+export interface Clock {
+  readonly now: () => number;
+}
+
+const processClock: Clock = { now: () => performance.now() };
+
+export interface Counting {
+  /** Counts the time of a deadline that has no other above it, and so of all below. By default the process's own. */
+  readonly clock?: Clock | undefined;
+  /** When a deadline that has no other above it is over by `clock`, whatever its own timeout. */
+  readonly endsAt?: number | undefined;
+  /** The own timeout counts only from `begin`. What is above can end the deadline before. */
+  readonly beginsLater?: boolean;
+}
+
 /** Wall time includes synchronous preparation, even when the timer cannot run until later. */
 export class Deadline<T> {
   readonly #revoked = new AbortController();
   readonly #cancelled: AbortSignal;
   readonly #controller = new AbortController();
   readonly signal: AbortSignal;
+  readonly #clock: Clock;
   readonly #inherited: number;
-  #started = performance.now();
+  readonly #madeAt: number;
+  #beganAt: number | undefined;
   #timeoutMs = Infinity;
-  #expires = Infinity;
   #outcome?: { value: T } | { error: QuasitError };
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(timeoutMs: number, parent: AbortSignal | Deadline<T>) {
+  constructor(
+    timeoutMs: number,
+    parent: AbortSignal | Deadline<T>,
+    { clock = processClock, endsAt = Infinity, beginsLater = false }: Counting = {},
+  ) {
+    this.#clock = parent instanceof Deadline ? parent.#clock : clock;
+    this.#madeAt = this.#clock.now();
+    this.#beganAt = beginsLater ? undefined : this.#madeAt;
     // Only the public remaining time rounds up. Descendants inherit the absolute deadline.
-    this.#inherited = parent instanceof Deadline ? parent.#expires : Infinity;
+    this.#inherited = parent instanceof Deadline ? parent.#endsAt(this.#madeAt) : endsAt;
     const signal = parent instanceof Deadline ? parent.signal : parent;
     this.#cancelled = AbortSignal.any([signal, this.#controller.signal]);
     this.signal = AbortSignal.any([this.#cancelled, this.#revoked.signal]);
@@ -36,6 +60,12 @@ export class Deadline<T> {
     this.#schedule();
   }
 
+  /** Count the own timeout from `at`, or from when this was made. One that has begun goes on as it is. */
+  begin(at = this.#madeAt) {
+    this.#beganAt ??= at;
+    this.#schedule();
+  }
+
   /** Count the own timeout again from now, still within every ancestor's deadline. A stopped deadline stays stopped. */
   restart() {
     if (this.remaining() === 0) {
@@ -44,12 +74,16 @@ export class Deadline<T> {
     if (this.signal.aborted) {
       return;
     }
-    this.#started = performance.now();
+    this.#beganAt = this.#clock.now();
     this.#schedule();
   }
 
+  /** All of an own timeout that has not begun is left. */
+  #endsAt(now: number) {
+    return Math.min(this.#inherited, (this.#beganAt ?? now) + this.#timeoutMs);
+  }
+
   #schedule() {
-    this.#expires = Math.min(this.#inherited, this.#started + this.#timeoutMs);
     clearTimeout(this.#timer);
     const arm = () => {
       if (this.#cancelled.aborted) {
@@ -66,10 +100,12 @@ export class Deadline<T> {
   }
 
   remaining() {
-    return Math.max(0, Math.ceil(this.#expires - performance.now()));
+    const now = this.#clock.now();
+    return Math.max(0, Math.ceil(this.#endsAt(now) - now));
   }
 
   private expire() {
+    clearTimeout(this.#timer);
     this.#controller.abort(new Stop(codes.timeout, "Invocation timed out"));
   }
 
