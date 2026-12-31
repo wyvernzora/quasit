@@ -118,6 +118,59 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   answers differently when read again is recorded as the second answer. No provider of pi-ai 1.10.0
   sends any of these, and nothing uses this code yet. A fix would read each member once and refuse
   a `type` that is no string.
+- **A recorded model request does not compare the order of names inside a tool's schema or a tool
+  call's arguments.** `modelRequest` (`packages/driver-inference/src/provider/model-request.ts`) gives
+  plain data that a recorder compares deeply, and two objects with the same members in another order
+  are equal. A provider reads them in order. The sections of a system message are kept as a list for
+  that reason. Nothing reorders a schema or saved arguments between two evaluations of one task
+  revision today, and nothing sets a recorder yet. A fix would compare the serialized text, with a
+  store that keeps that text as it was written.
+- **A model request that failed before anything was sent is saved as the provider's answer.** With a
+  recorder, a stream that ends in a complete error event is an answer
+  (`packages/driver-inference/src/provider/recording.ts`), also when the error is Pi's own, such as a
+  missing API key, and no request left the process. A later evaluation of the same request repeats
+  that failure after the cause is repaired. Nothing sets a recorder yet. A fix would tell an error
+  that was made before the request was sent from one that the provider returned, which Pi's events do
+  not do.
+- **A replay of saved model answers still needs configured credentials.** The recorder reads no
+  credentials for a saved answer, but Pi's own `prompt` refuses a session without them before it asks
+  for anything (`packages/driver-inference/src/provider/recording.ts` sits behind that check). A run
+  that is taken up again after its credentials were removed fails although every answer it needs is
+  saved. Nothing sets a recorder yet. A fix would give Pi a placeholder credential for a turn that
+  only replays.
+- **An answer and a compaction are still ordered by the clock.** Pi compares an answer's time with the
+  time of the latest compaction in two places. Under a recorder the driver waits for the next
+  millisecond before it gives Pi an answer (`nextMillisecond` in
+  `packages/driver-inference/src/provider/recording.ts`), so each answer is later than all that was
+  stamped before it, also when saved answers follow each other at once. A clock that steps backwards
+  can still make a stale answer look fresh or a fresh one stale, as it can without a recorder, and a
+  later evaluation then asks another request than the first and fails. Nothing sets a recorder yet. A
+  fix would be an order of answers and compactions in Pi that does not go by the clock.
+- **A source that was left after its second of grace can still report a failed credential.** A
+  provider's stream that ignores its abort is left after a second (`untilAbandoned` in
+  `packages/driver-inference/src/provider/recording.ts`), and Pi gets the fixed error. The stream is
+  still read, so when it later ends with a 401 that is reported as a failure of the credential. The
+  turn's error and the usage stay as they were. Nothing sets a recorder yet. A fix would stop reading
+  a stream once it is left.
+- **Under a recorder a summary is not tried again after an overflow that is also retryable.**
+  `recoveryAfter` (`packages/driver-inference/src/provider/recording.ts`) looks for an overflow first,
+  as Pi's main loop does, but Pi's loop for a summary looks only at whether the error can be retried.
+  For an error such as `500 server error: context_length_exceeded` the provider's error can be retried
+  and the one that is delivered cannot, so a summary that Pi would try again without a recorder fails
+  at once with one. The first evaluation and a later one agree. Nothing sets a recorder yet. A fix
+  would save both properties of the error.
+- **A plain error from a reservation of a model request is replaced.** When `reserveModelRequest`
+  throws something that is not a `QuasitError`, the turn fails with a new "Model request denied" and
+  not with what was thrown (`packages/driver-inference/src/provider/attempt.ts`). Core's own
+  reservation refuses only through its budget, so nothing reaches this yet. A host that reserves
+  through a store that can fail will. A fix would keep the error that was thrown.
+- **Two model requests that compare equal can ask the provider for different output limits.** Pi's
+  estimate of the tokens a request has left (`utils/estimate.js` of pi-ai) looks at whether the
+  messages before an answer are newer than it, and the driver stamps its system message anew for each
+  request. `modelRequest` (`packages/driver-inference/src/provider/model-request.ts`) leaves times
+  out, so two requests that are deeply equal were given limits of 13,903 and of 16,000 tokens in a
+  review. Only a request that is really sent is affected, never a saved answer. Nothing sets a
+  recorder yet. A fix would give the system message one time for the whole turn.
 
 ## Server
 
