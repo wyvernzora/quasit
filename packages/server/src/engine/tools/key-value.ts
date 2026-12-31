@@ -9,7 +9,7 @@ const maxValueBytes = 262144;
 const defaultLimit = 100;
 
 /** Text the store refuses fails the call with a sentence its caller can read, which never quotes the text. */
-async function stored<T>(work: Promise<T>) {
+export async function readableEntryText<T>(work: Promise<T>) {
   try {
     return await work;
   } catch (error) {
@@ -17,6 +17,12 @@ async function stored<T>(work: Promise<T>) {
       throw new ToolError("A key, prefix or after is not valid text: it holds a NUL or an unpaired surrogate.");
     }
     throw error;
+  }
+}
+
+export function refuseLargeValue(value: Json) {
+  if (Buffer.byteLength(JSON.stringify(value)) > maxValueBytes) {
+    throw new ToolError("The value is too large: its JSON text may hold at most 262,144 bytes in UTF-8.");
   }
 }
 
@@ -31,7 +37,7 @@ function getTool(store: KeyValueStore): HostTool {
     driver: "host",
     readOnly: true,
     async execute(input) {
-      const found = await stored(store.get(input.namespace as string, input.key as string));
+      const found = await readableEntryText(store.get(input.namespace as string, input.key as string));
       return found ? { found: true, value: found.value } : { found: false };
     },
   };
@@ -43,11 +49,9 @@ function setTool(store: KeyValueStore): HostTool {
     driver: "host",
     async execute(input) {
       const value = input.value as Json;
-      if (Buffer.byteLength(JSON.stringify(value)) > maxValueBytes) {
-        throw new ToolError("The value is too large: its JSON text may hold at most 262,144 bytes in UTF-8.");
-      }
+      refuseLargeValue(value);
       const ttlSeconds = input.ttlSeconds as number | undefined;
-      await stored(store.set(input.namespace as string, input.key as string, value, ttlSeconds));
+      await readableEntryText(store.set(input.namespace as string, input.key as string, value, ttlSeconds));
       return {};
     },
   };
@@ -58,7 +62,7 @@ function deleteTool(store: KeyValueStore): HostTool {
     contract: deleteContract,
     driver: "host",
     async execute(input) {
-      await stored(store.delete(input.namespace as string, input.key as string));
+      await readableEntryText(store.delete(input.namespace as string, input.key as string));
       return {};
     },
   };
@@ -78,7 +82,7 @@ function listTool(store: KeyValueStore): HostTool {
         ...(prefix !== undefined && { prefix }),
         ...(after !== undefined && { after }),
       };
-      const found = await stored(store.list(input.namespace as string, options));
+      const found = await readableEntryText(store.list(input.namespace as string, options));
       const entries = found.slice(0, limit).map(({ key, value }) => ({ key, value }));
       const last = entries.at(-1);
       return { entries, ...(found.length > limit && last && { next: last.key }) };

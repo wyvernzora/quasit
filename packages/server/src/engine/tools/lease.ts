@@ -36,7 +36,7 @@ export const releaseContract = {
 };
 
 /** A key the store refuses fails the call with a sentence its caller can read, which never quotes the key. */
-async function stored<T>(work: Promise<T>) {
+export async function readableLeaseKeys<T>(work: Promise<T>) {
   try {
     return await work;
   } catch (error) {
@@ -47,6 +47,14 @@ async function stored<T>(work: Promise<T>) {
   }
 }
 
+export interface LeaseEntry {
+  readonly key: string;
+  readonly value?: Json;
+}
+
+/** What a claim answers for an entry it won. A value of null is one. */
+export const claimedValue = (entry: LeaseEntry) => (Object.hasOwn(entry, "value") ? (entry.value as Json) : entry.key);
+
 /** `lease/claim` and `lease/release` over the server's lease store. */
 export function leaseTools(store: LeaseStore): HostTool[] {
   return [
@@ -54,25 +62,22 @@ export function leaseTools(store: LeaseStore): HostTool[] {
       contract: claimContract,
       driver: "host",
       async execute(input) {
-        const given = input.entries as { key: string; value?: Json }[];
-        const won = await stored(
+        const given = input.entries as unknown as LeaseEntry[];
+        const won = await readableLeaseKeys(
           store.claim(
             given.map(item => item.key),
             input.ttlSeconds as number,
             (input.limit as number | undefined) ?? given.length,
           ),
         );
-        const values = given.flatMap((item, index) =>
-          won[index] ? [Object.hasOwn(item, "value") ? (item.value as Json) : item.key] : [],
-        );
-        return { claimed: values };
+        return { claimed: given.filter((_, index) => won[index]).map(claimedValue) };
       },
     },
     {
       contract: releaseContract,
       driver: "host",
       async execute(input) {
-        await stored(store.release(input.keys as string[]));
+        await readableLeaseKeys(store.release(input.keys as string[]));
         return {};
       },
     },
