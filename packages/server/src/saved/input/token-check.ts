@@ -59,7 +59,11 @@ export class TokenCheck {
       const tokens = this.#tokenize(piece);
       return typeof tokens === "symbol" ? [] : tokens.values;
     } catch (error) {
-      // The tokenizer has a `RangeError` for its depth and a plain `Error` for its grammar.
+      // The tokenizer has a `RangeError` for its depth and a plain `Error` for its grammar, as the host has for its own
+      // failures. Only the text tells them apart.
+      if (!(error instanceof Error && error.message.toLowerCase().startsWith("parser"))) {
+        throw error;
+      }
       throw new BodyRefusal(error instanceof RangeError ? "too_deep" : "malformed");
     }
   }

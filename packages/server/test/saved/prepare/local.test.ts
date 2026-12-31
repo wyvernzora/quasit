@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { expect, it } from "vitest";
 
-import type { JsonObject, TaskFormat } from "@quasit/core";
+import { type JsonObject, type TaskFormat, TaskRefusal } from "@quasit/core";
 
 import { type LocalFields, prepareLocal } from "../../../src/saved/prepare/local.js";
 import { taskFormats } from "../../../src/server/drivers.js";
@@ -85,47 +85,67 @@ it("the digest is of the exact text of the ABI, the driver, the options and the 
 });
 
 it.each([
-  ["export default (input: object) => {", /^task\.ts:1:\d+: /],
-  ["import 'node:fs'; export default () => 1", /^task\.ts must be self-contained$/],
-  ["export default 123", /^task\.ts must default-export a function/],
-  ["export default () => 1; export default () => 2;", /^task\.ts: Duplicate export 'default'$/],
-])("invalid source after a valid one is refused without a product: %s", (source, message) => {
+  ["export default (input: object) => {", { code: "TS1005", message: "'}' expected.", line: 1, column: 36 }],
+  [
+    "import 'node:fs'; export default () => 1",
+    { code: "not_self_contained", message: "task.ts must be self-contained" },
+  ],
+  [
+    "export default 123",
+    { code: "no_default_function", message: "task.ts must default-export a function (input, { tools })" },
+  ],
+  [
+    "export default () => 1; export default () => 2;",
+    { code: "invalid_module", message: "Duplicate export 'default'" },
+  ],
+])("invalid source after a valid one is refused without a product: %s", (source, problem) => {
   expect(prepare(typescript).state).toBe("prepared");
 
   const refused = prepare({ ...typescript, source });
-  expect(refused).toStrictEqual({
-    state: "refused",
-    diagnostic: { field: "source", message: expect.stringMatching(message) as string },
-  });
+  expect(refused).toStrictEqual({ state: "refused", diagnostic: { field: "source", ...problem } });
   expect(prepare({ ...typescript, source })).toStrictEqual(refused);
 });
 
 it.each([
-  [{}, "Expected nonempty text at /model"],
-  [{ model: "model" }, "Expected provider/model at /model"],
+  [{}, { code: "model_missing", message: "Expected nonempty text at /model", pointer: "/model" }],
+  [{ model: "model" }, { code: "model_malformed", message: "Expected provider/model at /model", pointer: "/model" }],
   [
     { model: "test/model", reasoningEffort: "most" },
-    "Expected one of off, minimal, low, medium, high, xhigh, max at /reasoningEffort",
+    {
+      code: "reasoning_effort_unknown",
+      message: "Expected one of off, minimal, low, medium, high, xhigh, max at /reasoningEffort",
+      pointer: "/reasoningEffort",
+    },
   ],
-])("invalid inference options are a diagnostic: %j", (options, message) => {
+])("invalid inference options are a diagnostic: %j", (options, problem) => {
   expect(prepare({ ...inference, options })).toStrictEqual({
     state: "refused",
-    diagnostic: { field: "options", message },
+    diagnostic: { field: "options", ...problem },
   });
 });
 
-it.each(["options", "source"] as const)("an unexpected failure while reading the %s is thrown as it is", field => {
-  // Each is like an authored mistake in one way only: by its kind, or by the text that the other field's has.
-  const elsewhere = field === "options" ? "task.ts must be self-contained" : "Expected nonempty text at /model";
-  for (const failure of [new Error("The worker is gone"), new SyntaxError("Unexpected end"), new Error(elsewhere)]) {
+it.each([
+  ["options", "Expected nonempty text at /model"],
+  ["source", "task.ts:1:36: '}' expected."],
+  ["source", "task.ts must be self-contained"],
+] as const)("a failure of the host with the text of a refusal of the %s is thrown as it is: %s", (field, text) => {
+  for (const failure of [new Error(text), Object.assign(new SyntaxError(text), { raisedAt: 1 })]) {
     let thrown: unknown;
     try {
-      prepareLocal(inference, failing(failure, field));
+      thrown = prepareLocal(inference, failing(failure, field));
     } catch (error) {
       thrown = error;
     }
     expect(thrown).toBe(failure);
   }
+});
+
+it("the message of a diagnostic is cut to 512 characters, never within one", () => {
+  const refusal = new TaskRefusal("a".repeat(511) + "🦊", { field: "source", reason: "long" });
+  expect(prepareLocal(inference, failing(refusal, "source"))).toStrictEqual({
+    state: "refused",
+    diagnostic: { field: "source", code: "long", message: "a".repeat(511) + "\u{FFFD}" },
+  });
 });
 
 it.each([{ a: undefined }, { a: NaN }, { a: Array(1) }, { a: new Date(0) }])(

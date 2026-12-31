@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import type { Artifact, JsonObject, TaskFormat } from "@quasit/core";
+import { type Artifact, type JsonObject, type TaskFormat, TaskRefusal } from "@quasit/core";
 
 import { encodeJson } from "../../durable/encode-json.js";
 import type { Digest } from "../identity/ids.js";
 
-import { type AuthoredField, type Diagnostic, diagnosticOf } from "./diagnostic.js";
+import { type Diagnostic, diagnosticOf } from "./diagnostic.js";
 
 /** The most bytes that the text of what is digested may have. */
 const maxTextBytes = 16 * 1024 * 1024;
@@ -56,18 +56,14 @@ function productOf({ abi, driver, options }: LocalFields, { version, payload }: 
  * else goes wrong is thrown as it is, since it says nothing of the version and must not be kept as its result.
  */
 export function prepareLocal(fields: LocalFields, format: TaskFormat): Preparation {
-  let field: AuthoredField = "options";
   let artifact;
   try {
-    const compile = format.prepare(fields.options);
-    field = "source";
-    artifact = compile(fields.source);
+    artifact = format.prepare(fields.options)(fields.source);
   } catch (error) {
-    const diagnostic = diagnosticOf(field, error);
-    if (!diagnostic) {
+    if (!(error instanceof TaskRefusal)) {
       throw error;
     }
-    return { state: "refused", diagnostic };
+    return { state: "refused", diagnostic: diagnosticOf(error) };
   }
   return { state: "prepared", product: productOf(fields, artifact) };
 }

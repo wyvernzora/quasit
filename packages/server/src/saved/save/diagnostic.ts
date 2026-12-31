@@ -33,7 +33,10 @@ type Fault = keyof typeof faults;
 
 const isFault = (reason: string): reason is Fault => Object.hasOwn(faults, reason);
 
-/** Holds the text to what a body is held to. A pass says nothing of whether the fields in it are the right ones. */
+/**
+ * Holds the text to what a body is held to. A pass says nothing of whether the fields in it are the right ones. Any
+ * error that is not of the text is thrown as it is.
+ */
 function faultOf(text: string): Fault | undefined {
   const tokens = new TokenCheck(bodyReaderLimits);
   try {
@@ -42,7 +45,13 @@ function faultOf(text: string): Fault | undefined {
     const value = JSON.parse(text) as Json;
     return typeof value === "object" && value !== null && !Array.isArray(value) ? undefined : "not_object";
   } catch (error) {
-    return error instanceof BodyRefusal && isFault(error.reason) ? error.reason : "malformed";
+    if (error instanceof BodyRefusal) {
+      return isFault(error.reason) ? error.reason : "malformed";
+    }
+    if (error instanceof SyntaxError) {
+      return "malformed";
+    }
+    throw error;
   }
 }
 
