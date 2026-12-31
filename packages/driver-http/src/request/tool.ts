@@ -1,5 +1,5 @@
 import { compileSchema, ToolError, type HostTool, type JsonObject } from "@quasit/core";
-import type { Credential, OutgoingRequest, Sender } from "@quasit/connections";
+import type { Credential, OutgoingRequest } from "@quasit/connections";
 
 import { readResponse } from "./response.js";
 import { requestContract } from "./contract.js";
@@ -7,6 +7,8 @@ import { requestUrl } from "./url.js";
 
 /** Matches the engine's default byte budget for one run. */
 const maxResponseBytes = 1048576;
+
+type Send = (url: URL, request: OutgoingRequest) => Promise<Response>;
 
 interface RequestInput {
   method: string;
@@ -20,7 +22,7 @@ interface RequestInput {
  * fix its request is reported to it. Redirects are returned so the credential never follows one, and the task
  * cannot set any header.
  */
-export function requestTool(connection: string, base: URL, auth: Credential | undefined, sender: Sender): HostTool {
+export function requestTool(connection: string, base: URL, auth: Credential | undefined, send: Send): HostTool {
   const contract = requestContract(connection);
   const valid = compileSchema(contract.input, "/input");
   async function execute(input: JsonObject, signal: AbortSignal) {
@@ -32,7 +34,7 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     const outgoing = outgoingRequest(method, body, auth, signal);
     let response: Response;
     try {
-      response = await sender.send(url, outgoing);
+      response = await send(url, outgoing);
     } catch {
       throw new Error("Request failed for " + contract.name);
     }

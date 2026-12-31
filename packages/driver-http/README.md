@@ -10,6 +10,10 @@ secrets are read.
 | `baseUrl` | An `http` or `https` URL without credentials, query or fragment                       |
 | `auth`    | Optional. `header` is the header name. `secret` names the secret whose value it sends |
 
+`httpConnectionWith(handOff)` is the same driver for a host that decides
+[before each request](../connections/README.md#before-each-request) whether it may leave. `method`
+is the HTTP method of the call.
+
 ## The `request` tool
 
 An `http` connection publishes one tool, `<name>/request`, such as `tickets-api/request`. Listing it
