@@ -839,3 +839,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/durable/journal/open.test.ts`, the test of a step's time and the test of a
   record that cannot be sealed do not ask for the fixture that launches the durable runs, so either
   fails before its assertions when it is run alone. A fix would have both ask for it.
+- **Three details of the transaction that queues a durable run have no test.** In
+  `packages/server/test/durable/admission/transaction.test.ts`, nothing shows a callback that catches
+  the refusal of a run it queued and then returns: the transaction is rolled back and the refusal
+  thrown all the same. The two tests that a session is given back do not say whether the transaction
+  was committed or rolled back. And a refusal is compared by its members and not as the same error, so
+  an equal copy would pass. A fix would add the first case, assert the outcome in the two tests, and
+  compare with `toBe`.
