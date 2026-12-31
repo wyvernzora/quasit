@@ -23,7 +23,10 @@ export const authoredFields = Object.keys(taskTextBytes) as readonly AuthoredFie
 export const oversizedField = (task: TaskText) =>
   authoredFields.find(field => Buffer.byteLength(task[field]) > taskTextBytes[field]);
 
-export type CaseField = keyof CaseText | "fixtures";
+/** The texts of a case beside those of its fixtures, in the order in which their faults are told. */
+export const caseTextFields = ["inputText", "expectedOutputText"] as const satisfies readonly (keyof CaseText)[];
+
+export type CaseField = (typeof caseTextFields)[number] | "fixtures";
 
 interface CaseTexts extends CaseText {
   readonly fixtures: readonly FixtureText[];

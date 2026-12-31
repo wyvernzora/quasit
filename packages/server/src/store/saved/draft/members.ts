@@ -1,7 +1,7 @@
 import { memberKey } from "../../../saved/commands/parse.js";
 import type { Original } from "../../../saved/commands/request.js";
 import type { VersionId } from "../../../saved/identity/ids.js";
-import { decodeCase } from "../../../saved/save/authored.js";
+import { decodeCaseHead } from "../../../saved/save/authored.js";
 import { membershipDigest, type SavedCase, type SavedMembers, type SavedTask } from "../../../saved/save/membership.js";
 import type { Heads, Observed } from "../../../saved/save/observed.js";
 import { guarded } from "../../failure.js";
@@ -94,7 +94,7 @@ async function readCaseContents(db: Queryable, cases: readonly UnnamedCase[], ke
   const names = new Map<VersionId, string>();
   const authored = new Map<VersionId, Uint8Array>();
   for await (const stored of readContents(db, "quasit_case_version", [...bySize(cases).values()])) {
-    const { name, taskId } = decodeCase(stored.authored);
+    const { name, taskId } = decodeCaseHead(stored.authored);
     if (taskId !== owners.get(stored.version)) {
       throw new MissingRecords();
     }

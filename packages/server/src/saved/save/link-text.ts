@@ -3,20 +3,17 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { type Json, type JsonObject } from "@quasit/core";
 
 import { encodeJson } from "../../durable/encode-json.js";
-import type { ObjectId } from "../identity/ids.js";
-import type { Link, LinkedBinding } from "../link/target.js";
+import { type Link, type LinkedBinding, type TargetTuple, targetTuple } from "../link/target.js";
 
 const maxToolBytes = 16 * 1024 * 1024;
 
-/** `[kind]`, `[kind, id]` or, for a connection, `[kind, id, tool]`. */
-type TargetText = readonly [kind: Link["target"]["kind"], id?: ObjectId, tool?: string];
 type PinsText = readonly [
   revision: string | null,
   expected: readonly [input: JsonObject, output: JsonObject] | null,
   pins: JsonObject | null,
 ];
-type LinkText = readonly [spelling: string, target: TargetText];
-type ToolText = readonly [alias: string, spelling: string, target: TargetText, ...pins: PinsText];
+type LinkText = readonly [spelling: string, target: TargetTuple];
+type ToolText = readonly [alias: string, spelling: string, target: TargetTuple, ...pins: PinsText];
 
 type Schema = Readonly<Record<string, unknown>>;
 
@@ -55,18 +52,7 @@ function parsed<Value>(stored: string, isValue: (value: unknown) => value is Val
 
 const jsonText = (value: LinkText | ToolText | PinsText) => encodeJson(value as unknown as Json, maxToolBytes);
 
-function targetText(to: Link["target"]): TargetText {
-  switch (to.kind) {
-    case "unresolved":
-      return [to.kind];
-    case "connection":
-      return [to.kind, to.id, to.tool];
-    default:
-      return [to.kind, to.id];
-  }
-}
-
-const targetOf = ([kind, id, tool]: TargetText) =>
+const targetOf = ([kind, id, tool]: TargetTuple) =>
   ({ kind, ...(id !== undefined && { id }), ...(tool !== undefined && { tool }) }) as Link["target"];
 
 const pinsOf = ({ revision, expected, with: pins }: LinkedBinding): PinsText => [
@@ -76,7 +62,7 @@ const pinsOf = ({ revision, expected, with: pins }: LinkedBinding): PinsText => 
 ];
 
 /** The JSON text of `[spelling, target]`. */
-export const encodeLink = ({ spelling, target: to }: Link) => jsonText([spelling, targetText(to)]);
+export const encodeLink = ({ spelling, target: to }: Link) => jsonText([spelling, targetTuple(to)]);
 
 export function decodeLink(stored: string): Link {
   const [spelling, to] = parsed(stored, isLinkText);
@@ -94,7 +80,7 @@ export const encodePins = (tool: LinkedBinding) => jsonText(pinsOf(tool));
  * `0.12345678901234567890` is stored as `0.12345678901234568`.
  */
 export const encodeTool = (tool: LinkedBinding) =>
-  jsonText([tool.alias, tool.link.spelling, targetText(tool.link.target), ...pinsOf(tool)]);
+  jsonText([tool.alias, tool.link.spelling, targetTuple(tool.link.target), ...pinsOf(tool)]);
 
 export function decodeTool(stored: string): LinkedBinding {
   const [alias, spelling, to, revision, expected, pins] = parsed(stored, isToolText);

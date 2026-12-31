@@ -85,14 +85,9 @@ const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
     const unedited = { ...unwritten, name: edit.name, source: edit.source, tools: [] };
     const fields = { ...unedited, ...editedFields(edit, unedited, index) };
     const id = present(batch.command.newIds[index]);
-    batch.draft.tasks.set(id, fields);
-    batch.draft.withNewJson.add(id);
-    return oversized(fields, index);
+    return oversized(batch.draft.createTask(id, fields), index);
   },
   editTask(edit, { draft }, index) {
-    if (edit.options !== undefined) {
-      draft.withNewJson.add(edit.taskId);
-    }
     return oversized(
       draft.editTask(edit.taskId, fields => editedFields(edit, fields, index)),
       index,
@@ -131,14 +126,9 @@ const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
     const unedited = { name, taskId: ownerOf(edit, batch, index), inputText, expectedOutputText: null, fixtures: [] };
     const fields = { ...unedited, ...editedCase(edit, [], index) };
     const id = present(batch.command.newIds[index]);
-    batch.draft.cases.set(id, fields);
-    batch.draft.withNewJson.add(id);
-    return oversized(fields, index);
+    return oversized(batch.draft.createCase(id, fields), index);
   },
   editCase(edit, { draft }, index) {
-    if (edit.inputText !== undefined) {
-      draft.withNewJson.add(edit.caseId);
-    }
     return oversized(
       draft.editCase(edit.caseId, ({ fixtures }) => editedCase(edit, fixtures, index)),
       index,

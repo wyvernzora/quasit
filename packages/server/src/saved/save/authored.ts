@@ -75,8 +75,9 @@ export const encodeCase = ({ name, taskId, inputText, expectedOutputText, fixtur
     ...fixtures.flatMap(fixtureTexts),
   ]);
 
-function decodeForm(form: string, bytes: Uint8Array) {
-  const [found, ...fields] = decodeFields(bytes);
+/** Reads no more than the first `most` fields after the form. */
+function decodeForm(form: string, bytes: Uint8Array, most = Infinity) {
+  const [found, ...fields] = decodeFields(bytes, 1 + most);
   if (found !== form) {
     throw new TypeError("Another form");
   }
@@ -146,6 +147,16 @@ export const decodeCase = (bytes: Uint8Array): StoredCase =>
     }
     const expectedOutputText = expectedIn(presence, expected);
     return { name, taskId: taskId as ObjectId, inputText, expectedOutputText, fixtures: fixturesOf(rest) };
+  });
+
+/** Whose case it is, without a look at its texts, which can be long. */
+export const decodeCaseHead = (bytes: Uint8Array): Pick<StoredCase, "name" | "taskId"> =>
+  readStored(() => {
+    const [name, taskId] = decodeForm(caseForm, bytes, 2);
+    if (name === undefined || taskId === undefined) {
+      throw new TypeError("A field is missing");
+    }
+    return { name, taskId: taskId as ObjectId };
   });
 
 /** Without the name, which every member of a set has beside this digest, so that a rename leaves it as it is. */

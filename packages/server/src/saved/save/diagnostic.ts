@@ -1,6 +1,6 @@
 import type { Json } from "@quasit/core";
 
-import type { AuthoredField } from "../commands/bounds.js";
+import type { AuthoredField, CaseField } from "../commands/bounds.js";
 import type { ObjectId } from "../identity/ids.js";
 import { bodyReaderLimits } from "../input/reader.js";
 import { BodyRefusal } from "../input/refusal.js";
@@ -10,7 +10,15 @@ import { TokenCheck } from "../input/token-check.js";
 export interface SavedDiagnostic {
   readonly subject:
     | { readonly kind: "task"; readonly taskId: ObjectId; readonly field: AuthoredField }
-    | { readonly kind: "case"; readonly caseId: string }
+    | { readonly kind: "case"; readonly caseId: string; readonly field: Exclude<CaseField, "fixtures"> }
+    | {
+        readonly kind: "case";
+        readonly caseId: string;
+        readonly field: "fixtures";
+        /** Its place among the fixtures of the version. */
+        readonly fixture: number;
+        readonly part: "target" | "inputText" | "outputText";
+      }
     | { readonly kind: "workspace" };
   readonly code: string;
   /** It quotes nothing of what was written. */
@@ -27,6 +35,7 @@ const faults = {
   too_deep: "This JSON is nested too deeply",
   too_many_values: "This JSON has too many values",
   not_object: "This JSON is not an object",
+  blank: "This has nothing in it yet",
 } as const;
 
 type Fault = keyof typeof faults;
@@ -59,4 +68,17 @@ function faultOf(text: string): Fault | undefined {
 export function objectDiagnostics(subject: SavedDiagnostic["subject"], text: string): SavedDiagnostic[] {
   const code = faultOf(text);
   return code ? [{ subject, code, message: faults[code] }] : [];
+}
+
+type TaskSubject = Extract<SavedDiagnostic["subject"], { readonly kind: "task" }>;
+
+/** The fields that have nothing in them until their author fills them, and that a task cannot run without. */
+const required: readonly AuthoredField[] = ["description", "inputSchemaText", "outputSchemaText"];
+
+/** What is wrong with a field of a task but its source, as far as its text alone tells. */
+export function taskFieldDiagnostics(subject: TaskSubject, text: string): SavedDiagnostic[] {
+  if (required.includes(subject.field) && text.trim() === "") {
+    return [{ subject, code: "blank", message: faults.blank }];
+  }
+  return subject.field === "description" ? [] : objectDiagnostics(subject, text);
 }

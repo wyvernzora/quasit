@@ -6,6 +6,7 @@ import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import {
   caseDigest,
   decodeCase,
+  decodeCaseHead,
   decodeTask,
   encodeCase,
   encodeTask,
@@ -172,6 +173,18 @@ it("reads back every field of a case and of its fixtures, in their order", () =>
   expect(decodeCase(encodeCase(plain))).toStrictEqual(plain);
 });
 
+it("tells whose case it is without a look at its texts", () => {
+  const bytes = encodeFields([...["quasit saved case 2", "one", "a"], "no more of a case"]);
+  expect(decodeCaseHead(bytes)).toEqual({ name: "one", taskId: "a" });
+  expect(() => decodeCase(bytes)).toThrow("A saved version cannot be read");
+  for (const other of [
+    ["quasit saved case 1", "one", "a"],
+    ["quasit saved case 2", "one"],
+  ]) {
+    expect(() => decodeCaseHead(encodeFields(other))).toThrow("A saved version cannot be read");
+  }
+});
+
 it("digests every decision about a case", () => {
   const [first, second, third, last] = answered.fixtures;
   if (first?.kind !== "recorded" || !second || third?.kind !== "mock" || !last) {
@@ -281,9 +294,13 @@ it("saves JSON that is broken, and tells the author which field to correct", asy
       code: "malformed",
       message: expect.any(String) as string,
     },
-    { subject: { kind: "case", caseId: "c" }, code: "repeated_name", message: expect.any(String) as string },
     {
-      subject: { kind: "case", caseId: newCases[1]?.member.id },
+      subject: { kind: "case", caseId: "c", field: "inputText" },
+      code: "repeated_name",
+      message: expect.any(String) as string,
+    },
+    {
+      subject: { kind: "case", caseId: newCases[1]?.member.id, field: "inputText" },
       code: "not_object",
       message: expect.any(String) as string,
     },
@@ -318,6 +335,6 @@ it("tells what is wrong with a text only where an edit wrote it", async () => {
   const written = await prepared({ versions, edits: [...writes, ...around] }, observed);
   expect(written.diagnostics).toMatchObject([
     { subject: { kind: "task", taskId: "a", field: "options" }, code: "malformed" },
-    { subject: { kind: "case", caseId: "c" }, code: "malformed" },
+    { subject: { kind: "case", caseId: "c", field: "inputText" }, code: "malformed" },
   ]);
 });

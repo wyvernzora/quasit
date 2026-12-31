@@ -37,11 +37,7 @@ async function readySave(
   prepared: PreparedSave,
 ): Promise<ReadySave> {
   const changes = draftDifference(stored.draft, prepared.members);
-  const result = saveResult(
-    prepared.isChanged ? prepared.draftId : prepared.base.draftId,
-    changes,
-    prepared.diagnostics,
-  );
+  const result = saveResult(prepared.isChanged ? prepared.draftId : prepared.base.draftId, changes, prepared);
   return {
     state: "ready",
     prepared,

@@ -19,6 +19,23 @@ export interface Link {
   readonly select?: never;
 }
 
+/** As it is stored and digested: a change here changes both. */
+export type TargetTuple =
+  | readonly [kind: "unresolved"]
+  | readonly [kind: "task" | "builtin", id: ObjectId]
+  | readonly [kind: "connection", id: ObjectId, tool: string];
+
+export function targetTuple(target: Link["target"]): TargetTuple {
+  switch (target.kind) {
+    case "unresolved":
+      return [target.kind];
+    case "connection":
+      return [target.kind, target.id, target.tool];
+    default:
+      return [target.kind, target.id];
+  }
+}
+
 /** An explicit choice of whatever has this name in the proposed set, for a new reference or in place of a link. */
 export interface Selection {
   readonly select: string;

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { Json, ToolBinding } from "@quasit/core";
 
 import { encodeJson } from "../../durable/encode-json.js";
-import type { Link, LinkedBinding } from "../link/target.js";
+import { type LinkedBinding, targetTuple } from "../link/target.js";
 
 import type { Digest } from "./ids.js";
 
@@ -20,20 +20,9 @@ const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).
 
 const digestOf = (value: Json) => sha256(encodeJson(value, maxTextBytes));
 
-function linkIdentity({ spelling, target }: Link): Json {
-  switch (target.kind) {
-    case "unresolved":
-      return [spelling, target.kind];
-    case "connection":
-      return [spelling, target.kind, target.id, target.tool];
-    default:
-      return [spelling, target.kind, target.id];
-  }
-}
-
 /** What an author decided: the exact bytes of each part, in order, and what each alias leads to, in order. */
 export function authoredDigest(parts: readonly Uint8Array[], tools: readonly LinkedBinding[]) {
-  const links = tools.map(({ alias, link }): Json => [alias, linkIdentity(link)]);
+  const links = tools.map(({ alias, link }): Json => [alias, [link.spelling, ...targetTuple(link.target)]]);
   return digestOf(["quasit saved authored", authoredVersion, parts.map(sha256), links]);
 }
 

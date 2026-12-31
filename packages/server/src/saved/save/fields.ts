@@ -17,12 +17,12 @@ export function encodeFields(fields: readonly string[]): Uint8Array {
   return Buffer.concat(parts);
 }
 
-/** The text that `encodeFields` was given. Throws a plain error for any other bytes. */
-export function decodeFields(encoded: Uint8Array): string[] {
+/** The first `most` texts that `encodeFields` was given. Throws a plain error for other bytes, as far as it reads. */
+export function decodeFields(encoded: Uint8Array, most = Infinity): string[] {
   const bytes = Buffer.from(encoded.buffer, encoded.byteOffset, encoded.byteLength);
   const fields: string[] = [];
   let at = 0;
-  while (at < bytes.length) {
+  while (at < bytes.length && fields.length < most) {
     const start = at + 8;
     const end = start + Number(bytes.readBigUInt64BE(at));
     if (end > bytes.length) {

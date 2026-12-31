@@ -36,12 +36,14 @@ export interface SaveResult {
   readonly removedCases: readonly string[];
   /** What the author still has to correct in the new versions. */
   readonly diagnostics: readonly SavedDiagnostic[];
+  /** How many more there are of tasks and cases that have too many to tell. */
+  readonly omittedDiagnostics: number;
 }
 
 export const saveResult = (
   draftId: string,
   { tasks, cases }: DraftDifference,
-  diagnostics: readonly SavedDiagnostic[],
+  { diagnostics, omittedDiagnostics }: Pick<SaveResult, "diagnostics" | "omittedDiagnostics">,
 ): SaveResult => ({
   draftId,
   tasks: tasks.saved.map(({ id, version, name }) => ({ taskId: id, versionId: version, name })),
@@ -49,6 +51,7 @@ export const saveResult = (
   removedTasks: tasks.removed.map(({ id }) => id),
   removedCases: cases.removed.map(({ id }) => id),
   diagnostics,
+  omittedDiagnostics,
 });
 
 export const encodeResult = (result: SaveResult): Uint8Array =>
