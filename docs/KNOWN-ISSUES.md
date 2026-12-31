@@ -527,6 +527,25 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   it reads one body at a time, and `bytes: NaN` fails with a `RangeError` at the first body. Only code
   sets them, and no route uses the reader yet. A fix would refuse anything but a whole number that is
   not negative.
+- **A failure of the host can be kept as a mistake of the author when a saved task is prepared.** The
+  task formats throw plain errors, so `prepareLocal`
+  (`packages/server/src/saved/prepare/diagnostic.ts`) tells a mistake of the author by the text of the
+  message. An error of the host whose message has the same form, such as one that starts with
+  `task.ts:1:1:` or reads `Expected ... at /model`, becomes a diagnostic that would be kept with the
+  version. Neither format gives such a message for anything but the author's fields today. Nothing
+  uses the preparation yet. A fix would have the task formats throw a refusal of a type of its own.
+- **Some mistakes of an author end the preparation of a saved task as a failure of the host.** A
+  source with some 20,000 nested parentheses overflows the compiler's stack, and a source over 16 MiB,
+  or options nested deeper than the encoder allows, are refused by the encoder; `prepareLocal` throws
+  all three on. Nothing wrong is kept with the version, but a worker that tries again after every
+  throw would not stop, and the author would see no reason. Nothing uses the preparation yet. A fix
+  would answer a diagnostic for the encoder's refusals and limit the size of a source before it is
+  compiled.
+- **The product of a prepared task can be changed after its digest was made.** `prepareLocal`
+  (`packages/server/src/saved/prepare/local.ts`) answers a copy that later changes of the fields do
+  not reach, but the copy is not frozen: whoever holds it can assign to its artifact or options, and
+  the digest then names something else. Nothing uses the preparation yet. A fix would freeze the
+  product, or digest it again where it is stored.
 
 ## Console
 
@@ -1097,3 +1116,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/saved/input/content.test.ts` take the value they expect from `JSON.parse` of
   the same text, so the reader is compared with what it is built on. A fix would write the expected
   values out.
+- **Several rules of the preparation of saved tasks have no test.** In
+  `packages/server/test/saved/prepare/local.test.ts` no case tells a product that is a copy from one
+  that shares its options with the caller, none has options without a prototype, and none reaches the
+  cut of a message at 512 characters, the repair of a cut surrogate or the limit of 16 MiB. The
+  patterns that recognise a refusal can be loosened to `/^Expected /` and `/^task\.ts:/`, and the
+  artifact's version can be left out of the digest, with every case passing, since both formats give
+  version 1. The code is right in each. A fix would add a case for each, the last with a format that
+  gives two versions.
