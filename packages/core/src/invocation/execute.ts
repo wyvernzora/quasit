@@ -17,6 +17,12 @@ export interface TaskCall {
   readonly input: JsonObject;
   /** How the task's calls are made, when a journal answers them. */
   readonly calls?: TaskCalls;
+  /**
+   * Gets what is left of the driver, which resolves once that has ended and was disposed. The task then ends without it,
+   * as soon as its outcome is known and its calls have ended. A stop of its deadline is its outcome though the driver
+   * ignores it.
+   */
+  readonly leaveDriver?: (ended: Promise<void>) => void;
 }
 
 export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained" | "startedAt"> {
@@ -30,47 +36,74 @@ export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained"
 }
 
 export async function executeTask(
-  { resolved, input, calls: own }: TaskCall,
+  { resolved, input, calls: own, leaveDriver }: TaskCall,
   options: RunContext,
   budget: RunBudget,
   trace?: InvocationTrace,
 ): Promise<JsonObject> {
-  const { driver, task } = resolved;
   const { deadline } = budget;
   const calls: TaskCalls = own ?? dispatchCalls(resolved, options, budget, trace);
-  let execution: Execution | undefined;
-  let hasOneTime = false;
   const lifetime = { disposed: false };
+  const driving: Driving = {};
   try {
     acceptInput(resolved, input);
     const invocation = invocationHandle({ budget, deadline, calls, trace, options, lifetime });
-    if (calls.enter) {
-      // Also past the deadline, so that the task's steps do not depend on the moment its time ran out.
-      hasOneTime = await calls.enter();
-    }
-    // With nothing awaited before the driver is opened, since a stop can come at any moment until then.
-    deadline.check();
-    execution = await driver.open(task.artifact, contractOf(task.manifest), invocation);
-    if (!hasOneTime) {
-      // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
-      deadline.restart();
-    }
-    deadline.check();
-    const result = await execution.run(input);
-    return acceptOutput(resolved, result, budget);
+    // Also past the deadline, so that the task's steps do not depend on the moment its time ran out.
+    const hasOneTime = calls.enter ? await calls.enter() : false;
+    driving.output = drive(driving, { resolved, input, invocation, hasOneTime }, budget);
+    return await (leaveDriver ? Promise.race([driving.output, deadline.stopped()]) : driving.output);
   } catch (error) {
     deadline.check();
     throw failTask(deadline, error);
   } finally {
     await calls.drain();
-    try {
-      await execution?.dispose();
-    } catch (error) {
-      notify(options.onCleanupError, error);
-    } finally {
+    const ended = endDriver(driving, options).finally(() => {
       // A cancelled provider may account for its last request while the session closes.
       lifetime.disposed = true;
+    });
+    if (leaveDriver) {
+      leaveDriver(ended);
+    } else {
+      await ended;
     }
+  }
+}
+
+/** What a task has of its driver so far. */
+interface Driving {
+  output?: Promise<JsonObject>;
+  execution?: Execution;
+}
+
+interface DrivenTask extends Pick<TaskCall, "resolved" | "input"> {
+  readonly invocation: Invocation;
+  readonly hasOneTime: boolean;
+}
+
+/** Open the driver and run the task, to the output that it is accepted with. */
+async function drive(driving: Driving, { resolved, input, invocation, hasOneTime }: DrivenTask, budget: RunBudget) {
+  const { driver, task } = resolved;
+  const { deadline } = budget;
+  // With nothing awaited before the driver is opened, since a stop can come at any moment until then.
+  deadline.check();
+  const execution = await driver.open(task.artifact, contractOf(task.manifest), invocation);
+  driving.execution = execution;
+  if (!hasOneTime) {
+    // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
+    deadline.restart();
+  }
+  deadline.check();
+  const result = await execution.run(input);
+  return acceptOutput(resolved, result, budget);
+}
+
+/** Wait until the driver has ended, however late, and dispose what it opened. Never rejects. */
+async function endDriver(driving: Driving, { onCleanupError }: RunContext) {
+  await Promise.allSettled([driving.output]);
+  try {
+    await driving.execution?.dispose();
+  } catch (error) {
+    notify(onCleanupError, error);
   }
 }
 

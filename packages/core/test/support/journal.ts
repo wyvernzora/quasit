@@ -149,6 +149,8 @@ export interface World extends Partial<EvaluationHost> {
   readonly reports?: boolean;
   /** What the driver waits for as it opens a task. */
   readonly opening?: (name: string) => Promise<unknown>;
+  /** What it waits for as it disposes one. */
+  readonly disposing?: () => Promise<unknown>;
 }
 
 /** Evaluate `root` against a journal that holds `saved`. */
@@ -174,7 +176,7 @@ export function serve(world: World) {
 }
 
 function hosting(world: World) {
-  const { revisions, handlers, reports = true, opening, ...host } = world;
+  const { revisions, handlers, reports = true, opening, disposing, ...host } = world;
   const opened: string[] = [];
   const disposed: string[] = [];
   const signals: AbortSignal[] = [];
@@ -190,6 +192,7 @@ function hosting(world: World) {
       const start = (input: JsonObject) => handle(reports ? reporting(invocation) : invocation, input);
       const dispose = async () => {
         await setImmediate();
+        await disposing?.();
         disposed.push(name);
       };
       return { run: start, dispose };

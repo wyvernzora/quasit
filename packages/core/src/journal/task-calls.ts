@@ -8,7 +8,7 @@ import { hostRun } from "../call/dispatch.js";
 import { failureCode } from "../engine/run-error.js";
 import type { RunContext } from "../engine/run-setup.js";
 import { codes, QuasitError } from "../errors.js";
-import { executeTask, type TaskCalls } from "../invocation/execute.js";
+import { executeTask, type TaskCall, type TaskCalls } from "../invocation/execute.js";
 import type { JsonObject } from "../json.js";
 import { testCall } from "../test-run/call.js";
 import { describeTool } from "../tools/describe.js";
@@ -46,10 +46,16 @@ interface Caller extends PlacedTask {
 interface OpenedTask extends PlacedTask {
   readonly opened: OpenedCall;
   readonly bounds: TimeBounds;
+  /** Only the root ends without its driver. */
+  readonly leaveDriver?: TaskCall["leaveDriver"];
 }
 
-/** Run a task and the calls it makes, to the end of all of it. */
-export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: OpenedTask, input: JsonObject) {
+/** Run a task and the calls it makes, to the end of all of it but a driver that it leaves. */
+export function runTask(
+  evaluation: Evaluation,
+  { opened, bounds, leaveDriver, ...task }: OpenedTask,
+  input: JsonObject,
+) {
   const { turns, context, isTimed } = evaluation;
   const { path, target, budget } = task;
   const queue = callQueue(path, turns);
@@ -70,7 +76,7 @@ export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: Ope
   };
   const calls = { ...taskCalls(evaluation, caller, queue), startedAt: opened.at, enter };
   turns.resume(path);
-  return executeTask({ resolved: target, input, calls }, context, budget);
+  return executeTask({ resolved: target, input, calls, ...(leaveDriver && { leaveDriver }) }, context, budget);
 }
 
 /**

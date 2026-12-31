@@ -71,32 +71,49 @@ export interface EvaluationHandle {
    */
   readonly response: Promise<JsonObject>;
   /**
-   * The root task's output once its close is recorded. Rejects with a `QuasitError` when the run fails, with a
-   * `ReplayError` when it is not the evaluation its journal holds, and with the journal's own error when that fails.
-   * The last two, and `signal`, make it reject at once, while tasks and tools may still be stopping. The rejection by
-   * `signal` has the code `cancelled` and is no outcome of the run. A task's deadline aborts its signal, and so does going over
-   * its `maxBytes`, `maxTokens` or `maxModelRequests`. Any other limit only refuses a call. After such a stop,
-   * the evaluation waits for what was running to end, so a driver or a tool that ignores its signal holds its caller,
-   * `result` and `settled` until it ends, a nested task's caller included. The host's own limit on a run is what ends
-   * such a run.
+   * The outcome of the run: the root task's output once its close is recorded and all that the journal holds is matched.
+   * Rejects with a `QuasitError` when the run fails, with a `ReplayError` when it is not the evaluation its journal holds,
+   * and with the journal's own error when that fails. The last two, and `signal`, make it reject at once, while tasks and
+   * tools may still be stopping, and the first of them is kept whatever comes after it. The rejection by `signal` has the
+   * code `cancelled` and is no outcome of the run.
+   *
+   * A task's deadline aborts its signal, and so does going over its `maxBytes`, `maxTokens` or `maxModelRequests`. Any
+   * other limit only refuses a call. The root is closed after such a stop, or after it has returned or failed, once all
+   * its calls have ended, and that does not wait for its driver. An output or a failure that came in time stays the
+   * outcome however long this takes. A called task waits for its driver, so one whose driver ignores its signal holds
+   * its caller and `result`, and so does a tool that ignores its own. The host's own limit on a run is what ends such a
+   * run.
    */
   readonly result: Promise<JsonObject>;
   /** Resolves once every driver has ended and was disposed and no tool runs any more, never before `result` settles. Never rejects. */
   readonly settled: Promise<void>;
 }
 
+/** What is heard of the root before all of it has ended. */
+interface RootWatch {
+  /** The root's time is over, and it had neither returned nor failed. */
+  readonly onTimeout: () => void;
+  readonly leaveDriver: (ended: Promise<void>) => void;
+}
+
 /** Evaluate a run against its journal: what the journal holds is answered from it, and the rest is done and recorded. */
 export function evaluateRun(host: EvaluationHost, run: EvaluatedRun, journal: Journal): EvaluationHandle {
   const replay = new Replay(journal, run.signal);
   const notice = Promise.withResolvers<never>();
-  const evaluation = evaluateRoot(host, run, replay, () => {
-    notice.reject(new QuasitError(codes.timeout, failedMessage(run)));
+  let driver = Promise.resolve();
+  const evaluation = evaluateRoot(host, run, replay, {
+    onTimeout: () => {
+      notice.reject(new QuasitError(codes.timeout, failedMessage(run)));
+    },
+    leaveDriver: ended => {
+      driver = ended;
+    },
   });
   const result = replay.conclude(evaluation);
   const response = Promise.race([result, notice.promise]);
   // A host may wait for the result alone.
   response.catch(() => undefined);
-  const settled = Promise.allSettled([result, evaluation]).then(() => undefined);
+  const settled = Promise.allSettled([result, evaluation]).then(() => driver);
   return { response, result, settled };
 }
 
@@ -129,7 +146,7 @@ async function findRoot(host: EvaluationHost, run: EvaluatedRun) {
   return { root, data, modes, bind };
 }
 
-async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Replay, tellTimeout: () => void) {
+async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Replay, watch: RootWatch) {
   const { root, data, modes, bind } = await findRoot(host, run);
   const path = "0";
   const turns = new Turns(replay);
@@ -143,7 +160,8 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
     const target = await bind(budget);
     const callerEnd = run.deadlineAt ?? Number.MAX_SAFE_INTEGER;
     const bounds = { timeoutMs, callerEnd };
-    return runTask(evaluation, { path, target, budget, opened, bounds }, data);
+    const { leaveDriver } = watch;
+    return runTask(evaluation, { path, target, budget, opened, bounds, leaveDriver }, data);
   }
 
   const { end } = openCall(turns, path, root, { input: data });
@@ -153,7 +171,7 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       // Before the budget, which starts a timer that nothing would stop.
       const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
       const budget = new RunBudget(ceilings, replay.signal, undefined, timeOf(run, replay, path));
-      onTimeout(budget, tellTimeout);
+      onTimeout(budget, watch.onTimeout);
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
       throw new QuasitError(failureCode(error), failedMessage(run));
