@@ -3,6 +3,15 @@ import { subscribe, unsubscribe } from "node:diagnostics_channel";
 
 import { onTestFinished } from "vitest";
 
+import { type PreparerOptions, TaskPreparer } from "../../dist/saved/prepare/worker/preparer.js";
+
+/** Its process ends with the test. */
+export function preparer(options?: PreparerOptions) {
+  const made = new TaskPreparer(options);
+  onTestFinished(() => made.close());
+  return made;
+}
+
 /** The processes that this one starts, with their starts and ends in order. */
 export function startedProcesses() {
   const log: string[] = [];

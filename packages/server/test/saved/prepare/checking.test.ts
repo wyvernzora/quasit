@@ -3,9 +3,8 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { type PreparerOptions, TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
 import type { CheckJob } from "../../../src/saved/check/job.js";
-import { startedProcesses } from "../../support/processes.js";
+import { preparer, startedProcesses } from "../../support/processes.js";
 import { reportOf, verdicts } from "../../support/saved/reports.js";
 import { id } from "../../support/saved/saving.js";
 import { callOf, type GivenSelection, interfaceOf, selection, toolCall } from "../../support/saved/selections.js";
@@ -15,12 +14,6 @@ import { stored } from "../../support/saved/stored-task.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const scripted = new URL("../../support/saved/preparing-process.ts", import.meta.url);
-
-function preparer(options?: PreparerOptions) {
-  const made = new TaskPreparer(options);
-  onTestFinished(() => made.close());
-  return made;
-}
 
 /** A check of two tasks, before which the scripted process does what `doing` says. */
 function job(doing = "fine"): CheckJob {

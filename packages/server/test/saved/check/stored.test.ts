@@ -1,6 +1,5 @@
-import { expect, expectTypeOf, it, onTestFinished, vi } from "vitest";
+import { expect, expectTypeOf, it, vi } from "vitest";
 
-import { TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
 import { SavedChecker } from "../../../src/saved/check/checker.js";
 import { CheckGrant } from "../../../src/saved/check/grant.js";
 import type { SaveScope } from "../../../src/saved/check/queue.js";
@@ -11,6 +10,7 @@ import type { PreparationRequest } from "../../../src/saved/prepare/outcome.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { completed, createTask } from "../../support/durable/saves.js";
+import { preparer } from "../../support/processes.js";
 import { preparationWorkspace } from "../../support/saved/preparations.js";
 import { reportOf, verdicts } from "../../support/saved/reports.js";
 import { id } from "../../support/saved/saving.js";
@@ -40,9 +40,8 @@ withPostgres("a check of a stored selection", (url, databaseName) => {
   /** A workspace whose tasks one process prepares and checks. */
   async function checking() {
     const workspace = await preparationWorkspace(url(), opening);
-    const preparer = new TaskPreparer();
-    onTestFinished(() => preparer.close());
-    const prepare = vi.fn((request: PreparationRequest) => preparer.prepare(request));
+    const tasks = preparer();
+    const prepare = vi.fn((request: PreparationRequest) => tasks.prepare(request));
     const coordinator = workspace.coordinator(prepare);
     /** What the statements ask for, and what they get. */
     const statements: string[] = [];
@@ -52,7 +51,7 @@ withPostgres("a check of a stored selection", (url, databaseName) => {
         return workspace.pool.query(text, values);
       },
     };
-    const options = { reads, contracts: answering(), check: preparer.check.bind(preparer) };
+    const options = { reads, contracts: answering(), check: tasks.check.bind(tasks) };
     return {
       ...workspace,
       prepare,

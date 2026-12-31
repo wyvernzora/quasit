@@ -8,10 +8,9 @@ import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { decodeProduct, maxProductBytes, preparationAbis } from "../../../dist/saved/prepare/product.js";
-import { type PreparerOptions, TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
 import type { AuthoredField } from "../../../src/saved/commands/bounds.js";
 import { encodeCase } from "../../../src/saved/save/authored.js";
-import { startedProcesses } from "../../support/processes.js";
+import { preparer, startedProcesses } from "../../support/processes.js";
 import { plainContract } from "../../support/saved/contract.js";
 import { id, observe, plainCase, prepared } from "../../support/saved/saving.js";
 import { stored, type StoredFields } from "../../support/saved/stored-task.js";
@@ -21,12 +20,6 @@ vi.setConfig({ testTimeout: 30_000 });
 
 const scripted = new URL("../../support/saved/preparing-process.ts", import.meta.url);
 const host = fileURLToPath(new URL("../../support/saved/preparing-host.ts", import.meta.url));
-
-function preparer(options?: PreparerOptions) {
-  const made = new TaskPreparer(options);
-  onTestFinished(() => made.close());
-  return made;
-}
 
 const refused = (field: AuthoredField, problem: object) => ({
   state: "refused",
@@ -170,7 +163,7 @@ it("a text or a record is held to its limit in bytes, and an ABI to the present 
     state: "unavailable",
     reason: "unsupported_abi",
   });
-  expect(() => new TaskPreparer({ limits: { memoryMb: 257 } })).toThrow("Expected 1 to 256 as memoryMb");
+  expect(() => preparer({ limits: { memoryMb: 257 } })).toThrow("Expected 1 to 256 as memoryMb");
 });
 
 it("a source that exhausts the compiler's stack is unavailable, and its neighbour is prepared", async () => {
