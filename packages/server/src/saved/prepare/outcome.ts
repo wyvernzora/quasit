@@ -62,14 +62,24 @@ export interface PreparationAnswer {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 
-function isDiagnostic(value: unknown, taskId: ObjectId) {
+const isAbsentOr = (value: unknown, isOne: (value: unknown) => boolean) => value === undefined || isOne(value);
+
+/** Whether what it says of its place, if anything, is a pointer and whole numbers. */
+const hasPlace = ({ pointer, line, column }: Record<string, unknown>) =>
+  isAbsentOr(pointer, it => typeof it === "string") &&
+  isAbsentOr(line, Number.isSafeInteger) &&
+  isAbsentOr(column, Number.isSafeInteger);
+
+/** Whether it is a diagnostic of this task. */
+export function isDiagnostic(value: unknown, taskId: ObjectId): value is TaskDiagnostic {
   if (!isObject(value) || !isObject(value.subject)) {
     return false;
   }
   const { subject } = value;
   const isOfTask = subject.kind === "task" && subject.taskId === taskId;
   const hasField = subject.field === "source" || subject.field === "options";
-  return isOfTask && hasField && typeof value.code === "string" && typeof value.message === "string";
+  const hasTexts = typeof value.code === "string" && typeof value.message === "string";
+  return isOfTask && hasField && hasTexts && hasPlace(value);
 }
 
 function isProduct({ bytes, digest }: Record<string, unknown>) {
