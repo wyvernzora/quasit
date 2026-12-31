@@ -1661,12 +1661,6 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   passes on, so if that error arrives split over two pieces the relay goes on forwarding, and the case
   passes also when the pool does not destroy the socket. Fixes would read the limits from a pool
   opened without options, and keep the start of the error across pieces.
-- **Two checks at the take-up of a durable run have no test of their own.** With the check for a stop
-  taken out of `finish` in `packages/server/src/durable/interruption/veto.ts` every test passes; the
-  library also refuses an outcome from an attempt that is not the owner, so nothing wrong would be
-  stored. And no test runs a real call that is refused for time through to its mark, though one run by
-  hand was marked `time_refusal` at position 3, path `0/0`, with its tool not called. Fixes would
-  close the runs as a finished run is about to return, and add that run.
 - **The test of what a durable run stores seals its steps without their position and name.**
   `packages/server/test/support/durable/carrying.ts` writes and reads its results by their kind and
   path alone, where the journal seals each record with the position and name of its step. So
@@ -1684,3 +1678,23 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   the child's, so a close that no longer waits for a child that was left passes, and both cases need
   the child's driver opened within 500 ms of its entry. Fixes would hold the child's disposal alone,
   look at the records before the tool is released, and wait on the driver's opening.
+- **No test kills a durable host whose task was ended by the timer of its deadline.** The kills in
+  `packages/server/test/durable/interruption/time-kills.test.ts` let time pass by moving the host's
+  monotonic clock (`skipTime` in `packages/server/test/support/durable/cutting.ts`), which calls no
+  timer, so the sandbox or the next check notices the end. The timer itself is tested only in a
+  process that lives on. Nor is a host killed inside the library's own write of a run's outcome: the
+  latest kill comes after the close of the root is stored and before the body returns. Nor would these
+  kills notice a decision that read the clock of the host that takes a run up in place of the times
+  stored with it: that host starts before the deadlines its runs recorded, so both give the same
+  answer. A fix would also call the timers that have come due, cut the library's write of the outcome,
+  and start the next host after those deadlines.
+- **Two counts in the tests that kill a durable host are not asserted, and one helper of theirs is too
+  long.** In `packages/server/test/durable/interruption/kills.test.ts`, "a run killed between its mark
+  and its end keeps that mark and then ends" never looks at what the restart that writes the mark
+  loaded or began: a server that read the revisions before it decided passes it, and only the test
+  beside it fails. The healthy control of `hostToKill`
+  (`packages/server/test/support/durable/killed.ts`) asserts a revision read and a sandbox, and no
+  count of leases or steps, though both counters work. `durableProcess` in
+  `packages/server/test/support/durable/child.ts` has 59 lines, where a function is to have 40. A fix
+  would assert that the marking restart did nothing, add the two counts to the control, and split the
+  helper.
