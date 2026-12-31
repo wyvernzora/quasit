@@ -352,7 +352,8 @@ reaches the `drained` option, which a task's run connects to
 [`Invocation.drained`](../core/README.md#evaluating-a-run-against-a-journal). A served run has none
 and ignores the report.
 Only JSON text crosses the data boundary. The encoder rejects non-finite numbers, accessors, sparse
-arrays and other non-JSON data. It captures built-ins before evaluating the module.
+arrays and other non-JSON data. It captures built-ins before evaluating the module. A negative zero is
+written as `-0`, so it keeps its sign both ways.
 
 Guest code can catch an encoding error before a call leaves the guest. It can also catch a tool's
 rejection, which carries only the generic message `Tool failed` and a `code` to keep host details

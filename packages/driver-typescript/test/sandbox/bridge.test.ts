@@ -34,6 +34,27 @@ test("ESM top-level await, JSON copies and concurrent calls completing in revers
   expect(input.value).toBe(1);
 });
 
+test("a zero keeps its sign in the input, a call, its reply and the output", async () => {
+  const zeros = { negative: -0, listed: [0, -0], positive: 0 };
+  const seen: unknown[] = [];
+  const result = await runSandbox({
+    source: `export default async (input, { tools }) => {
+      const reply = await tools.echo(input);
+      return { input, reply, read: [input.negative, reply.negative, input.positive].map(zero => 1 / zero < 0) };
+    }`,
+    input: zeros,
+    tools: {
+      echo(args) {
+        seen.push(args);
+        return args;
+      },
+    },
+  });
+  // Vitest's equality tells -0 from 0.
+  expect(result).toEqual({ input: zeros, reply: zeros, read: [true, true, false] });
+  expect(seen).toEqual([zeros]);
+});
+
 test("only the supplied aliases are visible and host exceptions stay private", async () => {
   const result = runSandbox({
     source: `export default async (_, { tools }) => {

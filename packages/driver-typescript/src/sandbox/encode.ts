@@ -6,7 +6,7 @@
 export function createEncoder(maxBytes: number) {
   const exceeded = new RangeError();
   const { ownKeys, getPrototypeOf, getOwnPropertyDescriptor } = Reflect;
-  const { hasOwn, prototype } = Object;
+  const { hasOwn, is, prototype } = Object;
   const decimal = String;
   const { isArray } = Array;
   const { isFinite } = Number;
@@ -20,7 +20,8 @@ export function createEncoder(maxBytes: number) {
     function visit(value: unknown, depth: number) {
       if (depth > 64 || text.length > maxBytes) throw exceeded;
       if (value === null || typeof value === "string" || typeof value === "boolean" || isFinite(value)) {
-        text += stringify(value);
+        // `stringify` alone writes a negative zero as `0`.
+        text += is(value, -0) ? "-0" : stringify(value);
         return;
       }
       if (typeof value !== "object") return invalid();
