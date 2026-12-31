@@ -6,6 +6,7 @@ import { evidenceCodec } from "../../../src/saved/check/run/stored-evidence.js";
 import { requiredCases, requiredTasks } from "../../../src/saved/check/scope.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { ObjectId } from "../../../src/saved/identity/ids.js";
+import type { TaskSelection } from "../../../src/saved/prepare/attempt/coordinator.js";
 import type { Saving } from "../../../src/saved/save/selection.js";
 import { readFeedback } from "../../../src/store/saved/validation/feedback.js";
 import type { decisions } from "../durable/decisions.js";
@@ -46,6 +47,12 @@ export const checker =
   (subject: CheckSubject) =>
     Promise.resolve(checkedAs(subject, broken));
 
+interface GivenOptions extends Partial<SavedCheckOptions> {
+  readonly saving?: Saving;
+  /** What to do when tasks are to be prepared, of which nothing is stored. */
+  readonly prepare?: (selection: TaskSelection) => Promise<void>;
+}
+
 export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await checkingWorkspace(url, opening);
   const { rules, rowsOf, bootstrapValidation, pool } = workspace;
@@ -54,13 +61,18 @@ export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeo
   /** The checks of a server, that of `saving`. Their feed is closed with the test. */
   const checks = (
     check: SavedCheckOptions["check"],
-    { saving = workspace.saving, ...options }: Partial<SavedCheckOptions> & { readonly saving?: Saving } = {},
+    { saving = workspace.saving, prepare, ...options }: GivenOptions = {},
   ) => {
     const opened = savedChecks({
       decide: saving.decide,
       reads: saving.reads,
       rules,
-      prepare: () => Promise.resolve(),
+      preparation: {
+        prepare: async selection => {
+          await prepare?.(selection);
+          return { state: "selected", members: [], missing: [] };
+        },
+      },
       check,
       evidence: evidenceCodec,
       onFailure: cause => failures.push(cause),

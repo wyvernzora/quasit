@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 
@@ -193,11 +193,7 @@ withPostgres("the checks of selections", (url, databaseName) => {
   it("are not begun once the only one who waits may not have them made", async () => {
     const { workspace, snapshotId, tasks } = await withTasks("a");
     const held = heldChecker();
-    const prepared: string[] = [];
-    const prepare: SavedCheckOptions["prepare"] = ({ scope }) => {
-      prepared.push(scope.kind);
-      return Promise.resolve();
-    };
+    const prepare = vi.fn(() => Promise.resolve());
     const { selections } = workspace.checks(held.check, { prepare });
     const scope = { kind: "test", root: tasks[0] ?? id("") } as const;
     const before = selections.check(selectionOf("ben", snapshotId, scope), staying());
@@ -211,7 +207,7 @@ withPostgres("the checks of selections", (url, databaseName) => {
       held.answer(1, checkedAs(unwanted));
     });
     expect(await waiting).toEqual({ state: "refused", reason: "unauthorized" });
-    expect(prepared).toEqual(["test"]);
+    expect(prepare).toHaveBeenCalledTimes(1);
     expect(held.subjects).toHaveLength(1);
   });
 

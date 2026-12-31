@@ -11,8 +11,11 @@ import { type CheckSubject, subjectOf } from "../subject.js";
 
 const maxTextBytes = 64 * 1024 * 1024;
 
-/** The members of a snapshot with what only their content says, which never changes. */
-export type Members = Pick<CheckSubject, "tasks" | "cases">;
+/** What only the content of the members says. It never changes, while the rows also say what was prepared by now. */
+export interface MemberContents {
+  readonly calls: Awaited<ReturnType<typeof storedCalls>>;
+  readonly cases: CheckSubject["cases"];
+}
 
 /** What there is to grant before any content is read. It is no subject to check. */
 export const unreadSubject = (
@@ -26,13 +29,22 @@ export const unreadSubject = (
 });
 
 /** It reads the versions of all members of what was granted, which has no place in a decision. */
-export async function membersOf(db: Queryable, grant: CheckGrant, rows: MemberRows): Promise<Members> {
-  const calls = await storedCalls(db, grant);
-  return {
-    tasks: rows.tasks.map(task => ({ ...task, calls: calls.get(task.id) ?? null })),
-    cases: await namedCases(db, rows.cases),
-  };
-}
+export const memberContents = async (
+  db: Queryable,
+  grant: CheckGrant,
+  { cases }: MemberRows,
+): Promise<MemberContents> => ({
+  calls: await storedCalls(db, grant),
+  cases: await namedCases(db, cases),
+});
+
+export const membersOf = (
+  { tasks }: MemberRows,
+  { calls, cases }: MemberContents,
+): Pick<CheckSubject, "tasks" | "cases"> => ({
+  tasks: tasks.map(task => ({ ...task, calls: calls.get(task.id) ?? null })),
+  cases,
+});
 
 /** What one run was started on: the subject for the checker, and what a decision compares it by. */
 export interface PreparedRun {
@@ -83,8 +95,8 @@ function freeze<Value>(value: Value): Value {
   return value;
 }
 
-export function preparedRun(execution: CheckExecution, rows: MemberRows, members: Members): PreparedRun {
+export function preparedRun(execution: CheckExecution, rows: MemberRows, contents: MemberContents): PreparedRun {
   const { membershipDigest } = rows;
-  const subject = freeze(subjectOf({ ...execution, membershipDigest, ...members }));
+  const subject = freeze(subjectOf({ ...execution, membershipDigest, ...membersOf(rows, contents) }));
   return { subject, rows, requestKey: keyOf(execution), subjectDigest: digestOfSubject(subject) };
 }

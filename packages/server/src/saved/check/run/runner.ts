@@ -7,27 +7,25 @@ import { evidenceBytes, insertEvidence } from "../../../store/saved/validation/e
 import { replaceFeedback, reportBytes } from "../../../store/saved/validation/feedback.js";
 import { memberRows } from "../../../store/saved/validation/membership.js";
 import { reportIn } from "../answer.js";
-import type { CheckExecution, CheckRequest } from "../queue.js";
+import type { PreparationCoordinator } from "../../prepare/attempt/coordinator.js";
+import type { CheckExecution } from "../queue.js";
 import type { CheckReport, CheckResult } from "../result.js";
 import type { CheckRules } from "../rules.js";
+import { requiredTasks } from "../scope.js";
 import type { CheckSubject } from "../subject.js";
 
 import { abandonRun, type ClaimedRun, claimRun, finishRun, type GrantedRead, grantRead } from "./decisions.js";
 import { type CheckEvidence, evidenceOf, type EvidenceCodec, type OutstandingEdge } from "./evidence.js";
-import { membersOf, type PreparedRun, preparedRun } from "./subject.js";
+import { prepareTasks } from "./preparation.js";
+import { memberContents, membersOf, type PreparedRun, preparedRun } from "./subject.js";
 
 export interface RunnerOptions {
   readonly decide: PostgresStores["decide"];
   /** Reads of the same primary that wait for no decision. */
   readonly reads: Queryable;
   readonly rules: CheckRules;
-  /**
-   * Have the tasks prepared that a check of this looks at, and keep what comes of them. It is done before the check is
-   * claimed, since what a version was prepared to is part of the subject. It must reject unless each task that it needs
-   * has a stored outcome: a subject whose `product` is null stands for a task that was refused with a diagnostic, and
-   * not for one that nothing is known of.
-   */
-  readonly prepare: (request: CheckRequest) => Promise<void>;
+  /** Prepares the tasks that a check looks at, before it is claimed, since their products are part of its subject. */
+  readonly preparation: Pick<PreparationCoordinator, "prepare">;
   /** The checker. It must end by a limit of its own, sooner than a claim runs out. The subject is its own copy. */
   readonly check: (subject: CheckSubject) => Promise<CheckResult>;
   readonly evidence: EvidenceCodec;
@@ -111,12 +109,15 @@ export class CheckRunner {
     }
   }
 
-  /** Have the tasks prepared, and read what the check is of. Nothing if it is gone. */
-  async #prepare(execution: CheckExecution, { grant }: GrantedRead) {
-    const { reads, prepare } = this.#options;
-    await prepare(execution);
-    const rows = await memberRows(reads, execution.snapshotId);
-    return rows && preparedRun(execution, rows, await membersOf(reads, grant, rows));
+  /** Have the tasks prepared that the scope reaches, and read what the check is of. Nothing if it is gone. */
+  async #prepare(execution: CheckExecution, { grant, rows }: GrantedRead) {
+    const { reads, preparation } = this.#options;
+    const { snapshotId, scope } = execution;
+    const contents = await memberContents(reads, grant, rows);
+    const tasks = requiredTasks({ scope, ...membersOf(rows, contents) });
+    const isThere = await prepareTasks(preparation, { snapshotId, tasks });
+    const prepared = isThere && (await memberRows(reads, snapshotId));
+    return prepared ? preparedRun(execution, prepared, contents) : undefined;
   }
 
   async #check(run: PreparedRun, claimed: Claimed): Promise<RunResult> {

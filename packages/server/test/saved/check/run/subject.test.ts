@@ -9,7 +9,8 @@ import { subjectParts } from "../../../support/saved/subjects.js";
 function runOf(scope: SaveScope | ExplicitScope) {
   const subject = subjectParts(scope);
   const rows: MemberRows = { ...subject, cases: subject.cases.map(one => ({ ...one, bytes: 1 })) };
-  return preparedRun(subject, rows, subject);
+  const calls = new Map(subject.tasks.map(task => [task.id, task.calls]));
+  return preparedRun(subject, rows, { calls, cases: subject.cases });
 }
 
 const saveOf = (coverage: SaveCoverage, draft = 1n) => runOf({ kind: "save", draft, coverage });

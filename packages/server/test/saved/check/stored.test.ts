@@ -187,10 +187,16 @@ withPostgres("a check of a stored selection", (url, databaseName) => {
     expect([...(await storedCalls(workspace.options.reads, grant, { recordBytes: bytes })).values()]).not.toContain(
       null,
     );
-    workspace.statements.length = 0;
-    const refused = storedCalls(workspace.options.reads, grant, { recordBytes: bytes - 1 });
-    await expect(refused).rejects.toMatchObject({ reason: "selection_too_large" });
-    expect(workspace.statements.filter(text => !text.includes("octet_length"))).toEqual([]);
+    for (const [limits, lengthsRead] of [
+      [{ recordBytes: bytes - 1 }, 1],
+      [{ members: 1 }, 0],
+    ] as const) {
+      workspace.statements.length = 0;
+      const refused = storedCalls(workspace.options.reads, grant, limits);
+      await expect(refused).rejects.toMatchObject({ reason: "selection_too_large" });
+      expect(workspace.statements).toHaveLength(lengthsRead);
+      expect(workspace.statements.filter(text => !text.includes("octet_length"))).toEqual([]);
+    }
   });
 
   it("a selection that is too large is refused by its length alone", async () => {

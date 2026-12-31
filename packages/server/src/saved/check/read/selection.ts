@@ -18,27 +18,36 @@ import { CheckRefusal } from "./refusal.js";
 const totalOf = (...lists: (readonly { readonly bytes: number }[])[]) =>
   lists.flat().reduce((sum, { bytes }) => sum + bytes, 0);
 
+function refuseTooMany({ tasks, cases }: CheckSubject, members: number) {
+  if (tasks.length + cases.length > members) {
+    throw new CheckRefusal("selection_too_large");
+  }
+}
+
 /**
  * What each granted task calls, for `withCalls`, by the links that are stored with its version. Null for one that cannot
  * be read or is too large to be prepared. It reads and decodes the versions, so call it before a decision and outside
  * its lock. A version never changes, so what it answers stays true. Rejects with a `CheckRefusal`, before it reads any,
- * if the versions are too large together.
+ * if the members are too many or the versions are too large together.
  */
 export async function storedCalls(
   db: Queryable,
   grant: CheckGrant,
-  { recordBytes }: Pick<SelectionLimits, "recordBytes"> = selectionLimits,
+  limits: Partial<Pick<SelectionLimits, "members" | "recordBytes">> = {},
 ) {
-  const { tasks } = CheckGrant.subjectOf(grant);
-  const members = new Map(tasks.map(task => [task.version, task]));
+  const { members, recordBytes } = { ...selectionLimits, ...limits };
+  const subject = CheckGrant.subjectOf(grant);
+  refuseTooMany(subject, members);
+  const { tasks } = subject;
+  const byVersion = new Map(tasks.map(task => [task.version, task]));
   const calls = new Map<ObjectId, SubjectTask["calls"]>(tasks.map(({ id }) => [id, null]));
-  const sizes = await versionSizes(db, "quasit_task_version", [...members.keys()]);
+  const sizes = await versionSizes(db, "quasit_task_version", [...byVersion.keys()]);
   const readable = sizes.filter(({ bytes }) => fitsRecord(bytes));
   if (totalOf(readable) > recordBytes) {
     throw new CheckRefusal("selection_too_large");
   }
   for await (const { version, authored } of readContents(db, "quasit_task_version", readable)) {
-    const member = members.get(version);
+    const member = byVersion.get(version);
     if (member) {
       calls.set(member.id, linksIn(authored, member)?.calls ?? null);
     }
@@ -119,9 +128,7 @@ export async function selectedRecords(
   subject: CheckSubject,
   { members, recordBytes }: Pick<SelectionLimits, "members" | "recordBytes">,
 ): Promise<SelectedRecords> {
-  if (subject.tasks.length + subject.cases.length > members) {
-    throw new CheckRefusal("selection_too_large");
-  }
+  refuseTooMany(subject, members);
   const taskIds = new Set(requiredTasks(subject));
   const caseIds = new Set(requiredCases(subject));
   const tasks = subject.tasks.filter(({ id }) => taskIds.has(id));

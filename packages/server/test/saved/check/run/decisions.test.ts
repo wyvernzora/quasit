@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 
 import { claimRun, finishRun, grantRead } from "../../../../src/saved/check/run/decisions.js";
-import { membersOf, preparedRun } from "../../../../src/saved/check/run/subject.js";
+import { memberContents, preparedRun } from "../../../../src/saved/check/run/subject.js";
 import type { CheckContext } from "../../../../src/saved/check/context.js";
 import { holdSelection, releaseSelection } from "../../../../src/saved/check/selection/decisions.js";
 import { preparationAbis } from "../../../../src/saved/prepare/product.js";
@@ -37,7 +37,7 @@ withPostgres("the attempts of a check", (url, databaseName) => {
         throw new Error("Nobody waits for the check");
       }
       const { grant, rows } = granted;
-      return preparedRun(execution, rows, await membersOf(pool, grant, rows));
+      return preparedRun(execution, rows, await memberContents(pool, grant, rows));
     };
     return { workspace, held, attempt, version: String(result.tasks[0]?.versionId), snapshotId: result.draftId };
   }
