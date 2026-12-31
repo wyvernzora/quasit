@@ -18,13 +18,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   token usage over `maxTokens`, which is debited before the deadline is looked at and ends the run as
   `limit` (`packages/core/src/budget/run.ts`). It takes code on the host that blocks the event loop
   past the deadline and then fails or reports. A fix would check the deadline first in both places.
-- **A driver that changes an error after throwing it can make a repeated evaluation differ.**
-  `evaluateRun` reads the code of a failed task's error after the task's calls have ended. If the
-  error object changes in between, the recorded close of the task depends on how long that took,
-  and a repeat over the same journal can stop with `ReplayError`. It bites only a driver that runs
-  task code in the engine's own process and hands over the task's own error object; the TypeScript
-  driver builds its errors on the host side of its worker. A fix would read the code when the error
-  is caught, in `packages/core/src/invocation/execute.ts`.
 - **A child task's schema that nests too deeply ends a run as `internal`.** The descriptor of a task
   another task may call is copied for the policy before the child's `input` and `output` schemas are
   compiled (`packages/core/src/bind/edge.ts`), and a schema thousands of levels deep cannot be
@@ -205,12 +198,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `result` find a run by its ID alone, also one of another application in the same database; `close`
   waits without limit for a query under way; and the library writes its warnings as plain text, not
   as JSON lines. The server does not use this code yet; the gaps bite once it does.
-- **A durable run whose end is not stored before a close cuts it off can end otherwise.** The run stays
-  pending, and the next launch takes it up from its saved steps. If a call was open, as when a tool was
-  cut off by the run's timeout, the run then ends as `run_interrupted` and not with its first outcome.
-  The same holds when the library fails to store the end. After such a cutoff the timer of the library's
-  own retry can also keep the process alive a little longer. A fix would store the outcome as a step of
-  the run before the body ends.
+- **A durable run whose end is not stored before a close cuts it off can end otherwise.** The run
+  stays pending, and the next launch takes it up from its saved steps. A run that was out of time has
+  the results of its calls and the close of its root by then, but evaluated again it can take another
+  way than it had, and then ends as `internal` and not with its first outcome, as the entry on a run
+  that is evaluated again after an end by time says. The same holds when the library fails to store
+  the end. After such a cutoff the timer of the library's own retry can also keep the process alive a
+  little longer. A fix would store the outcome as a step of the run before the body ends.
 - **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
   waits until the database answers (`packages/server/src/durable/patient-read.ts`), as does one that
   cannot save that it was interrupted. With as many such runs as the queue has places, 10 by default, no
@@ -366,22 +360,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
   tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
   does not use this code yet. A fix would refuse such a name at admission.
-- **A durable task that its time stopped can be refused when its run is taken up again.** The records of
-  a run say until when a task may run and how it ended, not where it was stopped. If the task has ended, a
-  later attempt runs it again without its former end and compares it (`packages/core/src/budget/deadline.ts`),
-  so it can get further than it had, and the run then ends as `internal` with `replay_mismatch`. Nothing
-  new is called. It bites where the process ends after such a task and before the run does. A task that
-  was stopped between two calls makes the second one then. One whose time was over once its entry was
-  stored ended without its driver, which is opened now: an entry that took 350 ms to store against a
-  limit of 150 ms showed that. The other way round, an attempt that needs longer than the task's whole
-  limit to get from one saved step to the next can stop a task that had gone on, and one that needs two
-  limits does: a step that took 250 ms to be read under a limit of 100 ms showed that, and one that took
-  150 ms did not. A TypeScript task has less than that. Its driver gives the
-  sandbox the task's limit once, as the task starts (`packages/driver-typescript/src/task/run.ts`), and does not
-  count it anew as saved steps are matched, so all that is saved has to be gone through within one limit. A
-  child with 1,500 ms and five calls that had ended well after 88 ms was refused at its close when each saved
-  result took 500 ms to be read. At 0 and at 100 ms each it gave the same output. The server does not use
-  this code yet. A fix would record what stopped the task and where.
+- **A durable task that its time stopped can be refused when its run is taken up again.** The records
+  of a run say until when a task may run and how it ended, not where it was stopped. If the task has
+  ended, a later attempt runs it again without its former end and compares it
+  (`packages/core/src/budget/deadline.ts`), so it can get further than it had, and the run then ends
+  as `internal` with `replay_mismatch`. Nothing new is called. It bites where the process ends after
+  such a task and before the run does. A task that was stopped between two calls makes the second one
+  then. One whose time was over once its entry was stored ended without its driver, which is opened
+  now: an entry that took 350 ms to store against a limit of 150 ms showed that. The other way round,
+  an attempt that needs longer than the task's whole limit to get from one saved step to the next can
+  stop a task that had gone on, and one that needs two limits does: a step that took 250 ms to be read
+  under a limit of 100 ms showed that, and one that took 150 ms did not. A TypeScript task has less
+  than that. Its driver gives the sandbox the task's limit once, as the task starts
+  (`packages/driver-typescript/src/task/run.ts`), and does not count it anew as saved steps are
+  matched, so all that is saved has to be gone through within one limit. A child with 1,500 ms and
+  five calls that had ended well after 88 ms was refused at its close when each saved result took 500
+  ms to be read. At 0 and at 100 ms each it gave the same output. The server does not use this code
+  yet. A fix would record what stopped the task and where.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
@@ -844,6 +839,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   until the close, which then takes its whole second. With a port out of range the pool counts two
   sessions that never connect, for good, and every later read waits out its connection timeout.
   Neither URL could ever work. A fix would refuse such a URL when the pool is opened.
+- **A durable run that is evaluated again after one of its tasks ended by time can end as
+  `internal`.** The records say how each step ended, but not when a task was stopped relative to the
+  reply to one of its calls. A later attempt compares the run step by step
+  (`packages/core/src/journal/replay.ts`) and can take another way than the first: a task goes on past
+  its saved close, one that was cancelled before its turn gets it, or a call that was refused for time
+  is admitted. The run then ends as `internal` with `replay_mismatch` and not as `timeout`; nothing
+  new is called. It takes no crash: an orderly close that comes after the root's close is stored,
+  while the root's disposal is still under way, leaves the run pending, and the next launch evaluates
+  it again. A fix would decide on the server, before anything is evaluated, that a run whose saved
+  steps hold an end by time, a cancellation or a refusal for time is not evaluated again: a complete
+  saved close of the root is stored as the outcome, and anything else is marked interrupted.
 
 ## Console
 
@@ -1328,11 +1334,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
   (`packages/web/src/workflows/use-live.ts`) and the overlay sent with a check
   (`packages/web/src/draft/check.ts`). The tests of those screens replace the request.
-- **A test of core's journal fails on a very slow machine.** "takes a report while a call of the
-  task is under way, though none of them waits" (`packages/core/test/journal/turns.test.ts`) keeps a
-  tool of 500 ms inside its helpers' bound of one second. It passes with each of its three tasks
-  started 90 ms late and fails with "Still pending after a second" when each starts 200 ms late. A
-  fix would give that test a longer bound.
 - **The drivers' test journals name `-0` and `0` alike.** The journals in
   `packages/driver-typescript/test/support/journal.ts` and
   `packages/driver-inference/test/support/journal.ts` name a step with `JSON.stringify`, which loses
