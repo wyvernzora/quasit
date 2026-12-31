@@ -14,6 +14,8 @@ import type { RunBody } from "../../../dist/durable/workflow.js";
 import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
 import { type Cut, cutRun, reachedCut, skipTime } from "./cutting.ts";
+import type { Fate } from "./commits.ts";
+import { cancellationsOf } from "./deciding.ts";
 import { greeting } from "./greeting.ts";
 import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
@@ -77,6 +79,8 @@ const runs = () => {
   return worker.runs();
 };
 
+const cancellations = () => cancellationsOf(worker?.database ?? "");
+
 const commands = {
   open: async (database: string, options?: SentOptions) => {
     worker = await openDurableWorker(database, launchOptions(options), await openWith(database, options));
@@ -128,6 +132,10 @@ const commands = {
   delete: (id: string) => DBOS.deleteWorkflow(id),
   state: () => runs().state,
   cancel: (id: string) => runs().cancel(id),
+  /** Commit the request that the run be cancelled. */
+  askToCancel: (id: string, fates?: Fate[]) => cancellations().ask(id, fates),
+  /** Decide the request that the run be cancelled. */
+  decideCancellation: (id: string, fates?: Fate[]) => cancellations().decide(id, fates),
   openFailing: (database: string) => openDurableWorker(database, {}, () => Promise.reject(launchFailure)),
   /** The drop that follows this failure fails too: the database is gone. */
   openFailingWithoutDatabase: (database: string) =>

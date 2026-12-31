@@ -9,6 +9,8 @@ import { runWorkflowName } from "../workflow.js";
  */
 export const unfinishedStatuses: readonly string[] = ["ENQUEUED", "DELAYED", "PENDING", "SUSPENDED"];
 
+export const cancelledStatus = "CANCELLED";
+
 /**
  * It waits for whoever is about to write how the run ends, and then sees that. A key of another table to the row can
  * still be added, as by a step of the run.

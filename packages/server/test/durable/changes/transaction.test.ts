@@ -53,7 +53,7 @@ withPostgres("the transaction of a change", (_, database) => {
         setImmediate(() => {
           stopping.abort(stopped);
         });
-        await wait(db as never);
+        await wait(db);
         await new Promise(setImmediate);
         await new Promise(setImmediate);
         return db.query("SELECT");

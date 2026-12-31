@@ -4,7 +4,6 @@ import type { Pool, PoolClient } from "pg";
 
 import { guarded } from "../../store/failure.js";
 import { UnknownCommitError } from "../../store/lock/decision.js";
-import type { Queryable } from "../../store/queryable.js";
 
 /** Where a change gets the session for its transaction. */
 export type Sessions = Pick<Pool, "connect">;
@@ -14,7 +13,7 @@ export interface Guarding<Result> {
   readonly signal: AbortSignal;
   /** Throws if the change may not be committed. It is called right before the commit is sent. */
   readonly refuse: () => void;
-  readonly work: (db: Queryable) => Promise<Result>;
+  readonly work: (session: PoolClient) => Promise<Result>;
 }
 
 /** How long a commit that was sent may stay unanswered once nobody waits for the change any more. */

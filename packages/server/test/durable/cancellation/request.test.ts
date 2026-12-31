@@ -6,15 +6,8 @@ import { codes } from "@quasit/core";
 import { askToCancel } from "../../../dist/durable/cancellation/request.js";
 import { unfinishedStatuses } from "../../../dist/durable/cancellation/run-row.js";
 import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
-import {
-  change,
-  facts,
-  lockWaiters,
-  losingCommits,
-  storedIntent,
-  unhurried,
-  unlaunched,
-} from "../../support/durable/cancelling.ts";
+import { change, facts, lockWaiters, storedIntent, unhurried, unlaunched } from "../../support/durable/cancelling.ts";
+import { losingCommits } from "../../support/durable/commits.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { storedRun } from "../../support/durable/recorded.ts";
 import { asAdmin } from "../../support/store/database.js";
@@ -98,7 +91,7 @@ it("a request whose commit is not answered is looked up, and made again only if 
   const { database, pool, enqueue } = await unlaunched();
   for (const fate of ["unanswered", "unsent"] as const) {
     await enqueue(fate);
-    const asked = await askToCancel(losingCommits(pool, fate), asking(fate));
+    const asked = await askToCancel(losingCommits(pool, [fate]), asking(fate));
     const stored = await storedIntent(database, fate);
     expect(asked).toMatchObject({ kind: "recorded", intent: { actor: "ada", requestedAt: stored?.requested_at } });
   }
@@ -107,10 +100,10 @@ it("a request whose commit is not answered is looked up, and made again only if 
 it("a request that cannot be looked up either fails as unknown, and the next one tells", async () => {
   const { database, pool, enqueue } = await unlaunched();
   await enqueue("one");
-  const asked = askToCancel(losingCommits(pool, "unsent", "unsent"), asking("one"));
+  const asked = askToCancel(losingCommits(pool, ["unsent", "unsent"]), asking("one"));
   await expect(asked).rejects.toThrow(UnknownCommitError);
   expect(await storedIntent(database, "one")).toBeUndefined();
-  await expect(askToCancel(losingCommits(pool, "unanswered", "unanswered"), asking("one"))).rejects.toThrow(
+  await expect(askToCancel(losingCommits(pool, ["unanswered", "unanswered"]), asking("one"))).rejects.toThrow(
     UnknownCommitError,
   );
   expect(await askToCancel(pool, asking("one", "bob"))).toMatchObject({ intent: { actor: "ada" } });

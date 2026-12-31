@@ -2,10 +2,11 @@ import { DBOSClient } from "@dbos-inc/dbos-sdk";
 import { DBOSJSON } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { createSystemDatabase } from "@dbos-inc/dbos-sdk/internal/system_database";
 import { GlobalLogger } from "@dbos-inc/dbos-sdk/internal/telemetry/logs";
-import type { Pool, PoolClient } from "pg";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 
-import type { Sessions } from "../../../dist/durable/changes/transaction.js";
+import type { CloseGate } from "../../../dist/durable/cancellation/gate.js";
+import type { DecidingHost } from "../../../dist/durable/cancellation/reconcile.js";
+import { askToCancel } from "../../../dist/durable/cancellation/request.js";
 import { applicationName, runQueue } from "../../../dist/durable/library.js";
 import { runWorkflowName } from "../../../dist/durable/workflow.js";
 import { asAdmin, databaseUrl, openPool } from "../store/database.js";
@@ -75,6 +76,20 @@ export async function facts(database: string, id: string) {
   return { status: run?.status, owner: run?.owner_xid, resolution: intent?.resolution, actor: intent?.actor };
 }
 
+/** A gate that closes at once. */
+export const closing = () => vi.fn<CloseGate>(() => Promise.resolve());
+
+/** What decides the cancellations of the runs, none of which is executed. */
+export const decidingHost = ({ pool, library }: Unlaunched, given: Partial<DecidingHost> = {}) => ({
+  sessions: pool,
+  library,
+  closeGate: closing(),
+  ...given,
+});
+
+export const ask = ({ pool }: Pick<Unlaunched, "pool">, runId: string, actor = "ada") =>
+  askToCancel(pool, { runId, actor, signal: unhurried() });
+
 /** Resolves once so many sessions wait for a lock. */
 export const lockWaiters = (database: string, count: number) =>
   expect
@@ -83,28 +98,3 @@ export const lockWaiters = (database: string, count: number) =>
       return (await asAdmin(query, database)).rowCount;
     }, patience)
     .toBe(count);
-
-/** What becomes of a commit: its answer is lost, or it is lost itself. */
-export type Fate = "unanswered" | "unsent";
-
-/** The sessions of the pool, whose commits come to these ends in turn. Any after them is as usual. */
-export function losingCommits(pool: Pool, ...fates: Fate[]): Sessions {
-  const query = (session: PoolClient) => async (text: string, values?: unknown[]) => {
-    const fate = text === "COMMIT" ? fates.shift() : undefined;
-    if (fate !== "unsent") {
-      const answer = await session.query(text, values);
-      if (fate === undefined) {
-        return answer;
-      }
-    }
-    throw new Error("Connection terminated unexpectedly");
-  };
-  const connect = async () => {
-    const session = await pool.connect();
-    const release = (isBroken?: boolean) => {
-      session.release(isBroken);
-    };
-    return Object.assign(Object.create(session) as PoolClient, { query: query(session), release });
-  };
-  return { connect: connect as Pool["connect"] };
-}
