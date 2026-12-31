@@ -99,15 +99,6 @@ function freeWhenStopped({ deadline: { signal } }: RunBudget, free: () => void) 
   });
 }
 
-/** Tell once the time of a task is over while it goes on, and nothing if anything else ends it first. */
-export function onTimeout({ deadline }: RunBudget, tell: () => void) {
-  deadline.stopped().catch((error: unknown) => {
-    if (failureCode(error) === codes.timeout) {
-      tell();
-    }
-  });
-}
-
 /** Wait for all of `work`, also past its deadline, whose timer then stops. */
 export async function toItsEnd({ deadline }: RunBudget, work: Promise<JsonObject>) {
   await deadline.observe(work).catch(() => undefined);

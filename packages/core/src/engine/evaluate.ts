@@ -7,7 +7,7 @@ import { openCall, type OpenedCall } from "../journal/open-call.js";
 import { deliver } from "../journal/outcome.js";
 import type { Journal } from "../journal/port.js";
 import { Replay } from "../journal/replay.js";
-import { onTimeout, runTask, toItsEnd } from "../journal/task-calls.js";
+import { runTask, toItsEnd } from "../journal/task-calls.js";
 import { Turns } from "../journal/turns.js";
 import type { JsonObject } from "../json.js";
 import { snapshotJson } from "../snapshot-json.js";
@@ -91,8 +91,8 @@ export interface EvaluationHandle {
 
 /** What is heard of the root before all of it has ended. */
 interface RootWatch {
-  /** The root's time is over, and it had neither returned nor failed. */
-  readonly onTimeout: () => void;
+  /** Gets the timeout if the root's time is over and it had neither returned nor failed. */
+  readonly giveNotice: (timeout: QuasitError) => void;
   readonly leaveDriver: (ended: Promise<void>) => void;
 }
 
@@ -102,9 +102,7 @@ export function evaluateRun(host: EvaluationHost, run: EvaluatedRun, journal: Jo
   const notice = Promise.withResolvers<never>();
   let driver = Promise.resolve();
   const evaluation = evaluateRoot(host, run, replay, {
-    onTimeout: () => {
-      notice.reject(new QuasitError(codes.timeout, failedMessage(run)));
-    },
+    giveNotice: notice.reject,
     leaveDriver: ended => {
       driver = ended;
     },
@@ -117,7 +115,8 @@ export function evaluateRun(host: EvaluationHost, run: EvaluatedRun, journal: Jo
   return { response, result, settled };
 }
 
-const failedMessage = ({ task }: EvaluatedRun) => "Task failed: " + task;
+/** All that is told of a failure of the root. */
+const failed = ({ task }: EvaluatedRun, error: unknown) => new QuasitError(failureCode(error), "Task failed: " + task);
 
 /** How the root's time is counted, which has to be known before anything can look at it. */
 function timeOf({ clock, deadlineAt = Infinity }: EvaluatedRun, replay: Replay, path: string): Counting {
@@ -177,10 +176,14 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       // Before the budget, which starts a timer that nothing would stop.
       const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
       const budget = new RunBudget(ceilings, replay.signal, undefined, timeOf(run, replay, path));
-      onTimeout(budget, watch.onTimeout);
+      budget.deadline.stopped().catch((error: unknown) => {
+        if (failureCode(error) === codes.timeout) {
+          watch.giveNotice(failed(run, error));
+        }
+      });
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
-      throw new QuasitError(failureCode(error), failedMessage(run));
+      throw failed(run, error);
     }
   });
   // Its close has its position now, which was the last.

@@ -4,7 +4,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { codes, type Journal, type JsonObject, QuasitError, ReplayError } from "@quasit/core";
 
-import { attemptOn, ending, hostTool, type JournalRecord, memoryJournal, outline } from "../support/journal.js";
+import { attemptOn, ending, hostTool, memoryJournal, outline } from "../support/journal.js";
 import { family, limited, world } from "../support/journal-world.js";
 import { runTime } from "../support/run-time.js";
 import type { Handler } from "../support/test-run.js";
@@ -25,8 +25,8 @@ function latch<T = undefined>() {
 }
 
 /** A journal that stores one step, named `<kind> <path>`, only once the test lets it, or fails there. */
-function holding(place: string, saved: readonly JournalRecord[] = []) {
-  const memory = memoryJournal(saved);
+function holding(place: string) {
+  const memory = memoryJournal();
   const held = latch();
   const record: Journal["record"] = async (position, name, step, write) => {
     if (`${step.kind} ${step.path}` === place) {
@@ -194,20 +194,19 @@ it.each([true, false])(
   "a difference from the journal is the end of the run, with the time over first: %s",
   async isLate => {
     const { time, run } = clocked();
-    const first = attemptOn({ ...world({ root: swallowing }), revisions }, memoryJournal(), run);
+    const answering: Handler = async ({ call }) => {
+      await call("a", {});
+      return {};
+    };
+    const first = attemptOn({ ...world({ root: answering }), revisions }, memoryJournal(), run);
     await first.result;
     const driver = latch<JsonObject>();
     const root: Handler = async ({ call }) => {
-      // The saved close is of a root that answered, and the saved call one of `a`.
       await call(isLate ? "a" : "c", {}).catch(() => undefined);
       return driver.pass();
     };
     const again = world({ root });
-    const made = attemptOn(
-      { ...again, revisions },
-      memoryJournal(isLate ? firstCall(first.journal.records) : first.journal.records),
-      run,
-    );
+    const made = attemptOn({ ...again, revisions }, memoryJournal(first.journal.records), run);
     await driver.reached;
     await time.pass(3 * timeoutMs);
     const end = await ending(made.result);
@@ -222,12 +221,6 @@ it.each([true, false])(
     expect(again.ran).toEqual([]);
   },
 );
-
-/** The root's steps and those of its first call, and then its close where the open of the second was. */
-function firstCall(records: readonly JournalRecord[]) {
-  const close = records.at(-1);
-  return [...records.slice(0, 4), ...(close ? [{ ...close, position: 4 }] : [])];
-}
 
 it.each([
   ["answered", "succeeded"],
