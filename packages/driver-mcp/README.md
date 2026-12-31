@@ -33,7 +33,17 @@ that follows, and for every other message that is not a request, the connection 
 same 60 seconds for the response headers and never reads the response body. A run whose signal
 aborts stops waiting for the handshake at once, and a later run waits at most until those bounds
 before it connects again. `close()` closes every session at once, aborting a handshake or call
-still in progress.
+still in progress, and resolves once no request is left on the network.
+
+Each message is sent once, over the [sender](../connections/README.md#sending-a-request) of its
+session. A call whose reply is lost, or that is answered with a `421 Misdirected Request`, a
+redirect, a 401 or any other status that carries no result, fails, and nothing sends it again: not
+the client, the SDK or the session that replaces the retired one.
+
+A call takes the result for its own ID and nothing less: a whole JSON body, or a whole event with the
+blank line that ends it. JSON or an event that breaks off fails the call. An event stream may end in
+any way after the event with the result. A JSON body that only the close of the connection ends is
+taken when it parses, since no part of a JSON object does.
 
 ## Discovery
 

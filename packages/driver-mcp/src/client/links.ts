@@ -15,7 +15,7 @@ export interface SessionLinks {
 
 export function closeLink(links: SessionLinks, link: SharedLink) {
   links.live.delete(link);
-  return link.client.close().catch(() => undefined);
+  return link.close();
 }
 
 export function retireLink(links: SessionLinks, link: SharedLink) {

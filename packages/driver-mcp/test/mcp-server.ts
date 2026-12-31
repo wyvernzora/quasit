@@ -130,8 +130,8 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0, onL
   };
 }
 
-/** Load one MCP connection named policy with the shared test secret. */
-export function connectMcp(url: string, header = "Authorization") {
+/** Load one MCP connection named policy with the shared test secret, with what closes it before the test finishes. */
+export function openMcp(url: string, header = "Authorization") {
   const source = { policy: { driver: "mcp", url, auth: { header, secret: "token" } } };
   const connections = connectionsOf(source, secretsOf({ token: secret }), { mcp: mcpConnection });
   onTestFinished(connections.close);
@@ -139,5 +139,8 @@ export function connectMcp(url: string, header = "Authorization") {
   if (!policy) {
     throw new Error("Expected the policy source");
   }
-  return policy;
+  return { policy, close: connections.close };
 }
+
+/** The source of an MCP connection that closes when the test finishes. */
+export const connectMcp = (url: string, header?: string) => openMcp(url, header).policy;

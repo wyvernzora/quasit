@@ -23,6 +23,8 @@ export interface McpLink {
   readonly client: Client;
   /** The client once its handshake completes. Rejects if the handshake fails or the client closes first. */
   readonly ready: Promise<Client>;
+  /** Closes the client, which aborts its requests, and resolves once none is left on the network. */
+  readonly close: () => Promise<void>;
 }
 
 /**
@@ -35,13 +37,17 @@ export function mcpLink(endpoint: URL, auth: Credential | undefined, onClose: ()
     { name: "quasit", version: "0.0.0" },
     { capabilities: {}, logger: {}, jsonSchemaValidator: engineValidates },
   );
-  const { fetch, settle, answeredJson } = mcpFetch(endpoint, auth);
+  const { fetch, settle, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth);
   const transport = new StreamableHTTPClientTransport(endpoint, { fetch, reconnectionOptions: noResumption });
   const awaiting = new Set<unknown>();
   endStreamsOnResponse(transport, awaiting, settle);
   failRequestsOnStreamEnd(transport, awaiting, answeredJson);
   const ready = connected(client, transport, onClose);
-  return { client, ready };
+  const close = async () => {
+    await client.close().catch(() => undefined);
+    await closeNetwork();
+  };
+  return { client, ready, close };
 }
 
 function connected(client: Client, transport: StreamableHTTPClientTransport, onClose: () => void) {

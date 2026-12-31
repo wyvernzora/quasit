@@ -1,9 +1,14 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { ProtocolError } from "@modelcontextprotocol/client";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { mcpLink } from "../../src/client/link.js";
 import { endedWithoutResult } from "../../src/client/stream-end.js";
+import { mcpFetch } from "../../src/http/fetch.js";
 import { serveRaw } from "../support/raw-mcp.js";
+
+vi.mock(import("../../src/http/fetch.js"), { spy: true });
 
 it("reports no error for a stream that delivers its result and then ends", async () => {
   const server = await serveRaw([{ name: "ping", inputSchema: { type: "object" } }], (message, response) => {
@@ -92,4 +97,24 @@ it("fails a redirected notification without asking where the redirect points", a
   });
   await expect(mcpLink(new URL(server.url), undefined, () => undefined).ready).rejects.toThrow();
   expect(server.received.map(({ url }) => url)).not.toContain("/other");
+});
+
+it("closes only once its network client has", async () => {
+  const networkClosed = Promise.withResolvers<undefined>();
+  const actual = await vi.importActual<typeof import("../../src/http/fetch.js")>("../../src/http/fetch.js");
+  vi.mocked(mcpFetch).mockImplementationOnce((...given) => {
+    const network = actual.mcpFetch(...given);
+    return { ...network, close: () => network.close().then(() => networkClosed.promise) };
+  });
+  const { url } = await serveRaw([], () => false);
+  const { ready, close } = mcpLink(new URL(url), undefined, () => undefined);
+  await ready;
+  let closed = false;
+  const closing = close().then(() => {
+    closed = true;
+  });
+  await delay(50);
+  expect(closed).toBe(false);
+  networkClosed.resolve(undefined);
+  await closing;
 });

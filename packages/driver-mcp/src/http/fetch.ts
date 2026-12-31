@@ -1,6 +1,6 @@
 import { DEFAULT_REQUEST_TIMEOUT_MSEC, type FetchLike } from "@modelcontextprotocol/client";
 
-import type { Credential } from "@quasit/connections";
+import { requestSender, type Credential, type OutgoingRequest, type Sender } from "@quasit/connections";
 
 import { trackedResponse, trackRequest } from "./tracking.js";
 
@@ -11,8 +11,9 @@ interface Message {
 }
 
 /**
- * The fetch the SDK transport uses. It attaches the credential only to requests for the configured origin.
- * Neither the platform nor the SDK follows a redirect: one fails its exchange, whatever it points at.
+ * The fetch the SDK transport uses, over a client that sends each request once. It attaches the credential only to
+ * requests for the configured origin.
+ * Neither the client nor the SDK follows a redirect: one fails its exchange, whatever it points at.
  * Every GET is answered locally with 405, as a server without one would answer: the connection opens no
  * standalone stream and does not resume a response stream.
  * A message that is not a request waits at most the SDK's request timeout for its response headers.
@@ -21,8 +22,10 @@ interface Message {
  * has arrived, so a server that holds the stream open holds nothing. A cancelled request's response ends too.
  * `pending()` counts the responses still tracked. `answeredJson(id)` says, once, whether a request got a
  * JSON response, which the SDK has read in full by the time its `send` resolves.
+ * `close()` resolves once every request has ended, so it waits for whatever the SDK has not aborted by then.
  */
 export function mcpFetch(endpoint: URL, auth: Credential | undefined) {
+  const sender = requestSender();
   const tracked = new Map<unknown, () => void>();
   const answeredAsJson = new Set<unknown>();
   const settle = (id: unknown) => {
@@ -33,19 +36,19 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined) {
       return new Response(null, { status: 405 });
     }
     const url = new URL(input);
-    const headers = credentialed(init.headers, url, endpoint, auth);
-    const message = jsonRpcMessage(init.body);
+    const outgoing = unsignalled(init, credentialed(init.headers, url, endpoint, auth));
+    const message = jsonRpcMessage(outgoing.body);
     if (message?.method === "notifications/cancelled") {
       settle(message.params?.requestId);
     }
     const id = typeof message?.method === "string" ? message.id : undefined;
     if (id === undefined) {
-      return headersOnly(url, { ...init, headers, redirect: "manual" });
+      return headersOnly(sender, url, outgoing, init.signal);
     }
     const request = trackRequest(tracked, id, init.signal);
     let response: Response;
     try {
-      response = unredirected(await fetch(url, { ...init, headers, signal: request.signal, redirect: "manual" }));
+      response = unredirected(await sender.send(url, { ...outgoing, signal: request.signal }));
     } catch (error) {
       request.release();
       throw error;
@@ -53,11 +56,18 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined) {
     return trackedResponse(response, request, answeredAsJson);
   };
   const answeredJson = (id: unknown) => answeredAsJson.delete(id);
-  return { fetch: fetcher, settle, pending: () => tracked.size, answeredJson };
+  return { fetch: fetcher, settle, pending: () => tracked.size, answeredJson, close: sender.close };
 }
 
-function jsonRpcMessage(body: RequestInit["body"]): Message | undefined {
-  if (typeof body !== "string") {
+type Unsignalled = Omit<OutgoingRequest, "signal">;
+
+/** What the SDK asks to send. Its only bodies are JSON texts. */
+function unsignalled({ method = "GET", body }: RequestInit, headers: Headers): Unsignalled {
+  return typeof body === "string" ? { method, headers, body } : { method, headers };
+}
+
+function jsonRpcMessage(body: string | undefined): Message | undefined {
+  if (body === undefined) {
     return undefined;
   }
   const message: unknown = JSON.parse(body);
@@ -82,14 +92,14 @@ function unredirected(response: Response) {
 }
 
 /** An exchange that carries no request needs only its status and headers, so its body is never read. */
-async function headersOnly(url: URL, init: RequestInit) {
+async function headersOnly(sender: Sender, url: URL, outgoing: Unsignalled, given: RequestInit["signal"]) {
   const deadline = new AbortController();
   const timer = setTimeout(() => {
     deadline.abort(new Error("No response headers"));
   }, DEFAULT_REQUEST_TIMEOUT_MSEC);
-  const signal = init.signal ? AbortSignal.any([init.signal, deadline.signal]) : deadline.signal;
+  const signal = given ? AbortSignal.any([given, deadline.signal]) : deadline.signal;
   try {
-    const response = unredirected(await fetch(url, { ...init, signal }));
+    const response = unredirected(await sender.send(url, { ...outgoing, signal }));
     response.body?.cancel().catch(() => undefined);
     const { status, statusText, headers } = response;
     return new Response(null, { status, statusText, headers });
