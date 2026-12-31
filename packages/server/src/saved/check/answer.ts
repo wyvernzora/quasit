@@ -28,13 +28,13 @@ export interface CheckAnswer {
 
 type Schema = Readonly<Record<string, unknown>>;
 
-const object = (properties: Record<string, Schema>, ...optional: string[]) => ({
+export const object = (properties: Record<string, Schema>, ...optional: string[]) => ({
   type: "object",
   properties,
   required: Object.keys(properties).filter(name => !optional.includes(name)),
   additionalProperties: false,
 });
-const list = (items: Schema) => ({ type: "array", items });
+export const list = (items: Schema) => ({ type: "array", items });
 const text = (maxLength: number) => ({ type: "string", minLength: 1, maxLength });
 
 const id = text(200);

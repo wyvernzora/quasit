@@ -2,7 +2,7 @@ import { onTestFinished } from "vitest";
 
 import { savedChecks, type SavedCheckOptions } from "../../../src/saved/check/open.js";
 import type { CheckFinding, CheckReport, CheckResult } from "../../../src/saved/check/result.js";
-import type { CheckEvidence, EvidenceCodec } from "../../../src/saved/check/run/evidence.js";
+import { evidenceCodec } from "../../../src/saved/check/run/stored-evidence.js";
 import { requiredCases, requiredTasks } from "../../../src/saved/check/scope.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { ObjectId } from "../../../src/saved/identity/ids.js";
@@ -12,20 +12,6 @@ import type { decisions } from "../durable/decisions.js";
 
 import { checkingWorkspace } from "./checking.js";
 import { heldCalls } from "./held-calls.js";
-
-/** Evidence as plain JSON text, in place of the form it will be kept in. */
-export const plainEvidence: EvidenceCodec = {
-  encode: evidence => Buffer.from(JSON.stringify({ form: 1, ...evidence })),
-  decode: bytes => {
-    const { form, ...evidence } = JSON.parse(Buffer.from(bytes).toString()) as CheckEvidence & {
-      readonly form: number;
-    };
-    if (form !== 1) {
-      throw new Error("Another form");
-    }
-    return evidence;
-  },
-};
 
 /** A checker that keeps every subject until the test answers it. */
 export function heldChecker() {
@@ -76,7 +62,7 @@ export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeo
       rules,
       prepare: () => Promise.resolve(),
       check,
-      evidence: plainEvidence,
+      evidence: evidenceCodec,
       onFailure: cause => failures.push(cause),
       ...options,
     });

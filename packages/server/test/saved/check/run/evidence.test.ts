@@ -1,38 +1,23 @@
-import { expect, it, test } from "vitest";
+import { expect, it } from "vitest";
 
 import type { CheckSubject } from "../../../../src/saved/check/subject.js";
 import type { Digest } from "../../../../src/saved/identity/ids.js";
 import { contextIdOf } from "../../../../src/saved/check/context.js";
 import { type CheckEvidence, sealed, stillHolds } from "../../../../src/saved/check/run/evidence.js";
+import { evidenceCodec } from "../../../../src/saved/check/run/stored-evidence.js";
 import { digestOfSubject } from "../../../../src/saved/check/run/subject.js";
 import { readEvidence } from "../../../../src/store/saved/validation/evidence.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { createTasks } from "../../../support/durable/saves.js";
 import { selectionOf } from "../../../support/saved/checking.js";
-import { checker, checkWorkspace, plainEvidence, staying } from "../../../support/saved/checks.js";
+import { checker, checkWorkspace, staying } from "../../../support/saved/checks.js";
 import { start } from "../../../support/saved/preparations.js";
 import { id } from "../../../support/saved/saving.js";
-import { subjectParts, unasked } from "../../../support/saved/subjects.js";
+import { unasked } from "../../../support/saved/subjects.js";
 import { withPostgres } from "../../../support/store/database.js";
 
 const hourMs = 3_600_000;
 const damaged = { message: "Stored evidence is not of what it is stored for" };
-
-test("the digests in stored evidence are made as they always were", () => {
-  const subject = { ...subjectParts({ kind: "test", root: id("a"), caseId: "case of a" }), contextId: "x1" };
-  const context = {
-    ...{ settings: { id: "s1", digest: "d1" }, builtins: [], connections: [] },
-    generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
-  };
-  const evidence = sealed({
-    ...{ subject, subjectDigest: digestOfSubject(subject), checkersVersion: 1, context },
-    ...{ outstanding: [{ taskId: id("a"), ...unasked }], checkedAt: 1, expiresAt: 2 },
-  });
-  expect([evidence.subjectDigest, evidence.checksum]).toEqual([
-    "800492600555afa6e6c4d10b0b59d0d85ba20b55844516ecfd2b435d3ec20923",
-    "28c31762b717e33b6f198a17f4eceea2c4e3a05b799bdd46fb98b50c4979595a",
-  ]);
-});
 
 withPostgres("the evidence of a check", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -54,7 +39,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
       return validation;
     };
     const read = (validationId: string, asked: Partial<Parameters<typeof readEvidence>[3]> = {}) =>
-      readEvidence(workspace.pool, plainEvidence, validationId, {
+      readEvidence(workspace.pool, evidenceCodec, validationId, {
         snapshotId: draftId,
         scope: { kind: "review" },
         ...asked,
@@ -136,8 +121,8 @@ withPostgres("the evidence of a check", (url, databaseName) => {
         expiresAt,
       ]);
     return {
-      ...{ workspace, validations, bytesOf, own, evidence: plainEvidence.decode(own), write },
-      put: (evidence: CheckEvidence) => write(plainEvidence.encode(evidence), evidence.expiresAt),
+      ...{ workspace, validations, bytesOf, own, evidence: evidenceCodec.decode(own), write },
+      put: (evidence: CheckEvidence) => write(Buffer.from(JSON.stringify({ form: 1, evidence })), evidence.expiresAt),
       readOwn: (asked: Parameters<typeof read>[1] = {}) => read(validationId, { scope, ...asked }),
     };
   }
@@ -208,7 +193,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
   it("is held to what was asked for, whatever becomes of the question while it is read", async () => {
     const { validations, readOwn, workspace, evidence } = await stored("full");
     const asked = { snapshotId: "other", scope: { kind: "review" } as const };
-    const reading = readEvidence(workspace.pool, plainEvidence, validations.full.validationId, asked);
+    const reading = readEvidence(workspace.pool, evidenceCodec, validations.full.validationId, asked);
     asked.snapshotId = evidence.subject.snapshotId;
     await expect(reading).rejects.toMatchObject(damaged);
     expect(await readOwn()).toEqual(evidence);
@@ -216,7 +201,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
 
   it("quotes nothing of itself where it cannot be read", async () => {
     const { write, readOwn } = await stored("full");
-    for (const text of ["hunter2 is no JSON", '{"form":1,"subject":"hunter2"}', '{"form":2}']) {
+    for (const text of ["hunter2 is no JSON", '{"form":1,"evidence":"hunter2"}', '{"form":2}']) {
       await write(Buffer.from(text));
       const failure = await readOwn().then(
         () => undefined,

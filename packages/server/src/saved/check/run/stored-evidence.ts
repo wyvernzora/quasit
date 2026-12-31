@@ -1,0 +1,77 @@
+import { Ajv2020 } from "ajv/dist/2020.js";
+
+import { codes, QuasitError } from "@quasit/core";
+
+import { list, object } from "../answer.js";
+
+import type { CheckEvidence, EvidenceCodec } from "./evidence.js";
+
+/** Change it whenever the form of what is written changes, and go on to read the forms before it. */
+const formVersion = 1;
+
+const text = { type: "string" };
+const digest = { type: "string", pattern: "^[0-9a-f]{64}$" };
+const time = { type: "integer", minimum: 0 };
+const named = { id: text, name: text };
+
+/** An attempt at a save proves nothing, so it has no form here. */
+const scope = {
+  oneOf: [
+    object({ kind: { const: "review" } }),
+    object({ kind: { const: "test" }, root: text, caseId: text }, "caseId"),
+  ],
+};
+const task = object({
+  ...{ ...named, version: text, digest, driver: text, abi: text },
+  product: { anyOf: [digest, { type: "null" }] },
+  calls: { anyOf: [list(text), { type: "null" }] },
+});
+const subject = object({
+  ...{ attemptId: text, snapshotId: text, contextId: text, scope, membershipDigest: digest },
+  tasks: list(task),
+  cases: list(object({ ...named, taskId: text, version: text, digest })),
+});
+const context = object(
+  {
+    settings: object({ id: text, digest: text }),
+    generations: object({ policy: text, permissions: text, credentials: text, builtins: text }),
+    builtins: list(object(named)),
+    connections: list(object({ ...named, destination: text, contracts: text })),
+    test: object({ permissions: digest, fixtures: digest }),
+  },
+  "test",
+);
+const outstanding = object({
+  ...{ taskId: text, alias: text, connection: text, tool: text, contract: digest },
+  basis: { enum: ["pinned", "same destination"] },
+});
+
+const evidence = object({
+  ...{ subject, subjectDigest: digest, checkersVersion: time, context },
+  ...{ outstanding: list(outstanding), checkedAt: time, expiresAt: time, checksum: digest },
+});
+
+interface StoredEvidence {
+  readonly form: typeof formVersion;
+  readonly evidence: CheckEvidence;
+}
+
+const hasForm = new Ajv2020().compile<StoredEvidence>(object({ form: { const: formVersion }, evidence }));
+
+const namesItsRules = ({ subject: { scope: ofScope }, context: { test } }: CheckEvidence) =>
+  (ofScope.kind === "test") === (test !== undefined);
+
+/** What has the fields of the form and no others, and names the rules of a test for a test alone. */
+function requireForm(stored: unknown): StoredEvidence {
+  if (!hasForm(stored) || !namesItsRules(stored.evidence)) {
+    throw new QuasitError(codes.internal, "The evidence of a check has another form");
+  }
+  return stored;
+}
+
+/** Evidence as the UTF-8 of its JSON text, beside the version of this form. */
+export const evidenceCodec: EvidenceCodec = {
+  // Checked too, so that nothing is stored that nobody could read or that a host put into the context beside its fields.
+  encode: given => Buffer.from(JSON.stringify(requireForm({ form: formVersion, evidence: given }))),
+  decode: bytes => requireForm(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))).evidence,
+};

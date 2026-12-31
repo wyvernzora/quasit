@@ -3,19 +3,12 @@ import { expect, it } from "vitest";
 import { codes } from "@quasit/core";
 
 import type { CheckReport, CheckResult } from "../../../../src/saved/check/result.js";
+import { evidenceCodec } from "../../../../src/saved/check/run/stored-evidence.js";
 import type { CheckSubject } from "../../../../src/saved/check/subject.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
 import { selectionOf } from "../../../support/saved/checking.js";
-import {
-  checkedAs,
-  checker,
-  checkWorkspace,
-  heldChecker,
-  plainEvidence,
-  reportOn,
-  staying,
-} from "../../../support/saved/checks.js";
+import { checkedAs, checker, checkWorkspace, heldChecker, reportOn, staying } from "../../../support/saved/checks.js";
 import { id } from "../../../support/saved/saving.js";
 import { unasked } from "../../../support/saved/subjects.js";
 import { withPostgres } from "../../../support/store/database.js";
@@ -111,7 +104,7 @@ withPostgres("a finished check", (url, databaseName) => {
     const evidence = await workspace.evidence();
     expect(evidence).toMatchObject(stored);
     for (const { evidence: bytes } of evidence) {
-      expect(plainEvidence.decode(bytes as Buffer).subject).toEqual(given[0]);
+      expect(evidenceCodec.decode(bytes as Buffer).subject).toEqual(given[0]);
     }
   });
 
