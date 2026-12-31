@@ -33,6 +33,7 @@ export function attemptOptions(attempt: Attempt): NonNullable<StreamOptions> {
       const result = transform ? await transform(headers) : headers;
       // Credential refresh and request preparation can also consume the deadline.
       checkDeadline();
+      options?.signal?.throwIfAborted();
       reservation?.reserve();
       return result;
     },
