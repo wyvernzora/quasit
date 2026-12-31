@@ -2,12 +2,14 @@ import type { Client } from "pg";
 
 import type { Observed } from "../../../../src/saved/save/observed.js";
 import { membershipDigest } from "../../../../src/saved/save/membership.js";
+import { applyDraftSchema } from "../../../../src/store/saved/draft/schema.js";
 import { observe } from "../../../support/saved/saving.js";
 import { initialize, savedTables } from "../fixture.js";
 
 export async function draftTables(url: string) {
   const { session, observer } = await savedTables(url);
   const installation = await initialize(session);
+  await applyDraftSchema(session);
   return { session, observer, installation };
 }
 
