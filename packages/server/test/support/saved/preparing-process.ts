@@ -1,6 +1,7 @@
 import type { TaskFormat } from "@quasit/core";
 
-import { servePreparations } from "../../../dist/saved/prepare/worker/serve.js";
+import { checkSelection } from "../../../dist/saved/check/content/check.js";
+import { type SelectionCheck, serveJobs } from "../../../dist/saved/prepare/worker/serve.js";
 
 /** What a source that starts with one of these words does to the process. Any other is its own artifact. */
 const doings: Record<string, (rest: string) => void> = {
@@ -48,4 +49,26 @@ const scripted: TaskFormat = {
   },
 };
 
-servePreparations({ typescript: scripted });
+/** A check does what the ID of its snapshot says first. */
+const scriptedCheck: SelectionCheck = async (job, limits) => {
+  const { snapshotId, attemptId } = job.subject;
+  const [word = "", ...rest] = snapshotId.split(" ");
+  doings[word]?.(rest.join(" "));
+  const result = await checkSelection(job, limits);
+  if (result.state === "unavailable") {
+    return result;
+  }
+  const { tasks } = result.report;
+  switch (word) {
+    case "earlier":
+      return { ...result, attemptId: "earlier" };
+    case "part":
+      return { ...result, report: { ...result.report, tasks: tasks.slice(1) } };
+    case "pass":
+      return { state: "passed", attemptId } as never;
+    default:
+      return result;
+  }
+};
+
+serveJobs({ typescript: scripted }, scriptedCheck);

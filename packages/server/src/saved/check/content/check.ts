@@ -1,6 +1,6 @@
 import type { PreparationLimits } from "../../prepare/limits.js";
 import type { Named } from "../../link/members.js";
-import type { SetNames } from "../../link/names.js";
+import { isConnectionName, type SetNames } from "../../link/names.js";
 import type { StoredCase } from "../../save/authored.js";
 import { fitsReport } from "../answer.js";
 import type { CheckJob } from "../job.js";
@@ -50,11 +50,14 @@ function boundTask(task: ReadTask, names: SetNames | undefined): BoundTask {
   return { notes, named, isWhole, revision: revisionOf(task, named) };
 }
 
+/** Of what has a name that was refused, nothing is registered, as core would not take it. */
 function checkedBindings(job: CheckJob, tasks: readonly ReadTask[], found: CheckFinding[]) {
   const used = usedNames(job, tasks);
   const names = namesOf(used, found);
+  const connections = used.connections.filter(isConnectionName);
+  const registered = names ? { builtins: used.builtins, connections } : { builtins: [], connections: [] };
   return checkAllBindings(
-    used,
+    registered,
     tasks.map(task => boundTask(task, names)),
   );
 }

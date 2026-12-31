@@ -40,9 +40,12 @@ function refuseAmbiguous({ tasks, builtins, connections }: LinkableSet) {
   }
 }
 
-/** Core registers no connection by any other name, so it is refused also where no task uses the connection. */
+/** Core registers no connection by any other name. */
+export const isConnectionName = ({ name }: Named) => /^[^/]+$/.test(name);
+
+/** Refuses one also where no task uses the connection. */
 export function refuseConnectionNames(connections: readonly Named[]) {
-  if (!connections.every(({ name }) => /^[^/]+$/.test(name))) {
+  if (!connections.every(isConnectionName)) {
     throw new QuasitError(codes.invalid, "A connection's name is empty or has a slash");
   }
 }

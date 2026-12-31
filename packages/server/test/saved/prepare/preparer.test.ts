@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { text } from "node:stream/consumers";
@@ -12,6 +11,7 @@ import { decodeProduct, maxProductBytes, preparationAbis } from "../../../dist/s
 import { type PreparerOptions, TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
 import type { AuthoredField } from "../../../src/saved/commands/bounds.js";
 import { encodeCase } from "../../../src/saved/save/authored.js";
+import { startedProcesses } from "../../support/processes.js";
 import { plainContract } from "../../support/saved/contract.js";
 import { id, observe, plainCase, prepared } from "../../support/saved/saving.js";
 import { stored, type StoredFields } from "../../support/saved/stored-task.js";
@@ -32,28 +32,6 @@ const refused = (field: AuthoredField, problem: object) => ({
   state: "refused",
   diagnostic: { subject: { kind: "task", taskId: "a", field }, ...problem },
 });
-
-/** The processes that this one starts, with their starts and ends in order. */
-function startedProcesses() {
-  const log: string[] = [];
-  const children: ChildProcess[] = [];
-  const listen = (message: unknown) => {
-    const { process: child } = message as { process: ChildProcess };
-    const name = String(children.push(child));
-    log.push("start " + name);
-    child.on("exit", () => log.push("end " + name));
-  };
-  subscribe("child_process", listen);
-  onTestFinished(() => void unsubscribe("child_process", listen));
-  const last = () => {
-    const child = children.at(-1);
-    if (!child) {
-      throw new Error("No process was started");
-    }
-    return child;
-  };
-  return { log, last };
-}
 
 /** What is answered by the time that the process has ended. */
 const answeredAtEnd = <Outcome>(outcome: Promise<Outcome>, child: ChildProcess) =>

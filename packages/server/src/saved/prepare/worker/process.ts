@@ -1,20 +1,23 @@
 import { type ChildProcess, fork } from "node:child_process";
 
 import type { PreparationLimits } from "../limits.js";
-import {
-  outcomeIn,
-  type PreparationOutcome,
-  type PreparationRequest,
-  unavailable,
-  type UnavailableReason,
-} from "../outcome.js";
-import type { ProductBytes } from "../product.js";
+import { unavailable, type UnavailableReason } from "../outcome.js";
 
-import type { PreparationItem } from "./serve.js";
+import type { ProcessItem } from "./serve.js";
+
+type Unavailable = ReturnType<typeof unavailable>;
+
+/** One thing for the process to do. */
+export interface ProcessJob<Outcome> {
+  readonly item: ProcessItem;
+  /** The outcome in what the process sent, or nothing if it is no answer to this very job. */
+  readonly read: (message: unknown) => Outcome | undefined;
+}
 
 interface Waiting {
-  readonly request: PreparationRequest;
-  readonly resolve: (outcome: PreparationOutcome) => void;
+  /** Answers whether the message was an answer. */
+  readonly receive: (message: unknown) => boolean;
+  readonly fail: (outcome: Unavailable) => void;
 }
 
 /** It gets no environment, and a compiler can print what it reads, so its output goes nowhere. */
@@ -38,13 +41,7 @@ function startProcess(entry: URL, limits: PreparationLimits) {
   }
 }
 
-/** What the channel gives can be a part of a larger buffer. */
-const withOwnBytes = <Prepared extends ProductBytes>(prepared: Prepared) => ({
-  ...prepared,
-  bytes: new Uint8Array(prepared.bytes),
-});
-
-/** One process that prepares one version at a time. After its first failure it prepares none, and only has to be ended. */
+/** One process that does one job at a time. After its first failure it does none, and only has to be ended. */
 export class PreparationProcess {
   readonly #child: ChildProcess | undefined;
   readonly #ended = Promise.withResolvers<undefined>();
@@ -67,17 +64,23 @@ export class PreparationProcess {
     return this.#failure !== undefined;
   }
 
-  async prepare(request: PreparationRequest) {
+  async run<Outcome>({ item, read }: ProcessJob<Outcome>): Promise<Outcome | Unavailable> {
     if (this.#failure) {
       return unavailable(this.#failure);
     }
-    const { promise, resolve } = Promise.withResolvers<PreparationOutcome>();
-    this.#waiting = { request, resolve };
+    const { promise, resolve } = Promise.withResolvers<Outcome | Unavailable>();
+    const receive = (message: unknown) => {
+      const outcome = read(message);
+      if (outcome !== undefined) {
+        resolve(outcome);
+      }
+      return outcome !== undefined;
+    };
+    this.#waiting = { receive, fail: resolve };
     const timer = setTimeout(() => {
       this.fail("timeout");
     }, this.#limits.timeoutMs);
     try {
-      const item: PreparationItem = { request, limits: this.#limits };
       // A process that is gone is told by its exit, which says more than the failure to reach it.
       this.#child?.send(item, () => undefined);
       return await promise;
@@ -90,7 +93,7 @@ export class PreparationProcess {
   /** The first reason stands. */
   fail(reason: UnavailableReason) {
     this.#failure ??= reason;
-    this.#waiting?.resolve(unavailable(this.#failure));
+    this.#waiting?.fail(unavailable(this.#failure));
   }
 
   /** Resolves once the process has ended. */
@@ -113,13 +116,8 @@ export class PreparationProcess {
   }
 
   #receive(message: unknown) {
-    const outcome = this.#waiting && outcomeIn(message, this.#waiting.request);
-    if (!outcome) {
+    if (!this.#waiting?.receive(message)) {
       this.fail("malformed_answer");
-    } else if (outcome.state === "unavailable") {
-      this.fail(outcome.reason);
-    } else {
-      this.#waiting?.resolve(outcome.state === "prepared" ? withOwnBytes(outcome) : outcome);
     }
   }
 }

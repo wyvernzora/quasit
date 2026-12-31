@@ -1,5 +1,6 @@
 import { taskFormats } from "../../../server/drivers.js";
+import { checkSelection } from "../../check/content/check.js";
 
-import { servePreparations } from "./serve.js";
+import { serveJobs } from "./serve.js";
 
-servePreparations(taskFormats);
+serveJobs(taskFormats, checkSelection);
