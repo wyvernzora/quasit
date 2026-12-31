@@ -1068,3 +1068,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/durable/history/input.test.ts` pass, although a query that is still under way
   then loses its place. The code is right. A fix would hold the query that took the freed place and
   expect one read more to be refused.
+- **No test holds that two stamps of one identity count once in a review's basis.**
+  `reviewEligibility` (`packages/server/src/saved/review/basis.ts`) finds a protected identity without
+  a stamp by counting distinct identities. Counting the stamps instead passes every test, and then a
+  second stamp of one identity hides the missing stamp of another, so the review stays eligible. A fix
+  would add a case with a repeated stamp in place of the missing one.
