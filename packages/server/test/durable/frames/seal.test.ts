@@ -43,6 +43,7 @@ const strictTool = { contract, driver: "host", schemaTier: "strict", readOnly: t
 const foreignTool = { contract: { ...contract, name: "a" }, driver: "mcp", schemaTier: "foreign" } as const;
 const grant = { callerRevision: sha256, alias: "read", target: "kv/get", allowed: true };
 const terms = {
+  state: "private" as const,
   hosts: [strictTool, foreignTool],
   grants: [grant, { ...grant, alias: "again", allowed: false }],
   sources: [
@@ -228,6 +229,8 @@ const wrongRules: object[] = [
 ];
 const wrongTerms: object[] = [
   { sentinel: [] },
+  { state: "sentinel" },
+  { state: undefined },
   { hosts: [strictTool, { ...foreignTool, contract }] },
   { hosts: [{ ...strictTool, sentinel: 1 }] },
   { hosts: [{ ...strictTool, readOnly: false }] },

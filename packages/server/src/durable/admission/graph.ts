@@ -1,6 +1,6 @@
 import { codes, namespace, QuasitError, type TaskRevision, type TaskSnapshot, type ToolBinding } from "@quasit/core";
 
-import { type LocalTools, localTools } from "../../engine/tools/local.js";
+import { localTools } from "../../engine/tools/local.js";
 import type { Terms } from "../frames/kinds.js";
 
 export type Tasks = TaskSnapshot["tasks"];
@@ -34,7 +34,7 @@ export function reachedTasks(tasks: Tasks, name: string): TaskRevision[] {
   return [...reached];
 }
 
-const unsupported = (message: string) => new QuasitError(codes.invalid, message);
+export const unsupported = (message: string) => new QuasitError(codes.invalid, message);
 
 /** One binding of a task that the run reaches. */
 export interface Edge {
@@ -72,28 +72,11 @@ export function edgesOf({ reached, tasks }: Graph, isHostTool: (name: string) =>
   return { hosts: [...hosts], resolved, unresolved };
 }
 
-/** What decides which of the server's own tools a run may use. */
-export interface LocalUse {
-  readonly isTest: boolean;
-  /** Anything but the server's is for tests. */
-  readonly registered?: LocalTools | undefined;
-}
-
 /**
- * What a run may do with one of the server's own tools, or undefined if it may not use it. A test run may use none that
- * changes what the server stores.
+ * Refuse a run that can reach one of the server's own tools that is not registered, whatever a test plan would answer.
+ * `hosts` are those that the run binds.
  */
-export function usableEffect(name: string, { isTest, registered = localTools }: LocalUse) {
-  const effect = registered.get(name);
-  return isTest && effect === "change" ? undefined : effect;
-}
-
-/**
- * Refuse a run that can reach one of the server's own tools that it may not use, whatever its test plan would answer.
- * `hosts` are those that the run binds. A name of a registered tool counts also if the host lacks the tool.
- */
-export function refuseUnusable({ reached, tasks }: Graph, hosts: Terms["hosts"], use: LocalUse) {
-  const { isTest, registered = localTools } = use;
+export function refuseUnregistered({ reached }: Graph, hosts: Terms["hosts"], registered = localTools) {
   const own = new Set(hosts.map(({ contract }) => contract.name));
   for (const { manifest } of reached) {
     for (const { target } of manifest.tools ?? []) {
@@ -101,9 +84,6 @@ export function refuseUnusable({ reached, tasks }: Graph, hosts: Terms["hosts"],
         throw unsupported(
           `Task ${manifest.name} uses ${target}. A durable run cannot use a tool that is not registered`,
         );
-      }
-      if (isTest && !tasks.has(target) && registered.get(target) === "change") {
-        throw unsupported(`Task ${manifest.name} uses ${target}. A durable test run cannot use a tool that writes`);
       }
     }
   }

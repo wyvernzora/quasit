@@ -34,6 +34,8 @@ export interface SourcePin {
 
 /** What the run may use, as the server had it when the run was admitted. */
 export interface Terms {
+  /** What the host's own tools act on: what the server stores, or a state of the run alone, which only a test run has. */
+  readonly state: "server" | "private";
   /** The host's own tools that the run's tasks bind. */
   readonly hosts: readonly StoredTool[];
   /** One for each binding of a task or of one of these tools. */

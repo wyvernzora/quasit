@@ -2,7 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 
 import { type EvaluationHost, type HostTool, ToolError, type ToolSource } from "@quasit/core";
 
-import { edgesInto, type Graph, type LocalUse } from "../admission/graph.js";
+import type { LocalTools } from "../../engine/tools/local.js";
+import { edgesInto, type Graph } from "../admission/graph.js";
 import { edgeKey, edgesUnder, grantKey, ownNamespaces, refuseOtherTerms } from "../admission/terms.js";
 import type { Listing, StoredTool, Terms } from "../frames/kinds.js";
 import { recordedPolicy } from "../host/policy.js";
@@ -19,7 +20,7 @@ export function recordedTools(
   graph: Graph,
   terms: Terms,
   listing: readonly Listing[],
-  use: LocalUse,
+  registered?: LocalTools,
 ): Required<Pick<EvaluationHost, "tools" | "sources" | "policy">> {
   refuseOtherTerms(graph, terms);
   refuseOtherListing(graph, terms, listing);
@@ -33,7 +34,7 @@ export function recordedTools(
   return {
     tools: terms.hosts.map(recordedTool),
     sources: bound.map(recordedSource),
-    policy: recordedPolicy({ grants, hosts, lost }, use),
+    policy: recordedPolicy({ grants, hosts, lost }, registered),
   };
 }
 

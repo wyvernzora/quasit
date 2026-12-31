@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { onTestFinished } from "vitest";
 
+import type { Overlay } from "@quasit/catalog";
 import type { JsonObject, TaskLimits, TestPlan } from "@quasit/core";
 
 import { serveMcp, text } from "../../../../driver-mcp/test/mcp-server.js";
@@ -101,6 +102,7 @@ interface Admission {
   readonly input?: JsonObject;
   readonly limits?: Partial<TaskLimits>;
   readonly test?: TestPlan;
+  readonly overlay?: Overlay;
   readonly connections?: JsonObject;
   /** The fingerprint of a connection, unless it is told by `connections`. */
   readonly identity?: (name: string) => string | null;

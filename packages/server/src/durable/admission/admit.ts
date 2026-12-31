@@ -7,10 +7,11 @@ import { signedZero } from "../encode-json.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
 import { digestOf } from "./catalog.js";
-import { reachedTasks, refuseUnusable } from "./graph.js";
+import { reachedTasks, refuseUnregistered } from "./graph.js";
 import { refuseLongNames } from "./names.js";
 import { admittedLimits, refuseLargeInput, refuseUnsealable } from "./sizes.js";
 import { currentTerms, type TermsHost } from "./terms.js";
+import { refuseUntestable } from "./test-bindings.js";
 import { readTestRules } from "./test-rules.js";
 
 /** What a run is admitted by, all of it the server's own. */
@@ -48,8 +49,11 @@ export async function admitRun(
   refuseLargeInput(input);
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
-  const terms = currentTerms({ reached, tasks }, host);
-  refuseUnusable({ reached, tasks }, terms.hosts, { isTest: test !== undefined, registered });
+  const terms = currentTerms({ reached, tasks }, host, test ? "private" : "server");
+  refuseUnregistered({ reached, tasks }, terms.hosts, registered);
+  if (test) {
+    refuseUntestable({ reached, tasks }, terms.hosts);
+  }
   const drivers = new Map(terms.hosts.map(({ contract, driver }) => [contract.name, driver]));
   refuseLongNames({ reached, tasks }, limits.maxDepth, target => drivers.get(target));
   // Once, so that the digests are of the very texts that are kept, and not of a row that is there already.

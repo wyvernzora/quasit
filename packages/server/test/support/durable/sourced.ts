@@ -15,6 +15,7 @@ import {
 import { currentTerms } from "../../../dist/durable/admission/terms.js";
 import { readTestRules } from "../../../dist/durable/admission/test-rules.js";
 import { liveCalls } from "../../../dist/durable/discovery/dispatch.js";
+import { isolatedCalls } from "../../../dist/durable/discovery/isolated.js";
 import { discover } from "../../../dist/durable/discovery/list.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
 import type { LoadedRun, PreparedRun } from "../../../dist/durable/evaluation.js";
@@ -68,7 +69,7 @@ export async function startSourced(durable: DurableWorker, server: Server, tasks
     input,
     limits: limitsFor(limits),
     snapshot: { tasks: tasks.map(({ revision }) => ({ revision, digest: revision })) },
-    terms: currentTerms(graphOf(...tasks), server),
+    terms: currentTerms(graphOf(...tasks), server, test && "private"),
     ...(test && { test: readTestRules(test) }),
   };
   const envelope = await sealEnvelope(body, { keys: builtRing, lineage: id });
@@ -96,15 +97,16 @@ async function prepare(
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }, disposing) };
   const registered = readingOnly(server.tools);
-  const isTest = test !== undefined;
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park }) =>
       discover({ graph, terms, limits, clock, late, park, ...server }, closing),
     hostOf: (listing, { clock, stop }) => ({
       drivers,
-      ...recordedTools(graph, terms, listing, { isTest, registered }),
-      decorateEdge: liveCalls({ terms, registered, isTest, clock, stop, ...server }),
+      ...recordedTools(graph, terms, listing, registered),
+      decorateEdge: test
+        ? isolatedCalls({ terms, clock, stop, live: test.live, ...server })
+        : liveCalls({ terms, registered, clock, stop, ...server }),
     }),
   };
   const revision = snapshot.tasks[0]?.revision;

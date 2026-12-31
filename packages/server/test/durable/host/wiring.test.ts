@@ -37,7 +37,7 @@ it("a test run reaches no tool of a source and no value of the server, whatever 
   const run = await admitted(stored, await repository(root), { connections, test });
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
-  await expect(hostedOutput(server, run.id)).resolves.toEqual({ planned, live: "refused", value: { found: false } });
+  await expect(hostedOutput(server, run.id)).resolves.toEqual({ planned, live: "refused", value: "refused" });
   expect(calls(desk)).toEqual([]);
 });
 

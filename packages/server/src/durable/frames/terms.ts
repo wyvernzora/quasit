@@ -18,4 +18,9 @@ export const grantList = listOf(grant, "callerRevision", "alias");
 
 const pin = closed({ name, identity: { anyOf: [sha256, { type: "null" }] } });
 
-export const terms = closed({ hosts: toolList, grants: grantList, sources: listOf(pin, "name") });
+export const terms = closed({
+  state: { enum: ["server", "private"] },
+  hosts: toolList,
+  grants: grantList,
+  sources: listOf(pin, "name"),
+});

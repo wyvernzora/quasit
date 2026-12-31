@@ -897,6 +897,10 @@ launch gives the run the same. A task's manifest still lowers them as the run go
 It holds the run's terms too, which are what the run may use, as the server had it at admission. The
 server's own tools, policy and connections make them, and nothing of the request does:
 
+- **The state** that the server's own tools act on: `server` for what the server stores, or `private`, which
+  every test run has and no other. A test run binds `kv/*` and `lease/*` by the same names and contracts,
+  and only for a state of its own. An envelope whose state and plan do not agree is refused when it is
+  opened, before any task is read.
 - **The host's own tools** that the run's tasks bind, each with its whole contract, its driver, its schema
   tier and whether it says that it only reads, so that a saved call can be checked after the tool changed.
 - **What the [policy](../core/README.md#tool-grants) answered** for each binding of a task or of one of these
@@ -911,7 +915,8 @@ server's own tools, policy and connections make them, and nothing of the request
   nothing is decided of its tools before the [run asks it](#sources-of-tools).
 
 A binding to a name that both a task and a tool have has no answer and fails when the run binds it. So does
-one to a name that no task, tool or source has, unless the plan of a test run answers it. `refuseOtherTerms`
+one to a name that no task, tool or source has, unless a test run lost the source of that name and its plan
+answers the call. `refuseOtherTerms`
 refuses terms that are not exactly those of the run's tasks.
 
 The plan of a test run is copied, checked and brought to one form before the workspace is read, and checked
@@ -926,8 +931,10 @@ more than that: the run's records could not be sure to hold them. So is an envel
 [could not be sealed](#durable-journal-records), above all for the size of its test plan. A run is also
 refused, whatever a test plan would answer, for any of these that it can reach:
 
-- **A tool that writes**, if the run is a test: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Any
-  other run [has these](#local-writes). A task of such a name is a task like any other.
+- **A binding that is not exactly one thing**, if the run is a test: a name that both a task and one of the
+  server's own tools have, a name that no task has and that is in no namespace or beside the server's own
+  tools, such as `kv/gett`, or one of these tools that has no private state. Its plan could answer such a
+  name, and so hide that a real run fails on it. A source without a connection is no such case.
 - **A tool of the server's own that is not registered** in `src/engine/tools/local.ts`, which says of each
   whether it reads or changes what the server stores. What the tool itself declares does not count. The same
   registration decides when a run is taken up, for the policy of its records and for each call.
@@ -980,8 +987,14 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   before the tool begins, though the process was too busy to stop the task. A call that finds a time over
   begins nothing more. If that is the run's, the run [ends as `timeout`](#evaluated-runs). If it is the task's
   alone, the task does, and its caller goes on.
-- **A test run** executes no tool of a source, whatever its plan makes live, and its key-value tools read an
-  empty store of its own. It has no tool that writes. It still asks each source for its tools, as any run does.
+- **A test run** gets `isolatedCalls` in place of `liveCalls`, which refuses every run whose terms are for a
+  private state. `isolatedCalls` is given neither what the server stores nor its connections. It refuses every
+  call of the server's own tools, those that only read included, since nothing executes them on a private
+  state yet. A tool of a source runs only over a `RestrictedReader` of exactly its name, a capability that can do
+  nothing but read, and only if the plan's `live` names it, the policy still grants it, and it is what was
+  recorded. That a tool or its connection says it only reads makes it none. The server has no such reader, so no
+  test run calls a source, whatever its plan makes live. It still asks each source for its tools, as any run
+  does.
 - **The owner** is checked before a source is contacted, once more when it has listed, and before each
   call. The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. When the check finds the run

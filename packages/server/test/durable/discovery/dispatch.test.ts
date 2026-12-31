@@ -12,6 +12,7 @@ import {
 } from "@quasit/core";
 
 import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
+import { changingTools } from "../../../dist/durable/changes/tools.js";
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
 import { localTools } from "../../../dist/engine/tools/local.js";
@@ -44,7 +45,6 @@ function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolO
     registered: readingOnly([own]),
     connections: world.connections,
     policy: () => true,
-    isTest: false,
     checkOwner: () => Promise.resolve(),
     clock: timeLeft(600_000),
     stop,
@@ -398,40 +398,50 @@ it("a tool of the host's own that is not registered is not called, though it was
   expect(execute).not.toHaveBeenCalled();
 });
 
-it("a test run reaches neither a source nor the host's own tools", async () => {
-  const execute = vi.fn<HostTool["execute"]>();
-  const world = calling(toolOf("a/one"), { isTest: true }, toolOf("own/read", { execute }));
-  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
-  await expect(world.call("own_read")).rejects.toStrictEqual(refusal);
-  expect(world.requests).toEqual([]);
-  released(world, 0);
-  expect(execute).not.toHaveBeenCalled();
+const { signal } = new AbortController();
+
+it("a run whose terms are for a private state reaches nothing of the server, whatever is granted", async () => {
+  const tools = keyValueTools(inMemoryKeyValueStore());
+  const reads = tools.map(tool => ({ ...tool, execute: vi.fn<HostTool["execute"]>() }));
+  const change = vi.fn();
+  const changes = {
+    tools: changingTools.map(({ contract }) => ({ contract, driver: "host", change })),
+    held: () => [],
+  };
+  const { connections, requests, leases } = scripted({ a: [toolOf("a/one")] });
+  const checkOwner = vi.fn(() => Promise.resolve());
+  const own = [...tools, ...changingTools.filter(({ contract }) => contract.name.startsWith("lease/"))];
+  const caller = taskOf("root", [...own.map(({ contract }) => contract.name), "a/one"]);
+  const granting = { tools: own as HostTool[], policy: () => true, connections };
+  const terms = currentTerms(graphOf(caller), granting, "private");
+  const given = { terms, tools: reads, changes, connections, policy: () => true, checkOwner };
+  const decorate = liveCalls({ ...given, clock: timeLeft(600_000), stop: vi.fn() });
+  const recorded = new Map(own.map(tool => [tool.contract.name, tool as HostTool]));
+  const bindings = caller.manifest.tools ?? [];
+  expect(bindings.map(({ target }) => target).sort()).toEqual([...localTools.keys(), "a/one"].sort());
+  for (const binding of bindings) {
+    const tool = reread(recorded.get(binding.target) ?? toolOf("a/one"));
+    await expect(decorate(caller, binding, tool).execute({}, signal, goesOn)).rejects.toStrictEqual(refusal);
+  }
+  expect([...reads.flatMap(({ execute }) => execute.mock.calls), ...change.mock.calls]).toEqual([]);
+  expect([requests, leases.acquired]).toEqual([[], 0]);
 });
 
-it("only the key-value store of the server has what it holds, and no call writes to it on its own", async () => {
-  const store = inMemoryKeyValueStore();
-  const tools = keyValueTools(store);
+it("only the server's key-value store has what a run reads, and no call writes to it without its changes", async () => {
+  const tools = keyValueTools(inMemoryKeyValueStore());
   const given = { namespace: "a", key: "b" };
   const caller = taskOf("root", ["kv/set", "kv/get"]);
-  const terms = { hosts: tools.map(storedTool), grants: [], sources: [] };
-  const { signal } = new AbortController();
-  const callWith = (isTest: boolean) => (name: string, input: JsonObject) => {
-    const { connections } = scripted({});
-    const checkOwner = () => Promise.resolve();
-    const attempt = { checkOwner, clock: timeLeft(600_000), stop: () => undefined };
-    const dispatching = { terms, tools, connections, policy: () => true, isTest, ...attempt };
+  const { connections } = scripted({});
+  const terms = currentTerms(graphOf(caller), { tools, policy: () => true, connections });
+  const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop: () => undefined };
+  const decorate = liveCalls({ terms, tools, connections, policy: () => true, ...attempt });
+  const live = (name: string, input: JsonObject) => {
     const recorded = tools.find(({ contract }) => contract.name === name) ?? toolOf(name);
-    return liveCalls(dispatching)(caller, { alias: "kv", target: name }, reread(recorded)).execute(
-      input,
-      signal,
-      goesOn,
-    );
+    return decorate(caller, { alias: "kv", target: name }, reread(recorded)).execute(input, signal, goesOn);
   };
-  const live = callWith(false);
   const nothing = await live("kv/get", given);
   await expect(live("kv/set", { ...given, value: 1 })).rejects.toStrictEqual(refusal);
   expect(await live("kv/get", given)).toEqual(nothing);
   await tools.find(({ contract }) => contract.name === "kv/set")?.execute({ ...given, value: 1 }, signal);
   expect(await live("kv/get", given)).not.toEqual(nothing);
-  expect(await callWith(true)("kv/get", given)).toEqual(nothing);
 });

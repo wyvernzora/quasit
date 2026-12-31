@@ -1,0 +1,85 @@
+import { isDeepStrictEqual } from "node:util";
+
+import type { HostTool, JsonObject, ToolPolicy } from "@quasit/core";
+
+import type { Edge } from "../admission/graph.js";
+import { decide, type DescribedTool, storedTool } from "../admission/terms.js";
+import type { StoredTool, Terms } from "../frames/kinds.js";
+import type { Stop } from "../host/attempt.js";
+import { refuseOver, type RunClock } from "../host/clock.js";
+
+import { unavailable } from "./sources.js";
+
+/** What each call of an attempt at a run is checked by. */
+export interface Guards {
+  readonly terms: Terms;
+  readonly policy: ToolPolicy;
+  /** Rejects when another execution owns the run, its time is over or the runs close. */
+  readonly checkOwner: () => Promise<void>;
+  /** What is left of the run's time. */
+  readonly clock: RunClock;
+  readonly stop: Stop;
+}
+
+export interface Call extends Edge {
+  readonly recorded: StoredTool;
+  readonly input: JsonObject;
+  readonly signal: AbortSignal;
+  /** Throws once the task that calls was stopped or its own time is over, also before `signal` tells. */
+  readonly refuseStopped: () => void;
+}
+
+/**
+ * Refuse a call that the policy does not grant to its binding now, whatever was recorded. One that throws grants
+ * nothing. What it threw is not told to the task, which would record it.
+ */
+export function refuseRevoked({ policy }: Guards, call: Call) {
+  let isGranted = false;
+  try {
+    isGranted = decide(policy, call, { kind: "host", contract: call.recorded.contract }).allowed;
+  } catch {
+    // Refused below.
+  }
+  if (!isGranted) {
+    throw unavailable();
+  }
+}
+
+/**
+ * Refuse a call that nobody waits for any more, or once the time of its run or of the task that makes it is over. It
+ * comes right before anything goes out for the call, since a policy or a connection can take time or close the runs. A
+ * task whose own time is over ends alone, so this does not stop the run.
+ */
+export function refuseEnded({ clock }: Guards, { signal, refuseStopped }: Call) {
+  signal.throwIfAborted();
+  refuseOver(clock);
+  refuseStopped();
+}
+
+/** Refuse a tool that is not in all what was recorded. */
+export function refuseOther(tool: DescribedTool, recorded: StoredTool) {
+  if (!isDeepStrictEqual(storedTool(tool), recorded)) {
+    throw unavailable();
+  }
+}
+
+/** Execute the tool if it is what was recorded and the call may still begin. Nothing is awaited before that. */
+export function execute(guards: Guards, call: Call, tool: HostTool | undefined) {
+  const { recorded, input, signal } = call;
+  if (!tool) {
+    throw unavailable();
+  }
+  refuseOther(tool, recorded);
+  refuseEnded(guards, call);
+  return tool.execute(input, signal);
+}
+
+/** Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. */
+export async function stayOwner({ checkOwner, stop }: Guards) {
+  try {
+    await checkOwner();
+  } catch (error) {
+    stop(error);
+    throw error;
+  }
+}

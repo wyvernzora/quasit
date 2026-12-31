@@ -28,13 +28,23 @@ export interface PrivateToolState {
   apply(operation: PrivateOperation): Promise<PrivateOutcome>;
 }
 
+const toolsOver = (turn: () => Turn) => [
+  ...leaseTools(namedLeaseStore(turn)),
+  ...keyValueTools(inMemoryKeyValueStore(() => turn().at)),
+];
+
+/** The names of the tools that can act on such a state. */
+export const privateToolNames: ReadonlySet<string> = new Set(
+  toolsOver(() => ({ at: 0, record: {} })).map(({ contract }) => contract.name),
+);
+
 /**
  * The leases and entries of one test run, empty at first and reachable from nowhere else. It never reads the process's
  * clock, so applying the recorded operations to a new state gives the state they left, however much later that is.
  */
 export function privateToolState(): PrivateToolState {
   let turn: Turn = { at: 0, record: {} };
-  const tools = [...leaseTools(namedLeaseStore(() => turn)), ...keyValueTools(inMemoryKeyValueStore(() => turn.at))];
+  const tools = toolsOver(() => turn);
 
   async function perform({ tool, input, at, acquired, released }: PrivateOperation): Promise<PrivateOutcome> {
     turn = { at, record: { ...(acquired && { acquired }), ...(released && { released }) } };

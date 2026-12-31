@@ -1,65 +1,38 @@
-import { isDeepStrictEqual } from "node:util";
-
-import {
-  type EdgeDecorator,
-  type HostTool,
-  inMemoryKeyValueStore,
-  type JsonObject,
-  namespace,
-  type ToolPolicy,
-} from "@quasit/core";
+import { type EdgeDecorator, type HostTool, namespace } from "@quasit/core";
 
 import type { ConnectionHolder } from "../../connections/holder.js";
-import { keyValueTools } from "../../engine/tools/key-value.js";
+import { type LocalTools, localTools } from "../../engine/tools/local.js";
 import { UnknownCommitError } from "../../store/lock/decision.js";
-import { type Edge, type LocalUse, usableEffect } from "../admission/graph.js";
-import { decide, type DescribedTool, storedTool } from "../admission/terms.js";
+import { type DescribedTool, storedTool } from "../admission/terms.js";
 import { type LocalChanges, PermissionLostError } from "../changes/make.js";
 import { OwnerLostError } from "../changes/owner.js";
-import type { Stop } from "../host/attempt.js";
-import { refuseOver, type RunClock } from "../host/clock.js";
-import type { SourcePin, StoredTool, Terms } from "../frames/kinds.js";
+import type { SourcePin } from "../frames/kinds.js";
 
 import { heldSource, listTools } from "./ask.js";
+import { type Call, execute, type Guards, refuseEnded, refuseOther, refuseRevoked, stayOwner } from "./guards.js";
 import { unavailable } from "./sources.js";
 
-export interface Dispatching extends LocalUse {
-  readonly terms: Terms;
-  /**
-   * The host's own tools as they are now, but those that change what it stores. A test run gets none of them, but an
-   * empty key-value store of its own.
-   */
+export interface Dispatching extends Guards {
+  /** The host's own tools as they are now, but those that change what it stores. */
   readonly tools: readonly HostTool[];
   /** Those that change what the host stores. Without them no call does. */
   readonly changes?: LocalChanges | undefined;
   readonly connections: Pick<ConnectionHolder, "acquire">;
-  readonly policy: ToolPolicy;
-  /** A test run executes no tool of a source, whatever its plan makes live. Its discovery still asks the sources. */
-  readonly isTest: boolean;
-  /** Rejects when another execution owns the run, its time is over or the runs close. */
-  readonly checkOwner: () => Promise<void>;
-  /** What is left of the run's time. */
-  readonly clock: RunClock;
-  readonly stop: Stop;
-}
-
-interface Call extends Edge {
-  readonly recorded: StoredTool;
-  readonly input: JsonObject;
-  readonly signal: AbortSignal;
-  /** Throws once the task that calls was stopped or its own time is over, also before `signal` tells. */
-  readonly refuseStopped: () => void;
+  /** Those of the tools that a run may know. Anything but the server's is for tests. */
+  readonly registered?: LocalTools;
 }
 
 /**
  * Runs each new call by what the server has now, if that is still what was recorded and the policy still grants it to
- * this one binding. Core asks for no call that has a saved result or that a test plan answers or refuses.
+ * this one binding. Core asks for no call that has a saved result. A run whose terms are not for the server's own state
+ * gets nothing here, whatever else it was given.
  */
-export function liveCalls(given: Dispatching): EdgeDecorator {
-  const dispatching = given.isTest ? { ...given, tools: keyValueTools(inMemoryKeyValueStore()) } : given;
-  const own = new Set(given.terms.hosts.map(({ contract }) => contract.name));
+export function liveCalls(dispatching: Dispatching): EdgeDecorator {
+  const { terms } = dispatching;
+  const own = new Set(terms.hosts.map(({ contract }) => contract.name));
   return (caller, binding, tool) => {
-    const run = own.has(binding.target) ? callOwn : callSource;
+    const reach = own.has(binding.target) ? callOwn : callSource;
+    const run = terms.state === "server" ? reach : refuseCall;
     const edge = { caller, binding, recorded: storedTool(tool) };
     return {
       ...tool,
@@ -68,9 +41,12 @@ export function liveCalls(given: Dispatching): EdgeDecorator {
   };
 }
 
+const refuseCall = () => Promise.reject(unavailable());
+
 async function callOwn(dispatching: Dispatching, call: Call) {
   const { target } = call.binding;
-  const effect = usableEffect(target, dispatching);
+  const { registered = localTools } = dispatching;
+  const effect = registered.get(target);
   if (!effect) {
     throw unavailable();
   }
@@ -114,7 +90,7 @@ async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["
 async function callSource(dispatching: Dispatching, call: Call) {
   const name = namespace(call.binding.target);
   const pin = dispatching.terms.sources.find(source => source.name === name);
-  if (dispatching.isTest || !pin) {
+  if (!pin) {
     throw unavailable();
   }
   await stayOwner(dispatching);
@@ -141,59 +117,5 @@ async function callHeld(dispatching: Dispatching, call: Call, { name, identity }
     return await execute(dispatching, call, lease.isCurrent(name) ? tools.get(call.binding.target) : undefined);
   } finally {
     lease.release();
-  }
-}
-
-/** Refuse a call that the policy does not grant to its binding now, whatever was recorded. */
-function refuseRevoked({ policy }: Dispatching, call: Call) {
-  if (!isGranted(policy, call)) {
-    throw unavailable();
-  }
-}
-
-/** A policy that throws grants nothing. What it threw is not told to the task, which would record it. */
-function isGranted(policy: ToolPolicy, call: Call) {
-  try {
-    return decide(policy, call, { kind: "host", contract: call.recorded.contract }).allowed;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Refuse a call that nobody waits for any more, or once the time of its run or of the task that makes it is over. It
- * comes right before anything goes out for the call, since a policy or a connection can take time or close the runs. A
- * task whose own time is over ends alone, so this does not stop the run.
- */
-function refuseEnded({ clock }: Dispatching, { signal, refuseStopped }: Call) {
-  signal.throwIfAborted();
-  refuseOver(clock);
-  refuseStopped();
-}
-
-/** Execute the tool if it is what was recorded and the call may still begin. Nothing is awaited before that. */
-function execute(dispatching: Dispatching, call: Call, tool: HostTool | undefined) {
-  const { recorded, input, signal } = call;
-  if (!tool) {
-    throw unavailable();
-  }
-  refuseOther(tool, recorded);
-  refuseEnded(dispatching, call);
-  return tool.execute(input, signal);
-}
-
-function refuseOther(tool: DescribedTool, recorded: StoredTool) {
-  if (!isDeepStrictEqual(storedTool(tool), recorded)) {
-    throw unavailable();
-  }
-}
-
-/** Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. */
-async function stayOwner({ checkOwner, stop }: Dispatching) {
-  try {
-    await checkOwner();
-  } catch (error) {
-    stop(error);
-    throw error;
   }
 }

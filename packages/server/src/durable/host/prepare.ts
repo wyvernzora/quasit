@@ -7,11 +7,14 @@ import { keyValueTools } from "../../engine/tools/key-value.js";
 import { isPassing } from "../../store/failure.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import { admittedCatalog } from "../admission/catalog.js";
-import { type Graph, reachedTasks, refuseUnusable } from "../admission/graph.js";
+import { type Graph, reachedTasks, refuseUnregistered } from "../admission/graph.js";
 import { refuseOtherTerms } from "../admission/terms.js";
+import { refuseUntestable } from "../admission/test-bindings.js";
+import { refuseOtherState } from "../admission/test-rules.js";
 import { type ChangeHost, localChanges } from "../changes/make.js";
 import { runOwner } from "../changes/owner.js";
 import { liveCalls } from "../discovery/dispatch.js";
+import { isolatedCalls } from "../discovery/isolated.js";
 import { discover } from "../discovery/list.js";
 import { recordedTools } from "../discovery/sources.js";
 import type { Evaluating, LoadedRun } from "../evaluation.js";
@@ -41,9 +44,10 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
   const changesOf = (id: string) => host.changes && localChanges(host.changes, () => runOwner(id));
   return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
+    // Before anything of the run is read, so that a run that has ended is refused for its plan as well.
+    refuseOtherState(envelope);
     const { terms, limits, test } = envelope;
     const live = { terms, connections, policy };
-    const isTest = test !== undefined;
     const load = async (reading: Reading): Promise<LoadedRun> => {
       const tasks = await storedTasks(id, envelope, host.revisions, reading);
       const graph = await graphOf(envelope, tasks);
@@ -51,10 +55,12 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
         tasks,
         discover: ({ closing, clock, late, checkOwner, park }) =>
           discover({ ...live, clock, late, checkOwner, park, graph, limits }, closing),
-        hostOf: (listing, { checkOwner, clock, stop }) => ({
+        hostOf: (listing, attempt) => ({
           drivers: { typescript: driver },
-          ...recordedTools(graph, terms, listing, { isTest }),
-          decorateEdge: liveCalls({ ...live, tools, changes: changesOf(id), isTest, checkOwner, clock, stop }),
+          ...recordedTools(graph, terms, listing),
+          decorateEdge: test
+            ? isolatedCalls({ ...attempt, terms, policy, live: test.live })
+            : liveCalls({ ...attempt, ...live, tools, changes: changesOf(id) }),
         }),
       };
     };
@@ -79,6 +85,9 @@ async function graphOf({ task, snapshot, terms, test }: EnvelopeBody, catalog: T
   }
   const graph = { reached, tasks };
   refuseOtherTerms(graph, terms);
-  refuseUnusable(graph, terms.hosts, { isTest: test !== undefined });
+  refuseUnregistered(graph, terms.hosts);
+  if (test) {
+    refuseUntestable(graph, terms.hosts);
+  }
   return graph;
 }

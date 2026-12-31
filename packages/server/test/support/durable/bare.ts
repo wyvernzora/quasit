@@ -4,5 +4,5 @@ import { limitsFor } from "@quasit/core";
 export const bare = {
   limits: limitsFor(),
   snapshot: { tasks: [] },
-  terms: { hosts: [], grants: [], sources: [] },
-};
+  terms: { state: "server", hosts: [], grants: [], sources: [] },
+} as const;

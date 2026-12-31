@@ -181,20 +181,28 @@ const own = scriptOf("jobs/root", "return tools.made({});", { made: "own/made" }
 function asOwn(body: EnvelopeBody): EnvelopeBody {
   const [root] = body.snapshot.tasks;
   const grant = { callerRevision: root?.revision ?? "", alias: "made", target: "own/made", allowed: true };
-  return { ...body, terms: { hosts: [storedTool(toolOf("own/made"))], grants: [grant], sources: [] } };
+  return { ...body, terms: { state: "server", hosts: [storedTool(toolOf("own/made"))], grants: [grant], sources: [] } };
 }
 
-it.each<[string, Record<string, string>, (body: EnvelopeBody) => EnvelopeBody]>([
-  ["is a test whose nested task writes", nested, body => ({ ...body, test: { live: ["kv/set"], answers: {} } })],
-  [
-    "is a test that answers the write",
-    nested,
-    body => ({ ...body, test: { live: [], answers: { "kv/set": [{ output: {} }] } } }),
-  ],
-  ["binds a tool that is not registered", own, asOwn],
-])("a run that %s ends before it begins, though it was admitted", async (_, files, change) => {
+const inTest = (body: EnvelopeBody): EnvelopeBody => ({ ...body, test: { live: ["kv/set"], answers: {} } });
+const forPrivate = (body: EnvelopeBody): EnvelopeBody => ({ ...body, terms: { ...body.terms, state: "private" } });
+const answering = (body: EnvelopeBody): EnvelopeBody => ({
+  ...body,
+  test: { live: [], answers: { "kv/set": [{ output: {} }] } },
+});
+const twofold = { ...nested, ...scriptOf("kv/set", "return {};") };
+const misspelt = scriptOf("jobs/root", "return tools.gett({});", { gett: "kv/gett" });
+
+it.each<[string, Record<string, string>, (body: EnvelopeBody) => EnvelopeBody, string]>([
+  ["is a test with the server's own state", nested, inTest, "record_invalid"],
+  ["is a test with the server's own state that answers the write", nested, answering, "record_invalid"],
+  ["is no test and has a private state", nested, forPrivate, "record_invalid"],
+  ["is a test of a tool that a task is named like", twofold, body => forPrivate(inTest(body)), "invalid"],
+  ["is a test of a tool that nobody has", misspelt, body => forPrivate(inTest(body)), "invalid"],
+  ["binds a tool that is not registered", own, asOwn, "invalid"],
+])("a run that %s ends before it begins, though it was admitted", async (_, files, change, code) => {
   const { database, id, host } = await started(files, { change, limits: limitsFor() });
-  await expect(host.result(id)).rejects.toThrow("SafeFailure: invalid");
+  await expect(host.result(id)).rejects.toThrow(new RegExp(`SafeFailure: ${code}$`));
   expect(await outline(database, id)).toEqual([]);
   expect(await dispatched(database)).toBe(0);
   expect(await written(database)).toEqual([]);

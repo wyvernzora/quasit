@@ -3,8 +3,9 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { codes, type JsonObject, QuasitError, snapshotJson, type TestPlan } from "@quasit/core";
 
 import { maxEnvelopeBytes } from "../frames/envelope.js";
-import type { TestRules } from "../frames/kinds.js";
+import type { EnvelopeBody, TestRules } from "../frames/kinds.js";
 import { testRules } from "../frames/test-rules.js";
+import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 const isRules = new Ajv2020({ strict: true, ownProperties: true }).compile<TestRules>(testRules);
 
@@ -30,3 +31,10 @@ export function readTestRules(plan: TestPlan): TestRules {
 
 /** A place among the answers has the name of its target, which the caller chose. */
 const placeOf = (path: string) => (path.startsWith("/answers") ? "/answers" : path);
+
+/** Refuse a test run whose terms are for the server's own state, and any other whose terms are not. */
+export function refuseOtherState({ test, terms }: Pick<EnvelopeBody, "test" | "terms">) {
+  if ((terms.state === "private") !== (test !== undefined)) {
+    throw new RecordRefusal(refusalCodes.invalid, "the terms are for another state");
+  }
+}

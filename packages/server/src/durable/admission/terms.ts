@@ -36,7 +36,11 @@ export function decide(policy: ToolPolicy, { caller, binding }: Edge, target: To
 }
 
 /** What the run may use, as the server has it now. What a source has is not known before the run asks it. */
-export function currentTerms(graph: Graph, { tools, policy, connections }: TermsHost): Terms {
+export function currentTerms(
+  graph: Graph,
+  { tools, policy, connections }: TermsHost,
+  state: Terms["state"] = "server",
+): Terms {
   const registry = toolsByName(tools);
   const { hosts, resolved, unresolved } = edgesOf(graph, name => registry.has(name));
   const targetOf = (name: string): ToolTarget => {
@@ -47,6 +51,7 @@ export function currentTerms(graph: Graph, { tools, policy, connections }: Terms
   const own = new Set(Array.from(registry.keys(), namespace));
   const identityOf = (name: string) => (own.has(name) ? null : connections.identity(name));
   return {
+    state,
     hosts: hosts.flatMap(name => registry.get(name) ?? []),
     grants: resolved.map(edge => decide(policy, edge, targetOf(edge.binding.target))),
     sources: namespacesOf(unresolved).map(name => ({ name, identity: identityOf(name) })),

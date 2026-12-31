@@ -18,7 +18,7 @@ const recorded = {
     { ...open, alias: "remote", target: "a/tool" },
   ],
 };
-const policy = recordedPolicy(recorded, { isTest: false });
+const policy = recordedPolicy(recorded);
 const read = { kind: "host", contract: toolOf("kv/get").contract } as const;
 
 it("grants a binding by the decision for its own caller and alias", () => {
@@ -32,15 +32,13 @@ it("grants nothing that was not decided, or decided for another target", () => {
   expect(policy(root, { alias: "open", target: "kv/list" }, read)).toBe(false);
 });
 
-it("grants a tool that writes only to a run that is no test, and only if it is the server's", () => {
+it("grants a tool that writes only if it is the server's", () => {
   const binding = { alias: "write", target: "kv/set" };
   const write = { kind: "host", contract: toolOf("kv/set").contract } as const;
-  const inTest = recordedPolicy(recorded, { isTest: true });
   expect(policy(root, binding, write)).toBe(true);
-  expect(inTest(root, binding, write)).toBe(false);
-  expect(recordedPolicy({ ...recorded, hosts: [] }, { isTest: false })(root, binding, write)).toBe(false);
+  expect(recordedPolicy({ ...recorded, hosts: [] })(root, binding, write)).toBe(false);
   const task = { kind: "task", revision: step.revision, contract: write.contract } as const;
-  expect(inTest(root, binding, task)).toBe(true);
+  expect(policy(root, binding, task)).toBe(true);
 });
 
 it("grants no tool of the server's own that is not registered, whatever was decided", () => {
@@ -51,17 +49,14 @@ it("grants no tool of the server's own that is not registered, whatever was deci
 });
 
 it("lets a stand-in for a tool of a lost source be bound by the pins of its binding alone", () => {
-  const lenient = recordedPolicy(
-    {
-      hosts: [],
-      grants: [{ ...open, alias: "decided", target: "away/tool", allowed: false }],
-      lost: [
-        { name: "away", status: "unavailable" },
-        { name: "kv", status: "unavailable" },
-      ],
-    },
-    { isTest: true },
-  );
+  const lenient = recordedPolicy({
+    hosts: [],
+    grants: [{ ...open, alias: "decided", target: "away/tool", allowed: false }],
+    lost: [
+      { name: "away", status: "unavailable" },
+      { name: "kv", status: "unavailable" },
+    ],
+  });
   const away = { kind: "host", contract: toolOf("away/tool").contract } as const;
   expect(lenient(root, { alias: "any", target: "away/tool" }, away)).toBe(true);
   expect(lenient(root, { alias: "decided", target: "away/tool" }, away)).toBe(false);

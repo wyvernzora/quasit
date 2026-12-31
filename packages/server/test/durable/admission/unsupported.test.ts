@@ -8,69 +8,88 @@ import { admitting, admittingChanged, calling, revisionsOf, withRevisions } from
 import { toolOf } from "../../support/durable/graph.js";
 import { inference } from "../../support/server-workspace.js";
 
-const refusalOf = (task: string, writer: string) => ({
-  name: "QuasitError",
-  code: codes.invalid,
-  message: `Task ${task} uses ${writer}. A durable test run cannot use a tool that writes`,
-});
-
 const writers = ["lease/claim", "lease/release", "kv/set", "kv/delete"];
 
-withRevisions("a test run that reaches a tool that writes", stored => {
-  it.each(writers)(
-    "is refused for %s, whether its plan answers the call, makes it live or says nothing",
-    async writer => {
-      const files = calling("jobs/root", "root", ["kv/get", writer]);
-      for (const test of [{ answers: { [writer]: [{ output: {} }] } }, { live: [writer] }, {}]) {
-        const admission = admitting(files, stored().store, { test });
-        await expect(admission).rejects.toMatchObject(refusalOf("jobs/root", writer));
-      }
-      expect(await stored().rows()).toEqual([]);
-    },
-  );
+/** What a test run is refused with for a binding of this task. */
+const refusalOf = (task: string, target: string, fault: string) => ({
+  name: "QuasitError",
+  code: codes.invalid,
+  message: `Task ${task} uses ${target}, which a durable test run cannot: ${fault}`,
+});
 
-  it("is refused for one that a task two levels down uses, also when the plan answers a task on the way", async () => {
-    const files = {
-      ...calling("jobs/root", "root", ["jobs/step"]),
-      ...calling("jobs/step", "step", ["jobs/deep"]),
-      ...calling("jobs/deep", "deep", ["lease/claim"]),
-    };
-    for (const test of [{}, { answers: { "jobs/step": [{ output: {} }], "jobs/deep": [{ output: {} }] } }]) {
-      const admission = admitting(files, stored().store, { test });
-      await expect(admission).rejects.toMatchObject(refusalOf("jobs/deep", "lease/claim"));
+const unknown = "no task and no tool has that name";
+const twofold = "both a task and a tool have that name";
+/** What a plan can say of a target, none of which counts. */
+const plansFor = (target: string) => [{}, { live: [target] }, { answers: { [target]: [{ output: {} }] } }];
+
+withRevisions("a test run that reaches a tool that writes", stored => {
+  it("is admitted for a private state, whatever its plan says of the tool", async () => {
+    const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step", writers) };
+    for (const test of plansFor("kv/set")) {
+      const { terms } = await admitting(files, stored().store, { test });
+      expect(terms.state).toBe("private");
+      expect(terms.hosts.map(({ contract }) => contract.name)).toEqual(writers);
     }
-    expect(await stored().rows()).toEqual([]);
+    const { terms } = await admitting(files, stored().store);
+    expect(terms.state).toBe("server");
   });
 
-  it("is refused for one that only an overlay makes a task use", async () => {
+  it("is admitted for a private state also when only an overlay makes a task use it", async () => {
     const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step") };
     const overlay = parseOverlay(calling("jobs/step", "step", ["kv/set"]), taskFormats);
-    const admission = admitting(files, stored().store, { test: { live: ["kv/set"] }, overlay });
-    await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", "kv/set"));
-    expect(await stored().rows()).toEqual([]);
+    const { terms } = await admitting(files, stored().store, { test: { live: ["kv/set"] }, overlay });
+    expect([terms.state, terms.hosts.map(({ contract }) => contract.name)]).toEqual(["private", ["kv/set"]]);
   });
 
-  it("is admitted when the tools only read, or when only a task that it does not reach writes", async () => {
-    const files = {
-      ...calling("jobs/root", "root", ["kv/get", "kv/list"]),
-      ...calling("jobs/other", "other", ["kv/set"]),
-    };
-    const { snapshot } = await admitting(files, stored().store, { test: {} });
-    expect(snapshot.tasks).toHaveLength(1);
+  it("is refused for a registered one that has no private state", async () => {
+    const own = { tools: [toolOf("own/write")], registered: new Map([["own/write", "change"]] as const) };
+    const files = calling("jobs/root", "root", ["own/write"]);
+    for (const test of plansFor("own/write")) {
+      const admission = admitting(files, stored().store, { test }, own);
+      await expect(admission).rejects.toMatchObject(
+        refusalOf("jobs/root", "own/write", "that tool has no private state"),
+      );
+    }
+    expect(await stored().rows()).toEqual([]);
+    await expect(admitting(files, stored().store, {}, own)).resolves.toBeDefined();
+  });
+});
+
+withRevisions("a test run that binds a name which is not exactly one thing", stored => {
+  const files = (target: string) => ({
+    ...calling("jobs/root", "root", ["jobs/step"]),
+    ...calling("jobs/step", "step", ["kv/get", target]),
   });
 
-  it("takes a task named like such a tool for a task, and follows its tools", async () => {
-    const root = calling("jobs/root", "root", ["kv/set"]);
-    const writing = { ...root, ...calling("kv/set", "set", ["lease/claim"]) };
-    const test = {};
-    await expect(admitting(writing, stored().store, { test })).rejects.toMatchObject(
-      refusalOf("kv/set", "lease/claim"),
-    );
+  it.each(["kv/gett", "lease/renew", "nothing"])("is refused for %s, whatever its plan says", async target => {
+    for (const test of plansFor(target)) {
+      const admission = admitting(files(target), stored().store, { test });
+      await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", target, unknown));
+    }
     expect(await stored().rows()).toEqual([]);
-    const reading = { ...root, ...calling("kv/set", "set", ["jobs/deep"]), ...calling("jobs/deep", "deep") };
-    const { snapshot } = await admitting(reading, stored().store, { test });
-    expect(snapshot.tasks).toHaveLength(3);
-    expect(await stored().rows()).toEqual(revisionsOf(snapshot.tasks));
+    await expect(admitting(files(target), stored().store)).resolves.toBeDefined();
+  });
+
+  it("is refused for a tool that the server lacks", async () => {
+    const own = { tools: [toolOf("kv/get")] };
+    const admission = admitting(files("lease/claim"), stored().store, { test: {} }, own);
+    await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", "lease/claim", unknown));
+  });
+
+  it("is refused for a task that is named like a tool, of which no other run knows either", async () => {
+    const both = { ...files("kv/set"), ...calling("kv/set", "a task") };
+    for (const test of plansFor("kv/set")) {
+      const admission = admitting(both, stored().store, { test });
+      await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", "kv/set", twofold));
+    }
+    // Without the tool it is a task like any other.
+    const { terms } = await admitting(both, stored().store, { test: {} }, { tools: [toolOf("kv/get")] });
+    expect(terms.grants.at(-1)).toMatchObject({ target: "kv/set", allowed: true });
+  });
+
+  it("is admitted for a tool of a source that has no connection, which its plan can answer", async () => {
+    const { terms } = await admitting(files("desk/read"), stored().store, { test: {} });
+    expect(terms.sources).toEqual([{ name: "desk", identity: null }]);
   });
 });
 
