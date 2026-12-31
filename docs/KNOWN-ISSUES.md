@@ -66,6 +66,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   called task's time that is a fraction or beyond the safe integers when its caller's end is the tighter
   bound. The server's frames refuse all of these, so only a journal of another kind can hold them. A fix
   would refuse a time that is not in whole milliseconds as the entry is read.
+- **A task that is stopped before its entry can be refused when its run is evaluated again.** A task of
+  a journalled run that is stopped between its open and its entry saves an open and a close. If the run
+  is evaluated again and the task gets further before the stop, it reaches its entry, finds its close
+  saved without one and stops with a `ReplayError`, also when it would have been stopped again. The
+  other order is refused as well: a task of which an entry was saved and that is stopped before it the
+  next time. Three places stop a task there. A called task is given its account once its open is stored
+  (`runCall` in `packages/core/src/journal/task-calls.ts`), so a caller that runs out of time, or over
+  another limit such as `maxBytes`, while that open is being stored leaves it without an entry; a
+  repeated evaluation does not wait for the open and gets to the entry. A caller with 80 ms whose
+  child's open took 160 ms to store showed it. The root records its entry only once its input is
+  charged and its tools are bound, and both look at its deadline
+  (`packages/core/src/engine/evaluate.ts`); a source that took 150 ms against a root limit of 100 ms
+  showed it. And a called task's time starts when its account is made and is looked at right after
+  (`RunBudget.child` in `packages/core/src/budget/run.ts`), with nothing awaited between, so that one
+  takes a process that stands still there for the task's whole time. A fix would record what stopped
+  the task and where, so that a repeated evaluation can take the stop from its journal instead of
+  timing it again.
 
 ## Drivers
 
