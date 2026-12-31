@@ -3,6 +3,7 @@ import { codes, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapsh
 
 import type { LocalTools } from "../../engine/tools/local.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
+import { signedZero } from "../encode-json.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
 import { digestOf } from "./catalog.js";
@@ -59,7 +60,7 @@ export async function admitRun(
   return envelope;
 }
 
-const textOf = (task: TaskRevision) => ({ revision: task.revision, text: JSON.stringify(task) });
+const textOf = (task: TaskRevision) => ({ revision: task.revision, text: JSON.stringify(task, signedZero) });
 
 async function readWorkspace(catalog: OverlayCatalog, overlay: Overlay | undefined): Promise<TaskSnapshot> {
   const { tasks, commit } = await (overlay ? catalog.overlaid(overlay) : catalog.snapshot());

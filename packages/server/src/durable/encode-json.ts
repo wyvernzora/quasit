@@ -8,8 +8,8 @@ const maxDepth = 1000;
 // TypeScript's library does not have it yet.
 const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
 
-/** `JSON.stringify` alone writes a negative zero as `0`. */
-const signedZero = (_key: string, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value);
+/** What `JSON.stringify` takes to write a negative zero as `-0`, which it alone writes as `0`. */
+export const signedZero = (_key: string, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value);
 
 function spend(room: number, bytes: number) {
   if (bytes > room) {

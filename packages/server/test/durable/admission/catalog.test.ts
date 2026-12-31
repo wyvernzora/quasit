@@ -12,6 +12,7 @@ import { admitRun } from "../../../src/durable/admission/admit.js";
 import { admittedCatalog, digestOf } from "../../../src/durable/admission/catalog.js";
 import {
   admissionHost,
+  admitting,
   calling,
   catalogAt,
   graph,
@@ -20,6 +21,7 @@ import {
   pinsOf,
   withRevisions,
 } from "../../support/admission.js";
+import { binding, manifest } from "../../support/check-workspace.js";
 import { repository } from "../../support/ref-workspace.js";
 import { put } from "../../support/server-workspace.js";
 
@@ -72,6 +74,18 @@ withRevisions("the catalog of an admitted run", stored => {
     expect(answer).toEqual({ says: 'a "quoted" é', of: [{ says: "step", of: [] }] });
     expect(answer).toEqual(await output(loaded, request.input));
     expect(await admitted.snapshot()).toStrictEqual({ commit: head, tasks: (await loaded.snapshot()).tasks });
+  });
+
+  it("keeps the sign of a zero that a binding fixes", async () => {
+    const bindings = binding("tool0", "jobs/step", "with: { below: -0, above: 0 }");
+    const files = {
+      ...calling("jobs/root", "root"),
+      ...calling("jobs/step", "step"),
+      "tasks/jobs/root/task.yaml": manifest("{ type: object }", "{ type: object }", bindings),
+    };
+    const envelope = await admitting(files, stored().store);
+    const { tasks } = await (await admittedCatalog(stored().store, envelope)).snapshot();
+    expect(tasks.get("jobs/root")?.manifest.tools?.[0]?.with).toStrictEqual({ below: -0, above: 0 });
   });
 
   it("is refused if a revision is not stored, which another run's does not depend on", async () => {
