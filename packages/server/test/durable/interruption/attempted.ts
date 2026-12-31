@@ -2,6 +2,7 @@ import { vi } from "vitest";
 
 import type { JsonObject } from "@quasit/core";
 
+import type { PreparedRun } from "../../../dist/durable/evaluation.js";
 import { type CraftedStep, type Root, saveSteps, type Steps, stepsOf } from "../../support/durable/crafted.ts";
 import { preparing } from "../../support/durable/evaluated.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
@@ -16,8 +17,11 @@ const root = taskOf("root", ["own/tool"]);
 
 export type History = (steps: Steps) => Readonly<Record<number, CraftedStep>>;
 
+/** Done in a run right before its own attempt. It must record no step. */
+type Before = (id: string, run: PreparedRun) => Promise<void>;
+
 /** Count the reads of what the run needs to be evaluated. */
-export function countLoads(id: string) {
+export function countLoads(id: string, before?: Before) {
   const prepare = preparing.get(id);
   if (!prepare) {
     throw new Error("The run is not of this process");
@@ -25,6 +29,7 @@ export function countLoads(id: string) {
   const load = vi.fn();
   preparing.set(id, async sealed => {
     const run = await prepare(sealed);
+    await before?.(id, run);
     load.mockImplementation(run.load);
     return { ...run, load };
   });
@@ -68,20 +73,21 @@ interface Changed {
   readonly root?: Partial<Root>;
   /** Made to what is stored of the steps. */
   readonly change?: (id: string) => Promise<unknown>;
+  readonly before?: Before;
 }
 
 /** What becomes of a run that saved these steps, once it is taken up. */
 export async function takenUp(
   durable: DurableWorker,
   history: History,
-  { input = {}, change, root: savedRoot = {} }: Changed = {},
+  { input = {}, change, before, root: savedRoot = {} }: Changed = {},
 ) {
   const { database } = durable;
   const { id, made } = await closedUnbegun(durable, input);
   await saveSteps(database, id, history(stepsOf({ target: "root", revision: root.revision, input, ...savedRoot })));
   await change?.(id);
   const saved = await storedSteps(database, id);
-  const loads = countLoads(id);
+  const loads = countLoads(id, before);
   let result: unknown;
   let end = "";
   const log = await logged(async () => {

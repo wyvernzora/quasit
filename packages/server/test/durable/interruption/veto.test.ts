@@ -2,11 +2,23 @@ import { expect, onTestFinished, vi } from "vitest";
 
 import { codes, type HostTool, QuasitError, type TaskDriver } from "@quasit/core";
 
+import type { PreparedRun } from "../../../dist/durable/evaluation.js";
+import { openFrame } from "../../../dist/durable/frames/seal.js";
+import { answeredSteps } from "../../../dist/durable/interruption/veto.js";
 import { asAdmin } from "../../support/store/admin.ts";
+import { builtRing } from "../../support/durable/built-ring.ts";
 import { runsTime } from "../../support/durable/clock.ts";
 import { marking } from "../../support/durable/evaluated.ts";
 import { toolOf } from "../../support/durable/graph.ts";
-import { admitted, hostedDatabase, outline, patience, scriptOf, statusOf } from "../../support/durable/hosted.ts";
+import {
+  admitted,
+  hostedDatabase,
+  outline,
+  patience,
+  recordedStep,
+  scriptOf,
+  statusOf,
+} from "../../support/durable/hosted.ts";
 import { interruptions, storedSteps } from "../../support/durable/recorded.ts";
 import { scripted } from "../../support/durable/scripted.ts";
 import { startHere } from "../../support/durable/started-here.ts";
@@ -15,6 +27,9 @@ import { columnsHolding, logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { driverOf, events, type Handler } from "../../support/durable/world.ts";
 import { repository } from "../../support/ref-workspace.js";
+
+import { type History, takenUp } from "./attempted.ts";
+import { watchedSealing } from "./sealing.ts";
 
 const tools = { first: "desk/first", second: "desk/second", third: "desk/third" };
 const files = scriptOf("jobs/root", "return {};", tools);
@@ -213,3 +228,33 @@ durableTest(
     expect(await interruptions(database, id)).toEqual([inCall]);
   },
 );
+
+durableTest.for([
+  { what: "nothing if the runs close once its result is sealed", isClosing: true },
+  { what: "its result otherwise", isClosing: false },
+])("a run whose root had ended answers $what", async ({ isClosing }, { durable }) => {
+  const { database } = durable;
+  const { steps, reason, reading, watch } = watchedSealing(isClosing);
+  const db = { query: (text: string, values?: unknown[]) => asAdmin(text, database, values) };
+  const answers: PromiseSettledResult<unknown>[] = [];
+  const before = async (id: string, run: PreparedRun) => {
+    watch();
+    // Asked for itself, since the library stores nothing that a stopped run answers.
+    const asked = answeredSteps({ id, keys: builtRing, keyId: "fake", ...run }, db, reading);
+    answers.push(...(await Promise.allSettled([asked])));
+  };
+  const output = { made: "sentinel" };
+  const ended: History = ({ task, enter, close }) => ({ 1: task("0"), 2: enter("0"), 3: close("0", output) });
+  const { id } = await takenUp(durable, ended, { before });
+  expect(steps).toEqual(["sealing", "sealed", "asked whether to stop"]);
+  if (isClosing) {
+    expect(answers).toEqual([{ status: "rejected", reason }]);
+    return;
+  }
+  const [answer] = answers;
+  const result = answer?.status === "fulfilled" ? answer.value : undefined;
+  const head = { kind: "close", path: "0" } as const;
+  const saved = await recordedStep(database, id, 3, head);
+  const opened = openFrame(result, head, { keys: builtRing, lineage: id, maxBytes: 1_000_000 });
+  await expect(opened).resolves.toEqual(saved);
+});
