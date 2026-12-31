@@ -1,6 +1,6 @@
 import type { TaskText } from "../commands/request.js";
 import { currentName, refuseConnectionNames, type SetNames, setNames } from "../link/names.js";
-import { linkTools } from "../link/resolve.js";
+import { linkTo, linkTools } from "../link/resolve.js";
 
 import { type CaseFields, caseDigest, encodeCase, encodeTask, taskDigest, type TaskFields } from "./authored.js";
 import { versionIdOf } from "./derived-id.js";
@@ -55,8 +55,10 @@ function newTask(
   return { member, driver, authored: encodeTask(fields), diagnostics };
 }
 
-function newCase(id: string, fields: CaseFields, { seed, withNewJson }: Making) {
-  const { name, taskId, inputText } = fields;
+function newCase(id: string, one: CaseFields, { seed, names, withNewJson }: Making) {
+  const { name, taskId, inputText } = one;
+  const linked = one.fixtures.map(fixture => ({ ...fixture, link: linkTo(fixture.link, names.targetOf) }));
+  const fields = { ...one, fixtures: linked };
   const authored = encodeCase(fields);
   const member = { id, taskId, name, version: versionIdOf(seed, "case", id), digest: caseDigest(authored) };
   const diagnostics = withNewJson.has(id) ? objectDiagnostics({ kind: "case", caseId: id }, inputText) : [];

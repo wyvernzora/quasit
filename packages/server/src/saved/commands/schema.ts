@@ -5,6 +5,8 @@ import type { SaveRequest } from "./request.js";
 /** With the bound on each saved text, which an edit reads whole, it bounds how long one request holds the event loop. */
 const maxEdits = 200;
 
+const maxFixtures = 1000;
+
 type Schema = Readonly<Record<string, unknown>>;
 
 const object = (properties: Record<string, Schema>, ...optional: string[]) => ({
@@ -22,6 +24,7 @@ const text = { type: "string" };
 const id = { type: "string", minLength: 1, maxLength: 200, pattern: "^[^\\u0000]+$" };
 /** Not blank, and without control characters. */
 const caseName = { type: "string", maxLength: 120, pattern: "^(?=[^]*\\S)[^\\p{Cc}]+$" };
+const index = { type: "integer", minimum: 0, maximum: maxFixtures - 1 };
 /** Not required here, so that its absence has a refusal of its own. */
 const confirm = { type: "boolean" };
 
@@ -42,6 +45,17 @@ const tool = {
   ),
   ...eitherOf("select", "retain"),
 };
+const fixture = (kind: string, texts: Record<string, Schema>) => ({
+  ...object({ kind: { type: "string", const: kind }, select: id, retain: index, ...texts }, "select", "retain"),
+  ...eitherOf("select", "retain"),
+});
+const anyFixture = {
+  type: "object",
+  discriminator: { propertyName: "kind" },
+  required: ["kind"],
+  oneOf: [fixture("recorded", { inputText: text, outputText: text }), fixture("mock", { outputText: text })],
+};
+const fixtures = { ...list(anyFixture), maxItems: maxFixtures };
 const fields = {
   driver: { type: "string", enum: ["typescript", "inference"] },
   source: text,
@@ -64,10 +78,21 @@ const edits = [
   edit("deleteTask", { taskId: id, cases: list(caseOriginal), confirm }, "confirm"),
   edit("discardTask", { taskId: id, liveVersionId: nullable(id), cases: list(caseOriginal), confirm }, "confirm"),
   {
-    ...edit("createCase", { taskId: id, taskName: id, name: caseName, inputText: text }, "taskId", "taskName"),
+    ...edit(
+      "createCase",
+      { taskId: id, taskName: id, name: caseName, inputText: text, expectedOutputText: text, fixtures },
+      ...["taskId", "taskName", "expectedOutputText", "fixtures"],
+    ),
     ...eitherOf("taskId", "taskName"),
   },
-  edit("editCase", { caseId: id, inputText: text }),
+  {
+    ...edit(
+      "editCase",
+      { caseId: id, inputText: text, expectedOutputText: nullable(text), fixtures },
+      ...["inputText", "expectedOutputText", "fixtures"],
+    ),
+    minProperties: 3,
+  },
   edit("renameCase", { caseId: id, name: caseName }),
   {
     ...edit("moveCase", { caseId: id, taskId: id, taskName: id }, "taskId", "taskName"),

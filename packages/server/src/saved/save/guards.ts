@@ -49,10 +49,11 @@ const removedInventories = ({ edits }: SaveRequest): Identity[] =>
   edits.flatMap(edit => ("cases" in edit ? [["case inventory", edit.taskId]] : []));
 
 /** What was chosen by name, and whatever has the name. A name of a tool that is no task can become a task's. */
-function selections({ tasks }: ProposedDraft): Identity[] {
+function selections({ tasks, cases }: ProposedDraft): Identity[] {
   const ids = new Map(Array.from(tasks, ([id, { name }]) => [name, id]));
-  return [...tasks.values()]
-    .flatMap(task => ("version" in task ? [] : task.tools))
+  const tools = [...tasks.values()].flatMap(task => ("version" in task ? [] : task.tools));
+  const fixtures = [...cases.values()].flatMap(one => ("version" in one ? [] : one.fixtures));
+  return [...tools, ...fixtures]
     .flatMap(({ link }) => (link.select === undefined ? [] : [link.select]))
     .flatMap((name): Identity[] => {
       const id = ids.get(name);

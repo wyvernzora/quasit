@@ -9,13 +9,14 @@ import {
   decodeTask,
   encodeCase,
   encodeTask,
+  type StoredCase,
   taskDigest,
 } from "../../../src/saved/save/authored.js";
 import { encodeFields } from "../../../src/saved/save/fields.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
 import { prepareSave } from "../../../src/saved/save/prepare.js";
 import { plainContract } from "../../support/saved/contract.js";
-import { accept, caseAt, id, observe, prepared, requestText, taskAt } from "../../support/saved/saving.js";
+import { accept, caseAt, id, observe, plainCase, prepared, requestText, taskAt } from "../../support/saved/saving.js";
 
 const awkward = '﻿export default () => "$& $1 $$ é😀";\r\n\t\0 \n';
 const inputText = String.raw` { "zone": -0, "10": "later\r\n", "2": 1.0e0 }` + "\r\n";
@@ -56,6 +57,7 @@ it("saves what was written byte for byte, and tells each change of it apart", as
   expect(savedCase && decodeCase(savedCase.authored)).toStrictEqual({
     name: "signed zero",
     taskId: savedTask?.member.id,
+    ...plainCase,
     inputText,
   });
   expect(diagnostics).toEqual([]);
@@ -65,7 +67,9 @@ it("saves what was written byte for byte, and tells each change of it apart", as
   const intents = texts.map(async text => accept(requestText({ edits: [edits[0], caseOf(text)] })));
   const bytes = (await Promise.all(intents)).map(({ receipt }) => Buffer.from(receipt.intent).toString("hex"));
   expect(new Set(bytes).size).toBe(texts.length);
-  const digests = texts.map(text => caseDigest(encodeCase({ name: "one", taskId: id("a"), inputText: text })));
+  const digests = texts.map(text =>
+    caseDigest(encodeCase({ ...plainCase, name: "one", taskId: id("a"), inputText: text })),
+  );
   expect(new Set(digests).size).toBe(texts.length);
 });
 
@@ -141,11 +145,58 @@ it("takes a pin as a value, so that neither the order of names like 10 and 2 nor
 });
 
 it("reads no bytes but its own, and says nothing of them", () => {
-  const one = encodeCase({ name: "secret", taskId: id("a"), inputText: "" });
+  const one = encodeCase({ ...plainCase, name: "secret", taskId: id("a"), inputText: "" });
   for (const bytes of [one.subarray(0, -1), one.subarray(0, 12), new Uint8Array(0)]) {
     expect(() => decodeCase(bytes)).toThrow("A saved version cannot be read");
   }
   expect(() => decodeTask(one)).toThrow("A saved version cannot be read");
+});
+
+const link = (target: LinkedBinding["link"]["target"], spelling = "x/y") => ({ spelling, target });
+const answered: StoredCase = {
+  name: "one",
+  taskId: id("a"),
+  inputText,
+  expectedOutputText: ' {"10":-0,"2":1.0}\r\n',
+  fixtures: [
+    { kind: "recorded", link: link({ kind: "task", id: id("t") }), inputText: ' { "a":-0 }', outputText: "{}\r\n" },
+    { kind: "recorded", link: link({ kind: "task", id: id("t") }), inputText: "", outputText: "not JSON" },
+    { kind: "mock", link: link({ kind: "connection", id: id("k"), tool: "a/b" }), outputText: '{"\\u0061":1e0}' },
+    { kind: "mock", link: link({ kind: "unresolved" }), outputText: "" },
+  ],
+};
+
+it("reads back every field of a case and of its fixtures, in their order", () => {
+  expect(decodeCase(encodeCase(answered))).toStrictEqual(answered);
+  const plain = { name: "one", taskId: id("a"), ...plainCase };
+  expect(decodeCase(encodeCase(plain))).toStrictEqual(plain);
+});
+
+it("digests every decision about a case", () => {
+  const [first, second, third, last] = answered.fixtures;
+  if (first?.kind !== "recorded" || !second || third?.kind !== "mock" || !last) {
+    throw new Error("Expected four fixtures");
+  }
+  const having = (...fixtures: StoredCase["fixtures"]) => ({ ...answered, fixtures });
+  const cases: StoredCase[] = [
+    answered,
+    { ...answered, name: "two" },
+    { ...answered, taskId: id("b") },
+    { ...answered, inputText: inputText.trim() },
+    { ...answered, expectedOutputText: '{"10":-0,"2":1.0}' },
+    { ...answered, expectedOutputText: "" },
+    { ...answered, expectedOutputText: null },
+    having(first, second, third),
+    having(second, first, third, last),
+    having({ ...first, inputText: '{ "a":0 }' }, second, third, last),
+    having({ ...first, outputText: "{}" }, second, third, last),
+    having({ kind: "mock", link: first.link, outputText: first.outputText }, second, third, last),
+    having({ ...first, link: { ...first.link, spelling: "x/z" } }, second, third, last),
+    having({ ...first, link: link({ kind: "task", id: id("u") }) }, second, third, last),
+    having({ ...first, link: link({ kind: "builtin", id: id("t") }) }, second, third, last),
+    having(first, second, { ...third, link: link({ kind: "connection", id: id("k"), tool: "a/c" }) }, last),
+  ];
+  expect(new Set(cases.map(one => caseDigest(encodeCase(one)))).size).toBe(cases.length);
 });
 
 const tool = ["call", "kv/get", ["builtin", "k"], null, null, null];
@@ -166,6 +217,32 @@ it.each<[string, readonly string[]]>([
   let error: unknown;
   try {
     decodeTask(encodeFields(fields));
+  } catch (thrown) {
+    error = thrown;
+  }
+  expect(error).toMatchObject({ code: "internal", message: "A saved version cannot be read" });
+  expect(inspect(error)).not.toContain("secret");
+});
+
+const recorded = ["recorded", '["x",["unresolved"]]', "{}", "{}"];
+const storedCase = ["quasit saved case 2", "one", "a", "{}", "not compared", "", ...recorded];
+
+it.each<[string, readonly string[]]>([
+  ["another form", storedCase.with(0, "quasit saved case 1")],
+  ["no word on the expected output", storedCase.slice(0, 4)],
+  ["another word on it", storedCase.with(4, "secret")],
+  ["an expected output that is not compared", storedCase.with(5, "secret")],
+  ["a fixture that is cut short", storedCase.slice(0, -1)],
+  ["something after the last fixture", [...storedCase, "secret"]],
+  ["a fixture of another kind", storedCase.with(6, "secret")],
+  ["a mock with an input", storedCase.with(6, "mock")],
+  ["a link that is no JSON", storedCase.with(7, "secret")],
+  ["a link with more than its fields", storedCase.with(7, '["x",["unresolved"],"secret"]')],
+])("reads no stored case with %s, and keeps nothing of its text in the error", (_case, fields) => {
+  expect(decodeCase(encodeFields(storedCase)).fixtures).toHaveLength(1);
+  let error: unknown;
+  try {
+    decodeCase(encodeFields(fields));
   } catch (thrown) {
     error = thrown;
   }

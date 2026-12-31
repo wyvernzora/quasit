@@ -1,4 +1,4 @@
-import type { TaskText } from "./request.js";
+import type { CaseText, FixtureText, TaskText } from "./request.js";
 
 /** A text of a task that its author writes, by the name that a request gives it. */
 export type AuthoredField = Exclude<keyof TaskText, "driver">;
@@ -22,3 +22,27 @@ export const authoredFields = Object.keys(taskTextBytes) as readonly AuthoredFie
 /** The first text of a task that is larger than any that is saved. */
 export const oversizedField = (task: TaskText) =>
   authoredFields.find(field => Buffer.byteLength(task[field]) > taskTextBytes[field]);
+
+export type CaseField = keyof CaseText | "fixtures";
+
+interface CaseTexts extends CaseText {
+  readonly fixtures: readonly FixtureText[];
+}
+
+const bytesIn = (texts: readonly string[]) => texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0);
+
+const textsOf = (fixture: FixtureText) =>
+  fixture.kind === "recorded" ? [fixture.inputText, fixture.outputText] : [fixture.outputText];
+
+/** The field with which the texts of a case together come to more than one text may have. */
+export function oversizedCaseField({ inputText, expectedOutputText, fixtures }: CaseTexts): CaseField | undefined {
+  const input = bytesIn([inputText]);
+  if (input > maxText) {
+    return "inputText";
+  }
+  const compared = input + bytesIn([expectedOutputText ?? ""]);
+  if (compared > maxText) {
+    return "expectedOutputText";
+  }
+  return compared + bytesIn(fixtures.flatMap(textsOf)) > maxText ? "fixtures" : undefined;
+}

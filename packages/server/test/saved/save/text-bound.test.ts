@@ -46,6 +46,7 @@ it.each<[string, Edit, string]>([
   ["editTask", { op: "editTask", taskId: id("a"), inputSchemaText: long }, "inputSchemaText"],
   ["editTask", { op: "editTask", taskId: id("a"), outputSchemaText: long }, "outputSchemaText"],
   ["createCase", { op: "createCase", taskId: id("a"), name: "y", inputText: long }, "inputText"],
+  ["editCase", { op: "editCase", caseId: "c", expectedOutputText: long }, "expectedOutputText"],
   ["editCase", { op: "editCase", caseId: "c", inputText: long }, "inputText"],
 ])("holds the text of `%s` to the bound, whatever a body may hold", async (_op, edit, field) => {
   const command = await accept(
@@ -63,4 +64,19 @@ it.each(["description", "limitsText"] as const)("holds `%s` to 64 KiB, at the ex
   const { newTasks } = await prepared({ versions: [taskAt("a")], edits: edits(text) }, observed);
   expect(newTasks.map(({ authored }) => decodeTask(authored)[field])).toEqual([text]);
   expect(await prepare({ versions: [taskAt("a")], edits: edits(text + "x") }, observed)).toEqual(tooLong(0, field));
+});
+
+it("holds the texts of a case together to the bound, also those that an edit leaves", async () => {
+  const link = { spelling: "one", target: { kind: "task", id: id("a") } } as const;
+  const fixtures = [
+    { kind: "recorded", link, inputText: "x".repeat(100), outputText: "x".repeat(200) },
+    { kind: "mock", link, outputText: "é".repeat(50) },
+  ] as const;
+  const one = { id: "c", taskId: "a", name: "x", inputText: "{}", expectedOutputText: "x".repeat(300), fixtures };
+  const observed = observe({ tasks: [{ id: "a", name: "one" }], cases: [one] });
+  const edits = (bytes: number) => [{ op: "editCase", caseId: "c", inputText: "x".repeat(bytes) }] as const;
+  const versions = [caseAt("c")];
+  expect((await prepared({ versions, edits: edits(bound - 700) }, observed)).newCases).toHaveLength(1);
+  expect(await prepare({ versions, edits: edits(bound - 699) }, observed)).toEqual(tooLong(0, "fixtures"));
+  expect(await prepare({ versions, edits: edits(bound - 299) }, observed)).toEqual(tooLong(0, "expectedOutputText"));
 });

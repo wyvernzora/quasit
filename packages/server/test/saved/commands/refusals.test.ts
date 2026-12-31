@@ -9,6 +9,11 @@ const withTool = (changes: object) => ({ edits: [{ ...create, tools: [{ ...tool,
 const a = taskAt("a");
 const removal = { op: "deleteTask", taskId: "a", cases: [caseAt("c")], confirm: true };
 
+const c = caseAt("c");
+const mock = { kind: "mock", select: "kv/get", outputText: "{}" };
+const answers = (fixtures: readonly object[]) => ({ op: "editCase", caseId: "c", fixtures });
+const withFixture = (changes: object) => ({ versions: [c], edits: [answers([{ ...mock, ...changes }])] });
+
 const refusalOf = (body: string, by = authority) => accept(body, by).catch((error: unknown) => error);
 
 it.each<[string, Sent, string, string]>([
@@ -41,6 +46,28 @@ it.each<[string, Sent, string, string]>([
     "contradictory",
     "/edits/1",
   ],
+  ["a mock with an input", withFixture({ inputText: "{}" }), "malformed", "/edits/0/fixtures/0"],
+  ["a recorded answer without one", withFixture({ kind: "recorded" }), "malformed", "/edits/0/fixtures/0"],
+  ["an answer of no kind", withFixture({ kind: undefined }), "malformed", "/edits/0/fixtures/0"],
+  ["an answer both kept and chosen", withFixture({ retain: 0 }), "malformed", "/edits/0/fixtures/0"],
+  ["an answer neither kept nor chosen", withFixture({ select: undefined }), "malformed", "/edits/0/fixtures/0"],
+  ["an answer for a target of the client's", withFixture({ target: {} }), "malformed", "/edits/0/fixtures/0"],
+  ["a permission beside an answer", withFixture({ live: true }), "malformed", "/edits/0/fixtures/0"],
+  [
+    "a negative index to keep",
+    withFixture({ select: undefined, retain: -1 }),
+    "malformed",
+    "/edits/0/fixtures/0/retain",
+  ],
+  ["a name of 201 characters", withFixture({ select: "x".repeat(201) }), "malformed", "/edits/0/fixtures/0/select"],
+  ["1,001 answers", { versions: [c], edits: [answers(Array(1001).fill(mock))] }, "malformed", "/edits/0/fixtures"],
+  [
+    "an edit of a case that says nothing",
+    { versions: [c], edits: [{ op: "editCase", caseId: "c" }] },
+    "malformed",
+    "/edits/0",
+  ],
+  ["two lists of answers", { versions: [c], edits: [answers([mock]), answers([])] }, "contradictory", "/edits/1"],
   [
     "an empty text to replace",
     { versions: [a], edits: [{ ...replace, oldText: "" }] },
@@ -124,4 +151,12 @@ it.each([
   ["a field twice", requestText({ edits: [create] }).replace('"op"', '"op":"createTask","op"'), "repeated_name"],
 ])("reads no request with %s", async (_case, body, reason) => {
   expect(await refusalOf(body)).toMatchObject({ name: "BodyRefusal", reason });
+});
+
+it("takes 1,000 answers of one case, and two edits of its other fields", async () => {
+  const edits = [
+    answers(Array(1000).fill(mock) as object[]),
+    { op: "editCase", caseId: "c", expectedOutputText: null },
+  ];
+  expect((await accept(requestText({ versions: [c], edits }))).request.edits).toEqual(edits);
 });

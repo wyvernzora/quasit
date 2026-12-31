@@ -36,6 +36,29 @@ type Pins = Pick<ToolBinding, "alias" | "revision" | "expected" | "with">;
 export type ToolEdit = Pins &
   ({ readonly select: string; readonly retain?: never } | { readonly retain: string; readonly select?: never });
 
+/** An answer for a call: a recorded one for exactly this input, or a mock for any input that has none recorded. */
+export type FixtureText =
+  | { readonly kind: "recorded"; readonly inputText: string; readonly outputText: string }
+  | { readonly kind: "mock"; readonly outputText: string };
+
+/** `retain` keeps the link of the fixture that has this index in the version that was seen, wherever it leads. */
+export type FixtureEdit = FixtureText &
+  ({ readonly select: string; readonly retain?: never } | { readonly retain: number; readonly select?: never });
+
+/** What a case has beside its name and its owner. Each text is JSON as its author spells it, valid or not. */
+export interface CaseText {
+  readonly inputText: string;
+  /** Null where the output is not compared. An empty text is one that is still to be written. */
+  readonly expectedOutputText: string | null;
+}
+
+/** Replaces each field that is given. `fixtures` is the whole list. */
+export interface EditCase extends Partial<CaseText> {
+  readonly op: "editCase";
+  readonly caseId: string;
+  readonly fixtures?: readonly FixtureEdit[];
+}
+
 /** The name is that of a task which the same request creates. */
 export type Owner =
   { readonly taskId: ObjectId; readonly taskName?: never } | { readonly taskName: string; readonly taskId?: never };
@@ -75,8 +98,14 @@ export type Edit =
   | { readonly op: "renameTask"; readonly taskId: ObjectId; readonly name: string }
   | (Removal & WithCases & { readonly op: "deleteTask" })
   | (ToLive & WithCases & { readonly op: "discardTask" })
-  | (Owner & { readonly op: "createCase"; readonly name: string; readonly inputText: string })
-  | { readonly op: "editCase"; readonly caseId: string; readonly inputText: string }
+  | (Owner &
+      Pick<CaseText, "inputText"> & {
+        readonly op: "createCase";
+        readonly name: string;
+        readonly expectedOutputText?: string;
+        readonly fixtures?: readonly FixtureEdit[];
+      })
+  | EditCase
   | { readonly op: "renameCase"; readonly caseId: string; readonly name: string }
   | (Owner & { readonly op: "moveCase"; readonly caseId: string })
   | (Removal & { readonly op: "deleteCase"; readonly caseId: string })

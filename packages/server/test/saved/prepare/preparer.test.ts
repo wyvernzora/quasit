@@ -11,7 +11,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { decodeProduct, maxProductBytes, preparationAbis } from "../../../dist/saved/prepare/product.js";
 import { type PreparerOptions, TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
 import { encodeCase } from "../../../src/saved/save/authored.js";
-import { id, observe, prepared } from "../../support/saved/saving.js";
+import { id, observe, plainCase, prepared } from "../../support/saved/saving.js";
 import { stored, type StoredFields } from "../../support/saved/stored-task.js";
 
 // A process that loads the real formats can take seconds to start on a loaded machine.
@@ -140,7 +140,7 @@ it("a second process makes the same bytes, and the caller keeps its own", async 
 it("a stored version that is not what its set says is damaged, and no mistake of its author", async () => {
   const request = stored({ source: "broken (" });
   const other = stored({ source: "export default () => 2;" });
-  const ofCase = encodeCase({ name: "one", taskId: id("a"), inputText: "broken (" });
+  const ofCase = encodeCase({ ...plainCase, name: "one", taskId: id("a"), inputText: "broken (" });
   const cut = request.authored.slice(0, -1);
   const tasks = preparer();
   for (const change of [

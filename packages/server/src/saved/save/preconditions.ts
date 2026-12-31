@@ -1,4 +1,4 @@
-import type { AuthoredField } from "../commands/bounds.js";
+import type { AuthoredField, CaseField } from "../commands/bounds.js";
 import { type CaseOriginal, type Discard, isDiscard, type Original, type SaveRequest } from "../commands/request.js";
 import { memberKey } from "../commands/parse.js";
 import type { ObjectId, VersionId } from "../identity/ids.js";
@@ -36,11 +36,11 @@ export type FailedPrecondition =
       readonly edit: number;
       readonly matches: number;
     }
-  /** The edit leaves this text of its member larger than any that is saved. */
+  /** The edit leaves this text of its member, or the texts of a case up to this one, larger than any that is saved. */
   | {
       readonly precondition: "textBytes";
       readonly edit: number;
-      readonly field: AuthoredField | "inputText";
+      readonly field: AuthoredField | CaseField;
     };
 
 const versionsOf = ({ tasks, cases }: SavedMembers): ReadonlyMap<string, VersionId> =>

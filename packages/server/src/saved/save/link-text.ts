@@ -15,6 +15,7 @@ type PinsText = readonly [
   expected: readonly [input: JsonObject, output: JsonObject] | null,
   pins: JsonObject | null,
 ];
+type LinkText = readonly [spelling: string, target: TargetText];
 type ToolText = readonly [alias: string, spelling: string, target: TargetText, ...pins: PinsText];
 
 type Schema = Readonly<Record<string, unknown>>;
@@ -38,6 +39,7 @@ const target = {
 };
 
 const ajv = new Ajv2020();
+const isLinkText = ajv.compile<LinkText>(tuple(text, target));
 const isToolText = ajv.compile<ToolText>(
   tuple(text, text, target, nullable(text), nullable(tuple(object, object)), nullable(object)),
 );
@@ -51,7 +53,7 @@ function parsed<Value>(stored: string, isValue: (value: unknown) => value is Val
   return value;
 }
 
-const jsonText = (value: ToolText | PinsText) => encodeJson(value as unknown as Json, maxToolBytes);
+const jsonText = (value: LinkText | ToolText | PinsText) => encodeJson(value as unknown as Json, maxToolBytes);
 
 function targetText(to: Link["target"]): TargetText {
   switch (to.kind) {
@@ -72,6 +74,14 @@ const pinsOf = ({ revision, expected, with: pins }: LinkedBinding): PinsText => 
   expected ? [expected.input, expected.output] : null,
   pins ?? null,
 ];
+
+/** The JSON text of `[spelling, target]`. */
+export const encodeLink = ({ spelling, target: to }: Link) => jsonText([spelling, targetText(to)]);
+
+export function decodeLink(stored: string): Link {
+  const [spelling, to] = parsed(stored, isLinkText);
+  return { spelling, target: targetOf(to) };
+}
 
 /** What a tool pins, alone. */
 export const encodePins = (tool: LinkedBinding) => jsonText(pinsOf(tool));

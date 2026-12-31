@@ -1,15 +1,15 @@
-import { authoredFields, oversizedField } from "../commands/bounds.js";
+import { authoredFields, oversizedCaseField, oversizedField } from "../commands/bounds.js";
 import { SaveRefusal } from "../commands/refusal.js";
-import type { Edit, EditTask, Owner, TaskText, ToolEdit } from "../commands/request.js";
+import type { Edit, EditCase, EditTask, Owner, TaskText } from "../commands/request.js";
 import type { SaveCommand } from "../commands/accept.js";
 import type { ObjectId } from "../identity/ids.js";
-import type { ProposedBinding } from "../link/target.js";
 
 import type { CaseFields, TaskFields } from "./authored.js";
 import { countMatches } from "./matches.js";
 import type { SavedMembers } from "./membership.js";
 import type { FailedPrecondition } from "./preconditions.js";
 import { present, type ProposedDraft } from "./proposed.js";
+import { fixturesOf, toolsOf } from "./retained.js";
 
 interface Batch {
   readonly draft: ProposedDraft;
@@ -23,30 +23,13 @@ type Handler<Op extends Edit["op"]> = (
   index: number,
 ) => FailedPrecondition | undefined;
 
-/** Of the input of a case in UTF-8. As much as a body can bring. */
-const maxTextBytes = 1_048_576;
-
 /** Asked after each edit, so that none reads a text past the bound that another edit of the request made. */
 function oversized(fields: TaskFields | CaseFields, edit: number): FailedPrecondition | undefined {
-  const isLongInput = "inputText" in fields && Buffer.byteLength(fields.inputText) > maxTextBytes;
-  const longInput = isLongInput ? "inputText" : undefined;
-  const field = "inputText" in fields ? longInput : oversizedField(fields);
+  const field = "inputText" in fields ? oversizedCaseField(fields) : oversizedField(fields);
   return field && { precondition: "textBytes", edit, field };
 }
 
 const pointerTo = (index: number, field: string) => `/edits/${String(index)}/${field}`;
-
-/** A retained link is taken from the original as it is, so that the request cannot say where it leads. */
-function toolsOf(edits: readonly ToolEdit[], originals: readonly ProposedBinding[], pointer: string) {
-  const links = new Map(originals.map(({ alias, link }) => [alias, link]));
-  return edits.map(({ select, retain, ...pins }): ProposedBinding => {
-    const link = select === undefined ? links.get(retain) : { select };
-    if (!link) {
-      throw new SaveRefusal("malformed", pointer);
-    }
-    return { ...pins, link };
-  });
-}
 
 function ownerOf({ taskId, taskName }: Owner, { command }: Batch, index: number): ObjectId {
   if (taskId !== undefined) {
@@ -80,6 +63,15 @@ function editedFields(edit: Partial<Omit<EditTask, "op">>, fields: TaskFields, i
     ...(driver !== undefined && { driver }),
     ...givenTexts(edit),
     ...(tools !== undefined && { tools: toolsOf(tools, fields.tools, pointerTo(index, "tools")) }),
+  };
+}
+
+function editedCase(edit: Partial<Omit<EditCase, "op">>, originals: CaseFields["fixtures"], index: number) {
+  const { inputText, expectedOutputText, fixtures } = edit;
+  return {
+    ...(inputText !== undefined && { inputText }),
+    ...(expectedOutputText !== undefined && { expectedOutputText }),
+    ...(fixtures !== undefined && { fixtures: fixturesOf(fixtures, originals, pointerTo(index, "fixtures")) }),
   };
 }
 
@@ -135,21 +127,35 @@ const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
     return undefined;
   },
   createCase(edit, batch, index) {
-    const fields = { name: edit.name, taskId: ownerOf(edit, batch, index), inputText: edit.inputText };
+    const { name, inputText } = edit;
+    const unedited = { name, taskId: ownerOf(edit, batch, index), inputText, expectedOutputText: null, fixtures: [] };
+    const fields = { ...unedited, ...editedCase(edit, [], index) };
     const id = present(batch.command.newIds[index]);
     batch.draft.cases.set(id, fields);
     batch.draft.withNewJson.add(id);
     return oversized(fields, index);
   },
-  editCase({ caseId, inputText }, { draft }, index) {
-    draft.withNewJson.add(caseId);
-    return oversized(draft.editCase(caseId, { inputText }), index);
+  editCase(edit, { draft }, index) {
+    if (edit.inputText !== undefined) {
+      draft.withNewJson.add(edit.caseId);
+    }
+    return oversized(
+      draft.editCase(edit.caseId, ({ fixtures }) => editedCase(edit, fixtures, index)),
+      index,
+    );
   },
   renameCase({ caseId, name }, { draft }, index) {
-    return oversized(draft.editCase(caseId, { name }), index);
+    return oversized(
+      draft.editCase(caseId, () => ({ name })),
+      index,
+    );
   },
   moveCase(edit, batch, index) {
-    return oversized(batch.draft.editCase(edit.caseId, { taskId: ownerOf(edit, batch, index) }), index);
+    const taskId = ownerOf(edit, batch, index);
+    return oversized(
+      batch.draft.editCase(edit.caseId, () => ({ taskId })),
+      index,
+    );
   },
   deleteCase({ caseId }, { draft }) {
     draft.cases.delete(caseId);

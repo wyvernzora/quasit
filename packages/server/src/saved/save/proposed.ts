@@ -34,10 +34,10 @@ export class ProposedDraft {
     return edited;
   }
 
-  editCase(id: string, change: Partial<CaseFields>) {
+  editCase(id: string, change: (fields: CaseFields) => Partial<CaseFields>) {
     const one = present(this.cases.get(id));
     const fields = "version" in one ? decodeCase(this.#bytesOf(one.version)) : one;
-    const edited = { ...fields, ...change };
+    const edited = { ...fields, ...change(fields) };
     this.cases.set(id, edited);
     return edited;
   }

@@ -4,7 +4,7 @@ import type { Edit, SaveRequest } from "../../../src/saved/commands/request.js";
 import type { ObjectId, VersionId } from "../../../src/saved/identity/ids.js";
 import { BodyReader } from "../../../src/saved/input/reader.js";
 import type { LinkedBinding } from "../../../src/saved/link/target.js";
-import { caseDigest, encodeCase, encodeTask, taskDigest } from "../../../src/saved/save/authored.js";
+import { caseDigest, encodeCase, encodeTask, type StoredCase, taskDigest } from "../../../src/saved/save/authored.js";
 import type { SavedMembers } from "../../../src/saved/save/membership.js";
 import type { Observed } from "../../../src/saved/save/observed.js";
 import { prepareSave } from "../../../src/saved/save/prepare.js";
@@ -52,12 +52,17 @@ interface TaskGiven {
   readonly tools?: readonly LinkedBinding[];
 }
 
+/** The least that a case has beside its name and its owner. */
+export const plainCase = { inputText: "{}", expectedOutputText: null, fixtures: [] } as const;
+
 interface CaseGiven {
   readonly id: string;
   readonly taskId: string;
   readonly name: string;
   readonly version?: string;
   readonly inputText?: string;
+  readonly expectedOutputText?: string;
+  readonly fixtures?: StoredCase["fixtures"];
 }
 
 interface SetGiven {
@@ -76,11 +81,11 @@ function stored({ tasks = [], cases = [] }: SetGiven) {
         return { id: id(task.id), name, version: saved, digest: taskDigest(fields) };
       },
     ),
-    cases: cases.map(({ inputText = "{}", name, taskId, ...one }) => {
-      const bytes = encodeCase({ name, taskId: id(taskId), inputText });
-      const saved = version(one.version ?? `${one.id}-v1`);
+    cases: cases.map(({ name, taskId, version: given, id: caseId, ...one }) => {
+      const bytes = encodeCase({ ...plainCase, ...one, name, taskId: id(taskId) });
+      const saved = version(given ?? `${caseId}-v1`);
       authored.set(saved, bytes);
-      return { id: one.id, taskId: id(taskId), name, version: saved, digest: caseDigest(bytes) };
+      return { id: caseId, taskId: id(taskId), name, version: saved, digest: caseDigest(bytes) };
     }),
   };
   return { members, authored };

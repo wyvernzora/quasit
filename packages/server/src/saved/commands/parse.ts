@@ -1,8 +1,7 @@
 import { taskName } from "@quasit/catalog";
 import type { Json } from "@quasit/core";
 
-import { authoredFields } from "./bounds.js";
-import type { Edit, Original, SaveRequest, ToolEdit } from "./request.js";
+import type { Edit, EditCase, EditTask, Original, SaveRequest, ToolEdit } from "./request.js";
 import { SaveRefusal } from "./refusal.js";
 import { isSaveRequest } from "./schema.js";
 
@@ -13,6 +12,13 @@ type MemberKey = `${"task" | "case"} ${string}`;
 export const memberKey = (member: { readonly taskId: string } | { readonly caseId: string }): MemberKey =>
   "caseId" in member ? `case ${member.caseId}` : `task ${member.taskId}`;
 
+/** The schema has refused any other field than those of a member. */
+const givenFields = (edit: EditTask | EditCase) =>
+  Object.keys(edit).filter(field => !["op", "taskId", "caseId"].includes(field));
+
+const removedCases = (edit: Extract<Edit, { cases: unknown }>) =>
+  edit.op === "deleteTask" || edit.liveVersionId === null ? edit.cases : [];
+
 /** What of a member an edit decides. Only a replacement can be made twice, and `all` leaves nothing to another edit. */
 type Claim = readonly [member: MemberKey, part: string];
 
@@ -21,13 +27,11 @@ function claimsOf(edit: Edit): Claim[] {
     return [];
   }
   const member = memberKey(edit);
-  if (edit.op === "editTask") {
-    const fields = ["driver", "tools", ...authoredFields] as const;
-    return fields.filter(field => edit[field] !== undefined).map(field => [member, field]);
+  if (edit.op === "editTask" || edit.op === "editCase") {
+    return givenFields(edit).map(field => [member, field]);
   }
   if ("cases" in edit) {
-    const removed = edit.op === "deleteTask" || edit.liveVersionId === null ? edit.cases : [];
-    return [member, ...removed.map(memberKey)].map(claimed => [claimed, "all"]);
+    return [member, ...removedCases(edit).map(memberKey)].map(claimed => [claimed, "all"]);
   }
   return [[member, edit.op === "deleteCase" || edit.op === "discardCase" ? "all" : edit.op]];
 }
