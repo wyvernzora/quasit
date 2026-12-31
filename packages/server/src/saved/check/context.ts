@@ -5,7 +5,7 @@ import type { Digest } from "../identity/ids.js";
 import type { Named } from "../link/members.js";
 
 /** Change it whenever a checker, a compiler among them, can find something else for the same input. */
-const checkersVersion = 1;
+export const checkersVersion = 1;
 
 const maxTextBytes = 16 * 1024 * 1024;
 
@@ -46,12 +46,13 @@ const sortedRows = (rows: readonly (readonly string[])[]) =>
  * The `contextId` of a check. The order of the lists does not matter. Anything else that differs gives another one, so
  * that two checks which may come to different verdicts are never taken for the same.
  */
-export function contextIdOf({ settings, generations, builtins, connections, test }: CheckContext): string {
+export function contextIdOf(context: CheckContext, version = checkersVersion): string {
+  const { settings, generations, builtins, connections, test } = context;
   const { policy, permissions, credentials } = generations;
   const text = encodeJson(
     [
       "quasit saved check context",
-      checkersVersion,
+      version,
       [settings.id, settings.digest],
       [policy, permissions, credentials, generations.builtins],
       sortedRows(builtins.map(({ id, name }) => [id, name])),

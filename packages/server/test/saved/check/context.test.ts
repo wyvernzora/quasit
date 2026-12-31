@@ -45,3 +45,9 @@ test("the order in which connections and tools are read makes no other context",
   };
   expect(contextIdOf(reordered)).toBe(contextIdOf(context));
 });
+
+test("the version of the checkers is part of a context, and the ID of a version stays what it was", () => {
+  const first = "20c2d30598e85581cc5a47fc94d26b0b346a40bca4f726639f7428cd2aff4d4b";
+  expect(contextIdOf(context, 1)).toBe(first);
+  expect(contextIdOf(context, 2)).not.toBe(first);
+});
