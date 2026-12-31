@@ -96,8 +96,8 @@ async function refuseStep(database: string, step: number) {
 }
 
 it.each([
-  { what: "the entry of the root", number: 2, step: "2 3:4:0:enter" },
-  { what: "the result of a call that has ended", number: 4, step: "4 3:4:0/0:result" },
+  { what: "the entry of the root", number: 2, step: "2 4:4:0:enter" },
+  { what: "the result of a call that has ended", number: 4, step: "4 4:4:0/0:result" },
 ])("a close waits until $what is stored, also when that is tried again", async ({ number, step }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
@@ -256,7 +256,7 @@ durableTest(
     const run = await admitted(stored, await repository(files), { identity: connections.identity });
     await startHere(durable, run, { revisions: stored.revisions, connections });
     await expect.poll(() => waiting, patience).toHaveLength(1);
-    const before = ["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"];
+    const before = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
     expect(await outline(durable.database, run.id)).toEqual(before);
 
     const closed = durable.runs().close(2_000);

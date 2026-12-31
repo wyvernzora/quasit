@@ -3,18 +3,25 @@ import type { Json } from "@quasit/core";
 import { encodeJson } from "../encode-json.js";
 import type { KeyRing } from "../key-ring.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
-import { openRecord, sealRecord } from "../sealed-record.js";
+import { openRecord, type Operation, sealRecord } from "../sealed-record.js";
 
 import type { FrameBodies, FrameKind } from "./kinds.js";
 import { checkRules } from "./schemas.js";
 
 /** The version of every kind's schema. Any change to one is another version. */
-export const frameVersion = 6;
+export const frameVersion = 7;
 
 /** Which frame: its kind, and the path of the call it belongs to. */
 export interface FrameHead<K extends FrameKind> {
   readonly kind: K;
   readonly path: string;
+  /** The step that keeps the frame. Absent for one that no step keeps: a run's envelope and its result. */
+  readonly operation?: Operation;
+}
+
+/** The frame of a step. */
+export interface StepHead<K extends FrameKind> extends FrameHead<K> {
+  readonly operation: Operation;
 }
 
 export interface FrameSealing {
@@ -26,8 +33,9 @@ export interface FrameSealing {
 }
 
 /** Where a frame is sealed for, and how. */
-function sealingOf({ kind, path }: FrameHead<FrameKind>, { keys, lineage, maxBytes }: FrameSealing) {
-  return { place: { lineage, path, kind, version: frameVersion }, keys, maxBytes };
+function sealingOf({ kind, path, operation }: FrameHead<FrameKind>, { keys, lineage, maxBytes }: FrameSealing) {
+  const place = { lineage, path, kind, version: frameVersion, ...(operation && { operation }) };
+  return { place, keys, maxBytes };
 }
 
 /** The one string to store for a frame. A frame that could not be read back is refused here instead. */

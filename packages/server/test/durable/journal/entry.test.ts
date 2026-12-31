@@ -66,12 +66,12 @@ durableTest("a run records an entry of each task that starts, and of no other", 
   const id = await startSourced(durable, server(), [taskOf("root", names), ...tasks], given);
   expect(await outputOfRun(durable, id)).toEqual({});
   expect(await outline(durable.database, id)).toEqual([
-    ...["0 3", "1 3:4:0:open", "2 3:4:0:enter"],
-    ...["3 3:4:0/0:open", "4 3:4:0/0:enter", "5 3:4:0/0:close"],
-    ...["6 3:4:0/1:open", "7 3:4:0/1:close"],
-    ...["8 3:4:0/2:call", "9 3:4:0/2:result"],
-    ...["10 3:4:0/3:open", "11 3:4:0/3:close"],
-    ...["12 3:4:0/4:open", "13 3:4:0/4:close", "14 3:4:0:close"],
+    ...["0 4", "1 4:4:0:open", "2 4:4:0:enter"],
+    ...["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0:close"],
+    ...["6 4:4:0/1:open", "7 4:4:0/1:close"],
+    ...["8 4:4:0/2:call", "9 4:4:0/2:result"],
+    ...["10 4:4:0/3:open", "11 4:4:0/3:close"],
+    ...["12 4:4:0/4:open", "13 4:4:0/4:close", "14 4:4:0:close"],
   ]);
   expect(startedSince(before)).toEqual(["disposed child", "disposed root"]);
 });
@@ -119,7 +119,7 @@ const moveEnd = (ms: number) => async (database: string, id: string) => {
   return forge(database, ofChild(id), { ...body, deadlineAt: body.deadlineAt + ms });
 };
 
-const renamed = `UPDATE dbos.operation_outputs AS entry SET function_name = '3:4:0/0:enter:' || split_part(root.function_name, ':', 5)
+const renamed = `UPDATE dbos.operation_outputs AS entry SET function_name = '4:4:0/0:enter:' || split_part(root.function_name, ':', 5)
   FROM dbos.operation_outputs AS root WHERE entry.workflow_uuid = $1 AND entry.function_id = 4
     AND root.workflow_uuid = $1 AND root.function_id = 2`;
 
@@ -209,8 +209,8 @@ durableTest("a run whose calls were saved out of order goes on once it made them
   expect(await outputOfRun(durable, id)).toEqual({});
   expect(startedSince(before)).toEqual(["disposed child", "disposed other", "disposed last", "disposed root"]);
   expect(await outline(durable.database, id)).toEqual([
-    ...["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:open", "4 3:4:0/1:open", "5 3:4:0/2:open"],
-    ...["6 3:4:0/0:enter", "7 3:4:0/0:close", "8 3:4:0/1:enter", "9 3:4:0/1:close"],
-    ...["10 3:4:0/2:enter", "11 3:4:0/2:close", "12 3:4:0:close"],
+    ...["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:open", "4 4:4:0/1:open", "5 4:4:0/2:open"],
+    ...["6 4:4:0/0:enter", "7 4:4:0/0:close", "8 4:4:0/1:enter", "9 4:4:0/1:close"],
+    ...["10 4:4:0/2:enter", "11 4:4:0/2:close", "12 4:4:0:close"],
   ]);
 });

@@ -92,7 +92,7 @@ const source = tagged("status", [
 const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
   discovery: closed({ at: time, listing: listOf(source, "name") }),
-  open: closed({ at: safeCount, name: text, driver: text }, callOptions),
+  open: closed({ at: safeCount, name: text, driver: text }, { ...callOptions, timeRefusal: flag }),
   enter: closed({ at: safeCount, deadlineAt: safeCount }),
   result: tagged("status", [closed({ ...success, chargedBytes: safeCount }), failedCall]),
   close: tagged("status", [closed(success), closed(failure)]),
@@ -102,15 +102,24 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
 
 const ajv = new Ajv2020({ strict: true, discriminator: true, keywords: [distinct, maxUnits] });
 
+/** Nothing refuses the root for time, so its open has no such mark. */
+const markedBody = { type: "object", required: ["timeRefusal"], properties: { timeRefusal: true } };
+const refusedRoot = {
+  type: "object",
+  required: ["path", "body"],
+  properties: { path: { const: "0" }, body: markedBody },
+};
+
 const compile = (kind: FrameKind) =>
-  ajv.compile(
-    closed({
+  ajv.compile({
+    ...closed({
       kind: { const: kind },
       version: { type: "integer" },
       path: { type: "string", pattern: pathPattern },
       body: bodies[kind],
     }),
-  );
+    not: refusedRoot,
+  });
 
 const compiled = new Map<FrameKind, ValidateFunction>();
 

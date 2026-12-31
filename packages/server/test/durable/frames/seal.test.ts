@@ -95,6 +95,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
       unlisted: true,
       input: value,
     },
+    { at, name: "jobs/two", driver: "typescript", revision: "r1", timeRefusal: true },
   ],
   enter: [{ at, deadlineAt: at + 1000 }],
   result: [
@@ -256,6 +257,11 @@ it.each([
   ["open", { at, name: "a", driver: "host", sentinel: 1 }],
   ["open", { at, name: "a", driver: "host", readOnly: false }],
   ["open", { at, name: "a", driver: "host", queuedAt: at }],
+  ["open", { at, name: "a", driver: "host", timeRefusal: false }],
+  ["open", { at, name: "a", driver: "host", timeRefusal: "sentinel" }],
+  ["enter", { at, deadlineAt: at, timeRefusal: true }],
+  ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, timeRefusal: true }],
+  ["close", { at, status: "succeeded", output: {}, timeRefusal: true }],
   ["open", { at: at + 0.5, name: "a", driver: "host" }],
   ["enter", { at }],
   ["enter", { deadlineAt: at }],
@@ -315,6 +321,15 @@ it.each([
     expect(refused.message + String(refused.stack) + JSON.stringify(refused)).not.toContain("sentinel");
     expect(refused.cause).toBeUndefined();
   }
+});
+
+it("the open of the root cannot say that it was refused for time", async () => {
+  const body = { at, name: "a", driver: "host", input: {}, timeRefusal: true } as const;
+  const root = { kind: "open", path: "0" } as const;
+  expect((await refusal(sealFrame(root, body, sealing))).message).toBe("record_invalid: #/not");
+  const place = { lineage: sealing.lineage, ...root, version: frameVersion };
+  const forged = await sealRecord(JSON.stringify({ ...root, version: frameVersion, body }), place, sealing);
+  expect((await refusal(openFrame(forged, root, sealing))).message).toBe("record_invalid: #/not");
 });
 
 const wrongLimits = Object.keys(limits).flatMap(name => [0.5, "1", 2 ** 53].map(wrong => [name, wrong] as const));

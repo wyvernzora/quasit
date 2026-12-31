@@ -43,7 +43,7 @@ it("a run taken up by another process keeps its tasks' entries, and each task th
   const run = await admitted(stored, await repository(files), { connections });
   const server = await hostedProcess(database, { connections, holdsBefore: "first" });
   await startRun(server, run);
-  const entered = ["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:open", "4 3:4:0/0:enter"];
+  const entered = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:open", "4 4:4:0/0:enter"];
   await expect.poll(() => outline(database, run.id), patience).toEqual(entered);
   await server.kill();
   const saved = await storedRows(database, run.id);

@@ -30,7 +30,7 @@ const files = scriptOf(
   { first: "desk/first", second: "desk/second", third: "desk/third" },
 );
 
-const inFirst = ["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"];
+const inFirst = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
 const mark = { position: 3, path: "0/0", count: 1 };
 
 /** All that the database holds of the run's steps. */

@@ -2632,7 +2632,9 @@ read from the configuration, and no run that it serves goes through them.
 - **Sealing.** A record is sealed as a [secret](#secrets) is, as the JSON text of a Flattened JWE. A
   ring holds the keys by name: its current key seals, and any older one it still has opens what it
   sealed. The `kid` is the key's name, and the context is the record's lineage, the ID that a run
-  and its forks share, its path, its kind and its schema version, a positive integer. All of these
+  and its forks share, its path, its kind and its schema version, a positive integer. That of a record that a
+  step keeps also has the number that the library gives the step and the step's whole name, so a saved step
+  that was moved or renamed does not open. An envelope and a run's result have neither. All of these
   are in the clear in the string. A record does not open once what it holds was changed, it was cut
   short or it was moved to another of these: it is refused as `record_unreadable`, or as
   `record_too_large` when it is too long for where it is opened. One whose key name is not in the
@@ -2655,7 +2657,9 @@ read from the configuration, and no run that it serves goes through them.
   milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
   `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
   refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
-  version, now 6, and a frame of another version does not open.
+  version, now 7, and a frame of another version does not open. The server adds one member of its own to what
+  core records: `timeRefusal: true` in the `open` of a call that was refused because its caller's time was
+  over, which core does not get back. Any other `open` lacks it, and no other kind may have it, nor the root.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.

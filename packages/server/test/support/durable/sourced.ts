@@ -1,7 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { DBOS } from "@dbos-inc/dbos-sdk";
-
 import {
   type HostTool,
   inMemoryCatalog,
@@ -20,10 +18,10 @@ import { discover } from "../../../dist/durable/discovery/list.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
 import type { LoadedRun, PreparedRun } from "../../../dist/durable/evaluation.js";
 import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelope.js";
-import { openFrame } from "../../../dist/durable/frames/seal.js";
 
 import { builtRing } from "./built-ring.ts";
 import { outputOf, preparing } from "./evaluated.ts";
+import { savedBody } from "./forged.ts";
 import { graphOf } from "./graph.ts";
 import type { Scripted } from "./scripted.ts";
 import type { DurableWorker } from "./worker.ts";
@@ -117,17 +115,12 @@ export async function restart(durable: DurableWorker) {
 
 export const outputOfRun = async (durable: DurableWorker, id: string) => outputOf(id, await durable.runs().result(id));
 
-const sealingOf = (id: string) => ({ keys: builtRing, lineage: id, maxBytes: 200_000_000 });
-
 /** What the run recorded of its sources. */
 export async function recordedListing(id: string) {
-  const [first] = (await DBOS.listWorkflowSteps(id)) ?? [];
-  return (await openFrame(first?.output, { kind: "discovery", path: "0" }, sealingOf(id))).listing;
+  return (await savedBody({ id, step: 0, head: { kind: "discovery", path: "0" } })).listing;
 }
 
 /** How the root's first call ended, as the run recorded it when it made no other call meanwhile. */
-export async function recordedResult(id: string) {
+export const recordedResult = (id: string) =>
   // After the listing, the opening and the entry of the root and the opening of the call.
-  const [, , , , result] = (await DBOS.listWorkflowSteps(id)) ?? [];
-  return openFrame(result?.output, { kind: "result", path: "0/0" }, sealingOf(id));
-}
+  savedBody({ id, step: 4, head: { kind: "result", path: "0/0" } });

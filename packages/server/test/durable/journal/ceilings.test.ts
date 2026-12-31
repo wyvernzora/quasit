@@ -86,7 +86,16 @@ it("the longest names are recorded beside the longest failures, also in a run th
   const name = "\u0000".repeat(8000);
   const driver = "b".repeat(1000);
   const revision = "c".repeat(maxNameBytes - 49_000 - path.length);
-  const open = { at, name, driver, revision, readOnly: true, mode: "refused", unlisted: true } as const;
+  const open = {
+    at,
+    name,
+    driver,
+    revision,
+    readOnly: true,
+    mode: "refused",
+    unlisted: true,
+    timeRefusal: true,
+  } as const;
   const head = { kind: "open", path } as const;
   await expect(sealFrame(head, open, { ...sealing, maxBytes: none.frame })).resolves.toBeTypeOf("string");
   const failure = { error: "unavailable", message: longest.message } as const;

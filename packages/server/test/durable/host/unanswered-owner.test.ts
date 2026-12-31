@@ -28,7 +28,7 @@ import { repository } from "../../support/ref-workspace.js";
 
 const wholeMs = 600_000;
 const answer = { from: "desk/first", input: {} };
-const called = ["1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0/0:call"];
+const called = ["1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
 
 /**
  * Keep the answer to the nth question of who owns the run until the gate opens, with that answer or for the database to
@@ -70,7 +70,7 @@ async function waiting(durable: DurableWorker, nth: number) {
 }
 
 /** What the evaluation then records of the call and of the root. */
-const timedOut = ["4 3:4:0/0:result", "5 3:4:0:close"];
+const timedOut = ["4 4:4:0/0:result", "5 4:4:0:close"];
 
 const spots = [
   { when: "before the sources are asked", nth: 3, lists: 0, steps: [] },
@@ -108,7 +108,7 @@ durableTest.for(
       expect(owner.asked).toHaveLength(nth);
       expect(world.requests).toEqual(Array.from({ length: lists }, () => "list desk.sentinel sentinel-1"));
       expect(world.leases).toEqual({ acquired: lists, released: lists });
-      expect(await outline(durable.database, id)).toEqual(["0 3", ...steps]);
+      expect(await outline(durable.database, id)).toEqual(["0 4", ...steps]);
     });
     expect(log).not.toContain('"level":"error"');
   },
@@ -119,9 +119,9 @@ const lost = "is no longer owned by this execution";
 // The library refuses the end of a step too, by its own look at the owner.
 durableTest.for([
   { when: "before the sources are asked", nth: 3, isTold: false, steps: [] },
-  { when: "before a call", nth: 5, isTold: false, steps: ["0 3", ...called] },
+  { when: "before a call", nth: 5, isTold: false, steps: ["0 4", ...called] },
   { when: "before the sources are asked", nth: 3, isTold: true, steps: [] },
-  { when: "before a call", nth: 5, isTold: true, steps: ["0 3", ...called] },
+  { when: "before a call", nth: 5, isTold: true, steps: ["0 4", ...called] },
 ])(
   "a run taken over as it waits for its owner $when gets no outcome of the attempt that lost it, told: $isTold",
   async ({ nth, isTold, steps }, { durable }) => {
@@ -151,7 +151,7 @@ durableTest.for([
 durableTest.for(
   [
     { when: "once the sources have answered", nth: 4, lists: 1, steps: [] },
-    { when: "once the source of a call has listed", nth: 6, lists: 2, steps: ["0 3", ...called] },
+    { when: "once the source of a call has listed", nth: 6, lists: 2, steps: ["0 4", ...called] },
   ].flatMap(spot => lates.map(late => ({ ...spot, late }))),
 )("a close does not wait for the owner $when, and leaves the run, with $late after it", async (given, { durable }) => {
   const { nth, lists, steps, late } = given;

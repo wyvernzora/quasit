@@ -13,11 +13,18 @@ export const evaluateRun: typeof evaluate = (host, run, journal) => {
   return evaluate(host, run, journal);
 };
 
+interface LentStep {
+  /** Core's position, which is one less than the number of the library's step. */
+  readonly position: number;
+  readonly step: JournalStep;
+  readonly body: JournalBodies[JournalStep["kind"]];
+}
+
 /** Record a step in the latest evaluation's journal, in the context of its run, as whoever kept the journal could. */
-export async function recordInLent({ step, body }: { step: JournalStep; body: JournalBodies[JournalStep["kind"]] }) {
+export async function recordInLent({ position, step, body }: LentStep) {
   if (!lent) {
     throw new Error("The process has evaluated no run");
   }
   const { journal, inRun } = lent;
-  await inRun(() => journal.record(0, journal.name(step), step, () => Promise.resolve(body)));
+  await inRun(() => journal.record(position, journal.name(step), step, () => Promise.resolve(body)));
 }

@@ -8,6 +8,7 @@ import { evaluateRun, type Journal, type Json, type JournalStep, limitsFor } fro
 import { stepNames } from "../../../dist/durable/step-name.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import { builtRing } from "../../support/durable/built-ring.ts";
+import { openFrame } from "../../../dist/durable/frames/seal.js";
 import { savedBody } from "../../support/durable/forged.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
 import { withJournal } from "../../support/durable/recording.ts";
@@ -55,7 +56,7 @@ durableTest("a run's steps are its discovery and then core's, in core's order", 
     expect(await evaluateRun(host, run, recorded).result).toEqual(output);
   });
   const nameOf = stepNames({ keys: builtRing, keyId: "fake", lineage: id, maxBytes: 100_000 });
-  const names = ["3:discovery", ...steps.map(step => nameOf({ epoch: 3, ...step }))];
+  const names = ["4:discovery", ...steps.map(step => nameOf({ epoch: 4, ...step }))];
   expect(await storedSteps(database, id)).toEqual(names.map((name, step) => [step, name]));
 });
 
@@ -82,10 +83,10 @@ durableTest("a journal records nothing outside its own run", async ({ durable: {
   await run;
   expect(write).not.toHaveBeenCalled();
   expect(await storedSteps(database, id)).toEqual([
-    [0, "3:discovery"],
+    [0, "4:discovery"],
     [1, "outer"],
   ]);
-  expect(await storedSteps(database, other)).toEqual([[0, "3:discovery"]]);
+  expect(await storedSteps(database, other)).toEqual([[0, "4:discovery"]]);
 });
 
 durableTest("a step says when it was issued by the clock of its journal, however late it is written", async () => {
@@ -103,6 +104,45 @@ durableTest("a step says when it was issued by the clock of its journal, however
   await withJournal(id, record, () => now);
   const discovery = await savedBody({ id, step: 0, head: { kind: "discovery", path: "0" } });
   expect(discovery).toEqual({ at: 5_000, listing: [] });
+});
+
+durableTest.for([
+  { what: "a task", subject: { target: "a" }, error: "timeout", mark: { timeRefusal: true } },
+  { what: "a tool", subject: { target: "a", leaf: true }, error: "timeout", mark: { timeRefusal: true } },
+  { what: "a task", subject: { target: "a" }, error: "limit", mark: {} },
+] as const)("the open of $what refused as $error is saved with $mark, which core is not told", async given => {
+  const { subject, error, mark } = given;
+  const id = randomUUID();
+  const refusal = { error, message: "refused", chargedBytes: 0 };
+  const refused = { protocol: 1, path: "0/0", kind: "open", subject: { ...subject, refusal } } as const;
+  const body = { name: "a", driver: "host" };
+  await withJournal(
+    id,
+    async journal => {
+      const write = () => Promise.resolve(body);
+      expect(await journal.record(0, journal.name(refused), refused, write)).toEqual({ ...body, at: 5 });
+    },
+    () => 5,
+  );
+  const saved = await savedBody({ id, step: 1, head: { kind: "open", path: "0/0" } });
+  expect(saved).toEqual({ ...body, at: 5, ...mark });
+});
+
+durableTest("a saved step opens only under its own number and name", async ({ durable: { database } }) => {
+  const id = randomUUID();
+  await withJournal(id, async journal => {
+    const write = () => Promise.resolve({ name: "a", driver: "host", input: {} });
+    await journal.record(0, journal.name(step), step, write);
+  });
+  const operation = { position: 1, name: String((await storedSteps(database, id))[1]?.[1]) };
+  const [, saved] = (await DBOS.listWorkflowSteps(id)) ?? [];
+  const sealing = { keys: builtRing, lineage: id, maxBytes: 100_000 };
+  const openAs = (own?: typeof operation) =>
+    openFrame(saved?.output, { kind: "open", path: "0", ...(own && { operation: own }) }, sealing);
+  await expect(openAs(operation)).resolves.toMatchObject({ name: "a" });
+  for (const other of [undefined, { ...operation, position: 2 }, { ...operation, name: "4:discovery" }]) {
+    await expect(openAs(other)).rejects.toThrow("record_unreadable");
+  }
 });
 
 durableTest("a record that cannot be sealed fails with nothing but its code", async () => {

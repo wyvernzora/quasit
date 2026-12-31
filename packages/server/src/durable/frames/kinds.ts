@@ -105,6 +105,12 @@ export interface DiscoveryBody {
   readonly listing: readonly Listing[];
 }
 
+/** What core records of an open, and what the server adds to it. */
+export type OpenBody = Recorded<"open"> & {
+  /** The call was refused because its caller's time was over. Never of the root. */
+  readonly timeRefusal?: true;
+};
+
 /**
  * The body of each kind of frame. Those that core records have the time at which the step took its position: for an
  * open and for a host tool's result when the call was issued, for a task's entry when its time began and for its close
@@ -113,7 +119,7 @@ export interface DiscoveryBody {
 export interface FrameBodies {
   readonly envelope: EnvelopeBody;
   readonly discovery: DiscoveryBody;
-  readonly open: Recorded<"open">;
+  readonly open: OpenBody;
   readonly enter: Recorded<"enter">;
   readonly result: Recorded<"result">;
   readonly close: Recorded<"close">;

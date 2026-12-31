@@ -157,10 +157,12 @@ export async function recordedStep<K extends FrameKind>(
   step: number,
   head: FrameHead<K>,
 ) {
-  const query = "SELECT output FROM dbos.operation_outputs WHERE workflow_uuid = $1 AND function_id = $2";
+  const query =
+    "SELECT output, function_name AS name FROM dbos.operation_outputs WHERE workflow_uuid = $1 AND function_id = $2";
   const { rows } = await asAdmin(query, database, [id, step]);
-  const [row] = rows as { output: string }[];
-  return opened((JSON.parse(row?.output ?? "{}") as { json?: unknown }).json, id, head);
+  const [row] = rows as { output: string; name: string }[];
+  const operation = { position: step, name: row?.name ?? "" };
+  return opened((JSON.parse(row?.output ?? "{}") as { json?: unknown }).json, id, { ...head, operation });
 }
 
 /** The kind and path of each step the library stored, by its number. */

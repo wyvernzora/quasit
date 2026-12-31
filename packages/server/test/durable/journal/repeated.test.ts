@@ -105,7 +105,7 @@ durableTest("a call that an earlier attempt opened is not made for its result", 
   expect(await refused.promise).toBe("ReplayError: An earlier attempt had reached the step 2: result of 0/0");
   expect(write).not.toHaveBeenCalled();
   expect(await storedSteps(durable.database, id)).toEqual([
-    [0, "3:discovery"],
-    [1, expect.stringMatching(/^3:1:0\/0:call:/)],
+    [0, "4:discovery"],
+    [1, expect.stringMatching(/^4:1:0\/0:call:/)],
   ]);
 });

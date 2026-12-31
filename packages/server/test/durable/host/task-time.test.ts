@@ -168,7 +168,7 @@ durableTest("a run's root has the run's time, however far the clock was set back
   expect(left[0]).toBeLessThanOrEqual(longMs - childMs);
 });
 
-const childSteps = ["3 3:4:0/0:open", "4 3:4:0/0:enter", "5 3:4:0/0:close"];
+const childSteps = ["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0:close"];
 
 durableTest(
   "a child whose time ends while its entry is stored never starts, and its run goes on",

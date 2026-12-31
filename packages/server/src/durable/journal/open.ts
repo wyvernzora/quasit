@@ -1,7 +1,7 @@
-import { type Journal, journalProtocol, ReplayError, type SavedStep } from "@quasit/core";
+import { codes, type Journal, journalProtocol, type JournalStep, ReplayError, type SavedStep } from "@quasit/core";
 
 import type { FrameBodies, FrameKind, Listing } from "../frames/kinds.js";
-import type { FrameHead, FrameSealing } from "../frames/seal.js";
+import type { FrameSealing, StepHead } from "../frames/seal.js";
 import type { StepNameForm } from "../interruption/scan.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
@@ -12,7 +12,7 @@ import { ceilingsFor } from "./ceilings.js";
 import { recordFrame } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
-const stepEpoch = 3;
+const stepEpoch = 4;
 
 /** The first step of every run. Core's position `n` is the library's step `n + 1`. */
 const discoveryName = `${String(stepEpoch)}:discovery`;
@@ -55,20 +55,19 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, 
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
   const discoveredAt = now();
   const recordNew = refusingRepeats(steps, sealing, storing);
-  const discovery = await recordNew(0, discoveryName, { kind: "discovery", path: "0" }, async () => ({
-    at: discoveredAt,
-    listing: await discover(),
-  }));
+  const discoveryHead = { kind: "discovery", path: "0", operation: { position: 0, name: discoveryName } } as const;
+  const discovery = await recordNew(discoveryHead, async () => ({ at: discoveredAt, listing: await discover() }));
   const { guard, revoke } = whileOwned();
   const journal: Journal = {
     saved: savedByCore(steps),
     name: step => nameOf({ epoch: stepEpoch, ...step }),
-    record: (position, name, { kind, path }, write) =>
-      guard(() => {
+    record: (position, name, step, write) =>
+      guard(async () => {
         // Now, since the write waits for the call's turn.
         const at = now();
-        const timed = async () => ({ ...(await write(at)), at }) as FrameBodies[typeof kind];
-        return recordNew(position + 1, name, { kind, path }, timed);
+        const { kind, path } = step;
+        const marked = async () => ({ ...(await write(at)), at, ...timeRefusalOf(step) }) as FrameBodies[typeof kind];
+        return asCores(await recordNew({ kind, path, operation: { position: position + 1, name } }, marked));
       }),
   };
   return {
@@ -78,6 +77,17 @@ export async function openJournal({ id, keys, keyId, maxBytes, steps, discover, 
     /** Refuse every later record: another attempt may own the run now. One under way goes on. */
     revoke,
   };
+}
+
+/** The journal's own mark of a call that was refused for time, which core records in its name alone. */
+const timeRefusalOf = ({ kind, subject }: JournalStep) =>
+  kind === "open" && subject.refusal?.error === codes.timeout ? { timeRefusal: true } : {};
+
+/** What core gave to be recorded, without the journal's own mark. */
+function asCores<Body extends object>(body: Body) {
+  const recorded: Body & { timeRefusal?: true } = { ...body };
+  delete recorded.timeRefusal;
+  return recorded;
 }
 
 /** The saved steps but the discovery, by core's positions. */
@@ -101,12 +111,8 @@ function savedByCore(steps: ReadonlyMap<number, string>) {
  */
 function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSealing, storing: Storing) {
   const steps = new Set(saved.keys());
-  return <K extends FrameKind>(
-    step: number,
-    name: string,
-    head: FrameHead<K>,
-    write: () => Promise<FrameBodies[K]>,
-  ) => {
+  return <K extends FrameKind>(head: StepHead<K>, write: () => Promise<FrameBodies[K]>) => {
+    const step = head.operation.position;
     const { promise: refused, reject } = Promise.withResolvers<never>();
     const writeNew = () => {
       if (!steps.has(step) && !(head.kind === "result" && steps.has(step - 1))) {
@@ -115,7 +121,7 @@ function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSeali
       reject(new ReplayError(`An earlier attempt had reached the step ${String(step)}: ${head.kind} of ${head.path}`));
       return new Promise<never>(() => undefined);
     };
-    const recorded = recordFrame(name, head, () => writeNew().finally(countStoring), sealing);
+    const recorded = recordFrame(head, () => writeNew().finally(countStoring), sealing);
     // Not before there is a body, since a step that is stopped before that never ends.
     const countStoring = () => {
       const end = storing.begin();

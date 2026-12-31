@@ -10,13 +10,13 @@ import { refused } from "../support/durable/refused.js";
 const naming = { keys: fakeRing, keyId: "fake-old", lineage: "run-1", maxBytes: 10_000 };
 const ofTask = { target: "sentinel/get", revision: "sentinel-r1", mode: "live", input: { a: 1, b: 2 } } as const;
 const subject = { ...ofTask, leaf: true } as const;
-const step: Step = { epoch: 3, protocol: 4, path: "0/3", kind: "result", subject };
+const step: Step = { epoch: 4, protocol: 4, path: "0/3", kind: "result", subject };
 
 const name = (changed: Partial<Step> = {}) => stepNames(naming)({ ...step, ...changed });
 const about = (changed: Partial<StepSubject>) => name({ subject: { ...subject, ...changed } });
 
 it("a step has one name, which shows where it is and nothing of what it is about", () => {
-  expect(name()).toMatch(/^3:4:0\/3:result:[\w-]{43}$/);
+  expect(name()).toMatch(/^4:4:0\/3:result:[\w-]{43}$/);
   expect(name({ subject: structuredClone(subject) })).toBe(name());
   expect(name()).not.toContain("sentinel");
 });
@@ -25,7 +25,7 @@ it("the name differs with every part of the step", () => {
   const { target, input } = subject;
   const names = [
     name(),
-    name({ epoch: 4 }),
+    name({ epoch: 5 }),
     name({ protocol: 5 }),
     name({ path: "0/4" }),
     name({ kind: "open" }),
@@ -68,8 +68,8 @@ it("the name differs with every part of the step", () => {
 it("a call that has a result and a task of the same subject open under different names", () => {
   const leaf = name({ kind: "open" });
   const task = name({ kind: "open", subject: ofTask });
-  expect(leaf).toMatch(/^3:4:0\/3:call:/);
-  expect(task).toMatch(/^3:4:0\/3:open:/);
+  expect(leaf).toMatch(/^4:4:0\/3:call:/);
+  expect(task).toMatch(/^4:4:0\/3:open:/);
   const digest = (of: string) => of.split(":").at(-1);
   expect(digest(leaf)).toBe(digest(name()));
   expect(digest(leaf)).not.toBe(digest(task));
@@ -106,17 +106,17 @@ const digest = `${"A".repeat(42)}E`;
 
 it.each([
   "",
-  "3:discovery",
+  "4:discovery",
   "3",
   "sentinel",
-  `3:4:0/3:result`,
-  `3:4:0/3:result:${digest}:`,
-  `:3:4:0/3:result:${digest}`,
-  `3:4:0/3:result:${digest}\n`,
+  `4:4:0/3:result`,
+  `4:4:0/3:result:${digest}:`,
+  `:4:4:0/3:result:${digest}`,
+  `4:4:0/3:result:${digest}\n`,
   ...["", "0", "-1", "+2", "02", " 2", "2 ", "2.0", "0x2", "2e0", "9007199254740992", "NaN", "1".repeat(400)].flatMap(
     version => [`${version}:4:0/3:result:${digest}`, `3:${version}:0/3:result:${digest}`],
   ),
-  ...["", "1", "0/", "0/01", "/0", "0/3\n", "0/-1", `${longest}0`].map(path => `3:4:${path}:result:${digest}`),
+  ...["", "1", "0/", "0/01", "/0", "0/3\n", "0/-1", `${longest}0`].map(path => `4:4:${path}:result:${digest}`),
   ...[
     "",
     "Result",
@@ -128,17 +128,17 @@ it.each([
     "message",
     "toString",
     "__proto__",
-  ].map(tag => `3:4:0/3:${tag}:${digest}`),
+  ].map(tag => `4:4:0/3:${tag}:${digest}`),
   // The last has bits that no digest leaves set, and the one before is of another alphabet.
   ...["", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}=`, `${"A".repeat(42)}+`, `${"A".repeat(42)}B`].map(
-    other => `3:4:0/3:result:${other}`,
+    other => `4:4:0/3:result:${other}`,
   ),
 ])("a text that names no step is not read: %#", text => {
   expect(decodeStepName(text)).toBeUndefined();
 });
 
 it("the digest that the texts above have can be read", () => {
-  expect(decodeStepName(`3:4:0/3:result:${digest}`)?.digest).toBe(digest);
+  expect(decodeStepName(`4:4:0/3:result:${digest}`)?.digest).toBe(digest);
 });
 
 it("the name differs with the sign of a zero", () => {

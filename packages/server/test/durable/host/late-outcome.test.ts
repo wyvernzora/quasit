@@ -63,8 +63,8 @@ durableTest.for<[string, string, () => Promise<JsonObject>]>([
     expect(await statusOf(durable.database, id)).toBe("ERROR");
     // No timer has run, so all that came late is stored.
     const steps = await outline(durable.database, id);
-    expect(steps).toContain("4 3:4:0/0:result");
-    expect(steps.at(-1)).toMatch(/ 3:4:0:close$/);
+    expect(steps).toContain("4 4:4:0/0:result");
+    expect(steps.at(-1)).toMatch(/ 4:4:0:close$/);
   });
   expect(execute).toHaveBeenCalledOnce();
   expect(log).not.toContain('"level":"error"');
@@ -89,7 +89,7 @@ durableTest("a run whose tool never answers ends with its time, whatever its tas
   expect(await statusOf(durable.database, id)).toBe("PENDING");
   await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
   await expect(durable.runs().result(id)).rejects.toThrow("timeout");
-  expect((await outline(durable.database, id)).slice(4)).toEqual(["4 3:4:0/0:result", "5 3:4:0:close"]);
+  expect((await outline(durable.database, id)).slice(4)).toEqual(["4 4:4:0/0:result", "5 4:4:0:close"]);
 });
 
 durableTest("a run whose time ends as it closes is left to the next launch", async ({ durable }) => {

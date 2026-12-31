@@ -17,8 +17,9 @@ const call = {
   path: "0/0",
   subject: { alias: "inner", target: "inner", leaf: true, input },
 };
-const open = { step: { ...call, kind: "open" }, body: { name: "inner", driver: "host", input } };
+const open = { position: 2, step: { ...call, kind: "open" }, body: { name: "inner", driver: "host", input } };
 const result = {
+  position: 3,
   step: { ...call, kind: "result" },
   body: { status: "succeeded", output: { from: "the journal" }, chargedBytes: 22 },
 };

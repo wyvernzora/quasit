@@ -33,6 +33,22 @@ it.each([
   expect(await openCode(await sealRecord(text, place, sealing), { ...place, ...other })).toBe("record_unreadable");
 });
 
+const operation = { position: 4, name: "4:4:0/2:result:digest" };
+
+it("opens a step's record for that step", async () => {
+  const kept = { ...place, operation };
+  expect(await openRecord(await sealRecord(text, kept, sealing), kept, sealing)).toBe(text);
+});
+
+it.each([
+  ["a step", place, { ...place, operation }],
+  ["no step", { ...place, operation }, place],
+  ["a step of another number", { ...place, operation }, { ...place, operation: { ...operation, position: 5 } }],
+  ["a step of another name", { ...place, operation }, { ...place, operation: { ...operation, name: "another" } }],
+])("does not open a record as that of %s when it was sealed for another place", async (_, from, to) => {
+  expect(await openCode(await sealRecord(text, from, sealing), to)).toBe("record_unreadable");
+});
+
 it("tells apart places whose parts read the same when joined", async () => {
   const sealed = await sealRecord(text, { ...place, lineage: 'a","b', path: "c" }, sealing);
   expect(await openCode(sealed, { ...place, lineage: "a", path: 'b","c' })).toBe("record_unreadable");

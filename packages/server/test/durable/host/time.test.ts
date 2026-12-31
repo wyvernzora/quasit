@@ -105,7 +105,7 @@ durableTest.for([
     await expect(durable.runs().result(id)).rejects.toThrow("timeout");
   });
   expect(log).not.toContain("run not evaluated");
-  expect(await outline(durable.database, id)).toEqual(["0 3"]);
+  expect(await outline(durable.database, id)).toEqual(["0 4"]);
   expect(world.requests).toHaveLength(1);
 });
 

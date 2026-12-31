@@ -3,6 +3,14 @@ import { keyNameOf, seal, unseal } from "../sealing/jwe.js";
 import { type KeyRing, maxKeyNameLength } from "./key-ring.js";
 import { RecordRefusal, refusalCodes } from "./refusal.js";
 
+/** The step of the library that keeps a record. */
+export interface Operation {
+  /** The number that the library gives the step. */
+  readonly position: number;
+  /** The whole name that the library keeps of it. */
+  readonly name: string;
+}
+
 /** Where a record belongs. It opens only for the place it was sealed for. */
 export interface RecordPlace {
   /** The ID that a run and its forks share. */
@@ -11,6 +19,8 @@ export interface RecordPlace {
   readonly kind: string;
   /** The version of the schema that the record's kind had. */
   readonly version: number;
+  /** Absent for a record that no step keeps, which then does not open as that of one. */
+  readonly operation?: Operation;
 }
 
 export interface Sealing {
@@ -20,11 +30,12 @@ export interface Sealing {
 }
 
 /** The place as one text that no other place has. */
-function contextOf({ lineage, path, kind, version }: RecordPlace) {
+function contextOf({ lineage, path, kind, version, operation }: RecordPlace) {
   if (!Number.isSafeInteger(version) || version < 1) {
     throw new RecordRefusal(refusalCodes.invalid, "not a version");
   }
-  return JSON.stringify(["quasit journal", lineage, path, kind, version]);
+  const ofStep = operation ? [operation.position, operation.name] : [];
+  return JSON.stringify(["quasit journal", lineage, path, kind, version, ...ofStep]);
 }
 
 const base64Length = (bytes: number) => Math.ceil((bytes * 4) / 3);

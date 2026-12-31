@@ -84,7 +84,7 @@ const outline = async (database: string, id: string) =>
 durableTest("a run without sources records that first, and core's steps from the next on", async ({ durable }) => {
   const id = await startSourced(durable, serverOf(scripted({})), [taskOf("root")]);
   expect(await outputOfRun(durable, id)).toEqual({});
-  expect(await outline(durable.database, id)).toEqual(["0 3", "1 3:4:0:open", "2 3:4:0:enter", "3 3:4:0:close"]);
+  expect(await outline(durable.database, id)).toEqual(["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0:close"]);
   expect(await recordedListing(id)).toEqual([]);
 });
 
@@ -124,13 +124,13 @@ durableTest(
     expect(await interruptions(durable.database, id)).toEqual([{ position: 5, path: "0/1", count: 2 }]);
     expect(await outline(durable.database, id)).toEqual([
       ...[
-        "0 3",
-        "1 3:4:0:open",
-        "2 3:4:0:enter",
-        "3 3:4:0/0:call",
-        "4 3:4:0/0:result",
-        "5 3:4:0/1:call",
-        "7 3:4:0/2:call",
+        "0 4",
+        "1 4:4:0:open",
+        "2 4:4:0:enter",
+        "3 4:4:0/0:call",
+        "4 4:4:0/0:result",
+        "5 4:4:0/1:call",
+        "7 4:4:0/2:call",
       ],
     ]);
   },
@@ -155,7 +155,7 @@ durableTest(
     await restart(durable);
     await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
     await expect(durable.runs().result(id)).rejects.toThrow("timeout");
-    expect(await outline(durable.database, id)).toEqual([...saved, "5 3:4:0:close"]);
+    expect(await outline(durable.database, id)).toEqual([...saved, "5 4:4:0:close"]);
     expect(world.requests).toHaveLength(3);
   },
 );
@@ -193,13 +193,13 @@ durableTest("a discovery that failed in time is why the run ends, also by an att
     const id = await startSourced(durable, serverOf(world, { policy }), [taskOf("root", ["a/one"])]);
     await closed;
     expect(await statusOf(durable.database, id)).toBe("PENDING");
-    expect(await outline(durable.database, id)).toEqual(["0 3"]);
+    expect(await outline(durable.database, id)).toEqual(["0 4"]);
     onTestFinished(runsTime.reset);
     runsTime.block(600_000);
     await durable.launch();
     durable.runs().ready();
     await expect(durable.runs().result(id)).rejects.toThrow("internal");
-    expect(await outline(durable.database, id)).toEqual(["0 3"]);
+    expect(await outline(durable.database, id)).toEqual(["0 4"]);
   });
   expect(policy).toHaveBeenCalledOnce();
   expect(log).toContain('"msg":"run not evaluated"');
@@ -268,7 +268,7 @@ durableTest("a run goes on without a source that is late, and ends once that has
   await expect.poll(() => world.requests, patience).toHaveLength(1);
   onTestFinished(runsTime.reset);
   runsTime.skip(30_000);
-  await expect.poll(async () => (await outline(durable.database, id)).at(-1), patience).toBe("5 3:4:0:close");
+  await expect.poll(async () => (await outline(durable.database, id)).at(-1), patience).toBe("5 4:4:0:close");
   // By the end of another run this one would have ended as well.
   await outputOfRun(durable, await startSourced(durable, serverOf(scripted({})), [taskOf("root")]));
   expect(await storedRun(durable.database, id)).toMatchObject({ status: "PENDING" });
