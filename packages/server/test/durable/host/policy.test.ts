@@ -6,12 +6,18 @@ import { taskOf, toolOf } from "../../support/durable/graph.js";
 const root = taskOf("root");
 const step = taskOf("step");
 const open = { callerRevision: root.revision, alias: "open", target: "kv/get", allowed: true };
-const policy = recordedPolicy([
-  open,
-  { ...open, alias: "shut", allowed: false },
-  { ...open, callerRevision: step.revision, allowed: false },
-  { ...open, alias: "write", target: "kv/set" },
-]);
+const hosts = ["kv/get", "kv/set", "own/tool"];
+const policy = recordedPolicy({
+  hosts,
+  grants: [
+    open,
+    { ...open, alias: "shut", allowed: false },
+    { ...open, callerRevision: step.revision, allowed: false },
+    { ...open, alias: "write", target: "kv/set" },
+    { ...open, alias: "own", target: "own/tool" },
+    { ...open, alias: "remote", target: "a/tool" },
+  ],
+});
 const read = { kind: "host", contract: toolOf("kv/get").contract } as const;
 
 it("grants a binding by the decision for its own caller and alias", () => {
@@ -32,14 +38,22 @@ it("grants no tool that writes, whatever was decided", () => {
   expect(policy(root, { alias: "write", target: "kv/set" }, task)).toBe(true);
 });
 
+it("grants no tool of the server's own that is not registered, whatever was decided", () => {
+  const own = { kind: "host", contract: toolOf("own/tool").contract } as const;
+  expect(policy(root, { alias: "own", target: "own/tool" }, own)).toBe(false);
+  const remote = { kind: "host", contract: toolOf("a/tool").contract } as const;
+  expect(policy(root, { alias: "remote", target: "a/tool" }, remote)).toBe(true);
+});
+
 it("lets a stand-in for a tool of a lost source be bound by the pins of its binding alone", () => {
-  const lenient = recordedPolicy(
-    [{ ...open, alias: "decided", target: "away/tool", allowed: false }],
-    [
+  const lenient = recordedPolicy({
+    hosts: [],
+    grants: [{ ...open, alias: "decided", target: "away/tool", allowed: false }],
+    lost: [
       { name: "away", status: "unavailable" },
       { name: "kv", status: "unavailable" },
     ],
-  );
+  });
   const away = { kind: "host", contract: toolOf("away/tool").contract } as const;
   expect(lenient(root, { alias: "any", target: "away/tool" }, away)).toBe(true);
   expect(lenient(root, { alias: "decided", target: "away/tool" }, away)).toBe(false);

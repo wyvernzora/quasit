@@ -1,6 +1,7 @@
 import { codes, namespace, QuasitError, type TaskRevision, type TaskSnapshot, type ToolBinding } from "@quasit/core";
 
-import { writingTools } from "../../engine/tools/writers.js";
+import { type LocalTools, localTools } from "../../engine/tools/local.js";
+import type { Terms } from "../frames/kinds.js";
 
 export type Tasks = TaskSnapshot["tasks"];
 
@@ -9,7 +10,7 @@ const durableDriver = "typescript";
 
 /**
  * The root and every task that its bindings lead to, the root first. A target that is no task is a tool of another
- * source. Refuses a run that can reach what the host of durable runs does not have, whatever its test plan would answer.
+ * source. Refuses a run that can reach a task of a driver that the host of durable runs does not have.
  */
 export function reachedTasks(tasks: Tasks, name: string): TaskRevision[] {
   const root = tasks.get(name);
@@ -27,8 +28,6 @@ export function reachedTasks(tasks: Tasks, name: string): TaskRevision[] {
       const child = tasks.get(target);
       if (child) {
         reached.add(child);
-      } else if (writingTools.has(target)) {
-        throw unsupported(`Task ${manifest.name} uses ${target}. A durable run cannot use a tool that writes`);
       }
     }
   }
@@ -71,6 +70,29 @@ export function edgesOf({ reached, tasks }: Graph, isHostTool: (name: string) =>
     }
   }
   return { hosts: [...hosts], resolved, unresolved };
+}
+
+/** Whether a run may use one of the server's own tools. */
+export const isUsable = (name: string, registered: LocalTools) => registered.get(name) === "read";
+
+/**
+ * Refuse a run that can reach one of the server's own tools that it may not use, whatever its test plan would answer.
+ * `hosts` are those that the run binds. A name of a registered tool counts also if the host lacks the tool.
+ */
+export function refuseUnusable({ reached, tasks }: Graph, hosts: Terms["hosts"], registered = localTools) {
+  const own = new Set(hosts.map(({ contract }) => contract.name));
+  for (const { manifest } of reached) {
+    for (const { target } of manifest.tools ?? []) {
+      if (own.has(target) && !registered.has(target)) {
+        throw unsupported(
+          `Task ${manifest.name} uses ${target}. A durable run cannot use a tool that is not registered`,
+        );
+      }
+      if (!tasks.has(target) && registered.has(target) && !isUsable(target, registered)) {
+        throw unsupported(`Task ${manifest.name} uses ${target}. A durable run cannot use a tool that writes`);
+      }
+    }
+  }
 }
 
 /** Those of the bindings that lead into the namespace of the source. */

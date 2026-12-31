@@ -9,7 +9,7 @@ import { connectionHolder } from "../../../src/connections/holder.js";
 import { openEnvelope, sealEnvelope } from "../../../src/durable/frames/envelope.js";
 import { admitting, calling, withRevisions } from "../../support/admission.js";
 import { fakeRing } from "../../support/durable/fake-ring.js";
-import { toolOf } from "../../support/durable/graph.js";
+import { owning, toolOf } from "../../support/durable/graph.js";
 
 const sealing = { keys: fakeRing, lineage: "run-1" };
 const files = {
@@ -32,7 +32,7 @@ withRevisions("the terms of an admitted run", stored => {
     const contract = structuredClone(tool.contract);
     let refusedAlias = "tool1";
     const policy: ToolPolicy = (_, { alias }) => alias !== refusedAlias;
-    const own = { tools: [tool], policy, connections };
+    const own = { ...owning(tool), policy, connections };
     const envelope = await admitting(files, stored().store, {}, own);
     const sealed = await sealEnvelope(envelope, sealing);
     refusedAlias = "tool0";
@@ -64,7 +64,7 @@ withRevisions("the terms of an admitted run", stored => {
     });
     const connections = connectionHolder(secrets);
     connections.apply({ tickets: entry }, deployed);
-    const envelope = await admitting(files, stored().store, {}, { tools: [toolOf("own/read")], connections });
+    const envelope = await admitting(files, stored().store, {}, { ...owning(toolOf("own/read")), connections });
     expect(envelope.terms.sources[0]?.identity).not.toBeNull();
     const seen =
       JSON.stringify(envelope) +

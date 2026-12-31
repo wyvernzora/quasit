@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { codes, type TaskManifest, type TaskRevision } from "@quasit/core";
 
 import { admitting, admittingChanged, calling, withRevisions } from "../../support/admission.js";
-import { toolOf } from "../../support/durable/graph.js";
+import { owning, toolOf } from "../../support/durable/graph.js";
 
 const room = 50_000;
 /** The bytes of a path at this level: `0`, then a slash and a number of up to 16 digits for each level. */
@@ -40,7 +40,7 @@ withRevisions("a run whose names are too long for a record", stored => {
     const driver = "\u0000é";
     const driverBytes = 8;
     const files = (more: number) => calling("jobs/root", "root", [toolAt(1, more - driverBytes)]);
-    const own = (more: number) => ({ tools: [toolOf(toolAt(1, more - driverBytes), { driver })] });
+    const own = (more: number) => owning(toolOf(toolAt(1, more - driverBytes), { driver }));
     const refused = admitting(files(1), stored().store, {}, own(1));
     await expect(refused).rejects.toMatchObject(refusalOf(toolAt(1), "jobs/root"));
     expect(await stored().rows()).toEqual([]);

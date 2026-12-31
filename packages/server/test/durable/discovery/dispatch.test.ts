@@ -14,8 +14,9 @@ import {
 import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
+import { localTools } from "../../../dist/engine/tools/local.js";
 import { runsTime, timeLeft } from "../../support/durable/clock.ts";
-import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
+import { graphOf, readingOnly, taskOf, toolOf } from "../../support/durable/graph.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 
 const root = taskOf("root", ["own/read", "a/one", { alias: "again", target: "a/one" }]);
@@ -40,6 +41,7 @@ function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolO
   const decorate = liveCalls({
     terms,
     tools: [own],
+    registered: readingOnly([own]),
     connections: world.connections,
     policy: () => true,
     isTest: false,
@@ -386,6 +388,14 @@ it("a tool of the host's own is the one that it has now, if that is as it was re
   const changed = toolOf("own/read", { readOnly: true });
   await expect(calling(toolOf("a/one"), { tools: [changed] }).call("own_read")).rejects.toStrictEqual(refusal);
   await expect(calling(toolOf("a/one"), { tools: [] }).call("own_read")).rejects.toStrictEqual(refusal);
+});
+
+it("a tool of the host's own that is not registered is not called, though it was recorded and is granted", async () => {
+  const execute = vi.fn<HostTool["execute"]>();
+  const policy = vi.fn<ToolPolicy>(() => true);
+  const world = calling(toolOf("a/one"), { registered: localTools, policy }, toolOf("own/read", { execute }));
+  await expect(world.call("own_read")).rejects.toStrictEqual(refusal);
+  expect(execute).not.toHaveBeenCalled();
 });
 
 it("a test run reaches neither a source nor the host's own tools", async () => {

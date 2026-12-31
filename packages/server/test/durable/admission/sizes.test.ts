@@ -4,7 +4,7 @@ import { codes } from "@quasit/core";
 
 import { envelopeText, maxEnvelopeBytes } from "../../../src/durable/frames/envelope.js";
 import { admitting, calling, withRevisions } from "../../support/admission.js";
-import { toolOf } from "../../support/durable/graph.js";
+import { owning, toolOf } from "../../support/durable/graph.js";
 
 const most = 67_108_864;
 const files = calling("jobs/root", "root");
@@ -55,9 +55,7 @@ withRevisions("a run too large for its journal", stored => {
   it("is refused for a tool whose contract does not fit its envelope", async () => {
     const bound = calling("jobs/root", "root", ["own/tool"]);
     const { contract } = toolOf("own/tool");
-    const describing = (description: string) => ({
-      tools: [toolOf("own/tool", { contract: { ...contract, description } })],
-    });
+    const describing = (description: string) => owning(toolOf("own/tool", { contract: { ...contract, description } }));
     const small = await admitting(bound, stored().store, {}, describing(""));
     await stored().delete(small.snapshot.tasks[0]?.revision ?? "");
     const left = maxEnvelopeBytes - Buffer.byteLength(envelopeText(small));

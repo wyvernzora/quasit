@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { codes } from "@quasit/core";
 
 import { admitting, admittingChanged, calling, revisionsOf, withRevisions } from "../../support/admission.js";
+import { toolOf } from "../../support/durable/graph.js";
 import { inference } from "../../support/server-workspace.js";
 
 const refusalOf = (task: string, writer: string) => ({
@@ -65,6 +66,26 @@ withRevisions("a run that reaches a tool that writes", stored => {
     const { snapshot } = await admitting(reading, stored().store);
     expect(snapshot.tasks).toHaveLength(3);
     expect(await stored().rows()).toEqual(revisionsOf(snapshot.tasks));
+  });
+});
+
+withRevisions("a run that reaches a tool of the server's own that is not registered", stored => {
+  const refusal = {
+    ...{ name: "QuasitError", code: codes.invalid },
+    message: "Task jobs/step uses own/made. A durable run cannot use a tool that is not registered",
+  };
+  const own = { tools: [toolOf("own/made", { readOnly: true }), toolOf("own/other")] };
+  const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step", ["own/made"]) };
+
+  it("is refused, whatever the tool or a test plan says", async () => {
+    await expect(admitting(files, stored().store, {}, own)).rejects.toMatchObject(refusal);
+    const test = { answers: { "own/made": [{ output: {} }] } };
+    await expect(admitting(files, stored().store, { test }, own)).rejects.toMatchObject(refusal);
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  it("is admitted when it does not reach the tool", async () => {
+    await expect(admitting(calling("jobs/root", "root"), stored().store, {}, own)).resolves.toBeDefined();
   });
 });
 

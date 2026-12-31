@@ -22,7 +22,7 @@ import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelop
 import { builtRing } from "./built-ring.ts";
 import { outputOf, preparing } from "./evaluated.ts";
 import { savedBody } from "./forged.ts";
-import { graphOf } from "./graph.ts";
+import { graphOf, readingOnly } from "./graph.ts";
 import type { Scripted } from "./scripted.ts";
 import type { DurableWorker } from "./worker.ts";
 import { driverOf, type Handler } from "./world.ts";
@@ -94,14 +94,15 @@ async function prepare(
   const graph = graphOf(...tasks);
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }, disposing) };
+  const registered = readingOnly(server.tools);
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park }) =>
       discover({ graph, terms, limits, clock, late, park, ...server }, closing),
     hostOf: (listing, { clock, stop }) => ({
       drivers,
-      ...recordedTools(graph, terms, listing),
-      decorateEdge: liveCalls({ terms, isTest: test !== undefined, clock, stop, ...server }),
+      ...recordedTools(graph, terms, listing, registered),
+      decorateEdge: liveCalls({ terms, registered, isTest: test !== undefined, clock, stop, ...server }),
     }),
   };
   const revision = snapshot.tasks[0]?.revision;

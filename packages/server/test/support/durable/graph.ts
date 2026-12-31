@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 
 import type { HostTool, TaskManifest, TaskRevision, ToolBinding } from "@quasit/core";
 
+import type { LocalTools } from "../../../dist/engine/tools/local.js";
+
 const object = { type: "object" };
 
 /** A TypeScript task with a revision of its own, which binds each of `tools`: a binding, or a target and its alias. */
@@ -26,6 +28,13 @@ export const graphOf = (...reached: TaskRevision[]) => ({
   reached,
   tasks: new Map(reached.map(task => [task.manifest.name, task])),
 });
+
+/** The registration of a server whose own tools are these, all of which only read. */
+export const readingOnly = (tools: readonly HostTool[]): LocalTools =>
+  new Map(tools.map(({ contract }) => [contract.name, "read"]));
+
+/** What such a server admits a run with. */
+export const owning = (...tools: HostTool[]) => ({ tools, registered: readingOnly(tools) });
 
 /** A tool that answers with its own name and its input. */
 export function toolOf(name: string, given: Partial<HostTool> = {}): HostTool {

@@ -728,6 +728,9 @@ refused, whatever a test plan would answer, for any of these that it can reach:
 
 - **A tool that writes**: `lease/claim`, `lease/release`, `kv/set` or `kv/delete`. Durable runs do not have
   these. A task of such a name is a task like any other.
+- **A tool of the server's own that is not registered** in `src/engine/tools/local.ts`, which says of each
+  whether it reads or changes what the server stores. What the tool itself declares does not count. The same
+  registration decides when a run is taken up, for the policy of its records and for each call.
 - **A task of another driver** than `typescript`, inference included, since durable runs have only that one.
 - **Names too long for a record**: a call whose path, target, driver and revision could together take more
   than 50,000 bytes of JSON text. The path grows with each level that calls can nest under `maxDepth` and

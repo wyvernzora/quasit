@@ -1,11 +1,12 @@
 import { type Overlay, type OverlayCatalog, overlayDigest } from "@quasit/catalog";
 import { codes, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 
+import type { LocalTools } from "../../engine/tools/local.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import type { EnvelopeBody } from "../frames/kinds.js";
 
 import { digestOf } from "./catalog.js";
-import { reachedTasks } from "./graph.js";
+import { reachedTasks, refuseUnusable } from "./graph.js";
 import { refuseLongNames } from "./names.js";
 import { admittedLimits, refuseLargeInput, refuseUnsealable } from "./sizes.js";
 import { currentTerms, type TermsHost } from "./terms.js";
@@ -14,6 +15,8 @@ import { currentTerms, type TermsHost } from "./terms.js";
 export interface AdmissionHost extends TermsHost {
   readonly catalog: OverlayCatalog;
   readonly revisions: TaskRevisionStore;
+  /** Those of the tools that a run may know. Anything but the server's is for tests. */
+  readonly registered?: LocalTools;
 }
 
 /** The test plan is one the caller has checked. Only a test run may have an overlay. */
@@ -28,7 +31,7 @@ type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits" | "terms"> & {
  * then executes those tasks, whatever becomes of the workspace, on the terms that the server has now.
  */
 export async function admitRun(
-  { catalog, revisions, ...host }: AdmissionHost,
+  { catalog, revisions, registered, ...host }: AdmissionHost,
   { task, overlay: callerOverlay, limits: ceilings, input: callerInput, test: callerPlan }: RunRequest,
 ): Promise<EnvelopeBody> {
   // The caller can change its own while admission waits.
@@ -43,6 +46,7 @@ export async function admitRun(
   const { tasks, ...source } = await readWorkspace(catalog, overlay);
   const reached = reachedTasks(tasks, task);
   const terms = currentTerms({ reached, tasks }, host);
+  refuseUnusable({ reached, tasks }, terms.hosts, registered);
   const drivers = new Map(terms.hosts.map(({ contract, driver }) => [contract.name, driver]));
   refuseLongNames({ reached, tasks }, limits.maxDepth, target => drivers.get(target));
   // Once, so that the digests are of the very texts that are kept, and not of a row that is there already.

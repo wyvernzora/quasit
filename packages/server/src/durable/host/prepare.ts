@@ -4,11 +4,10 @@ import type { KeyValueStore, TaskCatalog, TaskDriver, ToolPolicy } from "@quasit
 
 import type { ConnectionHolder } from "../../connections/holder.js";
 import { keyValueTools } from "../../engine/tools/key-value.js";
-import { writingTools } from "../../engine/tools/writers.js";
 import { isPassing } from "../../store/failure.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import { admittedCatalog } from "../admission/catalog.js";
-import { type Graph, reachedTasks } from "../admission/graph.js";
+import { type Graph, reachedTasks, refuseUnusable } from "../admission/graph.js";
 import { refuseOtherTerms } from "../admission/terms.js";
 import { liveCalls } from "../discovery/dispatch.js";
 import { discover } from "../discovery/list.js";
@@ -34,7 +33,7 @@ export interface PreparingHost {
 /** Puts a run together from its envelope and the stored revisions that this names, and from nothing newer. */
 export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
   const { keys, connections, policy, driver } = host;
-  const tools = keyValueTools(host.keyValues).filter(({ contract }) => !writingTools.has(contract.name));
+  const tools = keyValueTools(host.keyValues);
   return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
     const { terms, limits, test } = envelope;
@@ -74,5 +73,6 @@ async function graphOf({ task, snapshot, terms }: EnvelopeBody, catalog: TaskCat
   }
   const graph = { reached, tasks };
   refuseOtherTerms(graph, terms);
+  refuseUnusable(graph, terms.hosts);
   return graph;
 }

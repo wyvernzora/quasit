@@ -11,8 +11,8 @@ import {
 
 import type { ConnectionHolder } from "../../connections/holder.js";
 import { keyValueTools } from "../../engine/tools/key-value.js";
-import { writingTools } from "../../engine/tools/writers.js";
-import type { Edge } from "../admission/graph.js";
+import { type LocalTools, localTools } from "../../engine/tools/local.js";
+import { type Edge, isUsable } from "../admission/graph.js";
 import { decide, storedTool } from "../admission/terms.js";
 import type { Stop } from "../host/attempt.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
@@ -25,6 +25,8 @@ export interface Dispatching {
   readonly terms: Terms;
   /** The host's own tools as they are now. A test run gets none of them, but an empty key-value store of its own. */
   readonly tools: readonly HostTool[];
+  /** Those of the host's own tools that a run may know. Anything but the server's is for tests. */
+  readonly registered?: LocalTools;
   readonly connections: Pick<ConnectionHolder, "acquire">;
   readonly policy: ToolPolicy;
   /** A test run executes no tool of a source, whatever its plan makes live. Its discovery still asks the sources. */
@@ -62,9 +64,12 @@ export function liveCalls(given: Dispatching): EdgeDecorator {
 }
 
 async function callOwn(dispatching: Dispatching, call: Call) {
+  const { target } = call.binding;
+  if (!isUsable(target, dispatching.registered ?? localTools)) {
+    throw unavailable();
+  }
   await stayOwner(dispatching);
   refuseRevoked(dispatching, call);
-  const { target } = call.binding;
   return execute(
     dispatching,
     call,
@@ -107,7 +112,7 @@ async function callHeld(dispatching: Dispatching, call: Call, { name, identity }
 
 /** Refuse a call that the policy does not grant to its binding now, whatever was recorded. */
 function refuseRevoked({ policy }: Dispatching, call: Call) {
-  if (writingTools.has(call.recorded.contract.name) || !isGranted(policy, call)) {
+  if (!isGranted(policy, call)) {
     throw unavailable();
   }
 }
