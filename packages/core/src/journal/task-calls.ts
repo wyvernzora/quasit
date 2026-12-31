@@ -59,7 +59,7 @@ export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: Ope
     // As it is recorded, also if less is left: what is recorded of the tasks it calls is bounded by that.
     caller.deadlineAt = entered.deadlineAt;
     if (isTimed && entered.isSaved) {
-      restoreTime(budget, entered, bounds);
+      restoreTime(budget, entered);
     } else {
       budget.deadline.begin(entered.at);
     }
@@ -73,9 +73,15 @@ export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: Ope
   return executeTask({ resolved: target, input, calls }, context, budget);
 }
 
-/** Go on with the time of a task that an earlier attempt entered. The run can be over before what was recorded. */
-function restoreTime({ deadline }: RunBudget, { deadlineAt }: Entered, { callerEnd }: TimeBounds) {
-  deadline.restore(Math.min(deadlineAt, callerEnd));
+/**
+ * Go on with the time of a task that an earlier attempt entered. The run can be over before what was recorded. A task
+ * that had no time as it was entered never started, and does not now, whatever is still to be gone through.
+ */
+function restoreTime({ deadline }: RunBudget, { at, deadlineAt }: Entered) {
+  if (at >= deadlineAt) {
+    deadline.tighten(0);
+  }
+  deadline.restore(deadlineAt);
 }
 
 /** A driver that waits for a reply gets none any more once its task is stopped, and goes on to its end. */

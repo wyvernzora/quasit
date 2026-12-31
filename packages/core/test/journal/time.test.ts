@@ -1,10 +1,10 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { codes, type QuasitError, type TaskLimits } from "@quasit/core";
 
 import { attemptOn, ending, hostTool, issuedAt, only, outline } from "../support/journal.js";
 import { limited } from "../support/journal-world.js";
-import { entryOf, runTime, sleep, slowJournal, toItsEnd } from "../support/run-time.js";
+import { entryOf, onCheck, runTime, sleep, slowJournal, toItsEnd } from "../support/run-time.js";
 import { type Handler, task } from "../support/test-run.js";
 
 const childOf = { alias: "child", target: "child" };
@@ -199,19 +199,6 @@ it("a task whose time ends while its entry is stored opens no driver, and its ca
   ]);
   expect(JSON.parse(journal.records[4]?.body ?? "")).toMatchObject({ error: codes.timeout });
 });
-
-/** Let `work` happen each time an input is checked against the pattern. */
-function onCheck(work: () => void) {
-  const test = vi.spyOn(RegExp.prototype, "test").mockImplementation(function (this: RegExp, text) {
-    if (this.source === "^slow$") {
-      work();
-    }
-    return this.exec(text) !== null;
-  });
-  onTestFinished(() => {
-    test.mockRestore();
-  });
-}
 
 it("a called task's time has not begun while its input is checked, however long that takes", async () => {
   const time = runTime(900);

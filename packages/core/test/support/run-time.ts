@@ -78,3 +78,16 @@ export function entryOf(records: readonly JournalRecord[], path: string) {
   const { at, deadlineAt } = JSON.parse(entry?.body ?? "{}") as { at: number; deadlineAt: number };
   return [at - issuedAt, deadlineAt - issuedAt];
 }
+
+/** Let `work` happen each time an input is checked against the pattern `^slow$`. */
+export function onCheck(work: () => void) {
+  const test = vi.spyOn(RegExp.prototype, "test").mockImplementation(function (this: RegExp, text) {
+    if (this.source === "^slow$") {
+      work();
+    }
+    return this.exec(text) !== null;
+  });
+  onTestFinished(() => {
+    test.mockRestore();
+  });
+}

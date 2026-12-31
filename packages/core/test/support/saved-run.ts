@@ -29,7 +29,7 @@ export interface Family {
 }
 
 /** `root` may call `child` and `other`, and `child` may call `leaf`. Each may send something, which `sent` has. */
-export function sendingFamily({ limits = {}, handlers = {} }: Family = {}) {
+function sendingFamily({ limits = {}, handlers = {} }: Family = {}) {
   const sent: string[] = [];
   const revisions = [
     task("root", [send, to("child"), to("other")]),
