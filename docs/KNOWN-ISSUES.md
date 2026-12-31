@@ -508,6 +508,25 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   every place taken further callers are answered `unavailable`. Nothing calls the reader yet. To end
   the connection of a slow query is no fix by itself, since the library takes that for a lost
   connection and repeats the query. A fix must end the library's repetition too.
+- **A JSON body read within limits can differ from its text in ways that `JSON.parse` brings.** The
+  reader (`packages/server/src/saved/input/body.ts`) builds its value with `JSON.parse`. Members whose
+  names look like whole numbers come first and in numeric order, whatever order they were written in,
+  and a number beyond the precision of a double is rounded, or becomes zero. Nothing is refused for
+  either. It matters only to a saved task that relies on the order of such names or on whole numbers
+  above 2^53. On Node.js 24.15.0 an escaped name can also come out as the name of a member of an
+  earlier body, which is the fault of that release recorded under Build. No route uses the reader yet.
+  A fix would refuse such a number, and document the order.
+- **A body with too many values is refused only once the value that passes the limit has ended.** A
+  number or a word (`true`, `false`, `null`) counts when the tokenizer has seen its end
+  (`packages/server/src/saved/input/token-check.ts`). When a chunk ends with such a value, that takes
+  a later character that is not white space, so white space after it is read first, up to the limit of
+  bytes. A body that stops in the middle of such a value keeps its place until more arrives, the body
+  ends or its caller gives up, as any body does that stops. A fix would count a value where it starts.
+- **The limits of the body reader are not checked.** `BodyReader`
+  (`packages/server/src/saved/input/reader.ts`) takes its limits as they are given: with `active: 0.5`
+  it reads one body at a time, and `bytes: NaN` fails with a `RangeError` at the first body. Only code
+  sets them, and no route uses the reader yet. A fix would refuse anything but a whole number that is
+  not negative.
 
 ## Console
 
@@ -1073,3 +1092,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   a stamp by counting distinct identities. Counting the stamps instead passes every test, and then a
   second stamp of one identity hides the missing stamp of another, so the review stays eligible. A fix
   would add a case with a repeated stamp in place of the missing one.
+- **No test of the body reader can show a name that `JSON.parse` reads wrongly.** The tests of
+  `packages/server/test/saved/input/content.test.ts` take the value they expect from `JSON.parse` of
+  the same text, so the reader is compared with what it is built on. A fix would write the expected
+  values out.
