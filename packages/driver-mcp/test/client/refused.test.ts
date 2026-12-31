@@ -104,3 +104,38 @@ it("settles every one of many calls whose 421 breaks off", { timeout: 10000 }, a
     ...calls.map(() => "tools/call refused"),
   ]);
 });
+
+const message = (id: number | undefined, rest: object) => JSON.stringify({ jsonrpc: "2.0", id, ...rest });
+
+// The SDK answers each of these with a second call when the server speaks a later revision of the protocol.
+it.each([
+  ["asks for more input", { result: { ...done, resultType: "input_required", requestState: "more" } }],
+  ["finds its headers wrong", { error: { code: -32020, message: "Header mismatch" } }],
+])("sends a call once to a server that %s", async (_, reply) => {
+  const tools = [{ name: "write", inputSchema: { type: "object" } }];
+  const { methods, url } = await serveRaw(tools, ({ method, id }, response) => {
+    if (method === "tools/call") {
+      response.writeHead(200, { "content-type": "application/json" }).end(message(id, reply));
+    }
+    return method === "tools/call";
+  });
+  const { policy, close } = openMcp(url);
+  const [tool] = await policy.list(signal());
+  await tool?.execute({}, signal()).catch(() => undefined);
+  await close();
+  expect(methods.filter(method => method === "tools/call")).toHaveLength(1);
+});
+
+it("does not speak to a server that answers the handshake with a later revision", async () => {
+  const { methods, url } = await serveRaw([], ({ method, id }, response) => {
+    if (method === "initialize") {
+      const serverInfo = { name: "later", version: "1.0.0" };
+      answer(response, id, { protocolVersion: "2026-07-28", capabilities: { tools: {} }, serverInfo });
+    }
+    return method === "initialize";
+  });
+  const { policy, close } = openMcp(url);
+  await expect(policy.list(signal())).rejects.toThrow("protocol version is not supported");
+  await close();
+  expect(methods).toEqual(["initialize"]);
+});
