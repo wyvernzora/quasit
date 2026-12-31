@@ -171,6 +171,17 @@ withPostgres("a page of durable runs without their content", url => {
     expect(await pagesOf({ limit: 1 })).toEqual([["e"], ["d"], ["c"], ["b"], ["a"]]);
   });
 
+  it("leaves out a workflow that names no application and goes on after it", async () => {
+    await queueAll({ a: { at: early }, b: { at: middle }, c: { at: late }, d: { at: late } });
+    await pool.query("UPDATE dbos.workflow_status SET application_name = NULL WHERE workflow_uuid IN ('b', 'c')");
+    const { sources, statements } = recorded();
+    const { runs, next } = await readRunPage(sources, { limit: 2 });
+    expect(runs.map(({ id }) => id)).toEqual(["d"]);
+    expect(next).toEqual({ createdAt: late, id: "c" });
+    expect(statements).toEqual([[["d"]]]);
+    expect(await pagesOf({ limit: 1 })).toEqual([["d"], [], [], ["a"]]);
+  });
+
   it("answers what the library has of a run but its input and its result, which it never asks for", async () => {
     await queueAll({ a: { at: early }, b: { at: early }, c: { at: early }, d: { at: late }, e: { at: late } });
     await pool.query("UPDATE dbos.workflow_status SET status = 'SUCCESS' WHERE workflow_uuid = 'd'");

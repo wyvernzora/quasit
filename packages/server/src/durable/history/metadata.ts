@@ -34,8 +34,9 @@ export interface RunPageQuery {
 }
 
 export interface RunMetadataPage {
+  /** Fewer than the limit, or none, also while others follow: a workflow that names no application is left out. */
   readonly runs: RunMetadata[];
-  /** The position of the last run, when a matching run follows it. */
+  /** The position of the last workflow that was looked at, when another follows it. */
   readonly next?: RunPosition;
 }
 
@@ -66,11 +67,16 @@ export async function readRunPage(
     });
   const found = (await listAfter(list, limit + 1, after)).sort(newerFirst);
   const page = found.slice(0, limit);
-  const marks = await interruptions.readMany(page.map(run => run.workflowID));
-  const runs = page.map(run => runMetadata(run, marks.get(run.workflowID)));
-  const last = runs.at(-1);
-  return { runs, ...(found.length > limit && last && { next: { createdAt: last.createdAt, id: last.id } }) };
+  const own = page.filter(isOwnRun);
+  const marks = await interruptions.readMany(own.map(run => run.workflowID));
+  const runs = own.map(run => runMetadata(run, marks.get(run.workflowID)));
+  const last = page.at(-1);
+  return { runs, ...(found.length > limit && last && { next: { createdAt: last.createdAt, id: last.workflowID } }) };
 }
+
+/** The library's own filter also lets a workflow pass that names no application. */
+const isOwnRun = ({ applicationName, workflowName }: WorkflowStatus) =>
+  applicationName === metadataOfRuns.applicationName && workflowName === metadataOfRuns.workflowName;
 
 /** Lists the matching runs that are also in the selection. */
 type List = (
