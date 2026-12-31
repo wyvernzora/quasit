@@ -599,6 +599,52 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
   The types say `readonly`. A caller that casts that away and empties `changed` removes a task from
   the next check. No caller exists yet. A fix would copy the coverage where it is kept.
+- **The tree of a durable run is built by recursion over nested calls.** `invocationNode` and
+  `isPending` in `packages/server/src/durable/history/tree/build.ts` call themselves once for each
+  level of nesting, and `isDeepStrictEqual` in `evidence.ts` beside it does so for each level of a
+  repeated payload. A run whose calls nest a thousand or more deep, or a repeated fact with a payload
+  nested that deep, can exceed the stack, and the build then throws. Nothing uses the tree yet. A fix
+  would walk the calls with a loop and bound the depth of a payload that is compared.
+- **The token totals of a run tree can pass the largest safe integer.** `addCounts` in
+  `packages/server/src/durable/history/tree/usage.ts` adds the counts of every attempt as plain
+  numbers. A sum beyond `Number.MAX_SAFE_INTEGER` loses precision, and the total still says that it is
+  complete. Nothing uses the tree yet. A fix would mark such a total incomplete.
+- **A partial usage that a later report corrects flags its invocation.** `takeAttempt` in
+  `packages/server/src/durable/history/tree/usage.ts` takes two reports of one attempt as agreeing
+  only where every count that both state is equal. A turn that states a lower count than the final
+  one, as a stream that was cut off can, makes the invocation incomplete, and the first counts stand.
+  Nothing uses the tree yet. A fix would let a complete report replace a partial one.
+- **The tree of a run does not compare the status of the run with the end of its root call.**
+  `buildRunTree` in `packages/server/src/durable/history/tree/build.ts` shows a summary that says
+  `succeeded` over a root call that ended as failed, and does not mark the run incomplete. Nothing
+  uses the tree yet. A fix would flag a run whose summary and root call disagree.
+- **The name, driver and error code of an invocation are shown whatever the disclosure says.**
+  `invocationNode` in `packages/server/src/durable/history/tree/build.ts` holds back only payloads and
+  conversations. The fields of the run's summary pass in the same way. Nothing uses the tree yet. A
+  fix would decide which of these a viewer may see who may not see payloads.
+- **An invocation with a retry is flagged while it runs unless its first attempt is told too.**
+  `isUnbroken` in `packages/server/src/durable/history/tree/usage.ts` wants the attempts of an
+  invocation to run from zero without a gap, and a retry tells only of the attempt that it leads to. A
+  reader that reports a failed attempt only when the invocation ends makes every retried invocation
+  `incomplete` until then. Nothing reads facts for the tree yet. A fix would have the reader report a
+  failed attempt with its retry.
+- **A turn or retry that is first told after the end of its invocation is added without a flag.**
+  `addTurn` and `addRetry` in `packages/server/src/durable/history/tree/evidence.ts` do not look at
+  whether the invocation has closed. If the close listed the attempt, only a difference in usage
+  shows. Nothing uses the tree yet. A fix would flag an invocation that gets a new turn or retry after
+  its close.
+- **Retries that are told out of order do not flag their invocation.** `addRetry` in
+  `packages/server/src/durable/history/tree/evidence.ts` checks a retry against the turns, not against
+  the retries before it. A turn at attempt 0, retries to attempts 2 and then 1, and a close with the
+  usage of all three give a node without `incomplete` and a complete total. A first turn with the
+  index -1 passes too, since the comparison starts from -1. The totals are what the facts state.
+  Nothing uses the tree yet. A fix would want each retry above the last one, and the first turn at
+  index 0.
+- **Two closes of one invocation that disagree about its attempts do not flag it.**
+  `packages/server/src/durable/history/tree/evidence.ts` compares two closes without their `attempts`,
+  and `takeAttempt` accepts any attempt number that it has not seen. A close without attempts followed
+  by one that lists attempt 0 leaves the run complete, though the first said there were none. Nothing
+  uses the tree yet. A fix would compare the lists of attempts of two closes.
 
 ## Console
 
@@ -1264,3 +1310,10 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   saved version of a task requires. No test requires the restore epoch to be decimal
   text. A route that needs one of these has to define it first. A fix would add each pair with the
   route that answers it.
+- **Three rules of a run tree have no test of their own.** In
+  `packages/server/test/durable/history/tree/build.test.ts` the case of a retry to the attempt of an
+  earlier turn uses attempt 0, which the rule `retry.attempt > 0` refuses as well: turns 0 and 1 and a
+  retry to attempt 1 would hold the check against earlier turns. No case has a fractional attempt, so
+  `Number.isInteger` in `usage.ts` can go: attempts 0 and 0.5 would hold it. The case of a missing
+  turn also lacks attempt 0, which is what flags it: index 0 with attempt 0 and then index 2 with
+  attempt 1 would hold the rule of the index. With each check removed, every test passes.
