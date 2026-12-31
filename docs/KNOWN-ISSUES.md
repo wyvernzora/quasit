@@ -363,6 +363,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   transaction commits long after it began can appear above a position that a reader has passed, and
   paging on does not show it. Nothing uses this code yet. A fix would check the filters where a
   request is read, and answer `undefined` for an absent epoch.
+- **The links between saved tasks take a binding's pins and expected schemas as JSON data without a
+  check.** The execution digest (`packages/server/src/saved/identity/digest.ts`) is of their JSON
+  text, so the pins `with: { a: NaN }` and `{ a: Infinity }` give the same one as `{ a: null }`, and
+  `{ a: undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object", default: NaN }`
+  as one with `default: null`. Pins nested 998 levels deep, or an expected schema of 997, the outermost
+  object included, are linked, and then `projectSet` (`packages/server/src/saved/link/project.ts`)
+  throws `record_invalid` for the whole set and names no task. Of these pins core's `snapshotJson`
+  accepts only `{ a: null }` and `{}`; the expected schemas core clones and does not check either.
+  Nothing uses this code yet. A fix would check both by the rule of `snapshotJson` before a task is
+  saved.
 
 ## Console
 
