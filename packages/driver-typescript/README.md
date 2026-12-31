@@ -62,7 +62,7 @@ do not affect validation. Only the engine sees the actual targets.
 
 A failed call rejects in the task with an `Error` whose message is `Tool failed` and
 whose `code` is the engine's failure code for that call, one of the `codes` that
-`@quasit/core` exports, such as `timeout`, `invalid`, `tool` or `limit`. No text
+`@quasit/core` exports, such as `timeout`, `invalid`, `tool`, `lease_lost` or `limit`. No text
 from the callee or the tool reaches the guest. The task can catch the rejection with
 `try`/`catch`, `.catch()` or `Promise.allSettled()` and carry on.
 

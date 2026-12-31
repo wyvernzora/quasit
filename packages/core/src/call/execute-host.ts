@@ -2,6 +2,7 @@ import { addAbortListener } from "node:events";
 
 import type { BoundTask, BoundTool } from "../bind/tools.js";
 import type { InvokeOptions } from "../engine/interface.js";
+import { failureCode } from "../engine/run-error.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
 import { notify } from "../notify.js";
@@ -41,6 +42,10 @@ export async function executeHost(
     deadline.check();
   } catch (error) {
     deadline.check();
+    if (failureCode(error) === codes.lease_lost) {
+      // Without its message, which could name the keys.
+      throw new QuasitError(codes.lease_lost, "Lease lost: " + alias);
+    }
     // Only a reported error's text, recapped, reaches the caller.
     const text = toolErrorText(error);
     if (text === undefined) {

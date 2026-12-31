@@ -11,6 +11,8 @@ export const codes = {
   structured: "structured",
   provider: "provider",
   tool: "tool",
+  /** A lease that the run counts on is no longer its own, so nothing was changed under it. */
+  lease_lost: "lease_lost",
 } as const;
 
 export class QuasitError extends Error {

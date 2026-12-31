@@ -61,6 +61,20 @@ it("gives the task the same failure of a call when it repeats as when it was mad
   expect(journal.records.map(({ body }) => body).join()).not.toMatch(/private|stack|cause/);
 });
 
+it("says that a lease was lost by a code of its own, and neither says nor records of which key", async () => {
+  const live: Caught[] = [];
+  const replayed: Caught[] = [];
+  const first = world({ root: branching(live, ["a", {}]) });
+  const lost = hostTool("t/a", () => Promise.reject(new QuasitError(codes.lease_lost, "private")));
+  const { result, journal } = attempt({ ...first, tools: [lost, ...(first.tools ?? []).slice(1)] });
+  await result;
+  const again = world({ root: branching(replayed, ["a", {}]) });
+  await expect(attempt(again, journal.records).result).resolves.toEqual({ branch: "none" });
+  expect(live).toMatchObject([{ code: codes.lease_lost, message: "Lease lost: a", text: undefined }]);
+  expect(replayed).toEqual(live);
+  expect(journal.records.map(({ body }) => body).join()).not.toContain("private");
+});
+
 it("records a result that breaks the tool's contract as the call's failure", async () => {
   const live: Caught[] = [];
   const replayed: Caught[] = [];
