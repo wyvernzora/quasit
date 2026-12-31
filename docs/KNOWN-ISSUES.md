@@ -71,18 +71,25 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   is evaluated again and the task gets further before the stop, it reaches its entry, finds its close
   saved without one and stops with a `ReplayError`, also when it would have been stopped again. The
   other order is refused as well: a task of which an entry was saved and that is stopped before it the
-  next time. Three places stop a task there. A called task is given its account once its open is stored
+  next time. Two places stop a task there. A called task is given its account once its open is stored
   (`runCall` in `packages/core/src/journal/task-calls.ts`), so a caller that runs out of time, or over
   another limit such as `maxBytes`, while that open is being stored leaves it without an entry; a
   repeated evaluation does not wait for the open and gets to the entry. A caller with 80 ms whose
   child's open took 160 ms to store showed it. The root records its entry only once its input is
   charged and its tools are bound, and both look at its deadline
   (`packages/core/src/engine/evaluate.ts`); a source that took 150 ms against a root limit of 100 ms
-  showed it. And a called task's time starts when its account is made and is looked at right after
-  (`RunBudget.child` in `packages/core/src/budget/run.ts`), with nothing awaited between, so that one
-  takes a process that stands still there for the task's whole time. A fix would record what stopped
-  the task and where, so that a repeated evaluation can take the stop from its journal instead of
-  timing it again.
+  showed it. Where the host gives no clock there is a third: a called task's time then still starts when
+  its account is made and is looked at right after, so its own limit can stop it there too. A fix would
+  record what stopped the task and where, so that a repeated evaluation can take the stop from its journal
+  instead of timing it again.
+- **A deadline keeps the end that the one above it had when it was made.** It takes that end once
+  (`#inherited` in `packages/core/src/budget/deadline.ts`), so a parent that is tightened, begun or
+  restarted after a child was made leaves that child with the older end. A parent of 1,000 ms that was
+  tightened to 50 ms after a child of 500 ms was made left the child with 440 ms after 60 ms. No
+  driver of this repository does that today. One that makes a call while it is opened would, where a
+  task's time is counted again after the open (`executeTask` in
+  `packages/core/src/invocation/execute.ts`). A fix would have a deadline ask the one above for its
+  end each time.
 
 ## Drivers
 
@@ -306,15 +313,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
   tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
   does not use this code yet. A fix would refuse such a name at admission.
-- **Core gives a called task its whole time again at each attempt.** The run ends with its own time, but core
-  starts the timer of a task that another task calls each time the run is taken up
-  (`packages/server/src/durable/evaluation.ts`). So a called task with a shorter limit in its manifest can go
-  on for longer than that limit after a restart, up to what is left of the run's time. It can also run after
-  it had ended. A task whose time is over before its driver is opened, since its input took long to check
-  or its entry long to write, ends without the driver, which may be opened after a restart. A write of 350 ms
-  against a limit of 150 ms showed that: the run then ended as `internal` with `replay_mismatch`. The server
-  does not use this code yet. The run records until when each task may run, and a fix would stop the task
-  then.
+- **Core gives a called task its whole time again at each attempt.** The attempt that enters a task stops
+  it at the end that it records if it entered every task above it as well. A later one that finds that
+  entry saved does not hold the task to it: it counts the task's limit from when it makes the task's
+  account, and once more when the driver is opened (`runTask` in
+  `packages/core/src/journal/task-calls.ts`). So a called task with a shorter limit in its manifest can go
+  on for longer than that limit after a restart, up to what is left of the run's time. A task that it then
+  calls for the first time is bounded by this new time, while the end that it records comes from its
+  caller's saved one: a task that was entered 60 s after its recorded end opened its driver, sent a call
+  and succeeded. A called task can also run after it had ended. A task whose time was over once its entry
+  was stored ended without its driver, which may be opened after a restart. An entry that took 350 ms to
+  store against a limit of 150 ms showed that: the run then ended as `internal` with `replay_mismatch`. The
+  server does not use this code yet. A fix would hold the task to its saved end.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
