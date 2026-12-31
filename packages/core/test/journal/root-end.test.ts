@@ -245,8 +245,9 @@ it.each([
   await tool.reached;
   await time.pass(2 * timeoutMs);
   expect(await settledOf(evaluation)).toEqual([]);
-  // What the driver keeps of its answer is not what the run ends with.
+  // What the driver keeps of its answer or error is not what the run ends with.
   answer.answer = 2;
+  Object.assign(thrown, { code: codes.limit });
   tool.resolve({});
   const end = status === "succeeded" ? { answer: 1 } : (expect.objectContaining({ code: codes.provider }) as unknown);
   expect(await ending(evaluation.result)).toEqual(end);

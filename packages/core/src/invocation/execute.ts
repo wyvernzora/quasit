@@ -7,6 +7,7 @@ import type { JsonObject } from "../json.js";
 import { notify } from "../notify.js";
 import type { RunBudget } from "../budget/run.js";
 import type { RunContext } from "../engine/run-setup.js";
+import { failureCode } from "../engine/run-error.js";
 import type { InvocationTrace } from "../history/record.js";
 import { snapshotJson } from "../snapshot-json.js";
 
@@ -53,8 +54,8 @@ export async function executeTask(
     driving.output = drive(driving, { resolved, input, invocation, hasOneTime }, budget);
     return await (leaveDriver ? Promise.race([driving.output, deadline.stopped()]) : driving.output);
   } catch (error) {
-    deadline.check();
-    throw failTask(deadline, error);
+    // What the driver came to was taken where it came.
+    throw driving.output ? error : takeFailure(deadline, error);
   } finally {
     await calls.drain();
     const ended = endDriver(driving, options).finally(() => {
@@ -84,17 +85,22 @@ interface DrivenTask extends Pick<TaskCall, "resolved" | "input"> {
 async function drive(driving: Driving, { resolved, input, invocation, hasOneTime }: DrivenTask, budget: RunBudget) {
   const { driver, task } = resolved;
   const { deadline } = budget;
-  // With nothing awaited before the driver is opened, since a stop can come at any moment until then.
-  deadline.check();
-  const execution = await driver.open(task.artifact, contractOf(task.manifest), invocation);
-  driving.execution = execution;
-  if (!hasOneTime) {
-    // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
-    deadline.restart();
+  try {
+    // With nothing awaited before the driver is opened, since a stop can come at any moment until then.
+    deadline.check();
+    const execution = await driver.open(task.artifact, contractOf(task.manifest), invocation);
+    driving.execution = execution;
+    if (!hasOneTime) {
+      // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
+      deadline.restart();
+    }
+    deadline.check();
+    const result = await execution.run(input);
+    return acceptOutput(resolved, result, budget);
+  } catch (error) {
+    // Here, since whatever the driver does next must find its task ended.
+    throw takeFailure(deadline, error);
   }
-  deadline.check();
-  const result = await execution.run(input);
-  return acceptOutput(resolved, result, budget);
 }
 
 /** Wait until the driver has ended, however late, and dispose what it opened. Never rejects. */
@@ -178,9 +184,10 @@ function acceptOutput(resolved: BoundTask, result: JsonObject, budget: RunBudget
   return output.data;
 }
 
-function failTask(deadline: RunBudget["deadline"], error: unknown) {
-  const failure =
-    error instanceof QuasitError ? error : new QuasitError(codes.internal, "Task invocation failed", { cause: error });
+/** End the task with what the error says now, since a driver can change its own later. A stop comes before it. */
+function takeFailure(deadline: RunBudget["deadline"], error: unknown) {
+  deadline.check();
+  const failure = new QuasitError(failureCode(error), "Task invocation failed", { cause: error });
   deadline.finish({ error: failure });
   return failure;
 }
