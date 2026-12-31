@@ -835,3 +835,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   takes what it expects from its own input, so a member dropped from both the fixture and the
   projection passes. A fix would add a `null` to each optional member of the fixture and write the
   expected record out.
+- **Two tests of a run's journal pass only after another test of their file.** In
+  `packages/server/test/durable/journal/open.test.ts`, the test of a step's time and the test of a
+  record that cannot be sealed do not ask for the fixture that launches the durable runs, so either
+  fails before its assertions when it is run alone. A fix would have both ask for it.
