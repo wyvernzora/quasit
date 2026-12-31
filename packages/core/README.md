@@ -356,7 +356,10 @@ The host may also give `decorateEdge`, a function of the calling task, a binding
 that it leads to. The calls of that one binding then run the `execute` of the tool it returns. All else
 of the returned tool is ignored, and other bindings of the same tool keep their own. It is not asked
 for a task, nor for a tool that a test run bound without its source. A call that the journal or the
-test plan answers executes nothing.
+test plan answers executes nothing. That `execute` gets a third argument, `refuseStopped`, which throws once
+the task that made the call was stopped or its time is over, also when the process was too busy for the
+signal to abort. It looks at that one task and at those above it, so another task of the run may still call.
+A host that waits for anything before it sends a call asks it right before each time it sends.
 
 Every call takes its positions in the journal when the task issues it, in that order: an open and a
 result for a host tool, an open for a task, whose close takes its position when the task ends. The

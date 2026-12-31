@@ -36,7 +36,7 @@ export async function executeHost(
     notify(onUncertainEffect, { alias, target: target.tool.contract.name });
   });
   try {
-    answer = { result: await target.tool.execute(input, signal) };
+    answer = { result: await target.tool.execute(input, signal, deadline.check.bind(deadline)) };
     // A synchronous operation may have delayed the timer past the deadline.
     deadline.check();
   } catch (error) {

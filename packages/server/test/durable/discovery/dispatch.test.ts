@@ -16,6 +16,9 @@ const graph = graphOf(root);
 const refusal = new ToolError("Tool unavailable or no longer permitted");
 const at = "a.sentinel sentinel-1";
 
+/** What a call is given whose task goes on. */
+const goesOn = () => undefined;
+
 /** Whatever JSON has made of it, as a recorded tool is. */
 const reread = (tool: HostTool): HostTool => ({
   ...(JSON.parse(JSON.stringify(storedTool(tool))) as ReturnType<typeof storedTool>),
@@ -44,7 +47,7 @@ function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolO
       throw new Error("No such binding");
     }
     const recorded = reread(binding.target === "a/one" ? remote : own);
-    return decorate(root, binding, recorded).execute(input, signal);
+    return decorate(root, binding, recorded).execute(input, signal, goesOn);
   };
   return { ...world, call, stop };
 }
@@ -360,7 +363,11 @@ it("only the key-value store of the server has what it holds, and no call writes
     const attempt = { checkOwner, clock: timeLeft(600_000), stop: () => undefined };
     const dispatching = { terms, tools, connections, policy: () => true, isTest, ...attempt };
     const recorded = tools.find(({ contract }) => contract.name === name) ?? toolOf(name);
-    return liveCalls(dispatching)(caller, { alias: "kv", target: name }, reread(recorded)).execute(input, signal);
+    return liveCalls(dispatching)(caller, { alias: "kv", target: name }, reread(recorded)).execute(
+      input,
+      signal,
+      goesOn,
+    );
   };
   const live = callWith(false);
   const nothing = await live("kv/get", given);
