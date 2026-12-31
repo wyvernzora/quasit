@@ -1,3 +1,4 @@
+import { cancellationTable } from "./cancellation/store.js";
 import { interruptionReasons } from "./interruptions/store.js";
 import { leaseAcquisitionSchema } from "./leases/acquisition.js";
 import type { Queryable } from "./queryable.js";
@@ -63,7 +64,7 @@ CREATE TABLE IF NOT EXISTS quasit_run_interruption (
   path text NOT NULL,
   count integer NOT NULL CHECK (count > 0)
 );
-`;
+${cancellationTable}`;
 
 /** One simple query, so Postgres applies it in one implicit transaction. Not safe to race without the lock. */
 export async function applySchema(db: Queryable) {

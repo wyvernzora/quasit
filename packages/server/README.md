@@ -395,7 +395,7 @@ a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read, or with `--ref`
 before them, because it holds the [deployed commit](#deploying). At start-up
-the server applies the schema, nine tables whose statements are idempotent, so an empty database
+the server applies the schema, ten tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.
@@ -3096,7 +3096,7 @@ A trigger source must therefore tolerate seeing items again.
 
 ### Schema
 
-`applySchema(db)` creates nine tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates ten tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
@@ -3110,10 +3110,13 @@ ID of the claim that won it and its expiry in milliseconds since the Unix epoch 
 `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
 Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per secret name,
 with a string as `text` and the time of its last write in milliseconds since the Unix
-epoch), `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task) and
+epoch), `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task),
 `quasit_run_interruption` (one row per durable run marked as interrupted, with the time of the mark
 in milliseconds since the Unix epoch, the [reason](#evaluated-runs), the position and the path of the first
-saved step that shows it, and how many do).
+saved step that shows it, and how many do) and
+`quasit_run_cancellation` (one row per run that somebody [asked to cancel](#requests-to-cancel), with who
+asked first, the time in milliseconds since the Unix epoch by the database's clock, and `confirmed` or
+`lost`, null while the request is pending).
 Events, trigger states, key-value values and tasks are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an

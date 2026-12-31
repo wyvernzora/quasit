@@ -21,6 +21,7 @@ withPostgres("concurrent opens on a fresh database", (url, database) => {
         { tablename: "quasit_kv" },
         { tablename: "quasit_lease_acquisitions" },
         { tablename: "quasit_leases" },
+        { tablename: "quasit_run_cancellation" },
         { tablename: "quasit_run_events" },
         { tablename: "quasit_run_interruption" },
         { tablename: "quasit_runs" },
