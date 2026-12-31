@@ -25,7 +25,7 @@ export interface TaskDiagnostic extends SavedDiagnostic {
   readonly subject: Extract<SavedDiagnostic["subject"], { readonly kind: "task" }>;
 }
 
-const reasons = [
+export const unavailableReasons = [
   /** The ABI is not one that this server prepares for. */
   "unsupported_abi",
   /** The stored version is larger than the limit. */
@@ -42,7 +42,7 @@ const reasons = [
   "closed",
 ] as const;
 
-export type UnavailableReason = (typeof reasons)[number];
+export type UnavailableReason = (typeof unavailableReasons)[number];
 
 export type PreparationOutcome =
   | ({ readonly state: "prepared" } & ProductBytes)
@@ -97,7 +97,7 @@ function isOutcome(outcome: Record<string, unknown>, taskId: ObjectId) {
     case "damaged":
       return true;
     case "unavailable":
-      return reasons.some(reason => reason === outcome.reason);
+      return unavailableReasons.some(reason => reason === outcome.reason);
     default:
       return false;
   }

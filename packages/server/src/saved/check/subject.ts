@@ -1,6 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
-import type { Digest } from "../identity/ids.js";
+import type { Digest, ObjectId } from "../identity/ids.js";
 import { membershipDigest, type SavedCase, type SavedTask } from "../save/membership.js";
 
 import type { CheckExecution } from "./queue.js";
@@ -11,6 +11,11 @@ export interface SubjectTask extends SavedTask {
   readonly abi: string;
   /** Of the product, or null for a version that has none. */
   readonly product: Digest | null;
+  /**
+   * The tasks that its bindings lead to, by the links that are stored with the version, also those that the snapshot
+   * does not have. The server reads them itself, from bytes that it compares with the digest. Null if it cannot.
+   */
+  readonly calls: readonly ObjectId[] | null;
 }
 
 /**

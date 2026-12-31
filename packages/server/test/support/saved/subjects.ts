@@ -8,9 +8,12 @@ import { id, version } from "./saving.js";
 
 const digest = "0".repeat(64) as Digest;
 
-/** The tasks `a` and `b`, each with a case of its own. */
-export function subjectParts(scope: SaveScope | ExplicitScope): CheckSubject {
-  const tasks = ["a", "b"].map(name => ({
+/** What each task calls, by its name. */
+export type Calls = Readonly<Record<string, readonly string[] | null>>;
+
+/** Tasks that call each other so, two that call nothing if nothing is said, each with a case of its own. */
+export function subjectParts(scope: SaveScope | ExplicitScope, calls: Calls = { a: [], b: [] }): CheckSubject {
+  const tasks = Object.entries(calls).map(([name, called]) => ({
     id: id(name),
     name: `task ${name}`,
     version: version(`${name}-v1`),
@@ -18,6 +21,7 @@ export function subjectParts(scope: SaveScope | ExplicitScope): CheckSubject {
     driver: "typescript",
     abi: "typescript-1",
     product: digest,
+    calls: called?.map(id) ?? null,
   }));
   const cases = tasks.map(task => ({
     id: `case of ${task.id}`,
