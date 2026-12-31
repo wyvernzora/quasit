@@ -67,11 +67,17 @@ function fixtureDiagnostics(caseId: string, fixtures: StoredCase["fixtures"]): S
   });
 }
 
+const caseDiagnostics = (caseId: string, one: StoredCase, written: Written): readonly SavedDiagnostic[] => [
+  ...caseTextFields.flatMap(field => {
+    const text = written.has(field) ? one[field] : null;
+    return text === null ? [] : objectDiagnostics({ kind: "case", caseId, field }, text);
+  }),
+  ...(written.has("fixtures") ? fixtureDiagnostics(caseId, one.fixtures) : []),
+];
+
 export const caseFindings = (caseId: string, one: StoredCase, written: Written): Findings =>
-  bounded([
-    ...caseTextFields.flatMap(field => {
-      const text = written.has(field) ? one[field] : null;
-      return text === null ? [] : objectDiagnostics({ kind: "case", caseId, field }, text);
-    }),
-    ...(written.has("fixtures") ? fixtureDiagnostics(caseId, one.fixtures) : []),
-  ]);
+  bounded(caseDiagnostics(caseId, one, written));
+
+/** Of every field, however many there are. */
+export const allCaseDiagnostics = (caseId: string, one: StoredCase) =>
+  caseDiagnostics(caseId, one, new Set([...caseTextFields, "fixtures"]));

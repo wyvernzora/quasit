@@ -1,4 +1,5 @@
 import type { ObjectId } from "../identity/ids.js";
+import { sortedById } from "../save/membership.js";
 
 import type { CheckSubject, SubjectTask } from "./subject.js";
 
@@ -30,11 +31,11 @@ function rootsOf(scope: CheckSubject["scope"]): readonly ObjectId[] | "all" {
 }
 
 /**
- * The tasks that a report on the scope has to have, in the order of the subject: those that were asked for and all that
- * they reach. A save can ask for tasks that are gone. It covers all where a link that it needs cannot be read.
+ * The tasks that a report on the scope has to have, by ID, whatever the order of the subject: those that were asked for
+ * and all that they reach. A save can ask for tasks that are gone. It covers all where a link that it needs cannot be read.
  */
 export function requiredTasks({ scope, tasks }: Scoped): readonly ObjectId[] {
-  const all = tasks.map(({ id }) => id);
+  const all = sortedById(tasks).map(({ id }) => id);
   const roots = rootsOf(scope);
   if (roots === "all") {
     return all;
@@ -43,9 +44,10 @@ export function requiredTasks({ scope, tasks }: Scoped): readonly ObjectId[] {
   return scope.kind === "save" && !isKnown ? all : all.filter(id => found.has(id));
 }
 
+/** By ID too. */
 export function requiredCases({ scope, cases }: Scoped): readonly string[] {
   if (scope.kind === "review") {
-    return cases.map(({ id }) => id);
+    return sortedById(cases).map(({ id }) => id);
   }
   return scope.kind === "test" && scope.caseId !== undefined ? [scope.caseId] : [];
 }

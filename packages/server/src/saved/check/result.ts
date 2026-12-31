@@ -50,7 +50,10 @@ export interface CaseReport extends Findings {
   readonly caseId: string;
 }
 
-/** What the checker found. A list of tasks says which it looked at, so one that is not listed was not checked. */
+/**
+ * What the checker found. A list of tasks says which it looked at, so one that is not listed was not checked. Tasks and
+ * cases are sorted by ID.
+ */
 export interface CheckReport {
   readonly tasks: readonly TaskReport[];
   readonly cases: readonly CaseReport[];

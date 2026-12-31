@@ -27,7 +27,7 @@ export interface SavedMembers {
 }
 
 /** By the bytes of the IDs in UTF-8, which no locale and no version of Unicode changes. */
-const sortedById = <Member extends { readonly id: string }>(members: readonly Member[]) =>
+export const sortedById = <Member extends { readonly id: string }>(members: readonly Member[]) =>
   members.toSorted((one, other) => Buffer.compare(Buffer.from(one.id), Buffer.from(other.id)));
 
 /** Of the tasks and then the cases, each sorted by ID. Every member has as many fields, so none can pass for two. */
