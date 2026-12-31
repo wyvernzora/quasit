@@ -46,11 +46,12 @@ it("a run taken up by another process is the one that was admitted, whatever has
   const { connections } = desk;
   const workspace = await repository(versionOf("admitted"));
   const run = await admitted(stored, workspace, { connections, limits: { maxToolCalls: 3, maxBytes: 4_000_000 } });
-  const server = await hostedProcess(database, { connections, holdsBefore: "wait" });
+  const server = await hostedProcess(database, { connections });
+  desk.hold("list");
   await startRun(server, run);
-  // The discovery, the root's open and entry, and the one call that was answered.
-  await expect.poll(() => outline(database, run.id), patience).toHaveLength(5);
+  await expect.poll(() => desk.entries, patience).toEqual(["list"]);
   await server.kill();
+  desk.release("list");
 
   await put(workspace.root, versionOf("published"));
   const published = { root: workspace.root, head: commit(workspace.root) };

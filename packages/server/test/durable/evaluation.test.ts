@@ -53,27 +53,27 @@ async function killedBetweenCalls(database: string) {
   await release(database, "one before second");
 }
 
-async function relaunched(database: string, variables: Record<string, string> = {}) {
-  const next = durableProcess(variables);
+async function relaunched(database: string) {
+  const next = durableProcess();
   await next.ask("reopen", database);
   await next.ask("ready");
   return next;
 }
 
-it("a run killed between two calls goes on with the second and ends as one that was not", async () => {
+it("a run killed between two calls ends as interrupted, and a run after it is evaluated", async () => {
   const database = randomName("quasit_test");
   await killedBetweenCalls(database);
   const saved = await storedSteps(database, "one");
   const next = await relaunched(database);
-  const output = await outputOf("one", await next.ask("result", "one"));
-  expect(output).toEqual({ text: "a", answers });
-  expect(await executed(database, "one")).toEqual(beforeSecond);
-  const steps = await storedSteps(database, "one");
-  expect(steps).toHaveLength(13);
-  expect(steps.slice(0, 10)).toEqual(saved);
+  await expect(next.ask("result", "one")).rejects.toThrow("run_interrupted");
+  expect(await next.ask("events")).toEqual(["threw SafeFailure: run_interrupted"]);
+  expect(await executed(database, "one")).toEqual(answered);
+  expect(await storedSteps(database, "one")).toEqual(saved);
+  const stopped = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
+  expect(await interruptions(database, "one")).toEqual([stopped]);
 
   await next.ask("start", "two", { input: await envelopeOf("two", "root", { text: "a" }) });
-  expect(await outputOf("two", await next.ask("result", "two"))).toEqual(output);
+  expect(await outputOf("two", await next.ask("result", "two"))).toEqual({ text: "a", answers });
 });
 
 /** Kill a run that issued three calls at once, in the second of them: the open of the third is saved already. */
@@ -97,24 +97,12 @@ it("a run killed with a gap in what it saved ends as interrupted, and other runs
   expect(await next.ask("events")).toEqual(["threw SafeFailure: run_interrupted"]);
   expect(await executed(database, "one")).toEqual(["first", "second"]);
   expect(await storedSteps(database, "one")).toEqual(saved);
-  expect(await interruptions(database, "one")).toEqual([{ position: 5, path: "0/1", count: 2 }]);
+  expect(await interruptions(database, "one")).toEqual([
+    { reason: "unanswered_call", position: 5, path: "0/1", count: 2 },
+  ]);
 
   await next.ask("start", "two", { input: await envelopeOf("two", "parallel", { text: "a" }) });
   expect(await outputOf("two", await next.ask("result", "two"))).toEqual({ text: "a", answers: together });
-});
-
-it("a run whose call changed stops before any new tool, though its task goes on, and ends as internal", async () => {
-  const database = randomName("quasit_test");
-  await killedBetweenCalls(database);
-  const next = await relaunched(database, { QUASIT_TEST_ARGUMENT: "changed" });
-  await expect(next.ask("result", "one")).rejects.toThrow("internal");
-  expect(await executed(database, "one")).toEqual(answered);
-  // The run ended only once its task had.
-  expect(await next.ask("events")).toEqual(["disposed root", "threw SafeFailure: internal"]);
-  const reason = "The evaluation differs from its journal at position 2: open of 0/0";
-  const line = { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId: "one", reason };
-  await expect.poll(() => next.output(), patience).toContain(JSON.stringify(line));
-  expect(await interruptions(database, "one")).toEqual([]);
 });
 
 it.each([
@@ -199,7 +187,9 @@ it("a close stops the call under way and leaves the run pending until the next l
   const next = await relaunched(database);
   await expect(next.ask("result", "one")).rejects.toThrow("run_interrupted");
   expect(await executed(database, "one")).toEqual([...beforeSecond, "second stopped"]);
-  expect(await interruptions(database, "one")).toEqual([{ position: 10, path: "0/2", count: 1 }]);
+  expect(await interruptions(database, "one")).toEqual([
+    { reason: "unanswered_call", position: 10, path: "0/2", count: 1 },
+  ]);
 });
 
 durableTest("a run over its limit fails as that, also when its own input is", async ({ durable }) => {

@@ -5,7 +5,7 @@ import { requireOwnerXid } from "@dbos-inc/dbos-sdk/internal/context";
 import { QuasitError } from "@quasit/core";
 
 import { guarded, isPassing } from "../../store/failure.js";
-import type { UnansweredCalls } from "../../store/interruptions/store.js";
+import { type FoundInterruption, postgresInterruptionStore } from "../../store/interruptions/store.js";
 import type { Queryable } from "../../store/queryable.js";
 import { maxNameBytes } from "../journal/ceilings.js";
 import { OutsideRunError } from "../library.js";
@@ -20,8 +20,8 @@ import { RecordRefusal, refusalCodes } from "../refusal.js";
 const markOwned = `WITH owned AS (
   SELECT workflow_uuid FROM dbos.workflow_status WHERE workflow_uuid = $1 AND owner_xid = $2 FOR NO KEY UPDATE
 ), inserted AS (
-  INSERT INTO quasit_run_interruption (run_id, detected_at, position, path, count)
-  SELECT workflow_uuid, floor(extract(epoch FROM clock_timestamp()) * 1000), $3::integer, $4::text, $5::integer
+  INSERT INTO quasit_run_interruption (run_id, detected_at, reason, position, path, count)
+  SELECT workflow_uuid, floor(extract(epoch FROM clock_timestamp()) * 1000), $3::text, $4::integer, $5::text, $6::integer
   FROM owned
   ON CONFLICT (run_id) DO NOTHING
   RETURNING run_id
@@ -37,21 +37,35 @@ const pathRule = new RegExp(pathPattern);
  * resolves the run has its mark. The answer is whether this very statement wrote it, which is also false when an earlier
  * one did whose answer was lost. For the host of the runs alone, on the database that has the library's tables.
  */
-export async function markInterrupted(db: Queryable, id: string, calls: UnansweredCalls, reading: Reading) {
+export async function markInterrupted(db: Queryable, id: string, found: FoundInterruption, reading: Reading) {
   const claim = ownClaim(id);
-  refuseMisplaced(calls.path);
-  const values = [id, claim, calls.position, calls.path, calls.count];
+  refuseMisplaced(found.path);
+  const values = [id, claim, found.reason, found.position, found.path, found.count];
   const save = async () => {
     reading.closing.throwIfAborted();
     const { rows } = await guarded(db.query(markOwned, values));
     return rows[0] as { owned: boolean; inserted: boolean };
   };
-  const { owned, inserted } = await readPatiently(id, { read: save, isPassing, waiting }, reading).catch(throwUncoded);
+  const { owned, inserted } = await readPatiently(id, { read: save, isPassing, waiting }, reading).catch(
+    uncoded("saved"),
+  );
   if (!owned) {
     await refuseStopped(id, reading);
     throw new Error("The run could not be marked as interrupted, though this execution owns it");
   }
   return inserted;
+}
+
+const waitingToRead = { msg: "run waiting to read whether it was interrupted", code: "interruption_unavailable" };
+
+/** The mark that an earlier attempt gave the run, however long the database takes to answer. */
+export function readMark(db: Queryable, id: string, reading: Reading) {
+  const store = postgresInterruptionStore(db);
+  const read = () => {
+    reading.closing.throwIfAborted();
+    return store.read(id);
+  };
+  return readPatiently(id, { read, isPassing, waiting: waitingToRead }, reading).catch(uncoded("read"));
 }
 
 /** The claim that this execution was handed. The library also gives it to a step, which must not mark its run. */
@@ -69,8 +83,8 @@ function refuseMisplaced(path: string) {
 }
 
 /** The code of a store's failure would end the run as if its task had failed. */
-function throwUncoded(error: unknown): never {
+const uncoded = (what: string) => (error: unknown) => {
   throw error instanceof QuasitError
-    ? new Error("The interruption of the run could not be saved", { cause: error })
+    ? new Error(`The interruption of the run could not be ${what}`, { cause: error })
     : error;
-}
+};

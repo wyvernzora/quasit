@@ -1,3 +1,4 @@
+import { interruptionReasons } from "./interruptions/store.js";
 import type { Queryable } from "./queryable.js";
 
 /**
@@ -55,7 +56,8 @@ CREATE TABLE IF NOT EXISTS quasit_task_revisions (
 CREATE TABLE IF NOT EXISTS quasit_run_interruption (
   run_id text PRIMARY KEY,
   detected_at double precision NOT NULL,
-  position integer NOT NULL CHECK (position > 0),
+  reason text NOT NULL CHECK (reason IN (${interruptionReasons.map(reason => `'${reason}'`).join(", ")})),
+  position integer NOT NULL CHECK (position >= 0),
   path text NOT NULL,
   count integer NOT NULL CHECK (count > 0)
 );

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ConfiguredInstance, DBOS, type DBOSConfig, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { assertStillOwnsWorkflow } from "@dbos-inc/dbos-sdk/datasource";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
+import { deserializeValue, reviveResError } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
 
 import { localChangePool } from "./local-change.js";
@@ -176,12 +177,40 @@ export const isQueryTimeout = (error: unknown) => error instanceof LibraryError.
 
 /** The names of the steps the run has saved, by their number from 0. */
 export async function savedSteps(id: string) {
+  const steps = await launchedDatabase().getAllOperationResults(id, undefined, undefined, false);
+  return new Map(steps.map(({ function_id, function_name }) => [function_id, function_name ?? ""]));
+}
+
+/** What the library keeps of a step: what it answered or what it threw, as text in the format named beside it. */
+export interface StoredOperation {
+  readonly workflow_uuid: string;
+  readonly function_id: number;
+  readonly function_name?: string | null;
+  readonly output: string | null;
+  readonly error: string | null;
+  readonly serialization: string | null;
+  readonly child_workflow_id: string | null;
+  readonly application_name?: string | null;
+}
+
+/** So many steps of the run after the first `offset`, in the order of their numbers. It records no step. */
+export const storedOperations = (id: string, limit: number, offset: number): Promise<StoredOperation[]> =>
+  launchedDatabase().getAllOperationResults(id, limit, offset, true);
+
+/** What a step answered, from the text and the format that the library stored. */
+export const readStoredValue = (text: string | null, format: string | null) =>
+  deserializeValue(text, format, launchedDatabase().serializer);
+
+/** As `readStoredValue`, what a step threw. */
+export const readStoredError = (text: string | null, format: string | null) =>
+  reviveResError(text, format, launchedDatabase().serializer);
+
+function launchedDatabase() {
   const database = DBOSExecutor.globalInstance?.systemDatabase;
   if (!database) {
     throw new Error("The library is not launched");
   }
-  const steps = await database.getAllOperationResults(id, undefined, undefined, false);
-  return new Map(steps.map(({ function_id, function_name }) => [function_id, function_name ?? ""]));
+  return database;
 }
 
 /**

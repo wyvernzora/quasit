@@ -163,7 +163,9 @@ it("a run taken over while an attempt lists a connection for a call is interrupt
   expect(await old.ask("leases")).toEqual({ acquired: 2, released: 2 });
   expect(await next.ask("leases")).toEqual({ acquired: 0, released: 0 });
   expect(desk.entries).toEqual(["list", "list"]);
-  expect(await interruptions(database, id)).toEqual([{ position: 3, path: "0/0", count: 1 }]);
+  expect(await interruptions(database, id)).toEqual([
+    { reason: "unanswered_call", position: 3, path: "0/0", count: 1 },
+  ]);
   expect(await storedRun(database, id)).toEqual(ended);
   expect(await outline(database, id)).toEqual(["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"]);
 });

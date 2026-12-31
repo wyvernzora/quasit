@@ -21,8 +21,11 @@ export const envelopeOf = (id: string, task: string, input: JsonObject, limits: 
 /** How the runs that a test of this process prepares itself are prepared, by their ID. */
 export const preparing = new Map<string, (envelope: string) => Promise<PreparedRun>>();
 
-/** How a statement of these runs reaches the database, which a test can change. */
-export const marking = { send: <T>(statement: () => Promise<T>) => statement() };
+/** How the statements that read and write the marks of these runs reach the database, which a test can change. */
+export const marking = {
+  read: <T>(statement: () => Promise<T>) => statement(),
+  send: <T>(statement: () => Promise<T>) => statement(),
+};
 
 export const isEnvelope = (input: string) => input.startsWith("{");
 
@@ -36,7 +39,12 @@ export async function outputOf(id: string, result: unknown) {
 export function evaluatedBody(database: string, schedule?: ReadSchedule): RunBody {
   const body = evaluatingBody({
     keys: builtRing,
-    db: { query: (text, values) => marking.send(() => asAdmin(text, database, values)) },
+    db: {
+      query: (text, values) => {
+        const statement = () => asAdmin(text, database, values);
+        return text.includes("INSERT") ? marking.send(statement) : marking.read(statement);
+      },
+    },
     prepare: async (id, envelope) => {
       const own = preparing.get(id);
       return own ? own(envelope) : prepared(database, id, await openEnvelope(envelope, sealingFor(id)));

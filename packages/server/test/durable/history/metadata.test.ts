@@ -67,7 +67,7 @@ withPostgres("a page of durable runs without their content", url => {
   }
 
   const mark = (id: string, position: number) =>
-    pool.query("INSERT INTO quasit_run_interruption VALUES ($1, 5, $2, '0', 1)", [id, position]);
+    pool.query("INSERT INTO quasit_run_interruption VALUES ($1, 5, 'timeout', $2, '0', 1)", [id, position]);
 
   /** What a page is read from, with the options of each listing and the values of each statement for marks. */
   function recorded(beforeListing: (index: number) => Promise<unknown> = () => Promise.resolve()) {
@@ -220,7 +220,7 @@ withPostgres("a page of durable runs without their content", url => {
     await mark("b", 3);
     const { sources, statements } = recorded();
     const { runs } = await readRunPage(sources, { limit: 4 });
-    const marked = (position: number) => ({ detectedAt: 5, position, path: "0", count: 1 });
+    const marked = (position: number) => ({ detectedAt: 5, reason: "timeout", position, path: "0", count: 1 });
     expect(runs.map(({ id, interruption }) => [id, interruption])).toEqual([
       ["f", marked(1)],
       ["e", undefined],

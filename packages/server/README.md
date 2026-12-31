@@ -493,7 +493,7 @@ is none. A process has the library open once at a time.
   Its run counts until its steps are stored and, if the body returned or threw, until the library has
   stored that too or has left the run to the execution that owns it now. When the grace ends before that,
   or the library fails to store the end, the run can stay pending. The next launch takes it up from its
-  saved steps, and ends it as interrupted, whatever its first end was, if a call was open.
+  saved steps, and [ends it as interrupted](#evaluated-runs), whatever its first end was, unless its root was closed.
 - A body still executing when the grace ends goes on until it ends or the process does. Once the close has
   ended the library refuses its later steps. Until the body has ended too, the same process cannot open
   durable runs again, so its work never goes on beside that of a later launch.
@@ -534,23 +534,45 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   ends without reaching all of them. A saved step whose name is not one of this server's is named by its position
   alone. A call's open or result beside a step that is not its other half is named by its position, its
   path and `leaf-open` or `leaf-result`, words that no stored name has. The library stores only `internal`.
-- A run that is taken up while a call of it is open without a saved result ends as `run_interrupted`.
-  Nobody can tell whether such a call was made, so neither it nor any other is made, and no stored task
-  is read, no source asked and no task begun. That holds also for a call that only reads, that a test run
-  answers or that never left the server, and for a run whose time is over. A task that is still open is no
-  such call. The run first gets a mark in `quasit_run_interruption`. A failure of the database that can
+- A run that is taken up and has saved a step, but not the end of its root, ends as `run_interrupted`: what it
+  saved does not say how it could safely go on. No stored task is read, no source asked, no task begun and no
+  call made, whether the run's time is over or not. The first of these reasons that applies is stored with it,
+  each with the first saved step that shows it and how many do:
+
+  | Reason            | A saved step shows it                                                                    |
+  | ----------------- | ---------------------------------------------------------------------------------------- |
+  | `unanswered_call` | The open of a call of a tool that has no saved result, so nobody can tell if it was made |
+  | `time_refusal`    | The open of a call that was refused because its caller's time was over                   |
+  | `timeout`         | The result of a call, or the end of a task, that failed with `timeout`                   |
+  | `cancellation`    | The result of a call, or the end of a task, that was cancelled                           |
+  | `ambiguous_stop`  | The open of a task that has not ended, or the discovery if there is none, counted once   |
+
+  The first reason holds also for a call that only reads, that a test run answers or that never left the
+  server, and also if the end of the root was saved. The steps of calls made side by side are stored at the
+  same time, so one can be missing before another, which makes a run no less interrupted. A step without one
+  that is always stored before it, such as its caller's entry, is not of one run, as below.
+
+- An interrupted run first gets a mark in `quasit_run_interruption`. A failure of the database that can
   pass, as for the stored tasks below, is waited out, however long it takes: the line of a run that waits
   says `run waiting to be marked as interrupted` with the code `interruption_unavailable`. After any other
   failure the run ends as `internal`, and its line is
   `{"level":"error","msg":"run not evaluated","code":"interruption_mark_failed",...}` with the `runId`,
-  and the `position` and `count` below. Such a run can have a mark all the same, when only the answer was
-  lost. Once a run has its mark, the body logs
-  `{"level":"warn","msg":"run interrupted","code":"run_interrupted",...}` with the `runId`, the
-  `position` of the step that opened the first such call and the `count` of them. A run that is cancelled
-  or that another execution took over before it has the mark gets none from this attempt. After a close
-  no statement is sent, but one that was sent before can still save the mark. The run then stays pending
-  with it, as does one that closes between the mark and its end. The next launch ends such a run as
-  interrupted and writes no second mark.
+  and the `reason`, `position` and `count` below. Such a run can have a mark all the same, when only the
+  answer was lost. Once a run has its mark, the body logs
+  `{"level":"warn","msg":"run interrupted","code":"run_interrupted",...}` with the `runId`, the `reason`, the
+  `position` of the first step that shows it, 0 for the discovery, and the `count` of them. A run that is
+  cancelled or that another execution took over before it has the mark gets none from this attempt. After a
+  close no statement is sent, but one that was sent before can still save the mark. The run then stays pending
+  with it, as does one that closes between the mark and its end. The mark is looked for before the saved steps
+  are read, so the next launch ends such a run by it, does not look for a reason again and writes no second
+  mark. The line of a run that waits for that says `run waiting to read whether it was interrupted` with the
+  same code.
+- What a run has saved is checked before any reason is looked for: that each step opens for its number, its name
+  and its kind, and that all of them can be the steps of one run. A step that does not open ends the run with
+  the code of its [record](#durable-journal-records). So does one that failed because its record was refused.
+  Steps that are not of one run, or do not begin with the discovery, end it as `internal`, with the line
+  `{"level":"error","msg":"run not repeatable","code":"replay_mismatch",...}` and the `reason`. Any other saved
+  failure of a step, also that its time was over, ends the run as `internal`. None of these runs gets a mark.
 - A run that any other error ends, such as a refused record or a failure of the database, is logged as
   `{"level":"error","msg":"run not evaluated",...}` with the `runId`, a `code` and a `reason` from a
   fixed list. The code is the refusal's, `record_outside_run` or `evaluation_failed`. For the last two
@@ -559,7 +581,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   missing, ends before its task begins. The body logs
   `{"level":"error","msg":"run not evaluated","phase":"preparation",...}` with the `runId` and the `code`
   that the library stores. The other runs go on.
-- The run's saved steps are read before anything is recorded. If the database does not answer within 30
+- The run's saved steps are read before anything is recorded, one at a time and the next only once the run is
+  still this execution's. If the database does not answer within 30
   seconds (the option `queryTimeoutMs`), or cancels the query, which the library reports alike, the read
   is tried again after pauses of 1, 2 and 4 seconds, and then of 30 to 90 seconds for as long as it takes.
   When the fourth try has failed, the body logs once
@@ -588,9 +611,6 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   execution's says so after its time as well. An attempt that was stopped for another reason ends for that
   one. The run itself ends only once its tasks and tools have stopped, also when its root was closed long
   before.
-- A run that is taken up only after its time is compared with what it saved first, and makes nothing new. If its
-  root still goes on after that, it ends as `timeout`. One that finds that asking its sources had failed in time
-  says so.
 - A run whose root was closed as the runs began to close, but had not stopped yet, is left pending as any other
   run under way.
 - A run in which a task had ended by time is not sure to take the same way when it is evaluated again, as
@@ -603,12 +623,9 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   above, as the attempt that recorded it had it, or the time of its record plus its own limit if that is
   earlier, as it is when the attempt's clock reads earlier than the one the run was taken off the queue
   by. A called task is stopped at its recorded end, which counts the storing of that record, the opening of
-  its driver and all that it does, and its caller goes on. That holds also once the run is taken up again: a
-  task that had recorded its turn gets no new time, nor does what it then calls. A task that had ended is run
-  again to compare it with its records, however long ago its end was, and calls nothing new.
-- `Date.now()` in a task is when its call was issued, by the clock of the attempt that issued it. A run that
-  is taken up again reads that from its records, so its tasks see the same time as before.
-- After each of these pauses, after the saved steps, after a mark and once all is read, the body checks that
+  its driver and all that it does, and its caller goes on.
+- `Date.now()` in a task is when its call was issued, by the clock of the attempt that issued it.
+- After each of these pauses, after each saved step that was read, after a mark and once all is read, the body checks that
   the run was not cancelled and that this execution still owns it. One that does not begins nothing and
   leaves the run to the execution that does. A check that the database fails is made again as the read of the
   stored tasks is, and the line of a run that waits for it says `run waiting for the check of its owner` with
@@ -2961,8 +2978,8 @@ Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per
 with a string as `text` and the time of its last write in milliseconds since the Unix
 epoch), `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task) and
 `quasit_run_interruption` (one row per durable run marked as interrupted, with the time of the mark
-in milliseconds since the Unix epoch, the position and the path of the run's first call without a
-saved result, and how many such calls it has).
+in milliseconds since the Unix epoch, the [reason](#evaluated-runs), the position and the path of the first
+saved step that shows it, and how many do).
 Events, trigger states, key-value values and tasks are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an

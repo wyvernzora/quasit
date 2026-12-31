@@ -99,7 +99,7 @@ durableTest.for<[string, Given, number]>([
   expect(ofItsChild.at).toBeGreaterThanOrEqual(ofRoot.at);
 });
 
-/** A run that closed after its child had ended: its root is held, and is again after a launch. */
+/** A run that closed after its child had ended, while its root was held. */
 async function closedAfterChild(durable: DurableWorker) {
   const root: Handler = async ({ call, signal }) => {
     await settled(call("child", {}));
@@ -123,31 +123,43 @@ const renamed = `UPDATE dbos.operation_outputs AS entry SET function_name = '4:4
   FROM dbos.operation_outputs AS root WHERE entry.workflow_uuid = $1 AND entry.function_id = 4
     AND root.workflow_uuid = $1 AND root.function_id = 2`;
 
-const missing = (path: string) => `The journal holds steps of a task without its entry: enter of ${path}`;
-const impossible = "What a saved entry says of a task's time is not what bounds it: enter of 0/0";
+const stoppedInRoot = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
 
 durableTest.for([
-  {
-    what: "a child's entry is missing",
-    change: (database: string, id: string) => remove(database, id, [4]),
-    reason: missing("0/0"),
-    started: ["disposed root"],
-  },
-  {
-    what: "the root's entry is missing",
-    change: (database: string, id: string) => remove(database, id, [2]),
-    reason: missing("0"),
-    started: [],
-  },
-  { what: "a child's end is later", change: moveEnd(1), reason: impossible, started: ["disposed root"] },
-  { what: "a child's end is earlier", change: moveEnd(-1), reason: impossible, started: ["disposed root"] },
-  {
-    what: "a child's entry has another name",
-    change: (database: string, id: string) => asAdmin(renamed, database, [id]),
-    reason: "The evaluation differs from its journal at position 3: enter of 0/0",
-    started: ["disposed root"],
-  },
-])("a run in which $what ends before that task starts", async ({ change, reason, started }, { durable }) => {
+  { whose: "a child", step: 4, where: "5: task-close of 0/0" },
+  { whose: "the root", step: 2, where: "3: task-open of 0/0" },
+])("a run in which the entry of $whose is missing is refused, and starts no task", async (given, { durable }) => {
+  const { step, where } = given;
+  const { saved, log, id } = await changedAfterChild(durable, (database, run) => remove(database, run, [step]));
+  expect(log).toContain('"code":"replay_mismatch"');
+  expect(log).toContain(`The saved steps are not those of one run at position ${where}`);
+  await expect(durable.runs().result(id)).rejects.toThrow("internal");
+  expect(await storedSteps(durable.database, id)).toEqual(saved);
+  expect(await interruptions(durable.database, id)).toEqual([]);
+});
+
+durableTest("a run in which a child's end is another is interrupted, and starts no task", async ({ durable }) => {
+  const { saved, log, id } = await changedAfterChild(durable, moveEnd(1));
+  expect(log).toContain('"msg":"run interrupted"');
+  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+  expect(await storedSteps(durable.database, id)).toEqual(saved);
+  expect(await interruptions(durable.database, id)).toEqual([stoppedInRoot]);
+});
+
+durableTest("a run in which a child's entry has another name ends as unreadable", async ({ durable }) => {
+  const change = (database: string, id: string) => asAdmin(renamed, database, [id]);
+  const { saved, log, id } = await changedAfterChild(durable, change);
+  expect(log).toContain('"code":"record_unreadable"');
+  await expect(durable.runs().result(id)).rejects.toThrow("record_unreadable");
+  expect(await storedSteps(durable.database, id)).toEqual(saved);
+  expect(await interruptions(durable.database, id)).toEqual([]);
+});
+
+/** A run that closed after its child had ended, once an attempt after this change has ended it. No task starts. */
+async function changedAfterChild(
+  durable: DurableWorker,
+  change: (database: string, id: string) => Promise<{ rowCount: number | null }>,
+) {
   const { database } = durable;
   const id = await closedAfterChild(durable);
   await durable.launch();
@@ -158,12 +170,9 @@ durableTest.for([
     durable.runs().ready();
     await expect.poll(() => statusOf(database, id), patience).toBe("ERROR");
   });
-  expect(startedSince(before)).toEqual(started);
-  expect(log).toContain(JSON.stringify(reason));
-  await expect(durable.runs().result(id)).rejects.toThrow("internal");
-  expect(await storedSteps(database, id)).toEqual(saved);
-  expect(await interruptions(database, id)).toEqual([]);
-});
+  expect(startedSince(before)).toEqual([]);
+  return { saved, log, id };
+}
 
 /**
  * A run that closed while its first task ran, of three that it called at once. Of what it saved after its own entry,
@@ -171,46 +180,27 @@ durableTest.for([
  */
 async function closedWithLastOpen(durable: DurableWorker) {
   const names = ["child", "other", "last"];
-  const seen = { called: names, isHeld: true };
   const root: Handler = async ({ call }) => {
-    await Promise.all(seen.called.map(name => call(name, {})));
+    await Promise.all(names.map(name => call(name, {})));
     return {};
   };
-  const child: Handler = ({ signal }) => (seen.isHeld ? stopped(signal) : Promise.resolve({}));
+  const child: Handler = ({ signal }) => stopped(signal);
   const tasks = [taskOf("root", names), ...names.map(name => taskOf(name))];
   const id = await startSourced(durable, server(), tasks, { handlers: { root, child } });
   await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(7);
   await durable.runs().close(0);
   expect(await remove(durable.database, id, [3, 4, 6])).toMatchObject({ rowCount: 3 });
-  seen.isHeld = false;
-  return { id, seen };
+  return id;
 }
 
-durableTest("no task starts while a call that was saved after its own is not made again", async ({ durable }) => {
-  const { id, seen } = await closedWithLastOpen(durable);
+durableTest("a run whose calls were saved out of order is interrupted, and makes none again", async ({ durable }) => {
+  const id = await closedWithLastOpen(durable);
   const saved = await storedSteps(durable.database, id);
-  seen.called = ["child"];
-  const before = events.length;
-  const log = await logged(async () => {
-    await durable.launch();
-    durable.runs().ready();
-    await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
-  });
-  expect(startedSince(before)).toEqual(["disposed root"]);
-  expect(log).toContain("The evaluation cannot reach all that its journal holds");
-  expect(await storedSteps(durable.database, id)).toEqual(saved);
-});
-
-durableTest("a run whose calls were saved out of order goes on once it made them all again", async ({ durable }) => {
-  const { id } = await closedWithLastOpen(durable);
   const before = events.length;
   await durable.launch();
   durable.runs().ready();
-  expect(await outputOfRun(durable, id)).toEqual({});
-  expect(startedSince(before)).toEqual(["disposed child", "disposed other", "disposed last", "disposed root"]);
-  expect(await outline(durable.database, id)).toEqual([
-    ...["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:open", "4 4:4:0/1:open", "5 4:4:0/2:open"],
-    ...["6 4:4:0/0:enter", "7 4:4:0/0:close", "8 4:4:0/1:enter", "9 4:4:0/1:close"],
-    ...["10 4:4:0/2:enter", "11 4:4:0/2:close", "12 4:4:0:close"],
-  ]);
+  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+  expect(startedSince(before)).toEqual([]);
+  expect(await storedSteps(durable.database, id)).toEqual(saved);
+  expect(await interruptions(durable.database, id)).toEqual([{ ...stoppedInRoot, count: 2 }]);
 });

@@ -7,13 +7,13 @@ import { Pool } from "pg";
 import { markInterrupted } from "../../../dist/durable/interruption/mark.js";
 import type { Reading } from "../../../dist/durable/patient-read.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
-import { postgresInterruptionStore, type UnansweredCalls } from "../../../dist/store/interruptions/store.js";
+import { postgresInterruptionStore, type FoundInterruption } from "../../../dist/store/interruptions/store.js";
 import type { Queryable } from "../../../dist/store/queryable.js";
 import { executed, record, released } from "../../support/durable/recorded.ts";
 import { databaseUrl } from "../../support/store/admin.ts";
 
-export const first: UnansweredCalls = { position: 3, path: "0/0/1", count: 2 };
-const later: UnansweredCalls = { position: 7, path: "0/2", count: 1 };
+export const first: FoundInterruption = { reason: "unanswered_call", position: 3, path: "0/0/1", count: 2 };
+const later: FoundInterruption = { reason: "timeout", position: 7, path: "0/2", count: 1 };
 
 /** A context outside any run. */
 const elsewhere = new AsyncResource("elsewhere");

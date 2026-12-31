@@ -97,18 +97,18 @@ const failFrom =
   };
 
 const waiting = '"msg":"run waiting for the check of its owner","code":"owner_check_unavailable"';
-const mark = { position: 3, path: "0/0", count: 1 };
+const marks = {
+  "in its call": { reason: "unanswered_call", position: 3, path: "0/0", count: 1 },
+  "after its call": { reason: "ambiguous_stop", position: 1, path: "0", count: 1 },
+};
 
-/** A run without a gap goes on without another call, and one with a gap ends as interrupted. */
-async function endsAsUsual(durable: DurableWorker, id: string, isInCall: boolean) {
-  if (isInCall) {
-    await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
-    await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
-  } else {
-    await expect.poll(() => statusOf(durable.database, id), patience).toBe("SUCCESS");
-    expect(await outputOfRun(durable, id)).toEqual({ made: true });
-  }
-  expect(await interruptions(durable.database, id)).toEqual(isInCall ? [mark] : []);
+/** Where a run was when it closed: in its only call, or right after it with nothing left to do. */
+type Stop = keyof typeof marks;
+
+async function endsInterrupted(durable: DurableWorker, id: string, stop: Stop) {
+  await expect.poll(() => statusOf(durable.database, id), patience).toBe("ERROR");
+  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+  expect(await interruptions(durable.database, id)).toEqual([marks[stop]]);
 }
 
 /** The saved steps cannot be read once. */
@@ -123,33 +123,62 @@ function loseMark() {
 
 const nothing = () => undefined;
 
+const inCall = "in its call" as const;
+const afterCall = "after its call" as const;
+
+/** It is asked once before its steps are read, then after each of the four or five and after there is no other. */
 const places = [
-  { when: "after its steps are read", isInCall: true, nth: 1, lose: nothing },
-  { when: "after its steps are read", isInCall: false, nth: 1, lose: nothing },
-  { when: "after its mark", isInCall: true, nth: 2, lose: nothing },
-  { when: "after its tasks are read", isInCall: false, nth: 2, lose: nothing },
-  { when: "between two tries to mark it", isInCall: true, nth: 2, lose: loseMark },
-  { when: "between two reads of its steps", isInCall: false, nth: 1, lose: loseSteps },
+  { when: "before its steps are read", stop: inCall, nth: 1, lose: nothing },
+  { when: "after its steps are read", stop: inCall, nth: 6, lose: nothing },
+  { when: "after its steps are read", stop: afterCall, nth: 7, lose: nothing },
+  { when: "after its mark", stop: inCall, nth: 7, lose: nothing },
+  { when: "between two tries to mark it", stop: inCall, nth: 7, lose: loseMark },
+  { when: "between two reads of its steps", stop: afterCall, nth: 2, lose: loseSteps },
 ];
 /** The first question about a cancellation comes before the run's body is called. */
 const nthOf = (question: Question, nth: number) => (question === "checkIfCanceled" ? nth + 1 : nth);
 
+interface Waiting {
+  readonly question: Question;
+  readonly nth: number;
+  readonly lose?: () => void;
+  readonly end: () => Promise<void>;
+}
+
+/** Ask a run again that waits for this question from its nth time on. The log says so once, and nothing of the error. */
+async function waitsFor(durable: DurableWorker, id: string, { question, nth, lose = nothing, end }: Waiting) {
+  const log = await logged(async () => {
+    await durable.launch();
+    beforeAnswer(id, question, failFrom(nthOf(question, nth), 5));
+    lose();
+    durable.runs().ready();
+    await end();
+  });
+  expect(log.split(waiting)).toHaveLength(2);
+  expect(log).not.toContain('"level":"error"');
+  expect(log).not.toContain("sentinel");
+}
+
 durableTest.for(places.flatMap(place => questions.map(question => ({ ...place, question }))))(
-  "a run waits for $question that fails $when, in a call: $isInCall",
-  async ({ isInCall, nth, lose, question }, { durable }) => {
-    const { id, requests } = await closedRun(durable, isInCall);
-    const before = requests.filter(request => request.startsWith("a/one"));
-    const log = await logged(async () => {
-      await durable.launch();
-      beforeAnswer(id, question, failFrom(nthOf(question, nth), 5));
-      lose();
-      durable.runs().ready();
-      await endsAsUsual(durable, id, isInCall);
-    });
-    expect(requests.filter(request => request.startsWith("a/one"))).toEqual(before);
-    expect(log.split(waiting)).toHaveLength(2);
-    expect(log).not.toContain('"level":"error"');
-    expect(log).not.toContain("sentinel");
+  "a run closed $stop waits for $question that fails $when",
+  async ({ stop, nth, lose, question }, { durable }) => {
+    const { id, requests } = await closedRun(durable, stop === inCall);
+    const before = [...requests];
+    await waitsFor(durable, id, { question, nth, lose, end: () => endsInterrupted(durable, id, stop) });
+    expect(requests).toEqual(before);
+  },
+);
+
+durableTest.for(questions)(
+  "a run that saved nothing waits for a %s that fails after its tasks are read",
+  async (question, { durable }) => {
+    const { id } = await closedRun(durable, false);
+    await asAdmin("DELETE FROM dbos.operation_outputs WHERE workflow_uuid = $1", durable.database, [id]);
+    const end = async () => {
+      expect(await outputOfRun(durable, id)).toEqual({ made: true });
+    };
+    await waitsFor(durable, id, { question, nth: 3, end });
+    expect(await interruptions(durable.database, id)).toEqual([]);
   },
 );
 
@@ -214,7 +243,7 @@ durableTest("a run that cannot be asked at first while the runs close stays pend
   expect(await statusOf(durable.database, id)).toBe("PENDING");
   await durable.launch();
   durable.runs().ready();
-  await endsAsUsual(durable, id, false);
+  await endsInterrupted(durable, id, afterCall);
 });
 
 durableTest.for(questions)(
@@ -238,7 +267,7 @@ durableTest.for(questions)(
     expect(await storedSteps(durable.database, id)).toEqual(saved);
     await durable.launch();
     durable.runs().ready();
-    await endsAsUsual(durable, id, true);
+    await endsInterrupted(durable, id, inCall);
   },
 );
 
@@ -278,7 +307,7 @@ durableTest.for(questions)(
     expect(await statusOf(durable.database, id)).toBe("PENDING");
     await durable.launch();
     durable.runs().ready();
-    await endsAsUsual(durable, id, false);
+    await endsInterrupted(durable, id, afterCall);
   },
 );
 

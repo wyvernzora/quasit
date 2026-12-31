@@ -101,11 +101,11 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
 }
 
-/** Carries out each statement and never says so. */
+/** Carries out each statement, and never says so of one that writes. */
 const unanswering = (db: Queryable): Queryable => ({
   query: async (text, values) => {
-    await db.query(text, values);
-    return new Promise(() => undefined);
+    const answer = await db.query(text, values);
+    return text.includes("INSERT") ? new Promise(() => undefined) : answer;
   },
 });
 

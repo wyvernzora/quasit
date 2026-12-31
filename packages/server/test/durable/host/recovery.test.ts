@@ -10,7 +10,6 @@ import {
   hostedProcess,
   outline,
   patience,
-  recordedStep,
   scriptOf,
   startRun,
   statusOf,
@@ -91,30 +90,19 @@ it.each([
   const next = await hostedProcess(database, { connections });
   await expect(next.ask("result", run.id)).rejects.toThrow("run_interrupted");
   expect(await statusOf(database, run.id)).toBe("ERROR");
-  expect(await interruptions(database, run.id)).toEqual([{ ...open, count: 1 }]);
+  expect(await interruptions(database, run.id)).toEqual([{ reason: "unanswered_call", ...open, count: 1 }]);
   expect(calls(desk)).toEqual(made);
   expect(await storedOutputs(database, run.id)).toEqual(before);
-  expect(await next.ask("asked")).toEqual({ tasks: 0, saved: 1, begun: 0 });
+  expect(await next.ask("asked")).toEqual({ tasks: 0, saved: saved + 1, begun: 0 });
   expect(await next.ask("leases")).toEqual({ acquired: 0, released: 0 });
 });
 
 it.each([
-  { after: "its discovery", next: "first", saved: 5, made: [], step: { first: "refused", second: "refused" } },
-  {
-    after: "a call of its child",
-    next: "second",
-    saved: 7,
-    made: ["first"],
-    step: { first: "answered", second: "refused" },
-  },
-  {
-    after: "the close of its child",
-    next: "third",
-    saved: 10,
-    made: ["first", "second"],
-    step: { first: "answered", second: "answered" },
-  },
-])("a run killed after $after, with no call open, goes on without its server", async ({ next, saved, made, step }) => {
+  { after: "its child began", next: "first", saved: 5, made: [], unfinished: 2 },
+  { after: "a call of its child", next: "second", saved: 7, made: ["first"], unfinished: 2 },
+  { after: "the close of its child", next: "third", saved: 10, made: ["first", "second"], unfinished: 1 },
+])("a run killed after $after, with no call open, ends as interrupted too", async given => {
+  const { next, saved, made, unfinished } = given;
   const stored = await hostedDatabase();
   const { database } = stored;
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
@@ -125,16 +113,14 @@ it.each([
   await expect.poll(() => outline(database, run.id), patience).toEqual(whole.slice(0, saved));
   await server.kill();
   const before = await storedOutputs(database, run.id);
-  await desk.stop();
 
   const later = await hostedProcess(database, { connections });
-  await expect.poll(() => statusOf(database, run.id), patience).toBe("SUCCESS");
-  const last = [{ n: 10 }, { n: 20 }];
-  await expect(hostedOutput(later, run.id)).resolves.toEqual({ step, third: "refused", last });
+  await expect(later.ask("result", run.id)).rejects.toThrow("run_interrupted");
+  const stopped = { reason: "ambiguous_stop", position: 1, path: "0", count: unfinished };
+  expect(await interruptions(database, run.id)).toEqual([stopped]);
   expect(calls(desk)).toEqual(made);
-  expect(await recordedStep(database, run.id, 9, { kind: "close", path: "0/0" })).toMatchObject({ output: step });
-  expect(await outline(database, run.id)).toEqual(whole);
-  expect((await storedOutputs(database, run.id)).slice(0, saved)).toEqual(before);
+  expect(await storedOutputs(database, run.id)).toEqual(before);
+  expect(await later.ask("asked")).toEqual({ tasks: 0, saved: saved + 1, begun: 0 });
 });
 
 it("a run that was not killed records the same steps", async () => {

@@ -20,6 +20,7 @@ import {
   statusOf,
 } from "../../support/durable/hosted.ts";
 import { holdLock } from "../../support/durable/lock.ts";
+import { interruptions } from "../../support/durable/recorded.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
@@ -96,9 +97,9 @@ async function refuseStep(database: string, step: number) {
 }
 
 it.each([
-  { what: "the entry of the root", number: 2, step: "2 4:4:0:enter" },
-  { what: "the result of a call that has ended", number: 4, step: "4 4:4:0/0:result" },
-])("a close waits until $what is stored, also when that is tried again", async ({ number, step }) => {
+  { what: "the entry of the root", number: 2, step: "2 4:4:0:enter", made: [] },
+  { what: "the result of a call that has ended", number: 4, step: "4 4:4:0/0:result", made: ["first"] },
+])("a close waits until $what is stored, also when that is tried again", async ({ number, step, made }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
   const desk = await deskOf({ first: "1" });
@@ -115,8 +116,10 @@ it.each([
   expect(await statusOf(database, run.id)).toBe("PENDING");
   await server.ask("launch");
   await server.ask("ready");
-  await expect(hostedOutput(server, run.id)).resolves.toEqual(answered);
-  expect(calls(desk)).toEqual(["first"]);
+  await expect(server.ask("result", run.id)).rejects.toThrow("run_interrupted");
+  const stopped = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
+  expect(await interruptions(database, run.id)).toEqual([stopped]);
+  expect(calls(desk)).toEqual(made);
 });
 
 /** A tool whose calls end when the test says, whatever their signal does, and the calls that heard theirs abort. */
@@ -211,17 +214,14 @@ durableTest(
     }
     await new Promise(setImmediate);
     expect(await promptly(durable.runs().close(longGraceMs))).toEqual({ status: "stopped" });
+    for (const id of ids) {
+      expect(await outline(durable.database, id)).toContain("4 4:4:0/0:result");
+    }
     await durable.launch();
     durable.runs().ready();
-    const ends = await Promise.all(
-      ids.map(id =>
-        durable
-          .runs()
-          .result(id)
-          .then(() => "succeeded", String),
-      ),
-    );
-    expect(ends).toEqual(ids.map(() => "succeeded"));
+    await expect
+      .poll(() => Promise.all(ids.map(id => statusOf(durable.database, id))), patience)
+      .not.toContain("PENDING");
     expect(waiting).toHaveLength(10);
   },
 );

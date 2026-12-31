@@ -38,6 +38,7 @@ export interface Server {
 export interface Given {
   readonly test?: TestPlan;
   readonly limits?: Partial<TaskLimits>;
+  readonly input?: JsonObject;
   /** What a task does that not just calls each of its tools in turn. */
   readonly handlers?: Record<string, Handler>;
   /** What the disposal of a task waits for. */
@@ -60,10 +61,10 @@ const inTurn: Handler = async ({ call, tools }) => {
 /** Start a run of the first task, with the terms that the server has now, and answer its ID. */
 export async function startSourced(durable: DurableWorker, server: Server, tasks: TaskRevision[], given: Given = {}) {
   const id = randomUUID();
-  const { test, limits, handlers, disposing } = given;
+  const { test, limits, input = {}, handlers, disposing } = given;
   const body = {
     task: "root",
-    input: {},
+    input,
     limits: limitsFor(limits),
     snapshot: { tasks: tasks.map(({ revision }) => ({ revision, digest: revision })) },
     terms: currentTerms(graphOf(...tasks), server),

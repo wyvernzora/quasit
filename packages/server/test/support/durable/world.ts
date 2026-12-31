@@ -17,8 +17,7 @@ import { isHeld, record, released } from "./recorded.ts";
 
 const object = { type: "object" };
 
-/** What a tool is called with, which a later process can be told to change. */
-const argument = process.env.QUASIT_TEST_ARGUMENT ?? "as before";
+const argument = "as before";
 
 /** What happened in this process to the runs it evaluated, in order. */
 export const events: string[] = [];

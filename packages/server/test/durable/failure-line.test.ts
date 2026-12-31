@@ -19,8 +19,9 @@ it.each([
 });
 
 it("the line of an interrupted run says where, and what is stored of its failure is the code alone", () => {
-  const failure = new RunInterrupted({ position: 3, path: "0/0/1", count: 2 });
-  const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", runId: "one", position: 3, count: 2 };
+  const failure = new RunInterrupted({ reason: "timeout", position: 3, path: "0/0/1", count: 2 });
+  const where = { runId: "one", reason: "timeout", position: 3, count: 2 };
+  const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", ...where };
   expect(failureLine("one", failure)).toEqual(line);
   const stored = safeFailure(failure);
   expect(stored.code).toBe("run_interrupted");

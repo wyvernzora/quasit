@@ -25,12 +25,13 @@ export function failureLine(runId: string, error: unknown): LogEntry | undefined
     return undefined;
   }
   if (error instanceof RunInterrupted) {
-    const { code, position, count } = error;
-    return { level: "warn", msg: "run interrupted", code, runId, position, count };
+    const { code, reason, position, count } = error;
+    return { level: "warn", msg: "run interrupted", code, runId, reason, position, count };
   }
   if (error instanceof MarkFailed) {
-    const { position, count } = error;
-    return { level: "error", msg: "run not evaluated", code: "interruption_mark_failed", runId, position, count };
+    const { reason, position, count } = error;
+    const line = { level: "error", msg: "run not evaluated", code: "interruption_mark_failed" } as const;
+    return { ...line, runId, reason, position, count };
   }
   if (error instanceof ReplayError) {
     return { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId, reason: error.message };

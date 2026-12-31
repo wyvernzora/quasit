@@ -2,7 +2,7 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { RecordRefusal, refusalCodes } from "./refusal.js";
 
-/** Of a run that was taken up again with a call that has no saved result. */
+/** Of a run that was found unfinished and does not go on. */
 export const interruptedCode = "run_interrupted";
 
 const safeCodes = [...Object.values(codes), ...Object.values(refusalCodes), interruptedCode] as const;

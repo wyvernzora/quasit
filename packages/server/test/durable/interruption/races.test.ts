@@ -14,7 +14,7 @@ import type { DurableWorker } from "../../support/durable/worker.ts";
 import { events } from "../../support/durable/world.ts";
 
 const patience = { timeout: 10_000 };
-const mark = { position: 3, path: "0/0", count: 1 };
+const mark = { reason: "unanswered_call", position: 3, path: "0/0", count: 1 };
 
 /** A run that closed in its only call. */
 async function closedInCall(durable: DurableWorker) {

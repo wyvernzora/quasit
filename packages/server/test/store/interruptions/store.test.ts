@@ -8,7 +8,7 @@ import type { Queryable } from "../../../src/store/queryable.js";
 import { applySchema } from "../../../src/store/schema.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
-const insert = "INSERT INTO quasit_run_interruption (run_id, detected_at, position, path, count) VALUES ";
+const insert = "INSERT INTO quasit_run_interruption (run_id, detected_at, reason, position, path, count) VALUES ";
 
 withPostgres("postgresInterruptionStore", url => {
   let pool: Pool;
@@ -21,29 +21,32 @@ withPostgres("postgresInterruptionStore", url => {
   afterAll(() => pool.end());
 
   it("reads the mark of the run asked for, also after the schema was applied again", async () => {
-    await pool.query(`${insert} ('one', 1700000000123, 3, '0/0', 2), ('two', 5, 1, '0', 1)`);
+    await pool.query(`${insert} ('one', 1700000000123, 'time_refusal', 3, '0/0', 2), ('two', 5, 'timeout', 1, '0', 1)`);
     await applySchema(pool);
     const store = postgresInterruptionStore(pool);
-    expect(await store.read("one")).toEqual({ detectedAt: 1_700_000_000_123, position: 3, path: "0/0", count: 2 });
+    const mark = { detectedAt: 1_700_000_000_123, reason: "time_refusal", position: 3, path: "0/0", count: 2 };
+    expect(await store.read("one")).toEqual(mark);
     expect(await store.read("three")).toBeUndefined();
   });
 
   it("reads the marks of many runs in one statement, by run ID, and has none for a run without one", async () => {
     await pool.query(
-      `${insert} ('many 1', 7, 1, '0', 1), ('many "2"', 8, 2, '0/1', 3), ('not asked for', 9, 3, '0', 1)`,
+      `${insert} ('many 1', 7, 'ambiguous_stop', 0, '0', 1), ('many "2"', 8, 'cancellation', 2, '0/1', 3),
+      ('not asked for', 9, 'timeout', 3, '0', 1)`,
     );
     const query = vi.fn((text: string, values?: unknown[]) => pool.query(text, values));
     const marks = await postgresInterruptionStore({ query }).readMany(["many 1", "unmarked", 'many "2"']);
     expect([...marks].sort()).toEqual([
-      ['many "2"', { detectedAt: 8, position: 2, path: "0/1", count: 3 }],
-      ["many 1", { detectedAt: 7, position: 1, path: "0", count: 1 }],
+      ['many "2"', { detectedAt: 8, reason: "cancellation", position: 2, path: "0/1", count: 3 }],
+      ["many 1", { detectedAt: 7, reason: "ambiguous_stop", position: 0, path: "0", count: 1 }],
     ]);
     expect(query).toHaveBeenCalledTimes(1);
   });
 
   it.each([
-    ["the position of the discovery", "('refused', 5, 0, '0', 1)"],
-    ["no unanswered call", "('refused', 5, 1, '0', 0)"],
+    ["a position before the discovery's", "('refused', 5, 'timeout', -1, '0', 1)"],
+    ["no step that shows its reason", "('refused', 5, 'timeout', 1, '0', 0)"],
+    ["a reason of another server", "('refused', 5, 'sentinel', 1, '0', 1)"],
   ])("holds no mark with %s", async (_, row) => {
     await expect(pool.query(insert + row)).rejects.toMatchObject({ code: "23514" });
   });

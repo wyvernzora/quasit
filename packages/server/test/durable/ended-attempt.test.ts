@@ -4,7 +4,7 @@ import { journalProtocol } from "@quasit/core";
 
 import { randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
-import { envelopeOf, outputOf } from "../support/durable/evaluated.ts";
+import { envelopeOf } from "../support/durable/evaluated.ts";
 import { executed, hold, release, storedRun, storedSteps } from "../support/durable/recorded.ts";
 
 const patience = { timeout: 10_000 };
@@ -65,7 +65,7 @@ it("a record from an attempt that the library stopped is refused, also while a t
   expect(await storedRun(database, "one")).toMatchObject({ status: "CANCELLED" });
 });
 
-it("a result recorded after a close began is stored until all of the run has stopped, and answers the next launch", async () => {
+it("a result recorded after a close began is stored until all of the run has stopped", async () => {
   const database = randomName("quasit_test");
   const server = await serverRunning(database, "waiting", ["one"]);
   await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(3);
@@ -84,6 +84,7 @@ it("a result recorded after a close began is stored until all of the run has sto
   const next = durableProcess();
   await next.ask("reopen", database);
   await next.ask("ready");
-  expect(await outputOf("one", await next.ask("result", "one"))).toEqual(result.body.output);
+  await expect(next.ask("result", "one")).rejects.toThrow("run_interrupted");
+  expect(await storedSteps(database, "one")).toEqual(saved);
   expect(await executed(database, "one")).toEqual([]);
 });

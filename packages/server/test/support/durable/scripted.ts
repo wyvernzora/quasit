@@ -50,7 +50,6 @@ export function scripted(sources: Record<string, readonly HostTool[]>) {
       lists.set(name, typeof list === "function" ? list : answering(list)),
     /** Give the source another URL. */
     move: (name: string) => apply({ [name]: { ...entryOf(name), baseUrl: `http://${name}.moved.sentinel` } }),
-    moveBack: (name: string) => apply({ [name]: entryOf(name) }),
     /** Put another value under the name of the secret, so that every connection is built again. */
     rotate: () => {
       credential = "sentinel-2";

@@ -2,10 +2,9 @@ import { codes, type Journal, journalProtocol, type JournalStep, ReplayError, ty
 
 import type { FrameBodies, FrameKind, Listing } from "../frames/kinds.js";
 import type { FrameSealing, StepHead } from "../frames/seal.js";
-import type { StepNameForm } from "../interruption/scan.js";
 import type { KeyRing } from "../key-ring.js";
 import { OutsideRunError, stopsRun } from "../library.js";
-import { decodeStepName, savedStepOf, stepNames } from "../step-name.js";
+import { savedStepOf, stepNames } from "../step-name.js";
 import type { Storing } from "../workflow.js";
 
 import { ceilingsFor } from "./ceilings.js";
@@ -18,11 +17,10 @@ const stepEpoch = 4;
 const discoveryName = `${String(stepEpoch)}:discovery`;
 
 /** How this journal names the steps of a run. */
-export const stepNameForm: StepNameForm = {
+export const stepNameForm = {
   discovery: discoveryName,
   epoch: stepEpoch,
   protocol: journalProtocol,
-  decode: decodeStepName,
 };
 
 export interface RunRecording {

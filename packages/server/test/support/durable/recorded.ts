@@ -80,7 +80,7 @@ export async function storedSteps(database: string, id: string) {
 
 /** The marks of a run as interrupted, but for when each was made. */
 export async function interruptions(database: string, id: string) {
-  const query = "SELECT position, path, count FROM quasit_run_interruption WHERE run_id = $1";
+  const query = "SELECT reason, position, path, count FROM quasit_run_interruption WHERE run_id = $1";
   return (await asAdmin(query, database, [id])).rows as object[];
 }
 

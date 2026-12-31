@@ -3,7 +3,7 @@ import type { RunFacts } from "../../../../dist/durable/history/summary/classifi
 
 export const noFacts: RunFacts = { stops: new Map(), skips: new Map() };
 
-export const mark = { position: 5, path: "0", count: 1, detectedAt: 40 };
+export const mark = { reason: "timeout" as const, position: 5, path: "0", count: 1, detectedAt: 40 };
 
 /** A run as a page of metadata has it, with every time that the library may not have left out. */
 export function metadata(id: string, more: Partial<RunMetadata> = {}): RunMetadata {

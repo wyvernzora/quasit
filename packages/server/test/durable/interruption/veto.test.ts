@@ -77,7 +77,7 @@ async function endsInterrupted(durable: DurableWorker, id: string) {
   await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
 }
 
-const inCall = { position: 3, path: "0/0", count: 1 };
+const inCall = { reason: "unanswered_call", position: 3, path: "0/0", count: 1 };
 
 durableTest(
   "a run with a call that has no result ends as interrupted, for which nothing is read",
@@ -96,7 +96,8 @@ durableTest(
     expect(leases).toEqual({ acquired: 2, released: 2 });
     expect(await interruptions(database, id)).toEqual([inCall]);
     expect(await storedSteps(database, id)).toEqual(saved);
-    const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", runId: id, position: 3, count: 1 };
+    const where = { reason: "unanswered_call", position: 3, count: 1 };
+    const line = { level: "warn", msg: "run interrupted", code: "run_interrupted", runId: id, ...where };
     expect(log.split(JSON.stringify(line))).toHaveLength(2);
     expect(log).not.toContain('"level":"error"');
     expect(log).not.toContain("sentinel");
@@ -147,7 +148,7 @@ durableTest("a run whose mark is refused for good ends as internal, with a line 
   await expect(durable.runs().result(id)).rejects.toThrow("internal");
   expect(send).toHaveBeenCalledOnce();
   expect(asked()).toEqual(before);
-  const failed = { code: "interruption_mark_failed", runId: id, position: 3, count: 1 };
+  const failed = { code: "interruption_mark_failed", runId: id, reason: "unanswered_call", position: 3, count: 1 };
   expect(log).toContain(JSON.stringify({ level: "error", msg: "run not evaluated", ...failed }));
   expect(log.split('"level":')).toHaveLength(2);
   expect(log).not.toContain("sentinel");

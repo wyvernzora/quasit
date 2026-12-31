@@ -3,7 +3,6 @@ import { createHmac, hkdfSync } from "node:crypto";
 import type { Json, JournalStep, SavedStep } from "@quasit/core";
 
 import { encodeJson } from "./encode-json.js";
-import { type NamedStep, stepTags } from "./interruption/scan.js";
 import { maxNameBytes } from "./journal/ceilings.js";
 import type { KeyRing } from "./key-ring.js";
 import { pathPattern } from "./path.js";
@@ -12,6 +11,25 @@ import { RecordRefusal, refusalCodes } from "./refusal.js";
 const pathRule = new RegExp(pathPattern);
 const isPath = (path: unknown) => typeof path === "string" && pathRule.test(path);
 const isVersion = (value: number) => Number.isSafeInteger(value) && value >= 1;
+
+/** What a step is to its call. A task's open, entry and close span the steps of its calls, a leaf's open and result are adjacent. */
+export const stepTags = {
+  taskOpen: "task-open",
+  taskEnter: "task-enter",
+  taskClose: "task-close",
+  leafOpen: "leaf-open",
+  leafResult: "leaf-result",
+} as const;
+
+/** The parts of a step's name, as they are in it. */
+export interface NamedStep {
+  readonly epoch: number;
+  readonly protocol: number;
+  readonly path: string;
+  readonly tag: (typeof stepTags)[keyof typeof stepTags];
+  /** Equal for the open of a leaf and its result. */
+  readonly digest: string;
+}
 
 /** What a name says of its step, and what that is. */
 const tagsInNames = {

@@ -2,7 +2,9 @@ import { expect, it } from "vitest";
 
 import { evaluateRun, inMemoryCatalog, type Journal, type JournalStep, limitsFor } from "@quasit/core";
 
-import { unansweredCalls } from "../../../dist/durable/interruption/scan.js";
+import { Evidence } from "../../../dist/durable/interruption/evidence.js";
+import { namedStep } from "../../../dist/durable/interruption/scan.js";
+import { CallTree } from "../../../dist/durable/interruption/tree.js";
 import { stepNameForm } from "../../../dist/durable/journal/open.js";
 import { stepNames } from "../../../dist/durable/step-name.js";
 import { builtRing } from "../../support/durable/built-ring.js";
@@ -70,15 +72,31 @@ async function written() {
   return steps;
 }
 
-it("the scan reads every name that a run's journal writes, and sees a call without a result after any step", async () => {
+/** What the first steps of the run show, had it stopped there. */
+function shownBy(steps: Awaited<ReturnType<typeof written>>) {
+  const evidence = new Evidence();
+  const tree = new CallTree(evidence);
+  for (const [index, { name, kind, subject }] of steps.entries()) {
+    const step = namedStep(index + 1, name);
+    const isRefused = kind === "open" && subject.refusal !== undefined;
+    tree.add({ position: index + 1, step, isRefused, isSuccess: subject.outcome?.status === "succeeded" });
+  }
+  tree.end();
+  return { isClosed: tree.isClosed, hasGap: tree.hasGap, found: evidence.strongest() };
+}
+
+it("every name that a run's journal writes is read, and a call without a result is seen after any step", async () => {
   const steps = await written();
-  const saved = new Map([[0, stepNameForm.discovery]]);
   const opened: string[] = [];
-  for (const [index, { name, path }] of steps.entries()) {
+  for (const [index, { path }] of steps.entries()) {
     const position = index + 1;
-    saved.set(position, name);
     const isUnanswered = steps[position]?.kind === "result";
-    expect(unansweredCalls(saved, stepNameForm)).toEqual(isUnanswered ? { position, path, count: 1 } : undefined);
+    const found = isUnanswered ? { reason: "unanswered_call", position, path, count: 1 } : { reason: "ambiguous_stop" };
+    expect(shownBy(steps.slice(0, position))).toMatchObject({
+      isClosed: position === steps.length,
+      hasGap: false,
+      found,
+    });
     if (isUnanswered) {
       opened.push(path);
     }

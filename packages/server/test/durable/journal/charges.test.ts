@@ -8,7 +8,7 @@ import { forge } from "../../support/durable/forged.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
 import { scripted } from "../../support/durable/scripted.ts";
-import { recordedResult, restart, settled, startSourced } from "../../support/durable/sourced.ts";
+import { recordedResult, settled, startSourced } from "../../support/durable/sourced.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
@@ -46,12 +46,11 @@ async function startWaiting(durable: DurableWorker, tools: HostTool[], maxBytes:
   const server = { connections, tools, policy: () => true, checkOwner: () => Promise.resolve() };
   const tasks = [taskOf("root", ["own/first", "own/second"])];
   const id = await startSourced(durable, server, tasks, { handlers: { root }, limits: { maxBytes } });
-  const waits = (times: number) => expect.poll(() => waiting.mock.calls, patience).toHaveLength(times);
-  await waits(1);
+  await expect.poll(() => waiting.mock.calls, patience).toHaveLength(1);
   const letGo = () => {
     gate.resolve(undefined);
   };
-  return { id, waits, letGo };
+  return { id, letGo };
 }
 
 const ends = {
@@ -61,7 +60,7 @@ const ends = {
 } satisfies Record<string, { execute: HostTool["execute"]; chargedBytes: number }>;
 
 durableTest.for(Object.entries(ends))(
-  "a run taken up between two calls spends what %s cost, to the byte",
+  "a run spends what %s cost, to the byte",
   async ([, { execute, chargedBytes }], { durable }) => {
     // The root's input, that of the first call and its cost, then the input of the second.
     const taken = 2 + 2 + chargedBytes + 2;
@@ -69,42 +68,24 @@ durableTest.for(Object.entries(ends))(
       [taken - 1, 0],
       [taken, 1],
     ] as const) {
-      const steps = [];
-      for (const isRestarted of [false, true]) {
-        const { tools, first, second } = toolsEnding(execute);
-        const { id, waits, letGo } = await startWaiting(durable, tools, maxBytes);
-        const saved = await storedSteps(durable.database, id);
-        expect(saved).toHaveLength(5);
-        expect(await recordedResult(id)).toMatchObject({ chargedBytes });
-        if (isRestarted) {
-          await restart(durable);
-          await waits(2);
-          expect(await storedSteps(durable.database, id)).toEqual(saved);
-        }
-        letGo();
-        // The second call or the root's own output is over the limit.
-        await expect(durable.runs().result(id)).rejects.toThrow("limit");
-        expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, seconds]);
-        const all = await storedSteps(durable.database, id);
-        expect(all.slice(0, 5)).toEqual(saved);
-        steps.push(all.map(([number, name]) => [number, String(name).replace(/:[^:]*$/, "")]));
-      }
-      expect(steps[1]).toEqual(steps[0]);
+      const { tools, first, second } = toolsEnding(execute);
+      const { id, letGo } = await startWaiting(durable, tools, maxBytes);
+      expect(await recordedResult(id)).toMatchObject({ chargedBytes });
+      letGo();
+      // The second call or the root's own output is over the limit.
+      await expect(durable.runs().result(id)).rejects.toThrow("limit");
+      expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, seconds]);
     }
   },
 );
 
-const mismatch = '"code":"replay_mismatch"';
-
 durableTest.for([
-  ["is missing", { chargedBytes: undefined }, "record_invalid", '"code":"record_invalid"'],
-  ["is negative", { chargedBytes: -7 }, "record_invalid", '"code":"record_invalid"'],
-  ["is not that of its output", { chargedBytes: 8 }, "internal", mismatch],
-  ["is over the limit", { status: "failed", error: "invalid", message: "", chargedBytes: 5000 }, "internal", mismatch],
-] as const)("a run whose saved charge %s ends before its next call", async ([, change, stored, line], { durable }) => {
+  ["is missing", { chargedBytes: undefined }],
+  ["is negative", { chargedBytes: -7 }],
+] as const)("a run whose saved charge %s ends before its next call", async ([, change], { durable }) => {
   const { tools, first, second } = toolsEnding(ends["an output"].execute);
   const { id, letGo } = await startWaiting(durable, tools, 1000);
-  const body = "status" in change ? { ...change, at: 1 } : { ...(await recordedResult(id)), ...change };
+  const body = { ...(await recordedResult(id)), ...change };
   const log = await logged(async () => {
     await durable.runs().close(0);
     await durable.launch();
@@ -112,9 +93,9 @@ durableTest.for([
     expect(await forge(durable.database, place, body)).toMatchObject({ rowCount: 1 });
     durable.runs().ready();
     letGo();
-    await expect(durable.runs().result(id)).rejects.toThrow(stored);
+    await expect(durable.runs().result(id)).rejects.toThrow("record_invalid");
   });
-  expect(log).toContain(line);
+  expect(log).toContain('"code":"record_invalid"');
   expect([first.mock.calls.length, second.mock.calls.length]).toEqual([1, 0]);
   expect(await storedSteps(durable.database, id)).toHaveLength(5);
 });
