@@ -2,6 +2,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
+import { type Fence, type RunAttempts, runAttempts } from "./cancellation/attempts.js";
 import { workUnderWay } from "./closing.js";
 import { soleArgument } from "./history/argument.js";
 import { executionEnd, refuseCancelled, stopsRun } from "./library.js";
@@ -19,6 +20,8 @@ export type RunBody = (id: string, input: string, closing: AbortSignal, attempt:
 export interface BodyAttempt {
   readonly park: Park;
   readonly storing: Storing;
+  /** What each action of the attempt has to pass, from before the attempt has done anything. */
+  readonly fence: Fence;
 }
 
 /** Never settles, and says that the attempt that calls it does nothing any more. */
@@ -57,8 +60,9 @@ export function attemptsWith(body: RunBody) {
   const closing = new AbortController();
   const { signal } = closing;
   const underWay = workUnderWay();
+  const attempts = runAttempts();
   const attempt = async (id: string, given: readonly unknown[], ended: ExecutionEnd) => {
-    const end = underWay.begin();
+    const { fence, end } = beginAttempt(id, { underWay, attempts });
     const storing = workUnderWay();
     const park = async () => {
       await allStored(storing);
@@ -68,7 +72,7 @@ export function attemptsWith(body: RunBody) {
     try {
       await refuseCancelledAtFirst(id, signal);
       // A close may have begun while that was asked.
-      return await (signal.aborted ? park() : body(id, onlyString(given), signal, { park, storing }));
+      return await (signal.aborted ? park() : body(id, onlyString(given), signal, { park, storing, fence }));
     } finally {
       // Not awaited, since the library stores the outcome only once it has it.
       void allStored(storing).then(ended).then(end);
@@ -76,6 +80,7 @@ export function attemptsWith(body: RunBody) {
   };
   return {
     underWay,
+    attempts,
     /**
      * `given` has all arguments of the run. `ended` tells when the library is done with the execution, once that has
      * returned or thrown.
@@ -91,6 +96,22 @@ export function attemptsWith(body: RunBody) {
       closing.abort();
     },
   };
+}
+
+interface Counting {
+  readonly underWay: ReturnType<typeof workUnderWay>;
+  readonly attempts: RunAttempts;
+}
+
+/** Count an attempt, before it does anything, until `end` is called. */
+function beginAttempt(id: string, { underWay, attempts }: Counting) {
+  const { fence, leave } = attempts.register(id);
+  const endWork = underWay.begin();
+  const end = () => {
+    leave();
+    endWork();
+  };
+  return { fence, end };
 }
 
 /**

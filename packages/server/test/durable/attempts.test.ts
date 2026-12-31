@@ -166,3 +166,24 @@ durableTest("a parked attempt holds no other attempt at its run, and none waits 
   await afterTurns();
   expect(attempts.underWay.count()).toBe(0);
 });
+
+durableTest("a run whose gate closed is under way until all it did is stored", async ({ durable }) => {
+  const stored = Promise.withResolvers<undefined>();
+  const begun = vi.fn();
+  const body: RunBody = (_id, _input, _closing, { fence, storing }) => {
+    const end = storing.begin();
+    void stored.promise.then(end);
+    begun(fence.refuse);
+    return Promise.reject(cancelled);
+  };
+  const { attempts, settled, letRunsBegin } = await attempted(durable, body);
+  await attempts.closeGate("one");
+  letRunsBegin();
+  await afterTurns();
+  expect(settled.mock.calls).toEqual([[cancelled]]);
+  expect(begun.mock.calls[0]?.[0]).toThrow("asked to be cancelled");
+  expect(attempts.isUnderWay("one")).toBe(true);
+  stored.resolve(undefined);
+  await afterTurns();
+  expect(attempts.isUnderWay("one")).toBe(false);
+});
