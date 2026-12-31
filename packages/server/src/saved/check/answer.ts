@@ -84,10 +84,11 @@ const isAnswer = new Ajv2020().compile<CheckAnswer>(
 );
 
 /** Whether each reported ID is there once, is one of `known`, and none of `required` is left out. */
-function covers(reported: readonly string[], known: readonly string[], required: readonly string[]) {
+function covers(reported: readonly string[], known: ReadonlySet<string>, required: readonly string[]) {
   const found = new Set(reported);
-  const all = new Set(known);
-  return found.size === reported.length && reported.every(one => all.has(one)) && required.every(one => found.has(one));
+  return (
+    found.size === reported.length && reported.every(one => known.has(one)) && required.every(one => found.has(one))
+  );
 }
 
 const isCounted = ({ findings: listed, omitted }: Findings) => omitted === 0 || listed.length === maxFindings;
@@ -99,8 +100,9 @@ function isWithinReach(reports: CheckReport["tasks"], { tasks }: CheckSubject) {
 }
 
 function isOfSubject({ tasks, cases, workspace }: CheckReport, subject: CheckSubject) {
-  const taskIds = subject.tasks.map(({ id: taskId }) => taskId);
-  const caseIds = subject.cases.map(({ id: caseId }) => caseId);
+  // One set for all tasks, since each names those that block it.
+  const taskIds = new Set<string>(subject.tasks.map(({ id: taskId }) => taskId));
+  const caseIds = new Set(subject.cases.map(({ id: caseId }) => caseId));
   return (
     covers(
       tasks.map(({ taskId }) => taskId),
