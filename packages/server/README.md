@@ -2871,10 +2871,24 @@ because text in any other encoding cannot hold every string, and otherwise rejec
 and `The database encoding is not UTF8`, releasing the lock and leaving nothing open. Then it
 applies the schema on that connection and opens a `pg` Pool for the stores.
 
+A decision that must not outlive the lock runs on the lock connection itself, through `decide`.
+Every statement on that connection waits in one queue, and a decision has the connection to itself
+from its `BEGIN` to its confirmed end. All that its work started is waited for, and any failure
+rolls all of it back. Its work has `decisionTimeoutMs`, after which it is rolled back with
+`timeout`, or with the failure of an operation that came before. An operation that the work started
+and that still has not ended after the `query_timeout` of one statement more costs the server the
+connection, and with it the lock. A commit that is not confirmed rejects with `UnknownCommitError`:
+all of the transaction may be committed, or nothing. Work inside a decision that asks for the lock connection again, as
+through `lockedKeyValues`, is refused with `invalid`, since it would wait for itself.
+
 `lost` resolves if the lock connection ends or fails for any reason other than `close()`, for
-example a server restart or a terminated session. The lock is gone and another server may take
-it, so stop admitting work and exit when it resolves. It never rejects. `close()` ends the pool,
-then releases the lock by ending its connection. It is idempotent and never resolves `lost`. It
+example a server restart or a terminated session. It also resolves when the server gives the
+connection up itself, because a statement on it was not answered, the begin or end of a decision
+was not confirmed, or what a decision had started did not end. The lock is gone and another server
+may take it, so stop admitting work and exit when it resolves. It never rejects. `close()` refuses new work on the lock connection, waits
+for the work it has, ends the pool, then releases the lock by ending its connection. It is
+idempotent. A connection lost while `close()` waits for that work still resolves `lost`; the end
+that `close()` itself makes does not. It then
 waits until the socket of every connection has closed, which `pg` does not do for the pool's, and
 gives them one second in all. A peer that has stopped answering, such as a relay that keeps the
 TCP connection open but forwards nothing, keeps a socket open, so after that second `close()`
@@ -2899,10 +2913,11 @@ seconds.
 
 ### Timeouts
 
-| Option                | Default, ms | Effect                                                                          |
-| --------------------- | ----------: | ------------------------------------------------------------------------------- |
-| `connectionTimeoutMs` |       5,000 | How long to wait for a new connection                                           |
-| `statementTimeoutMs`  |       5,000 | `statement_timeout` and `idle_in_transaction_session_timeout` for every session |
+| Option                | Default, ms | Effect                                                                                                             |
+| --------------------- | ----------: | ------------------------------------------------------------------------------------------------------------------ |
+| `connectionTimeoutMs` |       5,000 | How long to wait for a new connection                                                                              |
+| `statementTimeoutMs`  |       5,000 | `statement_timeout` and `idle_in_transaction_session_timeout` for every session                                    |
+| `decisionTimeoutMs`   |       4,000 | How long the work of one decision on the lock connection may take; four fifths of the statement timeout unless set |
 
 `pg`'s client-side `query_timeout` is one second longer than the statement timeout, so a server
 that stops answering cannot hold a caller forever. The server's own timeout normally fires first.

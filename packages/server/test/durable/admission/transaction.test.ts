@@ -1,256 +1,186 @@
 import { randomUUID } from "node:crypto";
 import { setImmediate } from "node:timers/promises";
 
-import type { Pool, PoolClient } from "pg";
 import { afterEach, beforeAll, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
-import { asAdmin, openPool, withPostgres } from "../../support/store/database.js";
+import { inTransaction, type Transaction } from "../../../dist/durable/admission/transaction.js";
+import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
+import { asAdmin, withPostgres } from "../../support/store/database.js";
 import {
-  inTransaction,
-  type Transaction,
-  type TransactionDatabase,
-  UnknownCommitError,
-} from "../../../dist/durable/admission/transaction.js";
-import { openDatabase, type RunsDatabase } from "../../../dist/durable/start-up/database.js";
-
-type Query = (text: string, ...given: unknown[]) => Promise<unknown>;
+  decisions,
+  expectUsable,
+  processOf,
+  type Query,
+  replace,
+  runNamed,
+  thrownBy,
+  whole,
+  writeBoth,
+  writeMarker,
+} from "../../support/durable/decisions.js";
 
 withPostgres("a transaction that queues a run", (url, databaseName) => {
-  let library: RunsDatabase;
-  let pool: Pool;
+  const { library, openStores, takeOver, seen, seenNames, terminate } = decisions(url, databaseName);
+  let opened: Awaited<ReturnType<typeof openStores>>;
   let id: string;
 
   beforeAll(async () => {
-    library = await openDatabase({ url: url(), sessions: 2 });
-    await library.createTables();
-    await asAdmin("CREATE TABLE marker (id text PRIMARY KEY)", databaseName);
     await asAdmin("CREATE TABLE checked_late (id text UNIQUE DEFERRABLE INITIALLY DEFERRED)", databaseName);
-    return () => library.close();
   });
 
-  beforeEach(() => {
-    pool = openPool(url());
+  beforeEach(async () => {
+    opened = await openStores();
     id = randomUUID();
   });
 
-  afterEach(() => pool.end());
+  afterEach(() => opened.stores.close());
 
-  const database = () => ({ client: library.client, pool });
-
-  /** No queue has this name and no workflow that one, so the run only ever lies in the library's tables. */
-  const runNamed = (workflowID: string) => ({
-    workflowName: "never-registered",
-    workflowID,
-    queueName: "never-received",
-  });
   const queueRun = (transaction: Transaction) => transaction.enqueue(runNamed(id), "input");
+  const work = (transaction: Transaction) => writeBoth(transaction, id);
 
   /** Options that the library refuses to queue a run with, since another run has the ID. */
   async function refusedOptions() {
     const taken = runNamed(randomUUID());
-    await library.client.enqueue(taken, "first");
-    return { ...taken, workflowIDReusePolicy: "reject" } as const;
+    await library().enqueue(taken, "first");
+    return taken;
   }
 
-  async function writeBoth(transaction: Transaction) {
-    await transaction.db.query("INSERT INTO marker VALUES ($1)", [id]);
-    await queueRun(transaction);
+  /** End the session in the database, and wait until the server has noticed. */
+  async function breakSession() {
+    await terminate(opened.session);
+    await opened.stores.lost;
   }
 
-  /** What a session of its own sees, with the transaction that wrote each row. */
-  async function seen(name = id) {
-    const sql = `SELECT 'marker' AS what, xmin::text AS writer FROM marker WHERE id = $1
-      UNION ALL SELECT status, xmin::text FROM dbos.workflow_status WHERE workflow_uuid = $1
-      UNION ALL SELECT 'input', xmin::text FROM dbos.workflow_input WHERE workflow_uuid = $1`;
-    return (await asAdmin(sql, databaseName, [name])).rows as { what: string; writer: string }[];
-  }
-
-  const seenNames = async (name = id) => (await seen(name)).map(({ what }) => what);
-
-  /** End the session in the database, and wait until its client has noticed. */
-  async function breakSession(db: Transaction["db"]) {
-    const { rows } = await db.query("SELECT pg_backend_pid() AS pid");
-    await asAdmin("SELECT pg_terminate_backend($1)", undefined, [(rows[0] as { pid: number }).pid]);
-    await vi.waitFor(() => expect(db.query("SELECT 1")).rejects.toThrow("not queryable"), 10_000);
-  }
-
-  /** The database, with a pool whose session does `instead` when it is sent `statement`. */
-  function replacing(statement: string, instead: (query: Query) => Promise<unknown>): TransactionDatabase {
-    return {
-      client: library.client,
-      pool: {
-        connect(lend) {
-          pool.connect((error, session) => {
-            if (session) {
-              const query = session.query.bind(session) as Query;
-              const replaced: Query = (text, ...given) => (text === statement ? instead(query) : query(text, ...given));
-              Object.assign(session, { query: replaced });
-            }
-            lend(error, session);
-          });
-        },
-      },
-    };
-  }
-
-  /** What was thrown, whatever it is. */
-  const thrownBy = (promise: Promise<unknown>) =>
-    promise.then(
-      () => "nothing was thrown",
-      (thrown: unknown) => ({ thrown }),
-    );
-
-  const breaking = (query: Query) => breakSession({ query: query as Transaction["db"]["query"] });
-
-  /** The error each session came back to the pool with. */
-  function releases() {
-    const errors: unknown[] = [];
-    pool.on("release", error => errors.push(error));
-    return errors;
-  }
-
-  /** Who listens to each session as it is lent, when the pool still does, and once it has come back, when it does again. */
-  function listening() {
-    const before: unknown[][] = [];
-    const after: unknown[][] = [];
-    pool.on("acquire", session => before.push(session.listeners("error")));
-    pool.on("release", (_error, session) => after.push(session.listeners("error")));
-    return { before, after };
+  /** A server that has lost the lock decides nothing more, and the next one can take it. */
+  async function expectLost() {
+    // By now, and not only once the database ends a session that is idle in its transaction.
+    expect(opened.session.connection.stream.destroyed).toBe(true);
+    await opened.stores.lost;
+    const later = vi.fn();
+    await expect(opened.stores.decide(later)).rejects.toThrow("Lost the database lock");
+    expect(later).not.toHaveBeenCalled();
+    const next = await takeOver();
+    await next.stores.close();
   }
 
   it("is seen by another session only once it is committed, the run with what was written", async () => {
-    const answer = await inTransaction(database(), async transaction => {
-      await writeBoth(transaction);
-      expect(await seenNames()).toEqual([]);
+    const answer = await inTransaction(opened.database, async transaction => {
+      await work(transaction);
+      expect(await seenNames(id)).toEqual([]);
       return "answer";
     });
     expect(answer).toBe("answer");
-    expect(await seenNames()).toEqual(["marker", "ENQUEUED", "input"]);
+    expect(await seenNames(id)).toEqual(whole);
   });
 
   it("leaves neither when the work throws after both, and throws the same", async () => {
     const failure = new Error("The work failed");
-    const failing = inTransaction(database(), async transaction => {
-      await writeBoth(transaction);
+    const failing = inTransaction(opened.database, async transaction => {
+      await work(transaction);
       throw failure;
     });
     await expect(failing).rejects.toBe(failure);
-    expect(await seenNames()).toEqual([]);
+    expect(await seenNames(id)).toEqual([]);
   });
 
-  it("is on one session from its begin to its commit", async () => {
-    const inside = await inTransaction(database(), async transaction => {
+  it("is on the session that holds the lock from its begin to its commit", async () => {
+    const writer = await inTransaction(opened.database, async transaction => {
       const session = "SELECT pg_backend_pid() AS pid, pg_current_xact_id()::text AS writer";
       const first = (await transaction.db.query(session)).rows[0] as { pid: number; writer: string };
-      await writeBoth(transaction);
+      await work(transaction);
       expect((await transaction.db.query(session)).rows).toEqual([first]);
-      return first;
+      const holder = `SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted
+        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+      expect((await asAdmin(holder, databaseName)).rows).toEqual([{ pid: first.pid }]);
+      return first.writer;
     });
-    expect((await seen()).map(({ writer }) => writer)).toEqual([inside.writer, inside.writer, inside.writer]);
-    expect(pool.totalCount).toBe(1);
-    expect((await pool.query("SELECT pg_backend_pid() AS pid")).rows).toEqual([{ pid: inside.pid }]);
+    expect((await seen(id)).map(row => row.writer)).toEqual([writer, writer, writer]);
   });
 
-  it.each(["commit", "rollback"])("gives its session back to the pool after a %s, fit for use", async end => {
-    const errors = releases();
-    const ended = inTransaction(database(), async transaction => {
-      await writeBoth(transaction);
+  it.each([
+    { end: "commit", left: whole },
+    { end: "rollback", left: [] },
+  ])("leaves the session fit for use after a $end", async ({ end, left }) => {
+    const before = await opened.stores.decide(({ db }) => processOf(db));
+    const ended = inTransaction(opened.database, async transaction => {
+      await work(transaction);
       if (end === "rollback") {
         throw new Error("The work failed");
       }
     });
     await ended.catch(() => undefined);
-    expect({ total: pool.totalCount, idle: pool.idleCount, errors }).toEqual({
-      total: 1,
-      idle: 1,
-      errors: [undefined],
-    });
-    const session = await pool.connect();
-    const listeners = session.listenerCount("error");
-    const { rows } = await session.query("SELECT now() = statement_timestamp() AS outside");
-    session.release();
-    expect({ listeners, rows }).toEqual({ listeners: 0, rows: [{ outside: true }] });
+    expect(await seenNames(id)).toEqual(left);
+    await expectUsable(opened.stores);
+    expect(await opened.stores.decide(({ db }) => processOf(db))).toBe(before);
   });
 
-  it("throws what the work threw when the rollback fails too, and gives the session back as broken", async () => {
-    const errors = releases();
-    const { before, after } = listening();
-    const lent: PoolClient[] = [];
-    pool.on("acquire", session => lent.push(session));
+  it("throws what the work threw when the rollback fails too, and gives the session up", async () => {
     const failure = new Error("The work failed");
-    const failing = inTransaction(database(), async transaction => {
-      await writeBoth(transaction);
-      // Without one the loss of the session would end the process.
-      expect(lent.map(session => session.listenerCount("error"))).toEqual([1]);
-      await breakSession(transaction.db);
+    const failing = inTransaction(opened.database, async transaction => {
+      await work(transaction);
+      await breakSession();
       throw failure;
     });
     await expect(failing).rejects.toBe(failure);
-    expect(before).toEqual([[expect.any(Function)]]);
-    expect(after).toEqual(before);
-    expect(errors).toEqual([true]);
-    expect(pool.totalCount).toBe(0);
-    expect(await seenNames()).toEqual([]);
+    await expectLost();
+    expect(await seenNames(id)).toEqual([]);
   });
 
   it.each([
     { when: "before", left: [] },
-    { when: "after", left: ["marker", "ENQUEUED", "input"] },
-  ] as const)("says that the outcome is unknown when the session is lost $when the commit", async ({ when, left }) => {
-    const errors = releases();
-    const work = vi.fn(writeBoth);
+    { when: "after", left: whole },
+  ])("says that the outcome is unknown when the session is lost $when the commit", async ({ when, left }) => {
+    const called = vi.fn(work);
     const rejections: unknown[] = [];
-    const losingCommit = replacing("COMMIT", async query => {
+    replace(opened.session, "COMMIT", async query => {
       if (when === "after") {
         await query("COMMIT");
       }
-      await breaking(query);
+      await breakSession();
       return query("COMMIT").catch((error: unknown) => {
         rejections.push(error);
         throw error;
       });
     });
-    const failure: unknown = await inTransaction(losingCommit, work).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(UnknownCommitError);
+    const { thrown } = (await thrownBy(inTransaction(opened.database, called))) as { thrown: Error };
+    expect(thrown).toBeInstanceOf(UnknownCommitError);
     expect(rejections).toEqual([
       expect.objectContaining({ message: expect.stringContaining("not queryable") as string }),
     ]);
-    expect((failure as UnknownCommitError).cause).toBe(rejections[0]);
-    expect(work).toHaveBeenCalledTimes(1);
-    expect(errors).toEqual([true]);
-    expect(pool.totalCount).toBe(0);
-    expect(await seenNames()).toEqual(left);
+    expect(thrown.cause).toBe(rejections[0]);
+    expect(called).toHaveBeenCalledTimes(1);
+    await expectLost();
+    expect(await seenNames(id)).toEqual(left);
   });
 
   it("says that the outcome is unknown when the database refuses the commit, which it is sent once", async () => {
-    const work = vi.fn(async (transaction: Transaction) => {
-      await writeBoth(transaction);
+    const called = vi.fn(async (transaction: Transaction) => {
+      await work(transaction);
       await transaction.db.query("INSERT INTO checked_late VALUES ($1), ($1)", [id]);
     });
     const sendCommit = vi.fn((query: Query) => query("COMMIT"));
-    const failure: unknown = await inTransaction(replacing("COMMIT", sendCommit), work).catch(
-      (error: unknown) => error,
-    );
-    expect(failure).toBeInstanceOf(UnknownCommitError);
-    expect((failure as UnknownCommitError).cause).toMatchObject({ code: "23505" });
+    replace(opened.session, "COMMIT", sendCommit);
+    const { thrown } = (await thrownBy(inTransaction(opened.database, called))) as { thrown: Error };
+    expect(thrown).toBeInstanceOf(UnknownCommitError);
+    expect(thrown.cause).toMatchObject({ code: "23505" });
     expect(sendCommit).toHaveBeenCalledTimes(1);
-    expect(work).toHaveBeenCalledTimes(1);
-    expect(await seenNames()).toEqual([]);
+    expect(called).toHaveBeenCalledTimes(1);
+    await expectLost();
+    expect(await seenNames(id)).toEqual([]);
   });
 
-  it.each(["ROLLBACK", "COMMIT"])("never lends a session again whose %s failed, whatever it failed with", async end => {
+  it.each(["ROLLBACK", "COMMIT"])("gives up a session whose %s failed, whatever it failed with", async end => {
     const failure = new Error("The work failed");
-    const failing = inTransaction(replacing(end, vi.fn().mockRejectedValue(null)), async transaction => {
-      await writeBoth(transaction);
+    replace(opened.session, end, vi.fn().mockRejectedValue(null));
+    const failing = inTransaction(opened.database, async transaction => {
+      await work(transaction);
       if (end === "ROLLBACK") {
         throw failure;
       }
     });
     const { thrown } = (await thrownBy(failing)) as { thrown: unknown };
-    expect(pool.totalCount).toBe(0);
-    const next = await pool.query("SELECT pg_current_xact_id_if_assigned() AS open");
-    expect(next.rows).toEqual([{ open: null }]);
-    expect(await seenNames()).toEqual([]);
+    await expectLost();
+    expect(await seenNames(id)).toEqual([]);
     if (end === "ROLLBACK") {
       expect(thrown).toBe(failure);
     } else {
@@ -259,69 +189,50 @@ withPostgres("a transaction that queues a run", (url, databaseName) => {
     }
   });
 
-  it("does no work when it cannot begin, and gives the session back as broken", async () => {
-    const errors = releases();
-    const work = vi.fn(writeBoth);
-    const lost = replacing("BEGIN", async query => {
-      await breaking(query);
-      return query("BEGIN");
-    });
-    await expect(inTransaction(lost, work)).rejects.toThrow("not queryable");
-    expect(errors).toEqual([true]);
-    expect(pool.totalCount).toBe(0);
-    expect(work).not.toHaveBeenCalled();
-  });
-
-  it("listens to a session from the moment it is lent", async () => {
-    const { before } = listening();
-    const listeners: unknown[][] = [];
-    pool.on("acquire", session => {
-      queueMicrotask(() => listeners.push(session.listeners("error")));
-    });
-    await inTransaction(database(), writeBoth);
-    expect(listeners).toEqual([[expect.any(Function)]]);
-    // The pool's own is another.
-    expect(listeners).not.toEqual(before);
+  it("does no work when it cannot begin, and gives the session up", async () => {
+    const called = vi.fn(work);
+    replace(opened.session, "BEGIN", vi.fn().mockRejectedValue(new Error("not begun")));
+    await expect(inTransaction(opened.database, called)).rejects.toThrow("not begun");
+    expect(called).not.toHaveBeenCalled();
+    await expectLost();
   });
 
   it("waits for every run that is being queued when the work fails, and leaves none", async () => {
     const queued: Promise<void>[] = [];
     const later = randomUUID();
-    const enqueue = library.client.enqueueInTransaction.bind(library.client);
-    const sending = vi
-      .spyOn(library.client, "enqueueInTransaction")
-      .mockImplementation(async (session, options, input) => {
-        if (options.workflowID === later) {
-          await queued[0];
-          // Whatever only waited for the first has gone on by then.
-          await setImmediate();
-        }
-        return enqueue(session, options, input);
-      });
+    const enqueue = library().enqueueInTransaction.bind(library());
+    const sending = vi.spyOn(library(), "enqueueInTransaction").mockImplementation(async (session, options, input) => {
+      if (options.workflowID === later) {
+        await queued[0];
+        // Whatever only waited for the first has gone on by then.
+        await setImmediate();
+      }
+      return enqueue(session, options, input);
+    });
     onTestFinished(() => {
       sending.mockRestore();
     });
-    const failing = inTransaction(database(), async transaction => {
-      await transaction.db.query("INSERT INTO marker VALUES ($1)", [id]);
+    const failing = inTransaction(opened.database, async transaction => {
+      await writeMarker(transaction.db, id);
       queued.push(queueRun(transaction));
       queued.push(transaction.enqueue(runNamed(later), "input"));
       await Promise.all([...queued, Promise.reject(new Error("sibling"))]);
     });
     await expect(failing).rejects.toThrow("sibling");
     await Promise.all(queued);
-    expect(await seenNames()).toEqual([]);
+    expect(await seenNames(id)).toEqual([]);
     expect(await seenNames(later)).toEqual([]);
   });
 
   it("commits a run that the work did not wait for", async () => {
     const queued: Promise<void>[] = [];
-    await inTransaction(database(), async transaction => {
-      await transaction.db.query("INSERT INTO marker VALUES ($1)", [id]);
+    await inTransaction(opened.database, async transaction => {
+      await writeMarker(transaction.db, id);
       queued.push(queueRun(transaction));
     });
     await Promise.all(queued);
-    const rows = await seen();
-    expect(rows.map(({ what }) => what)).toEqual(["marker", "ENQUEUED", "input"]);
+    const rows = await seen(id);
+    expect(rows.map(({ what }) => what)).toEqual(whole);
     expect(rows.map(({ writer }) => writer)).toEqual(Array(3).fill(rows[0]?.writer));
   });
 
@@ -332,56 +243,74 @@ withPostgres("a transaction that queues a run", (url, databaseName) => {
       process.off("unhandledRejection", unhandled);
     });
     const options = await refusedOptions();
-    const failing = inTransaction(database(), async transaction => {
+    const failing = inTransaction(opened.database, async transaction => {
+      await work(transaction);
       void transaction.enqueue(options, "second");
-      await writeBoth(transaction);
       // Long enough for the refusal to come while the work goes on.
-      await seenNames();
+      await seenNames(id);
     });
     await expect(failing).rejects.toThrow(options.workflowID);
-    expect(await seenNames()).toEqual([]);
+    expect(await seenNames(id)).toEqual([]);
     expect(unhandled).not.toHaveBeenCalled();
   });
 
   it("throws what the library refuses a run with, and commits nothing", async () => {
     const options = await refusedOptions();
-    const refused = { name: "DBOSWorkflowIDInUseError", workflowID: options.workflowID };
     const thrownInWork: unknown[] = [];
-    const failing = inTransaction(database(), async transaction => {
-      await writeBoth(transaction);
+    const failing = inTransaction(opened.database, async transaction => {
+      await work(transaction);
       const refusal = transaction.enqueue(options, "second");
       thrownInWork.push(await thrownBy(refusal));
       await refusal;
     });
-    await expect(failing).rejects.toMatchObject(refused);
-    expect(thrownInWork).toMatchObject([{ thrown: refused }]);
-    expect(await seenNames()).toEqual([]);
+    const { thrown } = (await thrownBy(failing)) as { thrown: unknown };
+    expect(thrown).toMatchObject({ name: "DBOSWorkflowIDInUseError", workflowID: options.workflowID });
+    expect(thrownInWork).toEqual([{ thrown }]);
+    expect(await seenNames(id)).toEqual([]);
   });
 
-  it("keeps the run that has the ID, and commits the rest, unless the options reject that", async () => {
-    await library.client.enqueue(runNamed(id), "first");
-    const committed = inTransaction(database(), async transaction => {
-      await transaction.db.query("INSERT INTO marker VALUES ($1)", [id]);
-      await transaction.enqueue(runNamed(id), "second");
+  it("commits nothing when the work catches the refusal of a run, whose ID is free again", async () => {
+    const options = await refusedOptions();
+    const failing = inTransaction(opened.database, async transaction => {
+      await work(transaction);
+      // Not a policy that a caller can choose, also not one without types.
+      await thrownBy(transaction.enqueue({ ...options, ...{ workflowIDReusePolicy: "return-existing" } }, "second"));
+      return "caught";
     });
-    await expect(committed).resolves.toBeUndefined();
-    expect(await seenNames()).toEqual(["marker", "ENQUEUED", "input"]);
-    const stored = await asAdmin("SELECT inputs FROM dbos.workflow_input WHERE workflow_uuid = $1", databaseName, [id]);
+    await expect(failing).rejects.toMatchObject({ name: "DBOSWorkflowIDInUseError" });
+    expect(await seenNames(id)).toEqual([]);
+    const input = "SELECT inputs FROM dbos.workflow_input WHERE workflow_uuid = $1";
+    const stored = await asAdmin(input, databaseName, [options.workflowID]);
     expect(stored.rows).toEqual([{ inputs: expect.stringContaining("first") as string }]);
+    await inTransaction(opened.database, work);
+    expect(await seenNames(id)).toEqual(whole);
   });
 
   it.each(["a string", undefined])("throws %o when the work throws that", async value => {
-    const failing = inTransaction(database(), vi.fn().mockRejectedValue(value));
+    const failing = inTransaction(opened.database, vi.fn().mockRejectedValue(value));
     expect(await thrownBy(failing)).toStrictEqual({ thrown: value });
   });
 
   it("does not answer as if committed when the work went on after a statement had failed", async () => {
-    const ended = inTransaction(database(), async transaction => {
-      await writeBoth(transaction);
+    const ended = inTransaction(opened.database, async transaction => {
+      await work(transaction);
       await transaction.db.query("SELECT 1 / 0").catch(() => undefined);
     });
-    await expect(ended).rejects.toThrow("The transaction was rolled back");
-    expect(await seenNames()).toEqual([]);
-    expect(pool.idleCount).toBe(1);
+    await expect(ended).rejects.toMatchObject({ code: "22012" });
+    expect(await seenNames(id)).toEqual([]);
+    await expectUsable(opened.stores);
+  });
+
+  it("does not answer as if committed when the database rolls back instead", async () => {
+    const sending = vi.spyOn(library(), "enqueueInTransaction").mockImplementation(async session => {
+      await session.query("SELECT 1 / 0").catch(() => undefined);
+      return undefined as never;
+    });
+    onTestFinished(() => {
+      sending.mockRestore();
+    });
+    await expect(inTransaction(opened.database, work)).rejects.toThrow("The transaction was rolled back");
+    expect(await seenNames(id)).toEqual([]);
+    await expectUsable(opened.stores);
   });
 });
