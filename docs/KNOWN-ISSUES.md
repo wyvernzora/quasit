@@ -412,6 +412,26 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   which ends the caller's transaction. Nothing is won. Nothing uses this code yet, and the lease
   tool's schema asks for a whole number. A fix would refuse such a limit as `invalid` where the time
   to live is checked.
+- **Two callers that reserve one attempt of a model request under two grants at once: the second is
+  answered `unavailable`.** `reserveModelSpend` (`packages/server/src/store/spend/reserve.ts`) relies
+  on its caller's locks on the owner and the allowance. Two callers that name different grants for one
+  attempt hold different locks, so both insert its row, and the second fails on the primary key: its
+  transaction is aborted, and it is told of a failure of the database where it should learn that the
+  attempt exists. The first reservation stands and nothing wrong is recorded. One attempt belongs to
+  one grant, so only a caller's fault reaches this, and nothing calls the store yet. A fix would read
+  the row again after the conflict.
+- **A model request whose path is too long for the index is answered `unavailable`.** The primary key
+  of `quasit_model_spend` (`packages/server/src/store/spend/schema.ts`) holds the execution's ID and
+  the path, and Postgres refuses an index row of more than about 2,700 bytes. The store passes that on
+  as a failure of the database, not as an invalid request. Paths are short positions, so it takes a
+  wrong caller, and nothing calls the store yet. A fix would bound the lengths before the insert.
+- **A settlement of model spend that races the commit of its reservation is refused with a false
+  reason.** When the reservation commits between the update and the read that follows it
+  (`packages/server/src/store/spend/settle.ts`), the update matches nothing and the read finds the row
+  without a usage. That is answered as `invalid`, "already settled with another usage", although none
+  is recorded. The row stays reserved, and the same call made again settles it. A caller settles only
+  after its reservation has committed, so only a caller's fault reaches this, and nothing calls the
+  store yet. A fix would tell a row without a usage apart in that read.
 
 ## Console
 
@@ -950,3 +970,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   refused lock of the database, not through its assertion, and leaves a rejection unhandled when it
   does. The code is right in each. A fix would add two releases at once, create the test database with
   another collation, and await the waiting statement.
+- **The tests of the store of model spend leave three things open.** Every case in
+  `packages/server/test/store/spend/store.test.ts` passes without any one of the checks of a
+  reservation's input (`validText` on the grant, on the ID and on the path, `validCount` on the
+  attempt, `validAmounts`, the check of `boundTokens`), and with `reserved_at` stored in seconds,
+  which nothing reads yet. And when `untilBlocked` of `sessions.ts` gives up, the cleanup rolls the
+  waiting session back before the one that holds the lock, so the test ends only after the ten seconds
+  of the hook. The code is right in each. A fix would add a row for each refused input, read the
+  column, and release the blocking session first.
