@@ -326,6 +326,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   process that is stopped for 60 ms just there, by the machine or a long collection, ends the run 60 ms
   early. It is never late. The server does not use this code yet. A fix would take both samples again
   when the monotonic clock shows that much passed between them.
+- **The model grants of a test run rest on what their first user must provide.** `readModelGrants`
+  (`packages/server/src/durable/admission/model-grants.ts`) takes a value parsed from JSON under the
+  request's size limit and limits of the run that it trusts, and the reserver takes only grants that
+  the reader answered. A value built in the same process can still upset it: a `toJSON` that changes
+  the run's limits, shared references that its JSON text writes out many times over, or a grant handed
+  to the reserver with a ceiling that is no safe count. The names of a real request are not bounded
+  before their key is made, so a very long one throws a `RangeError`. The tokens of a grant can be
+  passed by what all requests under way use, since they are known only afterwards, and a request whose
+  usage is never told takes none off. A refusal says "must be plain data" also of a value that is
+  nested too deeply to be copied. Nothing uses this code yet. A fix would bound a request's names
+  where the reserver is wired, tell the usage of failed requests too, and put the limits of a grant
+  into the API document.
 
 ## Console
 
