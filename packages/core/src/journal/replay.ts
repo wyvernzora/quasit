@@ -134,6 +134,11 @@ export class Replay implements History {
     return this.#places.has(`${kind} ${path}`);
   }
 
+  /** What the time of the task at `path` waits for, if an earlier attempt entered it. */
+  historyOf(path: string): History | undefined {
+    return this.holds("enter", path) ? this : undefined;
+  }
+
   /** Whether an earlier attempt saved more of the task at `path` than that it was called. */
   hasStepsAfterOpen(path: string) {
     const steps = [...this.#journal.saved.values()];

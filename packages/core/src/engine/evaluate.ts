@@ -1,6 +1,6 @@
 import type { EdgeDecorator } from "../bind/tools.js";
 import { ceilingsOf, limitsFor } from "../budget/limits.js";
-import type { Clock } from "../budget/deadline.js";
+import type { Clock, Counting } from "../budget/deadline.js";
 import { RunBudget } from "../budget/run.js";
 import { QuasitError } from "../errors.js";
 import { openCall, type OpenedCall } from "../journal/open-call.js";
@@ -44,14 +44,18 @@ export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
   readonly signal?: AbortSignal;
   /**
    * When the time of the run is over, in whole milliseconds since the epoch. It bounds what the evaluation that enters
-   * the root records of its time, and stops nothing. By default the root's time is bounded by its own limit alone.
+   * the root records of its time. With a `clock` it also ends the run, and without one it stops nothing. By default the
+   * root's time is bounded by its own limit, and by `clock.endsAt` if there is one.
    */
   readonly deadlineAt?: number;
   /**
-   * With it, each task that this evaluation enters has one time, in which its entry is stored, its driver is opened and
-   * the task runs. The root's counts from when its account is made and is over at `clock.endsAt` at the latest, a called
-   * task's counts from its entry, and neither goes past the end of a task above. Without it, or if an earlier attempt entered the task, its
-   * time counts from when its account was made, and again once its driver was opened.
+   * With it, each task has one time, in which its entry is stored, its driver is opened and the task runs. The root's
+   * counts from when its account is made and is over at the earlier of `clock.endsAt` and `deadlineAt` at the latest, a
+   * called task's counts from its entry, and neither goes past the end of a task above. A task that an earlier attempt
+   * entered is over at the end that was recorded then, or sooner, but not before all that is saved was gone through.
+   * Until such a task is entered again its time does not count at all, so a root whose tools are never listed is ended
+   * only by `signal`. Without a clock, a task's time counts from when its account was made, and again once its driver was
+   * opened.
    */
   readonly clock?: EvaluationClock;
   readonly task: string;
@@ -81,6 +85,15 @@ export function evaluateRun(host: EvaluationHost, run: EvaluatedRun, journal: Jo
   const result = replay.conclude(evaluation);
   const settled = Promise.allSettled([result, evaluation]).then(() => undefined);
   return { result, settled };
+}
+
+/** How the root's time is counted, which has to be known before anything can look at it. */
+function timeOf({ clock, deadlineAt = Infinity }: EvaluatedRun, replay: Replay, path: string): Counting {
+  if (!clock) {
+    return {};
+  }
+  const endsAt = Math.min(clock.endsAt, deadlineAt);
+  return { clock, endsAt, beginsLater: replay.holds("enter", path), history: replay.historyOf(path) };
 }
 
 async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Replay) {
@@ -114,8 +127,7 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       const ceilings = ceilingsOf(host.limits)();
       // Before the budget, which starts a timer that nothing would stop.
       const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
-      const endsAt = replay.holds("enter", path) ? undefined : run.clock?.endsAt;
-      const budget = new RunBudget(ceilings, replay.signal, undefined, { clock: run.clock, endsAt });
+      const budget = new RunBudget(ceilings, replay.signal, undefined, timeOf(run, replay, path));
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
       throw new QuasitError(failureCode(error), "Task failed: " + run.task);

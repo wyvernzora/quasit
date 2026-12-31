@@ -21,8 +21,8 @@ export interface TaskCall {
 
 export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained" | "startedAt"> {
   /**
-   * Resolves once the time of the task has begun, with whether that is one time for all that follows. Otherwise it is
-   * counted again once the driver is opened. The task may have been stopped by then.
+   * Resolves once the time of the task has begun, with whether that is one time for all that follows. Otherwise its
+   * deadline is restarted once the driver is opened. The task may have been stopped by then.
    */
   enter?(): Promise<boolean>;
   /** Resolves once every call of the task has ended. */

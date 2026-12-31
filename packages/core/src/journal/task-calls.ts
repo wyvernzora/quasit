@@ -15,7 +15,7 @@ import { describeTool } from "../tools/describe.js";
 
 import { byteCharge } from "./byte-charge.js";
 import { callQueue, type PendingCall } from "./call-queue.js";
-import { openCall, type OpenedCall } from "./open-call.js";
+import { type Entered, openCall, type OpenedCall } from "./open-call.js";
 import { deliver, describeFailure, failureOf } from "./outcome.js";
 import { cancelled, stopOf, unlessAborted } from "./replay.js";
 import type { TimeBounds } from "./time.js";
@@ -25,7 +25,7 @@ import type { Turns } from "./turns.js";
 export interface Evaluation {
   readonly turns: Turns;
   readonly context: RunContext;
-  /** The host gives the run's clock. The time of a task that is entered now is then one, from its entry on. */
+  /** The host gives the run's clock. The time of a task is then one, from its entry on, whoever entered it. */
   readonly isTimed: boolean;
 }
 
@@ -55,18 +55,27 @@ export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: Ope
   const queue = callQueue(path, turns);
   const caller = { ...task, deadlineAt: bounds.callerEnd };
   const enter = async () => {
-    const { at, deadlineAt, isSaved } = await opened.enter(bounds);
-    caller.deadlineAt = deadlineAt;
-    // One that an earlier attempt entered has its time from when its account was made.
-    budget.deadline.begin(isSaved ? undefined : at);
+    const entered = await opened.enter(bounds);
+    // As it is recorded, also if less is left: what is recorded of the tasks it calls is bounded by that.
+    caller.deadlineAt = entered.deadlineAt;
+    if (isTimed && entered.isSaved) {
+      restoreTime(budget, entered, bounds);
+    } else {
+      budget.deadline.begin(entered.at);
+    }
     freeWhenStopped(budget, () => {
       turns.resume(path);
     });
-    return isTimed && !isSaved;
+    return isTimed && !entered.isSaved;
   };
   const calls = { ...taskCalls(evaluation, caller, queue), startedAt: opened.at, enter };
   turns.resume(path);
   return executeTask({ resolved: target, input, calls }, context, budget);
+}
+
+/** Go on with the time of a task that an earlier attempt entered. The run can be over before what was recorded. */
+function restoreTime({ deadline }: RunBudget, { deadlineAt }: Entered, { callerEnd }: TimeBounds) {
+  deadline.restore(Math.min(deadlineAt, callerEnd));
 }
 
 /** A driver that waits for a reply gets none any more once its task is stopped, and goes on to its end. */
@@ -206,7 +215,9 @@ function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, 
   const { limits } = target.task.manifest;
   const run = async (opened: OpenedCall) => {
     try {
-      const scope = budget.child(limits, input.bytes, { beginsLater: evaluation.isTimed });
+      const { turns, isTimed } = evaluation;
+      const history = isTimed ? turns.replay.historyOf(path) : undefined;
+      const scope = budget.child(limits, input.bytes, { beginsLater: isTimed, history });
       const bounds = { timeoutMs: limits?.timeoutMs ?? Infinity, callerEnd: caller.deadlineAt };
       return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope, opened, bounds }, input.data));
     } catch (error) {

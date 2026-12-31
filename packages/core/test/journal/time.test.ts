@@ -107,6 +107,53 @@ it.each([
   expect(entryOf(journal.records, "0")[1]).toBeGreaterThan(800);
 });
 
+it("a run whose deadline comes before the end of its clock is over at that", async () => {
+  const time = runTime(5000);
+  const run = { clock: time.clock, deadlineAt: issuedAt + 100 };
+  const noted: number[] = [];
+  const waiting = attemptOn(
+    { revisions: tasks(), tools, handlers: { root: toItsEnd(time, noted) } },
+    slowJournal(time, {}),
+    run,
+  );
+  await time.pass(200);
+  expect(noted).toEqual([100, 100]);
+  expect(await ending(waiting.result)).toMatchObject({ code: codes.timeout });
+});
+
+it("a task is not entered after the deadline of the run, though its clock ends later", async () => {
+  const time = runTime(5000);
+  const root: Handler = (invocation, input) => {
+    time.block(150);
+    return catching(invocation, input);
+  };
+  const run = { clock: time.clock, deadlineAt: issuedAt + 100 };
+  const { result, opened, journal } = attemptOn(
+    { revisions: tasks(), tools, handlers: { root } },
+    slowJournal(time, {}),
+    run,
+  );
+  expect(await ending(result)).toMatchObject({ code: codes.timeout });
+  expect(opened).toEqual(["root"]);
+  expect(outline(journal.records).filter(step => step.includes("enter"))).toEqual(["1 enter 0"]);
+});
+
+it("a run that ended well before its deadline, though its clock ends later, is evaluated again without a difference", async () => {
+  const time = runTime(5000);
+  const run = { clock: time.clock, deadlineAt: issuedAt + 100 };
+  const root: Handler = (invocation, input) => {
+    time.block(90);
+    return catching(invocation, input);
+  };
+  const world = { revisions: tasks(), tools, handlers: { root } };
+  const first = attemptOn(world, slowJournal(time, {}), run);
+  await expect(first.result).resolves.toEqual({ ran: "child" });
+  expect(entryOf(first.journal.records, "0/0")).toEqual([90, 100]);
+  const again = attemptOn(world, slowJournal(time, {}, first.journal.records), run);
+  await expect(again.result).resolves.toEqual({ ran: "child" });
+  expect(again.journal.records).toEqual(first.journal.records);
+});
+
 it.each([
   ["its tools are bound", "bind", [], ["0 open 0", "1 close 0 failed"]],
   ["its driver is opened", "open", ["root"], ["0 open 0", "1 enter 0", "2 close 0 failed"]],
@@ -215,10 +262,7 @@ it.each([
   ]);
 });
 
-it.each([
-  ["the run's clock", true],
-  ["no clock", false],
-])("a task that an earlier attempt entered has its whole time again, with %s", async (_, isTimed) => {
+it("without a clock a task that an earlier attempt entered has its whole time again", async () => {
   const time = runTime(900);
   const noted: number[] = [];
   const world = {
@@ -234,9 +278,7 @@ it.each([
   expect(outline(saved).at(-1)).toBe("3 enter 0/0");
   noted.length = 0;
   const handlers = { ...world.handlers, child: toItsEnd(time, noted) };
-  const again = attemptOn({ ...world, handlers }, slowJournal(time, { "enter 0/0": 100 }, saved), {
-    ...(isTimed && { clock: time.clock }),
-  });
+  const again = attemptOn({ ...world, handlers }, slowJournal(time, { "enter 0/0": 100 }, saved));
   const startedAt = time.passed();
   await time.pass(700);
   await expect(again.result).resolves.toEqual({ failed: codes.timeout });
