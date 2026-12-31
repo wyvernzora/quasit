@@ -373,6 +373,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   accepts only `{ a: null }` and `{}`; the expected schemas core clones and does not check either.
   Nothing uses this code yet. A fix would check both by the rule of `snapshotJson` before a task is
   saved.
+- **The links between saved tasks accept connection names that a run refuses, and refuse a kept link
+  that carries more than its target.** A set with the connections `a` and `a/b`, or with a connection
+  whose name is empty and that no link uses, is linked and projected
+  (`packages/server/src/saved/link/names.ts`). A selection of `a/b/c` is then the tool `b/c` of `a`,
+  which is how core reads that name, so nothing reaches another target than its own; but core's tool
+  registry refuses such a connection once a run lists its tools. And a kept link whose target has a
+  member beyond its kind, ID and tool refuses the whole set, since a projected name is compared with
+  all of the target (`packages/server/src/saved/link/project.ts`). Nothing uses this code yet. A fix
+  would hold a connection's name to the registry's rule where it is saved, and compare the three
+  members only.
 
 ## Console
 
