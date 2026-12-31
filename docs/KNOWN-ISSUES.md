@@ -383,6 +383,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   all of the target (`packages/server/src/saved/link/project.ts`). Nothing uses this code yet. A fix
   would hold a connection's name to the registry's rule where it is saved, and compare the three
   members only.
+- **The members of a saved snapshot can change after it was checked.** The tables of saved tasks
+  (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added, replaced
+  or removed later, also of one that is validated and live. The validation then vouches for a set that
+  nobody checked, and the digest of the set is no longer its own. Whoever saves a snapshot has to
+  insert it with all its members in one transaction, and change none after. Nothing uses these tables
+  yet. A fix would be a trigger that refuses to add, replace or remove a member of a snapshot that
+  some validation names.
 
 ## Console
 
