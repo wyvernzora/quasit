@@ -19,11 +19,20 @@ import type { CheckSubject } from "../subject.js";
 
 import { type PreparedRun, unreadSubject } from "./subject.js";
 
-/** How long an attempt holds. Longer than a check may take, or its result comes too late to count. */
+/** How long an attempt holds. */
 const leaseMs = 120_000;
 
+/** How long a check may take, with the end of a process that failed, so that there is time left to store its result. */
+export const longestCheckMs = 100_000;
+
 export type ClaimedRun =
-  | { readonly state: "claimed"; readonly context: CheckContext; readonly claimedAt: number }
+  | {
+      readonly state: "claimed";
+      /** For a copy of the subject, by the authority of the draft or of someone who waits. */
+      readonly grant: CheckGrant;
+      readonly context: CheckContext;
+      readonly claimedAt: number;
+    }
   /** Another attempt at the same is not over, such as one of a server that went away in the middle of it. */
   | { readonly state: "busy" }
   /** Nobody waits for this check any more, or it would be of something else by now. */
@@ -105,7 +114,10 @@ export async function claimRun(session: Queryable, rules: CheckRules, run: Prepa
     return { state: "stale" };
   }
   const expiresAt = await startAttempt(session, attemptOf(run), leaseMs);
-  return expiresAt === undefined ? { state: "busy" } : { state: "claimed", context, claimedAt: expiresAt - leaseMs };
+  if (expiresAt === undefined) {
+    return { state: "busy" };
+  }
+  return { state: "claimed", grant, context, claimedAt: expiresAt - leaseMs };
 }
 
 /**

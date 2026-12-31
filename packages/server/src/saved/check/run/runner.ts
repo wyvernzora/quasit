@@ -1,4 +1,4 @@
-import { codes, QuasitError } from "@quasit/core";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import type { PostgresStores } from "../../../store/open/postgres.js";
 import type { Queryable } from "../../../store/queryable.js";
@@ -6,16 +6,27 @@ import { removeCheck } from "../../../store/saved/draft/check.js";
 import { evidenceBytes, insertEvidence } from "../../../store/saved/validation/evidence.js";
 import { replaceFeedback, reportBytes } from "../../../store/saved/validation/feedback.js";
 import { memberRows } from "../../../store/saved/validation/membership.js";
-import { reportIn } from "../answer.js";
+import { resultIn } from "../answer.js";
+import type { SavedChecker } from "../checker.js";
 import type { PreparationCoordinator } from "../../prepare/attempt/coordinator.js";
 import type { CheckExecution } from "../queue.js";
+import { CheckRefusal } from "../read/refusal.js";
 import type { CheckReport, CheckResult } from "../result.js";
 import type { CheckRules } from "../rules.js";
 import { requiredTasks } from "../scope.js";
 import type { CheckSubject } from "../subject.js";
 
-import { abandonRun, type ClaimedRun, claimRun, finishRun, type GrantedRead, grantRead } from "./decisions.js";
+import {
+  abandonRun,
+  type ClaimedRun,
+  claimRun,
+  finishRun,
+  type GrantedRead,
+  grantRead,
+  longestCheckMs,
+} from "./decisions.js";
 import { type CheckEvidence, evidenceOf, type EvidenceCodec, type OutstandingEdge } from "./evidence.js";
+import { CheckUnavailable } from "./failure.js";
 import { prepareTasks } from "./preparation.js";
 import { memberContents, membersOf, type PreparedRun, preparedRun } from "./subject.js";
 
@@ -26,8 +37,9 @@ export interface RunnerOptions {
   readonly rules: CheckRules;
   /** Prepares the tasks that a check looks at, before it is claimed, since their products are part of its subject. */
   readonly preparation: Pick<PreparationCoordinator, "prepare">;
-  /** The checker. It must end by a limit of its own, sooner than a claim runs out. The subject is its own copy. */
-  readonly check: (subject: CheckSubject) => Promise<CheckResult>;
+  readonly checker: Pick<SavedChecker, "check">;
+  /** After it a check counts as one that timed out. For a test, shorter than usual. */
+  readonly checkTimeoutMs?: number;
   readonly evidence: EvidenceCodec;
 }
 
@@ -57,21 +69,21 @@ const validationOf = ({ subject, expiresAt, outstanding }: CheckEvidence): Valid
   outstanding,
 });
 
-/** Whether it can only be a word for what happened, and so no text of a host's own error. */
-const isReason = (reason: unknown): reason is string => typeof reason === "string" && /^[a-z_]{1,40}$/.test(reason);
-
-/** The report in what the checker answered. Its type is no proof of what it is, so anything else is no answer. */
+/**
+ * An own copy of the report in what the checker answered. Its type is no proof of what it is: `resultIn` holds it to
+ * every task that the scope reaches by the subject, which this server read itself.
+ */
 function requireReport(answered: unknown, subject: CheckSubject): CheckReport {
-  const { state, ...answer } = { ...(answered as object) } as Record<string, unknown>;
-  const report = state === "checked" ? reportIn(answer, subject) : undefined;
-  if (report) {
-    return report;
+  const result = structuredClone(resultIn(answered, subject));
+  if (result?.state === "checked") {
+    return result.report;
   }
-  const { attemptId, reason } = answer;
-  if (state === "unavailable" && attemptId === subject.attemptId && isReason(reason)) {
-    throw new QuasitError(codes.unavailable, `The checker gave no answer: ${reason}`);
-  }
-  throw new QuasitError(codes.unavailable, "The checker gave no answer to what it was asked");
+  throw new CheckUnavailable("The checker gave no answer", result?.reason ?? "malformed_answer");
+}
+
+/** A selection that is too large to be read is told as such, and everything else as it is. */
+function rejectUnread(cause: unknown): never {
+  throw cause instanceof CheckRefusal ? new CheckUnavailable("The selection was not read", cause.reason) : cause;
 }
 
 /**
@@ -86,8 +98,9 @@ export class CheckRunner {
   }
 
   /**
-   * The worker of the queue. Rejects as `unavailable` where the checker gave no answer, so that nothing is known and
-   * nothing is stored. Whatever a decision or a read rejects with comes out as it is.
+   * The worker of the queue. Rejects as `unavailable` where the selection is too large, its tasks were not prepared or
+   * the checker gave no answer, so that nothing is known and nothing is stored. Whatever else a decision or a read
+   * rejects with comes out as it is.
    */
   async run(execution: CheckExecution): Promise<RunResult> {
     const { decide, rules } = this.#options;
@@ -113,7 +126,7 @@ export class CheckRunner {
   async #prepare(execution: CheckExecution, { grant, rows }: GrantedRead) {
     const { reads, preparation } = this.#options;
     const { snapshotId, scope } = execution;
-    const contents = await memberContents(reads, grant, rows);
+    const contents = await memberContents(reads, grant, rows).catch(rejectUnread);
     const tasks = requiredTasks({ scope, ...membersOf(rows, contents) });
     const isThere = await prepareTasks(preparation, { snapshotId, tasks });
     const prepared = isThere && (await memberRows(reads, snapshotId));
@@ -121,11 +134,27 @@ export class CheckRunner {
   }
 
   async #check(run: PreparedRun, claimed: Claimed): Promise<RunResult> {
-    const { decide, rules, check } = this.#options;
-    const report = requireReport(await check(structuredClone(run.subject)), run.subject);
+    const { decide, rules } = this.#options;
+    const report = requireReport(await this.#answer(claimed), run.subject);
     const { write, validation } = this.#finding(run, claimed, report);
     const isStored = await decide(({ db }) => finishRun(db, rules, run, write));
     return isStored ? { state: "checked", report, ...(validation && { validation }) } : { state: "stale" };
+  }
+
+  /** What the checker says, or that it took too long. It gets copies, and may go on with them after that. */
+  async #answer({ grant, context }: Claimed): Promise<CheckResult> {
+    const { checker, checkTimeoutMs = longestCheckMs } = this.#options;
+    const { attemptId } = grant.subject;
+    const isOver = new AbortController();
+    const timeout = sleep(checkTimeoutMs, { state: "unavailable", attemptId, reason: "timeout" } as const, {
+      signal: isOver.signal,
+      ref: false,
+    });
+    try {
+      return await Promise.race([checker.check(grant, structuredClone(context)), timeout]);
+    } finally {
+      isOver.abort();
+    }
   }
 
   /** What to store of a report, with everything encoded that a decision would otherwise wait for. */

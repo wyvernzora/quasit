@@ -78,4 +78,22 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     expect(await workspace.feedback()).toBeUndefined();
     expect(await workspace.pendingCheck()).toMatchObject({ snapshotId });
   });
+
+  it("are not prepared where the versions of the snapshot are too large to tell what they call", async () => {
+    const { workspace, checks, requests, subjects, taskOf, snapshotId } = await checking();
+    // Each is one that could be prepared, and together they are over what one check may read.
+    await workspace.pool.query("UPDATE quasit_task_version SET authored = convert_to(repeat('x', 30000000), 'UTF8')");
+    const refused = { state: "unavailable", reason: "selection_too_large" };
+    for (const scope of [{ kind: "test", root: taskOf("b") }, { kind: "review" }] as const) {
+      expect(await checks.selections.check(selectionOf("ann", snapshotId, scope), staying())).toEqual(refused);
+    }
+    await checks.draft.wake();
+    const failure = { name: "CheckUnavailable", reason: "selection_too_large" };
+    expect(workspace.failures).toMatchObject([failure, failure, failure]);
+    expect([...requests, ...subjects]).toEqual([]);
+    expect(await workspace.checkAttempts()).toEqual([]);
+    expect(await workspace.evidence()).toEqual([]);
+    expect(await workspace.feedback()).toBeUndefined();
+    expect(await workspace.pendingCheck()).toMatchObject({ snapshotId });
+  });
 });

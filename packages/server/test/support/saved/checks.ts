@@ -60,7 +60,7 @@ export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeo
 
   /** The checks of a server, that of `saving`. Their feed is closed with the test. */
   const checks = (
-    check: SavedCheckOptions["check"],
+    check: (subject: CheckSubject) => Promise<CheckResult>,
     { saving = workspace.saving, prepare, ...options }: GivenOptions = {},
   ) => {
     const opened = savedChecks({
@@ -73,7 +73,7 @@ export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeo
           return { state: "selected", members: [], missing: [] };
         },
       },
-      check,
+      checker: { check: ({ subject }) => check(subject) },
       evidence: evidenceCodec,
       onFailure: cause => failures.push(cause),
       ...options,

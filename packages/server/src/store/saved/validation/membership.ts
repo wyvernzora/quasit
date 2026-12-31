@@ -1,8 +1,9 @@
 import type { ExplicitScope } from "../../../saved/check/queue.js";
+import { CheckRefusal } from "../../../saved/check/read/refusal.js";
 import type { SubjectTask } from "../../../saved/check/subject.js";
 import type { Digest, VersionId } from "../../../saved/identity/ids.js";
 import { preparationAbis } from "../../../saved/prepare/product.js";
-import { decodeCase } from "../../../saved/save/authored.js";
+import { decodeCaseHead } from "../../../saved/save/authored.js";
 import type { SavedCase } from "../../../saved/save/membership.js";
 import { guarded, validText } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
@@ -61,11 +62,19 @@ export async function memberRows(db: Queryable, snapshotId: string): Promise<Mem
   return { ...snapshot, tasks: tasks.rows as MemberRows["tasks"], cases: cases.rows as MemberRows["cases"] };
 }
 
+function nameIn(authored: Uint8Array) {
+  try {
+    return decodeCaseHead(authored).name;
+  } catch {
+    throw new CheckRefusal("damaged_record");
+  }
+}
+
 /** The cases with their names. It reads their content, which has no place in a decision. */
 export async function namedCases(db: Queryable, cases: MemberRows["cases"]): Promise<readonly SavedCase[]> {
   const names = new Map<VersionId, string>();
   for await (const { version, authored } of readContents(db, "quasit_case_version", cases)) {
-    names.set(version, decodeCase(authored).name);
+    names.set(version, nameIn(authored));
   }
   return cases.map(({ id, taskId, version, digest }) => ({
     ...{ id, taskId, version, digest },

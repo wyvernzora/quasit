@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { CheckResult } from "../../../src/saved/check/result.js";
+import type { CheckFailure, CheckResult } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { UnavailableReason } from "../../../src/saved/prepare/outcome.js";
 import { decisions } from "../../support/durable/decisions.js";
@@ -97,10 +97,11 @@ withPostgres("the checks of one server after another", (url, databaseName) => {
         held.fail(at, new Error("The checker crashed"));
       },
     ];
+    const none = { state: "unavailable", reason: "malformed_answer" };
     for (const [at, answer] of answers.entries()) {
       const asked = ask();
       answer(at, await held.begun(at));
-      expect(await asked).toEqual({ state: "unavailable" });
+      expect(await asked).toEqual([none, none, { state: "unavailable" }][at]);
       expect(workspace.failures).toHaveLength(at + 1);
       expect(await workspace.checkAttempts()).toEqual([]);
     }
@@ -128,14 +129,45 @@ withPostgres("the checks of one server after another", (url, databaseName) => {
     await saving;
     const review = selections.check(selectionOf("ann", snapshotId), staying());
     held.answer(1, answer(await held.begun(1)) as CheckResult);
-    expect(await review).toEqual({ state: "unavailable" });
+    expect(await review).toEqual({ state: "unavailable", reason: "malformed_answer" });
     expect(await workspace.pendingCheck()).toMatchObject({ snapshotId });
     expect(await workspace.feedback()).toBeUndefined();
     expect(await workspace.evidence()).toEqual([]);
     expect(await workspace.checkAttempts()).toEqual([]);
-    const message = "The checker gave no answer to what it was asked";
+    const message = "The checker gave no answer: malformed_answer";
     expect(workspace.failures).toMatchObject([{ message }, { message }]);
     expect(held.subjects).toHaveLength(2);
+  });
+
+  it("tell whoever asked why nothing is known, and store nothing of it", async () => {
+    const { workspace, checks, snapshotId } = await savedOnce();
+    const reasons: CheckFailure[] = ["busy", "context_changed", "selection_too_large", "report_too_large"];
+    for (const reason of [...reasons, "damaged_record"] as const) {
+      const { selections } = checks(({ attemptId }) => Promise.resolve({ state: "unavailable", attemptId, reason }));
+      const asked = selections.check(selectionOf("ann", snapshotId), staying());
+      expect(await asked).toEqual({ state: "unavailable", reason });
+    }
+    expect(await workspace.evidence()).toEqual([]);
+    expect(await workspace.checkAttempts()).toEqual([]);
+  });
+
+  it("tell that the record of a case cannot be read, before anything is claimed", async () => {
+    const { workspace, checks } = await savedOnce();
+    const edits = [createTask("b"), { op: "createCase", taskName: "b", name: "one", inputText: "{}" }];
+    const { result } = completed(await workspace.save({ edits }));
+    await workspace.pool.query("UPDATE quasit_case_version SET authored = 'none'");
+    const held = heldChecker();
+    const asked = checks(held.check).selections.check(selectionOf("ann", result.draftId), staying());
+    expect(await asked).toEqual({ state: "unavailable", reason: "damaged_record" });
+    expect(held.subjects).toEqual([]);
+  });
+
+  it("go on without a checker that does not come to an end", async () => {
+    const { workspace, checks, snapshotId } = await savedOnce();
+    const { selections } = checks(() => new Promise(() => undefined), { checkTimeoutMs: 50 });
+    const asked = selections.check(selectionOf("ann", snapshotId), staying());
+    expect(await asked).toEqual({ state: "unavailable", reason: "timeout" });
+    expect(await workspace.checkAttempts()).toEqual([]);
   });
 
   it("take turns, so that a review ends while saves keep coming", async () => {

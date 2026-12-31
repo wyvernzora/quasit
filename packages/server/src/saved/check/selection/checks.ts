@@ -1,6 +1,8 @@
 import type { PostgresStores } from "../../../store/open/postgres.js";
 import { cancelled, type CheckOutcome, type SavedCheckQueue, untilAborted } from "../queue.js";
+import type { CheckFailure } from "../result.js";
 import type { CheckRules } from "../rules.js";
+import { CheckUnavailable } from "../run/failure.js";
 import type { RunResult } from "../run/runner.js";
 
 import { type CheckSelection, holdSelection, releaseSelection, type SelectionRefusal } from "./decisions.js";
@@ -16,8 +18,8 @@ export interface SelectionChecksOptions {
 
 export type SelectionResult =
   | RunResult
-  /** Nothing is known of the selection. Whoever asks again gets another check. */
-  | { readonly state: "unavailable" }
+  /** Nothing is known of the selection, for a reason if the check has one. Whoever asks again gets another check. */
+  | { readonly state: "unavailable"; readonly reason?: CheckFailure }
   | SelectionRefusal;
 
 function resultOf(outcome: CheckOutcome<RunResult>): SelectionResult {
@@ -25,8 +27,10 @@ function resultOf(outcome: CheckOutcome<RunResult>): SelectionResult {
     case "finished":
       // Others may have waited for the same one.
       return structuredClone(outcome.result);
-    case "unavailable":
-      return { state: "unavailable" };
+    case "unavailable": {
+      const { cause } = outcome;
+      return { state: "unavailable", ...(cause instanceof CheckUnavailable && { reason: cause.reason }) };
+    }
     default:
       return { state: "busy" };
   }
