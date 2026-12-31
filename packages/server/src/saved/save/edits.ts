@@ -1,5 +1,6 @@
+import { authoredFields, oversizedField } from "../commands/bounds.js";
 import { SaveRefusal } from "../commands/refusal.js";
-import type { Edit, EditTask, Owner, ToolEdit } from "../commands/request.js";
+import type { Edit, EditTask, Owner, TaskText, ToolEdit } from "../commands/request.js";
 import type { SaveCommand } from "../commands/accept.js";
 import type { ObjectId } from "../identity/ids.js";
 import type { ProposedBinding } from "../link/target.js";
@@ -22,19 +23,14 @@ type Handler<Op extends Edit["op"]> = (
   index: number,
 ) => FailedPrecondition | undefined;
 
-/** Of each text of a member in UTF-8. As much as a body can bring, so that only a replacement comes past it. */
+/** Of the input of a case in UTF-8. As much as a body can bring. */
 const maxTextBytes = 1_048_576;
 
 /** Asked after each edit, so that none reads a text past the bound that another edit of the request made. */
 function oversized(fields: TaskFields | CaseFields, edit: number): FailedPrecondition | undefined {
-  const texts =
-    "inputText" in fields
-      ? ([["inputText", fields.inputText]] as const)
-      : ([
-          ["source", fields.source],
-          ["options", fields.options],
-        ] as const);
-  const [field] = texts.find(([, text]) => Buffer.byteLength(text) > maxTextBytes) ?? [];
+  const isLongInput = "inputText" in fields && Buffer.byteLength(fields.inputText) > maxTextBytes;
+  const longInput = isLongInput ? "inputText" : undefined;
+  const field = "inputText" in fields ? longInput : oversizedField(fields);
   return field && { precondition: "textBytes", edit, field };
 }
 
@@ -64,11 +60,25 @@ function ownerOf({ taskId, taskName }: Owner, { command }: Batch, index: number)
   return created;
 }
 
-function editedFields({ driver, source, options, tools }: EditTask, fields: TaskFields, index: number) {
+/** What a new task has where its author says nothing. Without a contract it is unfinished, and none is made up. */
+const unwritten = {
+  driver: "typescript",
+  options: "{}",
+  description: "",
+  inputSchemaText: "",
+  outputSchemaText: "",
+  limitsText: "{}",
+} as const;
+
+/** The texts that an edit gives, each as it is written. */
+const givenTexts = (edit: Partial<TaskText>): Partial<TaskText> =>
+  Object.fromEntries(authoredFields.flatMap(field => (edit[field] === undefined ? [] : [[field, edit[field]]])));
+
+function editedFields(edit: Partial<Omit<EditTask, "op">>, fields: TaskFields, index: number) {
+  const { driver, tools } = edit;
   return {
     ...(driver !== undefined && { driver }),
-    ...(source !== undefined && { source }),
-    ...(options !== undefined && { options }),
+    ...givenTexts(edit),
     ...(tools !== undefined && { tools: toolsOf(tools, fields.tools, pointerTo(index, "tools")) }),
   };
 }
@@ -79,8 +89,9 @@ function removeTask({ draft }: Batch, taskId: ObjectId, cases: readonly { readon
 }
 
 const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
-  createTask({ name, driver = "typescript", source, options = "{}", tools = [] }, batch, index) {
-    const fields = { name, driver, source, options, tools: toolsOf(tools, [], pointerTo(index, "tools")) };
+  createTask(edit, batch, index) {
+    const unedited = { ...unwritten, name: edit.name, source: edit.source, tools: [] };
+    const fields = { ...unedited, ...editedFields(edit, unedited, index) };
     const id = present(batch.command.newIds[index]);
     batch.draft.tasks.set(id, fields);
     batch.draft.withNewJson.add(id);

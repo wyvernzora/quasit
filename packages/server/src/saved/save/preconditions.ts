@@ -1,7 +1,7 @@
+import type { AuthoredField } from "../commands/bounds.js";
 import { type CaseOriginal, type Discard, isDiscard, type Original, type SaveRequest } from "../commands/request.js";
 import { memberKey } from "../commands/parse.js";
 import type { ObjectId, VersionId } from "../identity/ids.js";
-import type { AuthoredField } from "../prepare/diagnostic.js";
 
 import type { SavedMembers } from "./membership.js";
 import type { Heads, Observed } from "./observed.js";

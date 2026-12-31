@@ -6,7 +6,7 @@ import { type Diagnostic, diagnosticOf } from "./diagnostic.js";
 import { encodeProduct, maxProductBytes, type ProductBytes } from "./product.js";
 
 /** What one version of a task says for itself. Its name and what it calls are not among it. */
-export interface LocalFields extends Omit<TaskText, "options"> {
+export interface LocalFields extends Pick<TaskText, "driver" | "source"> {
   /** The driver's own settings, already checked to be JSON. */
   readonly options: JsonObject;
   /** The executable format, and with it the loader that can open it. */

@@ -1,6 +1,7 @@
 import { taskName } from "@quasit/catalog";
 import type { Json } from "@quasit/core";
 
+import { authoredFields } from "./bounds.js";
 import type { Edit, Original, SaveRequest, ToolEdit } from "./request.js";
 import { SaveRefusal } from "./refusal.js";
 import { isSaveRequest } from "./schema.js";
@@ -21,7 +22,7 @@ function claimsOf(edit: Edit): Claim[] {
   }
   const member = memberKey(edit);
   if (edit.op === "editTask") {
-    const fields = ["driver", "source", "options", "tools"] as const;
+    const fields = ["driver", "tools", ...authoredFields] as const;
     return fields.filter(field => edit[field] !== undefined).map(field => [member, field]);
   }
   if ("cases" in edit) {

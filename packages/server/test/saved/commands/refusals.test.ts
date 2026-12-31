@@ -24,6 +24,24 @@ it.each<[string, Sent, string, string]>([
   ["a name no task can have", { edits: [{ ...create, name: "a//b" }] }, "malformed", "/edits/0/name"],
   ["an unknown driver", { edits: [{ ...create, driver: "shell" }] }, "malformed", "/edits/0/driver"],
   [
+    "a schema that is no text",
+    { edits: [{ ...create, inputSchemaText: {} }] },
+    "malformed",
+    "/edits/0/inputSchemaText",
+  ],
+  [
+    "a text that two edits give",
+    {
+      versions: [a],
+      edits: [
+        { op: "editTask", taskId: "a", limitsText: "{}" },
+        { op: "editTask", taskId: "a", limitsText: "" },
+      ],
+    },
+    "contradictory",
+    "/edits/1",
+  ],
+  [
     "an empty text to replace",
     { versions: [a], edits: [{ ...replace, oldText: "" }] },
     "malformed",

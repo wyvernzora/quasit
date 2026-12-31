@@ -46,6 +46,10 @@ const fields = {
   driver: { type: "string", enum: ["typescript", "inference"] },
   source: text,
   options: text,
+  description: text,
+  inputSchemaText: text,
+  outputSchemaText: text,
+  limitsText: text,
   tools: list(tool),
 };
 
@@ -53,7 +57,7 @@ const edit = (op: string, properties: Record<string, Schema>, ...optional: strin
   object({ op: { type: "string", const: op }, ...properties }, ...optional);
 
 const edits = [
-  edit("createTask", { name: id, ...fields }, "driver", "options", "tools"),
+  edit("createTask", { name: id, ...fields }, ...Object.keys(fields).filter(name => name !== "source")),
   { ...edit("editTask", { taskId: id, ...fields }, ...Object.keys(fields)), minProperties: 3 },
   edit("replace", { taskId: id, oldText: { type: "string", minLength: 1 }, newText: text }),
   edit("renameTask", { taskId: id, name: id }),

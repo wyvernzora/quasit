@@ -11,6 +11,7 @@ import { prepareSave } from "../../../src/saved/save/prepare.js";
 import { fakeKey } from "../fake-key.js";
 
 import { producer } from "./body-streams.js";
+import { plainContract } from "./contract.js";
 import { observedAt, saveBreakingCaller } from "./examples.js";
 
 export const key = fakeKey(7);
@@ -47,6 +48,7 @@ interface TaskGiven {
   readonly version?: string;
   readonly source?: string;
   readonly options?: string;
+  readonly contract?: Readonly<Partial<Record<keyof typeof plainContract, string>>>;
   readonly tools?: readonly LinkedBinding[];
 }
 
@@ -66,12 +68,14 @@ interface SetGiven {
 function stored({ tasks = [], cases = [] }: SetGiven) {
   const authored = new Map<VersionId, Uint8Array>();
   const members: SavedMembers = {
-    tasks: tasks.map(({ source = "export default () => 1;\n", options = "{}", tools = [], name, ...task }) => {
-      const fields = { name, driver: "typescript" as const, source, options, tools };
-      const saved = version(task.version ?? `${task.id}-v1`);
-      authored.set(saved, encodeTask(fields));
-      return { id: id(task.id), name, version: saved, digest: taskDigest(fields) };
-    }),
+    tasks: tasks.map(
+      ({ source = "export default () => 1;\n", options = "{}", tools = [], contract, name, ...task }) => {
+        const fields = { name, driver: "typescript" as const, source, options, tools, ...plainContract, ...contract };
+        const saved = version(task.version ?? `${task.id}-v1`);
+        authored.set(saved, encodeTask(fields));
+        return { id: id(task.id), name, version: saved, digest: taskDigest(fields) };
+      },
+    ),
     cases: cases.map(({ inputText = "{}", name, taskId, ...one }) => {
       const bytes = encodeCase({ name, taskId: id(taskId), inputText });
       const saved = version(one.version ?? `${one.id}-v1`);

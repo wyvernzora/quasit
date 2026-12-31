@@ -1,7 +1,5 @@
 import type { TaskProblem, TaskRefusal } from "@quasit/core";
 
-export type AuthoredField = TaskProblem["field"];
-
 /** A mistake that the author can correct in the field it names. */
 export interface Diagnostic extends Omit<TaskProblem, "reason" | "explanation"> {
   readonly code: string;

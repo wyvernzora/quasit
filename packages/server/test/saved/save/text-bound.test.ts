@@ -43,6 +43,8 @@ const long = "a".repeat(bound + 1);
 it.each<[string, Edit, string]>([
   ["createTask", { op: "createTask", name: "two", source: long }, "source"],
   ["editTask", { op: "editTask", taskId: id("a"), options: long }, "options"],
+  ["editTask", { op: "editTask", taskId: id("a"), inputSchemaText: long }, "inputSchemaText"],
+  ["editTask", { op: "editTask", taskId: id("a"), outputSchemaText: long }, "outputSchemaText"],
   ["createCase", { op: "createCase", taskId: id("a"), name: "y", inputText: long }, "inputText"],
   ["editCase", { op: "editCase", caseId: "c", inputText: long }, "inputText"],
 ])("holds the text of `%s` to the bound, whatever a body may hold", async (_op, edit, field) => {
@@ -52,4 +54,13 @@ it.each<[string, Edit, string]>([
   const observed = observe({ tasks: [{ id: "a", name: "one" }], cases: [{ id: "c", taskId: "a", name: "x" }] });
   const larger: SaveCommand = { ...command, request: { ...command.request, edits: [edit] } };
   expect(prepareSave(larger, observed)).toEqual(tooLong(0, field));
+});
+
+it.each(["description", "limitsText"] as const)("holds `%s` to 64 KiB, at the exact byte", async field => {
+  const observed = observe({ tasks: [{ id: "a", name: "one" }] });
+  const edits = (text: string) => [{ op: "editTask", taskId: "a", [field]: text }] as never;
+  const text = "é".repeat(32_768);
+  const { newTasks } = await prepared({ versions: [taskAt("a")], edits: edits(text) }, observed);
+  expect(newTasks.map(({ authored }) => decodeTask(authored)[field])).toEqual([text]);
+  expect(await prepare({ versions: [taskAt("a")], edits: edits(text + "x") }, observed)).toEqual(tooLong(0, field));
 });

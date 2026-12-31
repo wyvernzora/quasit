@@ -14,10 +14,18 @@ import {
 import { encodeFields } from "../../../src/saved/save/fields.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
 import { prepareSave } from "../../../src/saved/save/prepare.js";
+import { plainContract } from "../../support/saved/contract.js";
 import { accept, caseAt, id, observe, prepared, requestText, taskAt } from "../../support/saved/saving.js";
 
 const awkward = '﻿export default () => "$& $1 $$ é😀";\r\n\t\0 \n';
 const inputText = String.raw` { "zone": -0, "10": "later\r\n", "2": 1.0e0 }` + "\r\n";
+/** Each text as nothing but its own bytes would keep it. */
+const contract = {
+  description: " Says\r\n\u{FEFF}what\t",
+  inputSchemaText: '{ "type":"object",\r\n"properties":{"10":{},"2":{"const":-0}} }\n',
+  outputSchemaText: String.raw`{"type":"\u006fbject","minProperties":1.0e0}`,
+  limitsText: '{"maxTokens" : 0}',
+} as const;
 const pins = { zone: -0, note: "a\r\n" };
 const tools: LinkedBinding[] = [
   { alias: "b", link: { spelling: "kv/get", target: { kind: "builtin", id: id("k") } }, revision: "r", with: pins },
@@ -30,7 +38,13 @@ const tools: LinkedBinding[] = [
 ];
 
 it("saves what was written byte for byte, and tells each change of it apart", async () => {
-  const task = { name: "one", driver: "typescript" as const, source: awkward, options: ' {"b":1, "a":-0}\r\n' };
+  const task = {
+    name: "one",
+    driver: "typescript" as const,
+    source: awkward,
+    options: ' {"b":1, "a":-0}\r\n',
+    ...contract,
+  };
   const edits = [
     { op: "createTask", ...task },
     { op: "createCase", taskName: "one", name: "signed zero", inputText },
@@ -56,14 +70,14 @@ it("saves what was written byte for byte, and tells each change of it apart", as
 });
 
 it("reads back every field of a task and of its tools, in their order", () => {
-  const task = { name: "one", driver: "inference" as const, source: "", options: "not JSON", tools };
+  const task = { name: "one", driver: "inference" as const, source: "", options: "not JSON", ...contract, tools };
   // Vitest's equality tells -0 from 0.
   expect(decodeTask(encodeTask(task))).toStrictEqual(task);
   expect(decodeTask(encodeTask(task)).tools.map(({ alias }) => alias)).toEqual(["b", "a", "c"]);
 });
 
 it("digests every decision about a task but its name, whose member has it", () => {
-  const task = { name: "one", driver: "typescript" as const, source: "ab", options: "c", tools };
+  const task = { name: "one", driver: "typescript" as const, source: "ab", options: "c", ...contract, tools };
   const [first, ...rest] = tools;
   const others = [
     { ...task, driver: "inference" as const },
@@ -75,6 +89,41 @@ it("digests every decision about a task but its name, whose member has it", () =
   ];
   expect(new Set([task, ...others].map(taskDigest)).size).toBe(others.length + 1);
   expect(taskDigest({ ...task, name: "two" })).toBe(taskDigest(task));
+});
+
+const texts = { source: "a", options: "{}", ...contract };
+
+it.each(Object.keys(texts) as (keyof typeof texts)[])(
+  "saves another spelling of `%s` as another version",
+  async field => {
+    const task = { id: "a", name: "one", source: texts.source, options: texts.options, contract };
+    const observed = observe({ tasks: [task] });
+    const text = texts[field];
+    const edited = (written: string) =>
+      prepared({ versions: [taskAt("a")], edits: [{ op: "editTask", taskId: id("a"), [field]: written }] }, observed);
+    expect((await edited(text)).newTasks).toEqual([]);
+    const digests = [observed.draft.tasks[0]?.digest];
+    for (const written of [text + "\n", " " + text, text + "\r\n", text.replace("-0", "0") + "\t", ""]) {
+      const [saved] = (await edited(written)).newTasks;
+      // Only this text, and exactly as it was sent.
+      expect(saved && decodeTask(saved.authored)).toEqual({
+        ...{ name: "one", driver: "typescript", tools: [], ...texts },
+        [field]: written,
+      });
+      digests.push(saved?.member.digest);
+    }
+    expect(new Set(digests).size).toBe(6);
+  },
+);
+
+it("creates a task without a contract as one that is unfinished, and makes none up", async () => {
+  const { newTasks } = await prepared({ edits: [{ op: "createTask", name: "one", source: "" }] }, observe({}));
+  expect(newTasks.map(({ authored }) => decodeTask(authored))).toEqual([
+    {
+      ...{ name: "one", driver: "typescript", source: "", options: "{}", tools: [] },
+      ...{ description: "", inputSchemaText: "", outputSchemaText: "", limitsText: "{}" },
+    },
+  ]);
 });
 
 it("takes a pin as a value, so that neither the order of names like 10 and 2 nor the spelling of a number counts", async () => {
@@ -99,11 +148,24 @@ it("reads no bytes but its own, and says nothing of them", () => {
   expect(() => decodeTask(one)).toThrow("A saved version cannot be read");
 });
 
-it("keeps nothing of stored text in the error for it", () => {
-  const damaged = encodeFields(["quasit saved task 1", "one", "typescript", "", "{}", "secret, not JSON"]);
+const tool = ["call", "kv/get", ["builtin", "k"], null, null, null];
+const written = ["quasit saved task 2", "one", "typescript", "", "{}", ...Object.values(plainContract)];
+
+it.each<[string, readonly string[]]>([
+  ["another form", ["quasit saved task 1", ...written.slice(1)]],
+  ["a field too few", written.slice(0, -1)],
+  ["another driver", written.with(2, "shell")],
+  ["a tool that is no JSON", [...written, "secret, not JSON"]],
+  ["a tool with more than its fields", [...written, JSON.stringify([...tool, "secret"])]],
+  ["a tool with fewer", [...written, JSON.stringify(tool.slice(0, -1))]],
+  ["a task as target without its ID", [...written, JSON.stringify(tool.with(2, ["task"]))]],
+  ["an unresolved target with an ID", [...written, JSON.stringify(tool.with(2, ["unresolved", "secret"]))]],
+  ["a target of another kind", [...written, JSON.stringify(tool.with(2, ["secret", "k"]))]],
+])("reads no stored task with %s, and keeps nothing of its text in the error", (_case, fields) => {
+  expect(decodeTask(encodeFields([...written, JSON.stringify(tool)])).tools).toHaveLength(1);
   let error: unknown;
   try {
-    decodeTask(damaged);
+    decodeTask(encodeFields(fields));
   } catch (thrown) {
     error = thrown;
   }

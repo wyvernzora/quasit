@@ -16,6 +16,7 @@ import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import { applyReceiptSchema } from "../../../src/store/saved/receipts/schema.js";
 import { applySavedSchema } from "../../../src/store/saved/schema.js";
 import type { PostgresOptions } from "../../../dist/store/open/postgres.js";
+import { plainContract } from "../saved/contract.js";
 import { accept, key } from "../saved/saving.js";
 import { openPool, randomName } from "../store/database.js";
 
@@ -173,6 +174,7 @@ export const createTask = (name: string, source = "export default () => 1;\n", t
   op: "createTask",
   name,
   source,
+  ...plainContract,
   tools,
 });
 

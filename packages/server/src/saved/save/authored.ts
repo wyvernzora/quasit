@@ -1,14 +1,15 @@
 import { createHash } from "node:crypto";
 
-import { codes, type Json, type JsonObject, QuasitError } from "@quasit/core";
+import { codes, QuasitError } from "@quasit/core";
 
-import { encodeJson } from "../../durable/encode-json.js";
+import type { AuthoredField } from "../commands/bounds.js";
 import type { TaskText } from "../commands/request.js";
 import { authoredDigest } from "../identity/digest.js";
 import type { Digest, ObjectId } from "../identity/ids.js";
-import type { Link, LinkedBinding, ProposedBinding } from "../link/target.js";
+import type { LinkedBinding, ProposedBinding } from "../link/target.js";
 
 import { decodeFields, encodeFields } from "./fields.js";
+import { decodeTool, encodePins, encodeTool } from "./link-text.js";
 
 /** What an author decides of a task. A tool can still be a choice by name. */
 export interface TaskFields<Tool = ProposedBinding> extends TaskText {
@@ -25,70 +26,28 @@ export interface CaseFields {
 }
 
 /**
- * A task is these fields as `encodeFields` writes them: the form, then name, driver, source and options, then one for
- * each tool, in order. A tool is the JSON text of `[alias, spelling, target, revision, [input, output], with]`, with
- * null for what is absent, where a target is `[kind]`, `[kind, id]` or, for a connection, `[kind, id, tool]`. Change the
- * number whenever this changes.
- *
- * What a tool pins is kept as a value: neither the order of names that read as integers, which JavaScript sorts, nor
- * the spelling of a number is. A fraction with more digits than a double holds is rounded to the nearest one, so that
- * `0.12345678901234567890` is stored as `0.12345678901234568`.
+ * A task is these fields as `encodeFields` writes them: the form, name and driver, then each text of `writtenFields` in
+ * that order, then one for each tool, in order, as `encodeTool` writes it. Change the number whenever this changes.
  */
-const taskForm = "quasit saved task 1";
+const taskForm = "quasit saved task 2";
+
+/** The order in which the texts of a task are stored and digested. */
+const writtenFields = [
+  "source",
+  "options",
+  "description",
+  "inputSchemaText",
+  "outputSchemaText",
+  "limitsText",
+] as const satisfies readonly AuthoredField[];
 
 /** A case is these fields: the form, then name, the ID of the task that owns it, and the text of its input. */
 const caseForm = "quasit saved case 1";
 
-const maxToolBytes = 16 * 1024 * 1024;
+const textsOf = (task: TaskText) => writtenFields.map(field => task[field]);
 
-type TargetText = readonly [kind: Link["target"]["kind"], id?: ObjectId, tool?: string];
-type PinsText = readonly [
-  revision: string | null,
-  expected: readonly [input: JsonObject, output: JsonObject] | null,
-  pins: JsonObject | null,
-];
-type ToolText = readonly [alias: string, spelling: string, target: TargetText, ...pins: PinsText];
-
-const jsonText = (value: ToolText | PinsText) => encodeJson(value as unknown as Json, maxToolBytes);
-
-function targetText(target: Link["target"]): TargetText {
-  switch (target.kind) {
-    case "unresolved":
-      return [target.kind];
-    case "connection":
-      return [target.kind, target.id, target.tool];
-    default:
-      return [target.kind, target.id];
-  }
-}
-
-const pinsText = ({ revision, expected, with: pins }: LinkedBinding): PinsText => [
-  revision ?? null,
-  expected ? [expected.input, expected.output] : null,
-  pins ?? null,
-];
-
-const toolText = (tool: LinkedBinding): ToolText => [
-  tool.alias,
-  tool.link.spelling,
-  targetText(tool.link.target),
-  ...pinsText(tool),
-];
-
-function toolOf(text: string): LinkedBinding {
-  const [alias, spelling, [kind, id, tool], revision, expected, pins] = JSON.parse(text) as ToolText;
-  const target = { kind, ...(id !== undefined && { id }), ...(tool !== undefined && { tool }) } as Link["target"];
-  return {
-    alias,
-    link: { spelling, target },
-    ...(revision !== null && { revision }),
-    ...(expected && { expected: { input: expected[0], output: expected[1] } }),
-    ...(pins && { with: pins }),
-  };
-}
-
-export const encodeTask = ({ name, driver, source, options, tools }: TaskFields<LinkedBinding>) =>
-  encodeFields([taskForm, name, driver, source, options, ...tools.map(tool => jsonText(toolText(tool)))]);
+export const encodeTask = (task: TaskFields<LinkedBinding>) =>
+  encodeFields([taskForm, task.name, task.driver, ...textsOf(task), ...task.tools.map(encodeTool)]);
 
 export const encodeCase = ({ name, taskId, inputText }: CaseFields) =>
   encodeFields([caseForm, name, taskId, inputText]);
@@ -110,13 +69,22 @@ function readStored<Fields>(read: () => Fields) {
   }
 }
 
+function driverOf(text: string | undefined): TaskText["driver"] {
+  if (text !== "typescript" && text !== "inference") {
+    throw new TypeError("Another driver");
+  }
+  return text;
+}
+
 export const decodeTask = (bytes: Uint8Array): TaskFields<LinkedBinding> =>
   readStored(() => {
-    const [name, driver, source, options, ...tools] = decodeForm(taskForm, bytes);
-    if (name === undefined || driver === undefined || source === undefined || options === undefined) {
+    const [name, driver, ...rest] = decodeForm(taskForm, bytes);
+    if (name === undefined || rest.length < writtenFields.length) {
       throw new TypeError("A field is missing");
     }
-    return { name, driver: driver as TaskText["driver"], source, options, tools: tools.map(toolOf) };
+    const texts = Object.fromEntries(writtenFields.map((field, index) => [field, rest[index]]));
+    const tools = rest.slice(writtenFields.length).map(decodeTool);
+    return { name, driver: driverOf(driver), ...(texts as Record<AuthoredField, string>), tools };
   });
 
 export const decodeCase = (bytes: Uint8Array): CaseFields =>
@@ -129,13 +97,11 @@ export const decodeCase = (bytes: Uint8Array): CaseFields =>
   });
 
 /** Without the name, which every member of a set has beside this digest, so that a rename leaves it as it is. */
-export function taskDigest({ driver, source, options, tools }: TaskFields<LinkedBinding>) {
-  const pins = tools.map(tool => jsonText(pinsText(tool)));
-  return authoredDigest(
-    [driver, source, options, ...pins].map(part => Buffer.from(part)),
-    tools,
+export const taskDigest = (task: TaskFields<LinkedBinding>) =>
+  authoredDigest(
+    [task.driver, ...textsOf(task), ...task.tools.map(encodePins)].map(part => Buffer.from(part)),
+    task.tools,
   );
-}
 
 export const caseDigest = (authored: Uint8Array) =>
   createHash("sha256").update("quasit saved case digest 1\0").update(authored).digest("hex") as Digest;

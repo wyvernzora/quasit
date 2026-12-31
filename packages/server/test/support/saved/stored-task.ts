@@ -4,6 +4,8 @@ import type { ObjectId, VersionId } from "../../../dist/saved/identity/ids.js";
 import type { LinkedBinding } from "../../../dist/saved/link/target.js";
 import { encodeTask, taskDigest, type TaskFields } from "../../../dist/saved/save/authored.js";
 
+import { plainContract } from "./contract.ts";
+
 export type StoredFields = Partial<TaskFields<LinkedBinding>>;
 
 /** A stored task, as the set that selects it tells of it. */
@@ -13,6 +15,7 @@ export function stored(given: StoredFields): PreparationRequest {
     driver: "typescript" as const,
     source: "export default () => 1;",
     options: "{}",
+    ...plainContract,
     tools: [],
     ...given,
   };

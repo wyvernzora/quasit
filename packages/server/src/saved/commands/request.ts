@@ -19,8 +19,15 @@ export type Original = TaskOriginal | CaseOriginal;
 export interface TaskText {
   readonly driver: "typescript" | "inference";
   readonly source: string;
-  /** JSON as text, since its spelling is the author's. It need not be valid to be saved. */
+  /** JSON as text, since its spelling is the author's. It need not be valid to be saved, and nor need the texts below. */
   readonly options: string;
+  /** What the task does, for whoever may call it. */
+  readonly description: string;
+  /** The JSON Schemas of what the task takes and gives. An empty text is one that is still to be written. */
+  readonly inputSchemaText: string;
+  readonly outputSchemaText: string;
+  /** The JSON object of the limits that the task sets itself. What it leaves out is for the host to say. */
+  readonly limitsText: string;
 }
 
 type Pins = Pick<ToolBinding, "alias" | "revision" | "expected" | "with">;

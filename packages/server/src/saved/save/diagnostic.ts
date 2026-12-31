@@ -1,10 +1,10 @@
 import type { Json } from "@quasit/core";
 
+import type { AuthoredField } from "../commands/bounds.js";
 import type { ObjectId } from "../identity/ids.js";
 import { bodyReaderLimits } from "../input/reader.js";
 import { BodyRefusal } from "../input/refusal.js";
 import { TokenCheck } from "../input/token-check.js";
-import type { AuthoredField } from "../prepare/diagnostic.js";
 
 /** Something in the draft that its author has to correct before it can run. It does not keep the draft from being saved. */
 export interface SavedDiagnostic {

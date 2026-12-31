@@ -11,7 +11,7 @@ import type { Digest } from "./ids.js";
 const maxTextBytes = 16 * 1024 * 1024;
 
 /** Change it whenever the form of what `authoredDigest` digests changes. */
-const authoredVersion = 1;
+const authoredVersion = 2;
 
 /** Change it whenever the same links are projected differently, or the form of what `executionDigest` digests changes. */
 const linkerVersion = 1;
