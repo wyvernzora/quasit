@@ -729,6 +729,39 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   too small for a double as `0`, and a fraction with more digits than a double holds as the nearest
   double. An integer that would be rounded is refused. The request's own bytes are kept exactly for
   its receipt. A fix would take a pin as text, as the options of a task are taken.
+- **A save of many large tasks ends at the limit of a decision.** A save writes a new version of every
+  member that it changes, each with its source, its options and what its tools pin, so a small request
+  can write hundreds of megabytes in one transaction (`insertDraft` in
+  `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that renames 200 tasks of
+  about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has, on a loaded machine.
+  With large pins beside the sources it ended with `timeout`, and again when it was sent again.
+  Nothing is stored then, and the session stays usable. Other decisions wait meanwhile. Nothing serves
+  a save yet. A fix would bound the bytes that one save may write, counted by what is written and not
+  by what is sent.
+- **Every save reads the content of every case.** The name of a case is only in its content, so
+  `readMembers` in `packages/server/src/store/saved/draft/members.ts` reads all cases of the draft and
+  of Live, and again each time the save is prepared anew. Finding callers reads up to 32 MB of tasks
+  as well. It is outside the lock, but a save slows as the workspace grows. Nothing serves a save yet.
+  A fix would store the name beside the case version, or keep what was read by version ID.
+- **One damaged task or case keeps others from being saved.** `saveCoverage` in
+  `packages/server/src/saved/save/coverage.ts` reads the links of every task in the draft, and
+  `readCaseContents` in `packages/server/src/store/saved/draft/members.ts` decodes every case of the
+  draft and of Live for its name. A version that cannot be read rejects the save with "A saved version
+  cannot be read", without naming it. For a task that stops once the draft holds more than 32 MB to
+  read for callers. For a case it never stops, and the save that deletes the damaged case is rejected
+  as well. Nothing serves a save yet. A fix would name the member and let a save that replaces or
+  removes it through.
+- **A stale save can be refused for good where a conflict is the answer.** If preparing a command
+  fails with a `SaveRefusal`, `commitSave` in `packages/server/src/saved/save/commit.ts` throws it
+  once the selection is confirmed, before any stamp is compared. Live has a case under task `a`, the
+  draft moved it to task `b`, and the author sees that. Someone else deletes `a`. The author's discard
+  of the case to Live is then refused as `ownerless`, though it was valid on the draft they saw.
+  Nothing is stored. Nothing serves a save yet. A fix would compare the stamps of what the request
+  names before the refusal is thrown.
+- **Under steady saves a sender can be told to try again.** After five preparations that other saves
+  overtook, `saveDraft` in `packages/server/src/saved/save/save.ts` answers `busy`, and no order is
+  kept among those who wait. Nothing is stored and the same request can be sent again. Nothing serves
+  a save yet. A fix would prepare one save at a time.
 
 ## Console
 
@@ -1517,3 +1550,13 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `packages/server/test/saved/save` passing. The code does all four rightly. A fix would discard a
   task and a case whose live version has moved, would save options and a replacement that begin and
   end with white space, and would create a task with broken options.
+- **Five faults in the commit of a save pass its tests.** A save that was prepared before a
+  publication is refused by two comparisons, of Live and of the code sequence (`isCurrent` in
+  `packages/server/src/saved/save/selection.ts`), and the one test for it changes both at once, so
+  either may be removed. The comparison of a case's stored owner with its membership
+  (`packages/server/src/store/saved/draft/members.ts`), the bound of 32 MiB after which a check covers
+  every task (`packages/server/src/saved/save/coverage.ts`), and the copies that `saveDraft` makes of
+  a receipt's bytes can each be removed as well, with `packages/server/test/durable/admission`,
+  `test/saved/save` and `test/store/saved/draft` passing. The code does all five rightly. A fix would
+  publish with Live or the code changed alone, store a case under another owner than its membership
+  has, save over a draft of more than the bound, and change the bytes of a command while it waits.
