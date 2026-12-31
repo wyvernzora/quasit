@@ -20,8 +20,11 @@ export interface TaskCall {
 }
 
 export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained" | "startedAt"> {
-  /** Resolves once the time of the task has begun. It may have been stopped by then. */
-  enter?(): Promise<void>;
+  /**
+   * Resolves once the time of the task has begun, with whether that is one time for all that follows. Otherwise it is
+   * counted again once the driver is opened. The task may have been stopped by then.
+   */
+  enter?(): Promise<boolean>;
   /** Resolves once every call of the task has ended. */
   drain(): Promise<unknown>;
 }
@@ -33,27 +36,28 @@ export async function executeTask(
   trace?: InvocationTrace,
 ): Promise<JsonObject> {
   const { driver, task } = resolved;
-  const { artifact, manifest } = task;
   const { deadline } = budget;
   const calls: TaskCalls = own ?? dispatchCalls(resolved, options, budget, trace);
   let execution: Execution | undefined;
+  let hasOneTime = false;
   const lifetime = { disposed: false };
   try {
     acceptInput(resolved, input);
     const invocation = invocationHandle({ budget, deadline, calls, trace, options, lifetime });
     if (calls.enter) {
       // Also past the deadline, so that the task's steps do not depend on the moment its time ran out.
-      await calls.enter();
+      hasOneTime = await calls.enter();
     }
     // With nothing awaited before the driver is opened, since a stop can come at any moment until then.
     deadline.check();
-    execution = await driver.open(artifact, contractOf(manifest), invocation);
-    // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
-    deadline.restart();
+    execution = await driver.open(task.artifact, contractOf(task.manifest), invocation);
+    if (!hasOneTime) {
+      // Time spent opening, for example waiting for a free session, does not count against the task's own timeout.
+      deadline.restart();
+    }
     deadline.check();
     const result = await execution.run(input);
-    deadline.check();
-    return acceptOutput({ resolved, name: manifest.name }, result, budget, deadline);
+    return acceptOutput(resolved, result, budget);
   } catch (error) {
     deadline.check();
     throw failTask(deadline, error);
@@ -128,16 +132,13 @@ function acceptInput({ input: accepts, task }: BoundTask, input: JsonObject) {
 
 const contractOf = ({ name, description, input, output }: TaskManifest) => ({ name, description, input, output });
 
-function acceptOutput(
-  { resolved, name }: { resolved: BoundTask; name: string },
-  result: JsonObject,
-  budget: RunBudget,
-  deadline: RunBudget["deadline"],
-) {
+function acceptOutput(resolved: BoundTask, result: JsonObject, budget: RunBudget) {
+  const { deadline } = budget;
+  deadline.check();
   const output = snapshotJson(result);
   budget.charge("maxBytes", output.bytes);
   if (!resolved.output(output.data)) {
-    throw new QuasitError(codes.invalid, "Invalid output for " + name);
+    throw new QuasitError(codes.invalid, "Invalid output for " + resolved.task.manifest.name);
   }
   deadline.check();
   deadline.finish({ value: output.data });

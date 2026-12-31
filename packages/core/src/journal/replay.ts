@@ -117,6 +117,11 @@ export class Replay {
     throw cancelled();
   }
 
+  /** Whether an earlier attempt entered the task at `path`. */
+  hasEntry(path: string) {
+    return [...this.#journal.saved.values()].some(step => step.path === path && step.kind === "enter");
+  }
+
   /** Whether an earlier attempt saved more of the task at `path` than that it was called. */
   hasStepsAfterOpen(path: string) {
     const steps = [...this.#journal.saved.values()];

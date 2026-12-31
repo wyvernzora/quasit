@@ -147,6 +147,8 @@ export interface World extends Partial<EvaluationHost> {
   readonly handlers: Readonly<Record<string, Handler>>;
   /** Whether the driver reports that it is drained. */
   readonly reports?: boolean;
+  /** What the driver waits for as it opens a task. */
+  readonly opening?: (name: string) => Promise<unknown>;
 }
 
 /** Evaluate `root` against a journal that holds `saved`. */
@@ -166,22 +168,25 @@ export function serve(world: World) {
 }
 
 function hosting(world: World) {
-  const { revisions, handlers, reports = true, ...host } = world;
+  const { revisions, handlers, reports = true, opening, ...host } = world;
   const opened: string[] = [];
   const disposed: string[] = [];
   const signals: AbortSignal[] = [];
   const fake: TaskDriver = {
     versions: [1],
-    open: (_artifact, { name }, invocation) => {
+    open: async (_artifact, { name }, invocation) => {
       opened.push(name);
       signals.push(invocation.signal);
+      if (opening) {
+        await opening(name);
+      }
       const handle = handlers[name] ?? (() => Promise.resolve({ ran: name }));
       const start = (input: JsonObject) => handle(reports ? reporting(invocation) : invocation, input);
       const dispose = async () => {
         await setImmediate();
         disposed.push(name);
       };
-      return Promise.resolve({ run: start, dispose });
+      return { run: start, dispose };
     },
     close: () => Promise.resolve(),
   };

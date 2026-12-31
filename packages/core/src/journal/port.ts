@@ -55,10 +55,12 @@ export interface TaskEntry {
 
 /**
  * What core gives to be recorded at each kind of step. A host tool's call has an open and a result. A task's has an
- * open and a close, and between them an `enter` from its turn, from which its time counts. It has none if it was refused,
- * its input breaks its contract, it was cancelled before its turn, or its limit is zero or its caller had stopped.
- * Nor has the root if its run failed or ran out of time before its tools were bound. A task that is stopped before its
- * driver is opened, by its own deadline too, has one.
+ * open and a close, and between them an `enter` from its turn. The time of a called task counts from it if the host
+ * gives a clock and this evaluation is the one that enters the task. A task has no `enter` if it was refused, its input
+ * breaks its contract, it was cancelled before its turn, or its limit is zero or its caller had stopped, nor, without a
+ * clock, if its time was over as soon as its account was made. Nor has the root if its run failed or ran out of time
+ * before its tools were bound. A task that is stopped later but before its driver is opened, by its own deadline too,
+ * has one.
  */
 export interface JournalBodies {
   readonly open: CallOpening;

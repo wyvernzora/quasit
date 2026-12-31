@@ -3,20 +3,26 @@ import type { JsonObject } from "../json.js";
 import { snapshotJson } from "../snapshot-json.js";
 
 import { outcomeOf } from "./outcome.js";
-import type { CallOutcome, JournalStep, Refusal } from "./port.js";
+import type { CallOutcome, JournalStep, Recorded, Refusal } from "./port.js";
 import { type AnswerCharge, chargeSaved } from "./saved-charge.js";
 import { endOf, type TimeBounds } from "./time.js";
 import type { Turns } from "./turns.js";
+
+/** What the journal holds of a task's turn. */
+export interface Entered extends Recorded<"enter"> {
+  /** An earlier attempt had recorded it. */
+  readonly isSaved: boolean;
+}
 
 /** A call whose open is durable. */
 export interface OpenedCall {
   /** When the call was issued, the same in every evaluation of the run. */
   readonly at: number;
   /**
-   * Record that the task has its turn and its time begins, and answer until when it may run. A host tool's call has no
-   * such step.
+   * Record that the task has its turn and its time begins, and answer from when until when it may run. A host tool's
+   * call has no such step.
    */
-  readonly enter: (bounds: TimeBounds) => Promise<number>;
+  readonly enter: (bounds: TimeBounds) => Promise<Entered>;
 }
 
 type Run = (opened: OpenedCall) => Promise<JsonObject>;
@@ -80,7 +86,7 @@ export function openCall(
 }
 
 /** Take the next position for the entry of a task, whose driver may be opened once this resolves. */
-async function enterTask(turns: Turns, { path, subject }: Place, bounds: TimeBounds) {
+async function enterTask(turns: Turns, { path, subject }: Place, bounds: TimeBounds): Promise<Entered> {
   const { replay } = turns;
   const entry = replay.take({ path, kind: "enter", subject }, at => Promise.resolve({ deadlineAt: endOf(at, bounds) }));
   if (!entry.isSaved && !replay.isCaughtUp && replay.hasStepsAfterOpen(path)) {
@@ -92,7 +98,7 @@ async function enterTask(turns: Turns, { path, subject }: Place, bounds: TimeBou
   if (path.includes("/") && body.deadlineAt !== endOf(body.at, bounds)) {
     replay.refuse(`What a saved entry says of a task's time is not what bounds it: enter of ${path}`);
   }
-  return body.deadlineAt;
+  return { ...body, isSaved: entry.isSaved };
 }
 
 /** The task runs also when its close is saved. That close has another name if the task now ends otherwise. */

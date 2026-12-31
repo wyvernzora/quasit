@@ -25,6 +25,8 @@ import type { Turns } from "./turns.js";
 export interface Evaluation {
   readonly turns: Turns;
   readonly context: RunContext;
+  /** The host gives the run's clock. The time of a task that is entered now is then one, from its entry on. */
+  readonly isTimed: boolean;
 }
 
 /** A task at its place in the call tree. */
@@ -48,15 +50,19 @@ interface OpenedTask extends PlacedTask {
 
 /** Run a task and the calls it makes, to the end of all of it. */
 export function runTask(evaluation: Evaluation, { opened, bounds, ...task }: OpenedTask, input: JsonObject) {
-  const { turns, context } = evaluation;
+  const { turns, context, isTimed } = evaluation;
   const { path, target, budget } = task;
   const queue = callQueue(path, turns);
   const caller = { ...task, deadlineAt: bounds.callerEnd };
   const enter = async () => {
-    caller.deadlineAt = await opened.enter(bounds);
+    const { at, deadlineAt, isSaved } = await opened.enter(bounds);
+    caller.deadlineAt = deadlineAt;
+    // One that an earlier attempt entered has its time from when its account was made.
+    budget.deadline.begin(isSaved ? undefined : at);
     freeWhenStopped(budget, () => {
       turns.resume(path);
     });
+    return isTimed && !isSaved;
   };
   const calls = { ...taskCalls(evaluation, caller, queue), startedAt: opened.at, enter };
   turns.resume(path);
@@ -200,7 +206,7 @@ function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, 
   const { limits } = target.task.manifest;
   const run = async (opened: OpenedCall) => {
     try {
-      const scope = budget.child(limits, input.bytes);
+      const scope = budget.child(limits, input.bytes, { beginsLater: evaluation.isTimed });
       const bounds = { timeoutMs: limits?.timeoutMs ?? Infinity, callerEnd: caller.deadlineAt };
       return await toItsEnd(scope, runTask(evaluation, { path, target, budget: scope, opened, bounds }, input.data));
     } catch (error) {

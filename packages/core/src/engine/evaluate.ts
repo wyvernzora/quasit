@@ -1,5 +1,6 @@
 import type { EdgeDecorator } from "../bind/tools.js";
 import { ceilingsOf, limitsFor } from "../budget/limits.js";
+import type { Clock } from "../budget/deadline.js";
 import { RunBudget } from "../budget/run.js";
 import { QuasitError } from "../errors.js";
 import { openCall, type OpenedCall } from "../journal/open-call.js";
@@ -30,6 +31,14 @@ export type EvaluationHost = Pick<
   readonly decorateEdge?: EdgeDecorator;
 };
 
+/** The time of a run, in whole milliseconds. */
+export interface EvaluationClock extends Clock {
+  /** Since the epoch, by the clock from which the journal takes the time of each step. It never goes back. */
+  readonly now: () => number;
+  /** When the time of the run is over by `now`. */
+  readonly endsAt: number;
+}
+
 export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
   /** Stops the evaluation. It gives a call that this cuts off no outcome. */
   readonly signal?: AbortSignal;
@@ -38,6 +47,13 @@ export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
    * the root records of its time, and stops nothing. By default the root's time is bounded by its own limit alone.
    */
   readonly deadlineAt?: number;
+  /**
+   * With it, each task that this evaluation enters has one time, in which its entry is stored, its driver is opened and
+   * the task runs. The root's counts from when its account is made and is over at `clock.endsAt` at the latest, a called
+   * task's counts from its entry, and neither goes past the end of a task above. Without it, or if an earlier attempt entered the task, its
+   * time counts from when its account was made, and again once its driver was opened.
+   */
+  readonly clock?: EvaluationClock;
   readonly task: string;
   readonly input: JsonObject;
 }
@@ -76,7 +92,11 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
   const root = resolve(run.task);
   const path = "0";
   const turns = new Turns(replay);
-  const evaluation = { turns, context: { modes, onCleanupError: host.onCleanupError } };
+  const evaluation = {
+    turns,
+    context: { modes, onCleanupError: host.onCleanupError },
+    isTimed: run.clock !== undefined,
+  };
 
   async function runRoot(budget: RunBudget, opened: OpenedCall, timeoutMs: number) {
     budget.tighten(root.task.manifest.limits);
@@ -94,7 +114,8 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       const ceilings = ceilingsOf(host.limits)();
       // Before the budget, which starts a timer that nothing would stop.
       const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
-      const budget = new RunBudget(ceilings, replay.signal);
+      const endsAt = replay.hasEntry(path) ? undefined : run.clock?.endsAt;
+      const budget = new RunBudget(ceilings, replay.signal, undefined, { clock: run.clock, endsAt });
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
       throw new QuasitError(failureCode(error), "Task failed: " + run.task);

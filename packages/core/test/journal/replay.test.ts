@@ -213,7 +213,10 @@ it("rejects with a difference or the journal's own error at the root's close, al
     ...memory,
     // By its kind and not its position, which depends on whether the root's time ran out before its entry.
     record: (position, name, step, write) =>
-      step.kind === "close" ? Promise.reject(lost) : memory.record(position, name, step, write),
+      // In a later turn, as a real journal does, so that a close which nothing waits for is found out.
+      step.kind === "close"
+        ? setImmediate().then(() => Promise.reject(lost))
+        : memory.record(position, name, step, write),
   };
   await expect(attempt({ ...world({ root }), revisions }, records).result).rejects.toThrow(ReplayError);
   await expect(attemptOn({ ...world({ root }), revisions }, losing).result).rejects.toBe(lost);

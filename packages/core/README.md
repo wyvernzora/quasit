@@ -317,7 +317,8 @@ for the root task and when the call gets its slot for a callee, until its
 driver has opened it, and then starts again from that moment. Opening, such as
 waiting for an inference session, and running therefore each get at most the
 timeout, and every caller's deadline still bounds both. A run can thus last up
-to the time its root task took to open plus the timeout. If the caller stops
+to the time its root task took to open plus the timeout. A run that is
+[evaluated by a clock](#evaluating-a-run-against-a-journal) gives a task one time for both. If the caller stops
 first, the call never runs. It fails with `timeout`
 or `limit` when the caller ran out of time or budget, and with `cancelled`
 otherwise, even when the caller returns or throws a failure of its own. A limit
@@ -382,7 +383,21 @@ both. They time a task:
   [TypeScript driver](../driver-typescript/README.md#dates) does, lets the task read one time each time.
 - An `enter` holds `deadlineAt`, until when the task may run: its `timeoutMs` from the `at` of the `enter`,
   but never past the `deadlineAt` of its caller, or past that of the run for the root, which the host gives
-  with the run. Nothing stops a task at that time yet.
+  with the run.
+
+A host that also gives the run a `clock` has each task stopped at the end of one time, in which its `enter` is
+stored, its driver is opened and it runs. `clock.now()` is the clock by which the journal gives each `at`, and
+must not go back; `clock.endsAt` is when the run's time is over by that clock.
+
+- A called task's time begins at the `at` of its `enter`. The wait for its turn and the check of its input cost
+  it nothing, and only its caller can be stopped by them. One whose time is over once the `enter` is stored
+  ends with `timeout` and its driver is not opened.
+- The root's begins as soon as its open is stored, and is over at `clock.endsAt` at the latest. So its tools
+  are bound within it.
+- No task goes past the end of one above it.
+
+Without a `clock`, a task's time is counted as the served engine does: from when its call goes on, and again
+once its driver is opened. So is that of a task whose `enter` an earlier attempt saved.
 
 A task gets an output as its JSON text would give it, so no two places in it are one object, but with
 the sign of each zero. A driver must not change an output or an error after handing it to the engine;
@@ -413,7 +428,7 @@ A repeated evaluation keeps these promises:
   have cost what it says, when steps of a task are saved without its `enter`, or when a saved `enter` of
   a called task has another end than its own time and its caller give it. Such a task's driver is not
   opened. The root's `enter` is taken as it is saved: its end is the one that the attempt which recorded it had, though a
-  host may give the run another since, and nothing enforces it yet. A task whose open alone is saved
+  host may give the run another since, and a later attempt does not enforce it. A task whose open alone is saved
   starts as a new one does. When the journal itself fails, the evaluation stops with the journal's own
   error.
 
@@ -471,7 +486,7 @@ It does not promise more than that:
   [durable runs](../server/README.md#evaluated-runs) do.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.
-- Deadlines are not replayed. The time of a task that runs starts anew, whatever its `enter` says, so a
+- Deadlines are not replayed. The time of a task whose `enter` is saved starts anew, whatever that says, so a
   repeated evaluation can reach a deadline at another call, or not at all. It stops with a `ReplayError`
   if that leads elsewhere than what is saved.
 - Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
