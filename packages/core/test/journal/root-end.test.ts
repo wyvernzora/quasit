@@ -1,6 +1,6 @@
 import { setImmediate } from "node:timers/promises";
 
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
 import { codes, type Journal, type JsonObject, QuasitError, ReplayError } from "@quasit/core";
 
@@ -112,6 +112,25 @@ it("a tool that ignores its signal holds the end of the root, but not the notice
   tool.resolve({});
   expect(await ending(made.result)).toEqual(timeout);
   expect(outline(made.journal.records).slice(-2)).toEqual(["3 result 0/0 failed", "4 close 0 failed"]);
+});
+
+it("a caller that never looks at the notice is not ended by it", async () => {
+  const unhandled: unknown[] = [];
+  const note = (error: unknown) => unhandled.push(error);
+  process.on("unhandledRejection", note);
+  onTestFinished(() => {
+    process.off("unhandledRejection", note);
+  });
+  const { time, run } = clocked();
+  const driver = latch<JsonObject>();
+  const { result, settled } = attemptOn({ ...world({ root: driver.pass }), revisions }, memoryJournal(), run);
+  await driver.reached;
+  await time.pass(2 * timeoutMs);
+  expect(await ending(result)).toEqual(timeout);
+  driver.resolve({});
+  await settled;
+  await setImmediate();
+  expect(unhandled).toEqual([]);
 });
 
 it("a limit that stops the root is no notice of its own, and its end does not wait for the driver", async () => {

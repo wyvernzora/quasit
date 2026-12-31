@@ -162,7 +162,7 @@ export function attemptOn<J extends Journal>(world: World, journal: J, run: Part
   const { options, ...seen } = hosting(world);
   const { response, result, settled } = evaluateRun(options, { task: "root", input: {}, ...run }, journal);
   return {
-    response: bounded("response", response),
+    response,
     result: bounded("result", result),
     settled: bounded("settled", settled),
     journal,
