@@ -783,6 +783,67 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   milliseconds, and Postgres turns 9,007,199,254,740,971 of them into an interval 504 microseconds
   shorter. No caller asks for such a lifetime. A fix would refuse lifetimes above a limit that a check
   can need.
+- **A database URL can lift the time limits of the reads of sealed arguments.** The database driver
+  lets the parameters of a connection string win over the options beside it. A URL with an empty
+  `query_timeout=` takes the watchdog from the pool of
+  `packages/server/src/durable/history/read-pool.ts`, and with an empty `statement_timeout=` beside it
+  a blocked or unanswered read has no end. A large value of either stretches that limit as far.
+  `query_timeout=0` does the opposite: the driver takes the text `0` for a limit of about a
+  millisecond, and every read fails. The stores' own pool passes its limits in the same way. It takes
+  an operator who writes these parameters, and nothing opens that pool yet. A fix would strip or
+  refuse these parameters when the URL is read.
+- **Only a read by ID is safe on the sessions for sealed arguments.** For any other listing the DBOS
+  SDK checks a session out itself and gives it back without an error, also when the watchdog has ended
+  its query, so a session with a silent peer would stay in the pool of
+  `packages/server/src/durable/history/read-pool.ts`. It does the same for one more query that it
+  makes when a read fails with SQLSTATE `40001`, which a read by ID on a primary does not get; that
+  read can then take longer than the two limits together. Inside a run the SDK also ignores the signal
+  that keeps it from repeating a read. The reader of sealed arguments does neither, and nothing else
+  uses the pool. A fix would have the pool take one ID instead of the library's whole filter.
+- **Opening the reads of sealed arguments can fail on a database that stops answering.** The DBOS
+  SDK's client looks at the schema when it is made. A refused connection passes there, and so does a
+  wrong or missing password, which then shows only at the first read. A query that fails or is not
+  answered rejects `openSealedReads` in `packages/server/src/durable/history/read-pool.ts`, with every
+  connection closed. Nothing calls it yet; whoever calls it at start-up must try again or go on
+  without it, since the server is to start without its database's help in this. A fix would make the
+  client at the first read.
+- **A read that waits for a session when the pool for sealed arguments closes is not ended by the
+  close.** The database driver's pool serves no waiting read once it ends, so the read is rejected
+  only at its own connection timeout, five seconds by default
+  (`packages/server/src/durable/history/read-pool.ts`). The timer of that wait keeps no process alive,
+  so in a process that has nothing else to do the read never settles. The server has. A fix would
+  reject the waiting reads when the pool closes.
+- **The stores' own pool keeps the socket of a connection attempt that failed.** The database driver's
+  pool forgets a session that failed to connect without closing its socket. With a URL that lacks its
+  password, 20 reads on the pool of `storesOnPool` (`packages/server/src/store/open/`) left 20 sockets
+  open that the pool did not count, until the server gave each up or the pool was closed. A start with
+  such a URL is refused before that, since the lock session fails first, so it takes connections that
+  begin to fail later, as after a change of the password or at the limit of the server's sessions. The
+  pool for sealed arguments destroys such a socket (`sessionsOn` in
+  `packages/server/src/durable/history/read-pool.ts`). A fix would give the stores' pool the same
+  client.
+- **A certificate file in the database URL that cannot be read can end the server while a read waits
+  for a session.** The database driver reads the file that `sslrootcert`, `sslcert` or `sslkey` names
+  for every new session. When a session fails while a read waits in the pool's queue, the pool makes
+  the replacement in a callback in which nothing handles what that read of the file throws, and the
+  process ends. It was seen on the pool of `packages/server/src/durable/history/read-pool.ts` with the
+  file removed while a third read waited on two sessions, and the driver's own pool, which the stores
+  use (`packages/server/src/store/open/`), does the same. Without a waiting read the throw only
+  rejects the read. Nothing opens the pool for sealed arguments yet; whoever does must give its reader
+  no more places than the pool has sessions, so that no read waits there. A fix would read such a file
+  once, when a pool is opened, and give every session its content.
+- **An answer that the database driver cannot parse ends the server.** A peer that answers the start
+  of a session with a kind of authentication the driver does not know, as a server set to GSS does,
+  makes the driver throw from the handler of the socket's data, where nothing catches it. Every
+  connection of the server to its database has this, the pool for sealed arguments included. It takes
+  a peer that does not speak the expected protocol. A fix would have to come from the driver, which
+  would report it as an error of the connection.
+- **A database URL that can never work leaves the pool for sealed arguments holding what it cannot
+  use.** With a port that is no number every read on the pool of
+  `packages/server/src/durable/history/read-pool.ts` fails and leaves a socket without a descriptor
+  until the close, which then takes its whole second. With a port out of range the pool counts two
+  sessions that never connect, for good, and every later read waits out its connection timeout.
+  Neither URL could ever work. A fix would refuse such a URL when the pool is opened.
 
 ## Console
 
@@ -1596,3 +1657,12 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. A failure of one of
   them says nothing of the code until the case fails alone. A fix would wait on an event where one
   exists and widen the bound where none does.
+- **Two properties of the pool for sealed arguments have no test that fails for them.** In
+  `packages/server/test/durable/history/read-pool.test.ts` the first case opens the pool with its
+  defaults and reaches none of them, and every other case gives its own limits, so with 50 sessions
+  and no limit of time as the defaults of `openSealedReads` all of them pass. The defaults are right:
+  two blocked reads ended after five seconds each, and a third that waited for a session likewise. And
+  the relay of the case that replaces a session looks for the server's error in one piece of what it
+  passes on, so if that error arrives split over two pieces the relay goes on forwarding, and the case
+  passes also when the pool does not destroy the socket. Fixes would read the limits from a pool
+  opened without options, and keep the start of the error across pieces.
