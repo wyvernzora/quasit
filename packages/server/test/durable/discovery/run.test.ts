@@ -210,75 +210,54 @@ durableTest("a discovery that failed in time is why the run ends, also by an att
   expect(log).toContain('"code":"evaluation_failed"');
 });
 
-durableTest("a source that failed stays failed once it is back, and answers need it not", async ({ durable }) => {
+const expecting = (target: string) => {
+  const { input, output } = toolOf(target).contract;
+  return { alias: target.replace("/", "_"), target, expected: { input, output } };
+};
+
+durableTest("a test run asks its sources nothing, whatever its plan does with each call", async ({ durable }) => {
+  const world = scripted({ a: [toolOf("a/one"), toolOf("a/two")], b: [toolOf("b/one")] });
+  const tasks = [taskOf("root", ["step", "a/one"]), taskOf("step", ["b/one", expecting("a/two"), "a/one"])];
+  const root: Handler = async ({ call }) => ({
+    recorded: await call("a_one", { n: 1 }),
+    mocked: await call("a_one", {}),
+    nested: await call("step", {}),
+  });
+  const answers = {
+    "a/one": [{ input: { n: 1 }, output: { recorded: true } }, { output: { mocked: true } }],
+    "a/two": [{ output: { expected: true } }],
+  };
+  const id = await startSourced(durable, serverOf(world), tasks, { test: { answers }, handlers: { root } });
+  const refusal = { refused: "Refused in a test run. Name it in live or give it an answer: b/one" };
+  const nested = { b_one: refusal, a_two: { expected: true }, a_one: { mocked: true } };
+  expect(await outputOfRun(durable, id)).toEqual({ recorded: { recorded: true }, mocked: { mocked: true }, nested });
+  expect(await recordedListing(id)).toEqual([unavailable("a"), unavailable("b")]);
+  expect(world.leases).toEqual({ acquired: 0, released: 0 });
+  expect(world.requests).toEqual([]);
+});
+
+durableTest("a test run does not begin that would call a source live, in a task below it too", async ({ durable }) => {
+  const world = scripted({ a: [toolOf("a/one")] });
+  const tasks = [taskOf("root", ["step"]), taskOf("step", ["a/one"])];
+  const test = { live: ["a/one"], answers: { "a/one": [{ output: {} }] } };
+  const id = await startSourced(durable, serverOf(world), tasks, { test });
+  await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
+  expect(await recordedListing(id)).toEqual([unavailable("a")]);
+  expect(world.leases).toEqual({ acquired: 0, released: 0 });
+  expect(world.requests).toEqual([]);
+});
+
+durableTest("a lost source fails a run that is no test, and is asked once", async ({ durable }) => {
   const world = scripted({ a: [] });
   world.answer("a", () => Promise.reject(new Error("sentinel of the source")));
-  const { input, output } = toolOf("a/one").contract;
-  const binding = { alias: "a_one", target: "a/one", expected: { input, output } };
-  const gate = Promise.withResolvers<undefined>();
-  const waiting = vi.fn();
-  const root: Handler = async ({ call, signal, drained }) => {
-    const first = await call("a_one", {});
-    waiting();
-    await heldBy(gate.promise, signal);
-    const second = call("a_one", { n: 1 });
-    drained?.();
-    return { first, second: await second };
-  };
-  const answers = { "a/one": [{ input: { n: 1 }, output: { pinned: true } }, { output: { mocked: true } }] };
   const log = await logged(async () => {
-    const id = await startSourced(durable, serverOf(world), [taskOf("root", [binding])], {
-      test: { answers },
-      handlers: { root },
-    });
-    await expect.poll(() => waiting.mock.calls, patience).toHaveLength(1);
-    world.answer("a", [toolOf("a/one")]);
-    gate.resolve(undefined);
-    expect(await outputOfRun(durable, id)).toEqual({ first: { mocked: true }, second: { pinned: true } });
+    const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
+    await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
     expect(await recordedListing(id)).toEqual([unavailable("a")]);
   });
   expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);
   expect(await columnsHolding("sentinel", durable.database)).toEqual([]);
   expect(log).not.toContain("sentinel");
-});
-
-durableTest.for([
-  ["that is no test", undefined],
-  ["whose test plan would make it live", { live: ["a/one"], answers: { "a/one": [{ output: {} }] } }],
-] as const)("a lost source fails a run %s", async ([, test], { durable }) => {
-  const world = scripted({ a: [] });
-  world.answer("a", () => Promise.reject(new Error("away")));
-  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], test && { test });
-  await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
-  expect(world.requests).toHaveLength(1);
-});
-
-durableTest("a test run does not call a source, though its plan makes the tool live", async ({ durable }) => {
-  const world = scripted({ a: [toolOf("a/one")] });
-  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], { test: { live: ["a/one"] } });
-  expect(await outputOfRun(durable, id)).toEqual({ a_one: refused });
-  expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);
-});
-
-durableTest("a run goes on without a source that is late, and ends once that has ended too", async ({ durable }) => {
-  const world = scripted({ a: [] });
-  const late = Promise.withResolvers<HostTool[]>();
-  world.answer("a", () => late.promise);
-  const tasks = [taskOf("root", ["a/one"])];
-  const test = { answers: { "a/one": [{ output: { mocked: true } }] } };
-  const id = await startSourced(durable, serverOf(world), tasks, { test });
-  await expect.poll(() => world.requests, patience).toHaveLength(1);
-  onTestFinished(runsTime.reset);
-  runsTime.skip(30_000);
-  await expect.poll(async () => (await outline(durable.database, id)).at(-1), patience).toBe("5 4:4:0:close");
-  // By the end of another run this one would have ended as well.
-  await outputOfRun(durable, await startSourced(durable, serverOf(scripted({})), [taskOf("root")]));
-  expect(await storedRun(durable.database, id)).toMatchObject({ status: "PENDING" });
-  expect(world.leases).toEqual({ acquired: 1, released: 0 });
-  late.resolve([toolOf("a/one")]);
-  expect(await outputOfRun(durable, id)).toEqual({ a_one: { mocked: true } });
-  expect(world.leases).toEqual({ acquired: 1, released: 1 });
-  expect(await recordedListing(id)).toEqual([unavailable("a")]);
 });
 
 durableTest("a run that fails without a source that is late also ends once that has ended", async ({ durable }) => {

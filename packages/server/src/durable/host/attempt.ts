@@ -1,5 +1,6 @@
 import { codes, type EvaluationHandle, type JsonObject, QuasitError } from "@quasit/core";
 
+import type { PrivateOperations } from "../private/operations.js";
 import type { Park } from "../workflow.js";
 
 import type { RunClock } from "./clock.js";
@@ -34,6 +35,8 @@ export type Stop = (error: unknown) => void;
 /** What holds for an attempt whose tasks have begun. */
 export interface Stoppable extends Conditions {
   readonly stop: Stop;
+  /** The private state of this evaluation, which the calls of a test run act on. */
+  readonly operations: Pick<PrivateOperations, "apply">;
 }
 
 const hasCode = (error: unknown, code: QuasitError["code"]) => error instanceof QuasitError && error.code === code;

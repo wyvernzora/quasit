@@ -66,7 +66,7 @@ it("a record has room for half as much again as its values, with 65,536 bytes be
 it("the largest claim is recorded with all that it won, in a run that may have no more bytes than it takes", async () => {
   const keyOf = (index: number) => String(index).padStart(4, "0").padEnd(512, "\u0001");
   const entries = Array.from({ length: 1000 }, (_, index) => ({ key: keyOf(index) }));
-  const operations = privateOperations();
+  const operations = privateOperations(() => 0);
   const input = { entries, ttlSeconds: 604_800 };
   const at = Number.MAX_SAFE_INTEGER - 604_800_000;
   const output = await operations.apply({ tool: "lease/claim", path: "0/1", at, input });

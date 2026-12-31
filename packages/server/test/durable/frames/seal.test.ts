@@ -60,7 +60,7 @@ const terms = {
 
 const lease = { key: "\u0000", id: "00000000-0000-4000-8000-00000000000a" };
 const win = { ...lease, expiresAt: at + 1000, position: 999 };
-const receipt = { at, order: 0, outcome: { status: "succeeded", digest: sha256 } } as const;
+const receipt = { at, order: 0, input: sha256, outcome: { status: "succeeded", digest: sha256 } } as const;
 
 const retry = { at, reason: "provider" } as const;
 const bodies: { [K in FrameKind]: FrameBodies[K][] } = {

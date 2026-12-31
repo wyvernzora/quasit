@@ -1,7 +1,7 @@
 import { namespace, type TaskManifest, type ToolBinding } from "@quasit/core";
 
 import { localTools } from "../../engine/tools/local.js";
-import { privateToolNames } from "../../engine/tools/private/state.js";
+import { privateTools } from "../../engine/tools/private/state.js";
 import type { Terms } from "../frames/kinds.js";
 
 import { type Graph, type Tasks, unsupported } from "./graph.js";
@@ -35,7 +35,7 @@ function faultOf({ target }: ToolBinding, { tasks, own, ownNamespaces }: Known) 
     if (tasks.has(target)) {
       return "both a task and a tool have that name";
     }
-    return privateToolNames.has(target) ? undefined : "that tool has no private state";
+    return privateTools.has(target) ? undefined : "that tool has no private state";
   }
   if (tasks.has(target)) {
     return undefined;

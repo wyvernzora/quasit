@@ -36,7 +36,8 @@ export interface Discovering {
  * Ask each source of the run's terms for its tools, once, and decide what the run may use of them. A source that fails,
  * is late or is no longer the connection that the run was admitted with is unavailable. Anything else that goes wrong is
  * no answer of a source, and rejects, as does the end of the run's own time. Once `closing` aborts this never settles,
- * since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it asked.
+ * since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it asked. A run
+ * with a private state asks no source, whose server would hear of it, and has each as unavailable.
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
   try {
@@ -66,6 +67,10 @@ async function listAll(discovering: Discovering, closing: AbortSignal) {
   const { terms, connections, clock, late, checkOwner } = discovering;
   if (terms.sources.length === 0) {
     return [];
+  }
+  if (terms.state === "private") {
+    // Core binds stand-ins for what a test run needs of them, which its plan answers or refuses.
+    return listingsOf(discovering, []);
   }
   await checkOwner();
   const { clear, ...waiting } = timeFor(clock, closing);

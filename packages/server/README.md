@@ -915,7 +915,7 @@ server's own tools, policy and connections make them, and nothing of the request
   nothing is decided of its tools before the [run asks it](#sources-of-tools).
 
 A binding to a name that both a task and a tool have has no answer and fails when the run binds it. So does
-one to a name that no task, tool or source has, unless a test run lost the source of that name and its plan
+one to a name that no task, tool or source has, unless the run is a test, which asks no source, and its plan
 answers the call. `refuseOtherTerms`
 refuses terms that are not exactly those of the run's tasks.
 
@@ -962,6 +962,7 @@ deletes one yet.
 was granted and bound. The [host](#evaluated-runs) puts these parts together.
 
 - **`discover`** asks each source of the run's terms once, all at the same time, on the run's first attempt.
+  Only a test run asks none and takes no connection: its answer has each source as `unavailable`.
   The answer is the run's first record. It has for each source, in the order of the terms, the whole
   descriptor of each tool that the run binds and what the policy answered for each binding of one. A source
   is `unavailable` when it fails, lists a tool twice or outside its name, is late, is not the connection
@@ -971,9 +972,8 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
 - **Its time** is 30 seconds for all sources together from when they are asked, or what is left of the
   [run's time](#evaluated-runs) where that is less. It is looked at before each source is asked and at each
   answer, so a source that keeps the process busy past it is late and the next is not asked. A source that
-  goes on after that keeps its connection until it ends. The run goes on without it and ends only once it has
-  ended too. If the run's own time ends before all is asked and checked, the run ends as `timeout` and there
-  is no listing. The two checks of the owner, before the sources are asked and after, are not under these 30
+  goes on after that keeps its connection until it ends, and the run ends only once it has ended too. If the
+  run's own time ends before all is asked and checked, the run ends as `timeout` and there is no listing. The two checks of the owner, before the sources are asked and after, are not under these 30
   seconds, only under the run's time. A close stops the lists and records nothing, so the next launch asks
   again.
 - **A listing that does not fit a record** ends the run as `record_too_large`, and so does a call whose path
@@ -981,8 +981,9 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
 - **`recordedTools`** makes the tools, the sources and the policy that the run is bound with out of its
   terms and that record alone, and refuses a record that is not of those terms. A run binds the same however
   the server has changed. A name beside one of the host's own tools that the run binds is no source, so the
-  run fails as it does for any tool that is missing. A lost source fails the run, except in a test run none
-  of whose tools of that source is live: core then binds stand-ins, which its plan answers or refuses.
+  run fails as it does for any tool that is missing. A source that is unavailable fails the run, except in a
+  test run none of whose tools of that source is live: core then binds stand-ins, which its plan answers or
+  refuses. A stand-in has the contract that a binding expects, or else takes and gives any object.
 - **`liveCalls`** decides on each new call, which a saved result, an answer of a test plan or a refusal is
   not. The policy must grant that one binding now, and one that throws grants nothing. The tool must be what
   was recorded: the same description, schemas, driver, schema tier and mark of only reading. A source is
@@ -996,13 +997,17 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   begins nothing more. If that is the run's, the run [ends as `timeout`](#evaluated-runs). If it is the task's
   alone, the task does, and its caller goes on.
 - **A test run** gets `isolatedCalls` in place of `liveCalls`, which refuses every run whose terms are for a
-  private state. `isolatedCalls` is given neither what the server stores nor its connections. It refuses every
-  call of the server's own tools, those that only read included, since nothing executes them on a private
-  state yet. A tool of a source runs only over a `RestrictedReader` of exactly its name, a capability that can do
-  nothing but read, and only if the plan's `live` names it, the policy still grants it, and it is what was
-  recorded. That a tool or its connection says it only reads makes it none. The server has no such reader, so no
-  test run calls a source, whatever its plan makes live. It still asks each source for its tools, as any run
-  does.
+  private state. `isolatedCalls` is given neither what the server stores nor its connections. A call of
+  one of the server's own tools acts on the private state of its run, which is empty at first, is shared by all
+  tasks of the run and is gone with the evaluation. It does so only if the plan's `live` names the tool, does not
+  answer the call, the policy still grants it and the tool is what was recorded. The calls take effect one after
+  another, and a call that was stopped before its turn does nothing. Each acts at the time of its turn by the
+  run's clock, which can be long after it was issued and never goes back. What has a time to live has expired at
+  the very instant at which that ends. As in a real run, every call but `kv/get` and `kv/list` fails with
+  `lease_lost` and changes nothing once a lease has expired that the run won and did not release. A tool of a
+  source runs only over a `RestrictedReader` of exactly its name, a capability that can do nothing but read, and
+  only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its connection says it only reads makes it none. The server has no such reader. A test
+  run whose plan makes a tool of a source live fails as `unavailable` before its root begins.
 - **The owner** is checked before a source is contacted, once more when it has listed, and before each
   call. The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. When the check finds the run
@@ -3111,17 +3116,18 @@ read from the configuration, and no run that it serves goes through them.
 - **Receipts.** The server adds one to the `result` of a call that acted on the
   [private state](#sources-of-tools) of a test run, as `operation`, and core does not get it back either. It is
   there whatever the result says, since a call can run out of time or of bytes after it was applied. It has the
-  instant at which the call was applied, which is the `at` of its open, how many operations of the run were
-  applied before it, and how the operation ended: the SHA-256 of its output's text, or the code it was rejected
+  time at which the call was applied, how many operations of the run were applied before it, the SHA-256 of its
+  input's text, and how the operation ended: the SHA-256 of its output's text, or the code it was rejected
   with. That of a claim has the key, the ID, the expiry and the position of each win, and that of a release the
-  key and the ID of each win it was for, an empty list when there is none. The tool and its input are those of
-  the open, which is the step right before. A run is refused as `record_invalid` if a receipt is not of the
-  call beside it, or if a call has none that cannot have ended so without. Nothing but the sealed record has
-  a receipt: no task, trace, log or error.
-  `restoredOperations` applies the receipts of the saved steps to a new private state, once each, in the order
-  and at the instants that they have and with their lease IDs, before anything is evaluated. One that does not
-  do again exactly what its receipt says ends that with core's `ReplayError`, which no task can catch. The
-  server does not call it yet, since a run that has saved any step is not evaluated again.
+  key and the ID of each win it was for, an empty list when there is none. A run is refused as `record_invalid`
+  if a call has no receipt that cannot have ended so without, or if the receipts are not in the order of their
+  times. A receipt is checked against its call, its input and its result, and not whether the run could have
+  come to it in the state that it found. Nothing but the sealed record has a receipt: no task, trace, log or
+  error.
+  `restoredOperations` applies the recorded calls to a new private state before anything is evaluated, each at
+  the time, in the order and with the lease IDs of its receipt. The state goes on from the last of these times.
+  A call that does not do again exactly what its receipt says ends that with core's `ReplayError`, which no
+  task can catch. The server does not call it yet, since a run that has saved any step is not evaluated again.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.

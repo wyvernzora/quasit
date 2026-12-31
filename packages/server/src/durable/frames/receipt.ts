@@ -28,6 +28,9 @@ const outcome = {
 
 /** What a call did to the private state of its run. */
 export const receipt = closed(
-  { at: count, order: count, outcome } satisfies Record<keyof Omit<OperationReceipt, keyof LeaseRecord>, unknown>,
+  { at: count, order: count, input: sha256, outcome } satisfies Record<
+    keyof Omit<OperationReceipt, keyof LeaseRecord>,
+    unknown
+  >,
   leases,
 );

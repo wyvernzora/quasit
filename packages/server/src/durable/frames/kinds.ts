@@ -141,13 +141,18 @@ export type OpenBody = Recorded<"open"> & {
  * time or of bytes after that. No task, trace, log or error has any of it.
  */
 export interface OperationReceipt extends LeaseRecord {
-  /** The instant at which it was applied, which is when the call was issued: the `at` of its open. */
+  /**
+   * When it was applied, by which its leases and entries expire. Never before the `at` of its open or of the operation
+   * before it, since a private state never goes back in time.
+   */
   readonly at: number;
   /**
    * How many operations of the run were applied before it. A call takes its positions in the journal when it is issued
    * and is applied when it has its turn, so this can be another order than that of the steps.
    */
   readonly order: number;
+  /** The SHA-256 of its input's text, so that it cannot pass for the receipt of a like call. */
+  readonly input: string;
   /** How the operation itself ended, with the SHA-256 of its output's text. */
   readonly outcome:
     | { readonly status: "succeeded"; readonly digest: string }

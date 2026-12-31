@@ -1,4 +1,4 @@
-import { codes, inMemoryKeyValueStore, type JsonObject, QuasitError } from "@quasit/core";
+import { codes, type HostTool, inMemoryKeyValueStore, type JsonObject, QuasitError } from "@quasit/core";
 
 import { keyValueTools } from "../key-value.js";
 import { leaseTools } from "../lease.js";
@@ -23,7 +23,7 @@ export interface PrivateOutcome extends LeaseRecord {
 export interface PrivateToolState {
   /**
    * Apply an operation at its own instant, whether it is executed now or read back. Apply each one once, in recorded
-   * order: operations take effect in the order of the calls. It rejects as the tool does.
+   * order and only when the one before it has ended. It rejects as the tool does.
    */
   apply(operation: PrivateOperation): Promise<PrivateOutcome>;
 }
@@ -33,9 +33,9 @@ const toolsOver = (turn: () => Turn) => [
   ...keyValueTools(inMemoryKeyValueStore(() => turn().at)),
 ];
 
-/** The names of the tools that can act on such a state. */
-export const privateToolNames: ReadonlySet<string> = new Set(
-  toolsOver(() => ({ at: 0, record: {} })).map(({ contract }) => contract.name),
+/** What the tools are that can act on such a state, by their names. */
+export const privateTools: ReadonlyMap<string, Omit<HostTool, "execute">> = new Map(
+  toolsOver(() => ({ at: 0, record: {} })).map(tool => [tool.contract.name, tool]),
 );
 
 /**
@@ -46,7 +46,7 @@ export function privateToolState(): PrivateToolState {
   let turn: Turn = { at: 0, record: {} };
   const tools = toolsOver(() => turn);
 
-  async function perform({ tool, input, at, acquired, released }: PrivateOperation): Promise<PrivateOutcome> {
+  async function apply({ tool, input, at, acquired, released }: PrivateOperation): Promise<PrivateOutcome> {
     turn = { at, record: { ...(acquired && { acquired }), ...(released && { released }) } };
     const named = tools.find(({ contract }) => contract.name === tool);
     if (!named) {
@@ -56,13 +56,5 @@ export function privateToolState(): PrivateToolState {
     return { output, ...turn.record };
   }
 
-  let previous: Promise<unknown> = Promise.resolve();
-  return {
-    apply(operation) {
-      // The stores read the turn, so the next operation waits until this one is done with it.
-      const outcome = previous.then(() => perform(operation));
-      previous = outcome.catch(() => undefined);
-      return outcome;
-    },
-  };
+  return { apply };
 }

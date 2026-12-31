@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
 import { DBOSJSON, serializeResError } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { expect } from "vitest";
 
+import { digestOf } from "../../../dist/durable/private/operations.js";
 import { SafeFailure } from "../../../dist/durable/safe-failure.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import { durableTest } from "../../support/durable/test.ts";
@@ -94,7 +97,7 @@ durableTest.for<[string, History, string]>([
 });
 
 durableTest("a run is refused whose saved result has the receipt of another call", async ({ durable }) => {
-  const operation = { at: 1, order: 0, outcome: { status: "failed", error: "tool" } };
+  const operation = { at: 1, order: 0, input: digestOf({}), outcome: { status: "failed", error: "tool" } };
   const history: History = ({ task, enter, call, result, close }) => {
     const ended = result("0/0", "provider");
     const receipted = { ...ended, body: { ...ended.body, operation } };
@@ -102,6 +105,33 @@ durableTest("a run is refused whose saved result has the receipt of another call
   };
   const refused = { end: "record_invalid", marks: [], isUntouched: true, made: nothing };
   expect(await takenUp(durable, history)).toMatchObject(refused);
+});
+
+/** The only claim of a run whose root has ended, with what is told of its one win. */
+const claimOf =
+  (told: { expiresAt?: number; order?: number }): History =>
+  ({ task, enter, call, result, close }) => {
+    const { at } = result("0/0", {}).body as { at: number };
+    const input = { entries: [{ key: "work" }], ttlSeconds: 60 };
+    const output = { claimed: ["work"] };
+    const win = { key: "work", id: randomUUID(), position: 0, expiresAt: told.expiresAt ?? at + 60_000 };
+    const outcome = { status: "succeeded", digest: digestOf(output) };
+    const operation = { at, order: told.order ?? 0, input: digestOf(input), outcome, acquired: [win] };
+    const open = call("0/0");
+    const ended = result("0/0", output);
+    return {
+      ...{ 1: task("0"), 2: enter("0"), 5: close("0", {}) },
+      3: { ...open, body: { ...open.body, name: "lease/claim", mode: "live", input } },
+      4: { ...ended, body: { ...ended.body, operation } },
+    };
+  };
+
+durableTest.for([
+  ["an expiry that its claim does not give", { expiresAt: 1 }, "record_invalid"],
+  ["an order after another that is not there", { order: 1 }, "internal"],
+  ["what its claim did", {}, "succeeded"],
+] as const)("a run whose root has ended and a receipt with %s ends as %s", async ([, told, end], { durable }) => {
+  expect(await takenUp(durable, claimOf(told))).toMatchObject({ end, marks: [], isUntouched: true, made: nothing });
 });
 
 const one: History = ({ task, enter }) => ({ 1: task("0"), 2: enter("0") });

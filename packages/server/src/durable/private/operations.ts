@@ -3,11 +3,12 @@ import { isDeepStrictEqual } from "node:util";
 
 import { codes, type IssuedCall, type Json, type JsonObject, QuasitError, ReplayError, ToolError } from "@quasit/core";
 
-import { type PrivateOutcome, privateToolState } from "../../engine/tools/private/state.js";
+import type { Acquisition, LeaseRecord } from "../../engine/tools/private/leases.js";
+import { type PrivateOutcome, privateTools, privateToolState } from "../../engine/tools/private/state.js";
 import { signedZero } from "../encode-json.js";
 import type { OperationReceipt } from "../frames/kinds.js";
 
-/** A call that acts on the private state of its run, at the instant that is recorded for it. */
+/** A call that acts on the private state of its run. It has its turn no earlier than `at`. */
 export interface PrivateCall extends IssuedCall {
   /** The name of the tool's contract. */
   readonly tool: string;
@@ -17,8 +18,11 @@ export interface PrivateCall extends IssuedCall {
 
 /** The private state of one evaluation, with what the calls of the run did to it until that is recorded. */
 export interface PrivateOperations {
-  /** Apply a new call after all that were applied before it. It ends as the tool does. */
-  readonly apply: (call: PrivateCall) => Promise<JsonObject>;
+  /**
+   * Apply a new call after all that were applied before it. It ends as the tool does. `refuse` throws if the call may
+   * not begin any more. It is asked last, once the call has its turn, and a call that it refuses leaves nothing.
+   */
+  readonly apply: (call: PrivateCall, refuse?: () => void) => Promise<JsonObject>;
   /** Apply a recorded call again. Refuses one that does not do again exactly what its receipt says. */
   readonly restore: (call: PrivateCall, receipt: OperationReceipt) => Promise<void>;
   /** What the call at `path` did, if it was applied and that is not settled yet. */
@@ -27,8 +31,8 @@ export interface PrivateOperations {
   readonly settle: (path: string, stored: OperationReceipt | undefined) => void;
 }
 
-/** Differs for any two outputs that differ, also in the order of their members or the sign of a zero. */
-export const digestOf = (output: Json) => createHash("sha256").update(JSON.stringify(output, signedZero)).digest("hex");
+/** Differs for any two values that differ, also in the order of their members or the sign of a zero. */
+export const digestOf = (value: Json) => createHash("sha256").update(JSON.stringify(value, signedZero)).digest("hex");
 
 type Outcome = OperationReceipt["outcome"];
 
@@ -39,20 +43,54 @@ const codeOf = (error: unknown) => {
   return error instanceof QuasitError ? error.code : codes.internal;
 };
 const failed = (error: unknown): Outcome => ({ status: "failed", error: codeOf(error) });
+/** Refuse whatever would change something once a lease has expired that the run won and did not give back. */
+function refuseLost(tool: string, held: readonly Acquisition[], at: number) {
+  if (!privateTools.get(tool)?.readOnly && held.some(({ expiresAt }) => expiresAt <= at)) {
+    throw new QuasitError(codes.lease_lost, "Leases were lost");
+  }
+}
+
+const heldAfter = (held: readonly Acquisition[], { acquired = [], released = [] }: LeaseRecord) => [
+  ...held.filter(({ id }) => !released.some(lease => lease.id === id)),
+  ...acquired,
+];
+
 const succeeded = ({ output }: PrivateOutcome): Outcome => ({ status: "succeeded", digest: digestOf(output) });
 
-export function privateOperations(): PrivateOperations {
+/** The state takes one call at a time, and what one did decides on the next. */
+function oneAtATime() {
+  let previous: Promise<unknown> = Promise.resolve();
+  return <T>(work: () => Promise<T>, refuse?: () => void) => {
+    const done = previous.then(() => {
+      refuse?.();
+      return work();
+    });
+    previous = done.catch(() => undefined);
+    return done;
+  };
+}
+
+/** `now` is the clock of the evaluation. A new call is applied at what that says once the call has its turn. */
+export function privateOperations(now: () => number): PrivateOperations {
   const state = privateToolState();
   const receipts = new Map<string, OperationReceipt>();
+  /** What the run won and did not release, lost leases too. */
+  let held: readonly Acquisition[] = [];
   let applied = 0;
+  /** When the latest call had its turn. Expired state is gone, so time never goes back behind it. */
+  let turnAt = 0;
+  const inTurn = oneAtATime();
 
-  /** `recorded` has the IDs that a claim gave its wins when it was first applied. */
+  /** `recorded` has the time at which a call was first applied, and the IDs that a claim gave its wins then. */
   async function perform({ tool, input, path, at }: PrivateCall, recorded?: OperationReceipt) {
     const { acquired } = recorded ?? {};
-    const place = { at, order: applied++ };
+    turnAt = recorded?.at ?? Math.max(turnAt, at, now());
+    const place = { at: turnAt, order: applied++, input: digestOf(input) };
     try {
-      const outcome = await state.apply({ tool, input, at, ...(acquired && { acquired }) });
+      refuseLost(tool, held, turnAt);
+      const outcome = await state.apply({ tool, input, at: turnAt, ...(acquired && { acquired }) });
       const { output, ...leases } = outcome;
+      held = heldAfter(held, leases);
       receipts.set(path, { ...place, outcome: succeeded(outcome), ...leases });
       return output;
     } catch (error) {
@@ -62,9 +100,9 @@ export function privateOperations(): PrivateOperations {
   }
 
   return {
-    apply: call => perform(call),
+    apply: (call, refuse) => inTurn(() => perform(call), refuse),
     async restore(call, receipt) {
-      await perform(call, receipt).catch(() => undefined);
+      await inTurn(() => perform(call, receipt)).catch(() => undefined);
       if (!isDeepStrictEqual(receipts.get(call.path), receipt)) {
         throw otherOperation(call.path);
       }

@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import type { TaskLimits } from "@quasit/core";
+import type { TaskLimits, TestPlan } from "@quasit/core";
 
 import { asAdmin } from "../store/admin.ts";
 import { repository } from "../ref-workspace.js";
@@ -63,14 +63,14 @@ export async function hostToKill(answers: Record<string, string> = {}) {
   const { connections } = desk;
   const host = await hostedProcess(database, { connections, isHindered: true });
   const ids: string[] = [];
-  const admit = async (files: Files, limits: Partial<TaskLimits> = {}) =>
-    admitted(stored, await repository(files), { connections, limits });
+  const admit = async (files: Files, limits: Partial<TaskLimits> = {}, test?: TestPlan) =>
+    admitted(stored, await repository(files), { connections, limits, ...(test && { test }) });
   return {
     database,
     desk,
     /** Start a run that stops at the cut, and answer its ID. */
-    start: async (files: Files, cut: Cut, limits?: Partial<TaskLimits>) => {
-      const run = await admit(files, limits);
+    start: async (files: Files, cut: Cut, limits?: Partial<TaskLimits>, test?: TestPlan) => {
+      const run = await admit(files, limits, test);
       await host.ask("cut", run.id, cut);
       await startRun(host, run);
       ids.push(run.id);

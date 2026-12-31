@@ -5,7 +5,6 @@ import { codes, limitsFor, QuasitError } from "@quasit/core";
 import { outputOf } from "../../support/durable/evaluated.ts";
 import {
   admitted,
-  calls,
   deskOf,
   hostedDatabase,
   hostedOutput,
@@ -20,25 +19,37 @@ import { repository } from "../../support/ref-workspace.js";
 const inNotes = "with: { namespace: notes }";
 const caught = `const end = (call: Promise<unknown>) => call.catch(() => "refused");`;
 
-it("a test run reaches no tool of a source and no value of the server, whatever its plan makes live", async () => {
+it("a test run reaches no source and no value of the server", async () => {
   const stored = await hostedDatabase();
   await stored.keyValues.set("notes", "one", "kept");
-  const desk = await deskOf({ planned: "real", live: "real" });
+  const desk = await deskOf({ planned: "real", other: "real" });
   const { connections } = desk;
   const root = scriptOf(
     "jobs/root",
     `${caught}
     const planned = await end(tools.planned({}));
-    return { planned, live: await end(tools.live({})), value: await end(tools.value({ key: "one" })) };`,
-    { planned: "desk/planned", live: "desk/live", value: ["kv/get", inNotes] },
+    return { planned, other: await end(tools.other({})), value: await end(tools.value({ key: "one" })) };`,
+    { planned: "desk/planned", other: "desk/other", value: ["kv/get", inNotes] },
   );
   const planned = { content: [{ type: "text", text: "planned" }] };
-  const test = { answers: { "desk/planned": [{ output: planned }] }, live: ["desk/live", "kv/get"] };
+  const test = { answers: { "desk/planned": [{ output: planned }] }, live: ["kv/get"] };
   const run = await admitted(stored, await repository(root), { connections, test });
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
-  await expect(hostedOutput(server, run.id)).resolves.toEqual({ planned, live: "refused", value: "refused" });
-  expect(calls(desk)).toEqual([]);
+  await expect(hostedOutput(server, run.id)).resolves.toEqual({ planned, other: "refused", value: { found: false } });
+  expect(desk.entries).toEqual([]);
+});
+
+it("a test run whose plan makes a tool of a source live fails without asking the source", async () => {
+  const stored = await hostedDatabase();
+  const desk = await deskOf({ live: "real" });
+  const { connections } = desk;
+  const root = scriptOf("jobs/root", "return await tools.live({});", { live: "desk/live" });
+  const run = await admitted(stored, await repository(root), { connections, test: { live: ["desk/live"] } });
+  const server = await hostedProcess(stored.database, { connections });
+  await startRun(server, run);
+  await expect(hostedOutput(server, run.id)).rejects.toThrow("SafeFailure: unavailable");
+  expect(desk.entries).toEqual([]);
 });
 
 it("a run reads the server's values, by what the server's policy grants when it does", async () => {

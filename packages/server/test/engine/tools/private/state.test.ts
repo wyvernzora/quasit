@@ -211,15 +211,3 @@ it("refuses a key that is not valid text as the tool does and changes nothing", 
   const { outputs } = await execute(state, [claim(seconds(2), ["a", "b"])]);
   expect(outputs).toEqual([{ claimed: ["b"] }]);
 });
-
-it("applies operations that overlap in the order of their calls, each at its own instant", async () => {
-  const state = privateToolState();
-  const outcomes = await Promise.all([
-    state.apply(claim(start, ["a"], 1)),
-    state.apply(release(seconds(0.5), "a")),
-    state.apply(claim(seconds(0.75), ["a"], 1)),
-    state.apply(claim(seconds(1), ["a"], 1)),
-  ]);
-  expect(outcomes.map(({ output }) => output)).toEqual([{ claimed: ["a"] }, {}, { claimed: ["a"] }, { claimed: [] }]);
-  expect(outcomes[1].released).toEqual([{ key: "a", id: outcomes[0].acquired?.[0]?.id }]);
-});

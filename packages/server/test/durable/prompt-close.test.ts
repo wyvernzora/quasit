@@ -117,14 +117,14 @@ durableTest("a close waits for a source that is still listing, and stores nothin
   expect(await outputOfRun(durable, id)).toEqual({ a_one: { from: "a/one", input: {} } });
 });
 
-durableTest("a close waits for the late source of a run that has succeeded, which it stays", async ({ durable }) => {
+durableTest("a close waits for the late source of a failed run, which the next launch ends", async ({ durable }) => {
   const { world, late } = lateSource();
-  const test = { answers: { "a/one": [{ output: { mocked: true } }] } };
-  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], { test });
+  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
   await expect.poll(() => world.requests, patience).toHaveLength(1);
   onTestFinished(runsTime.reset);
   runsTime.skip(30_000);
-  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(6);
+  // The listing, and the root's open and close.
+  await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(3);
   const saved = await storedSteps(durable.database, id);
   const thrown = events.length;
   const shutDown = shutDowns();
@@ -135,9 +135,9 @@ durableTest("a close waits for the late source of a run that has succeeded, whic
   await promptly(closed);
   expect(world.leases).toEqual({ acquired: 1, released: 1 });
   expect(events.slice(thrown)).toEqual([]);
-  expect(await statusOf(durable.database, id)).toBe("SUCCESS");
+  expect(await statusOf(durable.database, id)).toBe("PENDING");
   await relaunch(durable);
-  expect(await outputOfRun(durable, id)).toEqual({ a_one: { mocked: true } });
+  await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
   expect(await storedSteps(durable.database, id)).toEqual(saved);
   expect(world.requests).toHaveLength(1);
 });

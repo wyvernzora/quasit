@@ -204,5 +204,5 @@ it("a test run is answered by its plan and changes nothing of the server's", asy
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
   await expect(hostedOutput(server, run.id)).resolves.toEqual({ answer });
-  expect(desk.entries).toEqual(["list"]);
+  expect(desk.entries).toEqual([]);
 });

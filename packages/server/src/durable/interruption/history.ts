@@ -30,7 +30,7 @@ export async function savedHistory(run: FoundRun, reading: Reading) {
   const { id, keys, envelope } = run;
   const sealing = { keys, lineage: id, maxBytes: ceilingsOf(envelope).frame };
   const evidence = new Evidence();
-  const findings = { tree: new CallTree(evidence), evidence, root: rootCheck(run), checkReceipt: operationReader() };
+  const findings = { tree: new CallTree(evidence), evidence, root: rootCheck(run), receipts: operationReader() };
   let isEmpty = true;
   let close: RootClose | undefined;
   for await (const saved of savedOperations(id, reading)) {
@@ -56,19 +56,19 @@ interface Findings {
   readonly tree: CallTree;
   readonly evidence: Evidence;
   readonly root: ReturnType<typeof rootCheck>;
-  readonly checkReceipt: ReturnType<typeof operationReader>;
+  readonly receipts: ReturnType<typeof operationReader>;
 }
 
 /** Answers the end of the root if it is that, after which there can be no other step. */
 async function addStep(saved: SavedOperation, sealing: FrameSealing, findings: Findings) {
   const { position, name } = saved;
-  const { tree, evidence, root, checkReceipt } = findings;
+  const { tree, evidence, root, receipts } = findings;
   const opened = await openStep(saved, sealing);
   const { step, body } = opened;
   const { path } = step;
   const isSuccess = "status" in body && body.status === "succeeded";
   tree.add({ position, step, isRefused: "timeRefusal" in body, isSuccess });
-  checkReceipt(opened);
+  receipts.read(opened);
   noteStop(body, reason => {
     evidence.note(reason, { position, path });
   });
@@ -106,13 +106,13 @@ function noteStop(body: OpenedStep["body"], note: (reason: InterruptionReason) =
   }
 }
 
-function conclusionOf({ tree, evidence }: Findings, close: RootClose | undefined): SavedHistory {
+function conclusionOf({ tree, evidence, receipts }: Findings, close: RootClose | undefined): SavedHistory {
   const interruption = evidence.strongest();
   // Nobody knows whether such a call was made, whatever was saved after it.
   if (!close || interruption.reason === "unanswered_call") {
     return { close: undefined, interruption };
   }
-  if (tree.hasGap) {
+  if (tree.hasGap || receipts.hasGap()) {
     throw new ReplayError("The saved steps of a run that has ended are not all there");
   }
   return { close, interruption };
