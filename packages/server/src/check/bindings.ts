@@ -9,9 +9,10 @@ import {
   type TaskRevision,
   type ToolBinding,
 } from "@quasit/core";
-import type { CheckTask, ToolTypes } from "@quasit/driver-typescript";
+import type { CheckTask } from "@quasit/driver-typescript";
 
 import { yamlPositions } from "./diagnostics.js";
+import { toolTypes } from "./tool-types.js";
 
 /** A TypeScript task to type-check, where its files lie and the bindings its types name. */
 export interface TypedTask {
@@ -23,15 +24,6 @@ export interface TypedTask {
 /** The text of the file `file` of the task `name`, or empty when the task has none. */
 export const text = (snapshot: OverlaidSnapshot, name: string, file: string) =>
   snapshot.files.get(name)?.find(entry => entry.name === file)?.text ?? "";
-
-/** What a caller sees of a binding: the target's contract once it binds, and nothing known otherwise. */
-function toolTypes({ alias, with: pins = {} }: ToolBinding, check: BindingCheck | undefined): ToolTypes {
-  if (check?.status !== "bound") {
-    return { alias, description: "" };
-  }
-  const { description, input, output } = check.contract;
-  return { alias, description, input, output, pinned: Object.keys(pins) };
-}
 
 interface ToolFindings {
   readonly diagnostics: Diagnostic[];
