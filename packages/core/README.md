@@ -507,9 +507,25 @@ The root is closed once it has returned, failed or been stopped and all its call
 never began end without an effect, in the order they were issued, and one that was refused keeps its refusal.
 An output or a failure that came in time stays the outcome, also when the calls, the close or the driver's
 disposal end after the root's time. The close does not wait for the root's driver, so one that ignores its
-signal holds `settled` and not `result`. A called task does wait for its driver. One whose driver ignores its
-signal therefore holds its caller, `result` and `settled` until it ends, and so does a tool that ignores its
-own. The host's own limit on a run is what ends such a run.
+signal holds `settled` and not `result`. A tool that ignores its own holds both. The host's own limit on a run
+is what ends such a run.
+
+A caller hears the `timeout` of a task it called as soon as that task's time is over, while the caller itself
+goes on. It does not wait for the task's driver, its disposal or its calls:
+
+- The task issues nothing more. The closes of all that it had called and then its own take their positions
+  before the caller hears of it, so whatever the caller issues comes after them.
+- What the caller then does can depend on nothing that is not stored. Its next steps, its own close
+  included, and the results of calls that it had made before and that then end are written only once the
+  task's close is, and that once all below the task is. A tool of the
+  task that ignores its signal therefore holds the outcome of the run. A close that the journal refuses
+  ends the run, whatever the caller made of the timeout.
+- No other call begins until the task is closed, its driver has ended and was disposed and its tools have
+  stopped. A usage that it reports by then is still charged, to the nearest task above that goes on.
+- A caller that returns meanwhile does not wait for the task's driver, and nor does `result`. `settled` does.
+
+A task that ends in another way holds its caller until its driver has ended and was disposed: when it returns or
+fails, goes over another limit, or is stopped with its caller. So does one whose `enter` an earlier attempt saved.
 
 A host keeps what its tools and its journal use open until `settled` resolves, and what its journal
 uses also until the journal's own writes have ended. When the signal, a difference or the journal
