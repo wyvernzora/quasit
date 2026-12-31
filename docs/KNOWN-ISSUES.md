@@ -883,8 +883,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 
 - **`package.json` accepts Node.js releases that read JSON wrongly.** On 24.15.0, parsing
   `{"a":1,"\\":1}` and then `{"a":1,"\n":1}` gives the second object the first one's key. It bites
-  data with escaped keys on such a release. A fix would raise the lowest version in `engines` to one
-  shown to be free of it.
+  data with escaped keys on such a release. Release 24.24.0 reads both right, and the container image
+  is built on it, but `.tool-versions` names 24.15.0 for local work. A fix would raise the lowest
+  version in `engines` and the one in `.tool-versions` to 24.24.0.
 - **Every build of the console warns about its size.** The script is about 1,370 kB, over the 1,024 kB
   set in `packages/web/vite.config.mjs`, so the warning says nothing new when the script grows. A fix
   would split the script or raise the limit.
