@@ -573,8 +573,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   later change has closed, for a failed build, a missing target and one that is open already. When the
   later change then rolls back, the first is again the only one that can open the dependency, and it
   stays closed until its caller tries again. `failed()` lists it only once a build of the first change
-  has failed. The comment on `install` tells the caller to keep the change and try again. Nothing uses
-  the gates yet. A fix would say why in the answer, or tell the waiting change of the rollback.
+  has failed. The comment on `install` tells the caller to keep the change and try again. Only the
+  guard before a durable call uses the gates, through `prepare`
+  (`packages/server/src/durable/discovery/sending/hold.ts`), and nothing calls that guard yet. A fix
+  would say why in the answer, or tell the waiting change of the rollback.
 - **The gates keep every change of a dependency while its changes always overlap.** Each closing keeps
   the one before it, so that a rollback can restore it
   (`packages/server/src/saved/install/closing.ts`). A commit lets the earlier ones go. A rollback of
@@ -1085,8 +1087,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   before it executes a tool. A change to a key-value entry or a lease compares the owner inside its
   own transaction; a call to a connection does not. Another execution that takes the run over between
   the answer and the effect finds the call without a result and ends the run as interrupted, and the
-  call goes out all the same, after the run has ended. The server does not use this code yet. A fix
-  would have the effect itself refuse an attempt that is no longer the owner.
+  call goes out all the same, after the run has ended. The guard that checks a call again before its
+  request (`recheck` in `packages/server/src/durable/discovery/sending/recheck.ts`) narrows this and
+  does not close it: its transaction is over before anything is sent, so a takeover or a cancellation
+  that is committed between the check and the start of the request is not seen, and the request goes
+  out once. The server does not use this code yet, and it has to be closed, or accepted in so many
+  words, before a call of a durable run is sent through the guard. A fix would have the effect itself
+  refuse an attempt that is no longer the owner, by a check on the connection that is ready to send.
+- **A durable call whose connection was replaced hears of a stop only once its driver has answered.**
+  `carryOutOn` in `packages/server/src/durable/discovery/sending/once.ts` waits for the driver's
+  result before it listens for a stop, so a call that is stopped while its driver still waits is
+  told when the driver gives up. Core gives a call the signal of its task, which aborts when the
+  time of the task or of the run is over, so a driver that heeds its signal ends in time; one that
+  ignores it holds the answer back. No request begins after the stop. What tells of the stop
+  (`onStop` in `stop-check.ts`) can call its work up to three times where the signal, the close and
+  the end of time come together, and the answer is rejected once. Nothing calls this yet, and
+  whatever does has to pass core's own signal of the call. A fix would tell the caller apart from
+  the clean-up of the connection.
+- **A check before a durable call that waits for a row is not ended by the run's time.** `recheck`
+  gives its transaction the signal of the call alone
+  (`packages/server/src/durable/discovery/sending/recheck.ts`). The signal that core gives a call
+  aborts at the deadline too, so this bites only a caller that passes another signal. A statement
+  that was ended this way keeps its place in the database's queue for the lock, as the entry on a
+  local change that was stopped says. A fix would end the check at the deadline by itself.
+- **A durable call that waits for its connection does not notice that its run was taken over.** The
+  wait in `packages/server/src/durable/discovery/sending/hold.ts` looks at the stop, the close and
+  the time, and not at the owner. `recheck` refuses the call once the connection is there, so nothing
+  is sent; the call only waits longer, up to its deadline. A fix would ask for the owner in the wait.
+- **A durable call ends when its connection is replaced while its tools are listed and the old one
+  lists none.** What `recheck` refuses is final (`isOutdated` in
+  `packages/server/src/durable/discovery/sending/once.ts`), and it refuses a tool that was not found
+  without a look at whether the connection is still the current one. With a
+  credential that was rotated during the listing, a call whose old connection fails to list starts
+  again on the new one and is sent once; one whose old connection answers with an empty list ends
+  with "Tool unavailable or no longer permitted". Nothing is sent. Nothing calls this yet. A fix
+  would take a refusal for a missing tool as one of an outdated connection if that was replaced.
+- **A poll whose time ran out while its connection was cleaned up ends as superseded.**
+  `carryOutOnce` in `packages/server/src/durable/discovery/sending/once.ts` calls its watch for a
+  stop off without reading the clock again. With 37 ms left and the process blocked for 50 ms, a
+  poll ended with `PollSupersededError` where `timeout` was due. No request began. A fix would look
+  for a stop once more before the poll is told that it was superseded.
+- **A database session that fails to be let go of breaks the change that held it.** `changeOnce` in
+  `packages/server/src/durable/changes/transaction.ts` lets its session go without a guard. If
+  `release` throws, the caller gets an error that is meant to stay inside the transaction, and after
+  an abort a rejection that nobody holds. The pool throws there only for a session that is let go of
+  twice, which `endable` rules out, so it takes a fault of the pool. A fix would guard the release.
 - **A durable run judges the expiry of a key-value entry by two clocks.** `setLockedEntry` in
   `packages/server/src/store/key-values/change.ts` counts by the database's clock, while `kv/get` and
   `kv/list` compare with the server's. If the two differ, an entry seems to expire early or late by
@@ -1563,6 +1608,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   has no limit at all, and the case in `reconcile.test.ts` that gives a waiting decision up aborts
   before that decision has come to the gate, so it does not show that an abort ends the wait for a
   gate. The code bounds each page and ends that wait.
+- **The tests of the guard before a durable call leave lines of it unheld.** With the call that
+  calls `onStop` off removed from `packages/server/src/durable/discovery/sending/once.ts`, all 44
+  tests of `packages/server/test/durable/discovery/sending/once.test.ts` pass: the code is right, and
+  without that line each replaced connection would leave two listeners and a timer until the run
+  ends. And "a call that still holds all it needs passes, changes nothing and leaves no transaction
+  open" in `recheck.test.ts` counted one open transaction once on a loaded machine and passed alone;
+  the cause is not known. In `handoff.ts` beside it, all tests pass with the policy asked last in
+  `refuseInitiation`, where a policy that closes the runs or uses the time up would still let the
+  request begin, and with `checked = undefined` removed from `recheck`, where `start` would take an
+  earlier check while a second one is pending. The code is right in both. And a fault that lets a
+  call start again after its request began makes the tests spin without an end and never fail, since
+  the loop leaves no turn for the timeout of the test. A fix would count the listeners after a call,
+  find what the count of transactions saw, add a policy that closes the runs and a `start` during a
+  second check, and bound how often a call starts again in the tests.
 - **Three tests of the checks that a durable run waits for prove less than they say.** In
   `packages/server/test/durable/patient-read.test.ts`: "a close ends the wait of a run for its …"
   passes when the pause ignores the close, since its shortened pause ends by itself within the
