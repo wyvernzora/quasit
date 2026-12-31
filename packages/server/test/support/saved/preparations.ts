@@ -10,7 +10,6 @@ import { encodeProduct, maxProductBytes } from "../../../src/saved/prepare/produ
 import { decodeTask } from "../../../src/saved/save/authored.js";
 import type { Saving } from "../../../src/saved/save/selection.js";
 import { pendingCheck } from "../../../src/store/saved/draft/check.js";
-import { applyProductsSchema } from "../../../src/store/saved/products/schema.js";
 import type { decisions } from "../durable/decisions.js";
 import { savedWorkspace } from "../durable/saves.js";
 
@@ -59,7 +58,6 @@ export function onlyResult(selection: SelectionResult) {
 export async function preparationWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await savedWorkspace(url, opening);
   const { pool } = workspace;
-  await applyProductsSchema(pool);
   await pool.query(`CREATE TABLE test_clock (ms double precision NOT NULL);
     INSERT INTO test_clock VALUES (${String(start)});
     CREATE FUNCTION clock_timestamp() RETURNS timestamptz LANGUAGE sql

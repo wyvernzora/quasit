@@ -1,8 +1,7 @@
 import { vi } from "vitest";
 
 import { removeExpiredAttempts } from "../../../src/store/saved/validation/attempts.js";
-import { applyPinSchema, removeExpiredPins } from "../../../src/store/saved/validation/pins.js";
-import { applyCheckSchema } from "../../../src/store/saved/validation/schema.js";
+import { removeExpiredPins } from "../../../src/store/saved/validation/pins.js";
 import { pendingCheck } from "../../../src/store/saved/draft/check.js";
 import { type CheckContext, contextIdOf } from "../../../src/saved/check/context.js";
 import type { ExplicitScope } from "../../../src/saved/check/queue.js";
@@ -18,8 +17,6 @@ const digest = (digit: string) => digit.repeat(64) as Digest;
 export async function checkingWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await preparationWorkspace(url, opening);
   const { pool, present } = workspace;
-  await applyPinSchema(pool);
-  await applyCheckSchema(pool);
   const rowsOf = async (sql: string) => (await pool.query(sql)).rows as Record<string, unknown>[];
   const [live] = await rowsOf("SELECT settings_id, validation_id FROM quasit_activation");
   let context: CheckContext = {
