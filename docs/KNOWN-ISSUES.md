@@ -572,6 +572,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `bigint` column as text, and the text `"3"` is not the number `3`. A caller that passes the row
   unconverted would find no timer current, and no schedule would fire. Nothing calls the function yet.
   A fix would convert the column where the row is read, or take the generation as text.
+- **A window for commands can be issued for an epoch that the database cannot hold.**
+  `issueCommandWindow` in `packages/server/src/store/saved/receipts/request-id.ts` accepts an epoch of
+  up to nineteen digits, and the largest `bigint` is `9223372036854775807`. The epoch comes from a
+  `bigint` column, so a correct caller cannot reach this, and no command starts wrongly from it.
+  Nothing uses the receipts yet. A fix would refuse an epoch beyond that number.
+- **A refused principal or operation of a command is not named.**
+  `packages/server/src/store/saved/receipts/request-id.ts` and `store.ts` beside it refuse ill-formed
+  text through the shared `validText`, whose message is "ID or task name is not valid text". Nothing
+  uses the receipts yet. A fix would name the field.
 
 ## Console
 
@@ -1164,3 +1173,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `dueOccurrence` around a local hour that a clock change skips, and none gives it a `lastDecidedAt`
   or a `discardedThrough` ahead of `now`. The code is right in each of these today. A fix would add
   the cases.
+- **No test covers the check of the principal of an arriving command.** With
+  `requirePrincipal(principal)` removed from `bindingOf` in
+  `packages/server/src/store/saved/receipts/store.ts`, every test in
+  `packages/server/test/store/saved/receipts` passes. The check matters: a lone surrogate becomes
+  U+FFFD in bytes, so without it the principal `"\ud800"` would share the window and the receipts of
+  the principal `"�"`. The code is right today. A fix would add two rows for a principal to the cases
+  that are "not made for" an ill-formed operation.
+- **No test shows that the retirement of receipts leaves an older restore epoch alone.** The test "are
+  retired in one restore epoch without a change to another" in
+  `packages/server/test/store/saved/receipts/store.test.ts` retires a later epoch than the one of its
+  command, whose receipt has no floor to be deleted by. If `retireReceipts` in
+  `packages/server/src/store/saved/receipts/store.ts` deleted every epoch up to the one it is given,
+  every test would pass. A fix would retire the older epoch first, so that its receipt could be
+  deleted, and then retire the later one.
