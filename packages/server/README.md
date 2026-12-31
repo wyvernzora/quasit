@@ -595,9 +595,9 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   above, as the attempt that recorded it had it, or the time of its record plus its own limit if that is
   earlier, as it is when the attempt's clock reads earlier than the one the run was taken off the queue
   by. A called task is stopped at its recorded end, which counts the storing of that record, the opening of
-  its driver and all that it does, and its caller goes on. A task that had recorded its turn before the run
-  was taken up again has its whole time again, within what is left of the run's. What such a task then calls
-  for the first time is bounded by that new time and by its own limit, and can go on past its recorded end.
+  its driver and all that it does, and its caller goes on. That holds also once the run is taken up again: a
+  task that had recorded its turn gets no new time, nor does what it then calls. A task that had ended is run
+  again to compare it with its records, however long ago its end was, and calls nothing new.
 - `Date.now()` in a task is when its call was issued, by the clock of the attempt that issued it. A run that
   is taken up again reads that from its records, so its tasks see the same time as before.
 - After each of these pauses, after the saved steps, after a mark and once all is read, the body checks that

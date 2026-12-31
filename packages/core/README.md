@@ -390,14 +390,34 @@ both. They time a task:
 
 A host that also gives the run a `clock` has each task stopped at the end of one time, in which its `enter` is
 stored, its driver is opened and it runs. `clock.now()` is the clock by which the journal gives each `at`, and
-must not go back; `clock.endsAt` is when the run's time is over by that clock.
+must not go back. The run's time is over at the earlier of `clock.endsAt` and its `deadlineAt`.
 
 - A called task's time begins at the `at` of its `enter`. The wait for its turn and the check of its input cost
   it nothing, and only its caller can be stopped by them. One whose time is over once the `enter` is stored
   ends with `timeout` and its driver is not opened.
-- The root's begins as soon as its open is stored, and is over at `clock.endsAt` at the latest. So its tools
-  are bound within it.
+- The root's begins as soon as its open is stored, and is over no later than the run's. So its tools are bound
+  within it.
 - No task goes past the end of one above it.
+
+A later evaluation with a `clock` goes on with the time of what is saved and renews none of it:
+
+- Until every saved position was matched, the time of no task that has a saved `enter` or close counts, nor
+  that of a task above it. Such a task is run again however long ago its end was, and what it does is compared
+  with what is saved. Nothing new is made until then.
+- From then on a task whose `enter` is saved is over at its recorded `deadlineAt`, or sooner if the run or a
+  task above it is. It has no more left than its own limit, however far the clock was set back meanwhile. The
+  saved `enter` stays as it is, and bounds what is recorded of the tasks that this one then calls.
+- A task whose `enter` is the last that is saved of it has its driver opened only if any of that time is left.
+  One whose `enter` says that it had no time then never has it opened again.
+- A task that goes on over what is saved without another saved position being matched is stopped with
+  `timeout`, so one that had used up its time ends that way again. Its own limit is counted for that from its
+  `enter` and again once its driver is opened, and whether a position was matched is looked at once per limit.
+  So the stop comes between one and two limits after the last match, or after the task was entered again or
+  its driver was opened where that is later: with a limit of 100 ms, a match at 10 ms and nothing after it, at
+  200 ms. A driver may allow less: the TypeScript driver gives a task's code its limit only once, so all that is
+  saved of such a task has to be gone through within one limit.
+- Until a task whose `enter` is saved is entered again, its time does not count at all, so a root whose tools
+  are never listed is ended only by the run's `signal`.
 
 Without a `clock`, a task's time is counted as the served engine does: from when its call goes on, and again
 once its driver is opened. So is that of a task whose `enter` an earlier attempt saved.
@@ -430,10 +450,9 @@ A repeated evaluation keeps these promises:
   a name differs, when something is saved that the evaluation cannot reach, when a saved result cannot
   have cost what it says, when steps of a task are saved without its `enter`, or when a saved `enter` of
   a called task has another end than its own time and its caller give it. Such a task's driver is not
-  opened. The root's `enter` is taken as it is saved: its end is the one that the attempt which recorded it had, though a
-  host may give the run another since, and a later attempt does not enforce it. A task whose open alone is saved
-  starts as a new one does. When the journal itself fails, the evaluation stops with the journal's own
-  error.
+  opened. The root's `enter` is taken as it is saved: its end is the one that the attempt which recorded it had,
+  though a host may give the run another since. A task whose open alone is saved starts as a new one does. When
+  the journal itself fails, the evaluation stops with the journal's own error.
 
 A step's name covers the version of this order (`journalProtocol`), the call's path, the kind of
 step and its subject, whose members are:
@@ -489,9 +508,10 @@ It does not promise more than that:
   [durable runs](../server/README.md#evaluated-runs) do.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.
-- Deadlines are not replayed. The time of a task whose `enter` is saved starts anew, whatever that says, so a
-  repeated evaluation can reach a deadline at another call, or not at all. It stops with a `ReplayError`
-  if that leads elsewhere than what is saved.
+- What stopped a task is not recorded, so a deadline is not replayed at the same place. A task whose close is
+  saved and that its time had stopped can go on further when it is run again, or not get as far where it takes
+  longer than its whole limit between two saved positions, or a TypeScript task for all of them. The
+  evaluation stops with a `ReplayError` if that leads elsewhere than what is saved, and makes nothing new.
 - Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
   rejects with that stop, in the order the calls were issued and one that had already been refused
   included, where the served engine answers some of them otherwise, though the run ends the same.
