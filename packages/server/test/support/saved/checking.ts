@@ -1,6 +1,8 @@
 import { vi } from "vitest";
 
+import { removeExpiredAttempts } from "../../../src/store/saved/validation/attempts.js";
 import { applyPinSchema, removeExpiredPins } from "../../../src/store/saved/validation/pins.js";
+import { applyCheckSchema } from "../../../src/store/saved/validation/schema.js";
 import { pendingCheck } from "../../../src/store/saved/draft/check.js";
 import { type CheckContext, contextIdOf } from "../../../src/saved/check/context.js";
 import type { ExplicitScope } from "../../../src/saved/check/queue.js";
@@ -17,6 +19,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
   const workspace = await preparationWorkspace(url, opening);
   const { pool, present } = workspace;
   await applyPinSchema(pool);
+  await applyCheckSchema(pool);
   const rowsOf = async (sql: string) => (await pool.query(sql)).rows as Record<string, unknown>[];
   const [live] = await rowsOf("SELECT settings_id, validation_id FROM quasit_activation");
   let context: CheckContext = {
@@ -56,6 +59,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
     bootstrapValidation: String(live?.validation_id),
     rowsOf,
     pins: () => rowsOf("SELECT * FROM quasit_selection_pin ORDER BY actor"),
+    checkAttempts: () => rowsOf("SELECT * FROM quasit_check_attempt"),
     pendingCheck: () => pendingCheck(pool),
     /** A session on the clock of the test that deletes snapshots, once it holds the workspace. */
     collector: async () => {
@@ -66,6 +70,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
         lock: async () => {
           await client.query("SELECT FROM quasit_workspace FOR UPDATE");
           await removeExpiredPins(client);
+          await removeExpiredAttempts(client);
         },
         /** Answers whether it was deleted, and false where something still holds it. */
         collect: (snapshotId: string) =>

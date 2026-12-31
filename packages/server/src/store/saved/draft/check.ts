@@ -1,4 +1,4 @@
-import { type CheckRequest, combined, type SaveScope } from "../../../saved/check/queue.js";
+import { type CheckRequest, combined, type SaveCoverage, type SaveScope } from "../../../saved/check/queue.js";
 import type { ObjectId } from "../../../saved/identity/ids.js";
 import { guarded } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
@@ -46,7 +46,27 @@ export async function requestCheck(session: Queryable, asked: PendingCheck): Pro
   return { ...asked, scope: { ...asked.scope, coverage } };
 }
 
-/** The draft waits for no check any more. `session` holds the lock of the workspace. */
+/** Whether a check of `checked` looked at all that is asked for. What a check goes on to look at makes it wider. */
+function isCovered(asked: SaveCoverage, checked: SaveCoverage) {
+  if (checked === "all" || asked === "all") {
+    return checked === "all";
+  }
+  const tasks = new Set([...checked.changed, ...checked.callers]);
+  return [...asked.changed, ...asked.callers].every(id => tasks.has(id));
+}
+
+/** Whether this check, which may be a wider one, is what the draft waits for. `session` holds the lock here too. */
+export async function isRequested(session: Queryable, { snapshotId, contextId, scope }: PendingCheck) {
+  const pending = await pendingCheck(session);
+  return (
+    pending?.snapshotId === snapshotId &&
+    pending.contextId === contextId &&
+    pending.scope.draft === scope.draft &&
+    isCovered(pending.scope.coverage, scope.coverage)
+  );
+}
+
+/** The draft waits for no check any more. The same decision has found that the one it waited for `isRequested`. */
 export async function removeCheck(session: Queryable) {
   await guarded(session.query("DELETE FROM quasit_draft_check"));
 }

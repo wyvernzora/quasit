@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import type { SaveCoverage } from "../../../../src/saved/check/queue.js";
-import { pendingCheck, requestCheck } from "../../../../src/store/saved/draft/check.js";
+import { isRequested, pendingCheck, removeCheck, requestCheck } from "../../../../src/store/saved/draft/check.js";
 import { id } from "../../../support/saved/saving.js";
 import { withPostgres } from "../../../support/store/database.js";
 
@@ -38,5 +38,29 @@ withPostgres("the check that a draft waits for", url => {
       scope: { ...third.scope, draft: 4n },
     });
     expect(await pendingCheck(observer)).toMatchObject({ snapshotId: "d4", scope: { coverage: "all" } });
+  });
+
+  it("is made by one of the same draft in the same context that covers as much, and by no other", async () => {
+    const { session, observer } = await draftTables(url());
+    await storeSnapshot(session, "d1", {});
+    await storeSnapshot(session, "d2", {});
+    const pending = asked("d1", "x1", 2n, some(["a"], ["b"]));
+    expect(await isRequested(session, pending)).toBe(false);
+    await requestCheck(session, pending);
+    for (const enough of [some(["a"], ["b"]), some(["a", "b", "c"], []), "all"] as const) {
+      expect(await isRequested(session, asked("d1", "x1", 2n, enough))).toBe(true);
+    }
+    for (const other of [
+      asked("d2", "x1", 2n, "all"),
+      asked("d1", "x2", 2n, "all"),
+      asked("d1", "x1", 1n, "all"),
+      asked("d1", "x1", 2n, some(["a"], [])),
+    ]) {
+      expect(await isRequested(session, other)).toBe(false);
+    }
+    await requestCheck(session, asked("d1", "x1", 2n, "all"));
+    expect(await isRequested(session, pending)).toBe(false);
+    await removeCheck(session);
+    expect(await pendingCheck(observer)).toBeUndefined();
   });
 });
