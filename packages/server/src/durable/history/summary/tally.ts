@@ -34,6 +34,8 @@ export function classifiedTally(asked: ReadRunStatsParams, to: number) {
   >;
   const active = activeTally();
   return {
+    /** Epoch milliseconds. A run that was created before this counts only while it is unfinished. */
+    since: from - query.windowMs,
     add(run: ClassifiedRun) {
       const served = servedSummary(run);
       if (!query.keep(served)) {
