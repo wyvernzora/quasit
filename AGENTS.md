@@ -6,9 +6,16 @@ Read [README.md](README.md) for setup and [docs/DESIGN.md](docs/DESIGN.md) for t
 - Declare workspace dependencies with `workspace:*` and mirror them in TypeScript project references. Import other packages through their public entry points.
 - Keep Pi inside `packages/driver-inference`. The MVP runs on one host. The previous worker and n8n integration live on `archive/wire-v1`.
 - Keep provider credentials separate from disposable session state. Never use progress messages as structured results.
-- Put Vitest specs under `test/` at the root or in the relevant package. Run `corepack pnpm run check` before handing back changes.
 - Use Conventional Commits with an optional scope, such as `feat(driver-inference): expose session usage`.
 - Record an issue we decide to leave open in [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md). Only a critical finding is fixed in the change that found it; the file's head says which are critical. Everything else goes there, common or not.
+
+## Testing
+
+- Put Vitest specs under `test/` at the root or in the relevant package.
+- Use your judgment about which checks to run and when, based on the scope and risk of the change. For purely non-functional edits such as documentation, comments or formatting, skip the full suite.
+- Mutation testing is optional for implementers and reviewers. Skip it for routine changes. Consider a targeted mutation when it is unclear whether a test would catch a specific high-risk failure, such as a repeated write, a race, a permission bypass or incorrect recovery. Treat suggested mutants as examples. Do not require one per test or repeat the same experiment on re-review unless the relevant behavior or assertion changed.
+- PR branch pushes do not require a local full suite. CI runs it on the PR. Watch CI, fix failures and verify the updated PR passes.
+- Require a passing `corepack pnpm run check` only before merging functional changes into `main` or pushing them directly to remote `main`. A local or CI result counts if it covers the exact tree that will land. If the tree changed, get a fresh result before landing.
 
 ## Code standard
 
