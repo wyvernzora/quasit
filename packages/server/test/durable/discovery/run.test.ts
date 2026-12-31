@@ -244,7 +244,7 @@ durableTest("a source that failed stays failed once it is back, and answers need
 
 durableTest.for([
   ["that is no test", undefined],
-  ["whose test plan would make it live", { live: ["a/*"], answers: { "a/one": [{ output: {} }] } }],
+  ["whose test plan would make it live", { live: ["a/one"], answers: { "a/one": [{ output: {} }] } }],
 ] as const)("a lost source fails a run %s", async ([, test], { durable }) => {
   const world = scripted({ a: [] });
   world.answer("a", () => Promise.reject(new Error("away")));
@@ -253,9 +253,9 @@ durableTest.for([
   expect(world.requests).toHaveLength(1);
 });
 
-durableTest("a test run does not call a source, though its plan makes all of it live", async ({ durable }) => {
+durableTest("a test run does not call a source, though its plan makes the tool live", async ({ durable }) => {
   const world = scripted({ a: [toolOf("a/one")] });
-  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], { test: { live: ["a/*"] } });
+  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])], { test: { live: ["a/one"] } });
   expect(await outputOfRun(durable, id)).toEqual({ a_one: refused });
   expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);
 });

@@ -1,5 +1,5 @@
 import { type Overlay, type OverlayCatalog, overlayDigest } from "@quasit/catalog";
-import { codes, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot } from "@quasit/core";
+import { codes, QuasitError, type TaskLimits, type TaskRevision, type TaskSnapshot, type TestPlan } from "@quasit/core";
 
 import type { LocalTools } from "../../engine/tools/local.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
@@ -11,6 +11,7 @@ import { reachedTasks, refuseUnusable } from "./graph.js";
 import { refuseLongNames } from "./names.js";
 import { admittedLimits, refuseLargeInput, refuseUnsealable } from "./sizes.js";
 import { currentTerms, type TermsHost } from "./terms.js";
+import { readTestRules } from "./test-rules.js";
 
 /** What a run is admitted by, all of it the server's own. */
 export interface AdmissionHost extends TermsHost {
@@ -20,8 +21,9 @@ export interface AdmissionHost extends TermsHost {
   readonly registered?: LocalTools;
 }
 
-/** The test plan is one the caller has checked. Only a test run may have an overlay. */
-type RunRequest = Omit<EnvelopeBody, "snapshot" | "limits" | "terms"> & {
+/** Only a test run may have an overlay. */
+type RunRequest = Pick<EnvelopeBody, "task" | "input"> & {
+  readonly test?: TestPlan;
   readonly overlay?: Overlay;
   /** The host's own ceilings, over core's defaults. */
   readonly limits?: Partial<TaskLimits>;
@@ -37,7 +39,7 @@ export async function admitRun(
 ): Promise<EnvelopeBody> {
   // The caller can change its own while admission waits.
   const input = structuredClone(callerInput);
-  const test = structuredClone(callerPlan);
+  const test = callerPlan && readTestRules(callerPlan);
   const overlay = structuredClone(callerOverlay);
   if (overlay && !test) {
     throw new QuasitError(codes.invalid, "An overlay needs a test plan");

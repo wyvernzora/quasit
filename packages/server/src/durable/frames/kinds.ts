@@ -48,12 +48,15 @@ export interface TaskPin {
   readonly digest: string;
 }
 
+/** What a test run does with its calls, by exact names alone. */
+export type TestRules = Required<TestPlan>;
+
 /** The run's frozen inputs. */
 export interface EnvelopeBody {
   readonly task: string;
   readonly input: JsonObject;
-  /** What a test run does with its calls. */
-  readonly test?: TestPlan;
+  /** Only a test run has them. */
+  readonly test?: TestRules;
   /** The host's ceilings when the run was admitted. A manifest can still lower them. */
   readonly limits: Readonly<TaskLimits>;
   readonly snapshot: {

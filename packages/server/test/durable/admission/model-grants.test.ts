@@ -9,6 +9,7 @@ import {
   modelRequestReserver,
   readModelGrants,
 } from "../../../src/durable/admission/model-grants.js";
+import { thrownBy } from "../../support/durable/refused.js";
 
 const run = { maxModelRequests: 10, maxTokens: 1000 };
 const request: ModelRequest = { task: "jobs/sum", revision: "a1", provider: "acme", model: "large" };
@@ -18,16 +19,6 @@ const names = ["task", "revision", "provider", "model"] as const;
 /** Reads values that the reader's type does not take, as a caller that lost the type could give them. */
 const read = (value: unknown, limits: Parameters<typeof readModelGrants>[1]) => readModelGrants(value as Json, limits);
 const ceilings = ["maxRequests", "maxTokens"] as const;
-
-/** What `work` throws, or undefined, so that work that is let through fails an assertion. */
-function thrownBy(work: () => unknown) {
-  try {
-    work();
-  } catch (error) {
-    return error;
-  }
-  return undefined;
-}
 
 /** The refusal of a list whose second entry is this one. */
 const refusalOf = (entry: unknown) => thrownBy(() => read([{ ...grant, task: "jobs/first" }, entry], run));

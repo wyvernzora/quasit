@@ -2,14 +2,19 @@ import { expect } from "vitest";
 
 import { RecordRefusal } from "../../../src/durable/refusal.js";
 
-/** The refusal that `work` throws. */
-export function refused(work: () => unknown) {
-  let thrown: unknown;
+/** What `work` throws, or undefined, so that work that is let through fails an assertion. */
+export function thrownBy(work: () => unknown) {
   try {
     work();
   } catch (error) {
-    thrown = error;
+    return error;
   }
+  return undefined;
+}
+
+/** The refusal that `work` throws. */
+export function refused(work: () => unknown) {
+  const thrown = thrownBy(work);
   expect(thrown).toBeInstanceOf(RecordRefusal);
   return thrown as RecordRefusal;
 }

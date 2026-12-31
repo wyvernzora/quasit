@@ -45,7 +45,7 @@ withRevisions("a test run that reaches a tool that writes", stored => {
   it("is refused for one that only an overlay makes a task use", async () => {
     const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step") };
     const overlay = parseOverlay(calling("jobs/step", "step", ["kv/set"]), taskFormats);
-    const admission = admitting(files, stored().store, { test: { live: ["kv/*"] }, overlay });
+    const admission = admitting(files, stored().store, { test: { live: ["kv/set"] }, overlay });
     await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", "kv/set"));
     expect(await stored().rows()).toEqual([]);
   });

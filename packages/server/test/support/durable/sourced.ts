@@ -13,6 +13,7 @@ import {
 } from "@quasit/core";
 
 import { currentTerms } from "../../../dist/durable/admission/terms.js";
+import { readTestRules } from "../../../dist/durable/admission/test-rules.js";
 import { liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { discover } from "../../../dist/durable/discovery/list.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
@@ -68,7 +69,7 @@ export async function startSourced(durable: DurableWorker, server: Server, tasks
     limits: limitsFor(limits),
     snapshot: { tasks: tasks.map(({ revision }) => ({ revision, digest: revision })) },
     terms: currentTerms(graphOf(...tasks), server),
-    ...(test && { test }),
+    ...(test && { test: readTestRules(test) }),
   };
   const envelope = await sealEnvelope(body, { keys: builtRing, lineage: id });
   preparing.set(id, sealed => prepare(id, sealed, { server, tasks, handlers, disposing }));

@@ -9,6 +9,7 @@ import { RecordRefusal, refusalCodes } from "../refusal.js";
 import { type FrameKind, retryReasons } from "./kinds.js";
 import { closed, distinct, flag, json, listOf, maxUnits, type Schema, sha256, text } from "./parts.js";
 import { grantList, terms, toolList } from "./terms.js";
+import { testRules } from "./test-rules.js";
 
 /** A task can call a tool with any JSON value, which is recorded before the tool's contract refuses it. */
 const anyJson = {};
@@ -79,7 +80,7 @@ const taskPin = closed({ revision: sha256, digest: sha256 });
 const snapshot = closed({ tasks: { type: "array", items: taskPin } }, { commit: text, overlayDigest: sha256 });
 const withoutOverlay = { type: "object", properties: { overlayDigest: false } };
 const envelope = {
-  ...closed({ task: text, input: json, limits, snapshot, terms }, { test: json }),
+  ...closed({ task: text, input: json, limits, snapshot, terms }, { test: testRules }),
   // Tasks read under an overlay are for a test run alone.
   anyOf: [{ required: ["test"], properties: { test: true } }, { properties: { snapshot: withoutOverlay } }],
 };

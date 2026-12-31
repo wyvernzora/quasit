@@ -185,11 +185,11 @@ function asOwn(body: EnvelopeBody): EnvelopeBody {
 }
 
 it.each<[string, Record<string, string>, (body: EnvelopeBody) => EnvelopeBody]>([
-  ["is a test whose nested task writes", nested, body => ({ ...body, test: { live: ["kv/set"] } })],
+  ["is a test whose nested task writes", nested, body => ({ ...body, test: { live: ["kv/set"], answers: {} } })],
   [
     "is a test that answers the write",
     nested,
-    body => ({ ...body, test: { answers: { "kv/set": [{ output: {} }] } } }),
+    body => ({ ...body, test: { live: [], answers: { "kv/set": [{ output: {} }] } } }),
   ],
   ["binds a tool that is not registered", own, asOwn],
 ])("a run that %s ends before it begins, though it was admitted", async (_, files, change) => {

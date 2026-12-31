@@ -46,13 +46,13 @@ withRevisions("admitting a run", stored => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
     const overlay = parseOverlay({ ...calling("jobs/step", "changed") }, taskFormats);
-    const test = { live: ["kv/*"] };
+    const test = { live: ["kv/get"] };
     const envelope = await admitRun(admissionHost(catalog, stored().store), { ...request, test, overlay });
     // The step no longer calls `jobs/deep`.
     const names = reachable.filter(name => name !== "jobs/deep");
     const tasks = pinsOf(await catalog.overlaid(overlay), names);
     const snapshot = { commit: head, overlayDigest: overlayDigest(overlay), tasks };
-    expect(envelope).toStrictEqual({ ...request, test, limits, snapshot, terms });
+    expect(envelope).toStrictEqual({ ...request, test: { ...test, answers: {} }, limits, snapshot, terms });
     expect(tasks).not.toEqual(pinsOf(await catalog.snapshot(), names));
     expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
@@ -88,7 +88,7 @@ withRevisions("admitting a run", stored => {
     const envelope = await admitRun(host, { ...request, input, test, overlay });
     expect(overlayDigest(overlay)).not.toBe(digest);
     expect(envelope.input).toEqual({ list: [1] });
-    expect(envelope.test).toEqual({ live: ["kv/get"] });
+    expect(envelope.test).toEqual({ live: ["kv/get"], answers: {} });
     expect(envelope.snapshot.overlayDigest).toBe(digest);
     expect(envelope.snapshot.tasks).toEqual(expect.arrayContaining(tasks));
     expect(await stored().rows()).toEqual(revisionsOf(envelope.snapshot.tasks));
@@ -130,6 +130,19 @@ withRevisions("admitting a run", stored => {
     const admitting = admitRun(admissionHost(catalog, stored().store), { ...request, overlay });
     await expect(admitting).rejects.toMatchObject({ code: codes.invalid, message: "An overlay needs a test plan" });
     expect(reads.map(read => read.mock.calls.length)).toEqual([0, 0]);
+    expect(await stored().rows()).toEqual([]);
+  });
+
+  it("refuses a plan that is not exact, reads no workspace and keeps nothing", async () => {
+    const { root, head } = await repository(graph);
+    const catalog = await catalogAt(root, head);
+    const read = vi.spyOn(catalog, "snapshot");
+    const admission = admitRun(admissionHost(catalog, stored().store), { ...request, test: { live: ["kv/*"] } });
+    await expect(admission).rejects.toMatchObject({
+      code: codes.invalid,
+      message: expect.stringMatching(/^test\/live\/0 must match/) as string,
+    });
+    expect(read).not.toHaveBeenCalled();
     expect(await stored().rows()).toEqual([]);
   });
 

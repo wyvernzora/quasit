@@ -914,6 +914,12 @@ A binding to a name that both a task and a tool have has no answer and fails whe
 one to a name that no task, tool or source has, unless the plan of a test run answers it. `refuseOtherTerms`
 refuses terms that are not exactly those of the run's tasks.
 
+The plan of a test run is copied, checked and brought to one form before the workspace is read, and checked
+again when the envelope is opened. It has two members and no other: `live`, the targets that it lets the run
+call, and `answers` by target, at most one of each without an `input`. Every target is one exact name of up to
+1,024 characters. A pattern such as `kv/*`, which the served engine takes, is refused, so what a run may do can
+be read from its envelope. A refusal does not repeat what the plan says.
+
 A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
 more than that: the run's records could not be sure to hold them. So is an envelope that
@@ -3078,7 +3084,7 @@ read from the configuration, and no run that it serves goes through them.
   milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
   `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
   refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
-  version, now 7, and a frame of another version does not open. The server adds one member of its own to what
+  version, now 8, and a frame of another version does not open. The server adds one member of its own to what
   core records: `timeRefusal: true` in the `open` of a call that was refused because its caller's time was
   over, which core does not get back. Any other `open` lacks it, and no other kind may have it, nor the root.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits

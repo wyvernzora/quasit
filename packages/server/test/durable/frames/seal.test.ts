@@ -36,7 +36,7 @@ const wrongPins = [
   ),
 ];
 const { terms: none } = bare;
-const test = { live: ["kv/*"], answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] } };
+const test = { live: ["kv/get"], answers: { "jobs/two": [{ input: value, output: {} }, { output: value }] } };
 
 const contract = { name: "kv/get", description: "Read", input: { type: "object", default: -0 }, output: {} };
 const strictTool = { contract, driver: "host", schemaTier: "strict", readOnly: true } as const;
@@ -58,7 +58,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
     {
       task: "jobs/one",
       input: value,
-      test: {},
+      test: { live: [], answers: {} },
       limits,
       snapshot: { commit: sha256.slice(24), ...snapshot },
       terms: none,
@@ -212,6 +212,20 @@ it.each([
   expect(refused.message).toBe(`record_mismatch: ${member}`);
 });
 
+const answered = { output: {} };
+const wrongRules: object[] = [
+  { sentinel: [] },
+  { live: ["sentinel/*"] },
+  { live: [""] },
+  { live: ["x".repeat(1025)] },
+  { live: "sentinel" },
+  { answers: { "sentinel/*": [answered] } },
+  { answers: { sentinel: answered } },
+  { answers: { sentinel: [answered, answered] } },
+  { answers: { sentinel: [{ input: {} }] } },
+  { answers: { sentinel: [{ ...answered, input: "sentinel" }] } },
+  { answers: { sentinel: [{ ...answered, sentinel: 1 }] } },
+];
 const wrongTerms: object[] = [
   { sentinel: [] },
   { hosts: [strictTool, { ...foreignTool, contract }] },
@@ -304,8 +318,13 @@ it.each([
   ...wrongPins.map(wrong => ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: wrong }, terms: none }]),
   [
     "envelope",
-    { task: "a", input: {}, limits, test: {}, snapshot: { ...snapshot, overlayDigest: "sentinel" }, terms: none },
+    { task: "a", input: {}, limits, test, snapshot: { ...snapshot, overlayDigest: "sentinel" }, terms: none },
   ],
+  ...wrongRules.map(wrong => [
+    "envelope",
+    { task: "a", input: {}, limits, test: { ...test, ...wrong }, snapshot, terms: none },
+  ]),
+  ["envelope", { task: "a", input: {}, limits, test: { live: [] }, snapshot, terms: none }],
   ["envelope", { task: "sentinel", input: {}, snapshot, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits: { ...limits, maxBytes: -1 }, snapshot, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits: { maxBytes: 1 }, snapshot, terms: none }],
