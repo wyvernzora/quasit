@@ -1,18 +1,11 @@
 import { claimContract, releaseContract } from "../../engine/tools/lease.js";
 import { privateToolNames } from "../../engine/tools/private/state.js";
 import type { FrameBodies, OperationReceipt } from "../frames/kinds.js";
-import { isPair, unpaired } from "../interruption/scan.js";
+import { isPair, type OpenedStep, unpaired } from "../interruption/scan.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
-import { type NamedStep, stepTags } from "../step-name.js";
+import { stepTags } from "../step-name.js";
 
 import { digestOf, type PrivateCall } from "./operations.js";
-
-/** A saved step of a run that was opened for its own place. */
-export interface OpenedStep {
-  readonly position: number;
-  readonly step: NamedStep;
-  readonly body: FrameBodies["open" | "enter" | "result" | "close"];
-}
 
 /** A call that was applied to a run's private state, with what is recorded of that. */
 export interface RecordedOperation {

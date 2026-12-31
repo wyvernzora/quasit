@@ -19,6 +19,8 @@ export interface PrivateCall extends IssuedCall {
 export interface PrivateOperations {
   /** Apply a new call after all that were applied before it. It ends as the tool does. */
   readonly apply: (call: PrivateCall) => Promise<JsonObject>;
+  /** Apply a recorded call again. Refuses one that does not do again exactly what its receipt says. */
+  readonly restore: (call: PrivateCall, receipt: OperationReceipt) => Promise<void>;
   /** What the call at `path` did, if it was applied and that is not settled yet. */
   readonly receiptOf: (path: string) => OperationReceipt | undefined;
   /** Take note of what is stored of the call at `path`, which has to be what was applied here for it. */
@@ -44,10 +46,12 @@ export function privateOperations(): PrivateOperations {
   const receipts = new Map<string, OperationReceipt>();
   let applied = 0;
 
-  async function apply({ tool, input, path, at }: PrivateCall) {
+  /** `recorded` has the IDs that a claim gave its wins when it was first applied. */
+  async function perform({ tool, input, path, at }: PrivateCall, recorded?: OperationReceipt) {
+    const { acquired } = recorded ?? {};
     const place = { at, order: applied++ };
     try {
-      const outcome = await state.apply({ tool, input, at });
+      const outcome = await state.apply({ tool, input, at, ...(acquired && { acquired }) });
       const { output, ...leases } = outcome;
       receipts.set(path, { ...place, outcome: succeeded(outcome), ...leases });
       return output;
@@ -58,7 +62,13 @@ export function privateOperations(): PrivateOperations {
   }
 
   return {
-    apply,
+    apply: call => perform(call),
+    async restore(call, receipt) {
+      await perform(call, receipt).catch(() => undefined);
+      if (!isDeepStrictEqual(receipts.get(call.path), receipt)) {
+        throw otherOperation(call.path);
+      }
+    },
     receiptOf: path => receipts.get(path),
     settle(path, stored) {
       if (!isDeepStrictEqual(receipts.get(path), stored)) {

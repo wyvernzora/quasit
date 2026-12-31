@@ -1,6 +1,9 @@
 import { ReplayError } from "@quasit/core";
 
+import type { FrameBodies } from "../frames/kinds.js";
+import { type FrameSealing, openFrame } from "../frames/seal.js";
 import { stepNameForm } from "../journal/open.js";
+import type { SavedOperation } from "../journal/saved-steps.js";
 import { decodeStepName, type NamedStep, stepTags } from "../step-name.js";
 
 /** The step of this name at a position after the discovery, whose name is refused here as any other's. */
@@ -11,6 +14,31 @@ export function namedStep(position: number, name: string): NamedStep {
     throw new ReplayError(`The saved step ${String(position)} is not one of this server's`);
   }
   return step;
+}
+
+/** The kind of frame that a step of each tag keeps. */
+const kinds = {
+  [stepTags.taskOpen]: "open",
+  [stepTags.taskEnter]: "enter",
+  [stepTags.taskClose]: "close",
+  [stepTags.leafOpen]: "open",
+  [stepTags.leafResult]: "result",
+} as const;
+
+/** A saved step of a run that was opened for its own number, name and place. */
+export interface OpenedStep {
+  readonly position: number;
+  readonly step: NamedStep;
+  readonly body: FrameBodies[(typeof kinds)[keyof typeof kinds]];
+}
+
+/** Open a saved step at a position after the discovery. */
+export async function openStep(saved: SavedOperation, sealing: FrameSealing): Promise<OpenedStep> {
+  const { sealed, ...operation } = saved;
+  const { position, name } = operation;
+  const step = namedStep(position, name);
+  const body = await openFrame(sealed, { kind: kinds[step.tag], path: step.path, operation }, sealing);
+  return { position, step, body };
 }
 
 /** Whether the two are the open and the result of one tool's call, which are saved side by side. */

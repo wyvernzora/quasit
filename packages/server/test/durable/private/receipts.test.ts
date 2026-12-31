@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 
 import type { FrameBodies, OperationReceipt } from "../../../dist/durable/frames/kinds.js";
+import type { OpenedStep } from "../../../dist/durable/interruption/scan.js";
 import { digestOf } from "../../../dist/durable/private/operations.js";
-import { type OpenedStep, operationReader } from "../../../dist/durable/private/receipts.js";
+import { operationReader } from "../../../dist/durable/private/receipts.js";
 import { type NamedStep, stepTags } from "../../../dist/durable/step-name.js";
 import { thrownBy } from "../../support/durable/refused.js";
 

@@ -3118,6 +3118,10 @@ read from the configuration, and no run that it serves goes through them.
   the open, which is the step right before. A run is refused as `record_invalid` if a receipt is not of the
   call beside it, or if a call has none that cannot have ended so without. Nothing but the sealed record has
   a receipt: no task, trace, log or error.
+  `restoredOperations` applies the receipts of the saved steps to a new private state, once each, in the order
+  and at the instants that they have and with their lease IDs, before anything is evaluated. One that does not
+  do again exactly what its receipt says ends that with core's `ReplayError`, which no task can catch. The
+  server does not call it yet, since a run that has saved any step is not evaluated again.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.

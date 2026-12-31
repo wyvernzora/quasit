@@ -1,18 +1,16 @@
 import { codes, ReplayError } from "@quasit/core";
 
 import type { FoundInterruption, InterruptionReason } from "../../store/interruptions/store.js";
-import type { FrameBodies } from "../frames/kinds.js";
 import { type FrameSealing, openFrame } from "../frames/seal.js";
 import { stepNameForm } from "../journal/open.js";
 import { type SavedOperation, savedOperations } from "../journal/saved-steps.js";
 import type { Reading } from "../patient-read.js";
 import { operationReader } from "../private/receipts.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
-import { stepTags } from "../step-name.js";
 
 import { Evidence } from "./evidence.js";
 import { ceilingsOf, type FoundRun, type RootClose, rootCheck } from "./root.js";
-import { namedStep } from "./scan.js";
+import { type OpenedStep, openStep } from "./scan.js";
 import { CallTree, rootPath } from "./tree.js";
 
 /** What the saved steps of a run show, all of which were read and are its own. */
@@ -22,17 +20,6 @@ export interface SavedHistory {
   /** Why the run is interrupted if there is no such end. */
   readonly interruption: FoundInterruption;
 }
-
-/** The kind of frame that a step of each tag keeps. */
-const kinds = {
-  [stepTags.taskOpen]: "open",
-  [stepTags.taskEnter]: "enter",
-  [stepTags.taskClose]: "close",
-  [stepTags.leafOpen]: "open",
-  [stepTags.leafResult]: "result",
-} as const;
-
-type StepBody = FrameBodies[(typeof kinds)[keyof typeof kinds]];
 
 /**
  * Go through all that the run has saved, or answer nothing if that is nothing. Each step is opened for its own number,
@@ -73,15 +60,15 @@ interface Findings {
 }
 
 /** Answers the end of the root if it is that, after which there can be no other step. */
-async function addStep({ sealed, ...operation }: SavedOperation, sealing: FrameSealing, findings: Findings) {
-  const { position, name } = operation;
+async function addStep(saved: SavedOperation, sealing: FrameSealing, findings: Findings) {
+  const { position, name } = saved;
   const { tree, evidence, root, checkReceipt } = findings;
-  const step = namedStep(position, name);
+  const opened = await openStep(saved, sealing);
+  const { step, body } = opened;
   const { path } = step;
-  const body = await openFrame(sealed, { kind: kinds[step.tag], path, operation }, sealing);
   const isSuccess = "status" in body && body.status === "succeeded";
   tree.add({ position, step, isRefused: "timeRefusal" in body, isSuccess });
-  checkReceipt({ position, step, body });
+  checkReceipt(opened);
   noteStop(body, reason => {
     evidence.note(reason, { position, path });
   });
@@ -89,7 +76,7 @@ async function addStep({ sealed, ...operation }: SavedOperation, sealing: FrameS
 }
 
 /** An open and an entry share the name's digest, and the tree has checked that of the entry. */
-function checkRoot(root: Findings["root"], name: string, body: StepBody) {
+function checkRoot(root: Findings["root"], name: string, body: OpenedStep["body"]) {
   if ("driver" in body) {
     root.checkOpen(name);
   }
@@ -101,7 +88,7 @@ function checkRoot(root: Findings["root"], name: string, body: StepBody) {
 }
 
 /** Note what a step's body says of a time that was over or of a call that was cancelled. */
-function noteStop(body: StepBody, note: (reason: InterruptionReason) => void) {
+function noteStop(body: OpenedStep["body"], note: (reason: InterruptionReason) => void) {
   if ("timeRefusal" in body) {
     note("time_refusal");
   }
