@@ -996,6 +996,33 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/workflow/config/drafts.ts`), and a part of a folder has at most 100 characters,
   which a part of a task's name may exceed. The save is then refused until another folder is chosen.
   A fix would leave such a workflow unsorted.
+- **A save that is applied after a restore ends in a conflict with itself, and no event lets the user
+  leave a conflict.** In `packages/web/src/draft/edits/reduce.ts` a save whose answer comes from
+  another restore epoch is not settled. The handshake then reads a draft that holds the same values,
+  and the state is a conflict between two equal values. The reducer has no event for "keep mine" or
+  "take the current one", so a conflict ends only if the server's draft changes again. No screen uses
+  the reducer yet. A fix would add those two events with the screen that shows a conflict, and take
+  equal values as no conflict.
+- **The reducer of a draft's edits leaves the repeat of an unanswered save to its caller.**
+  `canSubmit` in `packages/web/src/draft/edits/state.ts` covers new saves only. A save without an answer stays in `sent`, to be repeated under the same request ID, and so does one that was accepted while a handshake was needed. Nothing says that it must not be repeated during the handshake: the
+  caller has to look at `handshake` itself. No screen uses the reducer yet. A fix would give the
+  caller one answer for "may repeat".
+- **Autosave stays off for a text that the server refused because of the restore epoch.** In
+  `packages/web/src/draft/edits/reduce.ts` a refusal sets `refused` to the generation that was sent,
+  whatever its cause, and `canAutosave` in `state.ts` beside it is false for that generation. After
+  the handshake the text is still unsaved until the user saves by hand or types again. No screen uses
+  the reducer yet. A fix would clear `refused` when a handshake is adopted.
+- **A late answer from the epoch that a restore left costs one more handshake.** In
+  `packages/web/src/draft/edits/reduce.ts` a handshake counts only if no other history was seen since
+  it began, and an answer that nobody waits for is a read of the draft it carries. A read of the old
+  epoch that arrives late is such a history, and so is the late answer to an old save or to an earlier
+  handshake, so the handshake is asked for again though nothing changed. It delays sending and loses
+  nothing. A fix would ignore a history that was already left.
+- **Two tasks of one name give two identical options in the field that links to a task.**
+  `packages/web/src/task/fields/link-field.tsx` labels each option with the task's name. The selection
+  is by ID and stays right, but the user cannot tell the options apart. An empty list of targets, as
+  while they load, also reads as "no longer exists" for the selected task. No screen uses the field
+  yet. A fix would add the directory of a task to its label and take a state for "not loaded".
 
 ## Build
 
@@ -1317,3 +1344,14 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `Number.isInteger` in `usage.ts` can go: attempts 0 and 0.5 would hold it. The case of a missing
   turn also lacks attempt 0, which is what flags it: index 0 with attempt 0 and then index 2 with
   attempt 1 would hold the rule of the index. With each check removed, every test passes.
+- **No test renders the three field components of a task.** The tests of
+  `packages/web/src/task/fields/` cover `link.ts` and `text.ts`. `link-field.tsx`, `text-field.tsx`
+  and `versions.tsx` are rendered by none, so a component that passed the wrong text to
+  `fromTextArea`, or the problems of the wrong field to `aria-describedby`, would pass. A test that
+  imports a `.tsx` file fails the root type check, which sets no `jsx` option. A fix would set it and
+  render the components with `react-dom/server`.
+- **Two guards of the reducer of a draft's edits are held by no test.** In
+  `packages/web/src/draft/edits/reduce.ts` every test passes without the comparison of generations in
+  `answersSent`, which matters only if a request ID repeats, and without the `structuredClone` of the
+  values that are sent, which matters only if a caller changes values in place. The rules of the handshake are tested by fixed sequences alone, and a reducer that drops a `saved` nobody waits for during a handshake passes them. A fix would add a case for each guard and a test of
+  random sequences against a model.
