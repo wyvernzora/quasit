@@ -935,6 +935,35 @@ The library holds up to 10 database sessions, or as many as the option `sessions
 hold one more, which is closed after 10 seconds without use, and so does clearing the mark of a launch
 that has been up for 5 minutes, for a moment.
 
+### Requests to cancel
+
+`cancel` of the runs asks the library, which cannot tell whether the operator or the run's own end came
+first. `src/durable/cancellation/` decides that in the database. Nothing uses it yet.
+
+- `askToCancel` commits who asked and when, in `quasit_run_cancellation`, for a run of this application
+  that has not ended, whatever its epoch. Any process may ask. The first request stays, whoever asks
+  later. It answers `recorded` with that request, `ended` if the run had ended before anybody asked, or
+  `unknown`. A recorded request stops nothing yet, and says nothing of how the run ends while it is
+  pending or `lost`.
+- `reconcileCancellation` decides a pending request. It is for the one host that executes the runs. It
+  first has the run's gate closed, by a function that the host gives, so that no attempt at the run
+  begins another action. Without that function it refuses. Then, in one transaction, it locks the run,
+  cancels it by the library's own statements, checks that the run is cancelled and marks the request
+  `confirmed`. A run that ended before keeps its end, one that was cancelled by something else too, and
+  the request is `lost`. A request for a run that is no longer there stays pending.
+- An action that began before the gate was closed can still go on. A confirmed request does not say that
+  it has stopped, and what is to abort it may do so only once the decision is committed.
+- Both make their transaction once more when the answer to its commit was lost, which finds what the
+  first one left. If that fails too they fail with an `UnknownCommitError`: call them again.
+- `keepReconciling` decides all pending requests, oldest first, and begins again a second after each
+  pass. A request that takes more than 10 seconds or fails is logged once as `cancellation not decided`
+  with the `runId`, and is tried after the others by the next pass. It is still pending, unless the
+  answer to a commit was lost and the transaction that was made again failed too: it can then be decided
+  already, which the next pass finds. Requests that cannot be read are logged once as
+  `pending cancellations not read`.
+- `refuseRequested` fails for a run that anybody asked to cancel, and also if the database cannot tell.
+  It is for right before an action, since the pass may not have come to the run yet.
+
 ### Held runs
 
 A launch puts the runs of its epoch that were pending back on the queue, and each run that it then
