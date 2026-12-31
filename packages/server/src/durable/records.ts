@@ -56,7 +56,7 @@ export async function cancelRun(library: RunLibrary, id: string) {
 // Named, because the library reads a workflow by its ID in every application otherwise.
 export const metadataOfRuns = { applicationName, workflowName: runWorkflowName, loadInput: false, loadOutput: false };
 
-function runRecord(run: WorkflowStatus): RunRecord {
+export function runRecord(run: WorkflowStatus): RunRecord {
   return {
     id: run.workflowID,
     epoch: run.applicationVersion,
