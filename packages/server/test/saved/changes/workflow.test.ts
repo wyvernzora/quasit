@@ -1,0 +1,94 @@
+import { expect, it } from "vitest";
+
+import { type EffectiveWorkflow, type PollProducer, workflowChange } from "../../../src/saved/changes/workflow.js";
+
+const poll: PollProducer = {
+  kind: "poll",
+  taskId: "source",
+  everyMs: 60_000,
+  settings: { limit: 0, label: "new" },
+  closure: "source-a",
+};
+
+const polled: EffectiveWorkflow = {
+  id: "workflow",
+  enabled: true,
+  taskId: "target",
+  closure: "target-a",
+  producer: poll,
+  input: { offset: 0, note: "x" },
+  overlap: false,
+  authority: "granted",
+};
+
+const scheduled: EffectiveWorkflow = {
+  ...polled,
+  producer: { kind: "schedule", cron: "0 8 * * *", timezone: "UTC" },
+};
+
+type Activations = readonly (EffectiveWorkflow | undefined)[];
+
+/** What each activation changes against the one before it. */
+const consecutive = (activations: Activations) =>
+  activations.slice(1).map((next, index) => workflowChange(activations[index], next));
+
+const neither = { action: false, timer: false };
+const actionOnly = { action: true, timer: false };
+const timerOnly = { action: false, timer: true };
+const both = { action: true, timer: true };
+
+it.each([polled, scheduled])("advances the timer alone as a $producer.kind workflow is switched", workflow => {
+  const disabled = { ...workflow, enabled: false };
+  expect(consecutive([workflow, disabled, workflow])).toEqual([timerOnly, timerOnly]);
+});
+
+it.each<[string, EffectiveWorkflow]>([
+  ["the target's body", { ...polled, closure: "target-b" }],
+  ["the source's body", { ...polled, producer: { ...poll, closure: "source-b" } }],
+  ["a grant", { ...polled, authority: "revoked" }],
+])("advances the action alone when %s changes and again when it is as before", (_, changed) => {
+  expect(consecutive([polled, changed, polled])).toEqual([actionOnly, actionOnly]);
+});
+
+it.each<[string, Activations]>([
+  ["is created", [undefined, polled]],
+  ["is removed", [polled, undefined]],
+  ["gives way to another", [polled, { ...polled, id: "other" }]],
+  ["is retargeted", [polled, { ...polled, taskId: "other" }]],
+  ["is retargeted as it is switched off", [polled, { ...polled, taskId: "other", enabled: false }]],
+  ["gets another kind of producer", [polled, scheduled]],
+  ["gets another source", [polled, { ...polled, producer: { ...poll, taskId: "other" } }]],
+  ["gets another interval", [polled, { ...polled, producer: { ...poll, everyMs: 1000 } }]],
+  ["gets other source settings", [polled, { ...polled, producer: { ...poll, settings: { limit: -0, label: "new" } } }]],
+  [
+    "gets another expression",
+    [scheduled, { ...scheduled, producer: { kind: "schedule", cron: "0 9 * * *", timezone: "UTC" } }],
+  ],
+  [
+    "gets another time zone",
+    [scheduled, { ...scheduled, producer: { kind: "schedule", cron: "0 8 * * *", timezone: "Asia/Tokyo" } }],
+  ],
+])("advances both when a workflow %s", (_, activations) => {
+  expect(consecutive(activations)).toEqual([both]);
+});
+
+it.each([
+  ["overlap", { overlap: true }],
+  ["a fixed value", { input: { offset: 1, note: "x" } }],
+  ["the sign of a zero", { input: { offset: -0, note: "x" } }],
+  ["the order of keys", { input: { note: "x", offset: 0 } }],
+])("advances the action alone when %s changes", (_, change) => {
+  expect(workflowChange(polled, { ...polled, ...change })).toEqual(actionOnly);
+});
+
+it.each([
+  ["a new name", { name: "Renamed" }],
+  ["an unrelated publication", { activation: "next" }],
+  ["a new credential of the same account", { credentialVersion: 2 }],
+])("advances neither on %s", (_, unrelated) => {
+  expect(workflowChange(polled, { ...structuredClone(polled), ...unrelated })).toEqual(neither);
+});
+
+it("advances neither for a workflow that exists on neither side", () => {
+  expect(workflowChange(undefined, undefined)).toEqual(neither);
+});
