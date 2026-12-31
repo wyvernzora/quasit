@@ -43,6 +43,8 @@ export interface RunTimes {
   readonly now: () => number;
   /** When the run's time is over. The same at every attempt, unless an operator's resume starts that time anew. */
   readonly deadlineAt: number;
+  /** When it is over for this attempt, by `now`: before `deadlineAt` if the attempt began at a time before the claim. */
+  readonly endsAt: number;
 }
 
 /** Node fires a longer timer at once. */
@@ -67,10 +69,13 @@ export function runClock(
   }
   const durationMs = Math.min(capAt - claimedAt, hostMs, rootTaskMs);
   const deadlineAt = claimedAt + durationMs;
+  // Never more than the whole time is left, however far the system clock was set back since the claim.
+  const endsAt = Math.min(claimedAt, wallMs) + durationMs;
   return {
-    ...countdown(Math.min(durationMs, deadlineAt - wallMs), monotonicMs, time),
+    ...countdown(endsAt - wallMs, monotonicMs, time),
     now: () => wallMs + Math.floor(time.monotonic()) - monotonicMs,
     deadlineAt,
+    endsAt,
   };
 }
 

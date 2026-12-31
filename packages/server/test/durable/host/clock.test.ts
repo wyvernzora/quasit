@@ -102,6 +102,24 @@ it.each([
   expect(clock.remainingMs()).toBe(left);
 });
 
+it.each([
+  ["set back before the attempt began", 800, 1_000, 1_800, 800],
+  ["right as the attempt began", 1_000, 1_200, 2_000, 800],
+  ["further on, as at a later attempt", 1_700, 1_900, 2_000, 100],
+])("the end of the time is when nothing of it is left, with a system clock %s", (_, entered, now, endsAt, left) => {
+  const { monotonic, source } = clocks(entered);
+  const enteredAt = momentNow(source);
+  monotonic.advance(200);
+  const claimed = { claimedAt: 1_000, capAt: 101_000 };
+  const clock = runClock(claimed, { hostMs: 1_000, rootTaskMs: 5_000 }, source, enteredAt);
+  expect([clock.now(), clock.endsAt, clock.deadlineAt]).toEqual([now, endsAt, 2_000]);
+  expect(clock.remainingMs()).toBe(left);
+  monotonic.advance(left - 1);
+  expect([clock.now(), clock.remainingMs()]).toEqual([endsAt - 1, 1]);
+  monotonic.advance(1);
+  expect([clock.now(), clock.remainingMs()]).toEqual([endsAt, 0]);
+});
+
 it("a part of the time ends after its own length, or with the whole", () => {
   const { monotonic, source } = clocks(claimedAt);
   const clock = runClock(time, { hostMs: 50_000, rootTaskMs: 50_000 }, source);

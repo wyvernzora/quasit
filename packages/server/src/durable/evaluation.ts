@@ -70,7 +70,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const loaded = { envelope, ...(await load(reading)) };
       lineOf = failureLine;
       const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
-      const run = { ...loaded, now: clock.now, deadlineAt: clock.deadlineAt };
+      const run = { ...loaded, now: clock.now, deadlineAt: clock.deadlineAt, endsAt: clock.endsAt };
       await refuseStopped(id, reading);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
@@ -110,7 +110,7 @@ interface Attempt extends Conditions {
   readonly storing: Storing;
 }
 
-async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt }: Run, attempt: Attempt) {
+async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, endsAt }: Run, attempt: Attempt) {
   const { id, keys, keyId, steps, storing, closing, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
@@ -126,7 +126,7 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt }: 
     (signal, stop) =>
       evaluateRun(
         { ...hostOf(discovery.listing, { ...attempt, stop }), tasks, limits },
-        { ...run, signal, deadlineAt },
+        { ...run, signal, deadlineAt, clock: { now, endsAt } },
         journal,
       ),
     { closing, revoke, clock },
