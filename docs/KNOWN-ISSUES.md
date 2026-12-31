@@ -546,6 +546,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   not reach, but the copy is not frozen: whoever holds it can assign to its artifact or options, and
   the digest then names something else. Nothing uses the preparation yet. A fix would freeze the
   product, or digest it again where it is stored.
+- **A change that could not open a dependency is not told when it can.** `install` of the resource
+  gates (`packages/server/src/saved/install/gates.ts`) answers `false` alike for a dependency that a
+  later change has closed, for a failed build, a missing target and one that is open already. When the
+  later change then rolls back, the first is again the only one that can open the dependency, and it
+  stays closed until its caller tries again. `failed()` lists it only once a build of the first change
+  has failed. The comment on `install` tells the caller to keep the change and try again. Nothing uses
+  the gates yet. A fix would say why in the answer, or tell the waiting change of the rollback.
+- **The gates keep every change of a dependency while its changes always overlap.** Each closing keeps
+  the one before it, so that a rollback can restore it
+  (`packages/server/src/saved/install/closing.ts`). A commit lets the earlier ones go. A rollback of
+  the latest change does too, unless a change beneath it has no known outcome yet, and a change that
+  rolls back beneath a later one stays linked. After 200,000 such rounds the chain held 34 MB. It
+  takes changes of one dependency that never stop overlapping. A fix would unlink a change when it
+  rolls back.
 
 ## Console
 
