@@ -158,3 +158,10 @@ it("an inference task is held to its bindings alone", async () => {
     b: "valid",
   });
 });
+
+it("a task whose tools fix more than a run could use is a finding of its own, and nothing of another task", async () => {
+  const long = { with: { text: "x".repeat(900_000) } };
+  const tools = Array.from({ length: 20 }, (_, index) => taskCall("b", long, "tool" + String(index)));
+  const tasks = { a: { tools }, b: { input: objectOf({ text: "string" }) }, c: {} };
+  expect(verdicts(await check({ tasks }))).toEqual({ a: "invalid tools_too_large", b: "valid", c: "valid" });
+});

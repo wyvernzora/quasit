@@ -9,11 +9,13 @@ import {
   type TaskRevision,
 } from "@quasit/core";
 
+import { RecordRefusal, refusalCodes } from "../../../durable/refusal.js";
 import { toolPolicy } from "../../../engine/tools/policy.js";
-import { executionDigest } from "../../identity/digest.js";
+import { type Executed, executionDigest } from "../../identity/digest.js";
 import type { CheckJob, Interface, KnownBuiltin, KnownConnection, ToolInterface } from "../job.js";
 
 import type { NamedBinding } from "./names.js";
+import type { TaskNotes } from "./notes.js";
 import type { ReadTask } from "./tasks.js";
 
 /** Nothing here opens a task or calls a tool. */
@@ -56,6 +58,20 @@ const drivers = Object.fromEntries(
   ]),
 );
 
+/** Nothing for a task whose bindings are too large together to be digested, which no run could use. */
+function executionOf(executed: Executed, { findings }: TaskNotes) {
+  try {
+    return executionDigest(executed);
+  } catch (error) {
+    if (!(error instanceof RecordRefusal) || error.code !== refusalCodes.tooLarge) {
+      throw error;
+    }
+    const message = "What the tools of this task fix and expect is too large together";
+    findings.push({ code: "tools_too_large", message, field: "tools" });
+    return undefined;
+  }
+}
+
 /** The task as a run would have it. Its revision is of all that it executes under the present names. */
 export function revisionOf({ notes, product }: ReadTask, named: readonly NamedBinding[]): TaskRevision | undefined {
   if (!product) {
@@ -64,11 +80,8 @@ export function revisionOf({ notes, product }: ReadTask, named: readonly NamedBi
   const { name, digest: authored } = notes.member;
   const { driver, artifact, contract, digest } = product;
   const tools = named.map(({ binding }) => binding);
-  return {
-    revision: executionDigest({ authored, product: digest, name, bindings: tools }),
-    manifest: { name, driver, ...contract, tools },
-    artifact,
-  };
+  const revision = executionOf({ authored, product: digest, name, bindings: tools }, notes);
+  return revision && { revision, manifest: { name, driver, ...contract, tools }, artifact };
 }
 
 /** The tools that bindings can lead to. No two of either list have one name. */
