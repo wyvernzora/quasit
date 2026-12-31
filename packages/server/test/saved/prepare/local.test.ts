@@ -3,8 +3,10 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 
 import { type JsonObject, type TaskFormat, TaskRefusal } from "@quasit/core";
+import { maxModuleBytes } from "@quasit/driver-typescript";
 
 import { type LocalFields, prepareLocal } from "../../../src/saved/prepare/local.js";
+import { decodeProduct } from "../../../src/saved/prepare/product.js";
 import { taskFormats } from "../../../src/server/drivers.js";
 
 const inference: LocalFields = {
@@ -35,7 +37,8 @@ function productOf(fields: LocalFields) {
   if (preparation.state === "refused") {
     throw new Error("Refused: " + preparation.diagnostic.message);
   }
-  return preparation.product;
+  const { abi, driver } = fields;
+  return decodeProduct(preparation.bytes, { abi, driver, digest: preparation.digest });
 }
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -148,12 +151,47 @@ it("the message of a diagnostic is cut to 512 characters, never within one", () 
   });
 });
 
-it.each([{ a: undefined }, { a: NaN }, { a: Array(1) }, { a: new Date(0) }])(
-  "a product that JSON text would change is thrown out: %o",
-  payload => {
-    expect(() => prepareLocal(inference, making(payload))).toThrow("The executable product is not JSON data");
-  },
-);
+it.each([
+  {},
+  { instructions: " " },
+  { instructions: "Read" },
+  { instructions: "Read", model: "test/other", reasoningEffort: "low" },
+  { instructions: "Read", model: "test/model", reasoningEffort: "low", more: undefined },
+])("what a faulty format makes is no mistake of the author: %o", payload => {
+  expect(() => prepareLocal(inference, making(payload))).toThrow("The task format made no artifact of its driver");
+});
+
+it("a source that comes to more than a product may have is refused at the exact byte", () => {
+  const preparation = prepare(inference);
+  const size = preparation.state === "prepared" ? preparation.bytes.length : 0;
+  expect(prepareLocal(inference, registered(inference), size)).toStrictEqual(preparation);
+  expect(prepareLocal(inference, registered(inference), size - 1)).toStrictEqual({
+    state: "refused",
+    diagnostic: { field: "source", code: "product_too_large", message: "This comes to more than a task may have" },
+  });
+});
+
+it("a compiled module is refused at the first byte that the sandbox would not run", () => {
+  const compiled = (bytes: number) => prepareLocal(typescript, making({ source: "é".padEnd(bytes - 1, "x") }));
+  expect(compiled(maxModuleBytes)).toMatchObject({ state: "prepared" });
+  expect(compiled(maxModuleBytes + 1)).toStrictEqual({
+    state: "refused",
+    diagnostic: { field: "source", code: "module_too_large", message: "This compiles to more than a run accepts" },
+  });
+});
+
+it("the product follows the source, the settings and the ABI", () => {
+  const signed = (zero: string) => ({ ...typescript, source: `export default () => ({ zero: ${zero} });` });
+  const digests = [
+    inference,
+    { ...inference, source: inference.source.replace("\r\n", "\n") },
+    { ...inference, options: { reasoningEffort: "low", model: "test/other" } },
+    { ...inference, abi: "inference-2" },
+    signed("0"),
+    signed("-0"),
+  ].map(fields => productOf(fields).digest);
+  expect(new Set(digests).size).toBe(digests.length);
+});
 
 it("the same fields give the same product whatever the task is called", () => {
   const named = (name: string) => productOf({ ...inference, name } as LocalFields);
