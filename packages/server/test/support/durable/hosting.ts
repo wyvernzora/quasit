@@ -1,4 +1,3 @@
-import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { Pool } from "pg";
 
 import type { JsonObject, ToolPolicy } from "@quasit/core";
@@ -17,8 +16,10 @@ import { fakeKey } from "../fake-key.ts";
 import { databaseUrl } from "../store/admin.ts";
 
 import { builtRing } from "./built-ring.ts";
+import { hinderingSandboxes, stopAtCuts } from "./cutting.ts";
 import { noting } from "./evaluated.ts";
 import { holdingBefore } from "./holding.ts";
+import { launchedLibrary } from "./library.ts";
 
 /** The ring after another key was made the current one. */
 export const rotatedRing = new KeyRing("fake-new", { fake: fakeKey(1), "fake-new": fakeKey(2) });
@@ -39,18 +40,15 @@ export interface HostedOptions {
   readonly holdsBefore?: string;
   /** No run of this host hears that it was marked as interrupted. */
   readonly holdsAfterMark?: boolean;
-  /** No run of this host hears that its step of this number was stored. */
-  readonly holdsAfterStep?: number;
+  /** The runs of this host stop at their cuts, and its tasks are hindered by their names. */
+  readonly isHindered?: boolean;
 }
 
 /** How long a query of the host's own stores may take. */
 export const statementTimeoutMs = 1_000;
 
-/** Open the server's own host of durable runs on a database that has the server's tables. */
-export async function openHostedWorker(database: string, options: HostedOptions = {}) {
-  const { connections = {}, isRotated = false, schedule, queryTimeoutMs, pollingIntervalMs = 20 } = options;
-  const { refuses, holdsBefore, holdsAfterMark = false, holdsAfterStep } = options;
-  const url = databaseUrl(database);
+/** What the host is given, and the counts of what it takes and asks for. */
+function countedHost(url: string, { connections = {}, isRotated = false, schedule, ...options }: HostedOptions) {
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
   const holder = connectionHolder(() => ({ value: credential }));
@@ -65,29 +63,46 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
   const host = {
     keys: isRotated ? rotatedRing : builtRing,
-    db: holdsAfterMark ? unanswering(pool) : pool,
+    db: options.holdsAfterMark ? unanswering(pool) : pool,
     revisions: { read },
     connections: { acquire: () => counted(holder.acquire(), leases) },
     keyValues: postgresKeyValueStore(pool),
     policy: ((caller, binding, target) =>
-      binding.target !== refuses && toolPolicy(caller, binding, target)) satisfies ToolPolicy,
+      binding.target !== options.refuses && toolPolicy(caller, binding, target)) satisfies ToolPolicy,
     log: (entry: object) => {
       console.log(JSON.stringify(entry));
     },
     ...(schedule && { schedule }),
   };
+  return { host, leases, asked };
+}
+
+/** What makes the sandboxes, if not the server's own. */
+function sandboxesOf({ isHindered, holdsBefore }: HostedOptions) {
+  if (isHindered) {
+    return hinderingSandboxes;
+  }
+  return holdsBefore === undefined
+    ? undefined
+    : () => holdingBefore(createTypeScriptDriver({ timeoutMs: 600_000 }), holdsBefore);
+}
+
+/** Open the server's own host of durable runs on a database that has the server's tables. */
+export async function openHostedWorker(database: string, options: HostedOptions = {}) {
+  const { queryTimeoutMs, pollingIntervalMs = 20 } = options;
+  const url = databaseUrl(database);
+  const { host, leases, asked } = countedHost(url, options);
   const library = { url, pollingIntervalMs, sessions: 4, ...(queryTimeoutMs !== undefined && { queryTimeoutMs }) };
+  const sandboxes = sandboxesOf(options);
   const launch = () =>
     openDurableHost(host, library, {
       runs: ({ body, ...given }) => openDurableRuns({ ...given, body: noting(body) }),
-      ...(holdsBefore !== undefined && {
-        sandboxes: () => holdingBefore(createTypeScriptDriver({ timeoutMs: 600_000 }), holdsBefore),
-      }),
+      ...(sandboxes && { sandboxes }),
     });
   let runs = await launch();
   countSteps(asked);
-  if (holdsAfterStep !== undefined) {
-    holdAfterStep(holdsAfterStep);
+  if (options.isHindered) {
+    stopAtCuts();
   }
   return {
     database,
@@ -108,26 +123,6 @@ const unanswering = (db: Queryable): Queryable => ({
     return text.includes("INSERT") ? new Promise(() => undefined) : answer;
   },
 });
-
-/** Never say that a step of this number was stored. */
-function holdAfterStep(held: number) {
-  const library = launchedLibrary();
-  const store = library.recordOperationResult.bind(library);
-  library.recordOperationResult = async (id, step, ...rest) => {
-    await store(id, step, ...rest);
-    if (step === held) {
-      await new Promise(() => undefined);
-    }
-  };
-}
-
-function launchedLibrary() {
-  const library = DBOSExecutor.globalInstance?.systemDatabase;
-  if (!library) {
-    throw new Error("The library is not launched");
-  }
-  return library;
-}
 
 /** Count what the library that is launched reads and begins of its runs' steps. */
 function countSteps(asked: { saved: number; begun: number }) {

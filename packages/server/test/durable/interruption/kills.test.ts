@@ -6,13 +6,16 @@ import {
   calls,
   deskOf,
   hostedDatabase,
+  hostedOutput,
   hostedProcess,
   outline,
   patience,
+  recordedStep,
   scriptOf,
   startRun,
   statusOf,
 } from "../../support/durable/hosted.ts";
+import { expectNothingDone, hostToKill, interrupted, storedMarks, storedRows } from "../../support/durable/killed.ts";
 import { repository } from "../../support/ref-workspace.js";
 
 /** Makes one call after another, whatever they end with. */
@@ -30,14 +33,6 @@ const inFirst = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
 const mark = { reason: "unanswered_call", position: 3, path: "0/0", count: 1 };
 
 const stoppedInRoot = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
-
-/** All that the database holds of the run's steps. */
-const storedRows = async (database: string, id: string) =>
-  (await asAdmin("SELECT * FROM dbos.operation_outputs WHERE workflow_uuid = $1 ORDER BY function_id", database, [id]))
-    .rows as object[];
-
-const storedMarks = async (database: string, id: string) =>
-  (await asAdmin("SELECT * FROM quasit_run_interruption WHERE run_id = $1", database, [id])).rows as object[];
 
 /** As if every launch had stayed up for long enough. After two that did not, the next one would hold all runs. */
 const forgetLaunches = (database: string) => asAdmin("DELETE FROM quasit_durable_launches", database);
@@ -75,6 +70,7 @@ it("a call that was sent is not sent again, however often the server restarts, a
   await expect(next.ask("result", run.id)).rejects.toThrow("run_interrupted");
   const marks = await storedMarks(database, run.id);
   expect(marks).toEqual([expect.objectContaining(mark)]);
+  await expectNothingDone(next);
   await next.kill();
   await forgetLaunches(database);
 
@@ -84,6 +80,7 @@ it("a call that was sent is not sent again, however often the server restarts, a
   expect(await storedRows(database, run.id)).toEqual(saved);
   expect(await storedMarks(database, run.id)).toEqual(marks);
   expect(await storedMarks(database, other.id)).toEqual([expect.objectContaining(stoppedInRoot)]);
+  await expectNothingDone(last);
   expect(await statusOf(database, run.id)).toBe("ERROR");
 });
 
@@ -100,6 +97,7 @@ it("a run killed between its mark and its end keeps that mark and then ends", as
   const marking = await hostedProcess(database, { connections, holdsAfterMark: true });
   await expect.poll(() => storedMarks(database, run.id), patience).toHaveLength(1);
   const marks = await storedMarks(database, run.id);
+  expect(marks).toEqual([expect.objectContaining(mark)]);
   expect(await statusOf(database, run.id)).toBe("PENDING");
   await marking.kill();
   await forgetLaunches(database);
@@ -111,20 +109,87 @@ it("a run killed between its mark and its end keeps that mark and then ends", as
   expect(await storedMarks(database, run.id)).toEqual(marks);
   expect(await storedRows(database, run.id)).toEqual(saved);
   expect(calls(desk)).toEqual(["first"]);
+  await expectNothingDone(last);
 });
 
 it("a run killed after an answer is interrupted, and repeats nothing", async () => {
+  const host = await hostToKill({ first: "1", second: "2", third: "3" });
+  const run = await host.start(files, { after: 4 });
+  await host.stopped(run, "4 4:4:0/0:result");
+  await host.saved(run, [...inFirst, "4 4:4:0/0:result"]);
+  expect(calls(host.desk)).toEqual(["first"]);
+  await host.kill();
+  expect((await host.decisions()).ends).toEqual([interrupted(stoppedInRoot)]);
+});
+
+it("a run killed before it saved anything is carried out by the next server", async () => {
   const { database, desk, connections, admit } = await world();
+  desk.hold("list");
   const run = await admit();
-  const server = await hostedProcess(database, { connections, holdsAfterStep: 4 });
+  const server = await hostedProcess(database, { connections });
   await startRun(server, run);
-  await expect.poll(async () => (await outline(database, run.id)).length, patience).toBe(5);
+  await expect.poll(() => desk.entries, patience).toEqual(["list"]);
+  expect(await outline(database, run.id)).toEqual([]);
+  expect(await statusOf(database, run.id)).toBe("PENDING");
   await server.kill();
-  const saved = await storedRows(database, run.id);
 
   const next = await hostedProcess(database, { connections });
-  await expect(next.ask("result", run.id)).rejects.toThrow("run_interrupted");
-  expect(calls(desk)).toEqual(["first"]);
-  expect(await storedRows(database, run.id)).toEqual(saved);
-  expect(await storedMarks(database, run.id)).toEqual([expect.objectContaining(stoppedInRoot)]);
+  expect(await hostedOutput(next, run.id)).toEqual({ ends: ["answered", "answered", "answered"] });
+  expect(calls(desk)).toEqual(["first", "second", "third"]);
+  expect(await next.ask("asked")).toMatchObject({ tasks: 1, begun: 10 });
+  expect(await next.ask("sandboxes")).toBe(1);
+  expect(await storedMarks(database, run.id)).toEqual([]);
+});
+
+const child = scriptOf("jobs/child", "return {};");
+const begun = ["0 4", "1 4:4:0:open", "2 4:4:0:enter"];
+
+it("a call without a result is found though a call made beside it was saved after it", async () => {
+  const host = await hostToKill({ first: "1", second: "2" });
+  const { desk } = host;
+  const both = (other: string) =>
+    scriptOf("jobs/root", "return { both: await Promise.all([tools.first({}), tools.other({})]) };", {
+      first: "desk/first",
+      other,
+    });
+  const besideTask = await host.start({ ...both("jobs/child"), ...child }, { before: 4 });
+  await host.stopped(besideTask, "4 4:4:0/0:result");
+  await host.saved(besideTask, [...begun, "3 4:4:0/0:call", "5 4:4:0/1:open"]);
+  const besideTool = await host.start(both("desk/second"), { before: 4 });
+  await host.stopped(besideTool, "4 4:4:0/0:result");
+  await host.saved(besideTool, [...begun, "3 4:4:0/0:call", "5 4:4:0/1:call"]);
+  // Both were answered, which no saved step says.
+  expect(calls(desk)).toEqual(["first", "first"]);
+  await host.kill();
+  expect((await host.decisions()).ends).toEqual([interrupted(mark), interrupted({ ...mark, count: 2 })]);
+});
+
+it("a run whose called tasks were cancelled under it is interrupted by the first of them", async () => {
+  const host = await hostToKill({ first: "1" });
+  const files = {
+    ...scriptOf(
+      "jobs/root",
+      `const end = (call: Promise<unknown>) => call.then(() => "answered", () => "refused");
+      return { one: await end(tools.one({})), two: await end(tools.two({})) };`,
+      { one: "jobs/cancelled", two: "jobs/cancelled" },
+    ),
+    ...scriptOf("jobs/cancelled", "await tools.first({});\nreturn {};", { first: "desk/first" }),
+  };
+  const run = await host.start(files, { after: 12 });
+  await host.stopped(run, "12 4:4:0/1:close");
+  await host.saved(run, [
+    ...begun,
+    ...["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0/0:call", "6 4:4:0/0/0:result", "7 4:4:0/0:close"],
+    ...["8 4:4:0/1:open", "9 4:4:0/1:enter", "10 4:4:0/1/0:call", "11 4:4:0/1/0:result", "12 4:4:0/1:close"],
+  ]);
+  for (const [step, path] of [
+    [6, "0/0/0"],
+    [11, "0/1/0"],
+  ] as const) {
+    const result = await recordedStep(host.database, run, step, { kind: "result", path });
+    expect(result).toMatchObject({ status: "succeeded" });
+  }
+  await host.kill();
+  const cancelled = { reason: "cancellation", position: 7, path: "0/0", count: 2 };
+  expect((await host.decisions()).ends).toEqual([interrupted(cancelled)]);
 });

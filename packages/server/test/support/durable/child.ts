@@ -2,7 +2,7 @@ import { fork } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
-import { onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
 
 import { asAdmin } from "../store/admin.ts";
 
@@ -14,6 +14,7 @@ const lendJournals = new URL("./lend-journals.ts", import.meta.url).href;
 /**
  * Start a process that can open a durable worker, with this one's environment and the variables given. When the test
  * finishes it is killed, and the database it opened, if it still has it, is dropped.
+ * `kill` is for a test that ends the process on purpose, and fails if anything else has ended it.
  * `ask` resolves with what the process answers to one command, or rejects with its failure. `ended` resolves once the
  * process has. `output` is what it has
  * written to its console.
@@ -29,19 +30,22 @@ export function durableProcess(variables: Record<string, string | undefined> = {
     });
   }
   let opened: string | undefined;
+  const ended = once(child, "exit");
   const kill = async () => {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill("SIGKILL");
-      await once(child, "exit");
-    }
+    const wasAlive = child.exitCode === null && child.signalCode === null && child.kill("SIGKILL");
+    const end = (await ended) as unknown[];
+    expect({ wasAlive, end }, "how the process that was to be killed ended").toEqual({
+      wasAlive: true,
+      end: [null, "SIGKILL"],
+    });
   };
   onTestFinished(async () => {
-    await kill();
+    child.kill("SIGKILL");
+    await ended;
     if (opened) {
       await asAdmin(`DROP DATABASE ${opened} WITH (FORCE)`);
     }
   });
-  const ended = once(child, "exit");
   const exited = ended.then(([code]) => {
     throw new Error(`The process ended with ${String(code)} before it answered`);
   });

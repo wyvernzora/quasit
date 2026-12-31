@@ -141,9 +141,15 @@ export type HostedProcess = Awaited<ReturnType<typeof hostedProcess>>;
 
 export const startRun = (server: HostedProcess, { id, sealed }: Admitted) => server.ask("start", id, { input: sealed });
 
+/** The result of the run as the library keeps it, and what it says. */
+export async function hostedClose(server: HostedProcess, id: string) {
+  const sealed = await server.ask("result", id);
+  return { sealed, close: await opened(sealed, id, { kind: "close", path: "0" }) };
+}
+
 /** What the root answered. */
 export async function hostedOutput(server: HostedProcess, id: string) {
-  const close = await opened(await server.ask("result", id), id, { kind: "close", path: "0" });
+  const { close } = await hostedClose(server, id);
   return close.status === "succeeded" ? close.output : undefined;
 }
 

@@ -13,6 +13,7 @@ import type { RunBody } from "../../../dist/durable/workflow.js";
 
 import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
+import { type Cut, cutRun, reachedCut, skipTime } from "./cutting.ts";
 import { greeting } from "./greeting.ts";
 import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
@@ -35,6 +36,12 @@ Socket.prototype.connect = function (this: Socket, ...given: Parameters<Socket["
   });
   return connect.apply(this, given);
 } as Socket["connect"];
+
+/** How many sandboxes this process has started, each of which has a thread of its own. */
+let sandboxes = 0;
+process.on("worker", () => {
+  sandboxes += 1;
+});
 
 const launchFailure = new Error("The SDK did not launch");
 
@@ -82,6 +89,12 @@ const commands = {
   host: async (database: string, options?: HostedOptions) => {
     worker = await openHostedWorker(database, options);
   },
+  cut: (id: string, cut: Cut = {}) => {
+    cutRun(id, cut);
+  },
+  reached: reachedCut,
+  skipTime,
+  sandboxes: () => sandboxes,
   /** How many leases on its connections the host took, and how many it gave back. */
   leases: () => worker?.leases,
   /** How often the host read stored tasks and saved steps, and how many steps it began. */
