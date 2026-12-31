@@ -2,7 +2,7 @@ import { Client, StreamableHTTPClientTransport, type jsonSchemaValidator } from 
 
 import type { Credential } from "@quasit/connections";
 
-import { mcpFetch } from "../http/fetch.js";
+import { mcpFetch, type HandOffMessage } from "../http/fetch.js";
 
 import { endStreamsOnResponse, failRequestsOnStreamEnd } from "./stream-end.js";
 
@@ -32,12 +32,17 @@ export interface McpLink {
  * The SDK's request timeout bounds `initialize`, and the fetch bounds `notifications/initialized`.
  * A request whose response stream ends before its result arrives fails at once with `streamEndedCode`.
  */
-export function mcpLink(endpoint: URL, auth: Credential | undefined, onClose: () => void): McpLink {
+export function mcpLink(
+  endpoint: URL,
+  auth: Credential | undefined,
+  onClose: () => void,
+  handOff?: HandOffMessage,
+): McpLink {
   const client = new Client(
     { name: "quasit", version: "0.0.0" },
     { capabilities: {}, logger: {}, jsonSchemaValidator: engineValidates },
   );
-  const { fetch, settle, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth);
+  const { fetch, settle, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, handOff);
   const transport = new StreamableHTTPClientTransport(endpoint, { fetch, reconnectionOptions: noResumption });
   const awaiting = new Set<unknown>();
   endStreamsOnResponse(transport, awaiting, settle);

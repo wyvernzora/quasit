@@ -4,6 +4,9 @@ import { ProtocolError, SdkError, SdkErrorCode, type Client } from "@modelcontex
 
 import type { Credential } from "@quasit/connections";
 
+import type { HandOffMessage } from "../http/fetch.js";
+
+import { mcpLink } from "./link.js";
 import { closeLink, connectLink, releaseLink, retireLink, type SessionLinks } from "./links.js";
 import { endedWithoutResult } from "./stream-end.js";
 
@@ -37,7 +40,8 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal) {
  * meanwhile connects again. Closing the connection closes every client at once, even one still in its
  * handshake.
  */
-export function mcpSession(endpoint: URL, auth: Credential | undefined) {
+export function mcpSession(endpoint: URL, auth: Credential | undefined, handOff?: HandOffMessage) {
+  const connect = (onClose: () => void) => mcpLink(endpoint, auth, onClose, handOff);
   const links: SessionLinks = { live: new Set(), current: undefined, closed: false };
 
   async function use<T>(signal: AbortSignal, action: (client: Client, signal: AbortSignal) => Promise<T>) {
@@ -45,7 +49,7 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined) {
       if (links.closed) {
         throw new Error("Connection closed");
       }
-      const link = links.current ?? connectLink(links, endpoint, auth);
+      const link = links.current ?? connectLink(links, connect);
       // Counted while it waits, so the client cannot close under it. A failed handshake fails the call.
       link.calls++;
       try {

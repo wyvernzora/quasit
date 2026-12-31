@@ -1,6 +1,4 @@
-import type { Credential } from "@quasit/connections";
-
-import { mcpLink, type McpLink } from "./link.js";
+import type { McpLink } from "./link.js";
 
 interface SharedLink extends McpLink {
   calls: number;
@@ -38,9 +36,9 @@ export function releaseLink(links: SessionLinks, link: SharedLink) {
   }
 }
 
-export function connectLink(links: SessionLinks, endpoint: URL, auth: Credential | undefined) {
+export function connectLink(links: SessionLinks, connect: (onClose: () => void) => McpLink) {
   const link: SharedLink = {
-    ...mcpLink(endpoint, auth, () => {
+    ...connect(() => {
       retireLink(links, link);
     }),
     calls: 0,

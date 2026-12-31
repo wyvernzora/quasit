@@ -17,6 +17,15 @@ stdio or SSE fallback. The client declares no sampling, elicitation or roots cap
 The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`, `Mcp-Method`,
 `Mcp-Name`, `Mcp-Protocol-Version` or `Mcp-Session-Id`.
 
+`mcpConnectionWith(handOff)` is the same driver for a host that decides
+[before each request](../connections/README.md#before-each-request) whether it may leave. `method` is
+the JSON-RPC method of the message, so a host can tell a `tools/call` from a page of `tools/list`,
+from the handshake (`initialize`, `notifications/initialized`) and from a `notifications/cancelled`.
+It is `response` for an answer to a request of the server. Runs share a session, so its handshake is
+handed over in the context of the call that opened it. A `notifications/cancelled` is handed over in
+the context of whoever cancelled, not in that of the cancelled call. A refused message fails its call
+and retires the session, as a lost reply does, and the next call opens another.
+
 Loading contacts nothing. The connection opens one session on first use and shares it across runs.
 A failed connect, a transport failure, a closed or expired session, an oversized response, or a
 response that ends without its result retires the session: the next use connects again, calls
