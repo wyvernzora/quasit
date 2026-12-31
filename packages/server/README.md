@@ -517,6 +517,70 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
   either. It is not counted, so whoever asks after the limit or the ABI has changed gets an attempt.
 - Both tables go with the version. They are created by `applyProductsSchema`, which start-up does not call.
 
+## Checks of saved selections
+
+A product says that one task compiles by itself. `src/saved/check/` tells whether the tasks of a snapshot fit
+together, and its cases to them. The server does not use it yet. `SavedChecker` is given reads of the database, a
+`ContractSource` and `check` of the server's one `TaskPreparer`. It stores nothing, prepares nothing and calls no
+tool. Prepare the tasks first: one that was not prepared is `incomplete`.
+
+`check` takes a `CheckGrant` and the context that the subject names. `CheckGrant.forActor` gives a grant only if the
+actor may see the selection, and `forStoredSave` is for the check that follows a save. Nothing is read without one.
+The scope of the subject says what is looked at:
+
+| Scope    | Tasks                                                                   | Cases           |
+| -------- | ----------------------------------------------------------------------- | --------------- |
+| `save`   | Those that changed, their callers, and all that these reach.            | None            |
+| `test`   | The root and all that it reaches.                                       | The one, if any |
+| `review` | All, with the names of all connections and built-in tools, used or not. | All             |
+
+Each task is compiled against the types of what it calls now, whatever its product was made with, and sees nothing
+that another task declares. With `// @ts-nocheck` a source turns off the check of its own code, its calls of tools
+included, as `as any` does for one expression. Only its default export is then still held to its contract. `POST /check`
+of the [HTTP API](#http-api) does the same.
+
+A result is `checked`, with a report, or `unavailable`, with a reason. Tasks and cases in a report are sorted by ID.
+Each task has one of these verdicts:
+
+| Verdict      | Meaning                                                                                                  |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `valid`      | All of it was checked, and nothing stands against it.                                                    |
+| `invalid`    | The author has to correct what the findings name.                                                        |
+| `blocked`    | Nothing is wrong with it, but a task that it reaches cannot be used.                                     |
+| `incomplete` | Not all could be checked: it was not prepared, its record is damaged or a tool's interface is not known. |
+
+- `unavailable` is a failure of the host or a limit. It says nothing of the content and is never to be stored as a
+  verdict. A dead process, a timeout, a full heap, an answer that does not cover the scope and a changed context all
+  come to it.
+- A tool whose server cannot be asked is checked against the interface that the binding expects, or that was seen at
+  the same destination. The report then lists the binding as `unresolved`, with the digest of that interface.
+  In a test, a mock of the case for that tool settles such a binding. Without either interface the task is
+  `incomplete`, whatever is mocked.
+- Where nothing was seen of a tool, all checked tasks have to expect one interface of it. If they do not, each of their
+  bindings to it is `incompatible`, whatever is mocked, and no answer of a case for it is compared with an interface.
+- `ContractSource` is asked for the tools that are called and for no other. An answer for another destination or
+  generation than the context names ends the check with `context_changed`.
+- `storedCalls` reads what each task calls, for `withCalls` of the grant, which then is the one to check. It decodes
+  whole versions, so call it outside a decision. It rejects if the versions of the snapshot are over the limit below.
+
+A selection over a limit is `unavailable`, and never checked in part:
+
+| Limit                                                     | Value              | Reason                |
+| --------------------------------------------------------- | ------------------ | --------------------- |
+| Tasks and cases in the snapshot                           | 10,000             | `selection_too_large` |
+| Versions, products and diagnostics, by length before read | 64 MiB             | `selection_too_large` |
+| Interfaces of outside tools                               | 8 MiB              | `selection_too_large` |
+| Time to ask for them                                      | 10 seconds         | They count as unknown |
+| Time in the process                                       | 30 seconds         | `timeout`             |
+| Heap of the process, and again of its compiler            | 256 MiB            | `out_of_memory`       |
+| Findings of one task or case                              | 20, others counted |                       |
+| Report                                                    | 8 MiB              | `report_too_large`    |
+
+On a laptop with 14 cores, 200 tasks that call four others each took 2 seconds, 200 that call 16 with results of 30
+fields took 4, and 4,000 small ones took 25, or more than the 30 allowed while every core was busy. None of these
+held up the server's thread for more than 20 ms. A single version of 31 MB does so for a quarter of a second, since
+its links are read there.
+
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
