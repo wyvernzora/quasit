@@ -1,5 +1,6 @@
 import { addAbortListener } from "node:events";
 
+import type { History } from "../budget/deadline.js";
 import type { RunBudget } from "../budget/run.js";
 import { codes, QuasitError } from "../errors.js";
 
@@ -63,8 +64,10 @@ export async function unlessAborted<T>(
  * the host's own signal stops the evaluation for good: `signal` aborts, no more positions are taken and what is being
  * written never settles. So a call that was cut off leaves no outcome, and a repeated evaluation makes it again.
  */
-export class Replay {
+export class Replay implements History {
   readonly #journal: Journal;
+  /** The kind and the path of each saved step. */
+  readonly #places: ReadonlySet<string>;
   readonly #host: AbortSignal | undefined;
   readonly #stopped = new AbortController();
   readonly #caughtUp = Promise.withResolvers<undefined>();
@@ -79,6 +82,7 @@ export class Replay {
   constructor(journal: Journal, host: AbortSignal | undefined) {
     this.#journal = journal;
     this.#host = host;
+    this.#places = new Set(Array.from(journal.saved.values(), ({ kind, path }) => `${kind} ${path}`));
     this.#unmatched = journal.saved.size;
     this.#noteMatches();
     host?.addEventListener("abort", this.#cancel);
@@ -99,6 +103,14 @@ export class Replay {
     return { isSaved, body };
   }
 
+  get unmatched() {
+    return this.#unmatched;
+  }
+
+  get caughtUp() {
+    return this.#caughtUp.promise;
+  }
+
   /** Whether every saved position is matched. Only then may anything new start. */
   get isCaughtUp() {
     return this.#unmatched === 0;
@@ -117,9 +129,9 @@ export class Replay {
     throw cancelled();
   }
 
-  /** Whether an earlier attempt entered the task at `path`. */
-  hasEntry(path: string) {
-    return [...this.#journal.saved.values()].some(step => step.path === path && step.kind === "enter");
+  /** Whether an earlier attempt saved this step of the task at `path`. */
+  holds(kind: "enter" | "close", path: string) {
+    return this.#places.has(`${kind} ${path}`);
   }
 
   /** Whether an earlier attempt saved more of the task at `path` than that it was called. */

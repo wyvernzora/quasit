@@ -114,7 +114,7 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, replay: Rep
       const ceilings = ceilingsOf(host.limits)();
       // Before the budget, which starts a timer that nothing would stop.
       const { timeoutMs } = limitsFor(root.task.manifest.limits, ceilings);
-      const endsAt = replay.hasEntry(path) ? undefined : run.clock?.endsAt;
+      const endsAt = replay.holds("enter", path) ? undefined : run.clock?.endsAt;
       const budget = new RunBudget(ceilings, replay.signal, undefined, { clock: run.clock, endsAt });
       return await toItsEnd(budget, runRoot(budget, opened, timeoutMs));
     } catch (error) {
