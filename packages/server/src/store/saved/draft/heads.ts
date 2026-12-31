@@ -23,6 +23,9 @@ const columns = `installation_id AS "installationId", restore_epoch AS "restoreE
  */
 const lockWorkspace = `SELECT ${columns} FROM quasit_workspace FOR UPDATE`;
 
+const advanceDraft = `UPDATE quasit_workspace
+SET draft_snapshot = $1, draft_seq = draft_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
+
 function headsOf(rows: readonly unknown[]): WorkspaceHeads {
   const [row] = rows as readonly HeadRow[];
   if (!row) {
@@ -34,3 +37,7 @@ function headsOf(rows: readonly unknown[]): WorkspaceHeads {
 
 /** The heads, which nobody else changes until the transaction of `session` ends. */
 export const lockHeads = async (session: Queryable) => headsOf((await guarded(session.query(lockWorkspace))).rows);
+
+/** Make a stored snapshot the draft, and answer the heads after it. */
+export const selectDraft = async (session: Queryable, draftId: string) =>
+  headsOf((await guarded(session.query(advanceDraft, [draftId]))).rows);

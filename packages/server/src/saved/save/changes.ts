@@ -1,5 +1,5 @@
 import type { Identity } from "../changes/protected.js";
-import type { VersionId } from "../identity/ids.js";
+import type { ObjectId, VersionId } from "../identity/ids.js";
 
 import type { SavedCase, SavedMembers, SavedTask } from "./membership.js";
 
@@ -66,4 +66,11 @@ export function touchedIdentities({ tasks, cases }: DraftDifference): readonly I
     ...caseSides.map(({ taskId }): Identity => ["case inventory", taskId]),
   ];
   return [...new Map(identities.map(identity => [JSON.stringify(identity), identity])).values()];
+}
+
+/** The tasks that changed, and those of which a case did, before the save and after it. */
+export function affectedTasks({ tasks, cases }: DraftDifference): readonly ObjectId[] {
+  const own = [...tasks.replaced, ...tasks.saved].map(({ id }) => id);
+  const owners = [...cases.replaced, ...cases.saved].map(({ taskId }) => taskId);
+  return [...new Set([...own, ...owners])].sort();
 }

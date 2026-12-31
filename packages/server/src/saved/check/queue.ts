@@ -8,7 +8,7 @@ import type { ObjectId } from "../identity/ids.js";
 /** The tasks that a save asks feedback on, or `all` where which ones it affects is not known. */
 export type SaveCoverage =
   | "all"
-  /** `callers` are the direct callers of the changed tasks, by the links from before the save and from after it. */
+  /** `callers` are the direct callers of the changed tasks, by the links of the draft that the save makes. */
   | { readonly changed: readonly ObjectId[]; readonly callers: readonly ObjectId[] };
 
 /** Quick feedback on a draft. A greater `draft` is a newer one. */
@@ -101,7 +101,7 @@ const requestKey = (request: CheckRequest) =>
   JSON.stringify(request, (_, value: unknown) => (typeof value === "bigint" ? String(value) : value));
 
 /** What is unchecked in one context says nothing certain about another, so two contexts together cover all tasks. */
-function combined(earlier: Unchecked | undefined, { contextId, coverage }: Unchecked): Unchecked {
+export function combined(earlier: Unchecked | undefined, { contextId, coverage }: Unchecked): Unchecked {
   if (!earlier) {
     return { contextId, coverage };
   }

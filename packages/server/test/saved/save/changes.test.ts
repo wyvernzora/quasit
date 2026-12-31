@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { draftDifference, touchedIdentities } from "../../../src/saved/save/changes.js";
+import { affectedTasks, draftDifference, touchedIdentities } from "../../../src/saved/save/changes.js";
 import { observe } from "../../support/saved/saving.js";
 
 type Given = Parameters<typeof observe>[0];
@@ -38,6 +38,7 @@ it("touches the names and inventories of both owners of a moved case, and neithe
     "case name: b: case",
     "case: c",
   ]);
+  expect(affectedTasks(changes(before, after))).toEqual(["a", "b"]);
 });
 
 it("touches no name where only the content changed", () => {
