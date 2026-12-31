@@ -313,18 +313,22 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
   tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
   does not use this code yet. A fix would refuse such a name at admission.
-- **Core gives a called task its whole time again at each attempt.** The attempt that enters a task stops
-  it at the end that it records if it entered every task above it as well. A later one that finds that
-  entry saved does not hold the task to it: it counts the task's limit from when it makes the task's
-  account, and once more when the driver is opened (`runTask` in
-  `packages/core/src/journal/task-calls.ts`). So a called task with a shorter limit in its manifest can go
-  on for longer than that limit after a restart, up to what is left of the run's time. A task that it then
-  calls for the first time is bounded by this new time, while the end that it records comes from its
-  caller's saved one: a task that was entered 60 s after its recorded end opened its driver, sent a call
-  and succeeded. A called task can also run after it had ended. A task whose time was over once its entry
-  was stored ended without its driver, which may be opened after a restart. An entry that took 350 ms to
-  store against a limit of 150 ms showed that: the run then ended as `internal` with `replay_mismatch`. The
-  server does not use this code yet. A fix would hold the task to its saved end.
+- **A durable task that its time stopped can be refused when its run is taken up again.** The records of
+  a run say until when a task may run and how it ended, not where it was stopped. If the task has ended, a
+  later attempt runs it again without its former end and compares it (`packages/core/src/budget/deadline.ts`),
+  so it can get further than it had, and the run then ends as `internal` with `replay_mismatch`. Nothing
+  new is called. It bites where the process ends after such a task and before the run does. A task that
+  was stopped between two calls makes the second one then. One whose time was over once its entry was
+  stored ended without its driver, which is opened now: an entry that took 350 ms to store against a
+  limit of 150 ms showed that. The other way round, an attempt that needs longer than the task's whole
+  limit to get from one saved step to the next can stop a task that had gone on, and one that needs two
+  limits does: a step that took 250 ms to be read under a limit of 100 ms showed that, and one that took
+  150 ms did not. A TypeScript task has less than that. Its driver gives the
+  sandbox the task's limit once, as the task starts (`packages/driver-typescript/src/task/run.ts`), and does not
+  count it anew as saved steps are matched, so all that is saved has to be gone through within one limit. A
+  child with 1,500 ms and five calls that had ended well after 88 ms was refused at its close when each saved
+  result took 500 ms to be read. At 0 and at 100 ms each it gave the same output. The server does not use
+  this code yet. A fix would record what stopped the task and where.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
