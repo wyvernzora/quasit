@@ -17,6 +17,12 @@ export interface Call
   /** Where its finish comes among the trace's finishes, which the trace keeps in the order they happened. */
   finishOrder?: number;
   messages: ConversationMessage[];
+  /** The model was asked, and what it was told may not be shown. */
+  hidesConversation?: true;
+  /** Something of the call is missing or does not agree with the rest. */
+  incomplete?: true;
+  /** The call may have changed something outside of the run, though no result says so. */
+  uncertainEffect?: true;
   retries: string[];
   children: Call[];
 }
