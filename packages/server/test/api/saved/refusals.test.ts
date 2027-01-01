@@ -81,6 +81,7 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["POST", "/v2/reviews/{reviewId}/examine", noPublishing],
   ["POST", "/v2/reviews/{reviewId}/examine", noChecking],
   ["POST", "/v2/reviews/{reviewId}/acknowledgements", noPublishing],
+  ["GET", "/v2/tools", noReading],
   ["GET", "/v2/settings", noOperating],
   ["POST", "/v2/settings/changes", noOperating],
   ["POST", "/v2/runs", noStarting],

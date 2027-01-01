@@ -30,8 +30,10 @@ import { scheduleSkips } from "../../store/schedules/start.js";
 import { spentHours } from "../../store/spend/hours.js";
 
 import type { CheckedConfig } from "./config.js";
-import type { OpenedSessions } from "./database.js";
 import { liveSettings } from "./context.js";
+import type { InstalledContracts } from "./contracts.js";
+import type { OpenedSessions } from "./database.js";
+import { offeredTools } from "./offered.js";
 import { ownTools } from "./tools.js";
 
 /** Well below the time of the route, which reads the tree of the run first. */
@@ -60,6 +62,7 @@ export interface ServedParts {
   readonly rules: CheckRules;
   readonly operating: Pick<Operating, "contextOf" | "contracts" | "check">;
   readonly live: SavedServices["live"];
+  readonly contracts: Pick<InstalledContracts, "ask" | "lastOf">;
   readonly checks: Pick<ReturnType<typeof openSavedChecks>, "draft" | "selections">;
   readonly isReady: () => boolean;
   readonly admitting: Admitting;
@@ -138,6 +141,7 @@ export function servicesOf(parts: ServedParts): SavedServices {
     ...{ readView: read => sealed.readView(read), polls: noPolls, notices: parts.notices },
     mayReadRun: (session, _, runId) => isKept(session, runId),
     runs: readingOf(parts, tests),
+    tools: offeredTools(async () => (await liveSettings(reads)).settings.connections, parts.contracts),
     saving: {
       ...{ ...stored, maySave: allowed, contextOf: saveContextOf(rules) },
       onSaved: () => void checks.draft.wake(),

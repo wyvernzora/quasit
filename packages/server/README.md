@@ -516,6 +516,7 @@ call to be made.
 | `POST /v2/polls/{decisionId}/stop`             | How the poll stands that is to stop now, or that had ended before                       |
 | `GET /v2/workflows/state`                      | Whether each live workflow can run, what occupies it, its last time and its next ones   |
 | `POST /v2/workflows/{workflowId}/cursor`       | What the cursor of a changed source belonged to before the choice and does after it     |
+| `GET /v2/tools`                                | The tools that a task can be granted, what they take and give and which only read       |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -588,6 +589,10 @@ call to be made.
   up the receipt first. So a retry gets its answer also once the workflow is gone or if that read fails, but it waits for
   the read, each query of which has a time limit. If the read fails, a new choice fails too. Who chose is stored nowhere
   and logged nowhere.
+- Each connection is asked for its tools at every look, once for all who look at the same time. A look waits 5 seconds
+  for that. The asking goes on with the time of a check, whoever leaves, and the next look has what it came to. The tools
+  are those of the connection that the settings had as the request came: what another one answers that is installed
+  meanwhile is not told. One that is not installed yet, as right after a change, is `seen` or `unknown`.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 

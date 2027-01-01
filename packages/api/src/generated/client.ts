@@ -315,6 +315,10 @@ import type {
 } from './types/toldRun.js';
 
 import type {
+  ToolList
+} from './types/toolList.js';
+
+import type {
   WorkspaceTasks
 } from './types/workspaceTasks.js';
 
@@ -1758,6 +1762,31 @@ export const changeSettings = async (settingsChangeRequest: SettingsChangeReques
   {
     ...options,
     ...jsonRequestOptions('POST', settingsChangeRequest, options?.headers)
+  }
+);}
+
+
+
+export const getListToolsUrl = () => {
+
+
+
+
+  return `/v2/tools`
+}
+
+/**
+ * Answers the server's own tools and those of every connection of the live settings, also those that the settings let no task call. The connections are asked now, all at once, and waited for at most 5 seconds. One that does not answer does not keep the others from being told.
+ * @summary List the tools that a task can be granted, with what they take and give
+ */
+export const listTools = async ( options?: Parameters<typeof send>[1]): Promise<ToolList> => {
+
+  return send<ToolList>(getListToolsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

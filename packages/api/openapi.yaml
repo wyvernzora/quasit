@@ -2208,6 +2208,25 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/tools:
+    get:
+      operationId: listTools
+      x-internal: true
+      summary: List the tools that a task can be granted, with what they take and give
+      description: >
+        Answers the server's own tools and those of every connection of the live settings, also those
+        that the settings let no task call. The connections are asked now, all at once, and waited for
+        at most 5 seconds. One that does not answer does not keep the others from being told.
+      responses:
+        '200':
+          description: The tools, as far as they are known.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ToolList' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
   /v2/workflows/state:
     get:
       operationId: readSavedWorkflowStates
@@ -5814,6 +5833,58 @@ components:
                 properties:
                   connectionId: { $ref: '#/components/schemas/SavedId' }
                   code: { type: string, description: Why not. }
+    ToolList:
+      type: object
+      additionalProperties: false
+      required: [builtins, connections]
+      properties:
+        builtins:
+          type: array
+          description: The server's own tools, whose IDs are the same in every release.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name, description, input, output, readOnly]
+            properties:
+              id: { $ref: '#/components/schemas/SavedId' }
+              name: { type: string }
+              description: { type: string }
+              input: &toolInput { type: object, description: The JSON Schema of what it takes. }
+              output: &toolOutput { type: object, description: The JSON Schema of what it gives. }
+              readOnly: { type: boolean, description: Whether it changes nothing. }
+        connections:
+          type: array
+          description: The connections of the live settings, in the order of their IDs.
+          items: { $ref: '#/components/schemas/ConnectionTools' }
+    ConnectionTools:
+      type: object
+      additionalProperties: false
+      required: [connectionId, state, tools]
+      properties:
+        connectionId: { $ref: '#/components/schemas/SavedId' }
+        state:
+          type: string
+          description: >
+            `listed` if its server was asked now, or if its tools are those of its driver, as of `http`,
+            where nothing is asked. `seen` if the server could not be asked and told them before, at the
+            same address and to the same account. `unknown` if nothing is known of them, if they nest
+            too deeply, or if they have no room beside those before, as all come to at most 8 MiB.
+          enum: [listed, seen, unknown]
+        tools:
+          type: array
+          description: What its server wrote, in the order of the names. Empty if they are `unknown`.
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, description, input, output, readOnly]
+            properties:
+              name: { type: string, description: As the connection's own server calls it. }
+              description: { type: string }
+              input: *toolInput
+              output: *toolOutput
+              readOnly:
+                type: boolean
+                description: Whether its server claims that it only reads, which nothing enforces.
     LiveWorkflow:
       type: object
       additionalProperties: false

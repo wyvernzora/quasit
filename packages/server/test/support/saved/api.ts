@@ -139,8 +139,8 @@ export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
   );
 }
 
-/** Readers of durable runs that fail, for those that a test does not put others in place of. */
-const unreadable = () => Promise.reject(new Error("No runs are read here"));
+/** Readers that fail, for those that a test does not put others in place of. */
+const unreadable = () => Promise.reject(new Error("Nothing is read here"));
 export const noRuns: SavedServices["runs"] = {
   list: unreadable,
   stats: unreadable,
@@ -172,6 +172,7 @@ async function served(
     ...{ principal, ready: () => true, reader: new BodyReader(), log: () => undefined },
     ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns, polls: noPolls },
     notices: { blockers: () => undefined },
+    tools: unreadable,
     live: await installOn(given.saving),
     reviewing: {
       ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },

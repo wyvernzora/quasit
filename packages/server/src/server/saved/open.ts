@@ -67,7 +67,7 @@ async function openParts(opening: Opening) {
     opened.telling?.look();
   });
   const services = servicesOf({
-    ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, admitting },
+    ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, contracts, admitting },
     ...{ live: followedLive, isReady: () => standing.isReady(), transact: asked },
     notices: { blockers: failure => opened.telling?.blockers(failure) },
   });

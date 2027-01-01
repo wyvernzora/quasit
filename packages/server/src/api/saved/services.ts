@@ -1,3 +1,5 @@
+import type { ToolList } from "@quasit/api/internal";
+
 import type { Asking, askToCancel } from "../../durable/cancellation/request.js";
 import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
 import type { ClassifiedStatsQuery, readClassifiedStats } from "../../durable/history/summary/stats.js";
@@ -47,6 +49,8 @@ export interface SavedServices {
   /** Its gates are those of every change of what is live. */
   readonly live: Pick<LiveInstallation, "state" | "gates">;
   readonly checks: Pick<SelectionChecks, "check">;
+  /** The tools that a task can be granted. It asks the connections for them until `leaving` aborts. */
+  readonly tools: (leaving: AbortSignal) => Promise<ToolList>;
   /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
   readonly mayStart: Right;
   readonly starting: Requesting;
