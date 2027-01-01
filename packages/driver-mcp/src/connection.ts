@@ -1,4 +1,12 @@
-import { baseUrl, credential, fields, type ConnectionDriver, type HandOff } from "@quasit/connections";
+import {
+  baseUrl,
+  credential,
+  fields,
+  guarding,
+  type Check,
+  type ConnectionDriver,
+  type HandOff,
+} from "@quasit/connections";
 
 import { mcpSession } from "./client/session.js";
 import { listMcpTools } from "./tools/list.js";
@@ -17,10 +25,10 @@ const transportHeaders = new Set([
 export const mcpConnection = mcpConnectionWith();
 
 /**
- * The same driver for a host that is handed each message, by its JSON-RPC method, right before it is sent. The
- * messages of a handshake and a cancellation are among them.
+ * The same driver for a host that guards each message, those of a handshake included. Once its connection is ready the
+ * message waits for `check`, and right before it is sent it is handed to `handOff`. Both are told its JSON-RPC method.
  */
-export function mcpConnectionWith(handOff?: HandOff): ConnectionDriver {
+export function mcpConnectionWith(handOff?: HandOff, check?: Check): ConnectionDriver {
   return (name, entry, secrets, path) => {
     const data = fields(entry, path, ["driver", "url", "auth"]);
     const url = baseUrl(data.url, path + "/url");
@@ -28,14 +36,7 @@ export function mcpConnectionWith(handOff?: HandOff): ConnectionDriver {
     if (auth && transportHeaders.has(auth.header.toLowerCase())) {
       throw new Error("Invalid header name at " + path + "/auth/header");
     }
-    const session = mcpSession(
-      url,
-      auth,
-      handOff &&
-        (method => {
-          handOff({ connection: name, method });
-        }),
-    );
+    const session = mcpSession(url, auth, guarding(name, { handOff, check }));
     return {
       source: { name, list: signal => listMcpTools(name, session, auth, signal) },
       close: session.close,

@@ -1,6 +1,13 @@
 import { DEFAULT_REQUEST_TIMEOUT_MSEC, type FetchLike } from "@modelcontextprotocol/client";
 
-import { requestSender, type Credential, type OutgoingRequest } from "@quasit/connections";
+import {
+  requestSender,
+  waitingSender,
+  type Credential,
+  type GuardRequest,
+  type OutgoingRequest,
+  type WaitingSender,
+} from "@quasit/connections";
 
 import { trackedResponse, trackRequest } from "./tracking.js";
 
@@ -9,9 +16,6 @@ interface Message {
   method?: unknown;
   params?: { requestId?: unknown };
 }
-
-/** Called with a message's JSON-RPC method, or with "response" for an answer to the server, right before it is sent. */
-export type HandOffMessage = (method: string) => undefined;
 
 /**
  * The fetch the SDK transport uses, over a client that sends each request once. It attaches the credential only to
@@ -25,10 +29,12 @@ export type HandOffMessage = (method: string) => undefined;
  * has arrived, so a server that holds the stream open holds nothing. A cancelled request's response ends too.
  * `pending()` counts the responses still tracked. `answeredJson(id)` says, once, whether a request got a
  * JSON response, which the SDK has read in full by the time its `send` resolves.
+ * `guardMessage` makes the guard of each message from its JSON-RPC method, or from "response" for an answer to the
+ * server. A request without a message, such as the one that ends a session, goes by its HTTP method.
  * `close()` resolves once every request has ended, so it waits for whatever the SDK has not aborted by then.
  */
-export function mcpFetch(endpoint: URL, auth: Credential | undefined, handOff?: HandOffMessage) {
-  const sender = requestSender();
+export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessage?: GuardRequest) {
+  const sender: WaitingSender = guardMessage ? waitingSender() : requestSender();
   const tracked = new Map<unknown, () => void>();
   const answeredAsJson = new Set<unknown>();
   const settle = (id: unknown) => {
@@ -40,17 +46,12 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, handOff?: 
     }
     const url = new URL(input);
     const outgoing = unsignalled(init, credentialed(init.headers, url, endpoint, auth));
-    const { method, id, cancelled } = messageOf(outgoing.body);
+    const { method, id, cancelled } = messageOf(outgoing);
     settle(cancelled);
-    const send: Send = signal =>
-      sender.send(
-        url,
-        { ...outgoing, signal },
-        handOff &&
-          (() => {
-            handOff(method);
-          }),
-      );
+    const send: Send = signal => {
+      const guard = guardMessage?.(method);
+      return sender.send(url, { ...outgoing, signal }, guard?.handOff, guard?.check);
+    };
     if (id === undefined) {
       return headersOnly(send, init.signal);
     }
@@ -78,7 +79,10 @@ function unsignalled({ method = "GET", body }: RequestInit, headers: Headers): U
 }
 
 /** What is sent: an answer to the server has no method of its own, and only a request has an `id` here. */
-function messageOf(body: string | undefined) {
+function messageOf({ method: httpMethod, body }: Unsignalled) {
+  if (body === undefined) {
+    return { method: httpMethod };
+  }
   const message = jsonRpcMessage(body);
   if (typeof message?.method !== "string") {
     return { method: "response" };
@@ -87,10 +91,7 @@ function messageOf(body: string | undefined) {
   return { method, id, cancelled: method === "notifications/cancelled" ? params?.requestId : undefined };
 }
 
-function jsonRpcMessage(body: string | undefined): Message | undefined {
-  if (body === undefined) {
-    return undefined;
-  }
+function jsonRpcMessage(body: string): Message | undefined {
   const message: unknown = JSON.parse(body);
   return typeof message === "object" && message !== null && !Array.isArray(message) ? message : undefined;
 }

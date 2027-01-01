@@ -2,12 +2,11 @@ import { addAbortListener } from "node:events";
 
 import { ProtocolError, SdkError, SdkErrorCode, type Client } from "@modelcontextprotocol/client";
 
-import type { Credential } from "@quasit/connections";
-
-import type { HandOffMessage } from "../http/fetch.js";
+import type { Credential, GuardRequest } from "@quasit/connections";
 
 import { mcpLink } from "./link.js";
-import { closeLink, connectLink, releaseLink, retireLink, type SessionLinks } from "./links.js";
+import { closeLink, connectLink, releaseLink, retireLink, type Connect, type SessionLinks } from "./links.js";
+import { noticing } from "./refusal.js";
 import { endedWithoutResult } from "./stream-end.js";
 
 /**
@@ -37,11 +36,11 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal) {
  * handshake, a closed transport or an error that may mean a broken session, such as an oversized
  * response, retires the client: new calls connect again, calls already in flight on it finish, and it
  * closes when the last one has. A call still waiting for the handshake of a client that is retired
- * meanwhile connects again. Closing the connection closes every client at once, even one still in its
- * handshake.
+ * meanwhile, or that the host refuses to the call that began it, connects again. Closing the connection
+ * closes every client at once, even one still in its handshake.
  */
-export function mcpSession(endpoint: URL, auth: Credential | undefined, handOff?: HandOffMessage) {
-  const connect = (onClose: () => void) => mcpLink(endpoint, auth, onClose, handOff);
+export function mcpSession(endpoint: URL, auth: Credential | undefined, guardMessage?: GuardRequest) {
+  const connect: Connect = (onClose, onRefusal) => mcpLink(endpoint, auth, onClose, noticing(guardMessage, onRefusal));
   const links: SessionLinks = { live: new Set(), current: undefined, closed: false };
 
   async function use<T>(signal: AbortSignal, action: (client: Client, signal: AbortSignal) => Promise<T>) {
@@ -49,6 +48,7 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined, handOff?
       if (links.closed) {
         throw new Error("Connection closed");
       }
+      const isWaiting = links.current !== undefined;
       const link = links.current ?? connectLink(links, connect);
       // Counted while it waits, so the client cannot close under it. A failed handshake fails the call.
       link.calls++;
@@ -59,7 +59,14 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined, handOff?
         }
         return await action(client, signal);
       } catch (error) {
-        if (!signal.aborted && breaksSession(error)) {
+        if (signal.aborted) {
+          throw error;
+        }
+        // The host refused the handshake to the call that began it, and was not asked about this one.
+        if (isWaiting && link.isRefused) {
+          continue;
+        }
+        if (breaksSession(error)) {
           retireLink(links, link);
         }
         throw error;

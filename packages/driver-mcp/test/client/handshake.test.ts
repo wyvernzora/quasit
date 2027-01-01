@@ -42,8 +42,11 @@ it("stops waiting when the caller aborts and closes promptly during a stalled ha
   await stalled;
   controller.abort();
   await expect(listing).rejects.toThrow();
+  const waiting = source.list(new AbortController().signal).catch((error: unknown) => error);
   const outcome = await Promise.race([connections.close().then(() => "closed"), delay(2000).then(() => "waiting")]);
   expect(outcome).toBe("closed");
+  await expect(waiting).resolves.toBeInstanceOf(Error);
+  await expect(source.list(AbortSignal.timeout(2000))).rejects.toThrow("Connection closed");
 });
 
 it("bounds a handshake that its caller abandoned, so a later run connects again", async () => {

@@ -1,8 +1,8 @@
 import { Client, StreamableHTTPClientTransport, type jsonSchemaValidator } from "@modelcontextprotocol/client";
 
-import type { Credential } from "@quasit/connections";
+import type { Credential, GuardRequest } from "@quasit/connections";
 
-import { mcpFetch, type HandOffMessage } from "../http/fetch.js";
+import { mcpFetch } from "../http/fetch.js";
 
 import { endStreamsOnResponse, failRequestsOnStreamEnd } from "./stream-end.js";
 
@@ -36,13 +36,13 @@ export function mcpLink(
   endpoint: URL,
   auth: Credential | undefined,
   onClose: () => void,
-  handOff?: HandOffMessage,
+  guardMessage?: GuardRequest,
 ): McpLink {
   const client = new Client(
     { name: "quasit", version: "0.0.0" },
     { capabilities: {}, logger: {}, jsonSchemaValidator: engineValidates },
   );
-  const { fetch, settle, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, handOff);
+  const { fetch, settle, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, guardMessage);
   const transport = new StreamableHTTPClientTransport(endpoint, { fetch, reconnectionOptions: noResumption });
   const awaiting = new Set<unknown>();
   endStreamsOnResponse(transport, awaiting, settle);

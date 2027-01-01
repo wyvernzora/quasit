@@ -17,12 +17,17 @@ stdio or SSE fallback. The client declares no sampling, elicitation or roots cap
 The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`, `Mcp-Method`,
 `Mcp-Name`, `Mcp-Protocol-Version` or `Mcp-Session-Id`.
 
-`mcpConnectionWith(handOff)` is the same driver for a host that decides
-[before each request](../connections/README.md#before-each-request) whether it may leave. `method` is
+`mcpConnectionWith(handOff, check)` is the same driver for a host that decides
+[before each request](../connections/README.md#before-each-request) whether it may leave, and that
+can be [waited for](../connections/README.md#waiting-for-the-host) first. Either can be left out.
+Each message has its own check and its own hand-over, each page of a list too. `method` is
 the JSON-RPC method of the message, so a host can tell a `tools/call` from a page of `tools/list`,
 from the handshake (`initialize`, `notifications/initialized`) and from a `notifications/cancelled`.
 It is `response` for an answer to a request of the server. Runs share a session, so its handshake is
-handed over in the context of the call that opened it. A `notifications/cancelled` is handed over in
+checked and handed over in the context of the call that opened it, and each call that waited for it
+still has its own. If the host refuses the handshake of one call, those that waited for it open a
+session of their own, under their own guard. If the handshake fails for any other reason, they fail
+with it. A `notifications/cancelled` is handed over in
 the context of whoever cancelled, not in that of the cancelled call. A refused message fails its call
 and retires the session, as a lost reply does, and the next call opens another.
 

@@ -3,6 +3,8 @@ import type { McpLink } from "./link.js";
 interface SharedLink extends McpLink {
   calls: number;
   retired: boolean;
+  /** Whether the host refused its handshake. */
+  isRefused: boolean;
 }
 
 export interface SessionLinks {
@@ -10,6 +12,8 @@ export interface SessionLinks {
   current: SharedLink | undefined;
   closed: boolean;
 }
+
+export type Connect = (onClose: () => void, onRefusal: () => void) => McpLink;
 
 export function closeLink(links: SessionLinks, link: SharedLink) {
   links.live.delete(link);
@@ -36,13 +40,19 @@ export function releaseLink(links: SessionLinks, link: SharedLink) {
   }
 }
 
-export function connectLink(links: SessionLinks, connect: (onClose: () => void) => McpLink) {
+export function connectLink(links: SessionLinks, connect: Connect) {
   const link: SharedLink = {
-    ...connect(() => {
-      retireLink(links, link);
-    }),
+    ...connect(
+      () => {
+        retireLink(links, link);
+      },
+      () => {
+        link.isRefused = true;
+      },
+    ),
     calls: 0,
     retired: false,
+    isRefused: false,
   };
   link.ready.catch(() => {
     retireLink(links, link);
