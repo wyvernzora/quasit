@@ -1,67 +1,105 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { codes, QuasitError } from "@quasit/core";
+import { codes, QuasitError, ToolError } from "@quasit/core";
 
 import { clock as databaseClock } from "../../../store/database-clock.js";
-import { failure, guarded } from "../../../store/failure.js";
+import { guarded } from "../../../store/failure.js";
 import { type LeaseAcquisition, LeaseLostError, lockLeases, requireLeases } from "../../../store/leases/acquisition.js";
-import { UnknownCommitError } from "../../../store/lock/decision.js";
 import type { Queryable } from "../../../store/queryable.js";
 import type { Edge } from "../../admission/graph.js";
 import { type DescribedTool, storedTool } from "../../admission/terms.js";
 import type { ChangeHost } from "../../changes/make.js";
-import { type ChangeOwner, holdOwner } from "../../changes/owner.js";
+import { type ChangeOwner, holdOwner, OwnerLostError } from "../../changes/owner.js";
 import { changeOnce } from "../../changes/transaction.js";
 import type { StoredTool } from "../../frames/kinds.js";
 import { unavailable } from "../sources.js";
 
 import { refuseStoppedCall, type StopConditions } from "./stop-check.js";
 
-export interface Checking {
+/** The longest that may pass between the commit of a check and the request that it is for. */
+const longestAgeMs = 1_000;
+
+/** What a request to a source is checked by, whatever it is for. */
+export interface SourceChecking {
   readonly host: ChangeHost;
   /** Who makes the call, as it was when the call began. Whoever has the run by now is never asked for instead. */
   readonly owner: ChangeOwner;
   /** Every lease that the owner won and has not given back, whether the call has to do with it or not. */
   readonly leases: () => readonly LeaseAcquisition[];
-  readonly edge: Edge;
-  /** What the run was bound with. */
-  readonly recorded: StoredTool;
+  /** The bindings that the source is asked for, of which one has to be granted. */
+  readonly edges: readonly Edge[];
   readonly stops: StopConditions;
 }
 
-/** What a check found, which goes on to hold for as long as the leases do. */
-export interface Checked {
-  readonly areLeasesHeld: () => boolean;
+/** What the request of a call is checked by. */
+export interface Checking extends Omit<SourceChecking, "edges"> {
+  readonly edge: Edge;
+  /** What the run was bound with. */
+  readonly recorded: StoredTool;
 }
+
+/** What a check found. */
+export interface Checked {
+  /** It goes on to hold for as long as the leases do. */
+  readonly areLeasesHeld: () => boolean;
+  /** Nothing tells this process of what changes in the database after the check, so it is believed for a short time. */
+  readonly isFresh: () => boolean;
+}
+
+/** A check that came to no answer, or whose answer is too old, so that nobody knows whether the request may be sent. */
+export class FailedCheckError extends Error {
+  override name = "FailedCheckError";
+}
+
+/** Whether a refusal by a check is no answer to one request alone, and no other of the run may be sent after it. */
+export const endsRun = (refusal: unknown) => refusal instanceof FailedCheckError || refusal instanceof OwnerLostError;
 
 export const leaseLost = () => new QuasitError(codes.lease_lost, "Leases were lost");
 
-/**
- * Refuse a call unless the tool that was found is the recorded one and the database says that its owner, its grant and
- * all leases of the owner still hold. Anything that goes wrong refuses it too. The transaction is over when this
- * settles, so none is open while the request is under way.
- */
+/** Refuse a call unless the tool that was found is the recorded one and `checkSource` finds nothing amiss. */
 export async function recheckCall(checking: Checking, found: DescribedTool | undefined): Promise<Checked> {
-  const { host, stops, recorded } = checking;
-  if (!found || !isDeepStrictEqual(storedTool(found), recorded)) {
+  if (!found || !isDeepStrictEqual(storedTool(found), checking.recorded)) {
     throw unavailable();
   }
+  return checkSource({ ...checking, edges: [checking.edge] });
+}
+
+/**
+ * Refuse a request unless the database says that the owner, a grant of the source and all leases of the owner still
+ * hold. Anything that goes wrong refuses it too, with a `FailedCheckError`. The transaction is over when this settles, so
+ * none is open while the request is under way.
+ */
+export async function checkSource(checking: SourceChecking): Promise<Checked> {
+  const { host, stops } = checking;
+  let committedWith = 0;
+  let isStopped = false;
   const refuse = () => {
+    isStopped = true;
     refuseStoppedCall(stops);
+    isStopped = false;
+    // Read before the commit is sent, so that the time until it is confirmed counts.
+    committedWith = stops.clock.remainingMs();
   };
   refuse();
   const work = (db: Queryable) => holdAll(db, checking);
-  return changeOnce(host.sessions, { signal: stops.signal, refuse, work }).catch(withoutCommit);
+  const held = await changeOnce(host.sessions, { signal: stops.signal, refuse, work }).catch((error: unknown) => {
+    stops.signal.throwIfAborted();
+    throw isStopped || isAnswer(error)
+      ? error
+      : new FailedCheckError("A request could not be checked", { cause: error });
+  });
+  // The clock counts whole milliseconds, so less than one more than the two readings show has passed.
+  return { ...held, isFresh: () => committedWith - stops.clock.remainingMs() < longestAgeMs };
 }
 
 /** In the order in which a change locks, since a change of another owner can wait for the same rows. */
-async function holdAll(db: Queryable, { host, owner, leases, edge, stops }: Checking): Promise<Checked> {
+async function holdAll(db: Queryable, { host, owner, leases, edges, stops }: SourceChecking) {
   const held = leases();
   await lockLeases(
     db,
     held.map(({ key }) => key),
   );
-  if (!(await host.holdPermission(db, edge))) {
+  if (!(await holdsOne(db, host, edges))) {
     throw unavailable();
   }
   await holdOwner(db, owner, host.holdReservation);
@@ -71,6 +109,15 @@ async function holdAll(db: Queryable, { host, owner, leases, edge, stops }: Chec
   const leftMs = await shortestLeft(db, held);
   // The clock counts whole milliseconds, so up to one more than the two readings show has passed.
   return { areLeasesHeld: () => askedWith - stops.clock.remainingMs() + 1 < leftMs };
+}
+
+async function holdsOne(db: Queryable, { holdPermission }: ChangeHost, edges: readonly Edge[]) {
+  for (const edge of edges) {
+    if (await holdPermission(db, edge)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** For how many more milliseconds of the database's clock all of the leases are held. */
@@ -87,7 +134,8 @@ function withoutKeys(error: unknown): never {
   throw error instanceof LeaseLostError ? leaseLost() : error;
 }
 
-/** The transaction changes nothing, so a commit that is not confirmed leaves no doubt but only a check that failed. */
-function withoutCommit(error: unknown): never {
-  throw error instanceof UnknownCommitError ? failure(error) : error;
-}
+/** Whether the database said that the request may not be sent, of the source, the owner or a lease. */
+const isAnswer = (error: unknown) =>
+  error instanceof ToolError ||
+  error instanceof OwnerLostError ||
+  (error instanceof QuasitError && error.code === codes.lease_lost);

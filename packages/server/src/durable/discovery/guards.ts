@@ -33,7 +33,7 @@ export interface Call extends Edge {
  * Refuse a call that the policy does not grant to its binding now, whatever was recorded. One that throws grants
  * nothing. What it threw is not told to the task, which would record it.
  */
-export function refuseRevoked({ policy }: Guards, call: Call) {
+export function refuseRevoked({ policy }: Pick<Guards, "policy">, call: Edge & Pick<Call, "recorded">) {
   let isGranted = false;
   try {
     isGranted = decide(policy, call, { kind: "host", contract: call.recorded.contract }).allowed;

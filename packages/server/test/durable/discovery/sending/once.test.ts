@@ -143,16 +143,27 @@ it.each(points.flatMap(point => Object.entries(stops).map(([what, given]) => ({ 
   },
 );
 
-it("a call begins no request once a lease that it does not use has ended since the check", async () => {
-  const lease = { key: "unrelated", id: "id-sentinel", expiresAt: 1_000, position: 0 };
-  const world = await deskWorld(checkingWith({ leases: () => [lease] }));
+it.each([
+  {
+    what: "a second after its check",
+    leases: [],
+    error: { name: "FailedCheckError", message: "The check of a request was too long ago" },
+  },
+  {
+    what: "once a lease that it does not use has ended since its check",
+    leases: [{ key: "unrelated", id: "id-sentinel", expiresAt: 1_000, position: 0 }],
+    error: { code: "lease_lost", message: "Leases were lost" },
+  },
+])("a call begins no request $what, and is not checked again", async ({ leases, error }) => {
+  const world = await deskWorld(checkingWith({ leases: () => leases }));
   const at = gate();
   const { result } = sendOnce(world.sending, driverOf({ handoff: at }).carryOut);
-  const refused = expect(result).rejects.toMatchObject({ code: "lease_lost", message: "Leases were lost" });
+  const refused = expect(result).rejects.toMatchObject(error);
   await expect.poll(at.come, patience).toBe(1);
   runsTime.block(1_000);
   at.open();
   await refused;
+  expect(at.come()).toBe(1);
   expect(world.sent()).toEqual([]);
 });
 

@@ -3,7 +3,12 @@ import { expect, it, onTestFinished } from "vitest";
 import { ToolError } from "@quasit/core";
 
 import { type ChangeOwner, OwnerLostError } from "../../../../dist/durable/changes/owner.js";
-import { type Checking, recheckCall } from "../../../../dist/durable/discovery/sending/recheck.js";
+import {
+  type Checking,
+  checkSource,
+  FailedCheckError,
+  recheckCall,
+} from "../../../../dist/durable/discovery/sending/recheck.js";
 import { runClock } from "../../../../dist/durable/host/clock.js";
 import { asAdmin } from "../../../support/store/admin.ts";
 import { toolOf } from "../../../support/durable/graph.ts";
@@ -127,6 +132,34 @@ it("a lease is never said to be held once it has ended, by however little", asyn
   expect(areLeasesHeld()).toBe(false);
 });
 
+it.each([
+  { ms: 999, isFresh: true },
+  { ms: 1_000, isFresh: false },
+])("a check whose commit was sent $ms ms ago is still believed: $isFresh", async ({ ms, isFresh }) => {
+  const world = await ownedRun();
+  let monotonicMs = 0;
+  const time = { ...runsTime.source, now: () => 0, monotonic: () => monotonicMs };
+  const clock = runClock({ claimedAt: 0, capAt: 600_000 }, { hostMs: 600_000, rootTaskMs: 600_000 }, time);
+  const send: Send = async (text, query) => {
+    // What passes before the commit is sent does not count, and what its answer takes does.
+    monotonicMs += text === "COMMIT" ? ms : 5_000;
+    return query();
+  };
+  const checked = await recheckCall(checkingOf(world, { stops: goingOn({ clock }) }, send).checking, tool);
+  expect(checked.isFresh()).toBe(isFresh);
+});
+
+it("a source may be asked while one of the bindings that lead to it is granted, and no longer", async () => {
+  const world = await ownedRun();
+  const { checking } = checkingOf(world);
+  const edges = ["read", "send"].map(alias => ({ ...checking.edge, binding: { alias, target: "desk/send" } }));
+  await revoke(world.database, "read");
+  await expect(checkSource({ ...checking, edges })).resolves.toBeDefined();
+  await revoke(world.database, "send");
+  await expect(checkSource({ ...checking, edges })).rejects.toStrictEqual(refusal);
+  await expect(recheckCall(checking, tool)).rejects.toStrictEqual(refusal);
+});
+
 it("the time that the database takes to tell its own is taken off the leases", async () => {
   onTestFinished(runsTime.reset);
   const world = await ownedRun();
@@ -157,12 +190,6 @@ it("a check locks nothing else while it waits for a lease, as a change does", as
   expect(rowCount).toBe(1);
 });
 
-it("a call whose binding is not granted any more is refused", async () => {
-  const world = await ownedRun();
-  await revoke(world.database, "send");
-  await expect(recheckCall(checkingOf(world).checking, tool)).rejects.toStrictEqual(refusal);
-});
-
 it.each([
   { what: "is gone", found: undefined },
   { what: "has another contract", found: toolOf("desk/send", { contract: { ...tool.contract, description: "new" } }) },
@@ -186,12 +213,7 @@ it.each([
   const failing: Send = (text, query) => (text.startsWith(statement) ? Promise.reject(broken) : query());
   const { checking, changes } = checkingOf(world, {}, failing);
   await changes.claim({ entries: [{ key: "one" }] });
-  const thrown = await recheckCall(checking, tool).then(
-    () => undefined,
-    (error: unknown) => error,
-  );
-  expect(thrown).toBeInstanceOf(Error);
-  expect((thrown as Error).name).not.toBe("UnknownCommitError");
+  await expect(recheckCall(checking, tool)).rejects.toThrow(FailedCheckError);
 });
 
 const ended = (reason: string) => {

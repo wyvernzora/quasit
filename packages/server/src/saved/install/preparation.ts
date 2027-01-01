@@ -12,6 +12,8 @@ export interface Preparation {
    * unavailable: a dependency was closed since, even if it is ready again, or the preparation was used or released.
    */
   readonly start: <T>(initiate: () => T) => { readonly value: T } | undefined;
+  /** Whether every dependency still is as ready, which uses nothing up. */
+  readonly isReady: () => boolean;
   /** Release the resources, once the work has ended or is not to start. Only the first call counts. */
   readonly release: () => void;
 }
@@ -39,6 +41,7 @@ export function prepare(
       used = true;
       return { value: initiate() };
     },
+    isReady: () => !released && ready(),
     release() {
       if (!released) {
         released = true;
