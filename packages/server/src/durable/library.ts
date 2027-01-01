@@ -31,7 +31,9 @@ export interface LibraryOptions {
   readonly url: string;
   /** The epoch to run as. Defaults to `engineEpoch`; anything else is for tests of a change of epoch. */
   readonly epoch?: string;
-  /** How many runs execute at once. */
+  /** The queues whose runs are executed. Defaults to `runQueue` alone. */
+  readonly queues?: readonly string[];
+  /** How many runs of each queue execute at once. */
   readonly concurrency?: number;
   /** How often the queue is looked at, and how often a wait for a result. */
   readonly pollingIntervalMs?: number;
@@ -46,6 +48,7 @@ export interface LibraryOptions {
 
 export const defaults = {
   epoch: engineEpoch,
+  queues: [runQueue],
   concurrency: 10,
   pollingIntervalMs: 250,
   sessions: 10,
@@ -55,7 +58,7 @@ export const defaults = {
 export type LibrarySettings = Required<LibraryOptions>;
 
 /** Local execution only: no Conductor key, enterprise feature or export is configured. */
-export function libraryConfig({ url, epoch, sessions, queryTimeoutMs }: Omit<LibrarySettings, "concurrency">) {
+export function libraryConfig({ url, epoch, queues, sessions, queryTimeoutMs }: Omit<LibrarySettings, "concurrency">) {
   return {
     name: applicationName,
     applicationVersion: epoch,
@@ -63,6 +66,8 @@ export function libraryConfig({ url, epoch, sessions, queryTimeoutMs }: Omit<Lib
     systemDatabaseUrl: url,
     systemDatabasePoolSize: sessions,
     observabilityQueryTimeoutMs: queryTimeoutMs,
+    // Without it the library also takes the runs of every other queue that an earlier launch has stored.
+    listenQueues: [...queues],
     maxConcurrentQueueDispatches: 1,
     enableOTLP: false,
     logLevel: "warn",
@@ -228,13 +233,15 @@ class RunQueueSetup extends ConfiguredInstance {
   settings!: LibrarySettings;
 
   override async initialize() {
-    await DBOS.registerQueue(runQueue, {
-      // A limit on the whole queue also counts the pending runs of other epochs, which would hold their places for good.
-      workerConcurrency: this.settings.concurrency,
-      minPollingIntervalMs: this.settings.pollingIntervalMs,
-      // By default only the newest epoch may change the stored queue, so one that was rolled back to could not.
-      onConflict: "always_update",
-    });
+    for (const queue of this.settings.queues) {
+      await DBOS.registerQueue(queue, {
+        // A limit on the whole queue also counts the pending runs of other epochs, which would hold their places for good.
+        workerConcurrency: this.settings.concurrency,
+        minPollingIntervalMs: this.settings.pollingIntervalMs,
+        // By default only the newest epoch may change the stored queue, so one that was rolled back to could not.
+        onConflict: "always_update",
+      });
+    }
   }
 }
 

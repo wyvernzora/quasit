@@ -22,7 +22,7 @@ export const sessionsPerWorker = librarySessions + localChangePool.max;
 const graceMs = 5_000;
 
 /** What a test may change about a launch. */
-export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency" | "queryTimeoutMs"> &
+export type LaunchOptions = Pick<LibraryOptions, "epoch" | "queues" | "concurrency" | "queryTimeoutMs"> &
   StartUpOptions & { readonly schedule?: ReadSchedule };
 
 /** The log of the runs, on the console. */
