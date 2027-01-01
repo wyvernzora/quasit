@@ -5,7 +5,7 @@ import type { SourcePin } from "../frames/kinds.js";
 
 import { type Reach, reaching } from "./reach.js";
 import { settingUp } from "./sending/handoff.js";
-import { holdWhenReady } from "./sending/hold.js";
+import { holdWhenReady, PollSupersededError, refuseSuperseded } from "./sending/hold.js";
 import { isOfRun } from "./sending/recheck.js";
 import { within } from "./sending/scope.js";
 import { refuseStoppedCall, type StopConditions } from "./sending/stop-check.js";
@@ -29,21 +29,30 @@ export interface Asking {
 
 /**
  * The tools of the connection that the run was admitted with, or nothing when it is another, fails or is late. Rejects
- * if a message to the source was refused for what is no fault of the source, such as another owner of the run.
+ * if a message to the source was refused for what is no fault of the source, such as another owner of the run, and for a
+ * poll whose connection is replaced before it has listed them.
  */
 export async function askSource(pin: SourcePin, { reach, edges, stops, late }: Asking) {
   if (pin.identity === null) {
     return undefined;
   }
   const asking = { ...reaching(reach, pin), edges, stops };
-  const hold = await holdWhenReady(asking).catch(() => undefined);
+  const hold = await holdWhenReady(asking).catch((error: unknown) => {
+    if (error instanceof PollSupersededError) {
+      throw error;
+    }
+    return undefined;
+  });
   if (!hold || isOver(stops)) {
     hold?.release();
     return undefined;
   }
   const scope = { connection: pin.name, signal: stops.signal, setUp: settingUp(asking, hold) };
   const { result, settled } = within(scope, signal => listTools(hold.source, signal));
-  late.add(settled.finally(hold.release));
+  const lookWhetherReplaced = () => !hold.isCurrent() || !hold.isReady();
+  // Before the hold is let go of, since it is never ready after that.
+  const replaced = result.then(lookWhetherReplaced, lookWhetherReplaced);
+  late.add(Promise.all([settled, replaced]).finally(hold.release));
   const tools = await result.catch((error: unknown) => {
     if (isOfRun(error)) {
       throw error;
@@ -51,6 +60,9 @@ export async function askSource(pin: SourcePin, { reach, edges, stops, late }: A
     // The error of a source can carry a URL or a credential.
     return undefined;
   });
+  if (await replaced) {
+    refuseSuperseded(asking.owner);
+  }
   return !isOver(stops) && hold.isCurrent() ? tools : undefined;
 }
 

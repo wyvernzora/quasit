@@ -14,6 +14,7 @@ import { refuseOver, type RunClock } from "../host/clock.js";
 import { LostAnswerError } from "../interruption/lost-answer.js";
 import { stopsRun } from "../library.js";
 
+import { PollSupersededError } from "./sending/hold.js";
 import { endsRun } from "./sending/recheck.js";
 import { unavailable } from "./sources.js";
 
@@ -107,7 +108,12 @@ export async function stayOwner({ checkOwner, stop }: Owned, { signal }: Pick<Ca
   }
 }
 
-/** Throws the error, and stops a run that may have another owner, could not be checked or may have acted unknown to it. */
+const stopping = [PollSupersededError, UnknownCommitError, LostAnswerError];
+
+/**
+ * Throws the error, and stops a run that may have another owner, could not be checked or may have acted unknown to it,
+ * and a poll that is to be decided anew.
+ */
 export async function stopIfLost(run: Owned, call: Pick<Call, "signal">, error: unknown): Promise<never> {
   if (error instanceof OwnerLostError) {
     // The library says which of its errors this is.
@@ -119,7 +125,7 @@ export async function stopIfLost(run: Owned, call: Pick<Call, "signal">, error: 
       throw reason;
     });
   }
-  if (endsRun(error) || error instanceof UnknownCommitError || error instanceof LostAnswerError) {
+  if (endsRun(error) || stopping.some(Stopping => error instanceof Stopping)) {
     run.stop(error);
   }
   throw error;
