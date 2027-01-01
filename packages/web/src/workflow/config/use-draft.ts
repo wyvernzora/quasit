@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 
 /** A form's state kept for the page `key` names. */
-interface Draft<T> {
+export interface Draft<T> {
   readonly key: string;
   readonly value: T;
 }
@@ -40,9 +40,13 @@ export function draftHolder<T>() {
  * setting `undefined` drops what was set. `saved` drops a form once it is saved, if the draft still holds it.
  */
 export function useHeldDraft<T>(holder: ReturnType<typeof draftHolder<T>>, key: string, initial: T | undefined) {
-  const draft = useSyncExternalStore(holder.subscribe, holder.held);
+  const draft = useSyncExternalStore(holder.subscribe, holder.held, holder.held);
   const set = (value: T | undefined) => {
-    holder.hold(value === undefined ? undefined : { key, value });
+    if (value !== undefined) {
+      holder.hold({ key, value });
+    } else if (holder.held()?.key === key) {
+      holder.hold(undefined);
+    }
   };
   const saved = (value: T) => {
     holder.hold(afterSave(holder.held(), key, value));

@@ -1,66 +1,81 @@
-import { ApiError, describe, unanswered } from "../../api/client.js";
-import { ConsoleButton } from "../../controls/button.js";
-import { folderHash } from "../../routes/hashes.js";
-import type { Workflow } from "../../settings/document.js";
-import { useSay } from "../../controls/toast.js";
-import type { SettingsStore } from "../../settings/use-document.js";
-import { changedText, refusedText, unansweredText } from "../../workflows/actions.js";
+import { useState } from "react";
 
-import { deleteBody } from "./form.js";
+import { useSay } from "../../controls/toast.js";
+import { settings } from "../../saved/settings.js";
+import { changeEntry, type EntryChanged } from "../../workflows/change/entry.js";
+import { reasonsOf } from "../../workflows/change/faults.js";
+import { Question } from "../../workflows/change/question.js";
+import { useFormCommand } from "../../workflows/change/use-form.js";
+import type { LiveWorkflow } from "../../workflows/live/entries.js";
+
+import { sameJson } from "./conflict.js";
 import { goFrom } from "./save.js";
 
-interface Props {
-  readonly workflow: Workflow;
-  readonly settings: SettingsStore;
-  /** Say why the delete did not happen. */
-  readonly onFailed: (text: string) => void;
-  readonly onKeep: () => void;
+/** Delete a workflow as it was shown. */
+export const deleteWorkflow = (shown: LiveWorkflow, action: string) =>
+  changeEntry(action, ({ workflows }) => {
+    const { workflowId } = shown;
+    const now = workflows.find(one => one.workflowId === workflowId);
+    return sameJson(now, shown) ? { intent: "restrict", changes: [{ op: "removeWorkflow", workflowId }] } : undefined;
+  });
+
+/** What the question is about, and why it was not done. */
+interface Asked {
+  readonly asked: LiveWorkflow;
+  readonly why?: string;
 }
 
-const refusal = (error: unknown) =>
-  error instanceof ApiError && error.status === 409
-    ? changedText
-    : error instanceof ApiError && error.code === "invalid"
-      ? refusedText(error.message)
-      : describe(error);
+/** Why a workflow was not deleted and what to ask about then, or nothing if it was deleted. */
+export function notDeleted(settled: EntryChanged | undefined, asked: LiveWorkflow): Asked | undefined {
+  const { workflowId } = asked;
+  if (settled?.state === "refused") {
+    return { asked, why: "It was not deleted. " + reasonsOf(settled.error, workflowId) };
+  }
+  if (settled?.state === "conflict") {
+    const stored = settings.snapshot().value?.workflows.find(one => one.workflowId === workflowId);
+    return stored
+      ? { asked: stored, why: "It changed on the server, so it was not deleted. Look at it, then delete it again." }
+      : { asked, why: "It is not there any more." };
+  }
+  return settled ? undefined : { asked, why: "It is not known whether it was deleted." };
+}
 
-/**
- * The question before a workflow is deleted, in red; deleting it opens its folder and says so. It cannot be confirmed
- * while another read or write of the settings is in flight.
- */
-export function DeleteConfirm({ workflow, settings, onFailed, onKeep }: Props) {
+interface Props {
+  /** The workflow as it is when the question is asked, which is the one that is deleted. */
+  readonly workflow: LiveWorkflow;
+  readonly onKeep: () => void;
+  readonly onDeleted: () => void;
+}
+
+/** The question before a workflow is deleted, whose yes opens the list and says so, or tells why it was not. */
+export function DeleteConfirm({ workflow, onKeep, onDeleted }: Props) {
   const say = useSay();
-  const remove = () => {
-    const { answer } = settings.state;
-    if (answer === undefined || settings.state.busy !== undefined) {
-      return;
+  const [{ asked, why }, setShown] = useState<Asked>({ asked: workflow });
+  const { workflowId, name } = asked;
+  const { action, send } = useFormCommand("delete", workflowId);
+  const remove = async () => {
+    const from = location.hash;
+    const left = notDeleted(await send(() => deleteWorkflow(asked, action)), asked);
+    if (left) {
+      setShown(left);
+      say("Workflow " + name + ": " + (left.why ?? ""), "info");
+    } else {
+      onDeleted();
+      goFrom(from, "#workflows");
+      say("Deleted workflow " + name + ". Its runs stay in Runs. Its task is unchanged.");
     }
-    const sent = location.hash;
-    void settings.write(deleteBody(answer, workflow.id)).then(outcome => {
-      if ("error" in outcome && unanswered(outcome.error)) {
-        say(unansweredText(outcome.reread), "info");
-      } else if ("error" in outcome) {
-        onFailed(refusal(outcome.error));
-      } else {
-        goFrom(sent, folderHash(workflow.folder ?? ""));
-        say("Deleted workflow " + workflow.name + ". Its runs stay in Runs. Its task is unchanged.");
-      }
-    });
   };
   return (
-    <div
-      role="alertdialog"
-      aria-labelledby="delete-title"
-      className="flex flex-col gap-2 rounded-md border-[1.5px] border-bad p-2.5"
-    >
-      <strong id="delete-title">Delete {workflow.name}?</strong>
-      <span>It stops at once. Its runs stay in Runs, and its task is not changed.</span>
-      <div className="flex gap-2">
-        <ConsoleButton look="risk" autoFocus disabled={settings.state.busy !== undefined} onClick={remove}>
-          Delete workflow
-        </ConsoleButton>
-        <ConsoleButton onClick={onKeep}>Keep it</ConsoleButton>
-      </div>
-    </div>
+    <Question
+      isRemoval
+      title={"Delete " + name + "?"}
+      text={why ?? "It stops at once. Its runs stay in Runs, and its task is not changed."}
+      yes="Delete workflow"
+      no="Keep it"
+      what={name + " was deleted"}
+      onYes={() => void remove()}
+      onNo={onKeep}
+      action={action}
+    />
   );
 }

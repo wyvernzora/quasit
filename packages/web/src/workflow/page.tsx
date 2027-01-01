@@ -5,9 +5,12 @@ import { ReadFailure, Reading } from "../controls/read-failure.js";
 import { type WorkflowTab, workflowHash } from "../routes/hashes.js";
 import { live } from "../saved/members.js";
 import { settings } from "../saved/settings.js";
-import type { LiveWorkflow } from "../workflows/live/entries.js";
+import type { LiveTasks, LiveWorkflow } from "../workflows/live/entries.js";
 
 import { WorkflowCode } from "./code-tab.js";
+import { formOf, type WorkflowForm } from "./config/form.js";
+import { WorkflowConfig } from "./config/tab.js";
+import { draftHolder, useHeldDraft } from "./config/use-draft.js";
 import { WorkflowHeader } from "./header.js";
 import { useDayStats, WorkflowRuns } from "./runs.js";
 
@@ -34,7 +37,7 @@ export function WorkflowPage({ workflow, workflows, tab, active }: Props) {
       )}
       {value && error !== undefined && <ReadFailure what="The tasks" error={error} onRetry={retry} />}
       <Tabs
-        value={tab === "code" ? tab : "runs"}
+        value={tab}
         onValueChange={next => {
           location.hash = workflowHash(workflowId, next as WorkflowTab);
         }}
@@ -42,18 +45,28 @@ export function WorkflowPage({ workflow, workflows, tab, active }: Props) {
       >
         {workflowTabs(stats.data?.runs)}
         <TabsContent value="runs" className="flex flex-col gap-3.5">
-          <WorkflowRuns workflow={workflowId} stats={stats} active={active && tab !== "code"} />
+          <WorkflowRuns workflow={workflowId} stats={stats} active={active && tab === "runs"} />
+        </TabsContent>
+        {!value && tab !== "runs" && <Reading what="The tasks" error={error} onRetry={retry} />}
+        <TabsContent value="config" className="flex flex-col gap-3.5">
+          {value && <SavedConfig workflow={workflow} tasks={value.tasks} />}
         </TabsContent>
         <TabsContent value="code" className="flex flex-col gap-3.5">
-          {value ? (
-            <WorkflowCode workflow={workflow} workflows={workflows} task={value.tasks.get(workflow.taskId)} />
-          ) : (
-            <Reading what="The tasks" error={error} onRetry={retry} />
-          )}
+          {value && <WorkflowCode workflow={workflow} workflows={workflows} task={value.tasks.get(workflow.taskId)} />}
         </TabsContent>
       </Tabs>
     </Page>
   );
+}
+
+/** The form typed in and not saved, held here so that it outlives its tab and its page. */
+export const typedForm = draftHolder<WorkflowForm>();
+
+/** The form of a workflow that is live, as it was left or else as the workflow is. */
+function SavedConfig({ workflow, tasks }: { readonly workflow: LiveWorkflow; readonly tasks: LiveTasks }) {
+  const asStored = formOf(workflow);
+  const [form = asStored, onForm, onSaved] = useHeldDraft(typedForm, workflow.workflowId, asStored);
+  return <WorkflowConfig stored={workflow} {...{ form, onForm, onSaved, tasks }} />;
 }
 
 /** The row of a workflow's tabs, Runs with how many ran in the last day once that is read. */
@@ -63,6 +76,7 @@ const workflowTabs = (runs: number | undefined) => (
       Runs
       {runs !== undefined && <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{runs}</span>}
     </PageTab>
+    <PageTab value="config">Configuration</PageTab>
     <PageTab value="code">Code</PageTab>
   </PageTabs>
 );

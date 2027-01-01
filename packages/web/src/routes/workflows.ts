@@ -6,19 +6,16 @@ export const workflowTabs = ["runs", "config", "code"] as const;
 export type WorkflowTab = (typeof workflowTabs)[number];
 
 /**
- * The workflows: the list, with `?folder=` narrowing it, a workflow's page by its ID on one of its tabs, or `new`, with
- * `?folder=` and `?task=` for what the new workflow starts filed under and with, or `?copy=` for the workflow it copies.
+ * The workflows: the list, a workflow's page by its ID on one of its tabs, or `new`, with `?task=` for what the new
+ * workflow starts.
  */
 export function workflowsRoute(first: string | undefined, second: string | undefined, query: URLSearchParams): Route {
-  const folder = query.get("folder");
-  const filed = folder === null ? {} : { folder };
   if (!first) {
-    return { view: "workflows", ...filed };
+    return { view: "workflows" };
   }
   if (first !== "new") {
     return { view: "workflows", id: first, wfTab: workflowTabs.find(tab => tab === second) ?? "runs" };
   }
   const task = query.get("task");
-  const copy = query.get("copy");
-  return { view: "workflows", id: "new", ...filed, ...(task && { task }), ...(copy && { copy }) };
+  return { view: "workflows", id: "new", ...(task && { task }) };
 }

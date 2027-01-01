@@ -1,49 +1,22 @@
 import { expect, test } from "vitest";
 
-import type { Tool } from "@quasit/api";
+import type { SavedTask } from "@quasit/api/internal";
 
-import type { ContractsAnswer } from "../../../src/tasks/may-call.js";
 import { fieldsOf } from "../../../src/schema-form/fields.js";
-import { inputFields, pollable, startable } from "../../../src/workflow/config/schema.js";
+import { inputFields, isPollable, isStartable, settingsFields } from "../../../src/workflow/config/schema.js";
 
-const task = (name: string, input: Tool["input"], output: Tool["output"] = {}): Tool => ({
-  name,
-  kind: "task",
-  driver: "typescript",
-  description: "",
-  input,
-  output,
-});
-
-const contracts: ContractsAnswer = {
-  tools: [
-    task(
-      "claim",
-      {
-        type: "object",
-        properties: { settings: { type: "object", properties: { queue: {} }, additionalProperties: false } },
-      },
-      {
-        type: "object",
-        properties: { items: { type: "array" } },
-      },
-    ),
-    task("listish", {}, { type: "object", properties: { items: { type: "string" } } }),
-    task("triage", {
-      type: "object",
-      properties: { items: { type: "array" }, mode: { type: "string" } },
-      additionalProperties: false,
-    }),
-    task("plain", { type: "object", properties: { mode: { type: "string" } } }),
-    { ...task("kv/get", { properties: { items: {} } }, { properties: { items: { type: "array" } } }), kind: "host" },
-  ],
-  unreachable: [],
-  unusable: [],
-};
+const task = (input: object, output: object = {}) =>
+  ({ inputSchemaText: JSON.stringify(input), outputSchemaText: JSON.stringify(output) }) as SavedTask;
+const items = { type: "object", properties: { items: { type: "array" } } };
+const triage = task({ ...items, properties: { ...items.properties, mode: {} }, additionalProperties: false });
+const queue = { type: "object", properties: { queue: {} }, additionalProperties: false };
+const claim = task({ type: "object", properties: { settings: queue } }, items);
 
 test("a workflow starts a task whose input declares items, and polls one whose output declares an array of them", () => {
-  expect(startable(contracts)).toEqual(["triage"]);
-  expect(pollable(contracts)).toEqual(["claim"]);
+  const listish = task({}, { type: "object", properties: { items: { type: "string" } } });
+  expect([triage, claim].map(isStartable)).toEqual([true, false]);
+  expect([claim, listish, triage].map(isPollable)).toEqual([true, false, false]);
+  expect(settingsFields(claim, undefined)?.map(({ name }) => name)).toEqual(["queue"]);
 });
 
 test("a field is drawn only when its control gives back every value its schema allows, else it is JSON", () => {
@@ -86,9 +59,9 @@ test("a field is drawn only when its control gives back every value its schema a
   expect(fields[1]?.options).toEqual([1, "1", null]);
 });
 
-test("a fixed input leaves out items, and is one JSON text for a task the contracts lack", () => {
-  expect(inputFields(contracts, "triage", undefined)?.map(field => field.name)).toEqual(["mode"]);
-  expect(inputFields(contracts, "gone", undefined)).toBeUndefined();
+test("a fixed input leaves out items, and is one JSON text for a task that is not published", () => {
+  expect(inputFields(triage, undefined)?.map(field => field.name)).toEqual(["mode"]);
+  expect(inputFields(undefined, undefined)).toBeUndefined();
 });
 
 test("an object is one JSON text when its schema cannot be drawn or it holds a property no field shows", () => {

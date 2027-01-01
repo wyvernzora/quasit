@@ -15,7 +15,7 @@ export const NewWorkflow = ({ task, icon, small = false }: Props) => (
     look="now"
     small={small}
     onClick={() => {
-      location.hash = newWorkflowHash(undefined, task);
+      location.hash = newWorkflowHash(task);
     }}
   >
     <Icon name={icon} />

@@ -1,87 +1,137 @@
-import type { Workflow } from "../../settings/document.js";
-import type { SettingsStore } from "../../settings/use-document.js";
+import type { LiveSettings, SettingsChangeRequest } from "@quasit/api/internal";
 
-import { failedResult } from "./failed-write.js";
-import { conflictOf, overStored } from "./conflict.js";
+import { settings } from "../../saved/settings.js";
+import { changeEntry } from "../../workflows/change/entry.js";
+import { type Fault, liveName } from "../../workflows/change/faults.js";
+import { endOf, type SaveEnd } from "../../workflows/change/save-end.js";
+import type { EditedWorkflow, LiveWorkflow } from "../../workflows/live/entries.js";
+
+import { sameJson } from "./conflict.js";
 import { nameError } from "./drafts.js";
-import { type FormFields, saveBody, type WorkflowDraft, type WorkflowForm, workflowOf } from "./form.js";
+import { type FormFields, type WorkflowDraft, type WorkflowForm, workflowOf } from "./form.js";
 
-/**
- * What came of a save: errors under fields, a refusal no field holds, the workflow stored with its ID, the workflow
- * changed or gone in the settings held, a write refused `409` over the version it names, which the store reads
- * again, or a write the server did not answer, with the workflow and its ID when the settings read after it hold it.
- */
-export type SaveResult =
-  | { readonly errors: Readonly<Record<string, string>> }
-  | { readonly refused: string }
-  | { readonly saved: WorkflowDraft; readonly id: string }
-  | { readonly conflict: "changed" | "gone" }
-  | { readonly reread: number }
-  | { readonly unanswered: { readonly saved: WorkflowDraft; readonly id: string } | undefined };
+const fieldOfCode = new Map([
+  ["workflow_name", "name"],
+  ["workflow_name_taken", "name"],
+  ["schedule_invalid", "cron"],
+  ["source_without_items", "source"],
+  ["input_without_items", "task"],
+  ["input_holds_items", "input"],
+  ["input_refused", "input"],
+  ["input_incomplete", "input"],
+]);
 
-/**
- * A new workflow with an ID of its own, a lower-case UUID the server keeps, so that the settings read after a write
- * it did not answer say whether it was stored. A page served over plain HTTP from another machine has no
- * `randomUUID`, so there the workflow goes without one and the server gives it its ID.
- */
-const identified = (workflow: WorkflowDraft): WorkflowDraft =>
-  "randomUUID" in crypto ? { id: crypto.randomUUID(), ...workflow } : workflow;
+const fieldOfPart = new Map([
+  ["name", "name"],
+  ["taskId", "task"],
+  ["producer/cron", "cron"],
+  ["producer/timezone", "zone"],
+  ["producer/everyMs", "every"],
+  ["producer/taskId", "source"],
+  ["producer/settings", "with"],
+  ["input", "input"],
+]);
 
-/** What a save sends: the form, its fields, the workflow it edits, none for a new one, and the keys of its fields. */
-export interface SaveRequest {
-  readonly form: WorkflowForm;
-  readonly fields: FormFields;
-  readonly base: Workflow | undefined;
-  readonly keys: readonly string[];
+const fieldOfTask = ({ kind, id }: Fault, { producer }: EditedWorkflow) =>
+  kind !== "task" ? undefined : producer.kind === "poll" && producer.taskId === id ? "source" : "task";
+
+/** The field that a fault is of, or nothing for what no field holds, or what another workflow is broken by. */
+function fieldOf(fault: Fault, workflow: WorkflowDraft) {
+  const { code, workflowId, change, pointer = "" } = fault;
+  if (workflowId !== undefined && workflowId !== workflow.workflowId && change === undefined) {
+    return undefined;
+  }
+  const part = pointer.split("/").slice(3).join("/");
+  const whole = ["producer/settings", "input"].find(one => part.startsWith(one + "/")) ?? part;
+  return fieldOfCode.get(code) ?? fieldOfPart.get(whole) ?? fieldOfTask(fault, workflow);
 }
 
-/**
- * Save a form over `base`, or as a new workflow without one: refused in the browser for its name or JSON that does
- * not parse, not written when the workflow the form read changed or went in the settings held, else written over
- * the workflow held, a refusal of the server going under the field its path names, one of `keys`.
- */
-export async function saveForm(
-  settings: SettingsStore,
-  { form, fields, base, keys }: SaveRequest,
-): Promise<SaveResult> {
-  const prepared = preparedWrite(settings, { form, fields, base });
-  if ("result" in prepared) {
-    return prepared.result;
+const storedAt = (now: LiveSettings | undefined, id: string | undefined) =>
+  now?.workflows.find(({ workflowId }) => workflowId === id);
+
+/** What the form edits of a workflow. Whether it is on, its page's switch changes, and not the form. */
+const editedOf = ({ name, taskId, producer, input }: EditedWorkflow) => ({ name, taskId, producer, input });
+
+/** The request for the whole workflow, which keeps what the form does not show as it is by now. */
+function settingOf(workflow: EditedWorkflow, stored?: LiveWorkflow): SettingsChangeRequest["changes"][number] {
+  if (!stored) {
+    return { op: "setWorkflow", enabled: true, ...workflow };
   }
-  const { answer, workflow, before, index } = prepared;
-  const outcome = await settings.write(saveBody(answer, workflow));
-  if ("answer" in outcome) {
-    const id = workflow.id ?? outcome.answer.settings.workflows.find(each => !before.includes(each.id))?.id ?? "";
-    return { saved: workflow, id };
-  }
-  return failedResult(outcome, { answer, workflow, index, keys });
+  const { workflowId, enabled, overlap, folder } = stored;
+  return { op: "setWorkflow", workflowId, enabled, overlap, ...(folder !== null && { folder }), ...workflow };
 }
 
-/** What is written, with the IDs held before it and where it stands among them, or why nothing is. */
-function preparedWrite(settings: SettingsStore, { form, fields, base }: Omit<SaveRequest, "keys">) {
-  const { answer } = settings.state;
-  if (answer === undefined || settings.state.busy !== undefined) {
-    return { result: { refused: "The settings are being read or written. Save again in a moment." } };
+/** Whether a browser knows a time zone, which the server's one refusal of a schedule does not tell. None is UTC. */
+function isZone(timeZone: string) {
+  try {
+    return timeZone === "" || Boolean(new Intl.DateTimeFormat("en", { timeZone }));
+  } catch {
+    return false;
   }
-  const conflict = conflictOf(answer, form.base);
-  if (conflict) {
-    return { result: { conflict } };
-  }
-  const { workflow: edited, errors } = workflowOf(form, fields);
-  const stored = answer.settings.workflows.find(each => each.id === form.base.id);
-  const workflow = stored ? overStored(stored, edited) : identified(edited);
+}
+
+/** What the page refuses of a form before anything is sent. */
+export function formErrors(form: WorkflowForm, fields: FormFields) {
   const name = nameError(form.name);
-  if (name !== undefined || Object.keys(errors).length) {
-    return { result: { errors: { ...(name && { name }), ...errors } } };
-  }
-  const before = answer.settings.workflows.map(each => each.id);
-  const index = base ? before.indexOf(base.id) : before.length;
-  return { answer, workflow, before, index };
+  return {
+    ...(name !== undefined && { name }),
+    ...(form.task === "" && { task: "Choose a task." }),
+    ...(form.kind === "poll" && form.source === "" && { source: "Choose a task." }),
+    ...(form.kind === "schedule" && !isZone(form.zone) && { zone: "There is no time zone of this name." }),
+    ...workflowOf(form, fields).errors,
+  };
 }
 
-/** Open `hash` once a write settles, unless the address has moved on from `sent`, the page that sent the write. */
-export function goFrom(sent: string, hash: string) {
-  if (location.hash === sent) {
+/** What came of an attempt to save a workflow, with the ID of a new one. */
+export interface WorkflowEnd extends SaveEnd<LiveWorkflow> {
+  readonly createdId?: string | undefined;
+  /** Whether it was sent as one that is on. */
+  readonly isOn?: boolean;
+}
+
+interface Saving {
+  readonly action: string;
+  /** Whether its user was told that the workflow is on, and so that what is saved goes live. */
+  readonly isOn: boolean;
+}
+
+/** Save the form over the workflow as it was opened, or as a new one that is on. */
+export async function saveForm(form: WorkflowForm, fields: FormFields, { action, isOn }: Saving): Promise<WorkflowEnd> {
+  const errors = formErrors(form, fields);
+  if (Object.keys(errors).length > 0) {
+    return { errors };
+  }
+  const { workflow } = workflowOf(form, fields);
+  const { base } = form;
+  const { workflowId } = base;
+  const isAsSeen = (stored: LiveWorkflow | undefined) =>
+    workflowId === undefined ||
+    (stored !== undefined && [base, workflow].some(one => sameJson(editedOf(stored), editedOf(one))));
+  let isSentOn = true;
+  const settled = await changeEntry(action, now => {
+    const stored = storedAt(now, workflowId);
+    isSentOn = stored?.enabled ?? true;
+    return isAsSeen(stored) && (isOn || !stored?.enabled)
+      ? { intent: "configure", changes: [settingOf(workflow, stored)] }
+      : undefined;
+  });
+  const stored = () => storedAt(settings.snapshot().value, workflowId);
+  if (settled?.state === "conflict" && isAsSeen(stored())) {
+    return { errors, refused: "It was switched on meanwhile, so this was not saved. Save it again." };
+  }
+  const end = endOf(settled, {
+    ...{ errors, stored },
+    fieldOf: fault => fieldOf(fault, { ...workflow, ...(workflowId !== undefined && { workflowId }) }),
+    nameOf: id => (id === workflowId ? undefined : liveName(id)),
+  });
+  return settled?.state === "completed"
+    ? { ...end, createdId: settled.answer?.result.created[0] ?? undefined, isOn: isSentOn }
+    : end;
+}
+
+/** Open `hash` once a write settles, unless the page that sent it is left: the address is not `sent`, or not by it. */
+export function goFrom(sent: string, hash: string, isOpen = true) {
+  if (isOpen && location.hash === sent) {
     location.hash = hash;
   }
 }

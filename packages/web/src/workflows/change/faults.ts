@@ -70,7 +70,7 @@ const sentence = (code: string, name = "It", tool = "a tool") =>
   (sentences[code] ?? "The server refused this: " + code).replace("{tool}", tool).replace("{}", name);
 
 /** What a live task, a workflow or a connection is called, by its ID. */
-function liveName(id: string) {
+export function liveName(id: string) {
   const { workflows = [], connections = [] } = settings.snapshot().value ?? {};
   const named = live.snapshot().value?.tasks.get(id) ?? workflows.find(({ workflowId }) => workflowId === id);
   return (named ?? connections.find(({ connectionId }) => connectionId === id))?.name;

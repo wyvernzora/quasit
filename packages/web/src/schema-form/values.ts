@@ -4,8 +4,19 @@ import type { Field } from "./fields.js";
 export type FieldValue = string | boolean;
 export type Values = Readonly<Record<string, FieldValue>>;
 
-/** The edits of a fixed input or a poll's settings: each edited field's value by its name, or the whole JSON text. */
-export type Edits = Values | string;
+/**
+ * What was typed of a fixed input or a poll's settings: the whole JSON text, or each edited field's value by its name
+ * with the fields that it was typed in, since a newer schema may mean something else by it.
+ */
+export type Edits = { readonly text: string } | { readonly fields: readonly Field[]; readonly values: Values };
+
+/** The fields to draw, `undefined` for one JSON text: the newest only where nothing is typed. */
+export function drawnFields(edits: Edits | undefined, newest: readonly Field[] | undefined) {
+  if (edits === undefined) {
+    return newest;
+  }
+  return "text" in edits ? undefined : edits.fields;
+}
 
 /** An object of a workflow such as its fixed input, as stored, `undefined` when it has none. */
 export type Stored = Readonly<Record<string, unknown>> | undefined;
@@ -63,11 +74,11 @@ export function typed(field: Field, value: FieldValue): { value: unknown } | und
   if (typeof value === "boolean") {
     return { value };
   }
-  if (field.kind === "raw" ? value.trim() === "" : value === "") {
+  if (field.kind === "text" ? value === "" : value.trim() === "") {
     return field.kind === "text" && !field.optional ? { value } : undefined;
   }
   if (field.kind === "number") {
-    return { value: Number(value) };
+    return Number.isFinite(Number(value)) ? { value: Number(value) } : "Must be a number.";
   }
   if (field.kind === "enum") {
     return { value: field.options[Number(value)] };

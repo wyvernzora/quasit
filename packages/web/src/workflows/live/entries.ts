@@ -3,8 +3,9 @@ import type { LiveSettings, SavedTask } from "@quasit/api/internal";
 import { shortName } from "../../tasks/sets.js";
 import { everyText, type TriggerWords, wordsText } from "../words.js";
 
-/** A workflow of the live settings. */
+/** A workflow of the live settings, and what of it its form edits. */
 export type LiveWorkflow = LiveSettings["workflows"][number];
+export type EditedWorkflow = Pick<LiveWorkflow, "name" | "taskId" | "producer" | "input">;
 
 /** The published tasks by their IDs, or nothing until they are read. */
 export type LiveTasks = ReadonlyMap<string, SavedTask> | undefined;
@@ -23,7 +24,7 @@ export const producerWords = (producer: LiveWorkflow["producer"], tasks: LiveTas
     : { text: "polls " + nameOf(producer.taskId, tasks) + " every " + everyText(producer.everyMs / 1000) };
 
 /** What a workflow does, each task by its whole name, as a sentence goes on after "it". */
-export const doesText = ({ producer, taskId }: LiveWorkflow, tasks: LiveTasks) =>
+export const doesText = ({ producer, taskId }: EditedWorkflow, tasks: LiveTasks) =>
   (producer.kind === "schedule" ? "runs on the schedule " : "") +
   wordsText(producerWords(producer, tasks, fullTaskName)) +
   ", and starts " +

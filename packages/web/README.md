@@ -380,15 +380,34 @@ is inside it, and gets a fresh 8 seconds once both have left. A screen reader is
 and the text stays for it after the toast closes.
 
 A workflow's page, `#workflows/<id>`, has its name, its switch and **Run once now**. Its tab is part of
-the address (`/runs` or `/code`).
+the address (`/runs`, `/config` or `/code`).
 
 - **Runs** charts the workflow's runs of the last 24 hours per hour, with the day's runs and
   failures under the chart and the time of the failure when there was only one, and lists its runs
   as the runs screen does. The tab's count is the day's runs.
+- **Configuration** is its [form](#a-workflows-form).
 - **Code** shows the source of the published task, read only, which other workflows start the same
   task, and **Open task to edit**, which opens the task.
 
-The console has no form to add, change or delete a workflow yet.
+### A workflow's form
+
+**New workflow** opens an empty form at `#workflows/new`, or one for the task of `?task=<name>`; a task that
+is not published is named and none is chosen. The form has the name, the published task to start, a schedule
+or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
+field for each property where the task's schema can be drawn so, and are one JSON text otherwise.
+
+- Whether a workflow is on, its folder and its overlap the form does not show, and a save keeps them as
+  they are by then. A new workflow is on. Before a save of one that is on, the form says what it will do and
+  asks.
+- What was typed for a saved workflow stays when its tab or page is left, until it is saved, the server's
+  version is loaded, or another workflow is typed in. A new one's is dropped with its page. Of a workflow
+  that is deleted elsewhere it stays to be read, without a save, until **Drop what was typed**.
+- What was typed in the fields of a task stays in those fields when the task is published anew, and is saved
+  as it was typed. A note offers to drop it for the new fields.
+- A save goes as [a connection's](#connections) does, and a conflict, a refusal or a lost answer is told in the
+  same way. One that was switched on since the form showed it off is not saved until it is asked for again.
+- **Delete** asks first. A workflow that changed since is not deleted but asked about again. Its runs and its
+  task stay.
 
 ## Tasks
 

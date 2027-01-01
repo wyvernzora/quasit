@@ -62,7 +62,8 @@ export function SchemaControl({ field, name, value, error, onChange }: Props) {
   return (
     <input
       {...aria}
-      type={field.kind === "number" ? "number" : "text"}
+      // One of the type "number" shows what is no number and tells that it is empty.
+      type="text"
       className={control + " " + (field.kind === "number" ? "max-w-[160px]" : "max-w-[360px]")}
       value={value}
       onChange={change}

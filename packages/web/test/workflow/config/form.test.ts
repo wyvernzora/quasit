@@ -1,9 +1,8 @@
 import { expect, test } from "vitest";
 
 import { fieldsOf } from "../../../src/schema-form/fields.js";
-import type { SettingsAnswer, Workflow } from "../../../src/settings/document.js";
-import { deleteBody, type FormFields, formOf, saveBody, workflowOf } from "../../../src/workflow/config/form.js";
-import { settingsOf } from "../../support/settings.js";
+import type { Values } from "../../../src/schema-form/values.js";
+import { type FormFields, formOf, type WorkflowDraft, workflowOf } from "../../../src/workflow/config/form.js";
 
 /** The task's input schema, and its source's settings schema, of most workflows here. */
 const inputSchema = {
@@ -31,62 +30,46 @@ const settingsSchema = {
 };
 
 const fieldsFor = (
-  workflow: Workflow,
+  workflow: WorkflowDraft,
   input: unknown = inputSchema,
   settings: unknown = settingsSchema,
 ): FormFields => ({
   input: fieldsOf(input, workflow.input, ["items"]),
-  settings: workflow.trigger.source === "schedule" ? [] : fieldsOf(settings, workflow.trigger.with),
+  settings: workflow.producer.kind === "schedule" ? [] : fieldsOf(settings, workflow.producer.settings),
 });
 
 /** The workflow the form writes when nothing in it is edited. */
-const untouched = (workflow: Workflow, fields = fieldsFor(workflow)) => workflowOf(formOf(workflow), fields);
+const untouched = (workflow: WorkflowDraft, fields = fieldsFor(workflow)) => workflowOf(formOf(workflow), fields);
 
+/** The form of a workflow in whose input a text or values of the fields are typed. */
+function typing(workflow: WorkflowDraft, typed: string | Values, { input } = fieldsFor(workflow)) {
+  const edits = typeof typed === "string" ? { text: typed } : { fields: input ?? [], values: typed };
+  return { ...formOf(workflow), inputs: new Map([[workflow.taskId, edits]]) };
+}
+
+const claim = { kind: "poll" as const, taskId: "claim", everyMs: 7_200_000 };
 const poll = {
-  id: "w1",
-  name: "nudge",
-  task: "helpdesk/nudge",
-  trigger: { source: "helpdesk/claim", every: 7200, with: { leaseSeconds: 600, queue: "support" }, overlap: true },
+  ...{ workflowId: "w1", name: "nudge", taskId: "nudge" },
+  producer: { ...claim, settings: { leaseSeconds: 600, queue: "support" } },
   input: { mode: "quick", retries: 5, filters: { tag: "vip" } },
-  enabled: false,
-  folder: "helpdesk",
-  owner: "kept",
-} as Workflow;
-
-const schedule: Workflow = {
-  id: "w2",
-  name: "digest",
-  task: "reporting/digest",
-  trigger: { source: "schedule", with: { cron: "0 7 * * *", timezone: "Europe/Stockholm" } },
-  enabled: true,
 };
-
-const scalars: Workflow = {
+const schedule: WorkflowDraft = {
+  ...{ workflowId: "w2", name: "digest", taskId: "digest", input: {} },
+  producer: { kind: "schedule", cron: "0 7 * * *", timezone: "Europe/Stockholm" },
+};
+const scalars: WorkflowDraft = {
   ...schedule,
   input: { mode: "", dryRun: false, priority: 2, choice: null, level: "strict", note: 3, limit: null },
 };
-
 test("a workflow saved without an edit is written back exactly as stored", () => {
   for (const workflow of [poll, schedule, scalars]) {
     const { workflow: written, errors } = untouched(workflow);
-    expect(written).toEqual(workflow);
+    expect({ workflowId: workflow.workflowId, ...written }).toEqual(workflow);
     expect(errors).toEqual({});
   }
 });
 
 test("a stored false, an empty string, an enum's number, a const, an untyped value and a type array keep their type", () => {
-  const fields = fieldsFor(scalars).input ?? [];
-  expect(fields.map(({ name, kind }) => [name, kind])).toEqual([
-    ["mode", "text"],
-    ["retries", "number"],
-    ["dryRun", "boolean"],
-    ["priority", "enum"],
-    ["choice", "enum"],
-    ["filters", "raw"],
-    ["note", "raw"],
-    ["level", "raw"],
-    ["limit", "raw"],
-  ]);
   expect(untouched({ ...scalars, input: { priority: 2, limit: 2, note: "2" } }).workflow.input).toEqual({
     priority: 2,
     limit: 2,
@@ -97,23 +80,16 @@ test("a stored false, an empty string, an enum's number, a const, an untyped val
 test("poll settings a schema allows beside its properties, and an input under a combinator, are kept whole", () => {
   const open = { ...settingsSchema, additionalProperties: { type: "string" } };
   const combined = { type: "object", properties: { a: { type: "string" } }, oneOf: [{ required: ["a"] }] };
-  const workflow = {
-    ...poll,
-    trigger: { ...poll.trigger, with: { leaseSeconds: 60, region: "eu" } },
-    input: { a: "x" },
-  };
+  const producer = { ...claim, settings: { leaseSeconds: 60, region: "eu" } };
+  const workflow = { ...poll, producer, input: { a: "x" } };
   const fields = fieldsFor(workflow, combined, open);
   expect(fields).toEqual({ input: undefined, settings: undefined });
-  expect(untouched(workflow, fields).workflow).toEqual(workflow);
-  const unlisted = { ...poll, trigger: { ...poll.trigger, with: { leaseSeconds: 60, region: "eu" } } };
-  expect(fieldsFor(unlisted).settings).toBeUndefined();
-  expect(untouched(unlisted).workflow).toEqual(unlisted);
-  expect(untouched(poll, { input: undefined, settings: undefined }).workflow).toEqual(poll);
+  expect(untouched(workflow, fields).workflow).toMatchObject({ producer, input: { a: "x" } });
+  expect(fieldsFor({ ...poll, producer }).settings).toBeUndefined();
 });
 
 test("each kind of field writes an edit with its type, and an emptied optional field removes its property", () => {
-  const form = formOf(scalars);
-  const input = {
+  const typed = {
     mode: "deep",
     retries: "3",
     dryRun: true,
@@ -124,7 +100,7 @@ test("each kind of field writes an edit with its type, and an emptied optional f
     level: '"strict"',
     limit: "null",
   };
-  expect(workflowOf({ ...form, input }, fieldsFor(scalars)).workflow.input).toEqual({
+  expect(workflowOf(typing(scalars, typed), fieldsFor(scalars)).workflow.input).toEqual({
     mode: "deep",
     retries: 3,
     dryRun: true,
@@ -138,7 +114,7 @@ test("each kind of field writes an edit with its type, and an emptied optional f
 
 test("a touched checkbox writes what it shows, an untouched one keeps what was stored", () => {
   const fields = fieldsFor(poll);
-  expect(workflowOf({ ...formOf(poll), input: { dryRun: false } }, fields).workflow.input).toEqual({
+  expect(workflowOf(typing(poll, { dryRun: false }), fields).workflow.input).toEqual({
     ...poll.input,
     dryRun: false,
   });
@@ -147,110 +123,76 @@ test("a touched checkbox writes what it shows, an untouched one keeps what was s
 
 test("a required checkbox or text is written with what it shows once the input is edited or new, not untouched", () => {
   const required = { ...inputSchema, required: ["items", "mode", "dryRun"] };
-  const fresh = { name: "n", task: poll.task, trigger: schedule.trigger, enabled: true };
+  const fresh = { name: "n", taskId: poll.taskId, producer: schedule.producer, input: {} };
   const fields = { input: fieldsOf(required, undefined, ["items"]), settings: [] };
   expect(workflowOf(formOf(fresh), fields).workflow.input).toEqual({ mode: "", dryRun: false });
-  expect(workflowOf({ ...formOf(poll), input: { mode: "" } }, fieldsFor(poll, required)).workflow.input).toEqual({
+  const drawn = fieldsFor(poll, required);
+  expect(workflowOf(typing(poll, { mode: "" }, drawn), drawn).workflow.input).toEqual({
     ...poll.input,
     mode: "",
     dryRun: false,
   });
-  expect(workflowOf(formOf(poll), fieldsFor(poll, required)).workflow).toEqual(poll);
-  expect(workflowOf(formOf(schedule), fieldsFor(schedule, required)).workflow).toEqual(schedule);
+  expect(workflowOf(formOf(poll), drawn).workflow.input).toEqual(poll.input);
 });
 
-test("JSON that does not parse, or a whole input that is no object, is an error under its path", () => {
-  const form = { ...formOf(poll), input: { filters: "{tag" } };
-  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({ "input/filters": "Not valid JSON." });
+test("a number or JSON that does not parse, or a whole input that is no object, is an error under its path", () => {
+  expect(workflowOf(typing(poll, { retries: "1e" }), fieldsFor(poll)).errors).toEqual({
+    "input/retries": "Must be a number.",
+  });
+  expect(workflowOf(typing(poll, { filters: "{tag" }), fieldsFor(poll)).errors).toEqual({
+    "input/filters": "Not valid JSON.",
+  });
   const whole = { input: undefined, settings: undefined };
-  expect(workflowOf({ ...form, input: "[1]" }, whole).errors).toEqual({ input: "Must be a JSON object." });
-  expect(workflowOf({ ...form, input: "{" }, whole).errors).toEqual({ input: "Not valid JSON." });
-  expect(workflowOf({ ...form, input: '{ "a": [1] }' }, whole).workflow.input).toEqual({ a: [1] });
-  expect(workflowOf({ ...form, input: " " }, whole).workflow).not.toHaveProperty("input");
+  expect(workflowOf(typing(poll, "[1]"), whole).errors).toEqual({ input: "Must be a JSON object." });
+  expect(workflowOf(typing(poll, "{"), whole).errors).toEqual({ input: "Not valid JSON." });
+  expect(workflowOf(typing(poll, '{ "a": [1] }'), whole).workflow.input).toEqual({ a: [1] });
+  expect(workflowOf(typing(poll, " "), whole).workflow.input).toEqual({});
 });
 
 test("JSON nested too deep to walk is refused under its field rather than thrown", () => {
   const deep = "[".repeat(12_000) + "1e400" + "]".repeat(12_000);
-  const form = { ...formOf(poll), input: { filters: deep } };
-  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({ "input/filters": "Not valid JSON: nested too deep." });
-});
-
-test("only what is drawn is checked and written: hidden poll settings, or edits of a kind not drawn, count for nothing", () => {
-  const scheduled = { ...formOf(poll), kind: "schedule" as const, cron: "@hourly", settings: "{" };
-  expect(workflowOf(scheduled, { input: fieldsFor(poll).input, settings: undefined }).errors).toEqual({});
-  expect(workflowOf({ ...formOf(poll), input: '{ "mode": "x" }' }, fieldsFor(poll)).workflow).toEqual(poll);
-  const whole = { input: undefined, settings: undefined };
-  expect(workflowOf({ ...formOf(poll), input: { mode: "deep" } }, whole).workflow).toEqual(poll);
-});
-
-test("a changed task or source starts its part from empty, and choosing the base's again restores it", () => {
-  const fields = fieldsFor(poll);
-  const moved = workflowOf({ ...formOf(poll), task: "other", source: "elsewhere", settings: {} }, fields).workflow;
-  expect(moved.input).toEqual({ mode: "" });
-  expect(moved.trigger).toEqual({ source: "elsewhere", every: 7200, overlap: true });
-  const back = workflowOf({ ...formOf(poll), task: poll.task, source: poll.trigger.source }, fields).workflow;
-  expect(back).toEqual(poll);
-});
-
-test("an existing workflow moved to another polled source has its required poll settings written as they show", () => {
-  const required = {
-    type: "object",
-    properties: { queue: { type: "string" }, paused: { type: "boolean" } },
-    required: ["queue", "paused"],
-    additionalProperties: false,
-  };
-  // The settings are drawn as the new source's, with none stored.
-  const fields = { input: fieldsFor(poll).input, settings: fieldsOf(required, undefined) };
-  const moved = workflowOf({ ...formOf(poll), source: "elsewhere" }, fields).workflow;
-  expect(moved.trigger).toEqual({
-    source: "elsewhere",
-    every: 7200,
-    with: { queue: "", paused: false },
-    overlap: true,
+  expect(workflowOf(typing(poll, { filters: deep }), fieldsFor(poll)).errors).toEqual({
+    "input/filters": "Not valid JSON: nested too deep.",
   });
 });
 
-test("a schedule writes an edited expression and zone, an empty zone left out", () => {
+test("what was typed is written as it was typed though its task was published anew since", () => {
+  const properties = { ...inputSchema.properties, priority: { enum: [3, 2, 1] } };
+  const newest = fieldsFor(poll, { ...inputSchema, properties });
+  expect(workflowOf(typing(poll, { priority: "0" }), newest).workflow.input).toEqual({ ...poll.input, priority: 1 });
+  expect(workflowOf(typing(poll, '{ "tone": "dry" }'), newest).workflow.input).toEqual({ tone: "dry" });
+});
+
+test("poll settings that are typed count for nothing in a schedule", () => {
+  const scheduled = { ...formOf(poll), kind: "schedule" as const, settings: new Map([["claim", { text: "{" }]]) };
+  expect(workflowOf(scheduled, fieldsFor(poll)).errors).toEqual({});
+});
+
+test("a changed task or source starts its part from empty, and its required settings are written as they show", () => {
+  const moved = { ...formOf(poll), task: "other", source: "elsewhere" };
+  const required = { ...settingsSchema, properties: { queue: { type: "string" } }, required: ["queue"] };
+  const fields = { input: fieldsFor(poll).input, settings: fieldsOf(required, undefined) };
+  expect(workflowOf(moved, fields).workflow).toEqual({
+    ...{ name: "nudge", taskId: "other", input: { mode: "" } },
+    producer: { ...claim, taskId: "elsewhere", settings: { queue: "" } },
+  });
+});
+
+test("an edited schedule, interval and name are written, an empty zone as the server tells it", () => {
   const form = formOf(schedule);
   expect(form).toMatchObject({ kind: "schedule", cron: "0 7 * * *", zone: "Europe/Stockholm", source: "" });
-  expect(workflowOf({ ...form, zone: "" }, fieldsFor(schedule)).workflow.trigger).toEqual({
-    source: "schedule",
-    with: { cron: "0 7 * * *" },
+  expect(workflowOf({ ...form, cron: "@daily", zone: "" }, fieldsFor(schedule)).workflow.producer).toEqual({
+    ...{ kind: "schedule", cron: "@daily", timezone: "UTC" },
   });
-});
-
-const answer: SettingsAnswer = {
-  version: 4,
-  settings: settingsOf({ workflows: [poll, schedule], server: { maxSessions: 1 } }),
-  problems: [],
-};
-
-test("a save replaces the workflow with its ID or adds one no workflow holds the ID of, and a delete takes it out", () => {
-  const renamed = { ...schedule, name: "digest-2" };
-  expect(saveBody(answer, renamed)).toEqual({
-    version: 4,
-    settings: settingsOf({ workflows: [poll, renamed], server: { maxSessions: 1 } }),
+  const often = { ...formOf(poll), name: "nudge-2", every: "30", unit: "min" as const };
+  expect(workflowOf(often, fieldsFor(poll)).workflow).toMatchObject({
+    name: "nudge-2",
+    producer: { everyMs: 1_800_000 },
   });
-  const fresh = { name: renamed.name, task: renamed.task, trigger: renamed.trigger, enabled: true };
-  expect(saveBody(answer, fresh).settings.workflows).toEqual([poll, schedule, fresh]);
-  const ided = { id: "6f1c2b9e-3d4a-4e8b-9c7d-1a2b3c4d5e6f", ...fresh };
-  expect(saveBody(answer, ided).settings.workflows).toEqual([poll, schedule, ided]);
-  expect(deleteBody(answer, "w1")).toEqual({
-    version: 4,
-    settings: settingsOf({ workflows: [schedule], server: { maxSessions: 1 } }),
-  });
-});
-
-test("an edited interval and name are written, and a workflow moved to unsorted loses its folder", () => {
-  const form = { ...formOf(poll), name: "nudge-2", every: "30", unit: "min" as const, folder: "" };
-  const { workflow } = workflowOf(form, fieldsFor(poll));
-  expect(workflow).toEqual({ ...poll, name: "nudge-2", trigger: { ...poll.trigger, every: 1800 }, folder: undefined });
-  expect("folder" in workflow).toBe(false);
 });
 
 test("a number too large for JSON is refused rather than written as null", () => {
-  const form = { ...formOf(poll), input: { filters: '{ "limit": [1e400] }' } };
-  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({
+  expect(workflowOf(typing(poll, { filters: '{ "limit": [1e400] }' }), fieldsFor(poll)).errors).toEqual({
     "input/filters": "Not valid JSON: a number is too large.",
   });
 });

@@ -13,6 +13,9 @@ function nextOpening() {
   return String(openings);
 }
 
+/** The command of a form of an entry, such as the one that deletes it. */
+export const formAction = (kind: string, entryId: string) => kind + "/" + entryId;
+
 /** Once its form is left nobody can ask again. */
 function giveUpUnknown(action: string) {
   const command = commandOf(action);
@@ -26,7 +29,7 @@ function giveUpUnknown(action: string) {
  * knows what came of it.
  */
 export function useFormCommand(kind: string, entryId?: string) {
-  const [action] = useState(() => kind + "/" + (entryId ?? nextOpening()));
+  const [action] = useState(() => formAction(kind, entryId ?? nextOpening()));
   const mounted = useMounted();
   useEffect(
     () => () => {

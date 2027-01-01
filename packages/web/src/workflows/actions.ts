@@ -11,16 +11,13 @@ import { runOnceText } from "./run-outcome.js";
 export const refusedText = (message: string) => "The server refused this: " + message;
 
 /** What a write the server did not answer says once the document is read again to show what it holds. */
-export const rereadText = "The server did not answer, so the settings were read again.";
+const rereadText = "The server did not answer, so the settings were read again.";
 
 /** What a write the server did not answer says, by what the read of the document after it came to. */
-export const unansweredText = (reread: ReadOutcome | undefined) =>
+const unansweredText = (reread: ReadOutcome | undefined) =>
   reread !== undefined && "answer" in reread
     ? rereadText
     : "The server did not answer, and the settings could not be read again: " + (reread?.error ?? "");
-
-/** What a write that a changed document stopped says, once the document is read again. */
-export const changedText = "The settings changed while this was open. Check the form and save again.";
 
 /**
  * What the workflows screens do to a workflow at once, each saying in a toast what came of it: switch it on or off,

@@ -24,8 +24,6 @@ interface BoxProps {
   readonly bad?: boolean;
   /** A box for something the draft changes, dashed in its violet. */
   readonly drafted?: boolean;
-  /** A box for something granted and never called, dashed in amber. */
-  readonly uncalled?: boolean;
 }
 
 /** One box of the overview, as the design draws its nodes: an icon, a name and what it is, a link when it leads on. */
@@ -52,24 +50,23 @@ export function Box(props: BoxProps) {
   );
 }
 
-/** The box's look: set apart, muted, broken, changed, never called, or answering the pointer when it leads on. */
-function boxClass({ current, muted, bad, drafted, uncalled, href, onClick }: BoxProps) {
+/** The box's look: set apart, muted, broken, changed, or answering the pointer when it leads on. */
+function boxClass({ current, muted, bad, drafted, href, onClick }: BoxProps) {
   return cn(
     "flex h-[50px] w-full min-w-0 items-center gap-[9px] overflow-hidden rounded-md border border-node bg-card px-2.5 py-1.5 text-left",
     current && "border-2 border-foreground bg-node-current",
     muted && "text-muted-foreground",
     bad && "border-warn-border bg-warn-fill",
     drafted && "border-dashed border-draft",
-    uncalled && "border-[1.5px] border-dashed border-warn-border bg-row-bad",
     (href !== undefined || onClick) && "hover:border-ring",
   );
 }
 
 /** The box's icon, name and the line under it. */
-function boxContent({ icon, title, sub, current, warns, uncalled }: BoxProps) {
+function boxContent({ icon, title, sub, current, warns }: BoxProps) {
   return (
     <>
-      <Icon name={icon} {...(uncalled && { className: "text-warn-border" })} />
+      <Icon name={icon} />
       <span className="min-w-0 flex-1">
         <strong className={cn("block truncate", current && "text-[15px]")}>{title}</strong>
         <span className={cn("block truncate text-[12.5px] text-muted-foreground", warns && "font-semibold text-warn")}>

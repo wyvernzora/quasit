@@ -39,10 +39,6 @@ export interface Route {
   /** The workflow whose page is open, by its ID, or "new" for a workflow not saved yet. */
   readonly id?: string;
   readonly wfTab?: WorkflowTab;
-  /** The folder the workflows list is narrowed to, or a new workflow is filed in; "" is unsorted. */
-  readonly folder?: string;
-  /** The workflow a new one is a copy of. */
-  readonly copy?: string;
   /** The connection whose page is open, by its name, or by its ID in the live settings: `connectionAt` finds either. */
   readonly connection?: string;
 }
@@ -79,22 +75,13 @@ export function route(hash: string): Route {
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
 
-/** The hash of the workflows list, narrowed to a folder unless it is `undefined`; "" is unsorted. */
-export const folderHash = (folder?: string) =>
-  folder === undefined ? "#workflows" : "#workflows?" + new URLSearchParams({ folder }).toString();
-
 /** The hash of a workflow's page, on one of its tabs. */
 export const workflowHash = (id: string, tab?: WorkflowTab) =>
   "#workflows/" + encodeURIComponent(id) + (tab === undefined ? "" : "/" + tab);
 
-/** The hash of a new workflow, filed in a folder and starting a task when they are given. */
-export function newWorkflowHash(folder?: string, task?: string) {
-  const query = new URLSearchParams({ ...(folder !== undefined && { folder }), ...(task !== undefined && { task }) });
-  return "#workflows/new" + (query.size ? "?" + query.toString() : "");
-}
-
-/** The hash of a new workflow that copies the one with `id`. */
-export const copyHash = (id: string) => "#workflows/new?" + new URLSearchParams({ copy: id }).toString();
+/** The hash of a new workflow, starting a task when one is given. */
+export const newWorkflowHash = (task?: string) =>
+  "#workflows/new" + (task === undefined ? "" : "?" + new URLSearchParams({ task }).toString());
 
 /** The hash of a connection's page by its name or its ID, or of the connections without either. */
 export const connectionHash = (address?: string) =>

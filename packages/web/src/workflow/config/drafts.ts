@@ -1,71 +1,31 @@
-import type { Route } from "../../routes/hashes.js";
-import type { Workflow } from "../../settings/document.js";
-import type { ContractsAnswer } from "../../tasks/may-call.js";
-import { setOf, shortName } from "../../tasks/sets.js";
-import { everyText, triggerWords, unitSeconds } from "../../workflows/words.js";
+import { shortName } from "../../tasks/sets.js";
+import { doesText, type EditedWorkflow, type LiveTasks, taskName } from "../../workflows/live/entries.js";
+import { everyText, unitSeconds } from "../../workflows/words.js";
 
-import { formOf, type WorkflowDraft, type WorkflowForm } from "./form.js";
-import { pollable, startable } from "./schema.js";
-
-/** What a new workflow is opened with: the folder to file it in and the task it starts. */
-type Opened = Pick<Route, "folder" | "task">;
-
-/** What tells one new workflow's page from another: every part of the address it is opened with, "" and none apart. */
-export const openedKey = ({ folder, task, copy }: Opened & Pick<Route, "copy">) => JSON.stringify([folder, task, copy]);
-
-/** How many parts the server lets a folder have. */
-const maxFolderParts = 8;
-
-/** The folder a new workflow is filed in: the one it is opened with, else its task's set as far as a folder goes, "" for unsorted. */
-export const filedIn = ({ folder, task = "" }: Opened) =>
-  folder ?? setOf(task).split("/").slice(0, maxFolderParts).join("/");
+import { formOf, type WorkflowForm } from "./form.js";
+import { isPollable, isStartable, taskOptions } from "./schema.js";
 
 /**
- * A workflow not saved yet: filed in `folder` or else the set of `task`, starting `task` named after it when one is
- * given, else the first task a workflow can start, on a daily schedule, and switched on. Switched to a poll, it polls
- * the first task a workflow can poll every 60 seconds.
+ * A workflow not saved yet: starting the task with this ID, named after it, else the first task a workflow can start,
+ * on a daily schedule. An ID of "" chooses none. Switched to a poll, it polls the first task a workflow can poll every
+ * 60 seconds.
  */
-export function newForm(opened: Opened, startable: readonly string[], pollable: readonly string[]): WorkflowForm {
-  const { task } = opened;
-  const folder = filedIn(opened);
-  const base: WorkflowDraft = {
-    name: task === undefined ? "" : shortName(task) + "-schedule",
-    ...(folder !== "" && { folder }),
-    task: task ?? startable[0] ?? "",
-    trigger: { source: "schedule", with: { cron: "@daily" } },
-    enabled: true,
+export function newForm(taskId: string | undefined, tasks: LiveTasks): WorkflowForm {
+  const named = tasks?.get(taskId ?? "")?.name;
+  const base = {
+    name: named === undefined ? "" : shortName(named) + "-schedule",
+    taskId: taskId ?? taskOptions(tasks, isStartable)[0]?.id ?? "",
+    producer: { kind: "schedule" as const, cron: "@daily" },
+    input: {},
   };
-  return { ...formOf(base), source: pollable[0] ?? "", every: "60", unit: "s" };
+  return { ...formOf(base), source: taskOptions(tasks, isPollable)[0]?.id ?? "", every: "60" };
 }
 
-/** The form with `task` chosen: the input typed for the task it leaves kept, and that typed for `task` shown again. */
-export function withTask(form: WorkflowForm, task: string): WorkflowForm {
-  const inputs = new Map(form.inputs).set(form.task, form.input);
-  return { ...form, task, input: inputs.get(task) ?? {}, inputs };
-}
-
-/** A copy of a workflow, not saved yet: all of it but its ID, named after it, and switched on. */
-export function duplicateForm(workflow: Workflow): WorkflowForm {
-  const copy = new Map<string, unknown>(Object.entries(structuredClone(workflow)));
-  copy.delete("id");
-  copy.set("name", workflow.name + "-copy");
-  copy.set("enabled", true);
-  return formOf(Object.fromEntries(copy) as unknown as WorkflowDraft);
-}
-
-/** What a saved workflow now does, as the toast after a save says it. */
-function doesText(workflow: WorkflowDraft) {
-  const words = triggerWords(workflow.trigger);
-  return "text" in words ? words.text : "runs on the schedule " + words.cron + ", " + words.zone;
-}
-
-/** The toast after a save: what the workflow now does, and its folder unless it is unsorted. */
-export const savedText = (workflow: WorkflowDraft) =>
+/** The toast after a save: what the workflow now does, if it is on. */
+export const savedText = (workflow: EditedWorkflow, tasks: LiveTasks, isOn: boolean) =>
   "Saved " +
   workflow.name +
-  ". It now " +
-  doesText(workflow) +
-  (workflow.folder === undefined ? "" : ", in folder " + workflow.folder) +
+  (isOn ? ". It now " + doesText(workflow, tasks) : ". It is off") +
   ". Applied at once; nothing to publish.";
 
 /** The toast after a new workflow is created. */
@@ -80,35 +40,11 @@ export function nameError(name: string) {
 }
 
 /** The sentence under the Trigger fieldset. */
-export function triggerHelp(form: WorkflowForm) {
-  const task = shortName(form.task);
+export function triggerHelp(form: WorkflowForm, tasks: LiveTasks) {
+  const task = taskName(form.task, tasks);
   if (form.kind === "schedule") {
     return "Starts " + task + " at the times the expression names.";
   }
   const every = form.every === "" ? "" : " every " + everyText(Number(form.every) * unitSeconds(form.unit));
-  return "Polls " + shortName(form.source) + every + " and starts " + task + " each time it returns items.";
-}
-
-/** Why a copy starts empty: the settings read hold no workflow with the ID it names. */
-export const missingCopy = (id: string | undefined, workflows: readonly Workflow[] | undefined) =>
-  id !== undefined && workflows?.some(workflow => workflow.id === id) === false
-    ? `There is no workflow ${id} to copy, so this form starts a new one.`
-    : undefined;
-
-interface Starting {
-  readonly at: Route;
-  readonly contracts: ContractsAnswer | undefined;
-  readonly read: boolean;
-  readonly copied: Workflow | undefined;
-}
-
-/** The form a new workflow starts from: a copy of the workflow copied, or one filed and starting as the route says. */
-export function startingForm({ at, contracts, read, copied }: Starting) {
-  if (!contracts || !read) {
-    return undefined;
-  }
-  if (copied) {
-    return duplicateForm(copied);
-  }
-  return newForm(at, startable(contracts), pollable(contracts));
+  return "Polls " + taskName(form.source, tasks) + every + " and starts " + task + " each time it returns items.";
 }

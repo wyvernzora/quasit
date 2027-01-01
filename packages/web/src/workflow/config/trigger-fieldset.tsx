@@ -1,13 +1,16 @@
 import { control, Fieldset, FormField, invalid } from "../../controls/form.js";
+import type { LiveTasks } from "../../workflows/live/entries.js";
 
 import { triggerHelp } from "./drafts.js";
 import type { WorkflowForm } from "./form.js";
+import type { taskOptions } from "./schema.js";
 import { EveryField, Kind } from "./trigger-parts.js";
 
 interface Props {
   readonly form: WorkflowForm;
   /** The tasks it can poll, and the one it polls when that is not among them. */
-  readonly sources: readonly string[];
+  readonly sources: ReturnType<typeof taskOptions>;
+  readonly tasks: LiveTasks;
   readonly errors: Readonly<Record<string, string>>;
   readonly onChange: (change: Partial<WorkflowForm>) => void;
 }
@@ -15,7 +18,7 @@ interface Props {
 const help = "text-[12.5px] text-ink-2";
 
 /** What starts the workflow: a schedule's expression and zone, or the task it polls and how often. */
-export function TriggerFieldset({ form, sources, errors, onChange }: Props) {
+export function TriggerFieldset({ form, sources, tasks, errors, onChange }: Props) {
   return (
     <Fieldset legend="Trigger">
       <div className="flex gap-[18px]">
@@ -37,12 +40,12 @@ export function TriggerFieldset({ form, sources, errors, onChange }: Props) {
       {form.kind === "schedule"
         ? scheduleFields({ form, errors, onChange })
         : pollFields({ form, sources, errors, onChange })}
-      <span className={help}>{triggerHelp(form)}</span>
+      <span className={help}>{triggerHelp(form, tasks)}</span>
     </Fieldset>
   );
 }
 
-function scheduleFields({ form, errors, onChange }: Omit<Props, "sources">) {
+function scheduleFields({ form, errors, onChange }: Omit<Props, "sources" | "tasks">) {
   const text = (key: "cron" | "zone") => ({
     ...invalid(key, errors[key]),
     type: "text",
@@ -73,7 +76,7 @@ function scheduleFields({ form, errors, onChange }: Omit<Props, "sources">) {
   );
 }
 
-function pollFields({ form, sources, errors, onChange }: Props) {
+function pollFields({ form, sources, errors, onChange }: Omit<Props, "tasks">) {
   return (
     <>
       <FormField name="source" label="Task to poll" error={errors.source}>
@@ -82,12 +85,14 @@ function pollFields({ form, sources, errors, onChange }: Props) {
           className={control + " max-w-[420px]"}
           value={form.source}
           onChange={event => {
-            onChange({ source: event.target.value, settings: {} });
+            onChange({ source: event.target.value });
           }}
         >
           {form.source === "" && <option value="">—</option>}
-          {sources.map(source => (
-            <option key={source}>{source}</option>
+          {sources.map(({ id, name }) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
           ))}
         </select>
       </FormField>

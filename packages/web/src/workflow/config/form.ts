@@ -1,36 +1,36 @@
-import type { WriteSettingsBody } from "@quasit/api";
-
 import { edited } from "../../schema-form/edited.js";
 import type { Edits, Stored } from "../../schema-form/values.js";
 import type { Field } from "../../schema-form/fields.js";
-import type { SettingsAnswer, Workflow } from "../../settings/document.js";
-import { interval, type Unit } from "../../workflows/words.js";
+import type { EditedWorkflow, LiveWorkflow } from "../../workflows/live/entries.js";
+import { interval, type Unit, unitSeconds } from "../../workflows/words.js";
 
-import { triggerOf } from "./form-trigger.js";
-import { editedWorkflow } from "./written.js";
+/** What the form edits of a workflow, without an ID for one not saved yet. */
+export type WorkflowDraft = EditedWorkflow & Partial<Pick<LiveWorkflow, "workflowId">>;
 
-/** A workflow without the ID the server gives it when it is first saved. */
-export type WorkflowDraft = Omit<Workflow, "id"> & { readonly id?: string };
+/** What is typed of an object of each task, nothing for one without an edit. */
+export type TypedOf = ReadonlyMap<string, Edits | undefined>;
 
 /**
  * The Configuration tab's form: the workflow it edits as stored, its `base`, every field as typed, the trigger's kind
- * choosing which fields count, and the edits of the poll's settings, its `with`, and of the input, `inputs` per task.
+ * choosing which fields count, and what is typed of the poll's settings and of the input, kept for each task.
  */
 export interface WorkflowForm {
-  /** The saved workflow, a new one's defaults, or the copy of one. */
+  /** The workflow as it was when its form was opened, or a new one's defaults. */
   readonly base: WorkflowDraft;
   readonly name: string;
-  readonly folder: string;
+  /** The ID of the task it starts. */
   readonly task: string;
   readonly kind: "poll" | "schedule";
+  /** The ID of the task it polls. */
   readonly source: string;
   readonly every: string;
   readonly unit: Unit;
   readonly cron: string;
   readonly zone: string;
-  readonly settings: Edits;
-  readonly input: Edits;
-  readonly inputs?: ReadonlyMap<string, Edits>;
+  /** What is typed of the settings of each task that was chosen to poll, by its ID. */
+  readonly settings: TypedOf;
+  /** What is typed of the input of each task that was chosen to start, by its ID. */
+  readonly inputs: TypedOf;
 }
 
 /** The fields the form draws, each `undefined` for one JSON text of the whole object. */
@@ -39,74 +39,56 @@ export interface FormFields {
   readonly settings: readonly Field[] | undefined;
 }
 
-const text = (value: unknown) => (typeof value === "string" ? value : "");
+const none = { cron: "", zone: "", source: "", every: "", unit: "s" as const };
 
 /** A workflow as the form shows it, not edited yet. */
-export function formOf(workflow: WorkflowDraft): WorkflowForm {
-  const { source, every, with: settings } = workflow.trigger;
-  const schedule = source === "schedule";
-  const shown = every === undefined ? { every: "", unit: "s" as const } : interval(every);
-  return {
-    base: workflow,
-    name: workflow.name,
-    folder: workflow.folder ?? "",
-    task: workflow.task,
-    kind: schedule ? "schedule" : "poll",
-    source: schedule ? "" : source,
-    every: String(shown.every),
-    unit: shown.unit,
-    cron: schedule ? text(settings?.cron) : "",
-    zone: schedule ? text(settings?.timezone) : "",
-    settings: {},
-    input: {},
-  };
+export function formOf(base: WorkflowDraft): WorkflowForm {
+  const { name, taskId, producer } = base;
+  const shown = { base, name, task: taskId, ...none, settings: new Map(), inputs: new Map() };
+  if (producer.kind === "schedule") {
+    return { ...shown, kind: "schedule", cron: producer.cron, zone: producer.timezone ?? "" };
+  }
+  const { every, unit } = interval(producer.everyMs / 1000);
+  return { ...shown, kind: "poll", source: producer.taskId, every: String(every), unit };
 }
+
+/** The server has an empty object where nothing is given, which the form shows as nothing. */
+const given = (value: Stored) => (value && Object.keys(value).length > 0 ? value : undefined);
 
 /** The fixed input the form edits: the base's, unless the task was changed, which starts it from none. */
-export const storedInput = (form: WorkflowForm): Stored => (form.task === form.base.task ? form.base.input : undefined);
+export const storedInput = ({ base, task }: WorkflowForm): Stored =>
+  task === base.taskId ? given(base.input) : undefined;
 
 /** The poll settings the form edits: the base's, while it polls the source the base polls, else none. */
-export function storedSettings(form: WorkflowForm): Stored {
-  const { source, with: settings } = form.base.trigger;
-  return form.kind === "poll" && source !== "schedule" && source === form.source ? settings : undefined;
-}
+export const storedSettings = ({ base: { producer }, kind, source }: WorkflowForm): Stored =>
+  kind === "poll" && producer.kind === "poll" && source === producer.taskId ? given(producer.settings) : undefined;
 
 /**
- * The workflow the form writes: its base with the edits, every value not edited written back exactly as stored,
- * a value left out included. JSON that does not parse is an error under its path, such as `input/filters`, and only
- * what is drawn counts: a schedule's form has no poll settings.
+ * The workflow the form writes: its base with the edits. JSON that does not parse is an error under its path, such as
+ * `input/filters`, and only what is drawn counts: a schedule's form has no poll settings.
  */
 export function workflowOf(form: WorkflowForm, fields: FormFields) {
-  const shown = formOf(form.base);
-  const fresh = form.base.id === undefined;
-  const input = edited(storedInput(form), {
-    edits: form.input,
+  const { base, name, task, kind, source, cron, zone } = form;
+  const isNew = base.workflowId === undefined;
+  const written = {
+    edits: form.inputs.get(task),
     fields: fields.input,
     key: "input",
-    fresh: fresh || form.task !== form.base.task,
-  });
-  const polled = fresh || form.source !== form.base.trigger.source;
-  const settings =
-    form.kind === "poll"
-      ? edited(storedSettings(form), { edits: form.settings, fields: fields.settings, key: "with", fresh: polled })
-      : { value: undefined, errors: {} };
-  const workflow = editedWorkflow({ form, shown, trigger: triggerOf(form, shown, settings.value), input: input.value });
+    fresh: isNew || task !== base.taskId,
+  };
+  const input = edited(storedInput(form), written);
+  if (kind === "schedule") {
+    // As the server tells it, so that what is stored can be compared with it.
+    const producer = { kind, cron, timezone: zone || "UTC" };
+    return { workflow: { name, taskId: task, producer, input: input.value ?? {} }, errors: input.errors };
+  }
+  const isOther = base.producer.kind !== "poll" || source !== base.producer.taskId;
+  const polled = { edits: form.settings.get(source), fields: fields.settings, key: "with", fresh: isNew || isOther };
+  const settings = edited(storedSettings(form), polled);
+  const everyMs = Number(form.every) * unitSeconds(form.unit) * 1000;
+  const producer = { kind, taskId: source, everyMs, settings: settings.value ?? {} };
   return {
-    workflow,
+    workflow: { name, taskId: task, producer, input: input.value ?? {} },
     errors: { ...input.errors, ...settings.errors },
   };
 }
-
-/** The settings with `workflow` in place of the one with its ID, or added when none has it, a new ID or none yet. */
-export function saveBody({ version, settings }: SettingsAnswer, workflow: WorkflowDraft): WriteSettingsBody {
-  const workflows = settings.workflows.some(each => each.id === workflow.id)
-    ? settings.workflows.map(each => (each.id === workflow.id ? workflow : each))
-    : [...settings.workflows, workflow];
-  return { version, settings: { ...settings, workflows } };
-}
-
-/** The settings without the workflow with `id`. */
-export const deleteBody = ({ version, settings }: SettingsAnswer, id: string): WriteSettingsBody => ({
-  version,
-  settings: { ...settings, workflows: settings.workflows.filter(workflow => workflow.id !== id) },
-});

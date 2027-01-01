@@ -1,12 +1,21 @@
 import type { Field } from "./fields.js";
-import { type Edits, type FieldValue, parsed, shownValue, type Stored, typed, type Values } from "./values.js";
+import {
+  drawnFields,
+  type Edits,
+  type FieldValue,
+  parsed,
+  shownValue,
+  type Stored,
+  typed,
+  type Values,
+} from "./values.js";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** How an object is edited: the edits, the fields drawn, none for one JSON text, its key, and whether it is new. */
+/** How an object is edited: what is typed of it, the fields drawn, none for one JSON text, its key, whether it is new. */
 export interface Editing {
-  readonly edits: Edits;
+  readonly edits: Edits | undefined;
   readonly fields: readonly Field[] | undefined;
   readonly key: string;
   readonly fresh: boolean;
@@ -15,20 +24,24 @@ export interface Editing {
 /**
  * The object `stored` becomes with `edits`, and the errors that keep it from being written, each under `key` and
  * the field's name, or under `key` for the whole JSON text. A property no edit names is kept exactly as stored, and
- * no edit leaves a stored `undefined` as it was. Only edits of the kind drawn count, a JSON text for one drawn as a
- * whole and values for fields, since the drawing can change under edits when the contracts are read again. Once the
- * object is edited, or `fresh`, written from the form for a new workflow or task, a required field it lacks is written
- * as it shows, a checkbox `false` and a text empty.
+ * no edit leaves a stored `undefined` as it was. Once the object is edited, or `fresh`, written from the form for a new
+ * workflow or task, a required field it lacks is written as it shows, a checkbox `false` and a text empty.
  */
-export function edited(stored: Stored, { edits, fields, key, fresh }: Editing) {
-  if ((typeof edits === "string") !== (fields === undefined)) {
-    return { value: stored, errors: {} };
+export function edited(stored: Stored, { edits, fields: newest, key, fresh }: Editing) {
+  if (edits && "text" in edits) {
+    return editedWhole(stored, edits.text, key);
   }
-  if (typeof edits === "string") {
-    return editedWhole(stored, edits, key);
-  }
-  return editedFields(stored, { edits, fields: fields ?? [], key, fresh });
+  const fields = drawnFields(edits, newest);
+  return fields ? editedFields(stored, { values: edits?.values, fields, key, fresh }) : { value: stored, errors: {} };
 }
+
+/** Whether every integer is kept as it was typed, as the server asks for. */
+const isExact = (value: unknown): boolean =>
+  typeof value === "object" && value !== null
+    ? Object.values(value).every(isExact)
+    : !Number.isInteger(value) || Number.isSafeInteger(value);
+
+const inexact = "An integer is too large to be kept exactly.";
 
 /** The object one JSON text writes, none for an empty text, or the stored one and why the text is refused. */
 function editedWhole(stored: Stored, text: string, key: string) {
@@ -37,28 +50,28 @@ function editedWhole(stored: Stored, text: string, key: string) {
     return { value: undefined, errors };
   }
   const whole = parsed(text);
-  if (typeof whole !== "string" && isObject(whole.value)) {
+  if (typeof whole !== "string" && isObject(whole.value) && isExact(whole.value)) {
     return { value: whole.value, errors };
   }
-  errors[key] = typeof whole === "string" ? whole : "Must be a JSON object.";
+  errors[key] = typeof whole === "string" ? whole : isObject(whole.value) ? inexact : "Must be a JSON object.";
   return { value: stored, errors };
 }
 
 interface FieldEdits {
-  readonly edits: Values;
+  readonly values: Values | undefined;
   readonly fields: readonly Field[];
   readonly key: string;
   readonly fresh: boolean;
 }
 
 /** The object the fields' edits write over the stored one, and the errors under each field refused. */
-function editedFields(stored: Stored, { edits, fields, key, fresh }: FieldEdits) {
+function editedFields(stored: Stored, { values, fields, key, fresh }: FieldEdits) {
   const errors: Record<string, string> = {};
   const value = new Map(Object.entries(stored ?? {}));
-  const values = new Map(Object.entries(edits));
-  const filled = fresh || values.size > 0;
+  const typedIn = new Map(Object.entries(values ?? {}));
+  const filled = fresh || typedIn.size > 0;
   for (const field of fields) {
-    const edit = values.get(field.name) ?? requiredEdit(field, filled && !value.has(field.name));
+    const edit = typedIn.get(field.name) ?? requiredEdit(field, filled && !value.has(field.name));
     if (edit !== undefined) {
       writeField({ value, errors, key }, field, edit);
     }
@@ -83,6 +96,8 @@ function writeField({ value, errors, key }: Written, field: Field, edit: FieldVa
     errors[key + "/" + field.name] = written;
   } else if (written === undefined) {
     value.delete(field.name);
+  } else if (!isExact(written.value)) {
+    errors[key + "/" + field.name] = inexact;
   } else {
     value.set(field.name, written.value);
   }

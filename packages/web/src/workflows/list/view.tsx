@@ -1,6 +1,9 @@
+import { ConsoleButton } from "../../controls/button.js";
+import { Icon } from "../../controls/icon.js";
 import { Page, PageHeader } from "../../controls/page-header.js";
 import { Note } from "../../controls/panel.js";
 import { ReadFailure, SettingsFailure } from "../../controls/read-failure.js";
+import { newWorkflowHash } from "../../routes/hashes.js";
 import { live } from "../../saved/members.js";
 import { settings } from "../../saved/settings.js";
 import { pathOrder } from "../../tasks/sets.js";
@@ -9,8 +12,20 @@ import { useSwitch } from "../live/switch.js";
 
 import { WorkflowsTable } from "./table.js";
 
+const newButton = (look: "plain" | "now") => (
+  <ConsoleButton
+    look={look}
+    onClick={() => {
+      location.hash = newWorkflowHash();
+    }}
+  >
+    <Icon name="plus" />
+    New workflow
+  </ConsoleButton>
+);
+
 const emptyNote = (
-  <Note title="No workflows yet">
+  <Note title="No workflows yet" action={newButton("now")}>
     A workflow starts a task on a schedule, or each time a polling task returns items. Saving one applies at once.
   </Note>
 );
@@ -30,7 +45,7 @@ export function WorkflowList({ active }: { readonly active: boolean }) {
   const { question, toggle, askedId } = useSwitch();
   return (
     <Page label="Workflows">
-      <PageHeader title="Workflows" />
+      <PageHeader title="Workflows" actions={newButton("plain")} />
       {error !== undefined && <SettingsFailure error={error} />}
       {now && tasksFailure(tasks.error)}
       {question}

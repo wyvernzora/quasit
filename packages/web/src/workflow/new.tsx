@@ -1,60 +1,50 @@
-import { Chip } from "../controls/chip.js";
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
-import type { ContractsAnswer } from "../tasks/may-call.js";
+import { Chip } from "../controls/chip.js";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { PageTab, PageTabs } from "../controls/page-tabs.js";
-import { Reading } from "../controls/read-failure.js";
-import type { Route } from "../routes/hashes.js";
-import type { SettingsStore } from "../settings/use-document.js";
+import { ReadFailure, Reading } from "../controls/read-failure.js";
+import { live, taskAt } from "../saved/members.js";
 
+import { newForm } from "./config/drafts.js";
+import { WorkflowConfig } from "./config/tab.js";
 import { useDraft } from "./config/use-draft.js";
 import { useNameFocus } from "./config/use-name-focus.js";
-import { WorkflowConfig } from "./config/tab.js";
-import { filedIn, missingCopy, openedKey, startingForm } from "./config/drafts.js";
-import { folderCrumbs } from "./header.js";
+import { workflowCrumbs } from "./header.js";
 
-interface Props {
-  readonly at: Route;
-  readonly contracts: { readonly data?: ContractsAnswer; readonly error?: string; readonly reload: () => void };
-  readonly settings: SettingsStore;
-}
-
-/**
- * A workflow not saved yet: starting the task it was opened with, filed in the folder given or else the task's set, or
- * a copy of a workflow, on a page with only its Configuration tab.
- */
-export function NewWorkflowPage({ at, contracts: { data: contracts, error, reload }, settings }: Props) {
-  const copied = settings.state.answer?.settings.workflows.find(workflow => workflow.id === at.copy);
-  const missing = missingCopy(at.copy, settings.state.answer?.settings.workflows);
-  const read = at.copy === undefined || settings.state.answer !== undefined;
-  const key = openedKey(at);
-  const [form, setForm, saved] = useDraft(key, startingForm({ at, contracts, read, copied }));
-  useNameFocus(key, form !== undefined && settings.state.busy === undefined);
+/** A workflow not saved yet, starting the task of an address if one is given, on a page with only its form. */
+export function NewWorkflowPage({ task }: { readonly task: string | undefined }) {
+  const read = live.useSnapshot();
+  const { value, error } = read;
+  const retry = () => void live.refresh();
+  const asked = task === undefined ? undefined : (taskAt(task, value)?.taskId ?? "");
+  const key = task ?? "";
+  const [form, setForm, saved] = useDraft(key, value && newForm(asked, value.tasks));
+  useNameFocus(key, form !== undefined);
   return (
     <Page label="New workflow">
-      {newHeader(form?.folder ?? filedIn(at))}
+      <PageHeader
+        crumbs={workflowCrumbs("New workflow")}
+        title="New workflow"
+        chips={<Chip icon="off">Not saved</Chip>}
+      />
+      {failedRead(read, retry)}
       <Tabs value="config" className="gap-3.5">
         <PageTabs>
           <PageTab value="config">Configuration</PageTab>
         </PageTabs>
         <TabsContent value="config" className="flex flex-col gap-3.5">
-          {missing !== undefined && (
-            <p role="alert" className="text-bad">
-              {missing}
-            </p>
-          )}
-          {form && contracts ? (
+          {asked === "" && unpublished(read, task)}
+          {form && value ? (
             <WorkflowConfig
               key={key}
-              base={undefined}
+              stored={undefined}
               form={form}
               onForm={setForm}
               onSaved={saved}
-              contracts={contracts}
-              settings={settings}
+              tasks={value.tasks}
             />
           ) : (
-            notReady({ read, error, reload, settings })
+            <Reading what="The tasks" error={error} onRetry={retry} />
           )}
         </TabsContent>
       </Tabs>
@@ -62,31 +52,14 @@ export function NewWorkflowPage({ at, contracts: { data: contracts, error, reloa
   );
 }
 
-interface NotReady {
-  readonly read: boolean;
-  readonly error: string | undefined;
-  readonly reload: () => void;
-  readonly settings: SettingsStore;
-}
+/** That the tasks shown are those of an earlier read. */
+const failedRead = ({ value, error }: ReturnType<typeof live.useSnapshot>, onRetry: () => void) =>
+  value && error !== undefined && <ReadFailure what="The tasks" error={error} onRetry={onRetry} />;
 
-/** What the tab says while the tasks, or the settings a copy is made from, are not read. */
-const notReady = ({ read, error, reload, settings }: NotReady) =>
-  read ? (
-    <Reading what="The tasks" error={error} onRetry={reload} />
-  ) : (
-    <Reading
-      what="The settings"
-      error={settings.state.error}
-      onRetry={() => {
-        location.reload();
-      }}
-    />
+const unpublished = ({ value, error }: ReturnType<typeof live.useSnapshot>, task: string | undefined) =>
+  value &&
+  error === undefined && (
+    <p role="alert" className="text-bad">
+      There is no published task {task}, so publish it first or choose another one.
+    </p>
   );
-
-const newHeader = (folder: string) => (
-  <PageHeader
-    crumbs={folderCrumbs(folder, "New workflow")}
-    title="New workflow"
-    chips={<Chip icon="off">Not saved</Chip>}
-  />
-);

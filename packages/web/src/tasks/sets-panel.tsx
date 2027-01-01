@@ -63,7 +63,7 @@ const rowContent = ({ tile, text, count }: RowContent, textClass = "") => (
 );
 
 /** One row of a tree: a link to the list narrowed to it, indented by its depth, with its tile and count. */
-export function TreeRow({ href, current, depth, label, ...content }: RowProps) {
+function TreeRow({ href, current, depth, label, ...content }: RowProps) {
   return (
     <a
       href={href}

@@ -1,92 +1,108 @@
 import { useState } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
-import { FieldError } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
-import { copyHash } from "../../routes/hashes.js";
-import type { Workflow } from "../../settings/document.js";
-import { useSay } from "../../controls/toast.js";
-import type { SettingsStore } from "../../settings/use-document.js";
+import { Question } from "../../workflows/change/question.js";
+import { SaveTold } from "../../workflows/change/save-told.js";
+import {
+  doesText,
+  type EditedWorkflow,
+  fullTaskName,
+  type LiveTasks,
+  type LiveWorkflow,
+  producerWords,
+} from "../../workflows/live/entries.js";
+import { wordsText } from "../../workflows/words.js";
 
-import { ConflictNote } from "./conflict-note.js";
-import type { FormSave } from "./use-save.js";
 import { DeleteConfirm } from "./delete.js";
+import { type FormFields, type WorkflowForm, workflowOf } from "./form.js";
+import { formErrors } from "./save.js";
+import type { FormSave } from "./use-save.js";
 
 interface Props {
-  /** The workflow saved, none for a new one, which has no Duplicate or Delete. */
-  readonly base: Workflow | undefined;
-  /** The workflow's name as stored. */
-  readonly name: string;
-  readonly settings: SettingsStore;
-  /** What came of saving: the line beside the button, a refusal no field holds, or a conflict. */
+  /** The workflow as it is live, or nothing for a new one, which has no Delete. */
+  readonly stored: LiveWorkflow | undefined;
+  readonly form: WorkflowForm;
+  readonly fields: FormFields;
+  readonly tasks: LiveTasks;
   readonly saving: FormSave;
+  /** Drop what is typed for what the server has. */
+  readonly onLoad: () => void;
 }
 
 /**
- * The form's buttons: save, then for a saved workflow Duplicate, and Delete, which asks before it deletes; under
- * them a refusal, or that the workflow changed on the server, with a button that loads the server's version.
+ * The form's buttons: save, which asks first where the workflow is live after it, and Delete, which asks as well; and
+ * under them what came of the last save.
  */
-export function ConfigFooter({ base, name, settings, saving }: Props) {
-  const say = useSay();
-  const [confirm, setConfirm] = useState(false);
-  const [failed, setFailed] = useState<string>();
-  const { saved, refused, conflict } = saving;
-  const line = failed ?? refused;
+export function ConfigFooter({ stored, form, fields, tasks, saving, onLoad }: Props) {
+  const [asked, setAsked] = useState<"save" | "delete">();
+  const { end, save, busy, action } = saving;
+  const label = stored ? "Save" : "Create workflow";
+  const { workflow } = workflowOf(form, fields);
+  const done = () => {
+    setAsked(undefined);
+  };
+  const start = () => {
+    if (Object.keys(formErrors(form, fields)).length > 0 || stored?.enabled === false) {
+      void save();
+    } else {
+      setAsked("save");
+    }
+  };
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <ConsoleButton look="now" disabled={settings.state.busy !== undefined} onClick={saving.save}>
-          <Icon name="now" />
-          {base ? "Save" : "Create workflow"}, applies now
-        </ConsoleButton>
-        {saved !== undefined && savedLine(saved)}
-        <span className="flex-1" />
-        {base &&
-          savedActions({
-            base,
-            say,
-            onDelete: () => {
-              setConfirm(true);
-            },
-          })}
-      </div>
-      {line !== undefined && <FieldError>{line}</FieldError>}
-      {conflict && <ConflictNote name={name} conflict={conflict} onLoad={saving.load} />}
-      {base && confirm && (
-        <DeleteConfirm
-          workflow={base}
-          settings={settings}
-          onFailed={setFailed}
-          onKeep={() => {
-            setConfirm(false);
-          }}
+      {footerButtons({ label, line: end.line, busy, isSaved: stored !== undefined, onSave: start, onAsk: setAsked })}
+      {asked === "save" && (
+        <Question
+          title={(stored ? "Save " : "Create ") + form.name + "?"}
+          text={"It goes live at once: it " + doesText(workflow, tasks) + "."}
+          no="Not now"
+          what={form.name + " was saved"}
+          onYes={() => void save().then(done)}
+          onNo={done}
+          {...{ yes: label, action }}
         />
       )}
+      {stored && asked === "delete" && <DeleteConfirm workflow={stored} onKeep={done} onDeleted={onLoad} />}
+      <SaveTold
+        {...{ end, onLoad, name: form.name, typed: wordsOf(workflow, tasks) }}
+        action={asked === "save" ? undefined : action}
+        wordsOf={there => wordsOf(there, tasks)}
+      />
     </>
   );
 }
 
-interface SavedActions {
-  readonly base: Workflow;
-  readonly say: ReturnType<typeof useSay>;
-  readonly onDelete: () => void;
+interface Buttons {
+  readonly label: string;
+  readonly line: string | undefined;
+  readonly busy: boolean;
+  /** Whether it is of a workflow that is there, which can be deleted. */
+  readonly isSaved: boolean;
+  readonly onSave: () => void;
+  readonly onAsk: (asked: "delete") => void;
 }
 
-/** A saved workflow's Duplicate, which opens a copy not saved yet, and Delete. */
-const savedActions = ({ base, say, onDelete }: SavedActions) => (
-  <>
-    <ConsoleButton
-      onClick={() => {
-        location.hash = copyHash(base.id);
-        say("Copy of " + base.name + " ready. It is not saved yet.", "info");
-      }}
-    >
-      Duplicate
+const footerButtons = ({ label, line, busy, isSaved, onSave, onAsk }: Buttons) => (
+  <div className="flex flex-wrap items-center gap-3">
+    <ConsoleButton look="now" disabled={busy} onClick={onSave}>
+      <Icon name="now" />
+      {label}, applies now
     </ConsoleButton>
-    <ConsoleButton look="danger" onClick={onDelete}>
-      Delete
-    </ConsoleButton>
-  </>
+    {line !== undefined && savedLine(line)}
+    <span className="flex-1" />
+    {isSaved && (
+      <ConsoleButton
+        look="danger"
+        disabled={busy}
+        onClick={() => {
+          onAsk("delete");
+        }}
+      >
+        Delete
+      </ConsoleButton>
+    )}
+  </div>
 );
 
 const savedLine = (saved: string) => (
@@ -95,3 +111,13 @@ const savedLine = (saved: string) => (
     {saved}
   </span>
 );
+
+/** What of a workflow its form edits, in words. */
+const wordsOf = ({ name, taskId, producer, input }: EditedWorkflow, tasks: LiveTasks) =>
+  [
+    ["Name", name],
+    ["Task it starts", fullTaskName(taskId, tasks)],
+    ["Trigger", wordsText(producerWords(producer, tasks, fullTaskName))],
+    ["Poll settings", producer.kind === "poll" ? JSON.stringify(producer.settings ?? {}) : ""],
+    ["Fixed input", JSON.stringify(input)],
+  ] as const;
