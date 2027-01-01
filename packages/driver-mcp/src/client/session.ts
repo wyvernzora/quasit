@@ -5,7 +5,16 @@ import { ProtocolError, SdkError, SdkErrorCode, type Client } from "@modelcontex
 import type { Credential, GuardRequest } from "@quasit/connections";
 
 import { mcpLink } from "./link.js";
-import { closeLink, connectLink, releaseLink, retireLink, type Connect, type SessionLinks } from "./links.js";
+import {
+  abandonLink,
+  closeLinks,
+  connectLink,
+  releaseLink,
+  retireLink,
+  type Connect,
+  type SessionLinks,
+  type SharedLink,
+} from "./links.js";
 import { noticing } from "./refusal.js";
 import { endedWithoutResult } from "./stream-end.js";
 
@@ -31,17 +40,35 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal) {
   });
 }
 
+/** The client of a link once its handshake is done. */
+async function readied(links: SessionLinks, link: SharedLink, isWaiting: boolean, signal: AbortSignal) {
+  try {
+    return await abortable(link.ready, signal);
+  } catch (error) {
+    if (signal.aborted && links.isGuarded && !isWaiting) {
+      abandonLink(links, link);
+    }
+    throw error;
+  }
+}
+
 /**
  * One SDK client per connection, connected on first use and shared by every run. A failed or timed-out
  * handshake, a closed transport or an error that may mean a broken session, such as an oversized
  * response, retires the client: new calls connect again, calls already in flight on it finish, and it
  * closes when the last one has. A call still waiting for the handshake of a client that is retired
- * meanwhile, or that the host refuses to the call that began it, connects again. Closing the connection
- * closes every client at once, even one still in its handshake.
+ * meanwhile, or that the host refuses to the call that began it, connects again. So does one whose handshake
+ * was given up with the call that began it, as it is for a host that guards each message. Closing the
+ * connection closes every client at once, even one still in its handshake.
  */
 export function mcpSession(endpoint: URL, auth: Credential | undefined, guardMessage?: GuardRequest) {
   const connect: Connect = (onClose, onRefusal) => mcpLink(endpoint, auth, onClose, noticing(guardMessage, onRefusal));
-  const links: SessionLinks = { live: new Set(), current: undefined, closed: false };
+  const links: SessionLinks = {
+    live: new Set(),
+    current: undefined,
+    closed: false,
+    isGuarded: guardMessage !== undefined,
+  };
 
   async function use<T>(signal: AbortSignal, action: (client: Client, signal: AbortSignal) => Promise<T>) {
     for (;;) {
@@ -53,7 +80,7 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined, guardMes
       // Counted while it waits, so the client cannot close under it. A failed handshake fails the call.
       link.calls++;
       try {
-        const client: Client = await abortable(link.ready, signal);
+        const client = await readied(links, link, isWaiting, signal);
         if (link.retired) {
           continue;
         }
@@ -76,11 +103,5 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined, guardMes
     }
   }
 
-  async function close() {
-    links.closed = true;
-    links.current = undefined;
-    await Promise.all(Array.from(links.live, link => closeLink(links, link)));
-  }
-
-  return { use, close };
+  return { use, close: () => closeLinks(links) };
 }

@@ -1,13 +1,15 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { connectionsOf } from "@quasit/connections";
-import { mcpConnection } from "@quasit/driver-mcp";
+import { connectionsOf, type HandedRequest } from "@quasit/connections";
+import { mcpConnection, mcpConnectionWith } from "@quasit/driver-mcp";
 
 import { secretsOf } from "../../../connections/test/secrets.js";
-import { serveRaw } from "../support/raw-mcp.js";
+import { openMcp } from "../mcp-server.js";
+import { serveRaw, type RawMessage } from "../support/raw-mcp.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -67,4 +69,32 @@ it("bounds a handshake that its caller abandoned, so a later run connects again"
     // The server ends any response it still holds when the test finishes.
     void connections.close();
   }
+});
+
+it("gives up a handshake with the call that began it, and begins another for a call that waited for it", async () => {
+  const calls = new AsyncLocalStorage<string>();
+  const begun: (string | undefined)[] = [];
+  const ended: string[] = [];
+  const silent = ({ method }: RawMessage) => method === "initialize" && begun.length === 1;
+  const { url, methods } = await serveRaw([], silent);
+  const handOff = ({ method }: HandedRequest): undefined => {
+    if (method === "initialize") {
+      begun.push(calls.getStore());
+    }
+  };
+  const outcome = { answered: () => undefined, ended: ({ method }: HandedRequest) => void ended.push(method) };
+  const { policy } = openMcp(url, undefined, mcpConnectionWith(handOff, undefined, outcome));
+  const controller = new AbortController();
+  const first = calls.run("first", () => policy.list(controller.signal).catch(() => "stopped"));
+  const second = calls.run("second", () => policy.list(AbortSignal.timeout(5000)));
+  await vi.waitFor(() => {
+    expect(methods).toEqual(["initialize"]);
+  });
+  controller.abort();
+  await expect(first).resolves.toBe("stopped");
+  await vi.waitFor(() => {
+    expect(ended).toContain("initialize");
+  }, 1000);
+  await expect(second).resolves.toEqual([]);
+  expect(begun).toEqual(["first", "second"]);
 });

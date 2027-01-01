@@ -27,7 +27,8 @@ and from the handshake (`initialize`, `notifications/initialized`).
 It is `response` for an answer to a request of the server. Runs share a session, so its handshake is
 checked and handed over in the context of the call that opened it, and each call that waited for it
 still has its own. If the host refuses the handshake of one call, those that waited for it open a
-session of their own, under their own guard. So they do if a check is still pending when the
+session of their own, under their own guard. So they do if that call ends before the handshake
+has: the handshake then ends with it. So they do too if a check is still pending when the
 handshake reaches its 60 second limit and rejects at once as its signal aborts. If the handshake
 fails for any other reason, or such a check rejects later, they fail with it. A refused message
 fails its call and retires the session, as a lost reply does, and the next call opens another.
@@ -50,8 +51,9 @@ a run still waiting for a handshake whose session is retired meanwhile connects 
 second request timeout covers its `initialize` request. For the `notifications/initialized` request
 that follows, and for every other message that is not a request, the connection waits at most the
 same 60 seconds for the response headers, or 5 seconds for a cancellation, and never reads the
-response body. A run whose signal aborts stops waiting for the handshake at once, and a later run
-waits at most until those bounds before it connects again. `close()` closes every session at once,
+response body. A run whose signal aborts stops waiting for the handshake at once. Without a host that
+guards the messages the handshake goes on, and a later run waits at most until those bounds before it
+connects again. `close()` closes every session at once,
 aborting a handshake or call still in progress, and resolves once no request is left on the network.
 It lets a cancellation that is due leave first, so a server that does not answer one can hold it for
 those 5 seconds.
