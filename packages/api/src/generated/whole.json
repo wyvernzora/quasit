@@ -2802,6 +2802,55 @@
         }
       }
     },
+    "/v2/runs/{runId}/test-result": {
+      "get": {
+        "operationId": "readTestResult",
+        "x-internal": true,
+        "summary": "Read what a test run shows of its saved case",
+        "description": "Judges the run by the case in the version that it was started with and by what it did. It tells how each call was answered, and nothing that was sent or answered, which `GET /v2/runs/{runId}` tells. A run that is no test is `404`, as one that never was.\n",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The `runId` of a run.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the run shows, as far as it can be said.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/runs/{runId}/cancel": {
       "post": {
         "operationId": "cancelSavedRun",
@@ -5898,6 +5947,124 @@
           }
         }
       },
+      "TestResult": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "exploratory"
+                ],
+                "description": "`pending` is a test of a saved case that has not ended. `exploratory` is a test that was given its input, so that there is no case to hold it to.\n"
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/JudgedTest"
+          }
+        ]
+      },
+      "JudgedTest": {
+        "type": "object",
+        "description": "A test of a saved case that has ended.",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "caseId",
+          "versionId",
+          "snapshotId",
+          "verdict",
+          "calls"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "judged"
+          },
+          "caseId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "versionId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "verdict": {
+            "type": "string",
+            "description": "It is `incomplete` if the run does not show whether the case holds.",
+            "enum": [
+              "passed",
+              "failed",
+              "incomplete"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the test did not pass, and the first that holds if several do. Absent if it passed.\n\n- `steps`: what is stored of the run is not all there, is too much or does not agree.\n- `missed_answer`: none of the recorded answers for what was called is for its input.\n- `real_call`: a call may have left the run.\n- `model_request`: a task of a model ran, which nothing but the model answers.\n- `uncovered_call`: a call is `private` or `refused`.\n- `run_failed`: the run did not succeed.\n- `other_output`: the output is not the one that the case expects.\n",
+            "enum": [
+              "steps",
+              "missed_answer",
+              "real_call",
+              "model_request",
+              "uncovered_call",
+              "run_failed",
+              "other_output"
+            ]
+          },
+          "calls": {
+            "type": "array",
+            "description": "The calls of the run in their order, without the run's own task.",
+            "items": {
+              "$ref": "#/components/schemas/TestedCall"
+            }
+          }
+        }
+      },
+      "TestedCall": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "name",
+          "mode",
+          "missed"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Its place in the run, as `RunCall` has it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the task or of the tool."
+          },
+          "mode": {
+            "type": "string",
+            "description": "What answered it.\n\n- `pinned`: an answer that the case recorded for this input.\n- `mocked`: the answer that the case has for any other input.\n- `live`: what was called, outside of the run.\n- `private`: a tool of the server, on a state of the run alone.\n- `ran`: the task, as a part of the run.\n- `rejected`: its contract, which does not take the input.\n- `refused`: nothing. The test may not make the call, or it ended without the answer that\n  the case has for it.\n",
+            "enum": [
+              "pinned",
+              "mocked",
+              "live",
+              "private",
+              "ran",
+              "rejected",
+              "refused"
+            ]
+          },
+          "missed": {
+            "type": "boolean",
+            "description": "The case has recorded answers for what was called, and none is for this input. Never of a call that is `rejected`.\n"
+          }
+        }
+      },
       "RunTree": {
         "type": "object",
         "description": "What a run did.",
@@ -8960,7 +9127,7 @@
           },
           "outcome": {
             "type": "string",
-            "description": "It is `no_result` where nothing is stored of this case in this candidate.",
+            "description": "It is `no_result` if no test of this case counts for this candidate: none was made, the last one has not ended, or something that it rests on has changed since.",
             "enum": [
               "passed",
               "failed",

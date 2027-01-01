@@ -506,6 +506,7 @@ call to be made.
 | `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, as far as is known  |
 | `GET /v2/runs/{runId}`                         | One run with its calls, its turns, its models' use and its saved versions               |
 | `GET /v2/runs/{runId}/source/{taskId}`         | One task that the run reaches, as it was written when the run was admitted              |
+| `GET /v2/runs/{runId}/test-result`             | The verdict on a test of a saved case, and what answered each of its calls              |
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `GET /v2/notices`                              | Failures that nobody was told of yet, the oldest first, in pages, and what blocks each  |
 | `POST /v2/notices/dismiss`                     | What is decided of the failure: that nobody is told, or what was decided before         |
@@ -548,6 +549,9 @@ call to be made.
   source does.
 - A source is told of the tasks that the run reaches alone, and without the case that the run is a test of. Any other
   task is `404`, as is every task of a run that the caller may not see or that is deleted meanwhile.
+- [What a test shows](#what-a-test-of-a-saved-case-shows) is told to whoever may see the run, which is asked as often.
+  It has no input, output or text. A test that was given its input is `exploratory`, also while it goes on. A run that
+  is no test, and one that is to be deleted, is `404` too.
 - To stop a run is a right of its own beside that to read, and who may not see the run gets `404` and stores nothing.
   The answer does not wait for the run, which [stops soon after](#requests-to-cancel) unless it ends before. It tells of
   the first request, whoever asks again and however often, and never who made it. A caller who leaves does not take it

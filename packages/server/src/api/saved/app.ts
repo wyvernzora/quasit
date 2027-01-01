@@ -20,6 +20,7 @@ import type { SavedServices } from "./services.js";
 import { settingsRoutes } from "./settings.js";
 import { sourceRoutes } from "./source.js";
 import { taskChangeRoutes } from "./task-changes.js";
+import { testResultRoutes } from "./test-result.js";
 import { workspaceRoutes } from "./workspace.js";
 
 /**
@@ -40,6 +41,7 @@ export function savedApi(services: SavedServices) {
     ...figureRoutes(app, services),
     ...oneRunRoutes(app, services),
     ...noticeRoutes(app, services),
+    testResultRoutes(app, services),
   ];
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));

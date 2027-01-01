@@ -11,6 +11,7 @@ import type { LiveInstallation } from "../../saved/install/live.js";
 import type { SavedRunReader } from "../../saved/read/reader.js";
 import type { Reviewing } from "../../saved/review/reviewing.js";
 import type { Saving } from "../../saved/save/selection.js";
+import type { testResultReader } from "../../saved/tested/result.js";
 import type { Requesting } from "../../saved/start/request.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { spentHours } from "../../store/spend/hours.js";
@@ -57,6 +58,7 @@ export interface SavedServices {
      */
     readonly selection: SavedRunReader["selection"];
     readonly source: SavedRunReader["source"];
+    readonly testResult: ReturnType<typeof testResultReader>;
     readonly stop: (asking: Asking) => ReturnType<typeof askToCancel>;
   };
   /** What tells of the failures of this installation, as `keepTelling` answers it. */

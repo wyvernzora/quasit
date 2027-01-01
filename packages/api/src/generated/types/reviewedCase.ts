@@ -12,7 +12,7 @@ import type { SavedId } from './savedId.js';
 export interface ReviewedCase {
   caseId: SavedId;
   versionId: SavedId;
-  /** It is `no_result` where nothing is stored of this case in this candidate. */
+  /** It is `no_result` if no test of this case counts for this candidate: none was made, the last one has not ended, or something that it rests on has changed since. */
   outcome: ReviewedCaseOutcome;
   /** The result that says so, or null. */
   resultId: SavedId | null;

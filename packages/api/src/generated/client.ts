@@ -279,6 +279,10 @@ import type {
 } from './types/testCheckRequest.js';
 
 import type {
+  TestResult
+} from './types/testResult.js';
+
+import type {
   TokenCounts
 } from './types/tokenCounts.js';
 
@@ -1477,6 +1481,31 @@ export const readRunSource = async (runId: SavedId,
     taskId: SavedId, options?: Parameters<typeof send>[1]): Promise<SavedTask> => {
 
   return send<SavedTask>(getReadRunSourceUrl(runId,taskId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReadTestResultUrl = (runId: SavedId,) => {
+
+
+
+
+  return `/v2/runs/${runId}/test-result`
+}
+
+/**
+ * Judges the run by the case in the version that it was started with and by what it did. It tells how each call was answered, and nothing that was sent or answered, which `GET /v2/runs/{runId}` tells. A run that is no test is `404`, as one that never was.
+ * @summary Read what a test run shows of its saved case
+ */
+export const readTestResult = async (runId: SavedId, options?: Parameters<typeof send>[1]): Promise<TestResult> => {
+
+  return send<TestResult>(getReadTestResultUrl(runId),
   {
     ...options,
     method: 'GET'
