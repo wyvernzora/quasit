@@ -793,18 +793,22 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   may have been sent. It takes a fault of the database or a changed row. A fix would look for an
   unanswered request first.
 - **A saved run that waits for its turn to be read hears of a cancellation only after the read.**
-  `readSaved` in `packages/server/src/saved/host/prepare.ts` looks at each turn only for a close.
+  `readSaved` in `packages/server/src/saved/host/reading.ts` looks at each turn only for a close.
   Nothing of the run is sent. A fix would look for the request to cancel too.
 - **An installation for durable runs cannot ask a source for its tools outside of a run.** Its drivers
-  refuse a request that no call asked for (`packages/server/src/durable/discovery/sending/scope.ts`). A
-  poll, and the listing of contracts for a check, need a scope of their own or an installation of their
-  own. Nothing uses it for those yet.
+  refuse a request that no call asked for (`packages/server/src/durable/discovery/sending/scope.ts`).
+  The source of a poll has an owner of its own and may ask. The listing of contracts for a check still
+  needs a scope or an installation of its own. Nothing uses it for that yet.
 - **A scheduled slot can be refused for something that was just put right.** `slotOf`
   (`packages/server/src/saved/start/slot.ts`) trusts a refusal for as long as the same activation is
   live. A secret that is set, or an accepted new check of live code, lifts a refusal without a new
   activation. If that is committed between the preparation of the run and the decision on its slot,
   usually within milliseconds, the slot is decided as `refused` and its run does not take place. The
-  next slot is not affected. A fix would prepare the run once more before it is refused.
+  next slot is not affected. A poll whose target is refused in the same way ends as `refused` too, but
+  it keeps its cursor, so the next one asks for the same items again. Items that its source has leased
+  come only once those leases expire, as after a run that failed. The refusal begins a failure all the
+  same. One whose source is refused so is not begun, and is asked for again later. A fix would prepare
+  the run once more before it is refused.
 - **A scheduled slot that could not be prepared is told only as `late`.** `settleSlot` in
   `packages/server/src/saved/schedules/slot.ts` takes any failure of a preparation or a decision as
   undecided and asks again. If damaged records fail it each time, the log says after 30 seconds that the
@@ -883,8 +887,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
   the failure is kept. An ID of 2,600 random bytes was stored. `quasit_notice` has the same key. Saved
   connections and workflows have IDs of at most 200 characters. Only the decisions of a poll and of a
-  slot of a schedule write the tables. A fix would bound the ID where a connection is named, or key the
-  tables by a digest of it.
+  slot of a schedule write the tables, and both are of saved workflows. A fix would bound the ID where a
+  connection is named, or key the tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
   `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
   pending or ended with an error. If the library cancels a marked run before it ends, the run is
@@ -1606,11 +1610,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   in `packages/server/src/durable/discovery/sending/hold.ts` looks at the stop and the time, and not at
   the owner. `recheck` refuses the call once the connection is there, so nothing is sent; the call only
   waits longer, up to its deadline. A fix would ask for the owner in the wait.
-- **A poll whose time ran out while its connection was cleaned up ends as superseded.**
-  `carryOutOnce` in `packages/server/src/durable/discovery/sending/once.ts` calls its watch for a
-  stop off without reading the clock again. With 37 ms left and the process blocked for 50 ms, a
-  poll ended with `PollSupersededError` where `timeout` was due. No request began. A fix would look
-  for a stop once more before the poll is told that it was superseded.
+- **A poll whose time ran out while its connection was cleaned up ends as superseded.** `carryOutOnce`
+  in `packages/server/src/durable/discovery/sending/once.ts` calls its watch for a stop off without
+  reading the clock again. With 37 ms left and the process blocked for 50 ms, a poll ended with
+  `PollSupersededError` where `timeout` was due. No request began. The source is then not recorded as
+  failed, and the next poll goes on from the same cursor. A fix would look for a stop once more before
+  the poll is told that it was superseded.
 - **A database session that fails to be let go of breaks the change that held it.** `changeOnce` in
   `packages/server/src/durable/changes/transaction.ts` lets its session go without a guard. If
   `release` throws, the caller gets an error that is meant to stay inside the transaction, and after
@@ -1717,12 +1722,29 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   KB. Such a change is answered `settings_too_large`. To remove the workflow or the connection, or to
   leave it no tool, always makes them shorter. A fix would let a restriction go past the limit, and
   later changes start from there.
+- **A poll whose decision keeps failing holds its workflow until a server takes the lock again.**
+  `decideSettled` in `packages/server/src/saved/polls/decide.ts` tries for 30 seconds and then gives up
+  with the line `poll not decided`. The workflow stays busy until `reconcilePolls`, which a server calls
+  once it has the lock. A database that is away for so long costs the server its lock as well, so what
+  is left is a fault that only this decision meets. The items are not lost, since the cursor stays. If
+  the lock was lost before the last decision of a poll, as with the commit of an early failure, the
+  tries go on for the 30 seconds all the same and `close` waits for them. A fix would try for as long as
+  the server has its lock, and no longer.
+- **A source whose request lost its answer fails as `internal`.** `failedWith` in
+  `packages/server/src/saved/polls/source.ts` gives a poll only the code of an error, and a request that
+  may have been received without an answer has none of its own. So neither the log nor the poll says
+  that something may have been sent. A run with such a request is marked as interrupted. A fix would
+  give the poll a code for it.
+- **The sources of polls and the runs can read saved versions at the same time.** Each of them reads one
+  after another, by a queue of its own (`packages/server/src/saved/polls/open.ts`,
+  `packages/server/src/saved/host/prepare.ts`), since one reading can take as much memory as the largest
+  versions may. Together they can take twice as much. A fix would give both the same queue.
 - **The attempts of polls are never deleted.** Each poll leaves a row in `quasit_poll_attempt`
   (`packages/server/src/store/polls/schema.ts`), which names the activation that it was made under and
   so keeps it, and one in `quasit_workflow_occupancy`. The rows of cursors and the predecessors of an
-  activation keep activations as well. Nothing polls through it yet. A fix would delete each decided
-  attempt after a time, and its ended occupancy with it, since an attempt that is asked for again while
-  only its occupancy is left would be reserved and hold nothing.
+  activation keep activations as well. Nothing that is served polls through it yet. A fix would delete
+  each decided attempt after a time, and its ended occupancy with it, since an attempt that is asked for
+  again while only its occupancy is left would be reserved and hold nothing.
 - **A poll whose command is given a second ID is answered `unavailable`.** Once the first poll has
   ended, `reservePoll` (`packages/server/src/store/polls/`) with the same receipt and another ID fails
   on the unique key of `quasit_poll_attempt`. Nothing is written. Only a mistake of its caller leads
@@ -2582,11 +2604,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/durable/host/local-writes.test.ts` kills the host before the commit is sent,
   after it is confirmed and after the result is stored. The lost answer to a commit is shown by ending
   the session, and by a session wrapper that fails after a real commit
-  (`packages/server/test/durable/changes/`). Grants and the reservation of a poll are shown on rows of a
-  fixture, since no poll goes through its store yet. A reviewer held a real commit open with a deferred
-  constraint trigger that sleeps, and killed the host then: the next host ended the run as interrupted
-  by an unanswered call, the write was there once, and one call had been dispatched. A fix would add
-  that as a test.
+  (`packages/server/test/durable/changes/`). Grants are shown on rows of a fixture. A reviewer held a
+  real commit open with a deferred constraint trigger that sleeps, and killed the host then: the next
+  host ended the run as interrupted by an unanswered call, the write was there once, and one call had
+  been dispatched. A fix would add that as a test.
 - **Some rules of the launch and the close of the durable runs have no test.** They are in
   `packages/server/src/durable/runs.ts` and what it calls. Of a launch: one whose connection for local
   changes never answers is given up, a failed one leaves none of these connections, an empty epoch is
