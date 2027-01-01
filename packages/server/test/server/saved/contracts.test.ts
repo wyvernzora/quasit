@@ -7,6 +7,7 @@ import { usedIdentity } from "../../../src/saved/admit/access.js";
 import { contextsOf } from "../../../src/server/saved/context.js";
 import { InstalledContracts } from "../../../src/server/saved/contracts.js";
 import { id } from "../../support/saved/saving.js";
+import { heldSource } from "../../support/server/held-source.js";
 
 const sendTaking = (input: JsonObject): HostTool => ({
   contract: { name: "c1/send", description: "", input, output: { type: "object" } },
@@ -69,4 +70,16 @@ it("tells that a connection failed in between, also once it answers again", asyn
   expect(await asked()).toBeUndefined();
   list = well;
   expect([undefined, first]).not.toContain(await asked());
+});
+
+it("says nothing of whether a tool only reads in what checks go by", async () => {
+  const { live, connection, source } = heldSource("c1");
+  const contracts = new InstalledContracts(live, () => undefined, new AbortController().signal);
+  const listed = () => contracts.ask(connection.id, new AbortController().signal);
+  const before = await listed();
+  source.readOnly = true;
+  const marked = await listed();
+  expect([marked?.reading, marked?.generation]).toEqual([new Set(["find"]), before?.generation]);
+  source.description = "Another";
+  expect((await listed())?.generation).not.toBe(before?.generation);
 });

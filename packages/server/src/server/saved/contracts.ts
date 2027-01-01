@@ -21,6 +21,8 @@ interface Listing {
   readonly identity: string | null;
   readonly generation: string;
   readonly tools: readonly ToolInterface[];
+  /** The names of those that claim to only read. The generation says nothing of it, as no check goes by it. */
+  readonly reading: ReadonlySet<string>;
   /** The same in each answer until a question fails. */
   readonly since: symbol;
 }
@@ -65,16 +67,16 @@ export class InstalledContracts implements ContractSource {
 
   /** Another text whenever the tools of the connection may be others. */
   generationOf(connection: SavedConnection) {
-    return this.#listingOf(connection)?.generation ?? unseen;
+    return this.lastOf(connection)?.generation ?? unseen;
   }
 
   /** Another one once the connection answers again, and nothing if the last question to it failed or there was none. */
   answeringSince(connection: SavedConnection) {
-    return this.#failing.has(connection.id) ? undefined : this.#listingOf(connection)?.since;
+    return this.#failing.has(connection.id) ? undefined : this.lastOf(connection)?.since;
   }
 
   /** What the connection told as it is now, and not as another account or from elsewhere. */
-  #listingOf(connection: SavedConnection) {
+  lastOf(connection: SavedConnection) {
     const listing = this.#listings.get(connection.id);
     return listing?.identity === usedIdentity(connection) ? listing : undefined;
   }
@@ -136,8 +138,11 @@ export class InstalledContracts implements ContractSource {
     void settled.finally(() => {
       held.release();
     });
-    const tools = [...(await result).values()].map(tool => interfaceOf(`${id}/`, tool));
+    const prefix = `${id}/`;
+    const given = [...(await result).values()];
+    const tools = given.map(tool => interfaceOf(prefix, tool));
     tools.sort((one, other) => (one.tool < other.tool ? -1 : 1));
-    return { identity: held.identity(id), generation: generationOf(tools), tools };
+    const reading = new Set(given.flatMap(one => (one.readOnly ? [one.contract.name.slice(prefix.length)] : [])));
+    return { identity: held.identity(id), generation: generationOf(tools), tools, reading };
   }
 }
