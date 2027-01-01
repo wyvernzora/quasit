@@ -1,0 +1,49 @@
+import type { FailedPrecondition } from "@quasit/api/internal";
+
+import { ApiError } from "../api/client.js";
+import { commandOf, saveEdits } from "../saved/command.js";
+
+type Saved = Awaited<ReturnType<typeof saveEdits>>;
+
+const failedPrecondition = (error: unknown) =>
+  error instanceof ApiError ? (error.details.failed as FailedPrecondition | undefined)?.precondition : undefined;
+
+/** Whether a save was refused as what it edits, names or leads to is not as its author saw it. */
+export const isOutrun = (error: unknown) =>
+  ["version", "read", "absentName", "unchanged"].includes(failedPrecondition(error) ?? "");
+
+/** Answers once `work` has ended, or once nobody knows what came of the command that it sends as `action`. */
+export async function endedOrUnknown(action: string, work: Promise<unknown>) {
+  const { state, subscribe } = commandOf(action);
+  const unknown = Promise.withResolvers<undefined>();
+  const stop = subscribe(() => {
+    if (state() === "unknown") {
+      unknown.resolve(undefined);
+    }
+  });
+  await Promise.race([work.catch(() => undefined), unknown.promise]);
+  stop();
+}
+
+let lastTurn = Promise.resolve();
+
+/**
+ * One save after the other, each made up when its turn comes. One that nobody knows the outcome of does not hold up the
+ * next.
+ */
+export function inTurn<Result>(action: string, save: () => Promise<Result>): Promise<Result> {
+  const before = lastTurn;
+  const turn = before.then(save);
+  lastTurn = before.then(() => endedOrUnknown(action, turn));
+  return turn;
+}
+
+/**
+ * Save to the draft. A save that is refused since something was published meanwhile is sent once more, with the new
+ * heads: a publication leaves the draft as it is.
+ */
+export async function saveToDraft(...save: Parameters<typeof saveEdits>): Promise<Saved> {
+  const saved = await saveEdits(...save);
+  const isBehind = saved?.state === "refused" && failedPrecondition(saved.error) === "codeSeq";
+  return isBehind ? saveEdits(...save) : saved;
+}
