@@ -10,6 +10,8 @@ import { refusalIn, type RunDamage, RunRefusal } from "./refusal.js";
 /** A run of saved versions as its admission recorded it, which never changes but for the last. */
 export interface SavedRunAdmission extends AdmittedSelection {
   readonly id: string;
+  /** The workflow whose action the run is, if it is one's. */
+  readonly workflowId: string | null;
   /** Whether it was decided that the run goes, whatever is left of it. */
   readonly isDeletionPlanned: boolean;
 }

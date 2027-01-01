@@ -40,11 +40,11 @@ export async function insertAdmission(session: Queryable, admission: NewAdmissio
   await guarded(session.query(insertRow, values));
 }
 
-const readRow = `SELECT digest, selectors, deletion_planned_at IS NOT NULL AS "isDeletionPlanned",
+const readRow = `SELECT digest, selectors, workflow_id AS "workflowId", deletion_planned_at IS NOT NULL AS "isDeletionPlanned",
   json_build_array(${selected.join(", ")}) AS columns
 FROM quasit_run_admission WHERE run_id = $1`;
 
-interface AdmissionRow extends Pick<SavedRunAdmission, "digest" | "isDeletionPlanned"> {
+interface AdmissionRow extends Pick<SavedRunAdmission, "digest" | "workflowId" | "isDeletionPlanned"> {
   readonly selectors: Uint8Array;
   readonly columns: readonly (string | null)[];
 }
@@ -69,5 +69,9 @@ function storedSelectors({ selectors: bytes, columns }: AdmissionRow): RunSelect
 export async function admissionOf(db: Queryable, id: string): Promise<SavedRunAdmission | undefined> {
   validText(id);
   const [row] = (await guarded(db.query(readRow, [id]))).rows as AdmissionRow[];
-  return row && { id, digest: row.digest, selectors: storedSelectors(row), isDeletionPlanned: row.isDeletionPlanned };
+  if (!row) {
+    return undefined;
+  }
+  const { digest, workflowId, isDeletionPlanned } = row;
+  return { id, digest, workflowId, selectors: storedSelectors(row), isDeletionPlanned };
 }

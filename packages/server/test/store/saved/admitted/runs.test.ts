@@ -49,9 +49,9 @@ withPostgres("the admission of a run", url => {
     const session = await installed(url());
     await insertAdmission(session, { ...admission, workflowId: "w1", actor: "ann@example.test" });
     await insertAdmission(session, { ...admission, id: "r2", selectors: test });
-    const read = { id: "r1", digest, selectors: live, isDeletionPlanned: false };
+    const read = { id: "r1", digest, workflowId: "w1", selectors: live, isDeletionPlanned: false };
     expect(await admissionOf(session, "r1")).toEqual(read);
-    expect(await admissionOf(session, "r2")).toEqual({ ...read, id: "r2", selectors: test });
+    expect(await admissionOf(session, "r2")).toEqual({ ...read, id: "r2", workflowId: null, selectors: test });
     expect(await admissionOf(session, "r3")).toBeUndefined();
     expect(await constraintOf(insertAdmission(session, admission))).toBe("quasit_run_admission_pkey");
   });

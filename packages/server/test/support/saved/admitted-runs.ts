@@ -217,7 +217,9 @@ export async function admittingWorkspace(
     source,
     /** What is said of selectors that no admission writes, as if a run had been admitted with them. */
     forgedSource: (selectors: RunSelectors) => {
-      const admission = { id: "forged", digest: digestOf("sealed"), selectors, isDeletionPlanned: false };
+      const admission = {
+        ...{ id: "forged", digest: digestOf("sealed"), selectors, workflowId: null, isDeletionPlanned: false },
+      };
       return source(admission.id, root, {
         admissionOf: () => Promise.resolve(admission),
         sealedInput: () => Promise.resolve({ sealed: "sealed" }),
