@@ -410,15 +410,40 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   into the API document.
 - **A page of durable runs leaves its filters and a run's epoch to whoever first uses it.**
   `readRunPage` (`packages/server/src/durable/history/metadata.ts`) passes the attributes and statuses
-  it is asked for to the durable library unchecked. Text that the database cannot hold in JSON, a NUL
-  or a lone surrogate, then fails with the database's own error. A list of more than 65,535 statuses
-  can leave the page never settling: the database refuses the statement as a protocol error, which the
-  library takes for a lost connection and tries again without end. A run that was queued without an
+  it is asked for to the durable library unchecked. The lists and the statistics over it refuse text
+  that the database cannot hold and ask for four statuses at most, so this takes another caller. Such
+  text then fails as if the database were not there. A list of more than 65,535 statuses can leave the
+  page never settling: the database refuses the statement as a protocol error, which the library
+  takes for a lost connection and tries again without end. A run that was queued without an
   application version has `null` as its epoch where the type says `undefined` (`runRecord` in
   `packages/server/src/durable/records.ts`); the server always queues with one. A run whose
   transaction commits long after it began can appear above a position that a reader has passed, and
-  paging on does not show it. Nothing uses this code yet. A fix would check the filters where a
+  paging on does not show it. Nothing serves these reads yet. A fix would check the filters where a
   request is read, and answer `undefined` for an absent epoch.
+- **A list or a count of durable runs has no limit in time.** `listClassifiedRuns` and
+  `readClassifiedStats` (`packages/server/src/durable/history/summary/`) are bounded in the pages that
+  they read. The durable library repeats a listing whose connection was lost for as long as the
+  database is away, so an answer can take as long as that. A listing that is only slow ends after 30
+  seconds by default. Nothing serves these reads yet, and a route that does needs a deadline first. A
+  fix would give the reader one.
+- **A list of blocked durable runs reads every run.** Shown as `blocked` are `SUSPENDED` and every
+  status that this release of the durable library does not know, and the second cannot be said to the
+  database (`packages/server/src/durable/history/summary/selection.ts`). With a long history most
+  answers are empty and only say where to go on. Nothing serves these reads yet. A fix would ask for
+  all statuses but the seven that are shown as something else, which the library cannot express.
+- **The statistics of durable runs miss an old run of an unknown status.** From the first page that
+  starts before both windows, `readClassifiedStats`
+  (`packages/server/src/durable/history/summary/stats.ts`) asks for the unfinished statuses by name. A
+  run with another one, as a newer release of the durable library could have left before it was rolled
+  back, is `blocked` in a list and is not counted as active. Nothing serves these reads yet. A fix
+  would count the unknown statuses by a query of its own.
+- **The statistics of many durable runs are slow, and past a million they fail.** `readClassifiedStats`
+  reads every run of the period and of the one before it, a thousand at a time. For `30d` and 300,000
+  runs in 60 days that took 3.5 seconds with the database on the same host, and it kept about one
+  processor core of the server busy. With more than a million runs it answers `limit`. A count or a
+  list fails with a plain error instead, for which a route would have no code, if a page ends in a
+  millisecond with more than 1,000 runs. Nothing serves these reads yet. A fix would count in the
+  database.
 - **The links between saved tasks take a binding's pins and expected schemas as JSON data without a
   check.** The execution digest (`packages/server/src/saved/identity/digest.ts`) is of their JSON
   text, so the pins `with: { a: NaN }` and `{ a: Infinity }` give the same one as `{ a: null }`, and
@@ -1802,13 +1827,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   compare with `toBe`.
 - **The tests of the classification of durable runs leave rows of its table open.** Each of these
   changes to `packages/server/src/durable/history/summary/` passes every test under
-  `packages/server/test/durable/history/summary/`: a skip fact that makes a run skipped whose status
-  is not `SUCCESS`, or a stop fact that changes a run that is not `CANCELLED` (only a failed run with
-  a skip fact is tested); a `CANCELLED` run with an interruption mark shown as interrupted; a blocked
-  run that is never counted as active; a blocked or stopping run counted as failed in the slices
-  (`served.ts`); the other filters ignored when a status is asked for (`page.ts`); an origin that is
-  not known, or a task that is not text, kept on the run (`run.ts`). The code is right in each.
-  Nothing serves these summaries yet. A fix would add those rows to the tables of the three test
+  `packages/server/test/durable/history/summary/`: a blocked or stopping run counted as failed in the
+  slices (`served.ts`); the other filters ignored when a status is asked for (`page.ts`); an origin
+  that is not known, or a task that is not text, kept on the run (`run.ts`). The code is right in
+  each. Nothing serves these summaries yet. A fix would add those rows to the tables of the test
   files.
 - **The tests of the check of saved selections leave four lines of it unheld.** Each of these passes
   every test under `packages/server/test/saved/check/`: the comparison of two expected interfaces also
