@@ -428,20 +428,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   does must give pools with limits for both `changes.sessions` and `db`.
 - **No run reaches the reader of a source's tool in a test.** `readOutside` in
   `packages/server/src/durable/discovery/isolated.ts` would run a tool of a source that only reads.
-  `packages/server/src/durable/discovery/list.ts` lists no source for a private run, so core fails such
-  a run before its root, or binds a stand-in that never asks. The code and its tests in
-  `packages/server/test/durable/discovery/isolated.test.ts` cover a path that nothing takes. A fix would
-  remove both, or list the sources that have such a reader.
-- **Some saved cases mean something else in a test run of a durable run than in the served engine.** A
-  case whose plan has a pattern such as `kv/*` is refused there. And a recorded answer stands only for
-  the very input, so one that was saved with its keys in another order, or with `0` for `-0`, is not
-  found (`packages/server/src/durable/admission/test-rules.ts`). A call of a tool then gets the fixed
-  answer of the plan for that tool, or runs on the private state of the test if the plan lets it, and is
-  refused only where the plan has neither. A call of another task runs that task. So a test can pass or
-  fail for another reason than its case says. The server starts no such run yet, and this has to be
-  settled before it does. Admission can write a pattern out as the tools it stands for, but it cannot
-  know which order of keys or which zero a task will send. So a fix has to choose first: compare inputs
-  by value as the served engine does, or exactly, with cases that are saved with their order and signs.
+  `packages/server/src/durable/discovery/list.ts` lists no source for a run that is given no way to one,
+  as a test run of `openDurableHost` is not, so core fails such a run before its root, or binds a
+  stand-in that never asks. A test of saved tasks calls a tool of a source as a live run does, without
+  such a reader. The code and its tests in `packages/server/test/durable/discovery/isolated.test.ts`
+  cover a path that nothing takes. A fix would remove both, or list the sources that have such a reader.
+- **A recorded answer of a saved case stands in a test run only for the very same input.** One that was
+  saved with its keys in another order, or with `0` for `-0`, is not found
+  (`packages/server/src/durable/admission/test-rules.ts`), since a task can tell the two apart. The call
+  then gets the fixed answer of the plan for that tool, runs on the private state of the test, or goes
+  out to the real connection if the plan lets that tool be called, and is refused only where the plan
+  has none of these. A call of another task runs that task. So a test can pass, fail or act for another
+  reason than its case says, and nobody is told that a recorded answer was missed. `openSavedHost`
+  carries such tests out, and the server does not open it yet. Before it does, a fix has to refuse a
+  case with two different answers for one input, and tell a missed answer as a case that is incomplete.
 - **A call of a test run with a lost lease and an input that its tool refuses says `lease_lost`.** In a
   real run the tool looks first at an input that fits its schema and says `tool`, such as for a NUL in a
   key (`refuseLost` in `packages/server/src/durable/private/operations.ts`). Both change nothing. A fix
@@ -643,9 +643,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/store/saved/admitted/runs.ts`) refuses a row whose clear copy of the selectors
   is not in its form or not that of its columns. `SavedRunReader`
   (`packages/server/src/saved/read/reader.ts`) reads the row before it can say what is damaged, so its
-  answer is `unavailable`, as it is for a fault in the reader's own code. Nothing of the run is shown
-  either way. A fix would have the reader answer `damaged` for it, once it knows that the actor may see
-  the run.
+  answer is `unavailable`, as it is for a fault in the reader's own code. The body of the run ends it as
+  `run_damaged`. Nothing of the run is shown either way. A fix would have the reader answer `damaged`
+  for it, once it knows that the actor may see the run.
 - **A check of a test passes though its start will be refused for what the test may do.** A test may ask
   for a tool or a grant that no task of the run leads to, for a tool of a connection that the settings
   do not let it use, for a built-in tool without private state, or for a grant over the limits of a run.
@@ -675,11 +675,40 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `refuseLongNames` (`packages/server/src/durable/discovery/list.ts`) is the only check, and a run that
   binds no connection does not reach it. Such a run begins and then fails at the call that is too deep.
   Nothing starts these runs yet. A fix would ask `overlongCall` when a run of saved tasks is admitted.
-- **Saved runs that are loaded at the same time share no limit of their memory.** Each may read 64 MiB
-  of task versions and their products (`packages/server/src/saved/load/run.ts`). Live runs are limited
-  only by the places of their queue, 10 by default, and the queue of tests is not set up yet. So several
-  runs with very large tasks that begin together can take hundreds of MiB. Nothing loads one yet. A fix
-  would load them one after another.
+- **A saved run keeps what was read of it for as long as it goes on.** Up to 96 MiB is read for one run
+  at a time (`packages/server/src/saved/host/prepare.ts`). Its decoded tasks and its argument are then
+  held until it ends, with 10 places in the queue of live runs and as many in that of tests. Twenty runs
+  of the largest tasks could hold some GiB, which nobody has measured. Nothing opens these runs yet. A
+  fix would share what two runs of one version hold, or count the bytes that are held before another run
+  is loaded.
+- **A call of a saved run holds every connection of its run.** The lease covers all connections that the
+  run may call, not only the one that the call uses (`packages/server/src/saved/host/connections.ts`).
+  The connection with an old credential therefore closes only once all such calls have ended. Nothing
+  opens these runs yet. A fix would lease the one connection.
+- **A test with a live tool fails if its server lacks another tool that the test only answers.** The
+  source is then asked for its tools, and one that is missing is an error of the run
+  (`packages/server/src/durable/discovery/list.ts`). A fix would bind a stand-in for each tool that is
+  only answered.
+- **A run whose access is withdrawn before its tools are listed can end as `unavailable`.** That happens
+  where the source has to be asked for its tools and no other access of the run to it is left: to a live
+  run, and to a test that may really call one of them. Its root task never begins, so it cannot catch
+  the error, as it can for one that is withdrawn later
+  (`packages/server/src/durable/discovery/list.ts`). Nothing is sent. A fix would bind a stand-in that
+  fails once it is called, as a test has for a source that it only answers for.
+- **A test of a saved case can end without a line in the log.** The case is read where a run's own
+  failures are told apart from the server's (`answeredSteps` in
+  `packages/server/src/durable/interruption/veto.ts`), and an error of the database that is not waited
+  for, such as a missing permission, has the form of the former. The run then ends as `unavailable`, and
+  no line tells why. If another process had begun it, it is not marked as interrupted either, so nothing
+  says that a request may have been sent. It takes a fault of the database at that one read. A fix would
+  give the error no code there, as the read of the mark does.
+- **A saved run that waits for its turn to be read hears of a cancellation only after the read.**
+  `readSaved` in `packages/server/src/saved/host/prepare.ts` looks at each turn only for a close.
+  Nothing of the run is sent. A fix would look for the request to cancel too.
+- **An installation for durable runs cannot ask a source for its tools outside of a run.** Its drivers
+  refuse a request that no call asked for (`packages/server/src/durable/discovery/sending/scope.ts`). A
+  poll, and the listing of contracts for a check, need a scope of their own or an installation of their
+  own. Nothing uses it for those yet.
 - **A scheduled slot can be refused for something that was just put right.** `slotOf`
   (`packages/server/src/saved/start/slot.ts`) trusts a refusal for as long as the same activation is
   live. A secret that is set, or an accepted new check of live code, lifts a refusal without a new
@@ -692,10 +721,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   invalid if not. One must know the ID to ask, and nothing else of the other request is shown. Starts
   and changes of saved tasks answer alike. A fix would ask whose window it is first.
 - **A run whose ID was used before can find the input of the earlier run.** The library keeps the old
-  row of `dbos.workflow_input` and says nothing, and the new run then ends as one with another argument
-  (`digest_mismatch`). Only an ID that follows from what starts the run can come again, as for a
-  schedule or a failure, and only once the earlier run was deleted without its input. A fix would delete
-  the input with the run.
+  row of `dbos.workflow_input` and says nothing, and the new run then ends as `run_damaged`, with
+  `digest_mismatch` in the log alone. Only an ID that follows from what starts the run can come again,
+  as for a schedule or a failure, and only once the earlier run was deleted without its input. A fix
+  would delete the input with the run.
 - **A JSON body read within limits can differ from its text in ways that `JSON.parse` brings.** The
   reader (`packages/server/src/saved/input/body.ts`) builds its value with `JSON.parse`. Members whose
   names look like whole numbers come first and in numeric order, whatever order they were written in,
