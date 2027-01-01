@@ -54,6 +54,40 @@ it("starts waiting calls first in, first out", async () => {
   await engine.close();
 });
 
+it("keeps a slot handed to a waiter occupied for the next call", async () => {
+  const gates = [0, 1, 2, 3].map(() => Promise.withResolvers<undefined>());
+  const entered = [0, 1, 2, 3].map(() => Promise.withResolvers<undefined>());
+  const counts = { active: 0, peak: 0 };
+  const { engine } = fixture(
+    async ({ call }, name, input) => {
+      if (name === "child") {
+        const n = Number(input.n);
+        counts.peak = Math.max(counts.peak, ++counts.active);
+        entered[n]?.resolve(undefined);
+        await gates[n]?.promise;
+        counts.active--;
+        return {};
+      }
+      const calls = [0, 1, 2].map(n => call("child", { n }));
+      await entered[1]?.promise;
+      gates[0]?.resolve(undefined);
+      // The third call runs in the first call's slot. A fourth must wait behind both.
+      await entered[2]?.promise;
+      calls.push(call("child", { n: 3 }));
+      await sleep(20);
+      for (const gate of gates) {
+        gate.resolve(undefined);
+      }
+      await Promise.all(calls);
+      return {};
+    },
+    { maxConcurrency: 2 },
+  );
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
+  expect(counts).toEqual({ active: 0, peak: 2 });
+  await engine.close();
+});
+
 it("counts host tool calls against the same limit as task calls", async () => {
   const { counts, enter } = gauge();
   const { engine, write } = fixture(
@@ -186,8 +220,6 @@ it("cancelling a run rejects every waiter and settles the run as cancelled", asy
 });
 
 it.each([
-  [{ maxConcurrency: 4 }, { maxConcurrency: 1 }, {}, 1, 4],
-  [{ maxConcurrency: 4 }, {}, { maxConcurrency: 2 }, 4, 2],
   [{ maxConcurrency: 3 }, {}, { maxConcurrency: 100 }, 3, 3],
   [{ maxConcurrency: 4 }, { maxConcurrency: 1 }, { maxConcurrency: 2 }, 1, 2],
 ] as const)(

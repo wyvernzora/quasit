@@ -176,7 +176,7 @@ export function serve(world: World) {
 }
 
 function hosting(world: World) {
-  const { revisions, handlers, reports = true, opening, disposing, ...host } = world;
+  const { revisions, handlers, reports = true, opening, disposing, drivers, ...host } = world;
   const opened: string[] = [];
   const disposed: string[] = [];
   const signals: AbortSignal[] = [];
@@ -199,6 +199,6 @@ function hosting(world: World) {
     },
     close: () => Promise.resolve(),
   };
-  const options = { tasks: inMemoryCatalog(revisions), drivers: { fake }, policy: () => true, ...host };
+  const options = { tasks: inMemoryCatalog(revisions), drivers: { fake, ...drivers }, policy: () => true, ...host };
   return { options, opened, disposed, signals };
 }
