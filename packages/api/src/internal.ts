@@ -8,6 +8,7 @@ export { acknowledgeReview, activateReview, examineReview, openReview } from "./
 export { checkDraft, checkTest, lookupReceipt, readDraftCheck, requestRun } from "./generated/client.js";
 export { changeSettings, readLiveSettings } from "./generated/client.js";
 export { cancelSavedRun } from "./generated/client.js";
+export { listTaskChanges } from "./generated/client.js";
 export { listSavedRuns, readSavedRun, readSavedRunStats, readSpentTokens } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";
 export type { CaseVersion } from "./generated/types/caseVersion.js";
@@ -24,6 +25,8 @@ export type { SavedWorkspace } from "./generated/types/savedWorkspace.js";
 export type { SelectionCursor } from "./generated/types/selectionCursor.js";
 export type { SelectionList } from "./generated/types/selectionList.js";
 export type { SelectionRead } from "./generated/types/selectionRead.js";
+export type { TaskChange } from "./generated/types/taskChange.js";
+export type { TaskChangePage } from "./generated/types/taskChangePage.js";
 export type { WorkspaceHeads } from "./generated/types/workspaceHeads.js";
 export type { CheckDraftRequest } from "./generated/types/checkDraftRequest.js";
 export type { CheckFinding } from "./generated/types/checkFinding.js";

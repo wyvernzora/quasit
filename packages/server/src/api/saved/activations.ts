@@ -58,7 +58,7 @@ export function activationRoutes(app: Hono, services: SavedServices): [string, s
   const path = "/v2/activations";
   app.get(path, allowed(services, services.mayRead), async c => {
     const { after } = queryParameters(c) as { readonly after?: string };
-    const found = await earlierActivations(services.saving.reads, after, pageSize + 1);
+    const found = await earlierActivations(services.saving.reads, { after, limit: pageSize + 1 });
     if (!found) {
       return refuse(c, failures.unknown);
     }

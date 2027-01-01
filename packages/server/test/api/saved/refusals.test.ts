@@ -62,6 +62,7 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["POST", "/v2/workspace/read", noReading],
   ["GET", "/v2/activations", noReading],
   ["POST", "/v2/activations", noPublishing],
+  ["GET", "/v2/tasks/{taskId}/history", noReading],
   ["POST", "/v2/draft/saves", noSaving],
   ["GET", "/v2/draft/check", noReading],
   ["POST", "/v2/checks/draft", noChecking],

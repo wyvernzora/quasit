@@ -79,6 +79,10 @@ import type {
 } from './types/listSecrets200.js';
 
 import type {
+  ListTaskChangesParams
+} from './types/listTaskChangesParams.js';
+
+import type {
   LiveSettings
 } from './types/liveSettings.js';
 
@@ -245,6 +249,10 @@ import type {
 import type {
   StoredSettings
 } from './types/storedSettings.js';
+
+import type {
+  TaskChangePage
+} from './types/taskChangePage.js';
 
 import type {
   TestCheckRequest
@@ -1091,6 +1099,40 @@ export const activateReview = async (publicationRequest: PublicationRequest, opt
   {
     ...options,
     ...jsonRequestOptions('POST', publicationRequest, options?.headers)
+  }
+);}
+
+
+
+export const getListTaskChangesUrl = (taskId: SavedId,
+    params?: ListTaskChangesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v2/tasks/${taskId}/history?${stringifiedParams}` : `/v2/tasks/${taskId}/history`
+}
+
+/**
+ * The publications and the rollbacks by which the task became live, changed, was renamed, was removed or came back. Any other activation is left out, and so is what was only saved. `POST /v2/workspace/read` reads the task as it was then, by the `activationId`. An answer has at most 50, and none for a task that was never live.
+ * @summary List what changed one task, the newest first
+ */
+export const listTaskChanges = async (taskId: SavedId,
+    params?: ListTaskChangesParams, options?: Parameters<typeof send>[1]): Promise<TaskChangePage> => {
+
+  return send<TaskChangePage>(getListTaskChangesUrl(taskId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

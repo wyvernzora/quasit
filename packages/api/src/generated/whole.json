@@ -1937,6 +1937,63 @@
         }
       }
     },
+    "/v2/tasks/{taskId}/history": {
+      "get": {
+        "operationId": "listTaskChanges",
+        "x-internal": true,
+        "summary": "List what changed one task, the newest first",
+        "description": "The publications and the rollbacks by which the task became live, changed, was renamed, was removed or came back. Any other activation is left out, and so is what was only saved. `POST /v2/workspace/read` reads the task as it was then, by the `activationId`. An answer has at most 50, and none for a task that was never live.\n",
+        "parameters": [
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of the task, which it keeps whatever it is called.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the page before, to list what came earlier.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of changes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskChangePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/draft/saves": {
       "post": {
         "operationId": "saveDraft",
@@ -5367,6 +5424,73 @@
           "message": {
             "type": "string",
             "description": "What was said with a publication or a rollback."
+          }
+        }
+      },
+      "TaskChangePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "changes"
+        ],
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskChange"
+            }
+          },
+          "next": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "Present when earlier ones follow."
+          }
+        }
+      },
+      "TaskChange": {
+        "type": "object",
+        "description": "An activation that changed the task.",
+        "additionalProperties": false,
+        "required": [
+          "activationId",
+          "activationSeq",
+          "operation",
+          "activatedAt",
+          "message",
+          "snapshotId",
+          "version"
+        ],
+        "properties": {
+          "activationId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "activationSeq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Its number, in the order in which activations became live."
+          },
+          "operation": {
+            "$ref": "#/components/schemas/ReviewedOperation"
+          },
+          "activatedAt": {
+            "type": "number",
+            "description": "By the clock of the database, in milliseconds since the Unix epoch."
+          },
+          "message": {
+            "type": "string",
+            "description": "What was said with it."
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "version": {
+            "description": "What the task was from then on, with its name. Null if it was removed.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

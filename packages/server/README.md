@@ -487,6 +487,7 @@ call to be made.
 | `POST /v2/workspace/read`                      | The members of Draft, of Live or of one activation in pages, or named ones in full      |
 | `GET /v2/activations`                          | What was live, the latest first, in pages                                               |
 | `POST /v2/activations`                         | The activation that a reviewed publication or rollback made live                        |
+| `GET /v2/tasks/{taskId}/history`               | The publications and rollbacks that changed one task, the latest first, in pages        |
 | `POST /v2/draft/saves`                         | `200` with the result of the save, `202` while it is not known, `409` with what differs |
 | `GET /v2/draft/check`                          | What the last check of the draft found, what it covered, and what waits to be checked   |
 | `POST /v2/checks/draft`                        | `200` with the report on all of a snapshot, once its check has ended                    |
@@ -520,6 +521,8 @@ call to be made.
   not look at that and can still answer `200`. To examine a review can take as long as a check of all tasks, and goes on
   when the caller leaves. It executes nothing.
 - A publication goes by one finished review, in which all that is required was accepted, and opens none by itself.
+- What changed a task is told by its ID from what was live before each publication and rollback. A new name is a change,
+  a removal is told without a version, and a task that was never live has no history.
 - The settings are for whoever may change them. A secret is told by its name, and its value is in no answer, no
   refusal and no log. One with another value is another request, so to learn what came of a change, send the very same
   bytes again or look the command up.
