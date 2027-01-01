@@ -1419,8 +1419,8 @@ pending.
    `ended_seen_at` of its admission, so nothing depends on anybody having heard that it ended. How it ended is what
    [a list of runs](#lists-and-statistics) says. The code of a run that failed by itself is the one that the library was
    given, and the names are those that it was admitted with. A run that the library gave up has no code and is told of
-   as `failed`. A run that is to be deleted is looked at like any other. One whose rows the library does not have any
-   more is only marked, since nothing says how it ended.
+   as `failed`. A run [is deleted](#deletion) only after that. One whose rows the library does not have any more is
+   only marked, since nothing says how it ended.
 2. Each failure that is pending is decided. One that is blocked holds up none after it, and is decided again once
    something else is live. Only `notice_mismatch`, `input_refused` and `unrecordable` are of the one notice, which
    nothing else can change. Anything else blocks them all, so the first that is found blocked by it answers for the
@@ -2265,7 +2265,7 @@ status was listed. It answers the run as [the lists](#lists-and-statistics) show
 ### Deletion
 
 `deleteWorkflows` in `src/durable/maintenance/` has the library delete the workflows that it is given, and not
-their children, and answers which of them the database then proves `gone`. Nothing calls it yet. A release of the
+their children, and answers which of them the database then proves `gone`. A release of the
 library that changes its schema needs `look.ts` to be brought up to date first, since until then nothing is
 proven gone. The deletion waits up to 10 seconds for a [local change](#local-changes) of another run that is under
 way, and then fails as `unavailable` for every workflow of the batch. After any failure it has to be repeated.
@@ -2274,6 +2274,34 @@ It deletes a workflow that still runs as well. So the caller gives it only workf
 execution is left and whose IDs are never used again. Otherwise a row can be written after it has looked. A
 child is never deleted before its parent has ended, since a parent that asks for the outcome of a child that was
 deleted can wait for ever, as it does after a restart.
+
+`keepExpiring` in `src/saved/expiry/` deletes each run of saved tasks that ended more than 61 days ago by the clock of
+the database, so that the [statistics](#lists-and-statistics) can compare 30 days with the 30 before. The day more is for
+the time that they count back from, which is by another clock. No server that is served opens it yet. A run waits, and holds up no other, while
+
+- it was not yet looked at [for its failure](#notices-of-failures), or nobody decided who is told of that,
+- a request to cancel it is pending, or
+- it occupied its workflow within the last day, or anything of it goes on in this process. A slot of a schedule that is
+  decided late asks whether the workflow was occupied at its time.
+
+A run goes as a whole, at most 100 in one batch and those that ended first before the others:
+
+1. One transaction locks the admissions, looks at all of this again and sets `deletion_planned_at`. Nothing can refer to
+   the run from then on: a request to cancel it finds that it has ended, its failure is decided, and only a run that
+   has not ended is entered or occupies anything.
+2. The library deletes what it has of the runs, but for those whose row another session has locked: it would wait for
+   one of them with the whole batch, and keep a session of its own for that.
+3. For those that are proven gone one transaction deletes the request to cancel, the mark of an interruption, what the
+   run occupied, its failure with the decision, what a schedule was told of it, and its admission.
+
+A run that was left out or is not proven gone stays as it is after the first of these, and is tried again. What it spent, a receipt, the
+decision of a slot and the attempt of a poll are kept with its ID, as is the decision of a failure that it told of. Each
+of them answers for the run that there was, and none starts it again.
+
+It looks when it is opened, first for what an earlier process left, and then once an hour. A failure is told once in the
+log, as `expiry_unavailable`, and tried again after a minute. Each batch that deleted something has one line with the
+count. Open it once [the library is launched](#held-runs), and not where the runs are held. `close` begins nothing more
+and waits for the step that is under way, for about half a minute at most. Close it before the host and the stores.
 
 ### Held runs
 

@@ -43,6 +43,8 @@ CREATE INDEX IF NOT EXISTS quasit_run_admission_settings ON quasit_run_admission
 CREATE INDEX IF NOT EXISTS quasit_run_admission_validation ON quasit_run_admission (validation_id);
 CREATE INDEX IF NOT EXISTS quasit_run_admission_workflow ON quasit_run_admission (workflow_id);
 CREATE INDEX IF NOT EXISTS quasit_run_admission_end_unseen ON quasit_run_admission (run_id) WHERE ended_seen_at IS NULL;
+CREATE INDEX IF NOT EXISTS quasit_run_admission_deletion ON quasit_run_admission (run_id)
+  WHERE deletion_planned_at IS NOT NULL;
 `;
 
 /** One simple query, so Postgres applies it in one implicit transaction if the caller has none. */
