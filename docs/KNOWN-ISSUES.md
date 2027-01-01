@@ -183,44 +183,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   review. Only a request that is really sent is affected, never a saved answer. Nothing sets a
   recorder yet. A fix would give the system message one time for the whole turn.
 - **A body in raw deflate fails its call.** `Content-Encoding: deflate` names the zlib format, and the
-  decoder of the client that the drivers send with (`packages/connections/src/send/sender.ts`) reads
-  only that. A server that answers with a raw deflate stream under this name gets its body refused,
-  and the call fails. Node's `fetch` took such a body. The drivers ask for `gzip` alone, so only a
-  server that ignores what was asked for answers so. A fix would try the raw form when the zlib
-  header is not there.
+  decoder of the client that the drivers send with (`packages/connections/src/send/decoding.ts`) reads
+  only that. A server that answers with a raw deflate stream under this name gets its body refused, and
+  the call fails. Node's `fetch` took such a body. The drivers ask for `gzip` alone, so only a server
+  that ignores what was asked for answers so. A fix would try the raw form when the zlib header is not
+  there.
 - **An empty chunked body that names a compression fails its call.** A reply with
   `Content-Encoding: gzip` and no byte of body is taken as empty only when it says
-  `Content-Length: 0` (`emptyUndecoded` in `packages/connections/src/send/sender.ts`). The same reply
-  in chunks is given to the decoder, which refuses an empty stream, and the call fails. A fix would take a body without a byte as empty
-  whatever its framing.
+  `Content-Length: 0` (`decoded` in `packages/connections/src/send/decoding.ts`). The same reply in
+  chunks is given to the decoder, which refuses an empty stream, and the call fails. A fix would take a
+  body without a byte as empty whatever its framing.
 - **A first listing of an MCP source that was already stopped still connects.** `list` of a source
   whose signal is aborted before the call (`packages/driver-mcp/src/client/session.ts`) sends
   `initialize` and `notifications/initialized` before it fails. Nothing else is sent, and the
   server keeps a session that is closed with the source. A fix would look at the signal before the
   session is made.
-- **A hand-over that throws a falsy value fails with a `TypeError`.** The function that a host gives
-  to `sendWith` refuses a request by throwing. When it throws `undefined`, `null`, `0` or an empty
-  string, `send` (`packages/connections/src/send/handoff.ts`) rejects with a `TypeError` that names
-  this, and not with what was thrown. Nothing is sent either way. No host hands a request over yet.
-  A fix would pass on what was thrown.
-- **The cancellation of an MCP call is handed over in the context of whoever cancelled.** The message
-  of a `tools/call` is handed to its host in the async context of the call. The
-  `notifications/cancelled` that follows an abort is handed over in the context of the code that
-  aborted (`packages/driver-mcp/src/http/fetch.ts`), so a host that reads its run from
-  `AsyncLocalStorage` there finds another run or none. No host uses `mcpConnectionWith` yet, and the
-  first that does has to settle this. A fix would keep the context of each request that is under way
-  and hand its cancellation over in it.
-- **An abort from inside the hand-over of an MCP call comes after the request.** When the function
-  that a host gives to `mcpConnectionWith` aborts the caller's signal and returns, the `tools/call`
-  is already past the point where the signal is read, so it is written, and
-  `notifications/cancelled` follows it. A hand-over that throws sends nothing, which is how a host
-  refuses. No host uses `mcpConnectionWith` yet, and the first that does has to settle this. A fix
-  would read the signal once more after the hand-over returns.
-- **A lockfile that is resolved anew gives the inference driver a second copy of pi-ai.** `packages/connections` depends on `undici` 8.14.1, and the lockfile keeps 8.12.4 beside it, which is
-  the one that pi-ai is paired with. Only the entry of 8.14.1 was added to the lockfile. A resolution
-  from nothing would also pair pi-ai with 8.14.1 and install pi-ai twice for the inference driver,
-  once beside the copy of pi-coding-agent. The frozen lockfile that every install here uses keeps
-  one. A fix would be an override that gives the workspace one `undici`.
+- **A lockfile that is resolved anew gives the inference driver a second copy of pi-ai.** `orval`, a
+  development dependency of `packages/api`, brings `@scalar/json-magic` 0.24.7, which asks for
+  `undici` 8.14.1. The lockfile keeps 8.12.4 beside it, which is the one that pi-ai is paired with. A
+  resolution from nothing also pairs pi-ai with 8.14.1 and installs pi-ai twice for the inference
+  driver, once beside the copy of pi-coding-agent. The frozen lockfile that every install here uses
+  keeps one. A fix would be an override that gives the workspace one `undici`.
 
 ## Server
 
