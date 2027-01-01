@@ -1,0 +1,26 @@
+import { Hono } from "hono";
+
+import { fail } from "../failure.js";
+import { apiGuard } from "../guard.js";
+import { refuseOtherMethods } from "../methods.js";
+
+import { activationRoutes } from "./activations.js";
+import { refuse } from "./answer.js";
+import { failureOf } from "./failures.js";
+import { selectionRoutes } from "./selection.js";
+import type { SavedServices } from "./services.js";
+import { workspaceRoutes } from "./workspace.js";
+
+/**
+ * The operations on saved tasks that the document marks as internal, behind the same checks as those that are served.
+ * An answer quotes nothing of what was thrown.
+ */
+export function savedApi(services: SavedServices) {
+  const app = new Hono();
+  app.use(apiGuard(services.ready));
+  const paths = [workspaceRoutes, selectionRoutes, activationRoutes].map(routes => routes(app, services));
+  refuseOtherMethods(app, paths);
+  app.notFound(c => fail(c, "not_found"));
+  app.onError((error, c) => refuse(c, failureOf(error)));
+  return app;
+}

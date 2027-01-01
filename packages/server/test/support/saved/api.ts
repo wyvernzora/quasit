@@ -1,0 +1,144 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { getRequestListener } from "@hono/node-server";
+import { onTestFinished } from "vitest";
+
+import type { Sender } from "@quasit/api";
+import type { SavedTask, WorkspaceHeads } from "@quasit/api/internal";
+
+import { savedApi } from "../../../dist/api/saved/app.js";
+import { BodyReader } from "../../../dist/saved/input/reader.js";
+import type { SavedServices } from "../../../src/api/saved/services.js";
+import { saveContextOf } from "../../../src/saved/check/rules.js";
+import { membershipDigest } from "../../../src/saved/save/membership.js";
+import type { PreparedSave } from "../../../src/saved/save/prepare.js";
+import type { Queryable } from "../../../src/store/queryable.js";
+import { draftInserts } from "../../../src/store/saved/draft/write.js";
+import { heldResponse } from "../api-document.js";
+import type { decisions } from "../durable/decisions.js";
+import { principal } from "../durable/saves.js";
+
+import { producer } from "./body-streams.js";
+import { openedWorkspace } from "./opened-checks.js";
+import { stored } from "./saving.js";
+
+/** What an answer may leave out, and the test goes on with. */
+export function there<Value>(value: Value | undefined): Value {
+  if (value === undefined) {
+    throw new Error("The answer left it out");
+  }
+  return value;
+}
+
+type App = ReturnType<typeof savedApi>;
+
+/** Sends over a socket of the loopback interface, and holds each answer to the document. */
+async function listening(app: App) {
+  const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+  const server = createServer((request, response) => void listener(request, response));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  onTestFinished(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+  const via: Sender = async (url, request) => {
+    const method = request.method ?? "GET";
+    const response = await heldResponse(method, url, await fetch(origin + url, request));
+    const body: unknown = await response.json();
+    if (!response.ok) {
+      const { status } = response;
+      throw Object.assign(new Error(`Answered ${String(status)}: ${JSON.stringify(body)}`), { status, body });
+    }
+    return body;
+  };
+  return via;
+}
+
+interface Given {
+  readonly heads: WorkspaceHeads;
+  /** The examples give no driver, and no tools. */
+  readonly tasks: readonly Omit<SavedTask, "driver" | "tools">[];
+  readonly cases?: readonly { readonly caseId: string; readonly versionId: string }[];
+}
+
+/** Put the workspace in the state that an example is given, under the IDs that it has there. */
+export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
+  const { members, authored } = stored({
+    tasks: tasks.map(({ taskId, versionId, name, source, options, ...contract }) => ({
+      ...{ id: taskId, version: versionId, name, source, options, contract },
+      tools: [],
+    })),
+    cases: cases.map(({ caseId, versionId, ...one }) => ({ ...one, id: caseId, version: versionId })) as never,
+  });
+  const made = <Member extends { readonly version: string }>(all: readonly Member[]) =>
+    all.map(member => ({
+      member,
+      driver: "typescript",
+      authored: authored.get(member.version as never) ?? new Uint8Array(),
+    }));
+  const draft = {
+    ...{ draftId: heads.draftId, members, membershipDigest: membershipDigest(members) },
+    ...{ newTasks: made(members.tasks), newCases: made(members.cases) },
+  } as unknown as PreparedSave;
+  for (const { sql, values } of draftInserts(draft)) {
+    await db.query(sql, values);
+  }
+  await db.query(
+    `WITH head AS (DELETE FROM quasit_workspace RETURNING live_activation)
+     UPDATE quasit_activation SET id = $1 FROM head WHERE id = head.live_activation`,
+    [heads.liveId],
+  );
+  await db.query(
+    `INSERT INTO quasit_workspace (installation_id, restore_epoch, draft_snapshot, draft_seq, code_seq, live_activation,
+       visible_seq) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+    [
+      ...[heads.installationId, heads.restoreEpoch, heads.draftId, heads.draftSeq, heads.codeSeq],
+      ...[heads.liveId, heads.visibleSeq],
+    ],
+  );
+}
+
+/** The operations over the services of an installation, of which a test can put others in place. */
+export async function apiWorkspace(
+  url: string,
+  opening: Pick<ReturnType<typeof decisions>, "openStores">,
+  given?: Given,
+) {
+  const workspace = await openedWorkspace(url, opening);
+  const { pool, rules, allowed, save, publish } = workspace;
+  allowed.add(principal);
+  if (given) {
+    await seed(pool, given);
+  }
+  const checks = workspace.open(workspace.saving);
+  const services: SavedServices = {
+    principal,
+    installationId: (await workspace.seen()).installationId,
+    ready: () => true,
+    reader: new BodyReader(),
+    mayRead: () => Promise.resolve(true),
+    saving: { ...workspace.saving, contextOf: saveContextOf(rules), onSaved: () => void checks.draft.wake() },
+    rules,
+    live: { state: () => ({ isUnread: false, problems: [] }) },
+  };
+  const appWith = (others: Partial<SavedServices> = {}) => savedApi({ ...services, ...others });
+  return {
+    ...{ pool, save, publish, services },
+    appWith,
+    via: await listening(appWith()),
+  };
+}
+
+/** Post a body of which each part is given only when it is asked for, and say how often one was. */
+export async function posted(app: App, path: string, parts: readonly string[], headers: Record<string, string> = {}) {
+  const { stream, seen } = producer(parts);
+  const response = await app.request(path, {
+    ...{ method: "POST", body: stream, duplex: "half" },
+    headers: { Host: "localhost", "Content-Type": "application/json", ...headers },
+  });
+  return { status: response.status, body: await response.json(), pulls: seen.pulls };
+}

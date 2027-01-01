@@ -1,0 +1,54 @@
+import type { Context } from "hono";
+
+import { wholeDocument } from "@quasit/api/internal";
+
+import { find, parametersSchema } from "../../request/schema.js";
+import { parameterValues } from "../../request/values.js";
+import { compileWire, wireSchema } from "../../request/wire.js";
+import type { BodyInput, BodyReader } from "../../saved/input/reader.js";
+
+/** A request that does not have the form of its operation. It holds nothing of the request. */
+export class FormRefusal extends Error {
+  override name = "FormRefusal";
+
+  constructor(
+    readonly reason: "malformed",
+    /** The part of the body at fault, as a JSON Pointer without a name of the client's choice. */
+    readonly pointer = "",
+  ) {
+    super("The request does not have the form of its operation");
+  }
+}
+
+/** The body as it came, which nothing has read. */
+export const bodyInput = (c: Context): BodyInput => ({
+  stream: c.req.raw.body ?? new Blob([]).stream(),
+  signal: c.req.raw.signal,
+  declaredBytes: Number(c.req.header("content-length") ?? 0),
+  contentEncoding: c.req.header("content-encoding"),
+});
+
+/** Reads a body and holds it to this component of the document, which never looks into what holds names of a client. */
+export function bodyOf<Body>(component: string) {
+  const isBody = compileWire<Body>(wireSchema(component));
+  return async (reader: BodyReader, c: Context): Promise<Body> => {
+    const value: unknown = await reader.read(bodyInput(c));
+    if (!isBody(value)) {
+      throw new FormRefusal("malformed", isBody.errors?.[0]?.instancePath);
+    }
+    return value;
+  };
+}
+
+/** Holds the query of a request to what the document says of its operation. */
+export function queryOf(operationId: string) {
+  const found = find(wholeDocument, operationId);
+  const areParameters = compileWire(parametersSchema(found));
+  return (c: Context) => {
+    const values = parameterValues(c, found);
+    if (!areParameters(values)) {
+      throw new FormRefusal("malformed");
+    }
+    return values.query;
+  };
+}

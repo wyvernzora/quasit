@@ -43,8 +43,10 @@ interface FeedbackRow extends CheckRow {
   readonly report: Uint8Array;
 }
 
-const readRow = `SELECT attempt_id AS "attemptId", snapshot_id AS "snapshotId", context_id AS "contextId",
-  draft_seq AS draft, changed_tasks AS changed, caller_tasks AS callers, report FROM quasit_draft_feedback`;
+const checkColumns = `snapshot_id AS "snapshotId", context_id AS "contextId", draft_seq AS draft,
+  changed_tasks AS changed, caller_tasks AS callers`;
+
+const readRow = `SELECT attempt_id AS "attemptId", ${checkColumns}, report FROM quasit_draft_feedback`;
 
 type StoredReport = { readonly form?: unknown; readonly report: CheckReport } | null;
 
@@ -65,4 +67,16 @@ export async function readFeedback(db: Queryable): Promise<DraftFeedback | undef
   const [row] = (await guarded(db.query(readRow))).rows as FeedbackRow[];
   const report = row && reportOf(row.report);
   return report && { ...checkOf(row), attemptId: row.attemptId, report };
+}
+
+/** What `reportBytes` begins with, which tells the form without the rest. */
+const opening = Buffer.from(`{"form":${String(formVersion)},`);
+
+const readChecked = `SELECT ${checkColumns} FROM quasit_draft_feedback
+WHERE substring(report FROM 1 FOR ${String(opening.length)}) = $1`;
+
+/** What the last check of a draft was of, without its report, which can be large. Nothing for a report of another form. */
+export async function lastCheck(db: Queryable): Promise<PendingCheck | undefined> {
+  const [row] = (await guarded(db.query(readChecked, [opening]))).rows as CheckRow[];
+  return row && checkOf(row);
 }

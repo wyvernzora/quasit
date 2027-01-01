@@ -1,6 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
-import { apiDocument, type ApiOperation } from "@quasit/api";
+import { type ApiDocument, apiDocument, type ApiOperation } from "@quasit/api";
+import { wholeDocument } from "@quasit/api/internal";
 
 /** One documented operation: its method in upper case, its path as the document writes it and the operation. */
 export interface Documented {
@@ -9,10 +10,16 @@ export interface Documented {
   readonly operation: ApiOperation;
 }
 
+const operationsOf = ({ paths }: ApiDocument): Documented[] =>
+  Object.entries(paths).flatMap(([path, item]) =>
+    Object.entries(item).map(([method, operation]) => ({ method: method.toUpperCase(), path, operation })),
+  );
+
 /** Every operation the API document describes. */
-export const documented: Documented[] = Object.entries(apiDocument.paths).flatMap(([path, item]) =>
-  Object.entries(item).map(([method, operation]) => ({ method: method.toUpperCase(), path, operation })),
-);
+export const documented = operationsOf(apiDocument);
+
+/** Those and the ones that no server serves yet, whose answers are held to the document too. */
+const known = operationsOf(wholeDocument);
 
 /** A Hono route path as the document writes it: `:name` and `:name{pattern}` both become `{name}`. */
 export function documentPath(path: string) {
@@ -21,7 +28,7 @@ export function documentPath(path: string) {
 
 const ajv = new Ajv2020({ strict: true, discriminator: true });
 ajv.addVocabulary(["openapi", "info", "security", "tags", "paths", "components", "webhooks"]);
-ajv.addSchema(apiDocument, "api");
+ajv.addSchema(wholeDocument, "api");
 
 const pointer = (...segments: string[]) =>
   "#" + segments.map(segment => "/" + segment.replaceAll("~", "~0").replaceAll("/", "~1")).join("");
@@ -33,7 +40,7 @@ const fixed = (path: string) => path.split("/").filter(segment => !segment.start
  * Each documented path as a pattern, most fixed segments first. A parameter matches one segment, and the last one of a
  * path the rest of it, as a task's name with its slashes ends `/runs/{runId}/source/{task}`.
  */
-const patterns = [...new Set(documented.map(({ path }) => path))]
+const patterns = [...new Set(known.map(({ path }) => path))]
   .sort((a, b) => fixed(b) - fixed(a))
   .map(path => {
     const escaped = path.replace(/[.*+?^$()|[\]\\]/g, "\\$&");
@@ -43,14 +50,14 @@ const patterns = [...new Set(documented.map(({ path }) => path))]
 
 /** Where in the document the answer of this status sits, following a reference to a shared answer. */
 function answerAt(path: string, method: string, status: number) {
-  const { operation } = documented.find(entry => entry.path === path && entry.method === method) ?? {};
+  const { operation } = known.find(entry => entry.path === path && entry.method === method) ?? {};
   const answer = operation?.responses[String(status)] as { $ref?: string; content?: object } | undefined;
   if (!operation || !answer) {
     return undefined;
   }
   const shared = answer.$ref?.slice("#/".length).split("/");
   const content = shared
-    ? (apiDocument.components?.[shared[1] ?? ""] as Record<string, { content?: object }>)[shared[2] ?? ""]?.content
+    ? (wholeDocument.components?.[shared[1] ?? ""] as Record<string, { content?: object }>)[shared[2] ?? ""]?.content
     : answer.content;
   const at = shared ?? ["paths", path, method.toLowerCase(), "responses", String(status)];
   return { operationId: operation.operationId, content, at };
@@ -65,7 +72,7 @@ export function answerFault(method: string, url: string, status: number | undefi
   const path = new URL(url, "http://localhost").pathname;
   const asked = method === "HEAD" ? "GET" : method;
   const documentedPath = patterns.find(({ pattern }) => pattern.test(path))?.path;
-  if (!documentedPath || !documented.some(entry => entry.path === documentedPath && entry.method === asked)) {
+  if (!documentedPath || !known.some(entry => entry.path === documentedPath && entry.method === asked)) {
     return;
   }
   const answer = answerAt(documentedPath, asked, status ?? 0);

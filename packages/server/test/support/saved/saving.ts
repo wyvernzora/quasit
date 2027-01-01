@@ -70,7 +70,8 @@ interface SetGiven {
   readonly cases?: readonly CaseGiven[];
 }
 
-function stored({ tasks = [], cases = [] }: SetGiven) {
+/** The set with the bytes of each version. */
+export function stored({ tasks = [], cases = [] }: SetGiven) {
   const authored = new Map<VersionId, Uint8Array>();
   const members: SavedMembers = {
     tasks: tasks.map(

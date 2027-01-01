@@ -183,7 +183,7 @@ export const createTask = (name: string, source = "export default () => 1;\n", t
 });
 
 /** Tasks with these names, created in one save, as originals under their names. */
-export async function createTasks(workspace: SavedWorkspace, names: readonly string[]) {
+export async function createTasks(workspace: Pick<SavedWorkspace, "save">, names: readonly string[]) {
   const { result } = completed(await workspace.save({ edits: names.map(name => createTask(name)) }));
   const originals = result.tasks.map(({ name, taskId, versionId }) => [name, { taskId, versionId }] as const);
   return Object.fromEntries(originals) as Record<string, { taskId: string; versionId: string }>;
