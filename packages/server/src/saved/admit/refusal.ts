@@ -22,6 +22,7 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    * - `unknown_check`: there is no evidence under the ID that the snapshot was checked for this test.
    * - `other_test`: the check was of other permissions or other answers.
    * - `outdated_check`: the check has expired, or was made with something that is not in force now.
+   * - `changed`, `closed`: what a run was prepared for has changed since, or is being replaced. It can be tried again.
    */
   readonly code: string;
   readonly kind: Blocker["kind"] | "builtin" | "case" | "check";

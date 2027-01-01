@@ -1,5 +1,5 @@
 import type { Transaction } from "../../durable/admission/transaction.js";
-import type { Blocker } from "../../saved/activate/effect/reach.js";
+import type { Refusal } from "../../saved/admit/refusal.js";
 import { type NoticeDecision, readNotice, storeDecision, type StoredNotice } from "../../store/notices/decided.js";
 import type { FailureKey } from "../../store/notices/events.js";
 import type { Suppression } from "../../store/notices/schema.js";
@@ -25,9 +25,9 @@ export interface Notification {
  * Queue the run under its ID and answer nothing, or say what blocks it by now. The transaction holds the workspace, and
  * the activation that the run was prepared for is live. Blockers roll all of it back, as does whatever rejects.
  */
-export type Admit = (transaction: Transaction) => Promise<readonly Blocker[]>;
+export type Admit = (transaction: Transaction) => Promise<readonly Refusal[]>;
 
-export type Preparation = { readonly admit: Admit } | { readonly blockers: readonly Blocker[] };
+export type Preparation = { readonly admit: Admit } | { readonly blockers: readonly Refusal[] };
 
 /** What the notice of a failure is decided with. */
 export interface Deciding extends LiveReads {
@@ -40,7 +40,7 @@ export interface Deciding extends LiveReads {
 export type Decided =
   | { readonly state: "decided"; readonly decision: NoticeDecision }
   /** Nothing was written. The blockers are what an operator can repair. There are none if what is live kept changing. */
-  | { readonly state: "pending"; readonly blockers: readonly Blocker[] }
+  | { readonly state: "pending"; readonly blockers: readonly Refusal[] }
   | { readonly state: "unknown" };
 
 /** How often a notice is prepared before it is left for another time, since what is live changed each time. */
@@ -49,14 +49,14 @@ const maxPreparations = 3;
 /** What is to be done about a pending failure under what is live. */
 type Plan =
   | { readonly suppression: Suppression }
-  | { readonly blockers: readonly Blocker[] }
+  | { readonly blockers: readonly Refusal[] }
   | { readonly runId: string; readonly admit: Admit };
 
 /** Rolls the transaction back, since a run that was queued without a decision would keep its ID from every later one. */
 class BlockedError extends Error {
   override name = "BlockedError";
 
-  constructor(readonly blockers: readonly Blocker[]) {
+  constructor(readonly blockers: readonly Refusal[]) {
     super("The run that tells of a failure is blocked");
   }
 }

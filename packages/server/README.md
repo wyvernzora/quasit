@@ -818,7 +818,8 @@ can start the run later. Who asked is kept in `quasit_run_admission` alone: it i
 attributes that the library lists runs by, or in any error.
 
 `slotOf` gives a prepared run to the stores of polls and of schedules, which decide about it themselves. They also say
-what occupies the workflow. Whoever starts a run for a failure calls both steps itself.
+what occupies the workflow. `notificationOf` prepares and queues the run that tells of a failure for
+[the decision of its notice](#notices-of-failures).
 
 ## Changes of the settings of saved tasks
 
