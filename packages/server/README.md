@@ -1363,10 +1363,11 @@ Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has
 for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
 in `quasit_failure_episode`.
 
-Every function but `takeOverPolls`, `reconcilePolls` and `holdPoll` takes the session of one `decide`, and locks the
-workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each poll then
-lock the poll. `takeOverPolls` locks the workspace in a transaction of its own before those. `holdPoll` locks the poll
-alone. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and only tests create it yet.
+Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll` and `lastPolls` takes the session of one `decide`, and
+locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each
+poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own before those. `holdPoll` locks
+the poll alone. `lastPolls` only reads, by an index on the timer of each poll, and locks nothing.
+`quasit_workflow_occupancy` is not created with the other tables of saved versions, and only tests create it yet.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
@@ -1389,7 +1390,7 @@ alone. `quasit_workflow_occupancy` is not created with the other tables of saved
 ### How a poll is carried out
 
 `savedPolls` in `src/saved/polls/` carries out one poll of a saved workflow for each `decisionId` that it is asked for.
-Nothing opens it yet, and no timer asks it.
+[A timer](#when-a-workflow-is-polled) asks it, which no server opens yet.
 
 1. **The workflow** is worked out from what is live, before each transaction and again in it if something else is live by
    then. A source that [may not run](#what-a-run-may-use) or declares no array `items` cannot be polled. Nor can one
@@ -1432,6 +1433,43 @@ tools, so a change of any of these gives up the cursor too.
 A new name of a task, a connection or the workflow changes none of this, and neither does another value of a secret for
 the same account. They do not give up a cursor. What both tasks execute and are given, and the counts of their access, are the
 `binding` instead: a change of it while a poll goes on supersedes that poll, and keeps the cursor.
+
+### When a workflow is polled
+
+`openPolls` in `src/saved/polls/` takes over the polls of an earlier server, and then polls each workflow that is live,
+switched on and has a source. It rejects, and polls nothing, if the takeover fails. It has one loop, as
+[the schedules](#schedules-of-saved-workflows) do. A look comes when the next poll is due, when `look` tells of a change
+or an installation, and after ten seconds at the latest. No server opens it yet.
+
+A workflow is polled every `everyMs`, from when one poll is asked for to when the next one is. No change of the system
+clock moves that, and what was missed is not made up for.
+
+- A timer that this process has not seen yet counts from its own last poll, by the clock of the database. So a server
+  that starts again and again does not poll each time. Without such a poll it is due at once. An `interrupted` poll
+  counts. A `cancelled` one does not, since a server that stops cancels polls whose source it never asked, and neither
+  does one that is stored as begun in the future, by a clock that was put right since.
+- At most 20 polls of timers go on at once, since all of them share the one session of the database with everything else
+  that decides. What is due beyond that stays due. The one that has been due the longest is asked for as soon as another
+  has settled. A poll that somebody asks for needs no such place.
+- A change of the source, its settings, the interval or the target that is started, and switching the workflow on, make
+  another timer. Any other change leaves the time as it is.
+- A time at which the workflow is busy, also with its own last poll, is skipped. The next one is a whole interval later.
+  But if the poll of an earlier timer was still prepared, and then did not begin, the new timer is asked for again as
+  below.
+- A poll that cannot begin for another reason is asked for again after ten seconds, or after `everyMs` if that is
+  shorter, and as soon as `look` is called.
+
+Beside what is logged of each poll that began, the log says what did not:
+
+| `msg`            | What it says                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `poll skipped`   | The workflow was `busy` when it was to be polled.                                                                   |
+| `poll refused`   | The workflow cannot be polled: it is `unavailable`, or its cursor is `unconfirmed`. Said when the `reason` changes. |
+| `polls not read` | What is live cannot be read, which is tried again every second. Said once.                                          |
+
+The same reason is told anew for another timer, and after a poll took place. Open it with the lock of the database, after
+the installation of what is live and the host of the runs, and close it before them. `close` asks for nothing more, stops
+the polls that go on and resolves once nothing of them does.
 
 ## Decisions of schedules
 

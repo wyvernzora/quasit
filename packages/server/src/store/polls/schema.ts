@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS quasit_poll_attempt (
 );
 CREATE INDEX IF NOT EXISTS quasit_poll_attempt_cursor ON quasit_poll_attempt (workflow_id, source_id);
 CREATE INDEX IF NOT EXISTS quasit_poll_attempt_activation ON quasit_poll_attempt (activation_id);
+CREATE INDEX IF NOT EXISTS quasit_poll_attempt_timer
+  ON quasit_poll_attempt (workflow_id, timer_generation, reserved_at)
+  WHERE timer_generation IS NOT NULL AND disposition IS DISTINCT FROM 'cancelled';
 CREATE UNIQUE INDEX IF NOT EXISTS quasit_poll_attempt_running ON quasit_poll_attempt (workflow_id)
   WHERE disposition IS NULL;
 `;

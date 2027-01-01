@@ -121,13 +121,14 @@ export async function polledInstallation(
     does = {},
     task = "watch",
     modelUrl = "http://127.0.0.1:9",
-  }: { does?: Does; task?: string; modelUrl?: string } = {},
+    everyMs = 60_000,
+  }: { does?: Does; task?: string; modelUrl?: string; everyMs?: number } = {},
 ) {
   const workspace = await runningWorkspace(url, opening, tasks);
   const { pool, setWorkflow, taskOf, workflowId } = workspace;
-  const settingsOf = (settings: Does) => ({
+  const settingsOf = (settings: Does, interval = everyMs) => ({
     taskId: taskOf("handle"),
-    producer: { kind: "poll", taskId: taskOf(task), everyMs: 60_000, settings },
+    producer: { kind: "poll", taskId: taskOf(task), everyMs: interval, settings },
   });
   await setWorkflow(settingsOf(does));
   const carrying = await opened(workspace, modelUrl);
@@ -143,17 +144,26 @@ export async function polledInstallation(
     return { decisionId: randomUUID(), workflowId: of, actionGeneration: BigInt(guard?.action as string), origin };
   }
 
+  /** So many more workflows on the same source. Answers their IDs. */
+  const others = (count: number) => {
+    const made = { op: "setWorkflow", enabled: true, input: {}, overlap: false, ...settingsOf(does) };
+    return workspace.installing(
+      ...Array.from({ length: count }, (_, at) => ({ ...made, name: `other ${String(at)}` })),
+    );
+  };
+
   const isFree = async () => (await rows("SELECT FROM quasit_workflow_occupancy WHERE end_at IS NULL")).length === 0;
 
   return {
     ...{ ...workspace, ...carrying, asked },
-    /** Have the source do this from now on. */
-    change: (settings: Does) => setWorkflow(settingsOf(settings)),
+    /** Have the source do this from now on, and change how often it is polled or something else of its workflow. */
+    change: (settings: Does, { interval = everyMs, ...given }: { interval?: number; [other: string]: unknown } = {}) =>
+      setWorkflow({ ...settingsOf(settings, interval), ...given }),
     operate: workspace.change,
+    others,
     /** Another workflow on the same source. Answers its ID. */
     other: async () => {
-      const made = { op: "setWorkflow", name: "other", enabled: true, input: {}, overlap: false };
-      const [otherId = ""] = await workspace.installing({ ...made, ...settingsOf(does) });
+      const [otherId = ""] = await others(1);
       return otherId;
     },
     untilInstalled: () =>
@@ -169,6 +179,9 @@ export async function polledInstallation(
     },
     stored: () =>
       rows(`SELECT disposition, reason, run_id IS NOT NULL AS started FROM quasit_poll_attempt ORDER BY reserved_at`),
+    /** When each poll was reserved, by the clock of the database. */
+    reservedAt: async () =>
+      (await rows("SELECT reserved_at AS at FROM quasit_poll_attempt ORDER BY at")).map(({ at }) => at as number),
     cursor: async () => {
       const [saved] = await rows("SELECT cursor FROM quasit_cursor");
       return saved?.cursor ? decodeCursor(saved.cursor as Buffer) : undefined;
