@@ -25,9 +25,17 @@ import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
 import type { RunBody, Storing } from "./workflow.js";
 
+/** What a run was asked, as it was admitted. Its limits also size its records, so they are the same at every launch. */
+export interface RunAsked extends Pick<EnvelopeBody, "task" | "input" | "limits"> {
+  readonly test?: TestPlan;
+}
+
 export interface PreparedRun {
-  /** The run as it was admitted. Its limits also size its records, so they are the same at every launch. */
-  readonly envelope: Pick<EnvelopeBody, "task" | "input" | "limits"> & { readonly test?: TestPlan };
+  /**
+   * What the run was asked. If it has to be read, that is done once and records no step. It is not called for a run
+   * that is marked as interrupted.
+   */
+  readonly envelope: (reading: Reading) => Promise<RunAsked>;
   /** The revision of the root that it was admitted with. */
   readonly revision: string | undefined;
   /** Read all else of the run. It must record no step, and is called only once the run's saved steps were read. */
@@ -75,16 +83,16 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
     let lineOf: typeof failureLine = preparationLine;
     try {
       const runTime = await awaitRunTime(id, reading);
-      const { envelope, revision, load } = await prepare(id, sealed);
+      const { load, ...prepared } = await prepare(id, sealed);
       const keyId = sealingKeyId(sealed);
       lineOf = failureLine;
-      const endBySteps = () => answeredSteps({ id, keys, keyId, envelope, revision }, { db, fence }, reading);
+      const endBySteps = () => answeredSteps({ id, keys, keyId, ...prepared }, { db, fence }, reading);
       const result = await endBySteps();
       if (result !== undefined) {
         return result;
       }
       lineOf = preparationLine;
-      const loaded = { envelope, ...(await load(reading)) };
+      const loaded = { envelope: await prepared.envelope(reading), ...(await load(reading)) };
       lineOf = failureLine;
       const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
       await refuseStopped(id, reading);
@@ -158,7 +166,9 @@ function conditionsOf(
   };
 }
 
-interface Run extends Pick<PreparedRun, "envelope">, LoadedRun, RunTimes {}
+interface Run extends LoadedRun, RunTimes {
+  readonly envelope: RunAsked;
+}
 
 async function timeoutsOf({ envelope, tasks }: Pick<Run, "envelope" | "tasks">) {
   const hostMs = envelope.limits.timeoutMs;

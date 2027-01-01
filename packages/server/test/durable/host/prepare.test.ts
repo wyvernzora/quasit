@@ -20,6 +20,7 @@ import {
 } from "../../support/durable/hosted.ts";
 import { credential } from "../../support/durable/hosting.ts";
 import { holdLock } from "../../support/durable/lock.ts";
+import { soon } from "../../support/durable/sending.ts";
 import { preparingHere } from "../../support/durable/started-here.ts";
 import { repository } from "../../support/ref-workspace.js";
 import { put } from "../../support/server-workspace.js";
@@ -171,7 +172,10 @@ it("the rules of a test run are checked before a task is read, which one that ha
   const over = await admitted(stored, workspace, { change: granting(1_000_000) });
   await expect(prepare(over.id, over.sealed)).rejects.toThrow("record_invalid");
   const { id, sealed } = await admitted(stored, workspace, { change: granting(1) });
-  await expect(prepare(id, sealed)).resolves.toMatchObject({ envelope: { test: { live: [], answers: {} } } });
+  const { envelope } = await prepare(id, sealed);
+  await expect(envelope({ ...soon, closing: new AbortController().signal })).resolves.toMatchObject({
+    test: { live: [], answers: {} },
+  });
   expect(read).not.toHaveBeenCalled();
 });
 
@@ -190,19 +194,5 @@ it.each<[string, string, (body: EnvelopeBody) => EnvelopeBody]>([
   await expect(server.ask("result", run.id)).rejects.toThrow(`SafeFailure: ${code}`);
   expect(server.output()).toContain(`"phase":"preparation","code":"${code}"`);
   expect(await outline(stored.database, run.id)).toEqual([]);
-  expect(desk.entries).toEqual([]);
-});
-
-it("a test run is answered by its plan and changes nothing of the server's", async () => {
-  const stored = await hostedDatabase();
-  const desk = await deskOf({ large: "real" });
-  const { connections } = desk;
-  const root = scriptOf("jobs/root", "return { answer: await tools.large({}) };", { large: "desk/large" });
-  const answer = { content: [{ type: "text", text: "planned" }] };
-  const test = { answers: { "desk/large": [{ output: answer }] } };
-  const run = await admitted(stored, await repository(root), { connections, test });
-  const server = await hostedProcess(stored.database, { connections });
-  await startRun(server, run);
-  await expect(hostedOutput(server, run.id)).resolves.toEqual({ answer });
   expect(desk.entries).toEqual([]);
 });

@@ -20,6 +20,7 @@ import { discover } from "../../../dist/durable/discovery/list.js";
 import type { Reach } from "../../../dist/durable/discovery/reach.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
 import type { LoadedRun, PreparedRun } from "../../../dist/durable/evaluation.js";
+import { askedOf } from "../../../dist/durable/host/loaded.js";
 import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelope.js";
 
 import { builtRing } from "./built-ring.ts";
@@ -99,6 +100,7 @@ async function prepare(
   { server, tasks, handlers, disposing }: Hosting,
 ): Promise<PreparedRun> {
   const { task, input, test, limits, terms, snapshot } = await openEnvelope(sealed, { keys: builtRing, lineage: id });
+  const asked = askedOf({ task, input, limits, ...(test && { test }) });
   const graph = graphOf(...tasks);
   const own = Object.fromEntries(tasks.map(({ manifest }) => [manifest.name, inTurn]));
   const drivers = { typescript: driverOf({ ...own, ...handlers }, disposing) };
@@ -106,7 +108,7 @@ async function prepare(
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park, fence, stopping }) => {
-      const reach = reachOver(server.connections);
+      const reach = test ? undefined : reachOver(server.connections);
       return discover({ graph, terms, limits, clock, late, park, fence, stopping, reach, ...server }, closing);
     },
     hostOf: (listing, { clock, late, stop, fence, operations, handedOff }) => ({
@@ -122,7 +124,7 @@ async function prepare(
   };
   const revision = snapshot.tasks[0]?.revision;
   return {
-    envelope: { task, input, ...(test && { test: { live: test.live, answers: test.answers } }), limits },
+    envelope: () => Promise.resolve(asked),
     revision,
     load: () => Promise.resolve(loaded),
   };

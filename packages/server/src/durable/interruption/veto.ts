@@ -27,20 +27,31 @@ export class MarkFailed extends Error {
   }
 }
 
+/** A run whose envelope may still have to be read. */
+interface TakenRun extends Omit<FoundRun, "envelope"> {
+  readonly envelope: (reading: Reading) => Promise<FoundRun["envelope"]>;
+}
+
 /**
- * Decide what becomes of the run by what it has saved, before anything else of it is read. One whose root has ended
- * ends as that did. Any other that has saved something ends here too, once it has its mark. A mark that it has already
- * is not worked out again, and comes before a request to cancel the run, as its end does. Answers the result of a run
- * whose root had succeeded, and nothing only if the run has saved nothing, so that it begins.
+ * Decide what becomes of the run by what it has saved, before anything of it but its envelope is read. One whose root
+ * has ended ends as that did. Any other that has saved something ends here too, once it has its mark. A mark that it
+ * has already is not worked out again, and comes before the envelope and before a request to cancel the run, as its end
+ * does. Answers the result of a run whose root had succeeded, and nothing only if the run has saved nothing, so that it
+ * begins.
  */
-export async function answeredSteps(run: FoundRun, asking: Asking, reading: Reading): Promise<string | undefined> {
-  const { id } = run;
+export async function answeredSteps(
+  { envelope, ...found }: TakenRun,
+  asking: Asking,
+  reading: Reading,
+): Promise<string | undefined> {
+  const { id } = found;
   await refuseStopped(id, reading);
   const mark = await readMark(asking.db, id, reading);
   if (mark) {
     await refuseStopped(id, reading);
     throw new RunInterrupted(mark);
   }
+  const run = { ...found, envelope: await envelope(reading) };
   const history = await savedHistory(run, reading);
   if (!history) {
     return undefined;

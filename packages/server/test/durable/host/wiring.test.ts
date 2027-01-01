@@ -12,6 +12,7 @@ import {
   scriptOf,
   startRun,
 } from "../../support/durable/hosted.ts";
+import { soon } from "../../support/durable/sending.ts";
 import { preparingHere, startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { repository } from "../../support/ref-workspace.js";
@@ -82,7 +83,7 @@ it("a run is prepared with all the limits of its envelope, over and under core's
   const stored = await hostedDatabase();
   const run = await admitted(stored, await repository(scriptOf("jobs/root", "return {};")), { limits });
   const { envelope } = await preparingHere(stored)(run.id, run.sealed);
-  expect(envelope.limits).toEqual(limits);
+  expect(await envelope({ ...soon, closing: new AbortController().signal })).toMatchObject({ limits });
   for (const [name, own] of Object.entries(limitsFor())) {
     expect(limits).not.toHaveProperty(name, own);
   }
