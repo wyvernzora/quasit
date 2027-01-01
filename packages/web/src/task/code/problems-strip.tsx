@@ -4,7 +4,7 @@ import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
 import { ReadFailure, Reading } from "../../controls/read-failure.js";
 import { TextLink } from "../../controls/text-link.js";
-import { checkWhole, type Found, placeText } from "../../draft/findings.js";
+import { checkWhole, faultText, type Found, placeText } from "../../draft/findings.js";
 import { tabHash } from "../../routes/hashes.js";
 import type { TaskView } from "../view.js";
 
@@ -51,7 +51,7 @@ const workspaceProblem = (finding: CheckFinding) => (
   <p key={finding.code} className="flex min-h-[30px] items-center gap-2">
     <Icon name="failed" className="text-bad" />
     <span>
-      <strong>Error of the workspace</strong> {finding.message}.
+      <strong>Error of the workspace</strong> {faultText(finding)}.
       {finding.code === "ambiguous_names" && " Nothing is saved until one of them has another name."}
     </span>
   </p>
@@ -99,7 +99,7 @@ interface RowProps extends Pick<Props, "onGo"> {
 
 /** One problem: where it is and what the check says, as a link to its line of the code or to the overview's fields. */
 function ProblemRow({ finding, taskId, onGo }: RowProps) {
-  const { field, line = 1, alias, message } = finding;
+  const { field, line = 1 } = finding;
   return (
     <div className="flex min-h-[30px] flex-wrap items-center gap-2">
       <Icon name="failed" className="text-bad" />
@@ -113,7 +113,7 @@ function ProblemRow({ finding, taskId, onGo }: RowProps) {
         }}
       >
         <strong>Error</strong> <span className="font-mono text-[12.5px]">{placeText(finding)}</span>{" "}
-        {(alias === undefined ? "" : alias + ": ") + message}
+        {faultText(finding)}
       </TextLink>
     </div>
   );

@@ -146,15 +146,18 @@ export function useFound(taskId: string, session: SessionState) {
   };
 }
 
-/** A finding in words: its line, and the tool that it is of. */
-export const findingText = ({ line, alias, message }: CheckFinding) =>
-  (line === undefined ? "" : "Line " + String(line) + ": ") + (alias === undefined ? "" : alias + ": ") + message;
+/** What is wrong, after the tool that it is of. The code stands beside a message that quotes what is not told. */
+export const faultText = ({ alias, code, message }: CheckFinding) =>
+  (alias === undefined ? "" : alias + ": ") + message + (message.includes("'…'") ? " " + code : "");
+
+const lineText = (finding: CheckFinding) =>
+  (finding.line === undefined ? "" : "Line " + String(finding.line) + ": ") + faultText(finding);
 
 /** What is wrong with one field in words, if anything is: of the tools, with one of them, or with none alone. */
 export function errorsOf(found: Found, key: keyof TaskValues, alias?: string) {
   const findings = found.state === "found" ? found.report.findings : [];
   const own = findings.filter(each => each.field === key && each.alias === alias);
-  return own.length > 0 ? own.map(findingText).join("; ") : undefined;
+  return own.length > 0 ? own.map(lineText).join("; ") : undefined;
 }
 
 const placeNames: Readonly<Record<string, string | undefined>> = fieldLabels;

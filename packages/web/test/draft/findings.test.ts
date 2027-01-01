@@ -21,6 +21,7 @@ const checkOf = (given: object, ...tasks: object[]) => {
 const own = reportOf(
   "t1",
   { field: "source", line: 3, message: "Not a number." },
+  { field: "source", line: 4, message: "Type '…'.", code: "TS2322" },
   { field: "tools", alias: "get", message: "Needs a namespace." },
 );
 
@@ -32,7 +33,7 @@ test("a finding stands at its field and line, and goes once the text is another"
   });
   expect(found).toMatchObject({ state: "found", elsewhere: 3 });
   expect([errorsOf(found, "source"), errorsOf(found, "tools", "get"), errorsOf(found, "tools", "set")]).toEqual([
-    "Line 3: Not a number.",
+    "Line 3: Not a number.; Line 4: Type '…'. TS2322",
     "get: Needs a namespace.",
     undefined,
   ]);
