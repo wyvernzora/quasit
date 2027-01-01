@@ -40,8 +40,8 @@ const calledTools = (tasks: readonly SelectedTask[]): readonly UsedTool[] =>
     ),
   );
 
-const connectionKey = (subjectId: string): AuthorityKey => ({ kind: "connection", subjectId });
-const grantKey = (connectionId: string, tool: string | null): AuthorityKey => ({
+export const connectionKey = (subjectId: string): AuthorityKey => ({ kind: "connection", subjectId });
+export const grantKey = (connectionId: string, tool: string | null): AuthorityKey => ({
   kind: "grant",
   subjectId: grantSubject(connectionId, tool),
 });

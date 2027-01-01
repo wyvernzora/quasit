@@ -756,27 +756,18 @@ The body of a run is given its argument, and must not ask the library for it, wh
 with anything but one string has no body: it ends as `record_invalid`, without a step.
 
 `src/saved/load/` then makes what the run is carried out with, from the argument and the versions and settings that it
-names. Nothing calls it yet. Nothing is looked up by a name of today, and nothing is compiled.
+names. Nothing calls it yet. The first two look up no name, setting or grant of today, and nothing is compiled. An error
+that is not a `RunRefusal` says nothing of the run.
 
-1. `readCase` reads the saved case that the run is a test of, if it is one, and nothing else. It gives `null` for any
-   other run.
-2. `savedEnvelope` gives the task, the input, the limits and the rules of a test as an envelope has them. It needs no
-   task, so it also says what a run was asked whose tasks cannot be read any more.
-3. `loadRun` holds the saved versions to the selectors as the reader does, and opens the product of each task in the
-   same pass. It gives the tasks for core, each with the selected name, and the selected version as its revision, and
-   the terms with what decides on each call. An error that is not a `RunRefusal` says nothing of the run.
-
-Three more kinds of damage come from `loadRun`. Another run that has none of this is carried out.
-
-| Damage           | What was found                                                                                |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `unknown_driver` | The run reaches a task of a driver that the server does not carry out.                        |
-| `unknown_abi`    | It reaches a task that was prepared for what this server cannot open.                         |
-| `other_tool`     | It may call a tool of the server's own that the server does not have, or has in another form. |
-
-The terms of a test grant every binding, as core takes no run with one that is not granted. What the test may not call
-is kept from it by its `live` targets and by the policy. Its own tools act on a state of its own. A connection that it
-may not call has no identity in the terms, so nothing is asked of it.
+1. `readCase` reads the saved case that the run is a test of, and nothing else. With it `savedEnvelope` gives the task,
+   the input, the limits and the rules of a test as an envelope has them, also of a run whose tasks cannot be read.
+2. `loadRun` proves the saved versions as the reader does and opens their products. It gives the tasks, each with its
+   version as the revision, the terms, and the policy that decides on each call. It also refuses a run that reaches a
+   task of a driver (`unknown_driver`) or an ABI (`unknown_abi`) that this server does not have, or that may call a tool
+   of the server's own which it does not have as it was (`other_tool`). The terms of a test grant every binding, as core
+   takes no run otherwise: its `live` targets and the policy keep it from the other calls.
+3. `savedPermission` is the `holdPermission` of the changes that the run makes. It locks the counts of
+   [the access that the run was given](#what-a-run-may-use) and compares them.
 
 ### What a run may use
 

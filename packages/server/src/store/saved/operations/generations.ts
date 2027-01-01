@@ -42,9 +42,12 @@ type Row = Readonly<Record<string, string>>;
 const lockWorkflows = `SELECT workflow_id, action_generation, timer_generation, effective_at::text
 FROM quasit_workflow_guard WHERE workflow_id = ANY($1::text[]) ORDER BY workflow_id COLLATE "C" FOR UPDATE`;
 
+/** Whoever locks more than one count does it in this order, so that nobody waits for a transaction that waits for it. */
+export const authorityOrder = 'ORDER BY kind COLLATE "C", subject_id COLLATE "C"';
+
 const lockAuthorities = `SELECT kind, subject_id, generation FROM quasit_authority
 WHERE (kind, subject_id) IN (SELECT * FROM unnest($1::text[], $2::text[]))
-ORDER BY kind COLLATE "C", subject_id COLLATE "C" FOR UPDATE`;
+${authorityOrder} FOR UPDATE`;
 
 const lockSecrets = `SELECT name, generation FROM quasit_secret_generation
 WHERE name = ANY($1::text[]) ORDER BY name COLLATE "C" FOR UPDATE`;
