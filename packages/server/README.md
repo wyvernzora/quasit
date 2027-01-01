@@ -1343,9 +1343,9 @@ The log has one line for each slot that a look takes, with the ID of its workflo
 | `run refused`  | The run may not be started as things are, by the code in `error`.                  |
 | `tick skipped` | The workflow was occupied (`busy`), or the slot became too old undecided (`late`). |
 
-A slot that is no longer for its timer to decide has no line, as after a change of its schedule. `schedules not read`
-says once that what is live cannot be read, which is tried again every second, and `schedule not read` that one
-workflow has a schedule that this server does not understand.
+A slot that is no longer for its timer to decide has no line, as after a change of its schedule, nor has one that still
+waits when the schedules are closed. `schedules not read` says once that what is live cannot be read, which is tried
+again every second, and `schedule not read` that one workflow has a schedule that this server does not understand.
 
 Open it after the installation of what is live and the host of the runs, and close it before them. `close` decides
 nothing more and waits for what is being prepared or decided.

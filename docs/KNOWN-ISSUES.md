@@ -805,6 +805,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   activation. If that is committed between the preparation of the run and the decision on its slot,
   usually within milliseconds, the slot is decided as `refused` and its run does not take place. The
   next slot is not affected. A fix would prepare the run once more before it is refused.
+- **A scheduled slot that could not be prepared is told only as `late`.** `settleSlot` in
+  `packages/server/src/saved/schedules/slot.ts` takes any failure of a preparation or a decision as
+  undecided and asks again. If damaged records fail it each time, the log says after 30 seconds that the
+  slot was too old, and not why. A fix would keep the code of the last failure for that line.
+- **A scheduled slot can be told as `late` after the clock of the database went back.** `decideSlot` in
+  `packages/server/src/store/schedules/decide.ts` answers `untimely` for a slot that is too old and for
+  one that is 30 seconds ahead or more. If the clock is set back by that much while a slot waits, the
+  log says `late`, and the run still starts once its time comes again. A fix would tell the two apart.
+- **A scheduled slot can go without a line in the log.** If the answer to the commit of its decision is
+  lost, the lock of the server goes with it, and nothing can be decided any more. `settleSlot` in
+  `packages/server/src/saved/schedules/slot.ts` then asks every second until the schedules are closed,
+  and the log never says what was decided, though `quasit_schedule_decision` does. A time that no look
+  reaches within 30 seconds, as while the process slept, is gone without a line as well, and so is a
+  slot that waits for a connection while the server closes, if the next server comes too late for it. A
+  fix would stop at a lost commit, and compare the last time that was looked at with the schedule.
 - **A request ID that was used tells somebody else so.** `findCommand`
   (`packages/server/src/store/saved/receipts/store.ts`) looks for the receipt before it asks whom the
   window of the ID was issued to. An ID of another person is therefore a conflict if it was used, and
@@ -845,9 +860,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/triggers/occurrences.ts` asks Croner for one time and takes it for the latest
   that is recent enough, because the times of a schedule are whole minutes of the Unix clock. That is
   untrue in a zone whose offset from UTC had seconds: in `Africa/Monrovia` before 7 January 1972,
-  Croner's times fall thirty seconds after the minute. It needs a `now` before that day, as no zone
-  has had such an offset since. Nothing calls the function yet. A fix would refuse a `now` before
-  1972, or walk Croner's times up to `now`.
+  Croner's times fall thirty seconds after the minute. It needs a `now` before that day, as no zone has
+  had such an offset since. A fix would refuse a `now` before 1972, or walk Croner's times up to `now`.
 - **The generation of a timer is compared as a number.** `isCurrentTimer` in
   `packages/server/src/triggers/occurrences.ts` compares `generation` with `===`. Postgres returns a
   `bigint` column as text, and the text `"3"` is not the number `3`. A caller that passes the row
@@ -869,8 +883,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
   the failure is kept. An ID of 2,600 random bytes was stored. `quasit_notice` has the same key. Saved
   connections and workflows have IDs of at most 200 characters. Only the decisions of a poll and of a
-  slot of a schedule write the tables, and nothing makes one yet. A fix would bound the ID where a
-  connection is named, or key the tables by a digest of it.
+  slot of a schedule write the tables. A fix would bound the ID where a connection is named, or key the
+  tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
   `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
   pending or ended with an error. If the library cancels a marked run before it ends, the run is
@@ -1668,9 +1682,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/store/saved/operations/generations.ts`). After the clock was set back, a later
   change can store an earlier time than the one before it, so that occurrences between the two could be
   made up for that an earlier change had ruled out. The decision of a slot and the preview of the next
-  ones read it (`packages/server/src/store/schedules/`), and nothing calls them yet. The effect is
-  small, since a slot has to be at most 30 seconds old and above every slot that was decided. A fix
-  would store the later of the two.
+  ones read it (`packages/server/src/store/schedules/`). The effect is small, since a slot has to be at
+  most 30 seconds old and above every slot that was decided. A fix would store the later of the two.
 - **A difference between the clocks of the server and the database counts against the time of a
   scheduled run.** The database's clock decides whether a slot is recent enough, but the library stamps
   the first claim of a run with the clock of the server's process. `decideFirstEntry` in
@@ -1685,9 +1698,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/schedules/decide.ts`). So if the clock of the database was a year ahead
   while a slot was decided, and is corrected, every slot of the year between is refused, most often as
   `passed`. `previewSlots` tells that they are held back. Neither a new activation nor `discardSlots`
-  lifts it. Nothing calls it yet. A fix would be a command that deletes the decisions that are in the
-  future, and lowers a `discarded_through` that is. A run that was started for a slot in the future
-  keeps that slot.
+  lifts it. A fix would be a command that deletes the decisions that are in the future, and lowers a
+  `discarded_through` that is. A run that was started for a slot in the future keeps that slot.
 - **The decisions and the starts of schedules are never deleted.** `quasit_schedule_decision` keeps a
   row for each timer that a workflow had, and `quasit_schedule_start` one for each scheduled run
   (`packages/server/src/store/schedules/schema.ts`). A start goes with the row of `quasit_run_admission`
