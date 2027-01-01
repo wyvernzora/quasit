@@ -1,17 +1,15 @@
 import { atMost } from "../../server/at-most.js";
-import { keepLooking } from "../../server/keep-looking.js";
 import { logSink } from "../../server/log-sink.js";
 import type { Queryable } from "../../store/queryable.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { readTimers } from "../../store/schedules/records.js";
 import type { ScheduledSlot } from "../../store/schedules/slot.js";
 import { dueOccurrence } from "../../triggers/occurrences.js";
+import { keepLookingAtLive } from "../timers/live.js";
 
 import { type ReadSchedules, savedTimes, scheduleReader } from "./live.js";
-import { againMs, type Scheduling, settleSlot } from "./slot.js";
+import { type Scheduling, settleSlot } from "./slot.js";
 
-/** Bounds what a clock that was set, a process that slept or a change that nobody told of can cost. */
-const longestPauseMs = 10_000;
 /** Each can hold what a run reaches, read from the stored tasks, and one of the sessions for reads. */
 const maxPreparing = 4;
 
@@ -53,32 +51,23 @@ export function openSchedules(given: Scheduling, timesOf = savedTimes): Schedule
   const inPlace = atMost(maxPreparing);
   /** The slots that are being decided, by their workflows. */
   const underWay = new Map<string, Promise<void>>();
-  let isUnread = false;
-  const looking = keepLooking(async stopping => {
+  const unread = { level: "error", msg: "schedules not read", code: "schedules_unavailable" };
+  const looking = keepLookingAtLive({ log: scheduling.log, unread }, async stopping => {
     // One that is decided during the look may be due by what was read before.
     const before = new Set(underWay.keys());
-    try {
-      const { due, nextInMs } = await lookAt(given.reads, schedulesOf, before);
-      isUnread = false;
-      for (const slot of due) {
-        const settling = settleSlot({ ...scheduling, schedulesOf, inPlace, stopping }, slot);
-        underWay.set(
-          slot.workflowId,
-          settling.finally(() => {
-            underWay.delete(slot.workflowId);
-            // Another time can have come meanwhile, and no look took it.
-            looking.look();
-          }),
-        );
-      }
-      return Math.min(nextInMs, longestPauseMs);
-    } catch {
-      if (!isUnread && !stopping.aborted) {
-        isUnread = true;
-        scheduling.log({ level: "error", msg: "schedules not read", code: "schedules_unavailable" });
-      }
-      return againMs;
+    const { due, nextInMs } = await lookAt(given.reads, schedulesOf, before);
+    for (const slot of due) {
+      const settling = settleSlot({ ...scheduling, schedulesOf, inPlace, stopping }, slot);
+      underWay.set(
+        slot.workflowId,
+        settling.finally(() => {
+          underWay.delete(slot.workflowId);
+          // Another time can have come meanwhile, and no look took it.
+          looking.look();
+        }),
+      );
     }
+    return nextInMs;
   });
   return {
     look: looking.look,

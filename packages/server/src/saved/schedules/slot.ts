@@ -11,11 +11,9 @@ import { prepareStart } from "../start/prepare.js";
 import type { Requesting } from "../start/request.js";
 import { slotOf } from "../start/slot.js";
 import type { Admitting, PreparedStart, Preparing } from "../start/start.js";
+import { againMs } from "../timers/live.js";
 
 import type { ReadSchedules } from "./live.js";
-
-/** How soon what could not be decided or read is looked at again. */
-export const againMs = 1_000;
 
 /** What slots are decided with. */
 export interface Scheduling extends Admitting, Pick<Requesting, "transact"> {

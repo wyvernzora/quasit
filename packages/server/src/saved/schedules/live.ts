@@ -1,13 +1,13 @@
 import type { Cron } from "croner";
 
 import type { Queryable } from "../../store/queryable.js";
-import { activatedPair, settingsRow, taskNames } from "../../store/saved/operations/live.js";
+import { taskNames } from "../../store/saved/operations/live.js";
 import type { LiveSchedule } from "../../store/schedules/decide.js";
 import type { LogEntry } from "../../triggers/run.js";
 import { scheduleOf } from "../../triggers/schedule-settings.js";
 import { problem } from "../activate/effect/input.js";
-import { decodeSettings, type SavedSettings } from "../activate/settings/form.js";
 import type { ScheduleProducer } from "../changes/workflow.js";
+import { type LiveWorkflows, readPerActivation } from "../timers/live.js";
 
 /** The times that a schedule names. */
 export type TimesOf = (schedule: ScheduleProducer) => Cron;
@@ -17,19 +17,17 @@ export const savedTimes: TimesOf = ({ cron, timezone }) => scheduleOf(undefined,
 /** What the schedules of an activation come to, by the IDs of their workflows. Those that are switched off are not there. */
 export type ReadSchedules = (db: Queryable, activationId: string) => Promise<ReadonlyMap<string, LiveSchedule>>;
 
-const scheduledIn = ({ workflows }: SavedSettings) =>
+const scheduledIn = ({ workflows }: LiveWorkflows) =>
   workflows.flatMap(({ producer, ...workflow }) =>
     workflow.enabled && producer.kind === "schedule" ? [{ ...workflow, producer }] : [],
   );
 
-/** Keeps what it read last. What an activation selects never changes, so that is read again only for another one. */
-export function scheduleReader(timesOf: TimesOf, log: (entry: LogEntry) => void): ReadSchedules {
-  async function read(db: Queryable, activationId: string) {
-    const { snapshotId, settingsId } = await activatedPair(db, activationId);
-    const workflows = scheduledIn(decodeSettings(await settingsRow(db, settingsId)));
+export const scheduleReader = (timesOf: TimesOf, log: (entry: LogEntry) => void): ReadSchedules =>
+  readPerActivation(async (db, live) => {
+    const workflows = scheduledIn(live);
     const names = await taskNames(
       db,
-      snapshotId,
+      live.snapshotId,
       workflows.map(({ taskId }) => taskId),
     );
     const schedules = new Map<string, LiveSchedule>();
@@ -46,12 +44,4 @@ export function scheduleReader(timesOf: TimesOf, log: (entry: LogEntry) => void)
       schedules.set(id, { schedule, overlap, facts: { name, target } });
     }
     return schedules;
-  }
-  let last: { readonly activationId: string; readonly schedules: ReadonlyMap<string, LiveSchedule> } | undefined;
-  return async (db, activationId) => {
-    if (last?.activationId !== activationId) {
-      last = { activationId, schedules: await read(db, activationId) };
-    }
-    return last.schedules;
-  };
-}
+  });
