@@ -215,6 +215,10 @@ import type {
 } from './types/savedPendingResponse.js';
 
 import type {
+  SavedPoll
+} from './types/savedPoll.js';
+
+import type {
   SavedRunPage
 } from './types/savedRunPage.js';
 
@@ -1535,6 +1539,31 @@ export const cancelSavedRun = async (runId: SavedId,
   {
     ...options,
     ...jsonRequestOptions('POST', emptyRequest, options?.headers)
+  }
+);}
+
+
+
+export const getReadPollUrl = (decisionId: SavedId,) => {
+
+
+
+
+  return `/v2/polls/${decisionId}`
+}
+
+/**
+ * Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided. It can still hold its workflow for a while, until nothing that its source began goes on any more.
+ * @summary Read how one poll of a workflow stands
+ */
+export const readPoll = async (decisionId: SavedId, options?: Parameters<typeof send>[1]): Promise<SavedPoll> => {
+
+  return send<SavedPoll>(getReadPollUrl(decisionId),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

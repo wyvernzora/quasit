@@ -112,3 +112,9 @@ export const statusOf = ({ id, workflowId, disposition, reason, runId }: Attempt
   ...(reason !== null && { reason }),
   ...(runId !== null && { runId }),
 });
+
+/** How a poll stands, or nothing if there is none. */
+export async function readPoll(db: Queryable, decisionId: string): Promise<PollStatus | undefined> {
+  const attempt = await readAttempt(db, decisionId);
+  return attempt && statusOf(attempt);
+}

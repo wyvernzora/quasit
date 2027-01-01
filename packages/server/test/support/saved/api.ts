@@ -206,7 +206,9 @@ export const apiOfStarts = async (url: string, opening: ReturnType<typeof decisi
   apiOn(await startingWorkspace(url, opening));
 
 /** As `apiOfStarts`, over this installation. */
-export async function apiOn<Workspace extends StartingWorkspace>(workspace: Workspace) {
+export async function apiOn<
+  Workspace extends Pick<StartingWorkspace, "pool" | "requesting" | "checks" | "saving" | "operating">,
+>(workspace: Workspace) {
   const { pool, requesting, checks, saving, operating } = workspace;
   const { installationId } = await readHeads(pool);
   const rules = { mayCheck: () => Promise.resolve(true), contextOf: requesting.contextOf };

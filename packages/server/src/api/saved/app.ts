@@ -10,6 +10,7 @@ import { checkDraftRoutes, checkTestRoutes, draftCheckRoutes } from "./checks.js
 import { failureOf } from "./failures.js";
 import { figureRoutes } from "./figures.js";
 import { noticeRoutes } from "./notices.js";
+import { pollRoutes } from "./polls.js";
 import { receiptRoutes } from "./receipts.js";
 import { reviewRoutes } from "./reviews.js";
 import { oneRunRoutes } from "./run.js";
@@ -42,6 +43,7 @@ export function savedApi(services: SavedServices) {
     ...oneRunRoutes(app, services),
     ...noticeRoutes(app, services),
     testResultRoutes(app, services),
+    ...pollRoutes(app, services),
   ];
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));

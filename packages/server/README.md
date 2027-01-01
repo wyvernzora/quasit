@@ -510,6 +510,7 @@ call to be made.
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `GET /v2/notices`                              | Failures that nobody was told of yet, the oldest first, in pages, and what blocks each  |
 | `POST /v2/notices/dismiss`                     | What is decided of the failure: that nobody is told, or what was decided before         |
+| `GET /v2/polls/{decisionId}`                   | What became of one poll of a workflow, with the ID of the run that it started           |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -561,6 +562,8 @@ call to be made.
 - To dismiss a failure takes the right to read and the right to change the settings, and so does the lookup of it. One
   of a run that the caller may not see is `404`, as one that never was. An answer never says who dismissed the failure
   or why, and neither does the receipt.
+- One poll is told with the ID of its run to whoever has the right to read at all. Nothing tells of the cursor, of what
+  the source returned or of the text of an error.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -1363,11 +1366,12 @@ Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has
 for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
 in `quasit_failure_episode`.
 
-Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll` and `lastPolls` takes the session of one `decide`, and
-locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each
-poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own before those. `holdPoll` locks
-the poll alone. `lastPolls` only reads, by an index on the timer of each poll, and locks nothing.
-`quasit_workflow_occupancy` is not created with the other tables of saved versions, and only tests create it yet.
+Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll`, `lastPolls` and `readPoll` takes the session of one
+`decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of
+`reconcilePolls` for each poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own
+before those. `holdPoll` locks the poll alone. `lastPolls` and `readPoll` only read and lock nothing, the first by an
+index on the timer of each poll. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and
+only tests create it yet.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only

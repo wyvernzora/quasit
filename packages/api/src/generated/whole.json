@@ -2916,6 +2916,55 @@
         }
       }
     },
+    "/v2/polls/{decisionId}": {
+      "get": {
+        "operationId": "readPoll",
+        "x-internal": true,
+        "summary": "Read how one poll of a workflow stands",
+        "description": "Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided. It can still hold its workflow for a while, until nothing that its source began goes on any more.\n",
+        "parameters": [
+          {
+            "name": "decisionId",
+            "in": "path",
+            "required": true,
+            "description": "The `decisionId` of a poll.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The poll as it is now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedPoll"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/receipts/lookup": {
       "post": {
         "operationId": "lookupReceipt",
@@ -6329,6 +6378,47 @@
           "state": {
             "type": "string",
             "const": "ended"
+          }
+        }
+      },
+      "SavedPoll": {
+        "type": "object",
+        "description": "One poll of a workflow. It tells nothing of the cursor or of what the source returned.",
+        "additionalProperties": false,
+        "required": [
+          "decisionId",
+          "workflowId",
+          "disposition"
+        ],
+        "properties": {
+          "decisionId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "workflowId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "disposition": {
+            "type": "string",
+            "description": "What was decided about it, once:\n\n- `running`: nothing yet.\n- `admitted`: the source returned items, and a run was queued for them.\n- `empty`: the source returned no items.\n- `failed`: the source failed, or returned something else than it may.\n- `refused`: the run may not be started. The next poll begins where this one did.\n- `busy`: something else occupied the workflow when the run was to be queued.\n- `superseded`: the workflow, or something that the poll uses, was changed meanwhile.\n- `cancelled`: it was stopped.\n- `interrupted`: the server was lost, so nobody knows how the source ended.\n",
+            "enum": [
+              "running",
+              "admitted",
+              "empty",
+              "failed",
+              "refused",
+              "busy",
+              "superseded",
+              "cancelled",
+              "interrupted"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "The code of what a `failed` or a `refused` one failed with."
+          },
+          "runId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The run that an `admitted` one queued."
           }
         }
       },
