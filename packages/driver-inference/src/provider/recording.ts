@@ -3,14 +3,18 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { type AssistantMessage, isContextOverflow, isRetryableAssistantError } from "@earendil-works/pi-ai";
 
+import type { JsonObject } from "@quasit/core";
+
+import type { ModelRecorder, ModelRequest, ResponseBounds, SendRequest } from "../driver/recorder.js";
+
 import type { ProviderFailure } from "./codex-errors.js";
-import { collectResponse, type ResponseBounds } from "./collect.js";
-import { type ModelRequest, modelRequest } from "./model-request.js";
+import { collectResponse } from "./collect.js";
+import { modelRequest } from "./model-request.js";
 import {
-  checkRecording,
   failRecording,
   inspectError,
   type Observation,
+  type Recording,
   recordingError,
   type Stream,
 } from "./observation.js";
@@ -32,19 +36,6 @@ export interface AnswerFailure {
 
 /** A finished response, with its classification if the provider ended it with an error. */
 export type RecordedAnswer = RecordedResponse & { failure?: AnswerFailure };
-
-export interface Recorder {
-  path: string;
-  /** The number the next request gets. It starts at zero with the invocation. */
-  nextAttempt: number;
-  bounds: ResponseBounds;
-  /**
-   * Resolve with the saved answer to the request. Without one, call `send` once and resolve with its answer after that
-   * is saved. Reject if the saved request differs, or if anything cannot be read or saved. It must settle by itself
-   * when the run is cancelled, since Pi waits for it.
-   */
-  record(request: ModelRequest, send: () => Promise<RecordedAnswer>): Promise<RecordedAnswer>;
-}
 
 export interface Exchange {
   model: Parameters<Stream>[0];
@@ -87,32 +78,50 @@ async function untilAbandoned<T>(work: Promise<T>, signal: AbortSignal) {
   }
 }
 
-async function receive(observation: Observation, bounds: ResponseBounds, exchange: Exchange, signal: AbortSignal) {
-  const { model, context, attempt } = exchange;
-  const seen: { recovery: AnswerFailure["recovery"]; broken?: { error: unknown } } = { recovery: "none" };
-  checkStopped(observation, attempt);
+interface Receiving {
+  bounds: ResponseBounds;
+  signal: AbortSignal;
+}
+
+/** What the collected response does not hold of its stream. */
+interface Seen {
+  recovery: AnswerFailure["recovery"];
+  broken?: { error: unknown };
+}
+
+async function* observed(
+  observation: Observation,
+  { model, context, attempt }: Exchange,
+  { signal }: Receiving,
+  seen: Seen,
+) {
   const options = attemptOptions({ ...attempt, options: { ...attempt.options, signal } });
-  const events = observation.stream(model, context, options);
-  async function* observed() {
-    try {
-      for await (const event of events) {
-        // At once, since the answer can still be refused.
-        if (event.type === "done") {
-          attempt.reservation?.report(event.message.usage);
-        }
-        if (event.type === "error") {
-          attempt.reservation?.report(event.error.usage);
-          inspectError(observation, event.error.errorMessage);
-          seen.recovery = recoveryAfter(event.error);
-        }
-        yield event;
+  try {
+    for await (const event of observation.stream(model, context, options)) {
+      // At once, since the answer can still be refused.
+      if (event.type === "done") {
+        attempt.reservation?.report(event.message.usage);
       }
-    } catch (error) {
-      seen.broken = { error };
-      throw error;
+      if (event.type === "error") {
+        attempt.reservation?.report(event.error.usage);
+        inspectError(observation, event.error.errorMessage);
+        seen.recovery = recoveryAfter(event.error);
+      }
+      yield event;
     }
+  } catch (error) {
+    seen.broken = { error };
+    throw error;
   }
-  const response = await untilAbandoned(collectResponse(observed(), bounds), signal).catch((error: unknown) => {
+}
+
+async function receive(observation: Observation, exchange: Exchange, receiving: Receiving): Promise<RecordedAnswer> {
+  const { attempt } = exchange;
+  const { bounds, signal } = receiving;
+  const seen: Seen = { recovery: "none" };
+  checkStopped(observation, attempt);
+  const events = observed(observation, exchange, receiving, seen);
+  const response = await untilAbandoned(collectResponse(events, bounds), signal).catch((error: unknown) => {
     checkStopped(observation, attempt);
     throw error instanceof ResponseError && error.reason === "source" && seen.broken ? seen.broken.error : error;
   });
@@ -125,12 +134,11 @@ async function receive(observation: Observation, bounds: ResponseBounds, exchang
     : response;
 }
 
-/** Send the request once, unless the recording has failed already. `stop` ends it, and is aborted if it fails. */
+/** Send the request once, unless the turn has ended already. `stop` ends it, and is aborted if it fails. */
 function sender(observation: Observation, bounds: ResponseBounds, exchange: Exchange, stop: AbortController) {
   const { options, reservation } = exchange.attempt;
   let called = false;
   return async (): Promise<RecordedAnswer> => {
-    checkRecording(observation);
     if (called) {
       const error = new Error("A model request can be sent only once");
       failRecording(observation, error);
@@ -139,7 +147,7 @@ function sender(observation: Observation, bounds: ResponseBounds, exchange: Exch
     called = true;
     const signal = options?.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
     try {
-      return await receive(observation, bounds, exchange, signal);
+      return await receive(observation, exchange, { bounds, signal });
     } catch (error) {
       // The recorder may wrap or hide it.
       failRecording(observation, error);
@@ -166,22 +174,34 @@ function deliver(observation: Observation, { failure, ...response }: RecordedAns
   return replayResponse({ ...response, timestamp: Date.now() }, failure && recoveries[failure.recovery]);
 }
 
+/** The recorder can keep its answer and `send`. The answer is copied at once, and `send` works no more after it. */
+async function acceptedAnswer(recorder: ModelRecorder, request: ModelRequest, send: SendRequest) {
+  let settled = false;
+  const sendWhileOpen: SendRequest = () =>
+    settled ? Promise.reject(new Error("A model request can be sent only while it is being recorded")) : send();
+  try {
+    return structuredClone(await recorder.record(request, sendWhileOpen)) as unknown as RecordedAnswer;
+  } finally {
+    settled = true;
+  }
+}
+
 /** Give Pi an answer only once it is recorded. Whatever prevents that is kept for the host, and Pi gets a fixed text. */
-export async function recordedStream(observation: Observation, recorder: Recorder, exchange: Exchange) {
+export async function recordedStream(observation: Observation, recording: Recording, exchange: Exchange) {
   const { model, context, attempt, summary } = exchange;
+  const { recorder } = recording;
   const stop = new AbortController();
   const send = sender(observation, recorder.bounds, exchange, stop);
   const sent: Promise<unknown>[] = [];
   try {
-    const place = { path: recorder.path, attempt: recorder.nextAttempt++, provider: model.provider, model: model.id };
+    const place = { attempt: recording.nextAttempt++, provider: model.provider, model: model.id };
     const request = modelRequest({ ...place, summary }, context, attempt.options);
-    const answer = await recorder.record(request, () => {
-      const answered = send();
+    const answer = await acceptedAnswer(recorder, request, () => {
+      const answered = send() as Promise<unknown> as Promise<JsonObject>;
       sent.push(answered);
       return answered;
     });
     await nextMillisecond();
-    checkRecording(observation);
     checkStopped(observation, attempt);
     return deliver(observation, answer);
   } catch (error) {

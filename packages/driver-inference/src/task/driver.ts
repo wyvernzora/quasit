@@ -1,7 +1,9 @@
-import { type Artifact, type TaskDriver, codes, type Invocation, QuasitError } from "@quasit/core";
+import { type Artifact, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { Model, Session, SessionOptions, Tool } from "../driver/contract.js";
+import type { InferenceInvocation } from "../driver/recorder.js";
 import type { Update } from "../driver/result.js";
+import type { InferenceDriver } from "../driver/runtime.js";
 
 function settings({ version, payload }: Artifact, models: readonly Model[]): SessionOptions {
   if (version !== 1) {
@@ -56,8 +58,8 @@ function progressForwarder(invocation: Invocation) {
 /** Each execution owns one session in the same pool as direct runtime calls. */
 export function inferenceTasks(
   models: readonly Model[],
-  createSession: (options: SessionOptions, invocation: Invocation) => Promise<Session>,
-): Pick<TaskDriver, "versions" | "open"> {
+  createSession: (options: SessionOptions, invocation: InferenceInvocation) => Promise<Session>,
+): Pick<InferenceDriver, "versions" | "open"> {
   return {
     versions: [1],
     async open(artifact, contract, invocation) {

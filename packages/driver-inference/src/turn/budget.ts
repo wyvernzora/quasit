@@ -13,7 +13,7 @@ export class Budget {
   #corrections = 0;
   #bytes = 0;
   #streamed = 0;
-  #failure: QuasitError | undefined;
+  #failure: Error | undefined;
 
   constructor(limits: Limits, update: Turn["update"], abort: () => void) {
     this.#limits = limits;
@@ -25,7 +25,7 @@ export class Budget {
     return this.#failure;
   }
 
-  fail(error: QuasitError) {
+  fail(error: Error) {
     this.#failure ??= error;
     this.#abort();
   }

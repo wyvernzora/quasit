@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { ModelRequest } from "../../src/provider/model-request.js";
-import type { RecordedAnswer, Recorder } from "../../src/provider/recording.js";
+import type { JsonObject } from "@quasit/core";
+
+import type { ModelRecorder, ModelRequest } from "../../src/driver/recorder.js";
 
 import { generous } from "./response.js";
 
@@ -13,11 +14,9 @@ export class AnswerStore {
   requests: ModelRequest[] = [];
 
   /** `accept` stands for the write of an answer: it can wait or fail. */
-  recorder(accept: () => Promise<void> = () => Promise.resolve()): Recorder {
+  recorder(accept: () => Promise<void> = () => Promise.resolve()): ModelRecorder {
     this.requests = [];
     return {
-      path: "0/1",
-      nextAttempt: 0,
       bounds: generous,
       record: async (request, send) => {
         this.requests.push(request);
@@ -28,7 +27,7 @@ export class AnswerStore {
           this.saved.set(request.attempt, JSON.stringify({ request, answer }));
           return answer;
         }
-        const entry = JSON.parse(text) as { request: ModelRequest; answer: RecordedAnswer };
+        const entry = JSON.parse(text) as { request: ModelRequest; answer: JsonObject };
         if (!isDeepStrictEqual(entry.request, request)) {
           throw mismatch;
         }

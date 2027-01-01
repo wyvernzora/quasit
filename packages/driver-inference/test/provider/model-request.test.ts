@@ -4,7 +4,7 @@ import type { Message, TextContent, ToolCall } from "@earendil-works/pi-ai";
 import { modelRequest } from "../../src/provider/model-request.js";
 import { piMessage } from "../support/response.js";
 
-const place = { path: "0", attempt: 3, provider: "faux", model: "faux-1", summary: false };
+const place = { attempt: 3, provider: "faux", model: "faux-1", summary: false };
 
 function conversation(timestamp: number, durationMs: number): Message[] {
   const host = { timestamp, durationMs };

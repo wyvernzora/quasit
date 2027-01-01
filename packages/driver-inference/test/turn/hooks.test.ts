@@ -127,7 +127,7 @@ test.each(["deadline", "turns", "cancelled"])(
     expect(turn.update).not.toHaveBeenCalled();
     expect(abort).toHaveBeenCalledTimes(reason === "cancelled" ? 0 : 1);
     if (reason !== "cancelled") {
-      expect(budget.failure?.code).toBe(reason === "deadline" ? codes.timeout : codes.limit);
+      expect(budget.failure).toMatchObject({ code: reason === "deadline" ? codes.timeout : codes.limit });
     }
     restore();
   },

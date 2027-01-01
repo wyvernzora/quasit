@@ -1,15 +1,16 @@
-import { codes, type Invocation, QuasitError } from "@quasit/core";
+import { codes, QuasitError } from "@quasit/core";
 
 import { bindSession } from "../session/bind.js";
 import { prepareSession, preparePrompt } from "../session/request.js";
 
 import type { Prompt, SessionOptions } from "./contract.js";
 import type { HostState } from "./host.js";
+import type { InferenceInvocation } from "./recorder.js";
 
 async function openSession(
   host: HostState,
   request: SessionOptions,
-  invocation?: Invocation,
+  invocation?: InferenceInvocation,
   signal = invocation?.signal,
 ) {
   if (host.closing) {
@@ -47,7 +48,7 @@ async function openSession(
 export async function createSession(
   host: HostState,
   options: SessionOptions,
-  invocation?: Invocation,
+  invocation?: InferenceInvocation,
   signal?: AbortSignal,
 ) {
   const opened = openSession(host, options, invocation, signal);

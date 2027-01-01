@@ -54,7 +54,8 @@ function throwProviderFailure(failure: Hooks["observer"]["failure"]) {
 
 export function turnFailure(error: unknown, turn: Turn, budget: Budget) {
   turn.signal.throwIfAborted();
-  if (isProviderAuthFailure(error)) {
+  // What ended the turn for the host is none of the provider's or Pi's errors, whatever its text says.
+  if (error !== budget.failure && isProviderAuthFailure(error)) {
     turn.providerAuthFailure?.();
     return budget.failure ?? authError();
   }

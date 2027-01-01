@@ -1,12 +1,8 @@
 import type { AssistantMessage, AssistantMessageEvent } from "@earendil-works/pi-ai";
 
-import { type FailureReason, projectResponse, type RecordedResponse, ResponseError } from "./response.js";
+import type { ResponseBounds } from "../driver/recorder.js";
 
-/** UTF-8 bytes of each delta, summed, and of the finished response as JSON text. */
-export interface ResponseBounds {
-  maxDeltaBytes: number;
-  maxResponseBytes: number;
-}
+import { type FailureReason, projectResponse, type RecordedResponse, ResponseError } from "./response.js";
 
 type TerminalEvent = Extract<AssistantMessageEvent, { type: "done" | "error" }>;
 

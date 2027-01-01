@@ -4,3 +4,4 @@ export { defaults as inferenceLimits } from "./driver/limits.js";
 export { SUBMIT } from "./turn/submission.js";
 export type { InferenceDriver } from "./driver/runtime.js";
 export type { InferenceDriverOptions } from "./driver/contract.js";
+export type { ModelRecorder } from "./driver/recorder.js";

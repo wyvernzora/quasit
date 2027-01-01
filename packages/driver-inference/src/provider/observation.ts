@@ -4,11 +4,11 @@ import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { codes, QuasitError } from "@quasit/core";
 
 import type { Budget } from "../turn/budget.js";
+import type { ModelRecorder } from "../driver/recorder.js";
 import type { Turn } from "../driver/runtime.js";
 
 import { isProviderAuthFailure } from "./auth.js";
 import type { ProviderFailure } from "./codex-errors.js";
-import type { Recorder } from "./recording.js";
 
 export type Stream = ModelRuntime["streamSimple"];
 
@@ -20,14 +20,18 @@ export interface Observation {
   compacting: boolean;
   failure: ProviderFailure | undefined;
   /** Records each answer before Pi gets it. Without one, Pi reads the provider's stream. */
-  recorder?: Recorder;
-  /** With a recorder, the first error that left a request unsent or its answer unrecorded. The turn cannot go on. */
-  fatal?: { readonly error: unknown };
+  recording: Recording | undefined;
 }
 
-/** Pi turns every error into a message, so the host reads the original here. */
-export function failRecording(observation: Observation, error: unknown) {
-  observation.fatal ??= { error };
+export interface Recording {
+  readonly recorder: ModelRecorder;
+  /** The number the next request gets, over every turn of the session. */
+  nextAttempt: number;
+}
+
+/** Pi turns every error into a message, so the turn ends here and keeps the original for the host. */
+export function failRecording({ budget }: Observation, error: unknown) {
+  budget.fail(error instanceof Error ? error : new Error("Model answer was not recorded", { cause: error }));
 }
 
 /** The text reaches Pi, which must neither retry nor compact after it. */
@@ -35,8 +39,8 @@ export function recordingError() {
   return new QuasitError(codes.internal, "Model answer was not recorded");
 }
 
-export function checkRecording(observation: Observation) {
-  if (observation.fatal) {
+export function checkRecording({ budget }: Observation) {
+  if (budget.failure) {
     throw recordingError();
   }
 }

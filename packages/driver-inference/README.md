@@ -139,6 +139,24 @@ reports `invocation.drained` right after it issues each one. A served run has no
 - `totalTokens` sums the harness's reported totals directly. Adding the breakdowns again would
   double-count tokens.
 
+## Recorded answers
+
+A host that must not act on an answer before it is stored passes a `ModelRecorder` as `recorder`, beside the
+other members of the invocation, in a wrapper of the driver's `open`. Without one nothing changes.
+
+The driver then asks `recorder.record(request, send)` for every request of the session, one at a time:
+turns, corrections, retries and summaries. `request` is JSON data, and two requests that ask the model the
+same are deeply equal. `request.attempt` counts them from zero over the whole invocation. The recorder
+resolves with the saved answer, or calls `send` once and resolves with its answer once that is saved. Until
+then Pi has nothing of the answer: no text, no tool call and no usage.
+
+- **A saved answer** reads no credentials, reserves no request, opens no stream and reports no `usage` event.
+  Who counts a run's requests and tokens has to count those of a saved answer itself.
+- **A rejection**, such as for a request that differs from the saved one, ends the task with that error. The
+  model never sees it, no tool fails with it and nothing is asked again.
+- **`bounds`** limit the bytes of an answer. One that passes them ends the task too.
+- **An answer is private** and only this driver reads it. Its form can change with the driver's version.
+
 ## OpenAI Codex OAuth
 
 Sign in on the host with the intended account. From the repository root after building, use the

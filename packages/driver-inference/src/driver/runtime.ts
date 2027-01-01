@@ -1,4 +1,4 @@
-import type { compileSchema, Invocation, TaskDriver } from "@quasit/core";
+import type { Artifact, compileSchema, Contract, Execution, TaskDriver } from "@quasit/core";
 
 import type { Metrics } from "./metrics.js";
 import {
@@ -11,11 +11,12 @@ import {
   type Session,
 } from "./contract.js";
 import { type Limits } from "./limits.js";
+import type { InferenceInvocation } from "./recorder.js";
 import { type Result, type Update } from "./result.js";
 
 /** All model attempts share the same deadline. */
 export interface Turn {
-  invocation?: Invocation | undefined;
+  invocation?: InferenceInvocation | undefined;
   prompt: string;
   outputSchema?: JsonObject | undefined;
   signal: AbortSignal;
@@ -43,11 +44,12 @@ export type BoundOptions = Omit<SessionOptions, "tools"> & { tools: readonly Bou
 
 export interface Backend {
   models: readonly Model[];
-  open(options: BoundOptions, limits: Limits, invocation?: Invocation): Promise<Conversation>;
+  open(options: BoundOptions, limits: Limits, invocation?: InferenceInvocation): Promise<Conversation>;
   settle(): Promise<void>;
 }
 
 export interface InferenceDriver extends TaskDriver {
+  open(artifact: Artifact, contract: Contract, invocation: InferenceInvocation): Promise<Execution>;
   stats(): Metrics["stats"];
   /**
    * Change the cap on sessions, or restore the default of eight without a value. No session is closed: past a lowered

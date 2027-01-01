@@ -1,29 +1,8 @@
-import {
-  type Context,
-  type JsonValue,
-  type Message,
-  type SimpleStreamOptions,
-  toToolDeclaration,
-} from "@earendil-works/pi-ai";
+import { type Context, type Message, type SimpleStreamOptions, toToolDeclaration } from "@earendil-works/pi-ai";
+
+import type { ModelRequest } from "../driver/recorder.js";
 
 import { projectResponse, ResponseError } from "./response.js";
-
-/** One request to a model as JSON data. Two requests that ask the model the same are deeply equal. All of it is private. */
-export interface ModelRequest {
-  /** The path of the invocation that makes the request. */
-  path: string;
-  /** Its number among the requests of that invocation, from zero. Summaries, repairs and retries count too. */
-  attempt: number;
-  provider: string;
-  model: string;
-  /** Whether it asks for a summary of the conversation. */
-  summary: boolean;
-  /** Only what the caller supplied: a default that the provider fills in is not here. */
-  options: Record<string, JsonValue>;
-  systemPrompt?: string;
-  tools?: JsonValue[];
-  messages: JsonValue[];
-}
 
 /** Name every field the model can see: a message also holds times and host details, which differ in a later run. */
 function visibleContent(message: Message) {
@@ -62,7 +41,7 @@ function visibleOptions(options: SimpleStreamOptions = {}) {
   return { reasoning, thinkingBudgets, toolChoice, temperature, samplingParams, maxTokens };
 }
 
-type Place = Pick<ModelRequest, "path" | "attempt" | "provider" | "model" | "summary">;
+type Place = Pick<ModelRequest, "attempt" | "provider" | "model" | "summary">;
 
 /** Pi goes on to change its messages, so what is returned shares nothing with them. */
 export function modelRequest(place: Place, context: Context, options?: SimpleStreamOptions): ModelRequest {

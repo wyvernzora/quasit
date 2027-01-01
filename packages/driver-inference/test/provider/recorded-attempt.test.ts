@@ -1,8 +1,9 @@
 import { once } from "node:events";
 import { setImmediate } from "node:timers/promises";
 
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import {
+  type AssistantMessage,
   type AssistantMessageEvent,
   type Context,
   isContextOverflow,
@@ -10,15 +11,15 @@ import {
   normalizeContext,
 } from "@earendil-works/pi-ai";
 
-import { codes, QuasitError } from "@quasit/core";
+import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
 import { limitsFor } from "../../src/driver/limits.js";
+import type { ModelRecorder } from "../../src/driver/recorder.js";
 import type { Observation, Stream } from "../../src/provider/observation.js";
-import type { Recorder } from "../../src/provider/recording.js";
 import { sendObserved } from "../../src/provider/send.js";
 import { Budget } from "../../src/turn/budget.js";
 import { AnswerStore, mismatch } from "../support/recording.js";
-import { eventsOf, piMessage, start, terminal } from "../support/response.js";
+import { collected, eventsOf, piMessage, start, terminal } from "../support/response.js";
 
 const model = { id: "faux-1", provider: "faux", api: "faux-api" } as Parameters<Stream>[0];
 const context = normalizeContext({ messages: [{ role: "user", content: "hi", timestamp: 1 }] });
@@ -26,7 +27,7 @@ const partial = piMessage({ stopReason: "pending", content: [] });
 const delta: AssistantMessageEvent = { type: "text_delta", contentIndex: 0, delta: "x".repeat(50), partial };
 
 /** The session's side of one turn, over a provider that asks for the reservation before it answers, as Pi does. */
-function turnOver(recorder: Recorder, events: () => AsyncIterable<AssistantMessageEvent>) {
+function turnOver(recorder: ModelRecorder, events: () => AsyncIterable<AssistantMessageEvent>) {
   const signal = new AbortController().signal;
   const reserveModelRequest = vi.fn();
   const emit = vi.fn();
@@ -57,7 +58,7 @@ function turnOver(recorder: Recorder, events: () => AsyncIterable<AssistantMessa
     stream: (_model, _context, options) => answer(options) as never,
     compacting: false,
     failure: undefined,
-    recorder,
+    recording: { recorder, nextAttempt: 0 },
   };
   const send = (options?: Parameters<Stream>[2], asked: Context = context) =>
     sendObserved(observation, model, asked, options);
@@ -91,9 +92,9 @@ test.each([
   expect(message).toMatchObject(failed);
   expect([isRetryableAssistantError(message), isContextOverflow(message)]).toStrictEqual([false, false]);
   if (cause === broken) {
-    expect(observation.fatal?.error).toBe(broken);
+    expect(observation.budget.failure).toBe(broken);
   } else {
-    expect(observation.fatal?.error).toMatchObject(cause);
+    expect(observation.budget.failure).toMatchObject(cause);
   }
   expect(store.saved.size).toBe(0);
   expect(emit).toHaveBeenCalledOnce();
@@ -112,7 +113,7 @@ test("a cancelled request keeps the reason of its cancellation and ends as abort
     yield terminal(piMessage({ stopReason: "error", errorMessage: "terminated" }));
   });
   await expect(send({ signal: controller.signal }).result()).resolves.toMatchObject({ stopReason: "aborted" });
-  expect(observation.fatal?.error).toBe(reason);
+  expect(observation.budget.failure).toBe(reason);
   expect(store.saved.size).toBe(0);
   expect(emit).toHaveBeenCalledOnce();
 });
@@ -125,7 +126,7 @@ test("a refused reservation is no answer of the provider", async () => {
     throw denied;
   });
   await expect(send().result()).resolves.toMatchObject(failed);
-  expect(observation.fatal?.error).toBe(denied);
+  expect(observation.budget.failure).toBe(denied);
   expect(store.saved.size).toBe(0);
   expect(emit).not.toHaveBeenCalled();
 });
@@ -139,7 +140,7 @@ test("a recorder that asks for a second request gets none", async () => {
   };
   const { observation, send, signals } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
   await expect(send().result()).resolves.toMatchObject(failed);
-  expect(observation.fatal?.error).toMatchObject({ message: "A model request can be sent only once" });
+  expect(observation.budget.failure).toMatchObject({ message: "A model request can be sent only once" });
   expect(signals).toHaveLength(1);
 });
 
@@ -160,7 +161,7 @@ test.each([
   expect(await second.send().result()).toStrictEqual({ ...message, timestamp: expect.any(Number) as number });
   for (const { observation } of [first, second]) {
     expect(observation.failure).toBe(category);
-    expect(observation).not.toHaveProperty("fatal");
+    expect(observation.budget.failure).toBeUndefined();
   }
   expect(first.providerAuthFailure).toHaveBeenCalledTimes(category === "auth" ? 1 : 0);
   expect(second.providerAuthFailure).not.toHaveBeenCalled();
@@ -202,42 +203,44 @@ test.each(stops)("a whole answer that ends after the %s is neither saved nor giv
   });
   const message = await harness.send({ signal: controller.signal }).result();
   expect(message).toMatchObject({ content: [], errorMessage: failed.errorMessage });
-  expect(harness.observation.fatal?.error).toBe(cancelled);
+  expect(harness.observation.budget.failure).toBe(cancelled);
   expect(store.saved.size).toBe(0);
 });
 
-test("an answer saved while its turn is cancelled is not given to Pi", async () => {
-  const controller = new AbortController();
-  const store = new AnswerStore();
-  const recorder = store.recorder(() => {
-    controller.abort(cancelled);
-    return Promise.resolve();
-  });
-  const { observation, send } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
-  await expect(send({ signal: controller.signal }).result()).resolves.toMatchObject({ content: [] });
-  expect(observation.fatal?.error).toBe(cancelled);
-});
+/** Do something once the recorder has answered and before Pi has the answer, which waits for the clock. */
+async function beforeDelivery(result: Promise<AssistantMessage>, answered: Promise<unknown>, act: () => void) {
+  await answered;
+  await setImmediate();
+  act();
+  vi.setSystemTime(Date.now() + 1);
+  return result;
+}
 
-test("an answer whose turn is cancelled just before its delivery is not given to Pi", async () => {
+test("after its answer a recorder can change it no more, and a cancelled turn does not get it", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
-  const controller = new AbortController();
-  const accepted = Promise.withResolvers<undefined>();
-  const recorder = new AnswerStore().recorder(() => {
-    accepted.resolve(undefined);
-    return Promise.resolve();
-  });
-  const { observation, send } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
-  try {
-    const result = send({ signal: controller.signal }).result();
-    await accepted.promise;
-    await setImmediate();
-    controller.abort(cancelled);
-    vi.setSystemTime(Date.now() + 1);
-    await result;
-    expect(observation.fatal?.error).toBe(cancelled);
-  } finally {
+  onTestFinished(() => {
     vi.useRealTimers();
-  }
+  });
+  const recorder = new AnswerStore().recorder();
+  let answered = Promise.withResolvers<JsonObject>();
+  recorder.record = async (_request, send) => {
+    const answer = await send();
+    answered.resolve(answer);
+    return answer;
+  };
+  const { observation, send } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
+  const changed = beforeDelivery(send().result(), answered.promise, () => {
+    void answered.promise.then(answer => Object.assign(answer, { content: [] }));
+  });
+  await expect(changed).resolves.toMatchObject({ content: piMessage().content });
+
+  answered = Promise.withResolvers();
+  const controller = new AbortController();
+  const stopped = beforeDelivery(send({ signal: controller.signal }).result(), answered.promise, () => {
+    controller.abort(cancelled);
+  });
+  await expect(stopped).resolves.toMatchObject({ content: [] });
+  expect(observation.budget.failure).toBe(cancelled);
 });
 
 test("a cancelled turn keeps its reason when the stream breaks on it", async () => {
@@ -248,7 +251,7 @@ test("a cancelled turn keeps its reason when the stream breaks on it", async () 
     throw broken;
   });
   await expect(send({ signal: controller.signal }).result()).resolves.toMatchObject({ stopReason: "aborted" });
-  expect(observation.fatal?.error).toBe(cancelled);
+  expect(observation.budget.failure).toBe(cancelled);
 });
 
 test("a turn cancelled while the recorder looks for the answer opens no stream", async () => {
@@ -260,22 +263,25 @@ test("a turn cancelled while the recorder looks for the answer opens no stream",
   };
   const { observation, send, signals } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
   await send({ signal: controller.signal }).result();
-  expect(observation.fatal?.error).toBe(cancelled);
+  expect(observation.budget.failure).toBe(cancelled);
   expect(signals).toHaveLength(0);
 });
 
 const lost = new Error("the store is gone");
 
-test("a recorder that has failed can no longer send", async () => {
+test.each([
+  ["failed", () => Promise.reject(lost)],
+  ["answered", () => collected(piMessage()) as Promise<unknown> as Promise<JsonObject>],
+])("a recorder that has %s can no longer send", async (_name, settle) => {
   let retained: (() => Promise<unknown>) | undefined;
   const recorder = new AnswerStore().recorder();
   recorder.record = (_request, send) => {
     retained = send;
-    return Promise.reject(lost);
+    return settle();
   };
   const { send, signals, reserveModelRequest } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
-  await expect(send().result()).resolves.toMatchObject(failed);
-  await retained?.().catch(() => undefined);
+  await send().result();
+  await expect(retained?.()).rejects.toThrow("only while it is being recorded");
   expect(signals).toHaveLength(0);
   expect(reserveModelRequest).not.toHaveBeenCalled();
 });
@@ -298,7 +304,7 @@ test("a recorder that fails while the request runs ends it, and its usage is sti
     yield terminal(piMessage({ content: [], stopReason: "aborted" }));
   });
   await send({ signal: controller.signal }).result();
-  expect(observation.fatal?.error).toBe(lost);
+  expect(observation.budget.failure).toBe(lost);
   expect(signals[0]?.aborted).toBe(true);
   expect(emit.mock.calls).toMatchObject([[{ type: "usage", usage: { totalTokens: 17, complete: true } }]]);
 });
@@ -346,35 +352,13 @@ test("a source that ignores its cancellation keeps Pi waiting for a second at mo
       stopReason: "aborted",
       errorMessage: failed.errorMessage,
     });
-    expect(observation.fatal?.error).toBe(cancelled);
+    expect(observation.budget.failure).toBe(cancelled);
     expect(emit.mock.calls).toStrictEqual([[{ type: "usage", usage: { complete: false } }]]);
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     release.resolve(undefined);
     vi.useRealTimers();
   }
-});
-
-test.each([
-  ...stops.filter(([name]) => name !== "cancellation"),
-  [
-    "turn allowance",
-    ({ observation }: Harness) => {
-      observation.budget = new Budget(limitsFor({ maxTurns: 1 }), vi.fn(), vi.fn());
-      observation.budget.beginRequest();
-    },
-  ] as const,
-])("a request refused for the %s before it starts is kept for the host", (_name, stop) => {
-  const harness = turnOver(new AnswerStore().recorder(), () => eventsOf());
-  stop(harness, new AbortController());
-  let thrown: unknown;
-  try {
-    harness.send();
-  } catch (error) {
-    thrown = error;
-  }
-  expect(thrown).toBeInstanceOf(QuasitError);
-  expect(harness.observation.fatal?.error).toBe(thrown);
 });
 
 const tool = { name: "lookup", description: "Find", parameters: { type: "object" } };
@@ -408,9 +392,9 @@ test.each<[string, Context, Parameters<Stream>[2]]>([
   await turnOver(store.recorder(), events).send({ reasoning: "low" }, asked).result();
   const same = turnOver(store.recorder(), events);
   await same.send({ reasoning: "low" }, asked).result();
-  expect([same.observation.fatal, same.signals]).toStrictEqual([undefined, []]);
+  expect([same.observation.budget.failure, same.signals]).toStrictEqual([undefined, []]);
   const { observation, send, signals } = turnOver(store.recorder(), events);
   await send(options, changed).result();
-  expect(observation.fatal?.error).toBe(mismatch);
+  expect(observation.budget.failure).toBe(mismatch);
   expect(signals).toHaveLength(0);
 });

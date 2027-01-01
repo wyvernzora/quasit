@@ -1,10 +1,11 @@
 import { ModelRuntime, createAgentSession, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 
-import { codes, type Invocation, QuasitError } from "@quasit/core";
+import { codes, QuasitError } from "@quasit/core";
 
 import { type Model, type InferenceDriverOptions } from "../driver/contract.js";
 import type { Limits } from "../driver/limits.js";
+import type { InferenceInvocation } from "../driver/recorder.js";
 import type { BoundOptions, Conversation } from "../driver/runtime.js";
 import { sessionRequests, type SessionRequests } from "../provider/requests.js";
 import { runTurn } from "../turn/run.js";
@@ -54,11 +55,11 @@ async function openConversation(
   pi: PiCatalog,
   options: BoundOptions,
   limits: Limits,
-  invocation: Invocation | undefined,
+  invocation: InferenceInvocation | undefined,
 ): Promise<Conversation> {
   const model = requireModel(pi, options);
   const tools = new Map(options.tools.map(tool => [tool.name, tool.validate]));
-  const requests = sessionRequests(pi.runtime);
+  const requests = sessionRequests(pi.runtime, invocation?.recorder);
   const { session } = await createAgentSession(agentSessionOptions(model, options, requests));
   return {
     prompt: turn => runTurn({ session, requests, options, limits, validators: tools }, { ...turn, invocation }),
