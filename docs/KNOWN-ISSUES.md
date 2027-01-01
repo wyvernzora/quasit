@@ -569,9 +569,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   lock on the workflow. Without that lock an `open` of a run and a `handOff` to the same run can both
   insert its queued segment, and the hand-off fails on the primary key: its transaction is aborted with
   the database's error. Other pairs of calls find what was recorded or are refused as `invalid`. Nothing
-  is recorded twice. The one caller, the decision of a poll, holds the lock. `ON CONFLICT DO NOTHING` on
-  the move is no fix by itself, since the poll would be ended though no run was queued for it. A fix
-  must leave the poll open when nothing is inserted.
+  is recorded twice. Its two callers, the decisions of a poll and of a slot of a schedule, hold the
+  lock. `ON CONFLICT DO NOTHING` on the move is no fix by itself, since the poll would be ended though
+  no run was queued for it. A fix must leave the poll open when nothing is inserted.
 - **A generation of a run's occupancy that is too large for its column is answered `unavailable`.**
   The store accepts any safe whole number (`validGenerations` in
   `packages/server/src/store/occupancy/segment.ts`), but the column is a Postgres `integer`. `enter`,
@@ -668,9 +668,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/connections/src/load-connections.ts` allows a longer ID, and Postgres refuses the index
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
   the failure is kept. An ID of 2,600 random bytes was stored. `quasit_notice` has the same key. Saved
-  connections and workflows have IDs of at most 200 characters. Only the decision of a poll writes the
-  tables, and nothing makes one yet. A fix would bound the ID where a connection is named, or key the
-  tables by a digest of it.
+  connections and workflows have IDs of at most 200 characters. Only the decisions of a poll and of a
+  slot of a schedule write the tables, and nothing makes one yet. A fix would bound the ID where a
+  connection is named, or key the tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
   `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
   pending or ended with an error. If the library cancels a marked run before it ends, the run is
@@ -1431,8 +1431,30 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   fires stores the database's time as `effective_at` in `quasit_workflow_guard`
   (`packages/server/src/store/saved/operations/generations.ts`). After the clock was set back, a later
   change can store an earlier time than the one before it, so that occurrences between the two could be
-  made up for that an earlier change had ruled out. Nothing reads it yet. A fix would store the later of
-  the two.
+  made up for that an earlier change had ruled out. The decision of a slot and the preview of the next
+  ones read it (`packages/server/src/store/schedules/`), and nothing calls them yet. The effect is
+  small, since a slot has to be at most 30 seconds old and above every slot that was decided. A fix
+  would store the later of the two.
+- **A difference between the clocks of the server and the database counts against the time of a
+  scheduled run.** The database's clock decides whether a slot is recent enough, but the library stamps
+  the first claim of a run with the clock of the server's process. `decideFirstEntry` in
+  `packages/server/src/store/schedules/start.ts` compares that claim with the slot, so a server whose
+  clock is more than 30 seconds ahead of the other skips as `late` nearly every scheduled run, all but
+  one that it claims before its slot. One that is more than 30 seconds behind can skip them as `early`.
+  Nothing calls it yet. A fix would measure the difference at the start of the server and report it, or
+  take the time of the claim from the database.
+- **A database clock that was ahead once holds a schedule back until that time has come.** A slot is
+  decided only if it is above every slot that was decided (`hindrance` in
+  `packages/server/src/store/schedules/decide.ts`). So if the clock of the database was a year ahead
+  while a slot was decided, and is corrected, every slot of the year between is refused, most often as
+  `passed`. `previewSlots` tells that they are held back. Neither a new activation nor `discardSlots`
+  lifts it. Nothing calls it yet. A fix would be a command that deletes the decisions that are in the
+  future, and lowers a `discarded_through` that is. A run that was started for a slot in the future
+  keeps that slot.
+- **The decisions and the starts of schedules are never deleted.** `quasit_schedule_decision` keeps a
+  row for each timer that a workflow had, and `quasit_schedule_start` one for each scheduled run
+  (`packages/server/src/store/schedules/schema.ts`). Nothing writes them yet. A fix would delete the
+  decisions up to the answer of `discardSlots`, and a start with its run.
 - **The first change of the settings after a start compiles the input schema of every workflow.** With
   100 workflows it took 2 seconds here with small schemas and 16 with large ones
   (`packages/server/src/saved/activate/effect/`). The process gives way between two of them, for at most
@@ -2133,14 +2155,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **Some rules of the due time of a schedule have no test.** In
   `packages/server/test/triggers/occurrences.test.ts` no case gives `isCurrentTimer` an enabled
   generation lower than the fired one, so a comparison with `<=` passes every test. No case calls
-  `dueOccurrence` around a local hour that a clock change skips, and none gives it a `lastDecidedAt`
-  or a `discardedThrough` ahead of `now`. The code is right in each of these today. A fix would add
-  the cases.
+  `dueOccurrence` around a local hour that a clock change skips. Nor does a test fail if `decideSlot` in
+  `packages/server/src/store/schedules/decide.ts` reads the time before it has its locks, so that a slot
+  which waits for them past its 30 seconds would still be decided. The code is right in all three today.
+  A fix would add the cases.
 - **No test inserts a row against the constraints on the notices of failures.** They are in
   `packages/server/src/store/notices/schema.ts` and `events.ts` and refuse a decision or a failure
   without the members of its kind. They were tried by hand. The code writes nothing that they refuse,
   but for a dismissal by an actor without a name, which would be answered as `unavailable`. A fix would
   be a table of refused rows and a check of the actor in `packages/server/src/runs/notices/dismiss.ts`.
+- **No test inserts a row against the constraints on the decisions of schedules.** That covers the
+  foreign keys, the checks and the two unique keys in `packages/server/src/store/schedules/schema.ts`.
+  The code keeps to them by its locks. A fix would insert a row against each one.
 - **No test covers the check of the principal of an arriving command.** With
   `requirePrincipal(principal)` removed from `bindingOf` in
   `packages/server/src/store/saved/receipts/store.ts`, every test in
