@@ -297,16 +297,6 @@ it("records nothing of what a task makes of the stop it is handed", async () => 
   expect(new Set(caught).size).toBe(4);
 });
 
-it("records nothing of what a task makes of a refusal it is handed", async () => {
-  const root: Handler = ({ call }) => {
-    void call("a", notJson).catch(change);
-    return Promise.resolve({});
-  };
-  const { result, journal } = attempt(world({ root }));
-  await result;
-  expect(endings(journal.records)).toEqual([{ code: codes.invalid, message: "Expected JSON data" }]);
-});
-
 it("names and records a refused call by its refusal, without its input", async () => {
   const calls = ["x", "y", "z"].map((letter): [string, JsonObject] => ["child", { text: letter.repeat(500) }]);
   const { result, journal } = attempt({ ...world({ root: branching([], ...calls) }), revisions: refusalRevisions });

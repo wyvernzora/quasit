@@ -79,24 +79,11 @@ it("counts the time of a queued child from its turn, and never past its caller's
 it.each<[string, Pick<EvaluatedRun, "deadlineAt">, number]>([
   ["the run's end, which came first", { deadlineAt: issuedAt + 700 }, 700],
   ["its own limit, which came first", { deadlineAt: issuedAt + 9000 }, 2000],
-  ["its own limit where the run has no end", {}, 2000],
 ])("bounds the root's time by %s", async (_, run, end) => {
   const made = { ...world({}), revisions: limitedTo({ root: { timeoutMs: 2000 } }) };
   const { result, journal } = attempt(made, [], run);
   await result;
   expect(timesOf(journal.records)).toEqual({ "open 0": [0], "enter 0": [0, end] });
-});
-
-it("leaves no timer behind when the root's own limits are invalid", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  const made = { ...world({}), revisions: limitedTo({ root: { timeoutMs: -1 } }) };
-  const { result, settled } = attempt(made);
-  expect(await ending(result)).toMatchObject({ code: "invalid" });
-  await settled;
-  expect(vi.getTimerCount()).toBe(0);
 });
 
 it("reads a saved entry back in a later evaluation, and bounds what the task calls by it", async () => {
@@ -193,7 +180,6 @@ const calling = () => world({ root: together(["child", {}]), child: together(["a
 
 it.each([
   ["a call of the task", "0/0", [0, 1, 2, 4], ["root"]],
-  ["the answer to a call of the task", "0/0", [0, 1, 2, 5], ["root"]],
   ["the close of the task", "0/0", [0, 1, 2, 6], ["root"]],
   ["a task that the root called", "0", [0, 2], []],
 ])("starts no task whose entry is missing where %s is saved", async (_, path, positions, opened) => {

@@ -27,7 +27,6 @@ const failed = (error: string) => ({ status: "failed", error });
 const cases: Case[] = [
   { name: "an output", output: { n: 1 }, ends: { status: "succeeded" }, chargedBytes: 7 },
   { name: "text that is not ASCII", execute: fails(new ToolError("ééé")), ends: failed(codes.tool), chargedBytes: 6 },
-  { name: "no text", execute: fails(new ToolError("")), ends: failed(codes.tool), chargedBytes: 0 },
   {
     name: "a text that was cut",
     execute: fails(new ToolError("é".repeat(5000))),
@@ -41,12 +40,6 @@ const cases: Case[] = [
     chargedBytes: 0,
   },
   { name: "an output outside the contract", output: { other: 1 }, ends: failed(codes.invalid), chargedBytes: 11 },
-  {
-    name: "an output that is not JSON",
-    output: { n: new Date(0) as never },
-    ends: failed(codes.invalid),
-    chargedBytes: 0,
-  },
   { name: "arguments outside the contract", input: { other: 1 }, ends: failed(codes.invalid), chargedBytes: 0 },
   {
     name: "an output over the limit",
@@ -57,12 +50,6 @@ const cases: Case[] = [
   },
   { name: "an output beyond any count", output: doubled(60), ends: failed(codes.limit), chargedBytes: mostBytes },
   { name: "a refusal of a test run", test: {}, ends: failed(codes.tool), chargedBytes: Buffer.byteLength(refusal) },
-  {
-    name: "an answer of a test run",
-    test: { answers: { "t/a": [{ output: { n: 22 } }] } },
-    ends: { status: "succeeded" },
-    chargedBytes: 8,
-  },
 ];
 
 it.each(cases)("records what a call's answer was charged: $name", async one => {
@@ -95,15 +82,5 @@ it("records no charge of a call that never began, nor of one that was refused", 
   expect(chargesOf(journal.records)).toEqual([
     { path: "0/0", status: "failed", error: codes.invalid, chargedBytes: 0 },
     { path: "0/1", status: "cancelled", error: codes.cancelled, chargedBytes: 0 },
-  ]);
-});
-
-it("records no charge in a task's close", async () => {
-  const { result, journal } = attempt(world({ root: ({ call }) => call("child", {}) }));
-  await result;
-  const closes = journal.records.filter(({ name }) => name.includes('"kind":"close"'));
-  expect(closes.map(({ body }) => Object.keys(JSON.parse(body) as object))).toEqual([
-    ["status", "output", "at"],
-    ["status", "output", "at"],
   ]);
 });

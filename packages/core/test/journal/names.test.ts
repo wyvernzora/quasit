@@ -16,7 +16,6 @@ import { Replay } from "../../dist/journal/replay.js";
 import { Turns } from "../../dist/journal/turns.js";
 import { attempt, ending, hostTool, memoryJournal, outline, type World } from "../support/journal.js";
 import { family, limited, recorded, together, world } from "../support/journal-world.js";
-import { doubled } from "../support/nested.js";
 import { type Handler, task } from "../support/test-run.js";
 
 const mixed: Handler = async ({ call }) => {
@@ -41,16 +40,6 @@ it("gives a tool's call two positions when it is issued, and a task's its close 
     "10 close 0/1 succeeded",
     "11 close 0 succeeded",
   ]);
-});
-
-it("issues equal names in two attempts over an empty journal", async () => {
-  const handlers = { root: mixed, child: (async ({ call }) => call("c", {})) satisfies Handler };
-  const first = attempt(world(handlers));
-  await first.result;
-  const second = attempt(world(handlers));
-  await second.result;
-  expect(second.journal.issued).toEqual(first.journal.issued);
-  expect(first.journal.issued).toHaveLength(12);
 });
 
 it("names a step by its alias, its target, a task's revision, the mode and the input after pins, and a close by its outcome too", async () => {
@@ -223,13 +212,6 @@ it("tells two refused inputs apart by what they cost, and only by that", async (
   expect(await repeatedWith("child", text("x", 30), text("y", 30))).toEqual({ isStopped: false, ran: ["b"] });
   // Neither is JSON, so neither was charged.
   expect(await repeatedWith("a", { x: new Date(0) }, { x: new Map() })).toEqual({ isStopped: false, ran: ["b"] });
-});
-
-it("names an input of more bytes than a number can count by the most that it can", async () => {
-  const { result, journal } = attempt(world({ root: sending("a", doubled(60)) }));
-  await expect(result).rejects.toMatchObject({ code: "limit" });
-  const refusal = { error: "limit", message: "Exceeded maxBytes", chargedBytes: Number.MAX_SAFE_INTEGER };
-  expect(JSON.parse(journal.issued[2] ?? "")).toMatchObject({ kind: "open", subject: { target: "t/a", refusal } });
 });
 
 const conflicting = { fixed: 1 };

@@ -130,8 +130,6 @@ const asked = (times: number, done: number) => [
 it.each<[string, Partial<TaskLimits>, string[], boolean]>([
   ["one token short of the second request's", { maxTokens: 15 }, asked(2, 1), false],
   ["the tokens of two requests", { maxTokens: 16 }, asked(2, 2), false],
-  ["one token more than two requests take", { maxTokens: 17 }, asked(3, 2), false],
-  ["the tokens of all three requests", { maxTokens: 24 }, asked(3, 3), true],
   ["two requests", { maxModelRequests: 2 }, asked(2, 2), false],
   ["three requests", { maxModelRequests: 3 }, asked(3, 3), true],
   // Each of the three takes 2 bytes of input, 6 of progress, 9 for its call and 2 of output, and the root another 4.

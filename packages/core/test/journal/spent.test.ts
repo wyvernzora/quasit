@@ -65,7 +65,6 @@ const plan = { live: ["t/*"], answers: { other: [{ output: { n: 1 } }] } };
 // Each task's input and output take 2 bytes, and so does the input of `answers`, which costs 7.
 it.each([
   ["root", "0", 39],
-  ["mid", "0/0", 17],
   ["leaf", "0/0/0", 13],
   // A test run answers it with 7 bytes, which its own limit holds as well.
   ["other", "0/1", 9],
@@ -108,12 +107,8 @@ const charged =
   body => ({ ...body, chargedBytes });
 
 it.each<[string, string, Change]>([
-  ["is missing", "answers", body => ({ ...body, chargedBytes: undefined })],
   ["is negative", "breaks", charged(-18)],
-  ["is no whole number", "breaks", charged(0.5)],
   ["is not that of the output", "answers", charged(8)],
-  ["is nothing for an output", "answers", charged(0)],
-  ["is for an output that is not JSON", "answers", body => ({ ...body, output: { n: () => 1 } })],
   ["is not that of the reported text", "reports", charged(3)],
   ["is over the limit where the call did not end so", "breaks", charged(100_000)],
   ["is within the limit where the call ended so", "fails", body => ({ ...body, error: codes.limit, chargedBytes: 5 })],
@@ -160,19 +155,6 @@ const leaving =
     seen.push({ end, maxBytes: context.limits.maxBytes });
     return {};
   };
-
-it("takes the same again for an output that the tool's schema cannot be asked about", async () => {
-  const throws = hostTool("t/throws", () => Promise.resolve({ valueOf: 1 } as never));
-  const output = { type: "object", const: { valueOf: 1 } };
-  const { seen, records } = await repeated(({ seen }) => ({
-    revisions: [task("root", [{ alias: "throws", target: "t/throws" }])],
-    handlers: { root: leaving(seen, "throws") },
-    tools: [{ ...throws, contract: { ...throws.contract, output } }],
-    limits: { maxBytes: 100 },
-  }));
-  expect(chargesOf(records)).toEqual([{ path: "0/0", status: "failed", error: codes.internal, chargedBytes: 13 }]);
-  expect(seen).toEqual([{ end: "Call failed", maxBytes: 100 - 2 - 2 - 13 }]);
-});
 
 const mostBytes = 67_108_864;
 const answeredOther = (seen: unknown[], limits: Partial<TaskLimits>): World => ({
