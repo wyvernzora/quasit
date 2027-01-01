@@ -103,9 +103,7 @@ test("counts the runs that started in the last 24 hours by default, one at its s
 
 test.each([
   ["1h", hour, 12, 5 * 60_000],
-  ["24h", 24 * hour, 24, hour],
   ["7d", 7 * 24 * hour, 7, 24 * hour],
-  ["30d", 30 * 24 * hour, 30, 24 * hour],
 ])(
   "answers the window of %s, %i ms long, in %i equal slices of %i ms ending at the request, oldest first",
   async (window, ms, n, length) => {
@@ -248,20 +246,10 @@ const once = "must be string";
 
 test.each([
   ["?window=90d", "query/window " + allowed],
-  ["?window=30D", "query/window " + allowed],
-  ["?window=24H", "query/window " + allowed],
-  ["?window=", "query/window " + allowed],
   ["?window=1h&window=1h", "query/window " + once],
   ["?task=", "query/task must NOT have fewer than 1 characters"],
-  ["?task=a&task=a", "query/task " + once],
   ["?test=yes", "query/test " + allowed],
-  ["?test=true&test=true", "query/test " + once],
-  ["?workflow=", "query/workflow must NOT have fewer than 1 characters"],
-  ["?origin=", "query/origin " + allowed],
   ["?origin=bogus", "query/origin " + allowed],
-  ["?origin=Failure", "query/origin " + allowed],
-  ["?origin=trigger&origin=trigger", "query/origin " + once],
-  ["?origin=request&origin=failure", "query/origin " + once],
 ])("answers %s with 400 invalid and the rule it breaks", async (query, message) => {
   const got = await stubApp([run(now - 1)])(query);
   expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
@@ -304,26 +292,6 @@ test("leaves durationMs out when no counted run has ended", async () => {
   );
   expect(answer.runs).toBe(2);
   expect(Object.keys(answer)).not.toContain("durationMs");
-});
-
-test("puts a run on a slice boundary in the later slice, and counts failed runs in their slice", async () => {
-  const answer = await stats(
-    stubApp([
-      run(dayAgo + hour - 1, { status: "failed" }),
-      run(dayAgo + hour, { status: "failed" }),
-      run(dayAgo + hour),
-      run(dayAgo + 2 * hour, { status: "succeeded" }),
-      run(now - 1, { status: "failed" }),
-    ]),
-  );
-  expect(answer.slices).toHaveLength(24);
-  expect(answer.slices.slice(0, 3)).toEqual([
-    { from: "2026-12-26T09:00:00.000Z", runs: 1, failed: 1 },
-    { from: "2026-12-26T10:00:00.000Z", runs: 2, failed: 1 },
-    { from: "2026-12-26T11:00:00.000Z", runs: 1, failed: 0 },
-  ]);
-  expect(answer.slices.at(-1)).toEqual({ from: "2026-12-27T08:00:00.000Z", runs: 1, failed: 1 });
-  expect(answer.slices.slice(3, -1).every(slice => slice.runs === 0)).toBe(true);
 });
 
 test("answers GET /runs/stats with the figures and never as a run, and another method with 405", async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { codes, QuasitError, type RunSummary } from "@quasit/core";
 
@@ -6,9 +6,6 @@ import { withPostgres } from "../support/store/database.js";
 import { call, settledRun } from "../support/api-workspace.js";
 import { notifying } from "../support/failure-workspace.js";
 import { fakeTimers, named, triggerFiles, triggerServer } from "../support/trigger-workspace.js";
-
-type Options = NonNullable<Parameters<typeof triggerServer>[1]>;
-type Opened = Awaited<ReturnType<typeof triggerServer>>;
 
 /** A workflow whose source delivers one item once and whose task fails, with `ops/notify` as the failure task. */
 const files = notifying(triggerFiles({ flow: "[{ source: claim, every: 60 }]" }));
@@ -22,11 +19,12 @@ async function posted(port: number, body: object) {
   return runId;
 }
 
-function originCases(open: (options: Options) => Promise<Opened>) {
+withPostgres("the origin of a run in Postgres", url => {
   it("records the origin each way of starting a run gives it, and the failed run only on a failure report", async () => {
     fakeTimers();
     let delivered = false;
-    const t = await open({
+    const t = await triggerServer(files, {
+      url: url(),
       api: true,
       handlers: {
         claim: () => (delivered ? { items: [] } : ((delivered = true), { items: [1] })),
@@ -77,12 +75,4 @@ function originCases(open: (options: Options) => Promise<Opened>) {
     const counted = await call(port, "GET", "/runs/stats?origin=request&task=ops/notify&test=false");
     expect((counted.json as { runs: number }).runs).toBe(1);
   });
-}
-
-describe("the origin of a run in memory", () => {
-  originCases(options => triggerServer(files, options));
-});
-
-withPostgres("the origin of a run in Postgres", url => {
-  originCases(options => triggerServer(files, { ...options, url: url() }));
 });

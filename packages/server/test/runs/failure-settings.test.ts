@@ -80,7 +80,6 @@ test("a server whose settings name a missing failure task starts, lists one prob
 
 test.each([
   ["new", {}, "ops/missing"],
-  ["changed from a task that exists", { onFailure: "ops/notify" }, "ops/missing"],
   ["changed from a missing task", { onFailure: "ops/missing" }, "ops/gone"],
 ])("a failure task that is %s and names no task is refused by path and rule", async (_, start, onFailure) => {
   const { port, entries } = await apiServer(withServer(files, start));

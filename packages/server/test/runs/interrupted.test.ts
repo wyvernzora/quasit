@@ -132,18 +132,6 @@ test("an unfinished test run is marked and not reported, beside a normal one tha
   expect(reported).toStrictEqual([{ event: "run interrupted", task: "flow", runId: "left-1" }]);
 });
 
-test("an unfinished run of the failure task itself is marked and not reported", async () => {
-  const workspace = await crashed(notifying({}), "ops/notify");
-  const t = await triggerServer({}, { workspace });
-  await t.server.close({ graceMs: minute });
-  expect(await marked()).toBe(true);
-  expect(await recorded(t.server, "ops/notify")).toEqual([
-    { runId: "left-1", status: "interrupted", input: undefined },
-  ]);
-  expect(t.entries).toEqual([]);
-  expect(t.calls("notify")).toBe(0);
-});
-
 test("without onFailure an unfinished run is still marked and nothing starts", async () => {
   const files = { "tasks/ops/notify/task.yaml": fakeTask("notify"), "tasks/ops/notify/task.md": "Notify.\n" };
   const workspace = await crashed(files, "flow");

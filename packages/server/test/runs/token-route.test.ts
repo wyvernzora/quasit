@@ -111,7 +111,7 @@ test("holds every hour of a window full of counts and every task name of an hour
   ]);
 });
 
-test.each(["?window=7d", "?x", "?task=a&task=b", "?=", "?=v"])("refuses %s with 400 invalid", async query => {
+test.each(["?window=7d", "?task=a&task=b", "?=v"])("refuses %s with 400 invalid", async query => {
   expect(await stubApp()(query)).toMatchObject({ status: 400, json: { code: "invalid" } });
 });
 

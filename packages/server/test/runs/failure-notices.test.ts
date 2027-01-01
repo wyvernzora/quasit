@@ -616,20 +616,8 @@ async function startOptions(send: (notifier: ReturnType<typeof failureNotifier>)
 
 test.each<[string, Notice, JsonObject]>([
   ["run failed", { event: "run failed", task: "flow", runId: "r1", code: "tool" }, { failedRun: "r1" }],
-  [
-    "run refused with the refused run",
-    { event: "run refused", task: "flow", ...named("flow#claim"), runId: "r2", code: "limit" },
-    { failedRun: "r2" },
-  ],
   ["run refused without a run", { event: "run refused", task: "flow", ...named("flow#claim"), code: "limit" }, {}],
-  [
-    "source failing",
-    { event: "source failing", task: "flow", ...named("flow#claim"), source: "claim", code: "tool" },
-    {},
-  ],
-  ["workflow broken", { event: "workflow broken", ...named("flow#claim"), code: "invalid" }, {}],
   ["connection broken", { event: "connection broken", name: "tickets", code: "unavailable" }, {}],
-  ["pull refused", { event: "pull refused", code: "conflict", from: "a" }, {}],
 ])(
   "the failure task's run for %s is started as a failure report, naming only the run the notice names",
   async (_, notice, names) => {

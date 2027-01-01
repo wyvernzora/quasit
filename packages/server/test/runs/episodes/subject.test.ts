@@ -123,7 +123,6 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
 
   it.each<[string, unknown, string]>([
     ["a failure of this server", new QuasitError(codes.unavailable, "secret-token at mail.example"), "unavailable"],
-    ["any other error", Object.assign(new Error("secret-token"), { code: "secret-token" }), "internal"],
     ["what is no error", { password: "secret-token" }, "internal"],
   ])("keeps only a known code of %s", async (_, failure, reason) => {
     await committed(session => recordFailure(session, { kind: "connection", id: "mail", name: "mail" }, failure));

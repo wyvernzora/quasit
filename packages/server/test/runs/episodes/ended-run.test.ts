@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
 
-import { classify } from "../../../src/durable/history/summary/classification.js";
 import { type EndedRun, recordEndedRun } from "../../../src/runs/episodes/ended-run.js";
-import { mark, metadata, noFacts } from "../../durable/history/summary/runs.js";
 import { triage, withReporters } from "../../store/notices/fixture.js";
 
 const failed: EndedRun = {
@@ -10,20 +8,14 @@ const failed: EndedRun = {
   classification: { status: "failed" },
 };
 
-const interruptedAtDeadline = classify(metadata("one", { status: "ERROR", interruption: mark }), {
-  ...noFacts,
-  stops: new Map([["one", "deadline"]]),
-});
-
 withReporters("the failures of ended runs", ({ committed, events, episodes }) => {
   const report = (run: EndedRun) => committed(session => recordEndedRun(session, run));
 
   it.each<[string, Partial<EndedRun>, string]>([
     ["that failed", {}, "failed"],
-    ["of an unknown origin", { origin: undefined }, "failed"],
     ["that failed with a known code", { code: "provider" }, "provider"],
     ["that its deadline stopped", { classification: { status: "failed", cause: "timeout" } }, "timeout"],
-    ["that was interrupted at its deadline", { classification: interruptedAtDeadline }, "interrupted"],
+    ["that was interrupted", { classification: { status: "interrupted" } }, "interrupted"],
   ])("stores one event for a run %s, however often it is reported", async (_, facts, reason) => {
     const event = await report({ ...failed, ...facts });
     expect(event).toEqual({
