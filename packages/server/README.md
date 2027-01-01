@@ -724,14 +724,14 @@ of 31 MB does so for a quarter of a second, since its links are read there.
 `applySavedTables` creates all tables of saved versions. Start-up does not call it. All times are by the database's
 clock.
 
-| Table                   | What it holds                                        | For how long                                              |
-| ----------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
-| `quasit_draft_check`    | The check that the draft waits for.                  | Until it has finished.                                    |
-| `quasit_draft_feedback` | The report on the newest save that was checked.      | Until the next one replaces it.                           |
-| `quasit_selection_pin`  | One request for one exact test or a review.          | Until it is answered, or an hour.                         |
-| `quasit_check_attempt`  | The claim of a check.                                | Until it ends, or two minutes.                            |
-| `quasit_validation`     | The evidence of a test or review with nothing wrong. | For good. It allows decisions for an hour from its claim. |
-| `quasit_abi_recheck`    | Which check was accepted for code that is live.      | For good, and the evidence of that check with it.         |
+| Table                   | What it holds                                        | For how long                                            |
+| ----------------------- | ---------------------------------------------------- | ------------------------------------------------------- |
+| `quasit_draft_check`    | The check that the draft waits for.                  | Until it has finished.                                  |
+| `quasit_draft_feedback` | The report on the newest save that was checked.      | Until the next one replaces it.                         |
+| `quasit_selection_pin`  | One request for one exact test or a review.          | Until it is answered, or an hour.                       |
+| `quasit_check_attempt`  | The claim of a check.                                | Until it ends, or two minutes.                          |
+| `quasit_validation`     | The evidence of a test or review with nothing wrong. | For a day after it expires, and while any row names it. |
+| `quasit_abi_recheck`    | Which check was accepted for code that is live.      | For good, and the evidence of that check with it.       |
 
 - What a finished check stores is one transaction. If the connection is lost before Postgres answers its `COMMIT`,
   nobody is told a result, and either all of it is stored or nothing.
@@ -747,13 +747,37 @@ clock.
 - Expired evidence, and what earlier checkers found, stays readable. Whoever decides by evidence asks `stillHolds`
   under the lock. It compares the time, the context, which names the version of the checkers, and the ABI that each
   task of the snapshot was prepared for with that of this server.
-- Pins, attempts and the feedback keep their snapshot from being deleted. `collectSnapshots`, which deletes the
-  snapshots that nothing refers to, first removes the pins, attempts and reviews that have expired.
+- Pins, attempts, the feedback and evidence keep their snapshot from being deleted.
+
+### What is deleted again
+
+`keepCollecting` in `src/saved/collection/keep.ts` deletes what nothing needs any more, when it is opened and then
+every hour:
+
+1. Evidence of checks that expired more than a day ago and that no row names, after the reviews that have expired. It
+   stays for that day so that whoever read its review or named its ID while it was good does not find it missing a
+   moment later. A start of a test that names it is refused with `outdated_check` until it goes, and then with
+   `unknown_check`.
+2. Snapshots that no row names, whatever their age, after the pins and the attempts that have expired. Their members go
+   with them, and the versions that no other snapshot has.
+3. Receipts of finished commands whose window closed more than a day ago, the oldest first. Such a command is refused
+   with `expired` from then on, also if the clock is put back. No window after the last of theirs is closed by that.
+   All receipts of an earlier restore epoch go too, since commands are looked up only in that of the workspace.
+
+What names a row is read from the foreign keys of the database, so a new table keeps what it references. Each
+transaction deletes a few rows under the lock of the workspace, and a save, a publication or a start can come before
+the next one. After a failure it begins again a minute later. The log is told of the first failure in a row, without its
+text, and how many of each kind were deleted. `close` leaves the rest. It waits for the transaction under way, for 30
+seconds at most, and then up to a second for the answer to a commit that was sent.
+
+Give it sessions with a limit for a statement. The 30 seconds end only the wait in this process: a statement that waits
+for a lock of somebody else goes on in the database, with the workspace locked.
 
 ### Not done at start-up
 
-The server neither calls `openSavedChecks` nor creates the tables. No route asks for a check, `ContractSource` has
-no implementation that asks the connections, and nothing publishes or runs a task by what a check found.
+The server calls neither `openSavedChecks` nor `keepCollecting`, and does not create the tables. No route asks for a
+check, `ContractSource` has no implementation that asks the connections, and nothing publishes or runs a task by what a
+check found.
 
 ## What a run of saved versions was made from
 
@@ -1208,8 +1232,9 @@ review of each publication and each rollback, which the database holds to the sa
 evidence of a finished review, and each review to one.
 
 A review holds its snapshot for an hour, or until the evidence of its check expires if that is before. It ends when
-its row is deleted, which `removeExpiredReviews` does at each opening. One that an activation used keeps its row, and
-so its snapshot, for good. Whoever deletes stamps of the draft calls it first, and keeps every stamp above the lowest
+its row is deleted, which `removeExpiredReviews` does at each opening and before
+[evidence and snapshots go](#what-is-deleted-again). One that an activation used keeps its row, and so its snapshot, for
+good. Whoever deletes stamps of the draft calls it first, and keeps every stamp above the lowest
 `draft_seq` of the reviews without an activation. Nothing deletes stamps yet.
 
 ## Checks of live code after a release
@@ -1251,16 +1276,15 @@ run reaches.
 An `unacknowledged_edge` is a tool that could not be asked for, and that the publication was not reviewed with so: not
 with this interface, or not while the connection led to this address. An author helps with other code, which has to be
 published. A connection helps once it answers again or is set right, with nothing published. Ask again then, and not in
-a loop: each check that finds nothing wrong stores its evidence for good, also one that is refused as
-`unacknowledged_edge`.
+a loop: the evidence of each check that finds nothing wrong is kept for a day after it expired, so for about 25 hours,
+also if the check is refused as `unacknowledged_edge`.
 
 If the answer of the `COMMIT` is lost, it rejects as any decision does, and the next call tells what was accepted.
 
 `quasit_abi_recheck` has a row for each publication and set of products. The row keeps the evidence, since the runs that
-it admitted are held to it for as long as they are kept. Whoever removes expired evidence has to leave what such a row
-names. `coveringCheck` answers the one check that a live run rests on: that of the publication if it is of every product
-that the run reaches, or else one that was accepted for that publication and is. It never puts two together, and a full
-check that nobody accepted counts for nothing.
+it admitted are held to it for as long as they are kept. `coveringCheck` answers the one check that a live run rests
+on: that of the publication if it is of every product that the run reaches, or else one that was accepted for that
+publication and is. It never puts two together, and a full check that nobody accepted counts for nothing.
 
 ## Progress of polls
 
