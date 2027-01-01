@@ -28,7 +28,7 @@ const contract = {
 } as const;
 const pins = { zone: -0, note: "a\r\n" };
 const tools: LinkedBinding[] = [
-  { alias: "b", link: { spelling: "kv/get", target: { kind: "builtin", id: id("k") } }, revision: "r", with: pins },
+  { alias: "b", link: { spelling: "kv/get", target: { kind: "builtin", id: id("k") } }, with: pins },
   { alias: "a", link: { spelling: "x/y/z", target: { kind: "connection", id: id("c"), tool: "y/z" } } },
   {
     alias: "c",
@@ -87,7 +87,6 @@ it("digests every decision about a task but its name, whose member has it", () =
     { ...task, source: "a", options: "bc" },
     { ...task, tools: rest },
     { ...task, tools: [{ ...first, with: { ...pins, zone: 0 } } as LinkedBinding, ...rest] },
-    { ...task, tools: [{ ...first, revision: "s" } as LinkedBinding, ...rest] },
     { ...task, tools: tools.toReversed() },
   ];
   expect(new Set([task, ...others].map(taskDigest)).size).toBe(others.length + 1);
@@ -159,8 +158,8 @@ it("digests every decision about a case", () => {
   expect(new Set(cases.map(one => caseDigest(encodeCase(one)))).size).toBe(cases.length);
 });
 
-const tool = ["call", "kv/get", ["builtin", "k"], null, null, null];
-const written = ["quasit saved task 2", "one", "typescript", "", "{}", ...Object.values(plainContract)];
+const tool = ["call", "kv/get", ["builtin", "k"], null, null];
+const written = ["quasit saved task 3", "one", "typescript", "", "{}", ...Object.values(plainContract)];
 
 it.each<[string, readonly string[]]>([
   ["another form", ["quasit saved task 1", ...written.slice(1)]],

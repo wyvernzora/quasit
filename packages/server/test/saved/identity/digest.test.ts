@@ -11,9 +11,8 @@ import { linkSet } from "../../../src/saved/link/resolve.js";
 import type { Link } from "../../../src/saved/link/target.js";
 import { subjectParts } from "../../support/saved/subjects.js";
 
-const pinned: Omit<ToolBinding, "target"> = {
+const pinned: Omit<ToolBinding, "target" | "revision"> = {
   alias: "fetch",
-  revision: "f".repeat(64),
   expected: { input: { type: "object" }, output: { type: "object", required: ["b", "a"] } },
   with: { offset: -0, limit: 1 },
 };
@@ -46,10 +45,8 @@ it("a projected binding keeps its pins, and the same inputs give the same digest
   expect(projected(structuredClone(pinned))).toEqual(projected());
 });
 
-it.each<[string, ReturnType<typeof projected>]>([
-  ["revision", projected({ ...pinned, revision: "e".repeat(64) })],
-  ["prepared product", projected(pinned, written, "1".repeat(64))],
-])("another %s changes what is executed and not what was authored", (_, other) => {
+it("another prepared product changes what is executed and not what was authored", () => {
+  const other = projected(pinned, written, "1".repeat(64));
   expect(other.execution).not.toBe(projected().execution);
   expect(other.authored).toBe(projected().authored);
 });

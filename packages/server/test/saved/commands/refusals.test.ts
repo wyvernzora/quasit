@@ -28,6 +28,7 @@ it.each<[string, Sent, string, string]>([
     "/edits/1",
   ],
   ["a link both kept and chosen", withTool({ retain: "call" }), "malformed", "/edits/0/tools/0"],
+  ["a revision of what a tool leads to", withTool({ revision: "v1" }), "malformed", "/edits/0/tools/0"],
   ["the alias of an answer", withTool({ alias: "submit_response" }), "malformed", "/edits/0/tools/0/alias"],
   ["a member listed twice", { versions: [a], reads: [taskAt("a", "v2")], edits: [create] }, "duplicate", "/versions"],
   ["an edit without its version", { edits: [replace] }, "unlisted", "/edits/0"],

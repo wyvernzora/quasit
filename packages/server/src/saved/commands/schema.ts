@@ -37,11 +37,10 @@ const tool = {
       alias: { type: "string", pattern: "^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$" },
       select: id,
       retain: id,
-      revision: id,
       expected: object({ input: { type: "object" }, output: { type: "object" } }),
       with: { type: "object" },
     },
-    ...["select", "retain", "revision", "expected", "with"],
+    ...["select", "retain", "expected", "with"],
   ),
   ...eitherOf("select", "retain"),
 };

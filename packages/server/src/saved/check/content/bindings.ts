@@ -44,7 +44,7 @@ const unsupported = ["unsupported_interface", "The schemas of this tool cannot b
 /** By how what core says begins. What follows can be the author's. */
 const faults: readonly (readonly [start: string, fault: readonly [code: string, message: string]])[] = [
   ["Invalid pinned input", ["invalid_pins", "The fixed arguments do not fit what the target takes"]],
-  ["Incompatible tool", ["incompatible", "The target has another interface or revision than this binding expects"]],
+  ["Incompatible tool", ["incompatible", "The target has another interface than this binding expects"]],
   ["Cyclic tool binding", ["cyclic", "What this binding leads to calls this task again"]],
   ["Tool not granted", ["not_granted", "The policy does not allow this binding"]],
   ["Missing or ambiguous tool", ["missing_tool", "The connection has no such tool"]],

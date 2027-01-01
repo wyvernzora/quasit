@@ -13,10 +13,10 @@ import type { Digest } from "./ids.js";
 const maxTextBytes = 16 * 1024 * 1024;
 
 /** Change it whenever the form of what `authoredDigest` digests changes. */
-const authoredVersion = 2;
+const authoredVersion = 3;
 
 /** Change it whenever the same links are projected differently, or the form of what `executionDigest` digests changes. */
-const linkerVersion = 1;
+const linkerVersion = 2;
 
 /**
  * Of the form of what `productsDigest` digests. Accepted checks are stored by that digest for good and without this
@@ -39,11 +39,11 @@ export interface Executed {
   readonly product: Digest;
   /** The task's own name in the set. */
   readonly name: string;
-  readonly bindings: readonly ToolBinding[];
+  readonly bindings: readonly Omit<ToolBinding, "revision">[];
 }
 
-function bindingIdentity({ alias, target, revision, expected, with: pins }: ToolBinding): Json {
-  return [alias, target, revision ?? null, expected ? [expected.input, expected.output] : null, pins ?? null];
+function bindingIdentity({ alias, target, expected, with: pins }: Executed["bindings"][number]): Json {
+  return [alias, target, expected ? [expected.input, expected.output] : null, pins ?? null];
 }
 
 /** What one task executes under the names of one set. It says nothing of what the tasks it calls contain. */

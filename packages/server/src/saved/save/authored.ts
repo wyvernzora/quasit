@@ -35,7 +35,7 @@ export type StoredCase = CaseFields<Fixture<Link>>;
  * A task is these fields as `encodeFields` writes them: the form, name and driver, then each text of `writtenFields` in
  * that order, then one for each tool, in order, as `encodeTool` writes it. Change the number whenever this changes.
  */
-const taskForm = "quasit saved task 2";
+const taskForm = "quasit saved task 3";
 
 /** The order in which the texts of a task are stored and digested. */
 const writtenFields = [

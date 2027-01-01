@@ -45,7 +45,7 @@ export const objectOf = (properties: Readonly<Record<string, string>>): JsonObje
 
 export const interfaceOf = (input: JsonObject, output: JsonObject): Interface => ({ description: "", input, output });
 
-type Pins = Pick<LinkedBinding, "with" | "expected" | "revision">;
+type Pins = Pick<LinkedBinding, "with" | "expected">;
 
 export const callOf = (target: LinkedBinding["link"]["target"], pins: Pins = {}, alias = "callee"): LinkedBinding => ({
   alias,

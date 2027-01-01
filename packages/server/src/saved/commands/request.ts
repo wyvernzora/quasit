@@ -30,7 +30,7 @@ export interface TaskText {
   readonly limitsText: string;
 }
 
-type Pins = Pick<ToolBinding, "alias" | "revision" | "expected" | "with">;
+type Pins = Pick<ToolBinding, "alias" | "expected" | "with">;
 
 /** `retain` keeps the link that this alias of the original has, wherever it leads. `select` chooses by name anew. */
 export type ToolEdit = Pins &

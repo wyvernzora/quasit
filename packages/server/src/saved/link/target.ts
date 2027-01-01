@@ -43,7 +43,8 @@ export interface Selection {
   readonly target?: never;
 }
 
-type Unaddressed = Omit<ToolBinding, "target">;
+/** A snapshot fixes the version of each task in it, so a binding names none. */
+type Unaddressed = Omit<ToolBinding, "target" | "revision">;
 
 /** A binding of a saved task, with its link in place of a name. */
 export interface LinkedBinding extends Unaddressed {

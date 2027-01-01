@@ -7,11 +7,7 @@ import { type Link, type LinkedBinding, type TargetTuple, targetTuple } from "..
 
 const maxToolBytes = 16 * 1024 * 1024;
 
-type PinsText = readonly [
-  revision: string | null,
-  expected: readonly [input: JsonObject, output: JsonObject] | null,
-  pins: JsonObject | null,
-];
+type PinsText = readonly [expected: readonly [input: JsonObject, output: JsonObject] | null, pins: JsonObject | null];
 type LinkText = readonly [spelling: string, target: TargetTuple];
 type ToolText = readonly [alias: string, spelling: string, target: TargetTuple, ...pins: PinsText];
 
@@ -37,9 +33,7 @@ const target = {
 
 const ajv = new Ajv2020();
 const isLinkText = ajv.compile<LinkText>(tuple(text, target));
-const isToolText = ajv.compile<ToolText>(
-  tuple(text, text, target, nullable(text), nullable(tuple(object, object)), nullable(object)),
-);
+const isToolText = ajv.compile<ToolText>(tuple(text, text, target, nullable(tuple(object, object)), nullable(object)));
 
 /** What is stored, held to its form. Throws a plain error for anything else. */
 function parsed<Value>(stored: string, isValue: (value: unknown) => value is Value): Value {
@@ -55,8 +49,7 @@ const jsonText = (value: LinkText | ToolText | PinsText) => encodeJson(value as 
 const targetOf = ([kind, id, tool]: TargetTuple) =>
   ({ kind, ...(id !== undefined && { id }), ...(tool !== undefined && { tool }) }) as Link["target"];
 
-const pinsOf = ({ revision, expected, with: pins }: LinkedBinding): PinsText => [
-  revision ?? null,
+const pinsOf = ({ expected, with: pins }: LinkedBinding): PinsText => [
   expected ? [expected.input, expected.output] : null,
   pins ?? null,
 ];
@@ -73,7 +66,7 @@ export function decodeLink(stored: string): Link {
 export const encodePins = (tool: LinkedBinding) => jsonText(pinsOf(tool));
 
 /**
- * The JSON text of `[alias, spelling, target, revision, [input, output], with]`, with null for what is absent.
+ * The JSON text of `[alias, spelling, target, [input, output], with]`, with null for what is absent.
  *
  * What a tool pins is kept as a value: neither the order of names that read as integers, which JavaScript sorts, nor
  * the spelling of a number is. A fraction with more digits than a double holds is rounded to the nearest one, so that
@@ -83,11 +76,10 @@ export const encodeTool = (tool: LinkedBinding) =>
   jsonText([tool.alias, tool.link.spelling, targetTuple(tool.link.target), ...pinsOf(tool)]);
 
 export function decodeTool(stored: string): LinkedBinding {
-  const [alias, spelling, to, revision, expected, pins] = parsed(stored, isToolText);
+  const [alias, spelling, to, expected, pins] = parsed(stored, isToolText);
   return {
     alias,
     link: { spelling, target: targetOf(to) },
-    ...(revision !== null && { revision }),
     ...(expected && { expected: { input: expected[0], output: expected[1] } }),
     ...(pins && { with: pins }),
   };
