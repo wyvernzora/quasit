@@ -1,6 +1,7 @@
 import type { Queryable } from "../queryable.js";
 
 import { applyDraftSchema } from "./draft/schema.js";
+import { applyOperationsSchema } from "./operations/schema.js";
 import { applyProductsSchema } from "./products/schema.js";
 import { applyReceiptSchema } from "./receipts/schema.js";
 import { applySavedSchema } from "./schema.js";
@@ -15,4 +16,5 @@ export async function applySavedTables(db: Queryable) {
   await applyProductsSchema(db);
   await applyPinSchema(db);
   await applyCheckSchema(db);
+  await applyOperationsSchema(db);
 }

@@ -2,6 +2,7 @@ import { cancellationTable } from "./cancellation/store.js";
 import { interruptionReasons } from "./interruptions/store.js";
 import { leaseAcquisitionSchema } from "./leases/acquisition.js";
 import type { Queryable } from "./queryable.js";
+import { secretsTable } from "./secrets/schema.js";
 
 /**
  * Events, trigger states, key-value entries and task revisions are JSON text, not jsonb, which would reject a NUL
@@ -47,11 +48,7 @@ CREATE TABLE IF NOT EXISTS quasit_kv (
   expires_at double precision,
   PRIMARY KEY (namespace, key)
 );
-CREATE TABLE IF NOT EXISTS quasit_secrets (
-  name text PRIMARY KEY,
-  value text NOT NULL,
-  updated_at double precision NOT NULL
-);
+${secretsTable};
 CREATE TABLE IF NOT EXISTS quasit_task_revisions (
   revision text PRIMARY KEY,
   task text NOT NULL
