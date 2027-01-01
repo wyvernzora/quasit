@@ -1,3 +1,5 @@
+import { addAbortListener } from "node:events";
+
 import { codes, type EvaluationHandle, type JsonObject, QuasitError } from "@quasit/core";
 
 import type { PrivateOperations } from "../private/operations.js";
@@ -20,11 +22,15 @@ export interface Conditions {
   readonly park: Park;
   /** What each action of the attempt has to pass. */
   readonly fence: Fence;
+  /** Aborts when it is decided what comes of a request to cancel the run, or when the library stops a step of it. */
+  readonly stopping: AbortSignal;
 }
 
 export interface Attempting {
   /** Aborts when the runs close. */
   readonly closing: AbortSignal;
+  /** As `stop`, with the reason of this, for what stops the run from outside of its tasks. */
+  readonly stopping: AbortSignal;
   /** Refuses every later record of this attempt. */
   readonly revoke: () => void;
 }
@@ -60,7 +66,7 @@ const hasCode = (error: unknown, code: QuasitError["code"]) => error instanceof 
  */
 export async function settle(
   evaluate: (signal: AbortSignal, stop: Stop) => Pick<EvaluationHandle, "result" | "settled">,
-  { closing, revoke }: Attempting,
+  { closing, stopping, revoke }: Attempting,
 ): Promise<JsonObject> {
   const control = new AbortController();
   const stop = (error: unknown) => {
@@ -71,6 +77,12 @@ export async function settle(
     revoke();
     control.abort(error);
   };
+  if (stopping.aborted) {
+    stop(stopping.reason);
+  }
+  const listener = addAbortListener(stopping, () => {
+    stop(stopping.reason);
+  });
   const { result, settled } = evaluate(AbortSignal.any([closing, control.signal]), stop);
   // Until all has stopped nothing waits for the result, which would end the process if it failed meanwhile.
   const failed = result.then(
@@ -78,6 +90,7 @@ export async function settle(
     (error: unknown) => ({ error }),
   );
   await settled;
+  listener[Symbol.dispose]();
   revoke();
   const failure = await failed;
   if (failure && !hasCode(failure.error, codes.cancelled)) {

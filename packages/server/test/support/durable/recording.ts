@@ -32,6 +32,7 @@ const recording = DBOS.registerWorkflow(
       operations,
       handedOff,
       storing: workUnderWay(),
+      stop: () => undefined,
       now,
     };
     const { journal } = await openJournal(recording);

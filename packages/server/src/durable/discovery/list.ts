@@ -35,6 +35,8 @@ export interface Discovering {
   readonly park: Park;
   /** What each action of the run has to pass. */
   readonly fence: Fence;
+  /** Aborts when something else than the close ends the attempt, by whose reason the discovery then rejects. */
+  readonly stopping: AbortSignal;
 }
 
 /**
@@ -49,8 +51,8 @@ export interface Discovering {
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
   try {
-    const { fence } = discovering;
-    const ending = AbortSignal.any([closing, fence.decided]);
+    const { fence, stopping } = discovering;
+    const ending = AbortSignal.any([closing, stopping]);
     const listing = await unlessRequested(fence, ending, () => listAll(discovering, ending));
     if (!closing.aborted) {
       // The policy and the names of the tools have been asked for since the owner was.
@@ -88,7 +90,8 @@ async function listAll(discovering: Discovering, ending: AbortSignal) {
   const ask = (pin: SourcePin) => askSource(pin, { reach, edges: edgesInto(pin.name, unresolved), stops, late });
   try {
     const found = await Promise.all(terms.sources.map(ask));
-    // First, since a source that was not asked for this reason is not unavailable.
+    // First, since a source that was given up for these reasons is not unavailable.
+    ending.throwIfAborted();
     fence.refuse();
     // Again, since another execution may own the run by now.
     await checkOwner();

@@ -43,6 +43,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
   const { clock = timed(1_800_000), checkOwner = () => Promise.resolve(), ...rest } = given;
   const graph = graphOf(...tasks);
   const policy = () => true;
+  const fence = rest.fence ?? fenced().fence;
   const terms = currentTerms(graph, { tools: [], policy, connections });
   return {
     graph,
@@ -54,7 +55,8 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     late: new Set(),
     checkOwner: () => checkInTime(checkOwner, { clock, closing: open }),
     park: () => new Promise(() => undefined),
-    fence: fenced().fence,
+    fence,
+    stopping: fence.decided,
     ...rest,
   };
 }
@@ -539,4 +541,15 @@ it("a source that is slow to answer is waited for no longer once the run was can
   letGo();
   await Promise.allSettled(late);
   expect(world.leases).toEqual({ acquired: 2, released: 2 });
+});
+
+it("a run that the library stops as its sources answer has no listing, and ends by the library's reason", async () => {
+  const { world, letGo } = lateSource();
+  const stopping = new AbortController();
+  const found = discover(discovering(both, world, { stopping: stopping.signal }), open);
+  const refused = expect(found).rejects.toBe(lost);
+  await setImmediate();
+  stopping.abort(lost);
+  await refused;
+  letGo();
 });

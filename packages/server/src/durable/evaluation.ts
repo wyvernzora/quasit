@@ -82,10 +82,9 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
       const run = { ...loaded, now: clock.now, deadlineAt: clock.deadlineAt, endsAt: clock.endsAt };
       await refuseStopped(id, reading);
-      const late = new Set<Promise<unknown>>();
-      const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
-      const attempt = { id, keys, keyId, steps: noSteps, closing, clock, late, checkOwner, park, storing, fence };
-      return await evaluate(run, attempt).finally(() => Promise.allSettled(late));
+      const conditions = conditionsOf(id, { closing, clock, park, fence });
+      const attempt = { ...conditions, id, keys, keyId, steps: noSteps, storing };
+      return await evaluate(run, attempt).finally(() => Promise.allSettled(attempt.late));
     } catch (error) {
       if (stopsRun(error)) {
         throw error;
@@ -100,6 +99,20 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       }
       throw safeFailure(error);
     }
+  };
+}
+
+/** What holds for an attempt that is about to begin, and how a step of it says that the library stops it. */
+function conditionsOf(id: string, given: Pick<Conditions, "closing" | "clock" | "park" | "fence">) {
+  const library = new AbortController();
+  return {
+    ...given,
+    late: new Set<Promise<unknown>>(),
+    checkOwner: () => checkInTime(() => refuseLostInStep(id), given),
+    stopping: AbortSignal.any([given.fence.decided, library.signal]),
+    stopStep: (reason: unknown) => {
+      library.abort(reason);
+    },
   };
 }
 
@@ -118,10 +131,11 @@ interface Attempt extends Conditions {
   readonly keyId: string;
   readonly steps: ReadonlyMap<number, string>;
   readonly storing: Storing;
+  readonly stopStep: (reason: unknown) => void;
 }
 
 async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, endsAt }: Run, attempt: Attempt) {
-  const { id, keys, keyId, steps, storing, closing, clock } = attempt;
+  const { id, keys, keyId, steps, storing, closing, stopping, stopStep, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
     refuseOver(clock);
@@ -132,7 +146,7 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
   const operations = privateOperations(now);
   const handedOff = new Set<string>();
-  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, now };
+  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, stop: stopStep, now };
   const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
   const output = await settle(
     (signal, stop) =>
@@ -141,7 +155,7 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
         { ...run, signal, deadlineAt, clock: { now, endsAt } },
         journal,
       ),
-    { closing, revoke },
+    { closing, stopping, revoke },
   );
   const body = { at: Date.now(), status: "succeeded" as const, output };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });

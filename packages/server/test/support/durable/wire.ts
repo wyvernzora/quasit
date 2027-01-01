@@ -94,7 +94,16 @@ export function wiredRun(
   const attempt = { clock: timeLeft(600_000), closing: never, late, checkOwner: () => Promise.resolve(), fence };
   const discovered = () =>
     discover(
-      { ...attempt, graph, terms, limits: limitsFor(), policy, reach, park: () => new Promise(() => undefined) },
+      {
+        ...attempt,
+        graph,
+        terms,
+        limits: limitsFor(),
+        policy,
+        reach,
+        stopping: fence.decided,
+        park: () => new Promise(() => undefined),
+      },
       never,
     );
   const decorate = liveCalls({ ...attempt, terms, tools: [], reach, policy, stop, handedOff: new Set() });

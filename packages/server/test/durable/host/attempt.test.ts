@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { addAbortListener, getEventListeners } from "node:events";
 
 import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
@@ -19,7 +20,7 @@ import type { DurableWorker } from "../../support/durable/worker.ts";
 import { events, prepared } from "../../support/durable/world.ts";
 
 /** An evaluation that a test ends by hand, and what happened to it in order. */
-function evaluation() {
+function evaluation(stopping = new AbortController()) {
   const seen: string[] = [];
   const result = Promise.withResolvers<JsonObject>();
   const settled = Promise.withResolvers<undefined>();
@@ -27,7 +28,7 @@ function evaluation() {
   let stop: Stop = () => undefined;
   const evaluate = (signal: AbortSignal, given: Stop) => {
     stop = given;
-    signal.addEventListener("abort", () => {
+    addAbortListener(signal, () => {
       seen.push("aborted");
       result.reject(new QuasitError(codes.cancelled, "Invocation cancelled"));
     });
@@ -36,7 +37,7 @@ function evaluation() {
   const revoke = () => {
     seen.push("revoked");
   };
-  const output = settle(evaluate, { closing: closing.signal, revoke });
+  const output = settle(evaluate, { closing: closing.signal, stopping: stopping.signal, revoke });
   output.then(
     () => seen.push("ended"),
     () => seen.push("failed"),
@@ -93,6 +94,33 @@ it("a close aborts an attempt, which can still record until all of it has stoppe
   expect(seen).toEqual(["aborted"]);
   settled.resolve(undefined);
   await expect(output).rejects.toMatchObject({ code: codes.cancelled });
+});
+
+it("what stops a run from outside ends its attempt as a tool's stop does, and is listened to until then", async () => {
+  const stopping = new AbortController();
+  const { seen, settled, output } = evaluation(stopping);
+  stopping.abort(conflict);
+  expect(seen).toEqual(["revoked", "aborted"]);
+  settled.resolve(undefined);
+  await expect(output).rejects.toBe(conflict);
+  const going = new AbortController();
+  const { result, settled: ended, output: answered } = evaluation(going);
+  expect(getEventListeners(going.signal, "abort")).toHaveLength(1);
+  result.resolve({ answer: 1 });
+  ended.resolve(undefined);
+  await expect(answered).resolves.toEqual({ answer: 1 });
+  expect(getEventListeners(going.signal, "abort")).toEqual([]);
+});
+
+it("an attempt that was stopped before its evaluation begins is aborted from the start", async () => {
+  const stopping = new AbortController();
+  stopping.abort(conflict);
+  const { seen, settled, output } = evaluation(stopping);
+  await turn();
+  expect(seen[0]).toBe("revoked");
+  expect(seen).toContain("aborted");
+  settled.resolve(undefined);
+  await expect(output).rejects.toBe(conflict);
 });
 
 const failed = new QuasitError(codes.tool, "Task failed: root");

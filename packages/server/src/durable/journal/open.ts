@@ -1,3 +1,5 @@
+import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
+
 import { codes, type Journal, journalProtocol, type JournalStep, ReplayError, type SavedStep } from "@quasit/core";
 
 import type { FrameBodies, FrameKind, Listing, OperationReceipt } from "../frames/kinds.js";
@@ -10,6 +12,7 @@ import type { Storing } from "../workflow.js";
 
 import { ceilingsFor } from "./ceilings.js";
 import { recordFrame } from "./record.js";
+import type { StepStops } from "./step-stops.js";
 
 /** The version of the form in which the server writes a run's steps. */
 const stepEpoch = 4;
@@ -41,6 +44,8 @@ export interface RunRecording {
   readonly operations: PrivateOperations;
   /** The paths of the calls whose request was handed over to be sent. */
   readonly handedOff: ReadonlySet<string>;
+  /** Gets the library's own reason when it stops a step that is under way. */
+  readonly stop: StepStops["stop"];
   /** Whole milliseconds since the epoch, by which each step is timed. */
   readonly now: () => number;
 }
@@ -50,7 +55,7 @@ export interface RunRecording {
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
 export async function openJournal(recording: RunRecording) {
-  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, now } = recording;
+  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, stop, now } = recording;
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -58,10 +63,10 @@ export async function openJournal(recording: RunRecording) {
   const nameOf = stepNames({ keys, keyId, lineage: id, maxBytes: ceilings.subject });
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
   const discoveredAt = now();
-  const recordNew = refusingRepeats(steps, sealing, storing);
+  const { guard, revoke, revoked } = whileOwned(id);
+  const recordNew = refusingRepeats(steps, { sealing, storing, stops: { stop, revoked } });
   const discoveryHead = { kind: "discovery", path: "0", operation: { position: 0, name: discoveryName } } as const;
   const discovery = await recordNew(discoveryHead, async () => ({ at: discoveredAt, listing: await discover() }));
-  const { guard, revoke } = whileOwned();
   const journal: Journal = {
     saved: savedByCore(steps),
     name: step => nameOf({ epoch: stepEpoch, ...step }),
@@ -86,7 +91,10 @@ export async function openJournal(recording: RunRecording) {
     journal,
     /** What the sources answered the first attempt. */
     discovery,
-    /** Refuse every later record: another attempt may own the run now. One under way goes on. */
+    /**
+     * Refuse every later record: another attempt may own the run now. Of those under way, one that has what it records
+     * goes on, and the others end.
+     */
     revoke,
   };
 }
@@ -130,12 +138,17 @@ function savedByCore(steps: ReadonlyMap<number, string>) {
   return saved;
 }
 
+interface Recording extends Pick<RunRecording, "storing"> {
+  readonly sealing: FrameSealing;
+  readonly stops: StepStops;
+}
+
 /**
  * Lets a step be written only if no earlier attempt saved it or, for a result, the open right before it, whose call may
  * have been made then. The library asks for neither as long as it answers with what was read before. It would store
  * whatever a step throws, so a refused step never ends, and the refusal comes out beside it.
  */
-function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSealing, storing: Storing) {
+function refusingRepeats(saved: ReadonlyMap<number, string>, { sealing, storing, stops }: Recording) {
   const steps = new Set(saved.keys());
   return <K extends FrameKind>(head: StepHead<K>, write: () => Promise<FrameBodies[K]>) => {
     const step = head.operation.position;
@@ -147,7 +160,7 @@ function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSeali
       reject(new ReplayError(`An earlier attempt had reached the step ${String(step)}: ${head.kind} of ${head.path}`));
       return new Promise<never>(() => undefined);
     };
-    const recorded = recordFrame(head, () => writeNew().finally(countStoring), sealing);
+    const recorded = recordFrame(head, () => writeNew().finally(countStoring), sealing, stops);
     // Not before there is a body, since a step that is stopped before that never ends.
     const countStoring = () => {
       const end = storing.begin();
@@ -158,13 +171,14 @@ function refusingRepeats(saved: ReadonlyMap<number, string>, sealing: FrameSeali
 }
 
 /** Lets an attempt record until it is revoked, or until the library stops it, since another may own the run then. */
-function whileOwned() {
-  let isRevoked = false;
+function whileOwned(id: string) {
+  const control = new AbortController();
+  const revoked = control.signal;
   const revoke = () => {
-    isRevoked = true;
+    control.abort(new LibraryError.DBOSWorkflowConflictError(id));
   };
   const guard = async <T>(record: () => Promise<T>) => {
-    if (isRevoked) {
+    if (revoked.aborted) {
       throw new OutsideRunError("The attempt at the run that this journal is of has ended");
     }
     try {
@@ -176,5 +190,5 @@ function whileOwned() {
       throw error;
     }
   };
-  return { guard, revoke };
+  return { guard, revoke, revoked };
 }

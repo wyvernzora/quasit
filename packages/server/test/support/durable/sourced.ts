@@ -105,9 +105,9 @@ async function prepare(
   const registered = readingOnly(server.tools);
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
-    discover: ({ closing, clock, late, park, fence }) => {
+    discover: ({ closing, clock, late, park, fence, stopping }) => {
       const reach = reachOver(server.connections);
-      return discover({ graph, terms, limits, clock, late, park, fence, reach, ...server }, closing);
+      return discover({ graph, terms, limits, clock, late, park, fence, stopping, reach, ...server }, closing);
     },
     hostOf: (listing, { clock, closing, late, stop, fence, operations, handedOff }) => ({
       drivers,

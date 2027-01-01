@@ -35,7 +35,7 @@ export const bodyOf =
     const discover = () => Promise.resolve([]);
     const recording = { id, keys: builtRing, keyId: "fake", maxBytes: 1000, steps, discover, storing: workUnderWay() };
     const operations = privateOperations(Date.now);
-    await openJournal({ ...recording, operations, handedOff: new Set(), now: Date.now });
+    await openJournal({ ...recording, operations, handedOff: new Set(), stop: () => undefined, now: Date.now });
     const inStep = await DBOS.runStep(() => timeOrRefusal(id), { name: "step" });
     const child = await DBOS.startWorkflow(foreign)(id);
     const inForeign = await child.getResult();
