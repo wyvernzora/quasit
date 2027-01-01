@@ -601,14 +601,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   history (`packages/server/src/durable/history/argument.ts`) answers `invalid_shape`. The string still
   has to open as the sealed argument of that run. A fix would read the stored value before the run
   begins.
-- **After a release that prepares tasks otherwise, a live run is refused until something else is
-  published.** A live run rests on the full check of the last publication or rollback, and `runTerms`
-  (`packages/server/src/saved/admit/terms.ts`) refuses a task whose product or ABI is not the one of
-  that check, as `not_checked`. So once a server raises the ABI of a driver and prepares the live tasks
-  anew, every live run that reaches one is refused until a selection that differs in at least one task
-  or case is published or rolled back to. To review the same selection again is refused, as
-  `nothing_changed`. Nothing admits such a run yet. A fix would check the live snapshot again after such
-  a preparation, and let a run rest on that check beside the one of the publication.
+- **After a release that prepares tasks otherwise, live runs are refused until the live code is checked
+  again.** `recheckLive` (`packages/server/src/saved/recheck/accept.ts`) checks the unchanged live
+  snapshot and accepts that check for its publication, and runs can then rest on it. Nothing calls it
+  yet, so until then `runTerms` refuses every live run that reaches a task prepared otherwise, as
+  `not_checked`. A fix would call it when the server starts, and again after a failure that passes.
+- **One task that a new check refuses keeps the runs of all others refused that were prepared
+  otherwise.** `recheckLive` accepts a check of all live code or none. What a connection is the reason
+  for ends once that is put back, set right or answers again, as `broken_link`, `incompatible` or
+  `unacknowledged_edge` can. Anything else needs an author and other code: a review of the same code is
+  refused as `nothing_changed`, and could not be finished with a finding. Until then a run that reaches
+  a task prepared otherwise is refused, also one that does not reach the task at fault, unless a check
+  that was accepted earlier is of all that it reaches. A fix would accept what was found right task by
+  task.
+- **A new check of live code does not judge its workflows.** `recheckLive` compares products and
+  bindings, but not whether the input of a workflow still fits the contract that its task has after the
+  release. Such a workflow is told only when it is changed, when code is published or when a run of it
+  starts. A fix would judge the live workflows as a publication does, and name those newly broken.
+- **The choice of a live run's check can read every check accepted for its publication.**
+  `coveringCheck` (`packages/server/src/saved/recheck/covering.ts`) reads the evidence, up to 16 MiB
+  each, until one covers the run. There is one for each raise of an ABI since the publication. A fix
+  would keep the decoded evidence, which never changes.
 - **Some damage to a saved run is told as an outage.** `SavedRunReader`
   (`packages/server/src/saved/read/reader.ts`) answers `damaged` only for what it recognizes. The
   clear copy of the selectors comes from `admissionOf` as it is, so one without a list of tasks makes
@@ -722,10 +735,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   reviews.** All four end by the clock of the database, so each holds for as much longer as it went
   back. Evidence and a review are still bound to their context, so they allow nothing that has changed
   meanwhile. A full fix needs a time that the database cannot set back.
-- **Nothing removes the expired evidence of checks.** Each test and each review with nothing wrong adds
-  a row to `quasit_validation`, which also keeps its snapshot from being deleted. Nothing checks for an
-  operator yet. A fix would remove the expired rows to which no activation and no review refers, which
-  the index on `expires_at` finds.
+- **Nothing removes the expired evidence of checks.** Each test, each review and each new check of live
+  code with nothing wrong adds a row to `quasit_validation`, which also keeps its snapshot from being
+  deleted. Nothing checks for an operator yet. A fix would remove the expired rows to which no
+  activation, no review and no row of `quasit_abi_recheck` refers, which the index on `expires_at`
+  finds.
 - **Nothing bounds how many reviews one actor opens.** Each opening adds a row to `quasit_review` that
   keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). Nothing serves
   reviews yet. A fix would refuse an opening while the actor has too many open ones.
