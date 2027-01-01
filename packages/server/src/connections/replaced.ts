@@ -37,7 +37,9 @@ function trackBuilt(slots: ReadonlyMap<string, Slot>, every: Set<Built>) {
 
 function forgetWhenClosed(every: Set<Built>) {
   for (const built of every) {
-    void built.closed?.then(() => every.delete(built));
+    const forget = () => every.delete(built);
+    // Whoever closed it is told of a failure.
+    void built.closed?.then(forget, forget);
   }
 }
 
