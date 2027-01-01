@@ -17,7 +17,7 @@ export function closeUntaken(trial: ReadonlyMap<string, Slot>, next: ReadonlyMap
 }
 
 /** Let what `next` no longer holds close once no lease holds it. */
-export function retireReplaced(slots: ReadonlyMap<string, Slot>, next: ReadonlyMap<string, Slot>) {
+function retireReplaced(slots: ReadonlyMap<string, Slot>, next: ReadonlyMap<string, Slot>) {
   for (const [name, { built }] of slots) {
     if (replaced(next, name, built)) {
       built.kept = false;
@@ -27,7 +27,7 @@ export function retireReplaced(slots: ReadonlyMap<string, Slot>, next: ReadonlyM
 }
 
 /** Add each connection `slots` built to `every`, in order. */
-export function trackBuilt(slots: ReadonlyMap<string, Slot>, every: Set<Built>) {
+function trackBuilt(slots: ReadonlyMap<string, Slot>, every: Set<Built>) {
   for (const { built } of slots.values()) {
     if (!(built instanceof ConnectionProblem)) {
       every.add(built);
@@ -35,8 +35,32 @@ export function trackBuilt(slots: ReadonlyMap<string, Slot>, every: Set<Built>) 
   }
 }
 
-export function forgetWhenClosed(every: Set<Built>) {
+function forgetWhenClosed(every: Set<Built>) {
   for (const built of every) {
     void built.closed?.then(() => every.delete(built));
   }
+}
+
+/** Every connection that was built and may still be open, whoever holds what it was built for. */
+export function builtConnections() {
+  const every = new Set<Built>();
+  return {
+    track: (slots: ReadonlyMap<string, Slot>) => {
+      trackBuilt(slots, every);
+    },
+    /** Hold `next` in the place of `slots`. What is not held any more closes once no lease holds it either. */
+    replace(slots: ReadonlyMap<string, Slot>, next: ReadonlyMap<string, Slot>) {
+      // A retired connection is forgotten once it has closed, at the latest by the next replacement.
+      forgetWhenClosed(every);
+      retireReplaced(slots, next);
+      trackBuilt(next, every);
+    },
+    /** Close each of them, also one that a lease still holds. */
+    async close() {
+      for (const built of every) {
+        built.kept = false;
+      }
+      await Promise.all([...every].map(built => (built.closed ??= built.connections.close())));
+    },
+  };
 }

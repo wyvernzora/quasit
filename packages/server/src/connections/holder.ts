@@ -1,10 +1,9 @@
 import type { Secrets } from "@quasit/connections";
 import type { JsonObject } from "@quasit/core";
 
-import type { Built } from "./lease.js";
 import { leaseOn, type Offer, offerOf, problemsOf } from "./offer.js";
 import type { Deployed } from "./problems.js";
-import { closeUntaken, forgetWhenClosed, retireReplaced, trackBuilt } from "./replaced.js";
+import { builtConnections, closeUntaken } from "./replaced.js";
 import { nextSlots, type Slot } from "./slot.js";
 
 /** The secrets `setting` holds, and for the rest what `secrets` answers. */
@@ -27,7 +26,7 @@ export function connectionHolder(secrets: Secrets) {
   let slots = new Map<string, Slot>();
   /** What the last check built for entries the document did not hold, which the next write that holds them takes up. */
   let trial = new Map<string, Slot>();
-  const every = new Set<Built>();
+  const built = builtConnections();
   let offered: Offer = { using: [], sources: [], broken: new Set(), working: new Map() };
   /**
    * The slot of each entry: the one held or last checked when the entry is structurally unchanged, key order ignored,
@@ -58,23 +57,17 @@ export function connectionHolder(secrets: Secrets) {
     },
     /** Offer the connections of `connections` that work over `deployed` to whatever starts next, and name the rest. */
     apply(connections: JsonObject, deployed: Deployed) {
-      // A retired connection is forgotten once it has closed, at the latest by the next apply.
-      forgetWhenClosed(every);
       const next = slotsOf(connections);
-      retireReplaced(slots, next);
+      built.replace(slots, next);
       slots = next;
       const found = problemsOf(next, deployed);
-      trackBuilt(next, every);
       offered = offerOf(next, found);
       return found;
     },
     /** Close every connection built, those a check left for the next write included, once the engine has closed. */
-    async close() {
-      trackBuilt(trial, every);
-      for (const built of every) {
-        built.kept = false;
-      }
-      await Promise.all([...every].map(built => (built.closed ??= built.connections.close())));
+    close() {
+      built.track(trial);
+      return built.close();
     },
   };
 }
