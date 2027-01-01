@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { admittingWorkspace, source } from "../../support/saved/admitted-runs.js";
-import { sealSelectors } from "../../support/saved/sealed-selectors.js";
+import { sealSelectors } from "../../support/saved/sealed-runs.js";
 import { withPostgres } from "../../support/store/database.js";
 
 // A process that loads the real formats can take seconds to start on a loaded machine.
@@ -35,7 +35,7 @@ withPostgres("the source of a run whose stored input was changed", (url, databas
     const selectors = await workspace.testSelectors();
     const { id, sealed } = await workspace.admit(selectors);
     await workspace.pool.query("DELETE FROM dbos.workflow_status WHERE workflow_uuid = $1", [id]);
-    await workspace.pool.query("DELETE FROM test_admission WHERE id = $1", [id]);
+    await workspace.pool.query("DELETE FROM quasit_run_admission WHERE run_id = $1", [id]);
     // The library says nothing of the input that is there, and keeps it.
     const resealed = await sealSelectors(id, selectors);
     expect(resealed).not.toBe(sealed);

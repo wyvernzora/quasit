@@ -5,7 +5,7 @@ import { KeyRing } from "../../../dist/durable/key-ring.js";
 import { openedArgument, requireAdmitted } from "../../../dist/saved/read/argument.js";
 import { fakeKey } from "../../support/fake-key.js";
 import { madeUpSelectors } from "../../support/saved/made-up-selectors.js";
-import { openSelectors, sealSelectors } from "../../support/saved/sealed-selectors.js";
+import { openSelectors, sealSelectors } from "../../support/saved/sealed-runs.js";
 
 const sealed = await sealSelectors("r1", madeUpSelectors);
 

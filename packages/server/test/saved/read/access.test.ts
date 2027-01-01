@@ -8,7 +8,7 @@ import { decisions } from "../../support/durable/decisions.js";
 import { holdLock } from "../../support/durable/lock.js";
 import { fakeKey } from "../../support/fake-key.js";
 import { admittingWorkspace } from "../../support/saved/admitted-runs.js";
-import { openSelectors, sealSelectors } from "../../support/saved/sealed-selectors.js";
+import { openSelectors, sealSelectors } from "../../support/saved/sealed-runs.js";
 import { withPostgres } from "../../support/store/database.js";
 
 // A process that loads the real formats can take seconds to start on a loaded machine.
@@ -20,7 +20,9 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
   it("asks for no payload of a run that the actor may not see or that is not there", async () => {
     const workspace = await admittingWorkspace(url(), opening);
     const { id } = await workspace.admit(await workspace.testSelectors());
-    expect(await workspace.source(id, workspace.root, "ben")).toEqual({ state: "refused" });
+    expect(await workspace.reader().source({ actor: "ben", runId: id, taskId: workspace.root })).toEqual({
+      state: "refused",
+    });
     expect(await workspace.source(randomUUID())).toEqual({ state: "refused" });
     expect(workspace.listWorkflows).not.toHaveBeenCalled();
     expect(workspace.statements).toEqual([]);
@@ -80,7 +82,7 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
     const lost = await removed();
     expect(await workspace.source(lost)).toEqual({ state: "damaged", damage: "missing_status" });
     workspace.listWorkflows.mockClear();
-    await pool.query("UPDATE test_admission SET leaving = true WHERE id = $1", [lost]);
+    await pool.query("UPDATE quasit_run_admission SET deletion_planned_at = 1 WHERE run_id = $1", [lost]);
     expect(await workspace.source(lost)).toEqual({ state: "deleted" });
     expect(workspace.listWorkflows).not.toHaveBeenCalled();
   });
@@ -102,9 +104,10 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
       });
       return reader.source({ actor: "ann", runId: id, taskId: root });
     };
-    const planned = (id: string) => pool.query("UPDATE test_admission SET leaving = true WHERE id = $1", [id]);
+    const planned = (id: string) =>
+      pool.query("UPDATE quasit_run_admission SET deletion_planned_at = 1 WHERE run_id = $1", [id]);
     expect(await during(planned)).toEqual({ state: "deleted" });
-    const gone = (id: string) => pool.query("DELETE FROM test_admission WHERE id = $1", [id]);
+    const gone = (id: string) => pool.query("DELETE FROM quasit_run_admission WHERE run_id = $1", [id]);
     expect(await during(gone)).toEqual({ state: "deleted" });
     expect(await during(() => (mayRead = false))).toEqual({ state: "refused" });
   });

@@ -9,7 +9,7 @@ import { executed, hold, release, storedRun, storedSteps } from "../../support/d
 import { durableTest } from "../../support/durable/test.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { madeUpSelectors } from "../../support/saved/made-up-selectors.js";
-import { sealSelectors } from "../../support/saved/sealed-selectors.ts";
+import { sealSelectors } from "../../support/saved/sealed-runs.ts";
 import { asAdmin, databaseUrl, randomName } from "../../support/store/database.js";
 
 const patience = { timeout: 15_000 };

@@ -10,8 +10,9 @@ import { openSealedReads } from "../../../dist/durable/history/read-pool.js";
 import type { ExplicitScope } from "../../../dist/saved/check/queue.js";
 import type { CheckEvidence } from "../../../dist/saved/check/run/evidence.js";
 import { evidenceCodec } from "../../../dist/saved/check/run/stored-evidence.js";
-import { SavedRunReader, type SavedRunAdmission, type SavedRunReaderOptions } from "../../../dist/saved/read/reader.js";
+import { SavedRunReader, type SavedRunReaderOptions } from "../../../dist/saved/read/reader.js";
 import type { Queryable } from "../../../dist/store/queryable.js";
+import { admissionOf, insertAdmission } from "../../../dist/store/saved/admitted/runs.js";
 import type { decisions } from "../durable/decisions.js";
 import { createTask } from "../durable/saves.js";
 
@@ -19,7 +20,7 @@ import { selectionOf } from "./checking.js";
 import { staying } from "./checks.js";
 import { openedWorkspace } from "./opened-checks.js";
 import { id } from "./saving.js";
-import { openSelectors, sealSelectors } from "./sealed-selectors.js";
+import { openSelectors, sealSelectors } from "./sealed-runs.js";
 import { interfaceOf, objectOf } from "./selections.js";
 import { answering } from "./stored-checks.js";
 
@@ -83,9 +84,6 @@ export async function admittingWorkspace(
   const prompted = taskOf("prompted");
   const unrelated = taskOf("unrelated");
   const caseId = result.cases.find(({ name }) => name === "one")?.caseId ?? "";
-  // No table of the server keeps an admission yet.
-  await pool.query(`CREATE TABLE test_admission (
-    id text PRIMARY KEY, digest text NOT NULL, selectors jsonb NOT NULL, leaving boolean NOT NULL DEFAULT false)`);
 
   /** The evidence of a real check of this scope. */
   async function checked(scope: ExplicitScope) {
@@ -152,18 +150,12 @@ export async function admittingWorkspace(
     const { id: runId = randomUUID(), sealed = await sealSelectors(runId, selectors) } = given;
     const options = { workflowName: "run", workflowID: runId, queueName: "never-received", appVersion: retained };
     await inTransaction({ client: opening.library(), decide: saving.decide }, async ({ db, enqueue }) => {
-      const values = [runId, digestOf(sealed), JSON.stringify(selectors)];
-      await db.query("INSERT INTO test_admission VALUES ($1, $2, $3)", values);
+      const admission = { id: runId, digest: digestOf(sealed), selectors, workflowId: null };
+      await insertAdmission(db, { ...admission, actor: null, admittedAt: 1 });
       await enqueue(options, sealed);
     });
     return { id: runId, sealed };
   }
-
-  const admissionOf = async (runId: string): Promise<SavedRunAdmission | undefined> => {
-    const { rows } = await pool.query("SELECT * FROM test_admission WHERE id = $1", [runId]);
-    const [row] = rows as (Omit<SavedRunAdmission, "isDeletionPlanned"> & { readonly leaving: boolean })[];
-    return row && { id: row.id, digest: row.digest, selectors: row.selectors, isDeletionPlanned: row.leaving };
-  };
 
   /** Have the library's table hold this text as the input of the run. */
   async function storeInput(runId: string, text: string | null) {
@@ -189,7 +181,7 @@ export async function admittingWorkspace(
 
   const reader = (options: Partial<SavedRunReaderOptions> = {}) =>
     new SavedRunReader({
-      admissionOf,
+      admissionOf: runId => admissionOf(pool, runId),
       mayRead: actor => Promise.resolve(actor === "ann"),
       sealedInput: sealedInputReader({ listWorkflows }, limits),
       open: openSelectors,
@@ -197,6 +189,9 @@ export async function admittingWorkspace(
       limits,
       ...options,
     });
+
+  const source = (runId: string, taskId = root, options?: Partial<SavedRunReaderOptions>) =>
+    reader(options).source({ actor: "ann", runId, taskId });
 
   return {
     pool,
@@ -214,13 +209,21 @@ export async function admittingWorkspace(
     testSelectors,
     liveSelectors,
     admit,
-    admissionOf,
     reader,
     /** What was asked of the library, and of the tables of the saved versions. */
     listWorkflows,
     statements,
     db,
-    source: (runId: string, taskId = root, actor = "ann") => reader().source({ actor, runId, taskId }),
+    source,
+    /** What is said of selectors that no admission writes, as if a run had been admitted with them. */
+    forgedSource: (selectors: RunSelectors) => {
+      const admission = { id: "forged", digest: digestOf("sealed"), selectors, isDeletionPlanned: false };
+      return source(admission.id, root, {
+        admissionOf: () => Promise.resolve(admission),
+        sealedInput: () => Promise.resolve({ sealed: "sealed" }),
+        open: () => Promise.resolve(selectors),
+      });
+    },
   };
 }
 

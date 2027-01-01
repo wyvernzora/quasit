@@ -4,7 +4,7 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import type { RunBody } from "../../../dist/durable/workflow.js";
 import { type AdmittedSelection, openedArgument, requireAdmitted } from "../../../dist/saved/read/argument.js";
-import { openSelectors } from "../saved/sealed-selectors.ts";
+import { openSelectors } from "../saved/sealed-runs.ts";
 
 import { isHeld, record } from "./recorded.ts";
 

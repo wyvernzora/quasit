@@ -148,8 +148,7 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
       ],
     ];
     for (const [name, selectors, answer] of forged) {
-      const { id } = await workspace.admit(selectors);
-      expect(await workspace.source(id), name).toEqual(answer);
+      expect(await workspace.forgedSource(selectors), name).toEqual(answer);
     }
     const { id } = await workspace.admit(right);
     expect(await workspace.source(id)).toMatchObject({ state: "proven" });
@@ -160,20 +159,25 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     const right = await workspace.testSelectors();
     const { id } = await workspace.admit(right);
     const [root] = right.tasks as [SelectedTask];
-    const swapped: [RunSelectors, keyof RunSelectors][] = [
-      [{ ...right, origin: "trigger" }, "origin"],
-      [withRoot(right, { bindings: root.bindings.map(binding => ({ ...binding, allowed: true })) }), "tasks"],
-      [withLast(right, { product: otherDigest }), "tasks"],
-      [{ ...right, basis: { ...testBasis(right), case: null } }, "basis"],
-      [{ ...right, root: workspace.prompted }, "root"],
+    const unavailable = { state: "unavailable" };
+    const swapped: [RunSelectors, object][] = [
+      [
+        withRoot(right, { bindings: root.bindings.map(binding => ({ ...binding, allowed: true })) }),
+        damaged("selector_mismatch", "tasks"),
+      ],
+      [withLast(right, { product: otherDigest }), damaged("selector_mismatch", "tasks")],
+      // Not what the columns beside them say, or in no form that an admission has.
+      [{ ...right, origin: "trigger" }, unavailable],
+      [{ ...right, basis: { ...testBasis(right), case: null } }, unavailable],
+      [{ ...right, later: 1 } as RunSelectors, unavailable],
     ];
     workspace.statements.length = 0;
-    for (const [selectors, selector] of swapped) {
-      const stored = [id, JSON.stringify(selectors)] as const;
-      const answer = await whileStored(workspace, ["test_admission", "id", "selectors"], stored, () =>
+    for (const [selectors, answer] of swapped) {
+      const stored = [id, Buffer.from(JSON.stringify(selectors))] as const;
+      const found = await whileStored(workspace, ["quasit_run_admission", "run_id", "selectors"], stored, () =>
         workspace.source(id),
       );
-      expect(answer).toEqual(damaged("selector_mismatch", selector));
+      expect(found).toEqual(answer);
     }
     // Nothing of the versions was asked for.
     expect(workspace.statements).toEqual([]);
@@ -280,8 +284,8 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     // One that there never was, none, the one that is live now, which is of other versions, and one of other settings.
     for (const activationId of [randomUUID(), null, String(live?.id), "a2"]) {
       const basis = { kind: "live", activationId } as RunSelectors["basis"];
-      const forged = await workspace.admit({ ...selectors, basis });
-      expect(await workspace.source(forged.id), String(activationId)).toEqual(damaged("selection_mismatch", "basis"));
+      const answer = await workspace.forgedSource({ ...selectors, basis });
+      expect(answer, String(activationId)).toEqual(damaged("selection_mismatch", "basis"));
     }
     // Another check of all of the same tasks, by which nobody made them live.
     const subject = { ...expired.subject, attemptId: "v3" };
