@@ -51,18 +51,19 @@ export async function savedRows(db: Queryable) {
 }
 
 /** Make the draft live, as a publication does. */
-async function publishDraft(db: Queryable) {
+async function publishDraft(db: Queryable, checkId?: string) {
   const id = randomUUID();
   const live = "FROM quasit_workspace AS head JOIN quasit_activation AS live ON live.id = head.live_activation";
-  await db.query(`INSERT INTO quasit_validation SELECT $1, head.draft_snapshot, live.settings_id, 'full', '' ${live}`, [
-    id,
-  ]);
-  await insertReview(db, id, id);
+  if (checkId === undefined) {
+    const unchecked = `INSERT INTO quasit_validation SELECT $1, head.draft_snapshot, live.settings_id, 'full', '' ${live}`;
+    await db.query(unchecked, [id]);
+  }
+  await insertReview(db, id, checkId ?? id);
   await db.query(
     `INSERT INTO quasit_activation
        (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
-     SELECT $1, live.seq, head.draft_snapshot, live.settings_id, $1, 'publication', 'someone', $1, '' ${live}`,
-    [id],
+     SELECT $1, live.seq, head.draft_snapshot, live.settings_id, $2, 'publication', 'someone', $1, '' ${live}`,
+    [id, checkId ?? id],
   );
   await db.query(
     "UPDATE quasit_workspace SET live_activation = $1, code_seq = code_seq + 1, visible_seq = visible_seq + 1",
@@ -130,7 +131,8 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
     /** Open the stores of the next server, once the database has released the lock. */
     takeOver: () => vi.waitFor(() => open(), 15_000),
     save: async (sent: Sent, saw?: Seen) => saveDraft(owner.saving, await command(sent, saw)),
-    publish: () => publishDraft(pool),
+    /** By the check of this ID, or else by one that says nothing. */
+    publish: (checkId?: string) => publishDraft(pool, checkId),
     /** When something last changed, or nothing. */
     stamp: async (...identity: string[]) => {
       const sql = "SELECT draft_seq FROM quasit_draft_change WHERE identity = $1";

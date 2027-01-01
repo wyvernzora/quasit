@@ -701,10 +701,11 @@ them yet. `form` is the number of their form. Another set of members is another 
 4. The selectors are compared with what is stored: the settings, the activation, the evidence by its checksum, and
    the members of the snapshot. The bytes of the settings have to have the selected digest. A live run has those of its
    activation, as they can be changed after the publication that its evidence is of, and a test those of its
-   evidence. The version and the product of each task that the run reaches, and its case, are read and have to have
-   their digests. No other version is read. The tasks that are reached and their bindings are made again from those
-   versions. A test has to call the connections and the built-in tools by the names in its evidence. Those of a live
-   run can have been renamed since the check, and are taken as admitted.
+   evidence. The evidence of a live run has to be that of the last publication or rollback of its snapshot up to its
+   activation. What became live later is not looked at. The version and the product of each task that the run reaches,
+   and its case, are read and have to have their digests. No other version is read. The tasks that are reached and
+   their bindings are made again from those versions. A test has to call the connections and the built-in tools by the
+   names in its evidence. Those of a live run can have been renamed since the check, and are taken as admitted.
 5. The admission is read again and `mayRead` is asked again, whatever was found. A run that is gone by then, or is to
    go, is `deleted`, and one that the actor may no longer see is `refused`.
 

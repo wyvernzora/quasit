@@ -137,7 +137,7 @@ export async function admittingWorkspace(url: string, opening: ReturnType<typeof
   /** What a run of the live root is admitted with, once the draft is published. */
   async function liveSelectors() {
     const evidence = await checked({ kind: "review" });
-    await workspace.publish();
+    await workspace.publish(evidence.subject.attemptId);
     const [live] = await workspace.rowsOf("SELECT live_activation AS id FROM quasit_workspace");
     return selectorsOf(evidence, { kind: "live", activationId: String(live?.id) });
   }

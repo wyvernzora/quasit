@@ -6,6 +6,7 @@ import type { RunSelectors, SelectedBinding, SelectedTask } from "../../../dist/
 import { emptySettings, encodeSettings } from "../../../dist/saved/activate/settings/form.js";
 import { sealed } from "../../../dist/saved/check/run/evidence.js";
 import { evidenceCodec } from "../../../dist/saved/check/run/stored-evidence.js";
+import { digestOfSubject } from "../../../dist/saved/check/run/subject.js";
 import type { Digest, ObjectId } from "../../../dist/saved/identity/ids.js";
 import { provenRun } from "../../../dist/saved/read/proof.js";
 import { decisions } from "../../support/durable/decisions.js";
@@ -249,16 +250,6 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     const renamed = withRoot(fresh, { bindings: [ask, clock, { ...send, name: "post/send" }] });
     const selectors = { ...renamed, validation: { ...fresh.validation, checksum: expired.checksum } };
     const { id } = await workspace.admit(selectors);
-    const original = { taskId: workspace.root, versionId: workspace.versionOf("root") };
-    const edit = { op: "renameTask", taskId: workspace.root, name: "renamed" };
-    await workspace.server.save({ versions: [original], edits: [edit] });
-    await workspace.publish();
-    expect(await workspace.source(id)).toMatchObject({
-      state: "proven",
-      task: { selected: { name: "root" }, written: { source } },
-      case: null,
-    });
-    const [live] = await workspace.rowsOf("SELECT live_activation AS id FROM quasit_workspace");
     const changedSettings = encodeSettings({ ...emptySettings, connections: [httpConnection("c1")] });
     await workspace.pool.query("INSERT INTO quasit_settings_version VALUES ('s2', $1, $2)", [
       ...[changedSettings.bytes, changedSettings.digest],
@@ -271,6 +262,17 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
         SELECT 'a2', max(seq), $1, 's2', 'v2', 'operation', 'operator' FROM quasit_activation`,
       [fresh.snapshot.id],
     );
+    await workspace.pool.query("UPDATE quasit_workspace SET live_activation = 'a2'");
+    const original = { taskId: workspace.root, versionId: workspace.versionOf("root") };
+    const edit = { op: "renameTask", taskId: workspace.root, name: "renamed" };
+    await workspace.server.save({ versions: [original], edits: [edit] });
+    await workspace.publish();
+    expect(await workspace.source(id)).toMatchObject({
+      state: "proven",
+      task: { selected: { name: "root" }, written: { source } },
+      case: null,
+    });
+    const [live] = await workspace.rowsOf("SELECT live_activation AS id FROM quasit_workspace");
     // The settings were changed since the publication, and the run is of that activation.
     const settings = { id: "s2", digest: changedSettings.digest };
     const changed = await workspace.admit({ ...selectors, settings, basis: { kind: "live", activationId: "a2" } });
@@ -281,6 +283,16 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
       const forged = await workspace.admit({ ...selectors, basis });
       expect(await workspace.source(forged.id), String(activationId)).toEqual(damaged("selection_mismatch", "basis"));
     }
+    // Another check of all of the same tasks, by which nobody made them live.
+    const subject = { ...expired.subject, attemptId: "v3" };
+    const unused = sealed({ ...expired, subject, subjectDigest: digestOfSubject(subject) });
+    await workspace.pool.query(
+      `INSERT INTO quasit_validation SELECT 'v3', snapshot_id, settings_id, scope, $2, expires_at
+        FROM quasit_validation WHERE id = $1`,
+      [fresh.validation.id, evidenceCodec.encode(unused)],
+    );
+    const otherCheck = await workspace.admit({ ...selectors, validation: { id: "v3", checksum: unused.checksum } });
+    expect(await workspace.source(otherCheck.id)).toEqual(damaged("selection_mismatch", "validation"));
     const wrongTool = withRoot(selectors, { bindings: [ask, clock, { ...send, name: "mail/read" }] });
     await expect(provenRun(workspace.db, wrongTool)).rejects.toMatchObject({ selector: "tasks" });
     const nameless = withRoot(selectors, { bindings: [ask, clock, { ...send, name: "" }] });

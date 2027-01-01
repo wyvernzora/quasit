@@ -8,7 +8,7 @@ import {
   type SelectedTask,
 } from "../../durable/admission/selectors.js";
 import type { Queryable } from "../../store/queryable.js";
-import { isOfActivation } from "../../store/saved/admitted/basis.js";
+import { publishedCheck } from "../../store/saved/admitted/basis.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
 import { selectionLimits } from "../check/read/limits.js";
@@ -41,6 +41,19 @@ const caseOf = ({ basis }: RunSelectors) => (basis.kind === "test" ? basis.case 
 function reachOf(selectors: RunSelectors) {
   const selected = caseOf(selectors);
   return { kind: "test", root: selectors.root, ...(selected && { caseId: selected.id }) } as const;
+}
+
+/** Which of its activation and its check a live run was not admitted by, or nothing if both belong together. */
+async function differingCheck(db: Queryable, { basis, snapshot, settings, validation }: RunSelectors) {
+  if (basis.kind !== "live") {
+    return undefined;
+  }
+  const pair = { activationId: basis.activationId, snapshotId: snapshot.id, settingsId: settings.id };
+  const checkId = await publishedCheck(db, pair);
+  if (checkId === undefined) {
+    return "basis";
+  }
+  return checkId === validation.id ? undefined : "validation";
 }
 
 /** That it has expired says nothing against a run that it admitted, so nobody asks here whether it still holds. */
@@ -109,7 +122,7 @@ function provenCase(selected: SelectedCase, { cases }: Records) {
  */
 export async function provenRun(db: Queryable, selectors: RunSelectors): Promise<ProvenRun> {
   await selectedSettings(db, selectors.settings);
-  requireSame((await isOfActivation(db, selectors)) ? undefined : "basis");
+  requireSame(await differingCheck(db, selectors));
   const evidence = await evidenceFor(db, selectors);
   const members = await memberRows(db, selectors.snapshot.id);
   if (!members) {
