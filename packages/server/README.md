@@ -667,8 +667,8 @@ clock.
 - Expired evidence, and what earlier checkers found, stays readable. Whoever decides by evidence asks `stillHolds`
   under the lock. It compares the time, the context, which names the version of the checkers, and the ABI that each
   task of the snapshot was prepared for with that of this server.
-- Pins, attempts and the feedback keep their snapshot from being deleted. Whoever deletes snapshots takes the lock
-  of the workspace and first calls `removeExpiredPins` and `removeExpiredAttempts`.
+- Pins, attempts and the feedback keep their snapshot from being deleted. `collectSnapshots`, which deletes the
+  snapshots that nothing refers to, first removes the pins and attempts that have expired.
 
 ### Not done at start-up
 

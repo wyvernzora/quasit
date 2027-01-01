@@ -11,8 +11,7 @@ import { lockHeads } from "../draft/heads.js";
 /**
  * Selections that someone asked a test or a review of, each kept until its check has run or its pin has expired. The
  * reference keeps the snapshot from being deleted for as long as the row is there. An expired row is no longer
- * answered, but only its removal lets the snapshot go, so whoever deletes snapshots takes the lock of the workspace and
- * then removes the expired pins first.
+ * answered, but only its removal lets the snapshot go, so `collectSnapshots` removes the expired pins first.
  */
 const schema = `
 CREATE TABLE IF NOT EXISTS quasit_selection_pin (

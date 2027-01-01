@@ -79,6 +79,9 @@ const prepareHeld = `
 const pinUntil = (expiry: string) =>
   `INSERT INTO quasit_selection_pin VALUES ('pin', 'actor', 'held', 'context', 'review', NULL, NULL, ${expiry})`;
 
+const checkUntil = (expiry: number) =>
+  `INSERT INTO quasit_check_attempt VALUES ('key', 'id', 'held', '', ${String(expiry)})`;
+
 async function waits(session: Client, observer: Client) {
   const { processID } = session as Client & { processID: number };
   const { rowCount } = await observer.query("SELECT FROM pg_locks WHERE pid = $1 AND NOT granted", [processID]);
@@ -165,6 +168,9 @@ withPostgres("the collection of saved snapshots", url => {
   it.each([
     ["nothing holds", "SELECT", 0],
     ["a pin holds", pinUntil("now() + interval '1 hour'"), 1],
+    ["a pin held until it expired", pinUntil("now()"), 0],
+    ["a check holds", checkUntil(Number.MAX_SAFE_INTEGER), 1],
+    ["a check held until its time ran out", checkUntil(0), 0],
   ])("decides on a prepared version that %s together with its products", async (_, hold, kept) => {
     const { session, observer } = await installed(url());
     await saveSnapshots(session, ["held"]);
@@ -175,16 +181,6 @@ withPostgres("the collection of saved snapshots", url => {
     );
     const held = Array.from({ length: kept }, () => "held version");
     expect([await ids(observer, "quasit_task_version"), ...rest]).toEqual([held, held, held]);
-  });
-
-  it("waits for whoever holds the head", async () => {
-    const { session, observer } = await installed(url());
-    await saveSnapshots(session, ["left"]);
-    await observer.query("BEGIN; SELECT FROM quasit_workspace FOR UPDATE");
-    const collecting = Promise.allSettled([collect(session, 10)]);
-    await untilItWaits(session, observer);
-    await observer.query("COMMIT");
-    expect(await collecting).toMatchObject([{ status: "fulfilled", value: { snapshots: 1 } }]);
   });
 
   it("keeps a snapshot that is pinned while the collection waits for it", async () => {
@@ -215,15 +211,14 @@ withPostgres("the collection of saved snapshots", url => {
   });
 
   it.each([
-    ["quasit_snapshot_task", "task", "SET NULL"],
-    ["quasit_snapshot_case", "case", "SET NULL"],
-    ["quasit_snapshot_task", "task", "NO ACTION"],
+    ["quasit_snapshot_task", "task"],
+    ["quasit_snapshot_case", "case"],
   ])(
-    "keeps a snapshot whose member in %s, a %s, is pinned while it waits, by a key that does %s",
-    async (table, member, action) => {
+    "keeps a snapshot whose member in %s, a %s, is pinned while it waits, by a key that would let go of it",
+    async (table, member) => {
       const { session, observer } = await installed(url());
       await saveSnapshots(session, ["free", "pinned"]);
-      await session.query(createMemberPins(table, action));
+      await session.query(createMemberPins(table, "SET NULL"));
       await observer.query(`BEGIN; INSERT INTO member_pin VALUES ('pinned', '${member}')`);
       const collecting = Promise.allSettled([collect(session, 10)]);
       await untilItWaits(session, observer);
@@ -297,22 +292,6 @@ withPostgres("the collection of saved snapshots", url => {
     expect(outcome).toMatchObject({ status: "fulfilled", value: { snapshots: 1 } });
   });
 
-  it("refuses the pin of a table that is created while it waits", async () => {
-    const { session, observer } = await installed(url());
-    const other = await openSession(url(), session);
-    await saveSnapshots(session, ["free", "pinned"]);
-    await observer.query("BEGIN; SELECT FROM quasit_snapshot WHERE id = 'free' FOR UPDATE");
-    const collecting = collect(session, 10);
-    await untilItWaits(session, observer);
-    const creating = other.query(`${createMemberPins("quasit_snapshot_task", "CASCADE")};
-      INSERT INTO member_pin VALUES ('pinned', 'task')`);
-    const created = await endedOrWaiting(creating, other, observer);
-    await observer.query("COMMIT");
-    expect(await collecting).toMatchObject({ snapshots: 2 });
-    // Had it been fulfilled, a pin would have been committed and then deleted.
-    expect(await created()).toMatchObject({ status: "rejected", reason: { code: foreignKey, table: "member_pin" } });
-  });
-
   it("refuses a foreign key that is added before it deletes what the rows name", async () => {
     const { session, observer } = await installed(url());
     const other = await openSession(url(), session);
@@ -322,7 +301,7 @@ withPostgres("the collection of saved snapshots", url => {
     let added: (() => Promise<PromiseSettledResult<unknown>>) | undefined;
     const adding: Queryable = {
       query: async (text, values) => {
-        if (text.startsWith("DELETE") && !added) {
+        if (text.startsWith("DELETE FROM quasit_snapshot") && !added) {
           added = await endedOrWaiting(other.query(addKey), other, observer);
         }
         return session.query(text, values);

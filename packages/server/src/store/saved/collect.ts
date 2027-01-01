@@ -3,6 +3,9 @@ import { codes, QuasitError } from "@quasit/core";
 import { guarded } from "../failure.js";
 import type { Queryable } from "../queryable.js";
 
+import { removeExpiredAttempts } from "./validation/attempts.js";
+import { removeExpiredPins } from "./validation/pins.js";
+
 /** How many rows of each kind were deleted. */
 export interface Collected {
   readonly snapshots: number;
@@ -20,8 +23,9 @@ type VersionTable = "quasit_task_version" | "quasit_case_version";
  * Delete up to `limit` snapshots that nothing references, with their members and those versions of the members that
  * nothing else references. A row of any table with a foreign key to a snapshot or to one of its members keeps the whole
  * snapshot, unless the key cascades its delete: such a row goes with what it references, as what came of preparing a
- * version does. Age never counts. Only versions of the snapshots deleted here are looked at. One that something else
- * references then stays, and stays for good if no snapshot that is deleted later has it.
+ * version does. Age never counts, but pins and attempts at a check that have expired are removed first. Only versions
+ * of the snapshots deleted here are looked at. One that something else references then stays, and stays for good if no
+ * snapshot that is deleted later has it.
  *
  * `session` is one connection inside a read committed transaction of the caller, which holds the row of the head. If
  * this rejects, the caller rolls back and may try again in a new transaction. A snapshot that is referenced while this
@@ -38,6 +42,9 @@ export async function collectSnapshots(session: Queryable, limit: number): Promi
   await refuseOldView(session);
   await lockHead(session);
   await lockTables(session);
+  // After the tables, since whoever applies the schema locks these first and the table of pins later.
+  await removeExpiredPins(session);
+  await removeExpiredAttempts(session);
   const snapshotIds = await lockUnreferencedSnapshots(session, limit);
   const taskVersionIds = await memberVersions(session, "quasit_snapshot_task", snapshotIds);
   const caseVersionIds = await memberVersions(session, "quasit_snapshot_case", snapshotIds);
