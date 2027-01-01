@@ -740,9 +740,33 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/store/saved/admitted/runs.ts`) refuses a row whose clear copy of the selectors
   is not in its form or not that of its columns. `SavedRunReader`
   (`packages/server/src/saved/read/reader.ts`) reads the row before it can say what is damaged, so its
-  answer is `unavailable`, as it is for a fault in the reader's own code. The body of the run ends it as
-  `run_damaged`. Nothing of the run is shown either way. A fix would have the reader answer `damaged`
-  for it, once it knows that the actor may see the run.
+  answer is `unavailable`, as it is for a fault in the reader's own code. Over HTTP the `selection` of
+  such a run has the reason `unavailable`, and the source of its tasks is `503`, though to ask again
+  never helps. The body of the run ends it as `run_damaged`. Nothing of what the run was made from is
+  shown either way. A fix would have the reader answer `damaged` for it.
+- **To look at a run with a large input opens all of that input.** `GET /v2/runs/{runId}` and the source
+  of a task prove what the run was made from by its sealed argument
+  (`packages/server/src/saved/read/reader.ts`), which has the input too. With 60 MiB that took 1.2 to
+  2.2 seconds at each look, and with 16 MiB about 0.4. For half of that time or more nothing else goes
+  on in the process, so every other request and run waits. Four looks at once at 60 MiB took 7.5 seconds
+  together, as when somebody opens the source of several tasks of one run. Over a slow link to the
+  database the read of such an argument could pass the limit of its session each time. A fix would seal
+  the selectors apart from the input, which is another stored form, or keep what was proven of a run,
+  which never changes.
+- **The history of a task that seldom changes reads all activations.** `taskChanges` in
+  `packages/server/src/store/saved/operations/activations.ts` compares each publication with what was
+  live before it until a page is full. With 10,000 publications that took about 90 ms. A fix would store
+  with each publication which tasks it changed.
+- **A read of what a run was made from goes on after its caller has left.** `SavedRunReader` takes no
+  signal, neither for the `selection` of a run nor for the source of a task, so a read that nobody waits
+  for keeps its place until it is over, the question of the right after it too. Others can be told `503`
+  or get the run without its `selection` meanwhile. A fix would hand it the signal of the route, as the
+  tree of a run has it.
+- **A slow database can cost a run that was read because its selection is late.** `tellRun` in
+  `packages/server/src/api/saved/run.ts` reads the selection after the tree and within the same 30
+  seconds. If both together take longer, the answer is `504` and not the run without its `selection`.
+  With a limit of 10 seconds for the selection, it takes a tree that needs more than about 20. A fix
+  would wait for the selection only as long as there is time left.
 - **A check of a test passes though its start will be refused for what the test may do.** A test may ask
   for a tool or a grant that no task of the run leads to, for a tool of a connection that the settings
   do not let it use, for a built-in tool without private state, or for a grant over the limits of a run.
