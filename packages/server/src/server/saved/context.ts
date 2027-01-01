@@ -14,7 +14,7 @@ import { ownTools, ownToolsGeneration } from "./tools.js";
  */
 const ofRelease = { policy: "1", permissions: "1", builtins: ownToolsGeneration };
 
-const builtins = ownTools.map(({ id, tool }) => ({ id, name: tool.contract.name }));
+export const builtins = ownTools.map(({ id, tool }) => ({ id, name: tool.contract.name }));
 
 /** What is stored as the live settings, in the transaction or at the moment of `session`. */
 export async function liveSettings(session: Queryable) {

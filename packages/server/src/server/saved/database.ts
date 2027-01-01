@@ -19,7 +19,7 @@ export async function openSessions(url: string) {
   return {
     /** Each statement on its own, which waits for no decision. */
     reads: reads.pool,
-    /** For transactions of runs and of requests to cancel one. */
+    /** For transactions of runs, of requests to cancel one and of what deletes old records. */
     changes: changes.pool,
     library: library.client,
     close: async () => {

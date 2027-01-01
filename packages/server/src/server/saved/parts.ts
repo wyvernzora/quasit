@@ -1,19 +1,28 @@
+import { DBOS } from "@dbos-inc/dbos-sdk";
+
 import { codes, QuasitError } from "@quasit/core";
 
 import { installGuarded } from "../../durable/discovery/sending/drivers.js";
 import { openSealedReads } from "../../durable/history/read-pool.js";
 import { openSavedHost } from "../../durable/host/open.js";
 import { engineEpoch } from "../../durable/library.js";
+import type { DurableRuns } from "../../durable/runs.js";
 import { inferenceOptions } from "../../engine/inference-options.js";
+import { keepTelling } from "../../runs/notices/telling.js";
 import { openSavedChecks } from "../../saved/check/open.js";
+import { keepCollecting } from "../../saved/collection/keep.js";
+import { keepExpiring } from "../../saved/expiry/expiring.js";
 import { TaskPreparer } from "../../saved/prepare/worker/preparer.js";
+import { openSchedules } from "../../saved/schedules/open.js";
+import type { Scheduling } from "../../saved/schedules/slot.js";
+import { notificationOf } from "../../saved/start/notification.js";
 import { openPostgres } from "../../store/open/postgres.js";
 import { oneAtATime } from "../one-at-a-time.js";
 import { stage } from "../stages.js";
 
 import type { Opened } from "./close.js";
 import type { CheckedConfig, SavedServerConfig } from "./config.js";
-import { contextsOf } from "./context.js";
+import { builtins, contextsOf } from "./context.js";
 import { InstalledContracts } from "./contracts.js";
 import { openSessions, storedInstallation } from "./database.js";
 import { allowed, sealedSessions } from "./services.js";
@@ -93,7 +102,7 @@ export async function openStored(opening: Opening) {
   return { stores, sessions, sealed, installationId, live, inference };
 }
 
-export type Stored = Awaited<ReturnType<typeof openStored>>;
+type Stored = Awaited<ReturnType<typeof openStored>>;
 
 /** What checks the tasks that are saved and the settings that are changed, and what both go by. */
 export async function openChecks(opening: Opening, { stores: { decide }, sessions: { reads }, live }: Stored) {
@@ -119,10 +128,11 @@ export async function openChecks(opening: Opening, { stores: { decide }, session
 
 /** The runs of what is stored, none of which begins yet. */
 export async function openRuns(opening: Opening, { stores, sessions, live, inference }: Stored) {
-  const { given, config } = opening;
+  const { given, config, opened } = opening;
   const { keys, log } = config;
   const host = {
     ...{ keys, log, inference, connections: live, tools: ownTools },
+    onEnded: () => opened.telling?.look(),
     ...{ db: sessions.reads, changes: { sessions: sessions.changes }, keyValues: stores.keyValues },
   };
   const options = { url: given.url, epoch: engineEpoch, ...(given.hold && { hold: true }) };
@@ -131,4 +141,42 @@ export async function openRuns(opening: Opening, { stores, sessions, live, infer
     log({ level: "warn", msg: "runs held", reason: runs.state.reason, runs: runs.state.runs.length });
   }
   return runs;
+}
+
+interface Unattended {
+  readonly runs: Pick<DurableRuns, "state" | "isUnderWay">;
+  readonly scheduling: Scheduling;
+  /** Resolves once a check of the live code has come to an answer, or has failed for half a minute. */
+  readonly firstChecked: Promise<unknown>;
+}
+
+/**
+ * Open what the server does without being asked. While the runs are held that is only to delete what nothing needs,
+ * since all else starts a run, tells of one or needs the library to be launched.
+ */
+export async function openUnattended(
+  opening: Opening,
+  { sessions: { changes }, sealed }: Stored,
+  { runs, scheduling, firstChecked }: Unattended,
+) {
+  const { standing, opened } = opening;
+  const { log } = scheduling;
+  await part(opening, "collecting", "The collection could not be opened", () => keepCollecting(changes, log));
+  if (runs.state.status === "held") {
+    return;
+  }
+  const telling = { ...scheduling, library: sealed, prepare: notificationOf(scheduling) };
+  await part(opening, "telling", "The notices could not be opened", () =>
+    keepTelling({ ...telling, builtins: () => Promise.resolve(builtins) }),
+  );
+  const { isUnderWay } = runs;
+  await part(opening, "expiring", "The deletion of old runs could not be opened", () =>
+    keepExpiring({ sessions: changes, library: DBOS, isUnderWay, log }),
+  );
+  // Before that a run can be refused as not checked, and what a timer starts is then refused for good.
+  void firstChecked.then(() => {
+    if (!standing.closing.signal.aborted) {
+      opened.schedules = openSchedules(scheduling);
+    }
+  });
 }

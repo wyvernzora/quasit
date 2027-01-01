@@ -65,6 +65,7 @@ export interface ServedParts {
   readonly admitting: Admitting;
   /** It rejects while nobody may start a run. */
   readonly transact: Requesting["transact"];
+  readonly notices: SavedServices["notices"];
 }
 
 /** What every run is admitted with, whoever or whatever starts it. */
@@ -134,7 +135,7 @@ export function servicesOf(parts: ServedParts): SavedServices {
   return {
     ...{ principal, installationId: parts.installationId, ready: parts.isReady, log, reader: new BodyReader() },
     ...{ mayRead: allowed, mayStart: allowed, mayStop: allowed, rules, live, checks: checks.selections },
-    ...{ readView: read => sealed.readView(read), polls: noPolls, notices: { blockers: () => undefined } },
+    ...{ readView: read => sealed.readView(read), polls: noPolls, notices: parts.notices },
     mayReadRun: (session, _, runId) => isKept(session, runId),
     runs: readingOf(parts, tests),
     saving: {

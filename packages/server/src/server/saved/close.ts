@@ -3,9 +3,13 @@ import type { TaskDriver } from "@quasit/core";
 import type { CloseResult } from "../../durable/closing.js";
 import type { SealedReads } from "../../durable/history/read-pool.js";
 import type { DurableRuns } from "../../durable/runs.js";
+import type { keepTelling } from "../../runs/notices/telling.js";
 import type { openSavedChecks } from "../../saved/check/open.js";
+import type { keepCollecting } from "../../saved/collection/keep.js";
+import type { keepExpiring } from "../../saved/expiry/expiring.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
 import type { TaskPreparer } from "../../saved/prepare/worker/preparer.js";
+import type { Schedules } from "../../saved/schedules/open.js";
 import type { PostgresStores } from "../../store/open/postgres.js";
 import { stage } from "../stages.js";
 
@@ -23,11 +27,22 @@ export interface Opened {
   readonly checks: Pick<ReturnType<typeof openSavedChecks>, "close">;
   readonly runs: Pick<DurableRuns, "close">;
   readonly upkeep: ReturnType<typeof keepUp>;
+  readonly collecting: ReturnType<typeof keepCollecting>;
+  readonly telling: Pick<ReturnType<typeof keepTelling>, "look" | "blockers" | "close">;
+  readonly schedules: Schedules;
+  readonly expiring: Pick<ReturnType<typeof keepExpiring>, "close">;
 }
 
-/** No check begins any more, the one that runs ends with its process, and nothing of it is left to be stored. */
-async function closeChecks({ checks, upkeep, preparer }: Partial<Opened>) {
-  const ended = await Promise.allSettled([checks?.close(), upkeep?.close(), preparer?.close()]);
+/**
+ * Nothing begins by itself any more. The check that runs ends with its process, and each transaction that is under way
+ * is waited for. What ends among the runs after this is told of by the next server, for which the database has it.
+ */
+async function closeUnattended({ checks, upkeep, preparer, ...opened }: Partial<Opened>) {
+  const { collecting, telling, schedules, expiring } = opened;
+  const ended = await Promise.allSettled([
+    ...[checks?.close(), upkeep?.close(), preparer?.close()],
+    ...[schedules, telling, expiring, collecting].map(one => one?.close()),
+  ]);
   const failed = ended.find(one => one.status === "rejected");
   if (failed) {
     throw failed.reason;
@@ -60,7 +75,7 @@ async function closeAll(opened: Partial<Opened>, closeRuns: () => Promise<CloseR
       failures.push(error);
       return undefined;
     });
-  await attempt("The checks did not close", () => closeChecks(opened));
+  await attempt("What the server does by itself did not close", () => closeUnattended(opened));
   const result = await attempt("The runs did not close", closeRuns);
   await attempt("The inference driver did not close", () => opened.inference?.close());
   await attempt("The connections did not close", () => opened.live?.close());

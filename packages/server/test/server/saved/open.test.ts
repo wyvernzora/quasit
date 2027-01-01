@@ -141,7 +141,10 @@ it("saves, checks, publishes and runs tasks, and goes on with all of it once it 
   expect(await endOf(url, again)).toMatchObject({ status: "SUCCESS", root: { output: sent } });
   expect(mail.calls.map(({ input: got }) => got)).toEqual([input, { cut: "off" }, input]);
   expect((await readWorkspace({ via: third.via })).heads.liveId).toBe(before?.live);
-  expect([...first.log, ...second.log, ...third.log]).toMatchObject([{ msg: "run interrupted", runId: cutOff }]);
+  expect([...first.log, ...second.log, ...third.log]).toMatchObject([
+    { msg: "run interrupted", runId: cutOff },
+    { msg: "failure decided", runId: cutOff, suppression: "disabled" },
+  ]);
 });
 
 it("opens whatever is wrong with what is stored, and tells it", async () => {

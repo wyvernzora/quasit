@@ -8,7 +8,7 @@ import type { RunsState } from "../../durable/runs.js";
 
 import { closeOf } from "./close.js";
 import { checkedConfig, type SavedServerConfig } from "./config.js";
-import { openChecks, type Opening, openRuns, openStored, part, Standing } from "./parts.js";
+import { openChecks, type Opening, openRuns, openStored, openUnattended, part, Standing } from "./parts.js";
 import { admittingOf, principal, servicesOf } from "./services.js";
 import { keepUp } from "./upkeep.js";
 
@@ -61,15 +61,21 @@ async function openParts(opening: Opening) {
     return transact(work);
   };
   const admitting = admittingOf(config, reads, live, rules);
-  const followedLive = followed(live, () => opened.upkeep?.wake());
+  const followedLive = followed(live, () => {
+    opened.upkeep?.wake();
+    opened.schedules?.look();
+    opened.telling?.look();
+  });
   const services = servicesOf({
     ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, admitting },
     ...{ live: followedLive, isReady: () => standing.isReady(), transact: asked },
+    notices: { blockers: failure => opened.telling?.blockers(failure) },
   });
   const rechecking = { decide, reads, rules, checks: checks.selections, actor: principal };
-  await part(opening, "upkeep", "The live tasks could not be looked after", () =>
+  const { firstChecked } = await part(opening, "upkeep", "The live tasks could not be looked after", () =>
     keepUp({ live, reads, inference, contracts, log }, rechecking),
   );
+  await openUnattended(opening, stored, { runs, scheduling: { ...admitting, transact, log }, firstChecked });
   standing.requireLock();
   runs.ready();
   standing.isOpen = true;
