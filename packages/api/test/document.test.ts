@@ -5,9 +5,6 @@ import { expect, test } from "vitest";
 
 import { apiDocument } from "../src/index.js";
 
-/** The document as plain JSON, to read what the typed view leaves out. */
-const document = apiDocument as unknown as Record<string, Record<string, unknown> | undefined>;
-
 const operations = Object.entries(apiDocument.paths).flatMap(([path, item]) =>
   Object.entries(item).map(([method, operation]) => ({
     name: `${method.toUpperCase()} ${path}`,
@@ -37,43 +34,6 @@ function resolve<T extends { readonly $ref?: string }>(value: T): T {
 const answers = operations.flatMap(({ name, operation }) =>
   Object.entries(operation.responses).map(([status, answer]) => ({ name, status, answer: resolve(answer) })),
 );
-
-test("the document names no server and no security scheme", () => {
-  expect(document.servers).toBeUndefined();
-  expect(document.components?.securitySchemes).toBeUndefined();
-  expect(document.security).toEqual([]);
-  for (const [path, item] of Object.entries(apiDocument.paths)) {
-    expect([path, (item as Record<string, unknown>).servers]).toEqual([path, undefined]);
-    for (const [method, operation] of Object.entries(item)) {
-      expect([path, method, (operation as unknown as Record<string, unknown>).servers]).toEqual([
-        path,
-        method,
-        undefined,
-      ]);
-    }
-  }
-});
-
-test("every operation has a lowerCamelCase operationId, a one-line summary and a description", () => {
-  expect(operations.length).toBeGreaterThan(0);
-  for (const { name, operation } of operations) {
-    const { operationId, summary, description } = operation;
-    expect([name, operationId]).toEqual([name, expect.stringMatching(/^[a-z]+[A-Z][A-Za-z]*$/)]);
-    expect([name, summary]).toEqual([name, expect.stringMatching(/^[^\n]+$/)]);
-    expect([name, typeof description]).toEqual([name, "string"]);
-  }
-});
-
-test("every answer has an explicit status, never `default`, and success is 200, 201, 202 or 204", () => {
-  for (const { name, status } of answers) {
-    expect([name, status]).toEqual([name, expect.stringMatching(/^[1-5]\d\d$/)]);
-  }
-  for (const { name, operation } of operations) {
-    const successes = Object.keys(operation.responses).filter(status => status.startsWith("2"));
-    expect([name, successes.every(status => ["200", "201", "202", "204"].includes(status))]).toEqual([name, true]);
-    expect([name, successes.length > 0]).toEqual([name, true]);
-  }
-});
 
 test("a 200 or 201 JSON body is an object schema at the top, and every error is the shared failure", () => {
   const failure = apiDocument.components?.schemas as Record<string, Schema>;

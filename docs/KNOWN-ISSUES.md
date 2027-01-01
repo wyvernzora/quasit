@@ -2064,9 +2064,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/schema.ts`, a table that refuses the largest position its column can
   hold. The code does all of these rightly. A fix would compare the stored time with its whole part,
   collect the logged lines, count the queries of a refused caller, and store a mark at that position.
-- **A stale generated file has no test.** `packages/api/test/generate.test.ts` covers a file that was
-  edited or is missing, but not one left in `packages/api/src/generated/` that the document no longer
-  produces. The check in `packages/api/scripts/generate.mjs` does look for it.
+- **A stale or missing generated file has no test.** `packages/api/test/generate.test.ts` covers a file
+  that was edited, but not one that is missing, nor one left in `packages/api/src/generated/` that the
+  document no longer produces. The check in `packages/api/scripts/generate.mjs` looks for both.
 - **The health tests can meet another program's port.** On macOS a server on every interface can be
   given a port that another program holds on `127.0.0.1`, and the test then reaches that program. The
   test of a refused connection also counts on its port staying free. See
