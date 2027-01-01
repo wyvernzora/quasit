@@ -1,3 +1,4 @@
+import { digestOf } from "../../durable/admission/catalog.js";
 import type { SelectedTask } from "../../durable/admission/selectors.js";
 import type { AuthorityRow } from "../../store/saved/operations/authorities.js";
 import type { AuthorityKey } from "../../store/saved/operations/generations.js";
@@ -18,6 +19,9 @@ const usedConnection = ({ id, driver, address, auth }: SavedConnection) => ({
 });
 
 export type UsedConnection = Readonly<ReturnType<typeof usedConnection>>;
+
+/** Equal for two connections only if a run that may use the one may use the other. It has no secret. */
+export const usedIdentity = (connection: SavedConnection) => digestOf(JSON.stringify(usedConnection(connection)));
 
 export interface Access {
   /** Those that the run may call itself. */

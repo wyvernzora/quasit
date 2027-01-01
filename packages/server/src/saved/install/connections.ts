@@ -7,6 +7,7 @@ import { buildSlot, builtFrom, type Slot } from "../../connections/slot.js";
 import { connectionDrivers } from "../../server/drivers.js";
 import type { SavedConnection } from "../activate/settings/form.js";
 import { driverEntry } from "../activate/settings/rules.js";
+import { usedIdentity } from "../admit/access.js";
 
 import type { Built } from "./gates.js";
 
@@ -21,12 +22,14 @@ export interface UnbuiltConnection {
 function slotOf(connection: SavedConnection, secrets: Secrets): Slot {
   const { id } = connection;
   const entry = driverEntry(connection);
+  // Neither its name nor that of its secret, so that a run goes on with another credential of the same account.
+  const identity = usedIdentity(connection);
   try {
-    return buildSlot(id, entry, { drivers: connectionDrivers, secrets });
+    return { ...buildSlot(id, entry, { drivers: connectionDrivers, secrets }), identity };
   } catch {
     // Whatever a driver throws is dropped, since it can quote what it was given.
     const built = new ConnectionProblem(id, "connection_refused", id, "The driver refuses the connection");
-    return { entry, identity: null, built, read: new Map() };
+    return { entry, identity, built, read: new Map() };
   }
 }
 
@@ -42,7 +45,8 @@ export class LiveConnections {
   install(connection: SavedConnection, secrets: Secrets): Built {
     const { id } = connection;
     const present = this.#slots.get(id);
-    const isSame = present && builtFrom(present, driverEntry(connection), secrets);
+    const isSame =
+      present?.identity === usedIdentity(connection) && builtFrom(present, driverEntry(connection), secrets);
     const slot = isSame ? present : slotOf(connection, secrets);
     this.#hold(new Map([...this.#slots, [id, slot]]));
     if (slot.built instanceof ConnectionProblem) {
