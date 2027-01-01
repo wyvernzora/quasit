@@ -260,22 +260,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   queue has places, 10 by default, no other run begins until then. It bites when one of the three
   tables stays locked or too slow to use while the rest of the database works. The server does not use
   this code yet. A fix would give up the place while the run waits.
-- **A durable run can end for good on a failure of the database that would have passed.** The
-  library retries a lost connection only for the kinds it knows. A broken pipe, or a read that the
-  database's `lock_timeout` ends, is an error of the run while its time or its saved steps are read. So is
-  one of these, or a statement that the database cancels by its own `statement_timeout`, when the run is
-  first asked whether it was cancelled (`packages/server/src/durable/workflow.ts`). The read of the stored
-  tasks, the checks whether the run was cancelled or taken over that follow the read of its saved
-  steps, its mark and the read of its stored tasks (`refuseStopped`), and the statement that marks an
-  interrupted run are tried again after more kinds (`packages/server/src/store/failure.ts`). None of these is tried again when a host name does not resolve
-  (`ENOTFOUND`) or when the file of a Unix socket is absent (`ENOENT`), as while Postgres restarts. Nor is
-  the mark when the database is read-only during a failover (`25006`). The run is then stored as failed, or
-  stays pending with nothing evaluating it until the next launch when that failure cannot be stored either.
-  This attempt began no task or tool, but a run with an unanswered call may have made that call before, and
-  is then stored as `internal` and not as interrupted. It bites where the database is reached by a name
-  that can stop resolving or over a Unix socket, where it fails over, or where its role has a statement or lock timeout.
-  The server does not use this code yet. A fix would try again after these too, as the mark is written only
-  once and the other queries change nothing.
+- **A durable run can end for good on a failure of the database that would have passed.** The library
+  retries a lost connection only for the kinds it knows. A broken pipe, a host name that does not
+  resolve, a socket that is not there, or a statement that the database's `lock_timeout` ends, is an
+  error of the run while its time or its saved steps are read or a step is stored. So is one of these,
+  or a statement that the database cancels by its own `statement_timeout`, when the run is first asked
+  whether it was cancelled (`packages/server/src/durable/workflow.ts`). The other reads of a run and the
+  statement that marks an interrupted run are tried again after all of these
+  (`packages/server/src/store/failure.ts`), but the mark is not when the database is read-only during a
+  failover (`25006`). The run is then stored as failed, or stays pending with nothing evaluating it
+  until the next launch when that failure cannot be stored either. At a read this attempt had begun no
+  task or tool, but a run with an unanswered call may have made that call before, and is then stored as
+  `internal` and not as interrupted. It bites where the database is restarted while it is reached by a
+  socket or by a name that stops resolving, where it fails over, or where its role has a statement or
+  lock timeout. The server does not use this code yet. A fix would try again after these too, as the
+  queries change nothing and the mark is written only once.
 - **Whoever can write to the database can still steer a durable run.** The run's envelope and records
   are sealed, and its tasks' texts are compared with the envelope
   (`packages/server/src/durable/admission/catalog.ts`). What a run reads live is not protected:
@@ -320,14 +319,33 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   from 0.6 to 3.6 GiB. An input of many small values near the bound is the worst; one string of 64 MiB
   held the thread for about a tenth of a second. A fix would bound the input where the request is read,
   well below the journal's ceiling.
-- **A check of a durable run's owner that fails can end the run for good.** The library tries a check
-  again when it lost the connection. Any other error of a check that is made once the run's sources are to
-  be asked or its tasks have begun, such as a statement that the database cancels by its own
-  `statement_timeout`, ends the run as `internal` with a line in the log
-  (`packages/server/src/durable/host/ownership.ts`), though nothing is wrong with the run. The checks
-  before that are tried again after a failure that may pass, though not after any other
-  (`packages/server/src/durable/patient-read.ts`). The server does not
-  use this code yet. A fix would try the later ones again too, within the run's time.
+- **A check of a durable run's owner that fails for a reason that does not pass ends the run for good.**
+  A lost connection or a statement that the database cancels is tried again
+  (`packages/server/src/durable/patient-read.ts`). Any other error, such as a table that is missing,
+  ends the run as `internal` with a line in the log, though nothing is wrong with the run. The look for
+  a request to cancel the run is part of the check. The server does not use this code yet. A fix would
+  leave such a run pending.
+- **A takeover stops a tool of a durable run only at the run's next check or record.** The library gives
+  no signal for it, so a long tool of the old execution goes on until then
+  (`packages/server/src/durable/journal/step-stops.ts`). Nothing of it is stored. The server does not
+  use this code yet. A local change that finds the owner lost stops the attempt at once, but not if its
+  own call ends while the library is asked which error that is (`change` in
+  `packages/server/src/durable/discovery/dispatch.ts`). The change is not made. A fix would ask for the
+  owner now and then while a step is carried out.
+- **A request to cancel can be lost to the mark of an interrupted run.** The statement that writes the
+  mark (`packages/server/src/durable/interruption/mark.ts`) writes none while a request is not decided,
+  but it sees what was committed when it began. A request that is committed while it waits for the lock
+  on the run's row is not seen. The run then ends as interrupted and the request is `lost`, as if it had
+  come a moment later, or the run is cancelled and keeps the mark beside that. The server does not use
+  this code yet. A fix would take the lock and look in two statements of one transaction.
+- **The gate of a cancelled durable run stays in memory until the runs are launched anew.**
+  `runAttempts` in `packages/server/src/durable/cancellation/attempts.ts` keeps every closed gate, as an
+  attempt can still come. Each takes one small entry. A fix would forget those of runs that ended long
+  ago.
+- **Held durable runs decide no request to cancel.** `heldRuns` in `packages/server/src/durable/held.ts`
+  starts no pass, so a request waits for the next launch, which begins to decide before any run begins.
+  `cancel` works meanwhile, but leaves the cause unknown. The server does not use this code yet. A fix
+  would run the pass while the runs are held.
 - **An attempt that lost its durable run can log a failure of that run.** When the attempt's
   evaluation had failed before the check found the run cancelled or taken over, or a check of the owner
   had failed for another reason before that, the attempt ends with the earlier error
@@ -358,12 +376,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   enough for the line each time and recover while the read still fails, the log has
   `owner_check_unavailable` once for each try of the read. A fix would count the failures of the
   checks over the whole wait.
-- **A query for a durable run's owner goes on after the run has stopped waiting for it.** The
-  library tries a query again without a limit when it lost the connection and has no way to end one,
-  so a run that ended as `timeout` can leave a query behind
-  (`packages/server/src/durable/host/ownership.ts`). It keeps a connection for as long as the
-  database is silent, and the close of the server waits for it. The server does not use this code
-  yet. A fix would limit the query in the database or end its session at the close.
+- **A query for a durable run's owner goes on after the run has stopped waiting for it.** The library
+  tries a query again without a limit when it lost the connection and has no way to end one, so a run
+  that ended as `timeout` or was cancelled can leave a query behind
+  (`packages/server/src/durable/host/ownership.ts`). It keeps a connection for as long as the database
+  is silent, and the close of the server waits for it. The server does not use this code yet. A fix
+  would limit the query in the database or end its session at the close.
 - **A durable run waits for the checks of its owner before its tasks for as long as they take.**
   Those between the reads that a run needs and after its saved steps are read
   (`packages/server/src/durable/evaluation.ts`, `packages/server/src/durable/patient-read.ts`) are
@@ -500,43 +518,48 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   characters long. Nothing the server runs uses this store yet. A fix would refuse an ID over a stated
   length as `invalid` where the text is checked.
 - **A request to cancel a run that is not there stays pending for good.** `reconcileCancellation` in
-  `packages/server/src/durable/cancellation/reconcile.ts` decides nothing for a run that the
-  application does not have. A request for a run that was deleted, or that never began, is therefore
-  read by every pass of `keepReconciling`, which closes that run's gate and opens two transactions
-  for it each time. Nothing starts the passes yet. A fix would mark such a request `lost` once it is
-  older than a stated age.
-- **A cancellation that cannot be decided delays the newer ones by ten seconds in every pass.** The
-  pass in `packages/server/src/durable/cancellation/pending.ts` decides one request at a time and
-  gives each ten seconds. A request whose gate never answers, or whose run is locked by another
-  transaction, takes all of them, so that a new request waits ten seconds more for each such request
-  before it. They are tried after the others only from the next pass on. Nothing starts the passes
+  `packages/server/src/durable/cancellation/reconcile.ts` decides nothing for a run that the application
+  does not have. A request for a run that was deleted, or that never began, is therefore read by every
+  pass of `keepReconciling`, which closes that run's gate and opens two transactions for it each time.
+  The host of the durable runs starts the passes, but the server does not open it yet. A fix would mark
+  such a request `lost` once it is older than a stated age.
+- **A cancellation that cannot be decided delays the newer ones by ten seconds in every pass.** The pass
+  in `packages/server/src/durable/cancellation/pending.ts` decides one request at a time and gives each
+  ten seconds. A request whose gate never answers, or whose run is locked by another transaction, takes
+  all of them, so that a new request waits ten seconds more for each such request before it. They are
+  tried after the others only from the next pass on. Its own run begins nothing meanwhile. It waits, and
+  keeps its place in the queue until its time is over, or until the timeout that it was started with if
+  it had saved a step. The host of the durable runs starts the passes, but the server does not open it
   yet. A fix would decide such requests apart from the rest.
-- **A cancellation that ran into its limit leaves a statement waiting in the database.** The pass
-  ends the connection of a decision at its limit of ten seconds and at a stop, but Postgres notices
-  only once the lock that the statement waits for is granted. While another transaction holds the
-  row of a run, each try adds a waiting backend, about one every eleven seconds for each host: one
-  run locked under a limit of 300 ms went from 3 waiting backends to 11 in 3.25 seconds. A lock held
-  for about eighteen minutes would by that count use up 100 connections. The request of the library
-  for a session of its own pool also outlasts the stop, and the session is given back once it is
-  served. No decision goes wrong: after the unlock the waiting backends go away and the run is as it
-  was. The library ends its own idle transactions after 60 seconds, so it takes a lock from
-  elsewhere, such as a transaction that an operator left open. Nothing starts the passes yet. A fix
-  would cancel the backend, or set a `lock_timeout` on the decision.
-- **Requests to cancel that keep arriving keep the pass from the ones it has to try again.**
-  `passOnce` in `packages/server/src/durable/cancellation/pending.ts` tries the requests that failed
-  before only after it has read a page that is not full. While every page is full, about 100 new
-  requests in the time that 100 are decided, a failed request waits: with a page of one and a new
-  request at each decision, 756 others were decided while it was tried once. It stays pending and is
-  not lost. Nothing starts the passes yet. A fix would try the failed ones after a fixed number of
-  pages.
-- **A logger that throws ends the pass that decides cancellations.** `keepReconciling` calls the
-  `log` that it was given without a guard, and nothing holds the promise of its loop until the stop.
-  A logger that throws ends the pass with an unhandled rejection, which ends a Node process by
-  default. The server wraps its own logger in `logSink`, which takes every throw and rejection, so
-  it takes a host that passes another one. The same holds for `onDecided`: the pass does not look at
-  what it returns, so one that returns a promise which rejects ends the process too, and its type
-  allows such a function. Nothing starts the passes yet, and the host that does has to pass the
-  wrapped logger and an `onDecided` that cannot fail. A fix would guard both calls.
+- **A cancellation that ran into its limit leaves a statement waiting in the database.** The pass ends
+  the connection of a decision at its limit of ten seconds and at a stop, but Postgres notices only once
+  the lock that the statement waits for is granted. While another transaction holds the row of a run,
+  each try adds a waiting backend, about one every eleven seconds for each host: one run locked under a
+  limit of 300 ms went from 3 waiting backends to 11 in 3.25 seconds. A lock held for about eighteen
+  minutes would by that count use up 100 connections. The request of the library for a session of its
+  own pool also outlasts the stop, and the session is given back once it is served. No decision goes
+  wrong: after the unlock the waiting backends go away and the run is as it was. The library ends its
+  own idle transactions after 60 seconds, so it takes a lock from elsewhere, such as a transaction that
+  an operator left open. Its run waits as long, within its time. The host of the durable runs starts the
+  passes, but the server does not open it yet. A fix would cancel the backend, or set a `lock_timeout`
+  on the decision.
+- **Requests to cancel that keep arriving keep the pass from the ones it has to try again.** `passOnce`
+  in `packages/server/src/durable/cancellation/pending.ts` tries the requests that failed before only
+  after it has read a page that is not full. While every page is full, about 100 new requests in the
+  time that 100 are decided, a failed request waits: with a page of one and a new request at each
+  decision, 756 others were decided while it was tried once. It stays pending and is not lost. The run
+  of a failed request waits as long, within its time, and then ends by that time and not as cancelled:
+  as `timeout`, or as `stopped_unknown` if it was taken up again after it had saved a step. The host of
+  the durable runs starts the passes, but the server does not open it yet. A fix would try the failed
+  ones after a fixed number of pages.
+- **A logger that throws ends the pass that decides cancellations.** `keepReconciling` calls the `log`
+  that it was given without a guard, and nothing holds the promise of its loop until the stop. A logger
+  that throws ends the pass with an unhandled rejection, which ends a Node process by default. The
+  server wraps its own logger in `logSink`, which takes every throw and rejection, so it takes a host
+  that passes another one. The same holds for `onDecided`: the pass does not look at what it returns, so
+  one that returns a promise which rejects ends the process too, and its type allows such a function.
+  `openDurableHost` passes the wrapped logger, and an `onDecided` that cannot fail. A fix would guard
+  both calls.
 - **An expired lease acquisition that was not released keeps its row until its key is claimed again.**
   A claim in `packages/server/src/store/leases/acquisition.ts` replaces the expired row of a key it
   wins and leaves those of other keys. With one key for each piece of work,
@@ -2395,6 +2418,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   constraint trigger that sleeps, and killed the host then: the next host ended the run as interrupted
   by an unanswered call, the write was there once, and one call had been dispatched. A fix would add
   that as a test.
+- **No test fails if a cancelled run is stopped before its cancellation is decided.** A task that fails
+  by the stop could then end the run before the request is decided. The code stops the run once the
+  decision is committed (`decideRequests` in `packages/server/src/durable/running.ts`), and the tests of
+  a tool that ignores its stop (`packages/server/test/durable/cancellation/stopped-runs.test.ts`) see
+  the request confirmed first, but not that the tool heard nothing until then. A fix would hold the
+  decision and assert that.
 - **Five guards of a local change of a durable run have no test that reliably fails for them.** In
   `packages/server/src/durable/discovery/dispatch.ts` the last look before the commit (`refuse`) can
   be emptied, and the stop of the run on an `OwnerLostError` can be removed; in
