@@ -40,3 +40,18 @@ export async function bindCursor(
   const values = [workflowId, sourceId, String(revision), activationId, encodeStream(stream)];
   await guarded(session.query(bindProgress, values));
 }
+
+/** The revision goes up only with a cursor, so that a choice made about the one before is refused. */
+const advanceProgress = `UPDATE quasit_cursor
+SET last_poll_at = $3, cursor = coalesce($4, cursor), revision = revision + ($4::bytea IS NOT NULL)::int
+WHERE workflow_id = $1 AND source_id = $2`;
+
+/** Store when a poll ended, and the cursor if it returned one. */
+export async function advanceCursor(
+  session: Queryable,
+  { workflowId, sourceId }: SourceKey,
+  polledAt: number,
+  cursor: Uint8Array | undefined,
+) {
+  await guarded(session.query(advanceProgress, [workflowId, sourceId, polledAt, cursor]));
+}

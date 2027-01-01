@@ -3,14 +3,18 @@ import { expect } from "vitest";
 
 import type { Json } from "@quasit/core";
 
+import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
+import type { PollOwner } from "../../../src/durable/changes/owner.js";
 import type { PostgresStores } from "../../../src/store/open/postgres.js";
 import { failureEventTables } from "../../../src/store/notices/events.js";
 import { occupancySchema } from "../../../src/store/occupancy/schema.js";
+import { decideAttempt, type PollEnd, type PollTarget } from "../../../src/store/polls/decide.js";
 import { decodeCursor, encodeCursor } from "../../../src/store/polls/encoded.js";
 import type { LivePoll, Present } from "../../../src/store/polls/live.js";
 import { type PollRequest, reservePoll } from "../../../src/store/polls/reserve.js";
-import { type decisions, replace } from "../durable/decisions.js";
+import { requestStop } from "../../../src/store/polls/stop.js";
+import { type decisions, replace, runNamed } from "../durable/decisions.js";
 import { savedWorkspace } from "../durable/saves.js";
 import { stream } from "../trigger-progress.js";
 
@@ -46,11 +50,21 @@ const readProgress = `SELECT revision, cursor, last_poll_at IS NOT NULL AS polle
 const endAttempt = "UPDATE quasit_poll_attempt SET disposition = 'empty', decided_at = 0 WHERE decision_id = $1";
 const endSegment = "UPDATE quasit_workflow_occupancy SET end_at = start_at WHERE execution_id = $1";
 
+/** Whether the workflow has an unfinished failure of its source and an unfinished refusal of its target. */
+const readHealth = `SELECT
+  EXISTS (SELECT FROM quasit_failure_episode WHERE kind = 'source_failure' AND failing) AS source,
+  EXISTS (SELECT FROM quasit_failure_episode WHERE kind = 'target_refusal' AND failing) AS target`;
+
 interface StoredProgress {
   readonly revision: string;
   readonly cursor: Buffer | null;
   readonly polled: boolean;
   readonly closure: string;
+}
+
+interface Deciding {
+  readonly settled?: boolean;
+  readonly database?: Awaited<ReturnType<ReturnType<typeof decisions>["openStores"]>>["database"];
 }
 
 /** An installation with one workflow, whose action has the generation 3 and whose timer has 5. */
@@ -77,6 +91,10 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
 
   const query = async (sql: string, ...values: unknown[]) => (await pool.query(sql, values)).rows as unknown[];
 
+  async function reserve(request = timed(), { decide }: Pick<PostgresStores, "decide"> = workspace.stores) {
+    return decide(({ db }) => reservePoll(db, request, present));
+  }
+
   /** Do the work on the server's session, whose next commit never arrives, or arrives and only its answer is lost. */
   async function loseCommit(arrives: boolean, work: () => Promise<unknown>) {
     replace(workspace.session, "COMMIT", async query => {
@@ -95,8 +113,31 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
     change: (given: Partial<LivePoll>) => {
       live.now = live.now && { ...live.now, ...given };
     },
-    reserve: (request = timed(), { decide }: Pick<PostgresStores, "decide"> = workspace.stores) =>
-      decide(({ db }) => reservePoll(db, request, present)),
+    reserve,
+    /** The owner of a poll that is reserved now. */
+    reserved: async (request = timed()) => {
+      const reserving = await reserve(request);
+      if (reserving.state !== "reserved") {
+        throw new Error(`The poll is not reserved: ${JSON.stringify(reserving)}`);
+      }
+      return reserving.owner;
+    },
+    /** Decide a poll that has settled, whose target is open, unless anything else is given. */
+    decide: (
+      owner: PollOwner,
+      result: PollEnd["result"],
+      { settled = true, database = workspace.database, ...target }: Partial<PollTarget> & Deciding = {},
+    ) =>
+      inTransaction(database, ({ db, enqueue }) => {
+        const { runId = "run-1", available = () => Promise.resolve({ kind: "open" }) } = target;
+        const queue = () => enqueue(runNamed(runId), "input");
+        const run: PollTarget = { runId, available, enqueue: target.enqueue ?? queue };
+        return decideAttempt(db, { owner, result, settled }, { present, target: run });
+      }),
+    stop: (id: string) => workspace.stores.decide(({ db }) => requestStop(db, id)),
+    health: async () => (await query(readHealth))[0],
+    /** How many runs of this ID the library has. */
+    runs: async (id: string) => (await query("SELECT FROM dbos.workflow_status WHERE workflow_uuid = $1", id)).length,
     /** Every row that a poll could write, as text. */
     rows: async () => {
       const all = tables.map(table => `SELECT '${table}' AS "table", saved::text AS row FROM ${table} AS saved`);

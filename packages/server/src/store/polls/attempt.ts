@@ -1,3 +1,5 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import type { PollOwner } from "../../durable/changes/owner.js";
 import type { SafeCode } from "../../durable/safe-failure.js";
 import type { Disposition } from "../../triggers/progress/outcome.js";
@@ -40,6 +42,9 @@ const columns = `decision_id AS id, reservation, workflow_id AS "workflowId", so
 
 const readRow = `SELECT ${columns} FROM quasit_poll_attempt WHERE decision_id = $1`;
 
+/** Waits for a change or a request to a model that the poll is about to commit, which holds the row. */
+const lockRow = `${readRow} FOR NO KEY UPDATE`;
+
 const insertRow = `INSERT INTO quasit_poll_attempt (decision_id, reservation, workflow_id, source_id, target_id, origin,
   activation_id, action_generation, timer_generation, binding, stream, cursor_revision, owner_generation, restore_epoch,
   request_id, reserved_at)
@@ -47,6 +52,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`;
 
 export async function readAttempt(session: Queryable, decisionId: string) {
   return ((await guarded(session.query(readRow, [decisionId]))).rows as Attempt[])[0];
+}
+
+/** The reservation and the end of a poll, whose workflow the session has locked. */
+export async function lockAttempt(session: Queryable, decisionId: string) {
+  return ((await guarded(session.query(lockRow, [decisionId]))).rows as Attempt[])[0];
 }
 
 /** The command that asked for a poll, by its receipt. */
@@ -75,6 +85,26 @@ export async function insertAttempt(session: Queryable, { owner, receipt, ...res
     ...[activationId, action, timer, binding, stream, cursor, generation, ...asked, at],
   ];
   await guarded(session.query(insertRow, values));
+}
+
+const endRow = `UPDATE quasit_poll_attempt SET disposition = $2, reason = $3, run_id = $4, decided_at = $5
+WHERE decision_id = $1 AND disposition IS NULL RETURNING ${columns}`;
+
+/** What came of a poll that was undecided. */
+export interface End {
+  readonly disposition: Disposition;
+  readonly reason: SafeCode | undefined;
+  readonly runId: string | undefined;
+  readonly at: number;
+}
+
+export async function endAttempt(session: Queryable, decisionId: string, { disposition, reason, runId, at }: End) {
+  const { rows } = await guarded(session.query(endRow, [decisionId, disposition, reason, runId, at]));
+  const [ended] = rows as Attempt[];
+  if (!ended) {
+    throw new QuasitError(codes.internal, "A poll that was decided cannot be decided again");
+  }
+  return ended;
 }
 
 export const statusOf = ({ id, workflowId, disposition, reason, runId }: Attempt): PollStatus => ({
