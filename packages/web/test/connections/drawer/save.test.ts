@@ -44,7 +44,7 @@ test.each([
     { reason: "secret_value", pointer: "/changes/1/value" },
     "A value has 1 to 8192 visible ASCII characters, and spaces only between them.",
   ],
-  [undefined, { rejections: [{ code: "connection_refused" }] }, "The name, the URL or the header is not valid."],
+  [undefined, { rejections: [{ code: "connection_refused" }] }, "It has a name, a URL or a header that is not valid."],
 ])("what the server refuses is told at %s", async (field, details, text) => {
   const { saveConnection } = await opened({}, () => Response.json({ code: "rejected", ...details }, { status: 422 }));
   expect(await saveConnection(form)).toEqual(field ? { errors: { [field]: text } } : { errors: {}, refused: text });

@@ -10,7 +10,7 @@ const sentences: Readonly<Record<string, string>> = {
   workflow_folder: "It cannot be filed in its folder.",
   workflow_name_taken: "Another workflow has this name.",
   connection_name_taken: "Another connection has this name.",
-  connection_refused: "The name, the URL or the header is not valid.",
+  connection_refused: "{} has a name, a URL or a header that is not valid.",
   account_contradicted: "Another connection with this secret names another account.",
   account_mismatch: "Another connection with this secret names another account.",
   secret_required: "Type the secret again: it was not given for this account.",
@@ -24,6 +24,9 @@ const sentences: Readonly<Record<string, string>> = {
   unknown_connection: "The connection is not there any more.",
   unknown_account: "It is not known whose account {} uses.",
   missing_secret: "The secret of {} is not set.",
+  secret_missing: "The secret of {} is not set.",
+  secret_unreadable: "The secret of {} cannot be read.",
+  secrets_off: "The secret store is off.",
   no_grant: "Tasks may not call {tool} of {}.",
   input_without_items: "The input of this task has no items, so no workflow can start it.",
   input_holds_items: "Leave out items, which the workflow’s start gives.",
@@ -35,12 +38,15 @@ const sentences: Readonly<Record<string, string>> = {
   blocked_task: "{} calls a task that cannot be used.",
   invalid_workspace: "The check found something wrong with the workspace as a whole.",
   notices_refused: "{} does not take the notice of a failure.",
+  notice_mismatch: "{} does not take this notice of a failure.",
+  unrecordable: "What {} is given is too large, or nested too deeply.",
+  grants_refused: "{} is granted more of a model than a run may use.",
   unverified_task: "Not all of {} could be checked.",
   settings_too_large: "The settings would be too large.",
   unauthorized: "You may not change the settings.",
   not_a_restriction: "This would allow something that was not allowed before.",
   nothing_changed: "Nothing is changed.",
-  not_checked: "{} is not checked yet. Try again in a moment.",
+  not_checked: "{} waits for the server to check it again.",
   not_granted: "{} calls a built-in tool without its namespace.",
   no_authority: "The access to {tool} of {} was taken away.",
   secret_value: "A value has 1 to 8192 visible ASCII characters, and spaces only between them.",
@@ -66,8 +72,15 @@ export interface Fault extends Partial<Omit<Rejection, "code">> {
   readonly text: string;
 }
 
-const sentence = (code: string, name = "It", tool = "a tool") =>
+/** One reason in words, about what has this `name`, and the `tool` of it. */
+export const sentence = (code: string, name = "It", tool = "a tool") =>
   (sentences[code] ?? "The server refused this: " + code).replace("{tool}", tool).replace("{}", name);
+
+/** One reason in words. `nameOf` tells what an ID is called, if the sentence is to name it. */
+export const reasonText = (
+  { code, id, tool }: Pick<Rejection, "code" | "id" | "tool">,
+  nameOf: (id: string) => string | undefined,
+) => sentence(code, id === undefined ? undefined : nameOf(id), tool);
 
 /** What a live task, a workflow or a connection is called, by its ID. */
 export function liveName(id: string) {
@@ -88,7 +101,7 @@ export function faultsOf(error: unknown, nameOf = liveName): readonly Fault[] {
   if (found) {
     return found.map(one => {
       const broken = one.workflowId == null ? undefined : nameOf(one.workflowId);
-      const text = sentence(one.code, one.id === undefined ? undefined : nameOf(one.id), one.tool);
+      const text = reasonText(one, nameOf);
       return { ...one, text: (broken === undefined ? "" : broken + ": ") + text };
     });
   }
