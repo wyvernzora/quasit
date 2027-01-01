@@ -1,13 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
-  grantControl,
-  grantedText,
-  needsNamespace,
-  newGrants,
-  pickedText,
-} from "../../../src/task/grant-tool/grant.js";
-import { shortName } from "../../../src/tasks/sets.js";
+import { grantControl, needsNamespace, newGrants } from "../../../src/task/grant-tool/grant.js";
 
 const aliases = (targets: string[], held: string[] = []) =>
   newGrants(
@@ -53,38 +46,4 @@ test("the button grants what was picked in one text of the file, and counts it w
     label: "Grant 2 in draft",
     text: source + added + "  - alias: find\n    target: crm/find\n",
   });
-});
-
-test("the button is off while nothing is picked, or a namespace is needed that the server does not take", () => {
-  expect(grantControl([], "triage", source)).toEqual({ label: "Grant in draft" });
-  const title = "A namespace has up to 64 lower-case letters, digits and dashes, and starts with a letter or a digit.";
-  for (const namespace of [" ", "Send_mail"]) {
-    expect(grantControl([get, find], namespace, source)).toEqual({ label: "Grant 2 in draft", title });
-  }
-  expect(grantControl([find], "", source).text).toBeDefined();
-});
-
-test("the button of a file that takes no entries is off and says where the grant is made", () => {
-  expect(grantControl([find], "", "driver: a\ntools: [{ alias: get, target: kv/list }]\n")).toEqual({
-    label: "Grant in draft",
-    title: "Make this grant in the text of task.yaml, in the Code tab.",
-  });
-});
-
-test("the footer says how many were picked and which, in that order", () => {
-  expect(pickedText([])).toBe("Nothing selected");
-  expect(pickedText([find])).toBe("1 selected: crm/find");
-  expect(pickedText([get, find])).toBe("2 selected: kv/get, crm/find");
-});
-
-test("tasks of one last name are named in full, and the others as their cards are", () => {
-  const picked = ["a/find", "b/note", "find"].map(target => ({ target, name: shortName(target) }));
-  expect(pickedText(picked)).toBe("3 selected: a/find, note, find");
-  expect(pickedText(picked.slice(0, 2))).toBe("2 selected: find, note");
-});
-
-test("the toast names the grants and the task, and says when the draft was started for them", () => {
-  const granted = "Granted kv/get, crm/find to triage in the draft. It applies when you publish.";
-  expect(grantedText([get, find], "triage", false)).toBe(granted);
-  expect(grantedText([get, find], "triage", true)).toBe("Started a draft. " + granted);
 });

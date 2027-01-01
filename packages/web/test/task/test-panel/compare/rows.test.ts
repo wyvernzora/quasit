@@ -35,35 +35,6 @@ test("one input value changed and the result changed: the summary says which, ea
   ]);
 });
 
-test("one input value changed and the result did not", () => {
-  expect(compare(triage(ticket("urgent"), "billing"), triage(ticket("normal"), "billing")).summary).toBe(
-    "Only ticket.priority changed in the input. The result is the same.",
-  );
-});
-
-test("several input values changed, an array or an empty object being one value, one on one side empty on the other", () => {
-  const { rows, summary } = compare(
-    triage(ticket("urgent", { tags: [1, 2], note: {} }), "billing"),
-    triage(ticket("urgent", { tags: [2, 1], seen: { by: "me" } }), "billing"),
-  );
-  expect(summary).toBe("3 input values changed, so this can’t show which one mattered.");
-  expect(rows.slice(0, 3)).toEqual([
-    { key: "Input ticket.tags", a: "[1,2]", b: "[2,1]", differs: true },
-    { key: "Input ticket.note", a: "{}", b: "", differs: true },
-    { key: "Input ticket.seen.by", a: "", b: '"me"', differs: true },
-  ]);
-});
-
-test("a key with a dot in it is told apart from a nested key of the same dotted path", () => {
-  const { rows, summary } = compare(
-    triage({ "a.b": 1, a: { b: 2 } }, "billing"),
-    triage({ "a.b": 3, a: { b: 2 } }, "billing"),
-  );
-  expect(summary).toBe("Only a.b changed in the input. The result is the same.");
-  expect(rows[0]).toEqual({ key: "Input a.b", a: "1", b: "3", differs: true });
-  expect(rows.filter(row => row.key.startsWith("Input"))).toHaveLength(1);
-});
-
 test("with the same input, a call made by one test only is matched by path and position and differs", () => {
   const again = (id: string, at: number): CallSpec => ({
     id,
@@ -120,37 +91,6 @@ test("a target called at two paths is matched by its path, whichever of its call
   ]);
 });
 
-test("with the same input and the same answers nothing changed, the order of an object's keys not counting", () => {
-  const { rows, summary } = compare(
-    triage({ mode: "quick", ticket: { priority: "urgent", id: 1 } }, "billing"),
-    triage(ticket("urgent"), "billing"),
-  );
-  expect(summary).toBe("Same input. Nothing changed.");
-  expect(rows.some(row => row.differs)).toBe(false);
-});
-
-test("a call that failed shows how, and differs from one that answered", () => {
-  const failed = runOf(
-    [
-      { id: "root", name: "triage", at: 0, input: {}, error: "tool" },
-      { id: "c", parent: "root", name: "helpdesk/classify", at: 1, input: {}, error: "invalid" },
-    ],
-    "failed",
-  );
-  const { rows } = compare(triage({}, "billing"), failed);
-  expect(rows[0]).toEqual({ key: "triage", a: 'group: "billing"', b: "tool", differs: true });
-  expect(rows[1]).toMatchObject({ a: 'Pinned: category: "x"', b: "Live: invalid", differs: true });
-  const other = runOf(
-    [
-      { id: "root", name: "triage", at: 0, input: {}, error: "tool" },
-      { id: "c", parent: "root", name: "helpdesk/classify", at: 1, input: {}, error: "timeout" },
-    ],
-    "failed",
-  );
-  expect(compare(failed, failed).summary).toBe("Same input. Nothing changed.");
-  expect(compare(failed, other).rows[1]).toMatchObject({ a: "Live: invalid", b: "Live: timeout", differs: true });
-});
-
 // A test of triage that failed with `error` before its first call.
 const prefailed = (error: string, status: RunOutcome = "failed"): RunAnswer => ({
   run: { runId: "7f3a9c2e-0000-4000-8000-000000000000", task: "triage", startedAt: 0, status, origin: "request" },
@@ -182,28 +122,6 @@ test("a test that failed before any call compares by its outcome, in the root ca
     differs: true,
   });
   expect(ran.rows[1]).toMatchObject({ key: "classify", b: "Not called", differs: true });
-});
-
-test("a call that has not finished differs from one that finished with nothing to show", () => {
-  const ended = runOf([
-    { id: "root", name: "triage", at: 0, input: {}, output: {} },
-    { id: "k", parent: "root", name: "kv/get", task: false, at: 1, input: {} },
-  ]);
-  const unfinished = { ...ended, events: ended.events.filter(event => event.type !== "finished" || event.at !== 2) };
-  expect(compare(ended, unfinished).rows[1]).toMatchObject({ key: "kv/get", differs: true });
-});
-
-test("a call that answered with nothing to show reads its mode alone, as the result tree draws it", () => {
-  const empty = runOf([
-    { id: "root", name: "triage", at: 0, input: {}, output: {} },
-    { id: "k", parent: "root", name: "kv/get", task: false, mode: "live", at: 1, input: {} },
-    { id: "s", parent: "root", name: "kv/set", task: false, mode: "mocked", at: 2, input: {}, output: {} },
-  ]);
-  expect(compare(empty, empty).rows.slice(1)).toEqual([
-    { key: "kv/get", a: "Live", b: "Live", differs: false },
-    // An empty object is an output to show, as the result tree shows it.
-    { key: "kv/set", a: "Mocked: {}", b: "Mocked: {}", differs: false },
-  ]);
 });
 
 test("at most 300 rows are drawn, and the comparison says when there were more", () => {

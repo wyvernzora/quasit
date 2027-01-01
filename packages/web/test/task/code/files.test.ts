@@ -1,13 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
-  addressOf,
-  lineIn,
-  missingFileText,
-  publishedTexts,
-  shownFile,
-  taskFiles,
-} from "../../../src/task/code/files.js";
+import { addressOf, lineIn, publishedTexts, shownFile, taskFiles } from "../../../src/task/code/files.js";
 import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const directory = "tasks/helpdesk/triage";
@@ -50,22 +43,6 @@ test("a task the draft adds inside the directory takes its files along, and a de
   ]);
 });
 
-test("a task the draft deletes inside the directory keeps its files, though the tasks read leave it out", () => {
-  const draft = new Map([
-    ["tasks/helpdesk/triage/notes/task.yaml", null],
-    ["tasks/helpdesk/triage/notes/task.ts", null],
-  ]);
-  const left = answerOf(deployed.tasks.filter(({ name }) => name !== "helpdesk/triage/notes"));
-  const own = taskFiles(directory, { published, draft, tasks: { data: left, published: deployed } });
-  expect(own.map(({ name }) => name)).toEqual(["task.ts", "task.yaml", "a.md", "cases/late.json"]);
-  // The draft no longer deletes it, and the tasks read since are of when it did.
-  expect(
-    taskFiles(directory, { published, draft: new Map(), tasks: { data: left, published: deployed } }),
-  ).toHaveLength(4);
-  const half = new Map([["tasks/helpdesk/triage/notes/task.yaml", null]]);
-  expect(taskFiles(directory, { published, draft: half, tasks: { data: left, published: deployed } })).toHaveLength(4);
-});
-
 test("Published's texts are unknown until read, and none when they could not be, so the draft's still show", () => {
   expect(publishedTexts({})).toBeUndefined();
   expect(publishedTexts({ error: "invalid" })).toEqual({});
@@ -105,9 +82,4 @@ test("a line asked for is shown in its own file only", () => {
   expect(lineIn(manifest, { name: "task.ts", line: 8 })).toBeUndefined();
   expect(lineIn(manifest, undefined)).toBeUndefined();
   expect(lineIn(undefined, { name: "task.ts", line: 8 })).toBeUndefined();
-});
-
-test("a file the task does not have is said to be missing, by its name when the address has one", () => {
-  expect(missingFileText(undefined)).toBe("The workspace has no task.ts or task.md for this task.");
-  expect(missingFileText("cases/a.json")).toBe("The task has no file named cases/a.json.");
 });

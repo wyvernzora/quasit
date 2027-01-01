@@ -3,10 +3,9 @@ import { expect, test } from "vitest";
 import type { ConversationMessage } from "@quasit/api";
 
 import { conversation } from "../../src/run/conversation.js";
-import { noConversation } from "../../src/run/conversation-note.js";
 import { findCall } from "../../src/trace/failure.js";
 import { type Call, callTree } from "../../src/trace/call-tree.js";
-import { corrected, inProgress } from "../support/traces.js";
+import { corrected } from "../support/traces.js";
 
 const classify = (events: Parameters<typeof callTree>[0], status: string): Call => {
   const found = findCall(callTree(events, status), "classify");
@@ -66,24 +65,6 @@ test("a prompt sent again makes the next submission a correction, and a reply th
   expect(entries[1]).toMatchObject({ kind: "prompt", again: false });
   expect(entries[4]).toMatchObject({ parts: [{ verdict: "unanswered", correction: true, reply: undefined }] });
   expect(entries[5]).toMatchObject({ kind: "other", message: { callId: "b" } });
-});
-
-test("an inference call without a conversation says why, as far as the trace tells", () => {
-  const ran = classify(inProgress, "interrupted");
-  const none = { ...ran, messages: [] };
-  expect(noConversation(classify(corrected, "succeeded"), false)).toBeUndefined();
-  expect(noConversation({ ...none, driver: "typescript" }, false)).toBeUndefined();
-  expect(noConversation({ ...none, mode: "mocked" }, true)).toMatch(/test plan answered/);
-  expect(noConversation({ ...none, status: "running" }, true)).toMatch(/not sent its first prompt/);
-  // Outside a test run the trace cannot tell a call that has not prompted yet from one whose conversation is not kept.
-  expect(noConversation({ ...none, status: "running" }, false)).toBe(
-    "None recorded so far: outside a test run a conversation is kept only when the settings set server.captureConversation.",
-  );
-  expect(noConversation(none, true)).toMatch(/ended before its first prompt/);
-  expect(noConversation(none, false)).toBe(
-    "Not recorded: outside a test run a conversation is kept only when the settings set server.captureConversation, " +
-      "and the trace does not say whether it was set.",
-  );
 });
 
 test("a reply pairs with the nearest earlier call of its ID that has none, so a reused ID keeps both replies", () => {

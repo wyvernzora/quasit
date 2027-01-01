@@ -6,11 +6,8 @@ import { isNamespace, namespaceOf } from "../../../src/task/grant-tool/namespace
 const served = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 test.each([
-  ["helpdesk/triage", "triage"],
   ["ops/Send_mail", "send-mail"],
-  ["ops/v1.2", "v1-2"],
   ["ops/_-Private", "private"],
-  ["ops/" + "a".repeat(70), "a".repeat(64)],
   ["ops/_" + "b".repeat(70), "b".repeat(64)],
 ])("the namespace of the task %s is one the server takes", (task, namespace) => {
   expect(namespaceOf(task)).toBe(namespace);

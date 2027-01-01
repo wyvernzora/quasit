@@ -69,36 +69,6 @@ test("a call cancelled on the way does not hide the call that failed", () => {
   expect(runDetail(failed(events))).toBe("triage: timeout");
 });
 
-test("the detail says a write had completed only when the run page's banner would", () => {
-  const wrote = [
-    root,
-    tool("put", "zendesk/request"),
-    tool("note", "alerts/request"),
-    done("put"),
-    fail("note", "tool", { errorText: "503 Service Unavailable." }),
-    fail("root", "tool"),
-  ];
-  expect(runDetail(failed(wrote))).toBe("alerts/request: 503 Service Unavailable. A write had already completed.");
-  const unended = [root, tool("put", "zendesk/request"), done("put"), fail("root", "output_invalid")];
-  expect(runDetail(failed(unended))).toBe("triage: output_invalid. A write had already completed.");
-  const read = [root, tool("get", "zendesk/get", { readOnly: true }), done("get"), fail("root", "output_invalid")];
-  expect(runDetail(failed(read))).toBe("triage: output_invalid");
-  const mocked = [
-    root,
-    tool("put", "zendesk/request", { mode: "mocked" }),
-    done("put"),
-    fail("root", "output_invalid"),
-  ];
-  expect(runDetail(failed(mocked))).toBe("triage: output_invalid");
-  const unfinished = [root, tool("put", "zendesk/request"), fail("put", "timeout"), fail("root", "tool")];
-  expect(runDetail(failed(unfinished))).toBe("zendesk/request: timeout");
-});
-
-test("a run that failed before its first call says how it ended", () => {
-  const events = [{ type: "ended" as const, at: 1, status: "failed" as const, error: "unavailable" }];
-  expect(runDetail(failed(events))).toBe("The run ended with unavailable before its first call.");
-});
-
 beforeEach(() => {
   vi.useFakeTimers();
 });

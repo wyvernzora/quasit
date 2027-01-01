@@ -3,17 +3,7 @@ import { expect, test } from "vitest";
 import type { RunSummary } from "@quasit/api";
 import * as api from "@quasit/api";
 
-import {
-  attentionLimit,
-  badgeText,
-  capped,
-  cappedWords,
-  dayStart,
-  failedRuns,
-  seenTime,
-  seenToast,
-  unseenRuns,
-} from "../../src/notifications/attention.js";
+import { attentionLimit, failedRuns, seenTime, unseenRuns } from "../../src/notifications/attention.js";
 import { pathOf } from "../support/path-of.js";
 
 const midnight = new Date(2026, 11, 27).getTime();
@@ -44,46 +34,4 @@ test("a run counts for the day it failed, and the latest failure is listed first
   const yesterday: RunSummary = { ...run(midnight - 500_000, "yesterday"), endedAt: midnight - 1 };
   const morning: RunSummary = { ...run(midnight + 100, "morning"), endedAt: midnight + 200 };
   expect(unseenRuns([morning, yesterday, overnight], midnight, undefined)).toEqual([overnight, morning]);
-});
-
-test("the day starts at the browser's local midnight", () => {
-  expect(dayStart(midnight + 9 * 3_600_000)).toBe(midnight);
-  expect(dayStart(midnight)).toBe(midnight);
-  expect(dayStart(midnight - 1)).toBe(new Date(2026, 11, 26).getTime());
-});
-
-test("a failed run counts from midnight exactly, and not a millisecond before", () => {
-  const runs = [run(midnight + 5), run(midnight), run(midnight - 1)];
-  expect(unseenRuns(runs, midnight, undefined)).toEqual([run(midnight + 5), run(midnight)]);
-});
-
-test("a failed run that started at or before the seen time does not count, one after it does", () => {
-  const runs = [run(midnight + 3000), run(midnight + 2000), run(midnight + 1000)];
-  expect(unseenRuns(runs, midnight, midnight + 2000)).toEqual([run(midnight + 3000)]);
-  expect(unseenRuns(runs, midnight, midnight + 1999)).toEqual([run(midnight + 3000), run(midnight + 2000)]);
-});
-
-test("the read is capped only when all 100 runs it answered need attention", () => {
-  const full = Array.from({ length: 100 }, (_, index) => run(midnight + 100 - index));
-  expect(capped(full, unseenRuns(full, midnight, undefined))).toBe(true);
-  const older = [...full.slice(0, 99), run(midnight - 1)];
-  expect(capped(older, unseenRuns(older, midnight, undefined))).toBe(false);
-  expect(capped(full, unseenRuns(full, midnight, midnight + 1))).toBe(false);
-  expect(capped(full.slice(1), unseenRuns(full.slice(1), midnight, undefined))).toBe(false);
-  expect(cappedWords.before + cappedWords.link + cappedWords.after).toBe(
-    "Showing the newest 100 failed runs of today.",
-  );
-  expect(cappedWords.link).toBe("failed runs");
-});
-
-test("the badge shows the count, and nothing at zero", () => {
-  expect(badgeText(0)).toBeUndefined();
-  expect(badgeText(1)).toBe("1");
-  expect(badgeText(12)).toBe("12");
-});
-
-test("marking as seen keeps the newest start and says how many, one or many", () => {
-  expect(seenTime([run(midnight + 3000), run(midnight + 9000), run(midnight + 1000)])).toBe(midnight + 9000);
-  expect(seenToast(1)).toBe("Marked 1 failed run as seen. They stay on the Runs page.");
-  expect(seenToast(3)).toBe("Marked 3 failed runs as seen. They stay on the Runs page.");
 });

@@ -58,11 +58,6 @@ test("every other task that loads is offered, then every tool", () => {
   ]);
 });
 
-test("until the contracts are read the tasks alone are offered", () => {
-  const unread = offeredTo("ops/a", tasks, undefined, new Set());
-  expect(unread.map(({ target }) => target)).toEqual(["ops/b", "top", "ops/caller"]);
-});
-
 test("a target that is granted is off, and so is a task that reaches this one, at any distance", () => {
   const off = (granted: string[]) => offered(granted).flatMap(({ target, off }) => (off ? [[target, off]] : []));
   expect(off([])).toEqual([

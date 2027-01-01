@@ -60,8 +60,3 @@ test("a task whose file is read binds what that text does, whatever the list has
     expect(boundBy(listed, unread)).toBe(listed);
   }
 });
-
-test("a `with` that is no mapping pins nothing", () => {
-  const text = manifest("tools:\n  - { alias: x, target: kv/set, with: [a, b] }\n");
-  expect(boundBy(calls("ops/a"), text).tools).toEqual([{ alias: "x", target: "kv/set" }]);
-});

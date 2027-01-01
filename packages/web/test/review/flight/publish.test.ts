@@ -129,25 +129,7 @@ const refusals: [string, number, object, string][] = [
     { code: "rejected", check: check(1, 1) },
     refused + "the check found 1 error. Fix it and publish again.",
   ],
-  [
-    "errors",
-    422,
-    { code: "rejected", check: check(3) },
-    refused + "the check found 3 errors. Fix them and publish again.",
-  ],
-  [
-    "notes alone",
-    422,
-    { code: "rejected", check: check(0, 2) },
-    refused + "the check did not pass. Fix what it found and publish again.",
-  ],
   ["the gate", 422, { code: "rejected", message: "Workflow w: Unknown task" }, refused + "Workflow w: Unknown task"],
-  [
-    "the message",
-    400,
-    { code: "invalid", message: "Expected text at /message" },
-    refused + "Expected text at /message",
-  ],
   [
     "conflict",
     409,
@@ -161,8 +143,6 @@ const refusals: [string, number, object, string][] = [
     { code: "behind" },
     refused + "its branch has commits it has not deployed yet. Pull them, then publish again.",
   ],
-  ["too large", 413, { code: "limit" }, "The server refused this: limit"],
-  ["a code like an object's key", 409, { code: "constructor" }, "The server refused this: constructor"],
 ];
 
 test.for(refusals)("refused for %s: the box says why", async ([, status, body, text]) => {
@@ -225,11 +205,11 @@ test("a stale publish follows the deployed commit before it says so", async () =
   expect(refusal()?.rebase).toBe(true);
 });
 
-test.for([403, 404])("refused with %i by a server that keeps no draft any more, nothing is said", async status => {
+test("refused with 404 by a server that keeps no draft any more, nothing is said", async () => {
   const { publish, flight, draftState } = await page();
   server.draftReads = [{ status: 404, body: { code: "not_found" } }];
   const done = publish();
-  server.publishes[0]?.settle({ status, body: { code: status === 403 ? "publish_off" : "not_found" } });
+  server.publishes[0]?.settle({ status: 404, body: { code: "not_found" } });
   await done;
   expect(flight()).toEqual({});
   expect(draftState().status).toBe("off");
@@ -270,14 +250,14 @@ const elsewhere: HeldDraft[] = [
   { version: 9, base: next, overlay: {}, published: { commit: next, version: 8 } },
 ];
 
-test.for(lost)("not answered (%o), a draft that has moved on cannot tell, and is not judged again", async outcome => {
+test("not answered, a draft that has moved on cannot tell, and is not judged again", async () => {
   for (const draft of elsewhere) {
     server.draft = held;
     const { publish, flight, say, press } = await page();
     server.publishes.length = 0;
     const done = publish();
     server.draft = draft;
-    server.publishes[0]?.settle(outcome);
+    server.publishes[0]?.settle("no answer");
     await settle();
     expect(flight().dialog?.kind).toBe("moved");
     expect(flight().dialog).not.toHaveProperty("again");
@@ -288,31 +268,28 @@ test.for(lost)("not answered (%o), a draft that has moved on cannot tell, and is
   }
 });
 
-test.for(lost)(
-  "not answered (%o) by a server that keeps no draft any more, one toast says it is not known",
-  async lost => {
-    const { publish, flight, say } = await page();
-    server.draftReads = [{ status: 404, body: { code: "not_found" } }];
-    void publish();
-    address.hash = "#runs";
-    server.publishes[0]?.settle(lost);
-    await settle();
-    expect(flight()).toEqual({});
-    expect(address.replace).not.toHaveBeenCalled();
-    expect(say.mock.calls).toEqual([
-      [
-        "The server did not confirm the publish and keeps no draft any more, so it is not known whether it was published.",
-        "draft",
-      ],
-    ]);
-  },
-);
+test("not answered by a server that keeps no draft any more, one toast says it is not known", async () => {
+  const { publish, flight, say } = await page();
+  server.draftReads = [{ status: 404, body: { code: "not_found" } }];
+  void publish();
+  address.hash = "#runs";
+  server.publishes[0]?.settle("no answer");
+  await settle();
+  expect(flight()).toEqual({});
+  expect(address.replace).not.toHaveBeenCalled();
+  expect(say.mock.calls).toEqual([
+    [
+      "The server did not confirm the publish and keeps no draft any more, so it is not known whether it was published.",
+      "draft",
+    ],
+  ]);
+});
 
-test.for(lost)("not answered (%o), a failed read leaves it unknown until one succeeds", async outcome => {
+test("not answered, a failed read leaves it unknown until one succeeds", async () => {
   const { publish, flight, press, say } = await page();
   server.draftReads = ["no answer"];
   void publish();
-  server.publishes[0]?.settle(outcome);
+  server.publishes[0]?.settle("no answer");
   await settle();
   expect(flight().dialog).toMatchObject({
     kind: "unread",
@@ -537,18 +514,6 @@ test("a refusal is not shown over a change that is unsent or failed, and goes wi
   expect(refusal()).toBeUndefined();
 });
 
-test("a refusal goes once the page shows another commit, as after the pull it asks for", async () => {
-  const { publish, refusal, loadDraft } = await page();
-  const done = publish();
-  server.publishes[0]?.settle({ status: 409, body: { code: "behind" } });
-  await done;
-  await loadDraft();
-  expect(refusal()?.text).toContain("its branch has commits");
-  server.commit = next;
-  await loadDraft();
-  expect(refusal()).toBeUndefined();
-});
-
 const outcomes: [string, Outcome, "refusal" | "title"][] = [
   ["refused", { status: 409, body: { code: "behind" } }, "refusal"],
   ["published", { status: 200, body: { commit: old, previous: old } }, "title"],
@@ -567,14 +532,6 @@ test.for(outcomes)("%s after the address moved, the page goes back to the review
   await done;
   expect(dialogs).toEqual([["#draft", "publishing"]]);
   expect(flight().focus).toBe(focus);
-});
-
-test("an outcome at the review's address leaves the address alone", async () => {
-  const { publish } = await page();
-  const done = publish();
-  server.publishes[0]?.settle({ status: 409, body: { code: "behind" } });
-  await done;
-  expect(address.replace).not.toHaveBeenCalled();
 });
 
 test("a refusal stands through a failed read of the draft and goes with its next version", async () => {

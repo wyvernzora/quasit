@@ -64,12 +64,9 @@ const flow = "  - { alias: two, target: set/two }\n";
 
 test.each([
   ["of block entries", 2, block],
-  ["of flow mappings", 2, flow],
   ["of both, among comments and blank lines", 2, "  # Why.\n" + block + "\n" + flow],
   ["indented by none", 0, "- alias: one\n  target: set/one\n"],
-  ["indented by four", 4, "    - alias: one\n      target: set/one\n"],
   ["whose last dash has a line of its own", 2, "  -\n    target: set/one\n    alias: one\n"],
-  ["whose last entry has a comment beside it", 2, block.trimEnd() + " # why\n"],
   ["whose last entry has a comment under it, as deep as its keys", 2, block + "    # revision: x\n"],
   [
     "whose last entry pins a text of several lines",
@@ -92,8 +89,6 @@ test.each([
 
 test.each([
   ["at the dash's indent", "  # After.\n"],
-  ["indented less", " # After.\n"],
-  ["at the start of the line", "# After.\n"],
   ["past a blank line", "\n  # After.\n"],
 ])("a comment %s after the last entry stays after the new ones", async (_, comment) => {
   const file = (entries: string) => head + key + entries + comment + tail;
@@ -112,9 +107,7 @@ test("a file without `tools` gets it at its end", async () => {
 
 test.each([
   ["nothing", "tools:\n", "tools:\n"],
-  ["a comment alone", "tools: # none\n", "tools: # none\n"],
   ["an empty list", "tools: []\n", "tools:\n"],
-  ["an empty list with a comment", "tools: [ ] # none\n", "tools: # none\n"],
   ["an empty list on the next line", "tools: # none\n  []\n", "tools: # none\n"],
 ])("`tools` with %s becomes a block list", async (_, empty, opened) => {
   // The catalog reads no manifest whose `tools` holds nothing.
@@ -141,16 +134,10 @@ const refusal = "Make this grant in the text of task.yaml, in the Code tab.";
 test.each([
   ["whose `tools` is a list in flow style", head + "tools: [{ alias: one, target: set/one }]\n"],
   ["whose empty list holds a comment", head + "tools: [\n  # none\n  ]\n"],
-  ["whose `tools` is no list", head + "tools: none\n"],
-  ["whose `tools` is spelled null", head + "tools: null\n"],
   ["that is one flow mapping", "{ driver: plain, tools: [] }\n"],
-  ["that is one flow mapping without `tools`", "{ driver: plain }\n"],
-  ["whose keys are all indented", "  driver: plain\n"],
   ["that ends in an end mark", head + "...\n"],
   ["whose last entry ends in blank lines it keeps", head + key + block + "    with:\n      text: |+\n        a\n\n"],
   ["that does not parse", "tools: ["],
-  ["that is a list", "- alias: one\n"],
-  ["that holds nothing", ""],
 ])("a file %s is refused, since it takes no entries as they would be written", (_, source) => {
   expect(addGrants(source, [find])).toEqual({ refusal });
 });

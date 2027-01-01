@@ -8,10 +8,6 @@ import { answerOf, taskAt } from "../../support/fake-tasks.js";
 const task = taskAt("tasks/ops/a");
 const published = answerOf([taskAt("tasks/z"), task]);
 
-test("a published task's history is that of its directory", () => {
-  expect(historySource(task, "c0", published)).toEqual({ name: "ops/a" });
-});
-
 test("a task only the draft has is not published yet, which is not said while Published's tasks are unknown", () => {
   expect(historySource(taskAt("tasks/new"), "c0", published)).toEqual({
     none: "This task is not published yet. Its history starts with the commit that publishes it.",

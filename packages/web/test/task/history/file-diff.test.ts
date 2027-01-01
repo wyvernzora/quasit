@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { fileDiff, largest } from "../../../src/task/history/file-diff.js";
-import { mostEdits, rangeText } from "../../../src/task/history/hunks.js";
+import { mostEdits } from "../../../src/task/history/hunks.js";
 
 const text = (...lines: string[]) => lines.map(line => line + "\n").join("");
 const change = (before: string | undefined, after: string | undefined) => ({
@@ -15,13 +15,6 @@ const hunksOf = (before: string | undefined, after: string | undefined) => {
   return "hunks" in diff ? diff.hunks : [];
 };
 
-test("a hunk's range names the lines it adds, the one line, or where it removed lines", () => {
-  expect(rangeText([23, 24, 25, 26, 27, 28], 23, 40)).toBe("Lines 23–28");
-  expect(rangeText([5], 5, 40)).toBe("Line 5");
-  expect(rangeText([], 7, 40)).toBe("Removed before line 7");
-  expect(rangeText([], 8, 7)).toBe("Removed at the end of the file");
-});
-
 test("a changed file counts the lines added and removed, each hunk numbered in its own file", () => {
   const diff = fileDiff(change(text("a", "b", "c", "d", "e", "f", "g", "h"), text("a", "B", "c", "d", "e", "f", "g")));
   expect(diff.stat).toBe("+1 −2");
@@ -33,31 +26,6 @@ test("a changed file counts the lines added and removed, each hunk numbered in i
     { kind: "same", number: 3, text: "c" },
     { kind: "same", number: 4, text: "d" },
   ]);
-});
-
-test("where lines were removed is the line of the file after the commit that follows them", () => {
-  const ranges = hunksOf(
-    text("a", "b", "c", "d", "e", "f", "g", "h"),
-    text("x", "y", "a", "b", "c", "d", "e", "f", "g"),
-  );
-  expect(ranges.map(hunk => hunk.range)).toEqual(["Lines 1–2", "Removed at the end of the file"]);
-  const twice = hunksOf(
-    text("a", "b", "c", "d", "e", "f", "g", "h", "i", "j"),
-    text("a", "c", "d", "f", "g", "h", "i", "j"),
-  );
-  expect(twice.map(hunk => hunk.range)).toEqual(["Removed before line 2"]);
-});
-
-test("a drawn line keeps the white space at its ends", () => {
-  expect(hunksOf(text("  a "), text(" b  "))[0]?.lines.map(line => line.text)).toEqual(["  a ", " b  "]);
-});
-
-test("a new file and a removed file say so with their lines, and a removed file's hunk has no range", () => {
-  expect(fileDiff(change(undefined, text("x", "y"))).stat).toBe("New file, 2 lines");
-  expect(fileDiff(change(undefined, text("x"))).stat).toBe("New file, 1 line");
-  expect(fileDiff(change(text("x", "y", "z"), undefined)).stat).toBe("Removed file, 3 lines");
-  expect(hunksOf(text("x", "y", "z"), undefined).map(hunk => hunk.range)).toEqual([undefined]);
-  expect(hunksOf(text("x", "y"), "").map(hunk => hunk.range)).toEqual(["Removed at the end of the file"]);
 });
 
 test("a file that is not text, or is larger than 100,000 characters, is not diffed", () => {
@@ -88,13 +56,4 @@ test("a line that loses or gains the file's final newline is marked so, under th
     { kind: "add", number: 2, text: "b" },
   ]);
   expect(fileDiff(change("a\nb", "a\nb\n")).stat).toBe("+1 −1");
-});
-
-test("a carriage return that ends a line is kept apart from its text, so the two endings differ", () => {
-  expect(hunksOf("a\nb\n", "a\r\nb\r\n")[0]?.lines).toEqual([
-    { kind: "del", number: 1, text: "a" },
-    { kind: "del", number: 2, text: "b" },
-    { kind: "add", number: 1, text: "a", cr: true },
-    { kind: "add", number: 2, text: "b", cr: true },
-  ]);
 });

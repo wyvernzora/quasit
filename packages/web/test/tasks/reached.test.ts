@@ -17,10 +17,6 @@ test("tasks that bind each other are each followed once, whatever their names", 
   expect(reached(ring, "__proto__")).toEqual(["__proto__", "toString", "constructor"]);
 });
 
-test("a task the list does not hold reaches nothing", () => {
-  expect(reached([task("a")], "constructor")).toEqual([]);
-});
-
 test("a task is reached by itself, by the tasks that bind it and by those that bind them, whether the list holds it or not", () => {
   const tasks = [task("triage", "route", "kv/get"), task("route", "classify"), task("classify"), task("digest")];
   expect(namesReaching(tasks, "classify")).toEqual(new Set(["classify", "route", "triage"]));

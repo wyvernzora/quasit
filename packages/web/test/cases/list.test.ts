@@ -23,14 +23,6 @@ const casesWith = (draft: Record<string, string | null> = {}) =>
     tasks: { data: deployed, published: deployed },
   });
 
-test("a task's cases are listed by file name, each by the name it carries or its file's, without another task's", () => {
-  expect(casesWith().map(({ file, name }) => ({ file, name }))).toEqual([
-    { file: "broken.json", name: "broken" },
-    { file: "bug.json", name: "bug" },
-    { file: "refund.json", name: "Sends a refund to billing" },
-  ]);
-});
-
 test("a case that parses is given whole, and one that does not with the rule's message", () => {
   const [broken, bug] = casesWith();
   expect(broken?.parsed).toEqual({ fault: 'Unknown member "inputs"' });

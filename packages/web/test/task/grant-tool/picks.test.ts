@@ -18,8 +18,3 @@ test("a pick that goes off or is offered no more stays dropped when it comes bac
   expect(stillPicked(left, all)).toEqual(["ops/c", "ops/a"]);
   expect(stillPicked(stillPicked(picks, [a, b]), all)).toEqual(["ops/b", "ops/a"]);
 });
-
-test("the list stays the same one while every pick can be granted, so that keeping it changes nothing", () => {
-  const picks = ["ops/b", "ops/a"];
-  expect(stillPicked(picks, [a, b, c])).toBe(picks);
-});

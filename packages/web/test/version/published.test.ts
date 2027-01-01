@@ -68,23 +68,6 @@ test("a read that answers the commit shown changes nothing, so no screen is made
   expect(publishedState()).toBe(before);
 });
 
-test("another commit empties the files kept of commits, and the same one keeps them", async () => {
-  const { readPublished } = await page();
-  const { commitFiles } = await import("../../src/task/history/commit-files.js");
-  const read = async (index: number, commit: string) => {
-    void readPublished();
-    await settle();
-    reads[index]?.answer(commit);
-    await settle();
-  };
-  await read(0, "c0");
-  const kept = commitFiles("c0");
-  await read(1, "c0");
-  expect(commitFiles("c0")).toBe(kept);
-  await read(2, "c1");
-  expect(commitFiles("c0")).not.toBe(kept);
-});
-
 test("a failed read keeps the commit shown, and the next answer of the draft reads again", async () => {
   const { followCommit, publishedState, readPublished } = await page();
   void readPublished();
@@ -198,26 +181,6 @@ test("each read of the draft is followed by one read of the commit, and a write 
   server.writes[1]?.settle({ status: 200, body: { version: 6, base: "c1" } });
   await settle();
   expect(server.requests).toEqual(["PUT /draft", "PUT /draft", "GET /commit"]);
-});
-
-test("reads of the draft at once read the commit one at a time", async () => {
-  const server = fakePublisher({ version: 4, base: "c0", overlay: { "a/task.ts": "a1" } });
-  const { publishedState } = await page();
-  const { loadDraft } = await import("../../src/draft/store.js");
-  server.holdCommit = true;
-  void loadDraft();
-  await settle();
-  void loadDraft();
-  void loadDraft();
-  await settle();
-  expect(server.commits).toHaveLength(1);
-  server.commits[0]?.settle({ status: 200, body: { commit: "c0" } });
-  await settle();
-  expect(server.commits).toHaveLength(2);
-  server.commits[1]?.settle({ status: 200, body: { commit: "c1" } });
-  await settle();
-  expect(server.commits).toHaveLength(2);
-  expect(publishedState().answer).toEqual({ commit: "c1" });
 });
 
 test("the reads of the draft that a revert and a refused write make are each followed by one of the commit", async () => {

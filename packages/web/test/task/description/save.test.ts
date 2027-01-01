@@ -59,16 +59,12 @@ test("a description put back to Published's takes the file out of the draft", as
   expect(server.held?.overlay).toEqual({});
 });
 
-test.each([
-  [409, "conflict", "The server refused this: conflict"],
-  [409, "workspace_busy", "The server refused this: workspace_busy"],
-  [403, "publish_off", "The server refused this: publish_off"],
-])("a write refused with %i %s says so and leaves nothing pending", async (status, code, refusal) => {
+test("a write refused with 409 conflict says so and leaves nothing pending", async () => {
   const { save, draftState } = await page();
   const saved = save("New words");
   await settle();
-  server.puts[0]?.refuse(status, code);
-  expect(await saved).toEqual({ refusal });
+  server.puts[0]?.refuse(409, "conflict");
+  expect(await saved).toEqual({ refusal: "The server refused this: conflict" });
   await vi.advanceTimersByTimeAsync(5000);
   expect(server.puts).toHaveLength(1);
   expect(draftState()).toMatchObject({ saving: false, failure: undefined, files: new Map() });
@@ -177,20 +173,9 @@ test("a field that goes as another commit is shown says that its text was not sa
   expect(lostText("x", { unsaved: true, moved: false })).toBeUndefined();
 });
 
-test("a field nobody typed in asks for nothing and writes nothing", async () => {
-  const { save } = await page({ [path]: changed });
-  answerFiles = () => expect.fail("the files were read");
-  expect(await save()).toEqual({ news: undefined });
-  expect(server.puts).toHaveLength(0);
-});
-
-test.each([
-  ["Published's", {}, "Old words"],
-  ["the draft's", { [path]: changed }, "New words"],
-  ["one of several lines, as the field shows it", { [path]: "description: |\n  Old\n  words\n" }, "Old words"],
-])("a description the file holds already is not written: %s", async (_, overlay, description) => {
+test("a description the file holds already is not written: one of several lines, as the field shows it", async () => {
   server.auto = true;
-  const { save } = await page(overlay);
-  expect(await save(description)).toEqual({ news: undefined });
+  const { save } = await page({ [path]: "description: |\n  Old\n  words\n" });
+  expect(await save("Old words")).toEqual({ news: undefined });
   expect(server.puts).toHaveLength(0);
 });

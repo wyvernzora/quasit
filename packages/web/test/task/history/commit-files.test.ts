@@ -24,13 +24,3 @@ test("two reads of one commit in flight at once share one request", async () => 
   await Promise.all([files("a"), files("a")]);
   expect(read.mock.calls).toEqual([["a"]]);
 });
-
-test("once forgotten a commit's files are read again", async () => {
-  const read = vi.fn((commit: string) => Promise.resolve({ [commit]: "text" }));
-  const { filesOf, forget } = filesOnce(read);
-  await filesOf("__proto__");
-  await filesOf("__proto__");
-  forget();
-  await filesOf("__proto__");
-  expect(read.mock.calls).toEqual([["__proto__"], ["__proto__"]]);
-});

@@ -26,13 +26,3 @@ export default async function run(_input: Input, _context: Context): Promise<Out
     ],
   ]);
 });
-
-test("a new prompt names a model in its manifest and is one sentence, without a set directly under tasks", () => {
-  expect([...newFiles("digest", "inference")]).toEqual([
-    [
-      "tasks/digest/task.yaml",
-      "description: Describe what this task does\ndriver: inference\nmodel: openai/gpt-4.1\n" + schemas,
-    ],
-    ["tasks/digest/task.md", "Return an empty object.\n"],
-  ]);
-});

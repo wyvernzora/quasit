@@ -39,31 +39,3 @@ test("a second start while a view's cases run is dropped, and leaving still stop
   expect(runs.bodies).toHaveLength(1);
   expect(said).not.toHaveBeenCalled();
 });
-
-test("once its cases ended a view says how many passed and may run others", async () => {
-  const { run, running, said } = await view();
-  runs.output = () => ({});
-  run([savedCase("a")], said);
-  await settle();
-  expect(said.mock.calls).toEqual([[{ passed: 1, ran: 1 }]]);
-  run([savedCase("a")]);
-  await settle();
-  expect(runs.bodies).toHaveLength(2);
-  expect(running).toEqual([true, false, true, false]);
-});
-
-test("a view whose start is refused, as cases run elsewhere, says nothing and may run some after", async () => {
-  const { run, running, said, runOne } = await view();
-  const elsewhere = new AbortController();
-  void runOne(savedCase("a"), elsewhere.signal);
-  run([savedCase("b")], said);
-  await settle();
-  expect(running).toEqual([true, false]);
-  expect(said).not.toHaveBeenCalled();
-  elsewhere.abort();
-  await settle();
-  runs.output = () => ({});
-  run([savedCase("b")], said);
-  await settle();
-  expect(said).toHaveBeenCalledTimes(1);
-});

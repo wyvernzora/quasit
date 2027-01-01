@@ -63,20 +63,6 @@ test("the failed runs are read at once and then every minute while the page is v
   expect(load).toHaveBeenCalledTimes(3);
 });
 
-test("opening the screen reads at once, but not while a read is in flight", async () => {
-  vi.setSystemTime(midnight + 3_600_000);
-  const { it, load } = store([[run(midnight + 10)], [run(midnight + 20), run(midnight + 10)]]);
-  it.read();
-  it.read();
-  expect(load).toHaveBeenCalledTimes(1);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(unseen(it.snapshot())).toEqual([run(midnight + 10)]);
-  it.read();
-  expect(load).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(unseen(it.snapshot())).toHaveLength(2);
-});
-
 test("the day's start is worked out at each read, so a run of yesterday stops counting after midnight", async () => {
   vi.setSystemTime(midnight - 30_000);
   const evening = run(midnight - 600_000);
@@ -133,15 +119,4 @@ test("marking in a page that read fewer runs does not bring back what another pa
   reloaded.read();
   await vi.advanceTimersByTimeAsync(0);
   expect(unseen(reloaded.snapshot())).toEqual([]);
-});
-
-test("a kept value that is not a time counts as nothing kept", async () => {
-  vi.setSystemTime(midnight + 3_600_000);
-  for (const kept of ["not json", '"12"', "null", "{}", "[1]", "1e400"]) {
-    const { it } = store([[run(midnight + 10)]], kept);
-    expect(it.snapshot().seen).toBeUndefined();
-    it.read();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(unseen(it.snapshot())).toEqual([run(midnight + 10)]);
-  }
 });

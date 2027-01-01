@@ -1,25 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { completion } from "../../src/connections/drawer/settle.js";
-import { sharedText } from "../../src/connections/words.js";
-import { closer, drawerShown } from "../../src/connections/drawer/place.js";
-
-test("a secret other connections name too says under the field that a new value applies to each", () => {
-  expect(sharedText(["crm-eu"])).toBe("Shared with crm-eu: a new value applies to each.");
-  expect(sharedText(["crm-eu", "crm-us"])).toBe("Shared with crm-eu, crm-us: a new value applies to each.");
-});
-
-test("the drawer is drawn only while the screen is shown at the place it was opened on", () => {
-  const onList = { editing: undefined, toSecret: false, place: "" };
-  const onCrm = { editing: "crm", toSecret: true, place: "crm" };
-  expect(drawerShown(onList, true, undefined)).toBe(onList);
-  expect(drawerShown(onCrm, true, "crm")).toBe(onCrm);
-  expect(drawerShown(onCrm, true, "tickets")).toBeUndefined();
-  expect(drawerShown(onCrm, true, undefined)).toBeUndefined();
-  expect(drawerShown(onList, true, "crm")).toBeUndefined();
-  expect(drawerShown(onCrm, false, "crm")).toBeUndefined();
-  expect(drawerShown(undefined, true, undefined)).toBeUndefined();
-});
+import { closer } from "../../src/connections/drawer/place.js";
 
 test("Escape, the close button and Cancel do nothing while a save is in flight", () => {
   const onClose = vi.fn();

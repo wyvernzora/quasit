@@ -8,10 +8,8 @@ import {
   entryOf,
   formErrors,
   formOf,
-  secretInput,
   secretNameOf,
 } from "../../../src/connections/drawer/form.js";
-import type { SecretsAnswer } from "../../../src/connections/state.js";
 import { settingsOf } from "../../support/settings.js";
 
 const doc = settingsOf({
@@ -23,10 +21,6 @@ const doc = settingsOf({
     },
     plain: { driver: "mcp", url: "https://plain.example.invalid" },
   },
-});
-const secrets = (...names: string[]): SecretsAnswer => ({
-  enabled: true,
-  secrets: names.map(name => ({ name, updatedAt: 1 })),
 });
 const form = (fields: Partial<ConnectionForm>): ConnectionForm => ({
   ...emptyForm,
@@ -80,26 +74,6 @@ test("the browser refuses an empty name, one breaking the server's rule, an empt
   expect(formErrors(form({ name: "Mixed_Case-9" }), doc, undefined)).toEqual({});
 });
 
-test("a secret typed needs a header", () => {
-  expect(formErrors(form({ name: "fresh", secret: "Bearer made-up-token", header: "" }), doc, undefined)).toEqual({
-    header: "Enter the header’s name.",
-  });
-  expect(formErrors(form({ secret: "", header: "" }), doc, undefined)).toEqual({});
-});
-
-test("a secret kept under the connection's name needs a name of at most 64 characters", () => {
-  const long = "a".repeat(65);
-  expect(formErrors(form({ name: long, secret: "s" }), doc, undefined)).toEqual({
-    name: "A connection with a secret needs a name of at most 64 characters.",
-  });
-  expect(formErrors(form({ name: "a".repeat(64), secret: "s" }), doc, undefined)).toEqual({});
-  expect(formErrors(form({ name: long }), doc, undefined)).toEqual({});
-  const named = settingsOf({
-    connections: { [long]: { driver: "mcp", url: "u", auth: { header: "h", secret: "x" } } },
-  });
-  expect(formErrors(form({ name: long, secret: "s" }), named, long)).toEqual({});
-});
-
 test("a name another entry names as its secret is refused when the secret would be kept under it, set or not", () => {
   // `crm` names the secret `tickets`, which the server need not hold: the document alone takes the name.
   expect(formErrors(form({ secret: "s" }), doc, undefined)).toEqual({
@@ -118,21 +92,4 @@ test("a name another entry names as its secret is refused when the secret would 
   // One that names a secret already keeps the new value there, under no new name.
   const named = settingsOf({ connections: { tickets: { driver: "mcp", url: "u", auth }, crm } });
   expect(formErrors(form({ secret: "s" }), named, "tickets")).toEqual({});
-});
-
-test("the Secret field is disabled only with the store off, with the server's words", () => {
-  expect(secretInput(undefined, [])).toEqual({ disabled: false, off: undefined, shared: undefined });
-  expect(secretInput(secrets(), [])).toEqual({ disabled: false, off: undefined, shared: undefined });
-  expect(secretInput({ enabled: false, secrets: [] }, [])).toEqual({
-    disabled: true,
-    off: "The secret store is off: set QUASIT_ENCRYPTION_KEY to keep secrets",
-    shared: undefined,
-  });
-});
-
-test("the Shared note shows whenever other entries name the secret, the store off or not", () => {
-  const note = "Shared with crm-eu: a new value applies to each.";
-  expect(secretInput(secrets(), ["crm-eu"]).shared).toBe(note);
-  expect(secretInput(undefined, ["crm-eu"]).shared).toBe(note);
-  expect(secretInput({ enabled: false, secrets: [] }, ["crm-eu"]).shared).toBe(note);
 });

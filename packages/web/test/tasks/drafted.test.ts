@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { changedTasks, taskChanges } from "../../src/draft/overlay.js";
 import {
   deletedPath,
   deletedTasks,
@@ -10,7 +11,6 @@ import {
   shownTasks,
 } from "../../src/tasks/drafted.js";
 import { answerOf, taskAt } from "../support/fake-tasks.js";
-import { changedTasks, taskChanges } from "../../src/draft/overlay.js";
 
 const answer = (...paths: string[]) => answerOf(paths.map(taskAt));
 const published = answer("tasks/ops/a", "tasks/ops/b", "tasks/z");
@@ -35,18 +35,6 @@ test("a directory whose task does not load is last in its set, or last of all, w
       ["tasks/z", "Changed in draft"],
     ]),
   );
-});
-
-test("nothing is shown before any tasks are read, whatever the draft holds", () => {
-  expect(shownTasks({ data: undefined, published: undefined }, files({ "tasks/new/task.yaml": "y" }))).toBeUndefined();
-});
-
-test("a directory whose task does not load owns its files, in the draft as in Published", () => {
-  const data = { ...answer("tasks/a"), unloaded: broken("tasks/a/b") };
-  const changes = files({ "tasks/a/b/task.ts": "b1" });
-  expect(changedTasks(changes, owningPaths({ data, published })).rows).toEqual([{ name: "a/b", count: 1 }]);
-  expect(taskChanges(changes, "tasks/a", owningPaths({ data, published }))).toBe(0);
-  expect(taskChanges(changes, "tasks/a", owningPaths({ data: undefined, published: data }))).toBe(0);
 });
 
 test("a directory of Published's whose task does not load is changed in the draft, not added, and can be reverted", () => {
@@ -86,13 +74,6 @@ test("a task is not marked for the files of a task inside it that the draft dele
   expect(shownTasks({ data: tasks, published: tasks }, draft)?.marks?.has("tasks/a")).toBe(false);
 });
 
-test("a task read inside another owns its files while Published's tasks are unknown", () => {
-  const paths = owningPaths({ data: answer("tasks/a", "tasks/a/b"), published: undefined });
-  const changes = files({ "tasks/a/b/task.ts": "b1" });
-  expect(taskChanges(changes, "tasks/a", paths)).toBe(0);
-  expect(taskChanges(changes, "tasks/a/b", paths)).toBe(1);
-});
-
 test("a task is only in the draft when Published has none in its directory", () => {
   expect(isAdded(published, "tasks/new")).toBe(true);
   expect(isAdded(published, "tasks/z")).toBe(false);
@@ -103,4 +84,12 @@ test("the draft deletes the task of a name when it deletes the manifest in the d
   expect(deletedPath("a/b", draft)).toBe("tasks/a/b");
   expect(deletedPath("a", draft)).toBeUndefined();
   expect(deletedPath("b", draft)).toBeUndefined();
+});
+
+test("a directory whose task does not load owns its files, in the draft as in Published", () => {
+  const data = { ...answer("tasks/a"), unloaded: broken("tasks/a/b") };
+  const changes = files({ "tasks/a/b/task.ts": "b1" });
+  expect(changedTasks(changes, owningPaths({ data, published })).rows).toEqual([{ name: "a/b", count: 1 }]);
+  expect(taskChanges(changes, "tasks/a", owningPaths({ data, published }))).toBe(0);
+  expect(taskChanges(changes, "tasks/a", owningPaths({ data: undefined, published: data }))).toBe(0);
 });

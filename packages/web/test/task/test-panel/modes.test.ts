@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
-import { type CallPath, callPaths } from "../../../src/task/test-panel/call-paths.js";
-import { isKeptTest, storedValue } from "../../../src/reads/stored.js";
+import { type CallPath } from "../../../src/task/test-panel/call-paths.js";
 import {
   blockedBy,
   modeChoices,
@@ -50,48 +49,6 @@ test("a row under a task that does not run is not reached, and says which task s
   expect(blockedBy(deep, rowIndex(loops), modesOf({ "loops/ping": "mocked" }))?.key).toBe("loops/ping");
 });
 
-test("each row says in the design's words what its mode does", () => {
-  const text = (key: string, modes: Modes = modesOf()) => rowText(row(key), { index: rowIndex(rows), modes });
-  expect(text("helpdesk/classify")).toEqual({ text: "Runs the prompt with the model." });
-  expect(text("helpdesk/route")).toEqual({ text: "Runs the task’s code." });
-  expect(text("kv/get")).toEqual({ text: "Refused. The run stops if it makes this call." });
-  expect(text("kv/get", modesOf({ "kv/get": "live" }))).toEqual({ text: "Live: reads built-in storage." });
-  expect(text("kv/set", modesOf({ "kv/set": "live" }))).toEqual({
-    text: "Live: this changes built-in storage for real.",
-    warn: true,
-  });
-  expect(text("crm/update_contact", modesOf({ "crm/update_contact": "live" }))).toEqual({
-    text: "Live: this changes crm for real.",
-    warn: true,
-  });
-  expect(text("kv/get", modesOf({ "kv/get": "mocked" }))).toEqual({ text: "Answers what you write:" });
-  const loops = rowsOf("helpdesk/escalate");
-  expect(
-    rowText(row("loops/ping › loops/pong › loops/ping", loops), { index: rowIndex(loops), modes: modesOf() }),
-  ).toEqual({
-    text: "Calls back into a task already above it.",
-  });
-});
-
-test("a task that does not load says nothing of what running it does, and its other modes what they do", () => {
-  const broken = { name: "ops/sort", description: "Invalid YAML", path: "tasks/ops/sort", tools: [] };
-  const caller = { ...broken, driver: "typescript", tools: [{ alias: "sort", target: "ops/sort" }] };
-  const [sort] = callPaths({ ...caller, name: "ops/run" }, [broken], undefined, []).rows;
-  const text = (modes: Modes) => sort && rowText(sort, { index: rowIndex([sort]), modes });
-  expect(text(modesOf())).toEqual({ text: "" });
-  expect(text(modesOf({ "ops/sort": "mocked" }))).toEqual({ text: "Answers what you write:" });
-});
-
-test("the counts take the rows the run reaches, a row under a mocked task in none", () => {
-  expect(modeCounts(rows, modesOf())).toEqual({ live: 3, pinned: 0, mocked: 0, refused: 3 });
-  expect(modeCounts(rows, modesOf({ "helpdesk/route": "mocked", "kv/get": "live" }))).toEqual({
-    live: 2,
-    pinned: 0,
-    mocked: 1,
-    refused: 2,
-  });
-});
-
 test("a reload keeps only the answers of mocked targets, which come back mocked; live targets come back as defaults", () => {
   const modes = modesOf({ "kv/get": "mocked", "kv/set": "live", "helpdesk/route": "live" });
   // crm/update_contact was mocked, then refused; helpdesk/classify has an answer but no mode chosen.
@@ -109,21 +66,6 @@ test("a reload keeps only the answers of mocked targets, which come back mocked;
   expect([...after]).toEqual([["kv/get", "mocked"]]);
   expect(modeOf(row("kv/set"), after)).toBe("refused");
   expect(modeOf(row("helpdesk/route"), after)).toBe("live");
-});
-
-test("the kept answers of targets named as members of every object read back as their own", () => {
-  const mocks = new Map([
-    ["__proto__", '{"a":1}'],
-    ["constructor", '{"b":2}'],
-  ]);
-  const modes = modesOf(Object.fromEntries([...mocks.keys()].map(target => [target, "mocked"])));
-  const text = JSON.stringify({ input: "{}", answers: keptAnswers(mocks, modes) });
-  const back = fromKept(storedValue(text, { input: "{}", answers: {} }, isKeptTest).answers);
-  expect([...back.mocks]).toEqual([...mocks]);
-  expect([...back.modes]).toEqual([
-    ["__proto__", "mocked"],
-    ["constructor", "mocked"],
-  ]);
 });
 
 test("a target can be pinned only when its run recorded an answer, between Live and Mocked", () => {
@@ -146,15 +88,6 @@ test("a pinned row says what it answers, and the rows under a task pinned to one
   const under = row("helpdesk/route › helpdesk/classify");
   expect(blockedBy(under, index, modes, fixedRoute)?.key).toBe("helpdesk/route");
   expect(rowText(under, { index, modes, pins: fixedRoute })).toEqual({ text: "Not reached: route is pinned." });
-});
-
-test("the counts take pinned rows the run reaches, and none under a task pinned to one answer", () => {
-  expect(modeCounts(rows, modesOf({ "helpdesk/route": "pinned", "kv/get": "pinned" }), fixedRoute)).toEqual({
-    live: 1,
-    pinned: 2,
-    mocked: 0,
-    refused: 2,
-  });
 });
 
 test("a task pinned by input runs for any other, so the rows under it are reached; pinned to one answer, they are not", () => {

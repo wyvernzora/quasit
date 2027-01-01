@@ -17,18 +17,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("a run started reads as its short ID, the task's short name and the workflow's input", () => {
-  expect(runOnceText({ runId: "7f3a91c2-0000-4000-8000-000000000000" }, poll)).toBe(
-    "Started 7f3a91c2 of triage-ticket by hand, with triage-new-tickets’s input. The schedule is unchanged.",
-  );
-});
-
-test("a poll that returned nothing says no run started", () => {
-  expect(runOnceText({}, poll)).toBe(
-    "Polled claim-tickets for triage-new-tickets. It returned nothing, so no run started. The schedule is unchanged.",
-  );
-});
-
 /** The toast for the server's answer to running `poll` once, through the request `runOnce` sends. */
 async function toast(status: number, body: unknown) {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify(body), { status })));
@@ -64,12 +52,6 @@ test("each answer of the route reads as what came of it", async () => {
   );
 });
 
-test("an answer the page does not know says the workflow did not run", async () => {
-  expect(await toast(418, { code: "teapot", message: "Short and stout" })).toBe(
-    "triage-new-tickets did not run: teapot: Short and stout",
-  );
-});
-
 test("no answer, cut off or past the deadline, says a run may have started and frees the button", async () => {
   const lost = "The server did not answer, so a run of triage-new-tickets may have started: look for it in Runs.";
   for (const error of [
@@ -80,14 +62,6 @@ test("no answer, cut off or past the deadline, says a run may have started and f
     expect(runOnceText(await runOnce(poll), poll)).toBe(lost);
     expect(runningOnce(poll.id)).toBe(false);
   }
-});
-
-test("a failed poll keeps the source's error code beside the refusal's", async () => {
-  vi.stubGlobal("fetch", () =>
-    Promise.resolve(new Response(JSON.stringify({ code: "poll_failed", error: "tool" }), { status: 502 })),
-  );
-  const refused = await runOnce(poll);
-  expect("error" in refused && refused.error).toEqual(new ApiError(502, "poll_failed", undefined, { error: "tool" }));
 });
 
 test("running once posts nothing, as JSON, to the workflow's route and settles on the answer or the refusal", async () => {

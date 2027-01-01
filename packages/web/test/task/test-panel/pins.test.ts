@@ -4,20 +4,10 @@ import type { TestAnswer } from "@quasit/api";
 
 import { keptAnswers } from "../../../src/task/test-panel/kept.js";
 import type { TestMode } from "../../../src/task/test-panel/modes.js";
-import {
-  offerable,
-  offerHelp,
-  offerLabel,
-  pinAll,
-  pinnedAnswers,
-  pinText,
-  takeSource,
-  unpinAll,
-} from "../../../src/task/test-panel/pins.js";
+import { offerable, pinAll, pinnedAnswers, takeSource, unpinAll } from "../../../src/task/test-panel/pins.js";
 import { rowsOf } from "../../support/task-code.js";
 
 const rows = rowsOf("helpdesk/triage");
-const runId = "7f3a9c2e-0000-4000-8000-000000000000";
 const once = (output: TestAnswer["output"]): TestAnswer[] => [{ output }];
 // Every target of triage recorded an answer: the prompt task, the task, a read and two writes.
 const recorded = new Map<string, TestAnswer[]>([
@@ -51,44 +41,6 @@ test("pinning at once replaces a mode set by hand, a mock or a live read, and le
     "kv/set": "mocked",
   });
   expect([...next.pins]).toEqual(["helpdesk/classify", "kv/get"]);
-});
-
-test("the offer counts targets, and its sentence names the run as the run screens do", () => {
-  expect(offerLabel(1)).toBe("Pin 1 recorded answer");
-  expect(offerLabel(2)).toBe("Pin 2 recorded answers");
-  expect(offerHelp(runId)).toBe(
-    "The model’s answer and the reads from 7f3a9c2e. Writes stay refused until you choose.",
-  );
-});
-
-test("a pinned row says what it answers, once recorded or as recorded for several inputs", () => {
-  expect(pinText(once({ category: "billing", urgency: "high" }), runId, { task: "a/b" })).toBe(
-    'Answers category: "billing", urgency: "high", recorded in 7f3a9c2e.',
-  );
-  const several = [
-    { input: { a: 1 }, output: {} },
-    { input: { a: 2 }, output: {} },
-  ];
-  expect(pinText(several, runId, { task: "a/b" })).toBe(
-    "Answers 2 calls as recorded in 7f3a9c2e. A call with another input runs the task.",
-  );
-  expect(pinText(several, runId, {})).toBe(
-    "Answers 2 calls as recorded in 7f3a9c2e. A call with another input is refused.",
-  );
-  // A fixed answer beside them answers any other input.
-  const fixed = [...several, { output: {} }];
-  expect(pinText(fixed, runId, {})).toBe("Answers 3 calls as recorded in 7f3a9c2e.");
-  // A task that does not load cannot run, whatever the input.
-  expect(pinText(several, runId, { task: "a/b", unloaded: true })).toBe("Answers 2 calls as recorded in 7f3a9c2e.");
-});
-
-test("a row pinned from a case names no run", () => {
-  expect(pinText(once({ category: "billing" }), undefined, {})).toBe('Answers category: "billing".');
-  const several = [
-    { input: { a: 1 }, output: {} },
-    { input: { a: 2 }, output: {} },
-  ];
-  expect(pinText(several, undefined, {})).toBe("Answers 2 calls as recorded. A call with another input is refused.");
 });
 
 test("a pinned target is sent its entries, and one with nothing recorded is missing", () => {

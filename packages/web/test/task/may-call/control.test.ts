@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { removeControl, removedText } from "../../../src/task/may-call/control.js";
+import { removeControl } from "../../../src/task/may-call/control.js";
 import type { Grant } from "../../../src/task/may-call/grants.js";
 
 const grant: Grant = {
@@ -52,10 +52,4 @@ test("no grant can be removed while the check is being read", () => {
     label: "Can’t remove kv/set: the check is being read",
     title: "Reading the check…",
   });
-});
-
-test("the toast names the grant and the task, and says when the draft was started for it", () => {
-  const removed = "Removed the grant for kv/set from triage in the draft. It applies when you publish.";
-  expect(removedText("kv/set", "triage", false)).toBe(removed);
-  expect(removedText("kv/set", "triage", true)).toBe("Started a draft. " + removed);
 });

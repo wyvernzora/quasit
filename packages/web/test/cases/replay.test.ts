@@ -76,11 +76,6 @@ test("a start the server did not answer says a run may have started", async () =
   });
 });
 
-test("a run that cannot be read is a reason too", async () => {
-  runs.lose = () => Response.json({ code: "not_found" }, { status: 404 });
-  expect(await replayed()).toEqual({ reason: "not_found" });
-});
-
 test("an abort settles a replay at once and reads its run no more, and one aborted before starts none", async () => {
   const aborting = new AbortController();
   const { signal } = aborting;

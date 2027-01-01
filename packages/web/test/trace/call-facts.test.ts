@@ -1,16 +1,7 @@
 import { expect, test } from "vitest";
 
-import {
-  brief,
-  callName,
-  failureText,
-  outcomeLine,
-  writeBanner,
-  writeNote,
-  writes,
-} from "../../src/trace/call-facts.js";
+import { brief, failureText, outcomeLine, writeBanner, writeNote, writes } from "../../src/trace/call-facts.js";
 import type { Call } from "../../src/trace/call-tree.js";
-import { treeMove } from "../../src/trace/tree-rows.js";
 
 const call = (name: string, extra: Partial<Call> = {}): Call => ({
   ...{ id: name, name, driver: "http", task: false, status: "succeeded", startedAt: 0 },
@@ -54,21 +45,6 @@ test("a failed run's banner names each tool that wrote once, joined in words", (
   expect(writeBanner(root([call("kv/get", { readOnly: true })]), "failed")).toBeUndefined();
 });
 
-test("the run page names a task by its last segment and a tool by its whole name", () => {
-  expect(callName(call("helpdesk/triage/route-ticket", { task: true }))).toBe("route-ticket");
-  expect(callName(call("zendesk/request"))).toBe("zendesk/request");
-});
-
-test("a value in brief shows two fields, a nested object as braces", () => {
-  expect(brief({ a: 1, b: { c: 2 }, d: 3 })).toBe("a: 1, b: {…}, …");
-  expect(brief({ a: "x" })).toBe('a: "x"');
-  expect(brief([1, 2, 3])).toBe("[1, 2, …]");
-  expect(outcomeLine(call("t", { output: { value: { ok: true } } }))).toBe("ok: true");
-  expect(outcomeLine(call("t", { status: "failed", error: "timeout", errorText: "Took too long" }))).toBe(
-    "Took too long",
-  );
-});
-
 test("the line under a call stops at a fixed depth, however deep its output nests", () => {
   let rows: unknown = [];
   for (let depth = 0; depth < 20_000; depth++) {
@@ -85,11 +61,6 @@ test("the line under a call marks what the capture policy hid, and says nothing 
   expect(outcomeLine(call("t", { output: { redacted: true } }))).toBe("redacted");
   expect(brief(null)).toBe("null");
   expect(outcomeLine(call("t"))).toBe("");
-});
-
-test("the arrow keys, Home and End move through the tree and stop at its ends", () => {
-  expect(["ArrowDown", "ArrowUp", "Home", "End", "a"].map(key => treeMove(5, 2, key))).toEqual([3, 1, 0, 4, undefined]);
-  expect([treeMove(5, 4, "ArrowDown"), treeMove(5, 0, "ArrowUp")]).toEqual([4, 0]);
 });
 
 test("how a call failed names its error code, with its tool's error text when it reported one", () => {

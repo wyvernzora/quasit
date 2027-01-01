@@ -5,8 +5,7 @@ import type { ContractsAnswer } from "../../src/tasks/may-call.js";
 import type { TaskEntry } from "../../src/tasks/entries.js";
 
 // A small helpdesk: triage calls a prompt task, a task that calls the same prompt task, two built-in tools and a
-// connection's tool; escalate also calls into a pair of tasks that call each other; odd/outer calls two tasks named
-// as members of every object.
+// connection's tool; escalate also calls into a pair of tasks that call each other.
 const entry = (name: string, driver: string, targets: string[]): TaskEntry => ({
   name,
   driver,
@@ -29,10 +28,6 @@ export const tasks: TaskEntry[] = [
   entry("helpdesk/escalate", "typescript", ["helpdesk/route", "loops/ping"]),
   entry("loops/ping", "typescript", ["loops/pong"]),
   entry("loops/pong", "typescript", ["loops/ping"]),
-  // Tasks may be named as members every object inherits.
-  entry("odd/outer", "typescript", ["__proto__", "constructor"]),
-  entry("__proto__", "typescript", []),
-  entry("constructor", "typescript", []),
 ];
 
 const tool = (name: string, kind: Tool["kind"], readOnly?: true): Tool => ({

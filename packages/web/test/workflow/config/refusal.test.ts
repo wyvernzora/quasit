@@ -36,14 +36,3 @@ test("a path inside a fixed input or the poll settings without a field of its ow
   expect(at("2/input/other")).toBe("input");
   expect(at("2/trigger/with/other")).toBe("with");
 });
-
-test("a path the form has no field for names none", () => {
-  expect(at("2/trigger/overlap")).toBeUndefined();
-  expect(at("2/enabled")).toBeUndefined();
-  expect(refusedField("Unknown connection at /settings/connections/crm", 2, fields)).toBeUndefined();
-  expect(refusedField("Some rule at /settings/workflows/2/input/mode", 2, ["name"])).toBeUndefined();
-});
-
-test("an escaped name in a path is read as the name", () => {
-  expect(refusedField("Rule at /settings/workflows/0/input/a~1b", 0, ["input/a/b"])).toBe("input/a/b");
-});

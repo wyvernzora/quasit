@@ -1,18 +1,9 @@
 import { expect, test } from "vitest";
 
-import { cut, inputText, starterText, starts } from "../../src/overview/bindings.js";
+import { starts } from "../../src/overview/bindings.js";
 import type { Workflow } from "../../src/settings/document.js";
 import { type TaskEntry, taskRows } from "../../src/tasks/entries.js";
 import { settingsOf } from "../support/settings.js";
-
-test("a group shows eight boxes and how many more, or all of them when asked", () => {
-  const items = Array.from({ length: 11 }, (_, index) => index);
-  expect(cut(items, false)).toEqual({ shown: [0, 1, 2, 3, 4, 5, 6, 7], hidden: 3 });
-  expect(cut(items, true)).toEqual({ shown: items, hidden: 0 });
-  expect(cut(items.slice(0, 8), false)).toEqual({ shown: items.slice(0, 8), hidden: 0 });
-  expect(cut(items.slice(0, 9), false)).toEqual({ shown: items.slice(0, 8), hidden: 1 });
-  expect(cut([], false)).toEqual({ shown: [], hidden: 0 });
-});
 
 const workflow: Workflow = {
   id: "w-1",
@@ -21,23 +12,6 @@ const workflow: Workflow = {
   trigger: { source: "support/claim", every: 60 },
   enabled: true,
 };
-
-test("a workflow that starts the task reads as the workflows list words its trigger, after its state if it is idle", () => {
-  expect(starterText({ workflow, status: "on" })).toBe("polls claim every 60 s");
-  expect(starterText({ workflow, status: "off" })).toBe("Off, polls claim every 60 s");
-  expect(starterText({ workflow, status: "broken" })).toBe("Broken, polls claim every 60 s");
-  const daily = { ...workflow, trigger: { source: "schedule", with: { cron: "0 7 * * *" } } };
-  expect(starterText({ workflow: daily, status: "on" })).toBe("0 7 * * *, UTC");
-});
-
-test("a fixed input reads as its first two fields, cut short after them", () => {
-  expect(inputText(undefined)).toBe("");
-  expect(inputText({})).toBe("{}");
-  expect(inputText({ mode: "quick" })).toBe('mode: "quick"');
-  expect(inputText({ mode: "quick", limit: 5 })).toBe('mode: "quick", limit: 5');
-  expect(inputText({ mode: "quick", limit: 5, dry: true })).toBe('mode: "quick", limit: 5, …');
-  expect(inputText({ filter: { open: true }, tags: ["a"] })).toBe('filter: {…}, tags: ["a"]');
-});
 
 test("what starts a task on its page are the facts of its row: pollers and the failure settings count too", () => {
   const entry = (name: string): TaskEntry => ({

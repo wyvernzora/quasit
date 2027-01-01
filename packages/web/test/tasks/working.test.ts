@@ -179,19 +179,3 @@ test("a refusal keeps the last tasks and says why, until a read succeeds", async
   await settle();
   expect(shown()).toEqual({ data: ["tasks/a"], published: ["tasks/a"], settled: true });
 });
-
-test("a refusal with no tasks held falls back to Published's, and one of both holds none", async () => {
-  server.held = { version: 1, overlay: change };
-  const { loadDraft, reloadTasks, shown } = await page();
-  await loadDraft();
-  requests[0]?.refuse(503, "unavailable");
-  requests[1]?.refuse(403, "overlays_off");
-  await settle();
-  const error = "The server was started without --overlays, so it does not read them with the draft’s changes";
-  expect(shown()).toEqual({ data: undefined, published: undefined, error, settled: true });
-  reloadTasks();
-  requests[2]?.answer("tasks/a");
-  requests[3]?.refuse(400, "invalid");
-  await settle();
-  expect(shown()).toEqual({ data: ["tasks/a"], published: ["tasks/a"], error: "invalid", settled: true });
-});

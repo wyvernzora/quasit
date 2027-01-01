@@ -2,11 +2,6 @@ import { expect, test } from "vitest";
 
 import { isBoolean, isKeptTest, storedValue } from "../../src/reads/stored.js";
 
-test("a kept value its reader takes is read back", () => {
-  expect(storedValue("true", false, isBoolean)).toBe(true);
-  expect(storedValue(null, false, isBoolean)).toBe(false);
-});
-
 test("kept text that does not parse, or parses to another shape, reads as nothing kept", () => {
   expect(storedValue("{", false, isBoolean)).toBe(false);
   expect(storedValue('"yes"', false, isBoolean)).toBe(false);

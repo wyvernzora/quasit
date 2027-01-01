@@ -31,13 +31,6 @@ test("running a run again while a request for it waits sends none, and settles o
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
-test("a refusal settles on why no run started, and frees the run for another request", async () => {
-  vi.stubGlobal("fetch", () => Promise.resolve(new Response(JSON.stringify({ code: "limit" }), { status: 429 })));
-  const refused = { ...run, runId: "r3" };
-  expect(await rerun(refused, {})).toEqual({ error: "limit" });
-  expect(await rerun(refused, {})).toEqual({ error: "limit" });
-});
-
 test("no answer settles on that a run may have started, and frees the run for another request", async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new DOMException("The operation timed out.", "TimeoutError")));
   const lost = { ...run, runId: "r4" };

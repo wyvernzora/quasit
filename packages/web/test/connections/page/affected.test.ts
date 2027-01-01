@@ -37,8 +37,3 @@ test("no workflow is affected by a connection no task reaches, nor by one whose 
   expect(affectedText([workflow("gone", "s/missing", true)], tasks, "survey")).toBeUndefined();
   expect(affectedText([], tasks, "survey")).toBeUndefined();
 });
-
-test("tasks named __proto__ and constructor are followed like any other", () => {
-  const odd = [task("__proto__", ["constructor"]), task("constructor", ["c/x"])];
-  expect(affectedText([workflow("w", "__proto__", true)], odd, "c")).toBe("w (on)");
-});

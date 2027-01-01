@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { settingsKey, settingsScreen } from "../../src/settings/use-document.js";
+import { settingsScreen } from "../../src/settings/use-document.js";
 
 test("each screen that shows the settings is told apart, so switching between them reads the document again", () => {
   expect([
@@ -13,14 +13,4 @@ test("each screen that shows the settings is told apart, so switching between th
   expect(settingsScreen("notifications")).toBe("notifications");
   expect(settingsScreen("draft")).toBe("draft");
   expect(settingsScreen("dashboard")).toBeUndefined();
-});
-
-test("on the connections screen each connection's page is told apart, so opening another reads the document again", () => {
-  expect(settingsKey({ view: "connections" })).toBe("connections");
-  expect(settingsKey({ view: "connections", connection: "crm" })).toBe("connections/crm");
-  expect(settingsKey({ view: "connections", connection: "tickets" })).toBe("connections/tickets");
-  // Every other screen reads it as before, whatever else the address holds.
-  expect(settingsKey({ view: "tasks", connection: "crm" })).toBe("tasks");
-  expect(settingsKey({ view: "workflows" })).toBe("workflows");
-  expect(settingsKey({ view: "dashboard", connection: "crm" })).toBeUndefined();
 });

@@ -315,31 +315,3 @@ export const failedAfterEffect = trace([
   { type: "finished", at: 2030, invocationId: "root", status: "failed", error: "tool" },
   { type: "ended", at: 2030, status: "failed", error: "tool" },
 ]);
-
-/** A run still in progress: its root and a classifier have started, and the classifier has been prompted. */
-export const inProgress = trace([
-  {
-    type: "started",
-    at: 3000,
-    invocationId: "root",
-    position: 0,
-    name: "support/route-ticket",
-    driver: "typescript",
-    revision: "r1",
-    input: { value: { id: "open" } },
-  },
-  {
-    type: "started",
-    at: 3010,
-    queuedAt: 3002,
-    invocationId: "classify",
-    parentId: "root",
-    position: 0,
-    name: "support/classify-message",
-    driver: "inference",
-    revision: "r3",
-    input: { redacted: true },
-  },
-  { type: "message", at: 3011, invocationId: "classify", message: { role: "system", text: "Classify the message." } },
-  { type: "message", at: 3011, invocationId: "classify", message: { role: "user", text: "{}" } },
-]);

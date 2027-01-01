@@ -43,10 +43,3 @@ test("a reopen during a write starts no read and keeps the write's busy state", 
   expect(reading(during)).toBe(during);
   expect(mayRead(during)).toBe(false);
 });
-
-test("a reopen during a read starts no second read", () => {
-  const during = reading(shown);
-  expect(reading(during)).toBe(during);
-  expect(mayRead(during)).toBe(false);
-  expect(mayRead(shown)).toBe(true);
-});

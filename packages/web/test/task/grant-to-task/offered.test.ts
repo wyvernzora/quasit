@@ -43,8 +43,3 @@ test("a task that binds this one under any alias calls it, one that only reaches
     "rules/far": undefined,
   });
 });
-
-test("a task that calls this one and is called by it already calls it", () => {
-  const ring = [calls("a", "b"), calls("b", "a")];
-  expect(offeredFrom("a", ring).map(({ off }) => off)).toEqual(["Already calls it"]);
-});

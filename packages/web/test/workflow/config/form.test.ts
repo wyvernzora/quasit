@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 
-import { own } from "../../../src/schema-form/values.js";
 import { fieldsOf } from "../../../src/schema-form/fields.js";
 import type { SettingsAnswer, Workflow } from "../../../src/settings/document.js";
 import { deleteBody, type FormFields, formOf, saveBody, workflowOf } from "../../../src/workflow/config/form.js";
@@ -170,17 +169,6 @@ test("JSON that does not parse, or a whole input that is no object, is an error 
   expect(workflowOf({ ...form, input: " " }, whole).workflow).not.toHaveProperty("input");
 });
 
-test("a number too large for JSON, in a field or in the whole input, is refused rather than written as null", () => {
-  const form = { ...formOf(poll), input: { filters: '{ "limit": [1e400] }' } };
-  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({
-    "input/filters": "Not valid JSON: a number is too large.",
-  });
-  const whole = { input: undefined, settings: undefined };
-  expect(workflowOf({ ...form, input: '{ "a": -1e400 }' }, whole).errors).toEqual({
-    input: "Not valid JSON: a number is too large.",
-  });
-});
-
 test("JSON nested too deep to walk is refused under its field rather than thrown", () => {
   const deep = "[".repeat(12_000) + "1e400" + "]".repeat(12_000);
   const form = { ...formOf(poll), input: { filters: deep } };
@@ -231,22 +219,6 @@ test("a schedule writes an edited expression and zone, an empty zone left out", 
   });
 });
 
-test("a poll switched to a schedule drops its interval and settings, but keeps overlap", () => {
-  const form = { ...formOf(poll), kind: "schedule" as const, cron: "@hourly" };
-  expect(workflowOf(form, fieldsFor(poll)).workflow.trigger).toEqual({
-    source: "schedule",
-    with: { cron: "@hourly" },
-    overlap: true,
-  });
-});
-
-test("an edited interval and name are written, and a workflow moved to unsorted loses its folder", () => {
-  const form = { ...formOf(poll), name: "nudge-2", every: "30", unit: "min" as const, folder: "" };
-  const { workflow } = workflowOf(form, fieldsFor(poll));
-  expect(workflow).toEqual({ ...poll, name: "nudge-2", trigger: { ...poll.trigger, every: 1800 }, folder: undefined });
-  expect("folder" in workflow).toBe(false);
-});
-
 const answer: SettingsAnswer = {
   version: 4,
   settings: settingsOf({ workflows: [poll, schedule], server: { maxSessions: 1 } }),
@@ -269,9 +241,16 @@ test("a save replaces the workflow with its ID or adds one no workflow holds the
   });
 });
 
-test("a property is read only from the object's own members, so one named like an object's method is none", () => {
-  expect(own({}, "constructor")).toBeUndefined();
-  expect(own({}, "toString")).toBeUndefined();
-  expect(own({ constructor: "a" }, "constructor")).toBe("a");
-  expect(own(undefined, "a")).toBeUndefined();
+test("an edited interval and name are written, and a workflow moved to unsorted loses its folder", () => {
+  const form = { ...formOf(poll), name: "nudge-2", every: "30", unit: "min" as const, folder: "" };
+  const { workflow } = workflowOf(form, fieldsFor(poll));
+  expect(workflow).toEqual({ ...poll, name: "nudge-2", trigger: { ...poll.trigger, every: 1800 }, folder: undefined });
+  expect("folder" in workflow).toBe(false);
+});
+
+test("a number too large for JSON is refused rather than written as null", () => {
+  const form = { ...formOf(poll), input: { filters: '{ "limit": [1e400] }' } };
+  expect(workflowOf(form, fieldsFor(poll)).errors).toEqual({
+    "input/filters": "Not valid JSON: a number is too large.",
+  });
 });

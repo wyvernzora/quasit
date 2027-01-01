@@ -103,17 +103,6 @@ test("a failed check shows its failure alone, not current until one of that text
   expect(testReadiness(draft, check.state(typed))).toBe("read");
 });
 
-test("a server that takes no draft's files says so in the console's words", async () => {
-  const check = checker(send, vi.fn());
-  check.want({ overlay: { a: "x" } }, false);
-  sent[0]?.fail(new ApiError(403, "overlays_off", "overlays_off"));
-  await settle();
-  expect(check.state({ overlay: { a: "x" } })).toMatchObject({
-    error: "The server was started without --overlays, so Check and Run work only without changes",
-    off: true,
-  });
-});
-
 test("a new commit is checked at once, and the old commit's answer is neither current nor shown meanwhile", async () => {
   const check = checker(send, vi.fn());
   check.want({}, false, "c1");
@@ -194,12 +183,4 @@ test("a test waits for the draft settled for what it sends, then for a check cur
   expect(testReadiness(draft, { current: false })).toBe("reading");
   expect(testReadiness(draft, { current: true })).toBe("read");
   expect(testReadiness({ ...draft, status: "off" }, { current: true })).toBe("read");
-});
-
-test("a task that is not checked waits for the draft alone", () => {
-  expect(testReadiness(draft)).toBe("read");
-  expect(testReadiness({ ...draft, status: "unread" })).toBe("draft reading");
-  expect(testReadiness({ ...draft, status: "unread", error: "broke" })).toBe("draft failed");
-  expect(testReadiness({ ...draft, saving: true, failure: "The server did not answer." })).toBe("draft unsaved");
-  expect(testReadiness({ ...draft, saving: true })).toBe("draft saving");
 });

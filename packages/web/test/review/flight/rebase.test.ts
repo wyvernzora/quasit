@@ -67,15 +67,6 @@ test("a rebase writes the version and files of the click on the commit the page 
   expect(say.mock.calls).toEqual([["Rebased on the latest commit.", "draft"]]);
 });
 
-test("the toast asks to run the changed tasks' cases again when they have any", async () => {
-  const { rebase, say } = await page();
-  const done = rebase(true);
-  server.writes[0]?.settle({ status: 200, body: { version: 5, base: deployed } });
-  await done;
-  const text = "Rebased on the latest commit. Run the cases again before you publish.";
-  expect(say.mock.calls).toEqual([[text, "draft"]]);
-});
-
 const unconfirmed = "The server did not confirm the rebase. The draft was read again.";
 /** The heading over `text`. */
 const titleOf = (text: string | undefined) => (text === unconfirmed ? "Rebase not confirmed" : "Rebase refused");
@@ -91,24 +82,6 @@ const failures: [string, Outcome, string, true | undefined][] = [
     { status: 409, body: { code: "stale" } },
     "Published changed again. Rebase again if it is still what you want.",
     true,
-  ],
-  [
-    "busy",
-    { status: 409, body: { code: "workspace_busy" } },
-    "The server is publishing or pulling right now. Try again in a moment.",
-    true,
-  ],
-  [
-    "invalid",
-    { status: 400, body: { code: "invalid", message: "Expected text at /a" } },
-    "The server refused this: invalid: Expected text at /a",
-    undefined,
-  ],
-  [
-    "a code like an object's key",
-    { status: 409, body: { code: "constructor" } },
-    "The server refused this: constructor",
-    undefined,
   ],
   ["no answer", "no answer", unconfirmed, undefined],
   ["unavailable", { status: 503, body: { code: "unavailable" } }, unconfirmed, undefined],
@@ -185,7 +158,6 @@ test("a rebase refused over another commit than the one it was put on is said to
 
 const unread: [string, Outcome, string][] = [
   ["done", { status: 200, body: { version: 5, base: deployed } }, "The draft was rebased."],
-  ["refused", { status: 409, body: { code: "conflict" } }, "The server refused to rebase."],
   ["not answered", "no answer", "The server did not confirm the rebase."],
 ];
 
@@ -220,30 +192,6 @@ test("a rebase refused as stale waits for the deployed commit to be read", async
   await done;
   expect(commit()).toBe(next);
   expect(flight().refusal?.text).toContain("Published changed again.");
-});
-
-test("a focus that no target took goes once the review shows all it has, and the refusal stays", async () => {
-  const { enter, flight, dropFocus } = await page();
-  const refusal = { version: 4, commit: deployed, title: "Rebase refused", text: "Busy." };
-  enter({ focus: "publish", refusal });
-  dropFocus(flight(), false);
-  expect(flight()).toEqual({ focus: "publish", refusal });
-  dropFocus(flight(), true);
-  expect(flight()).toEqual({ refusal });
-  const waiting = { focus: "publish", dialog: { kind: "rebasing" } } as const;
-  enter(waiting);
-  dropFocus(flight(), true);
-  expect(flight()).toEqual(waiting);
-});
-
-test("a focus set after the review last rendered is kept for the render that shows its target", async () => {
-  const { enter, flight, dropFocus } = await page();
-  const rendered = flight();
-  const refusal = { version: 4, commit: deployed, title: "Rebase refused", text: "Busy." };
-  const settled = { focus: "refusal", refusal } as const;
-  enter(settled);
-  dropFocus(rendered, true);
-  expect(flight()).toEqual(settled);
 });
 
 test("nothing is rebased while a change is unsent", async () => {

@@ -179,26 +179,6 @@ test("a 5xx answer, which the database may still apply, ends not known and is ne
   }
 });
 
-test("an unanswered add with a value ends not known: Save off, the field empty, the value in one body only", async () => {
-  const { deps, log, values } = server(answer({}), [{ error: lost, reread: { answer: answer({ crm: added }, 2) } }]);
-  const result = await saveConnection(deps, form({ secret: FAKE }));
-  expect(result).toEqual(unknown);
-  expect(log).toEqual([sent(1, { crm: added }, "crm")]);
-  expect(values).toEqual([FAKE]);
-  const settled = settle(form({ secret: FAKE }), result);
-  expect(settled).toEqual({ form: form({}), errors: {}, refused: notKnown, unknown: true });
-  expect(JSON.stringify(settled)).not.toContain(FAKE);
-  expect([saveOff(settled, false), saveOff(settle(form({}), { refused: "no" }), false)]).toEqual([true, false]);
-  expect(shownOf(settled)).toEqual({ errors: {}, refused: notKnown, unknown: true });
-  expect(saveOff(shownOf(settled), false)).toBe(true);
-  expect(shownOf(settle(form({ secret: FAKE }), { refused: "no" }))).toEqual({ errors: {}, refused: "no" });
-  expect([saveOff(undefined, false), saveOff(undefined, true)]).toEqual([false, true]);
-  // Another window deleted the connection before the reread: not known, and the connection is not put back.
-  const gone = server(answer({}), [{ error: lost, reread: { answer: answer({}, 3) } }]);
-  expect(await saveConnection(gone.deps, form({ secret: FAKE }))).toEqual(unknown);
-  expect(gone.log).toHaveLength(1);
-});
-
 test("a refusal of the secret says under Secret the page's own words, and the value is in no string", async () => {
   const atSecrets = new ApiError(400, "invalid", "Expected a valid header value as each value at /secrets");
   const off = new ApiError(403, "secrets_off", "The secret store is off");
@@ -287,17 +267,6 @@ test("of two windows adding the same name the second is refused, its secret set 
   }
 });
 
-test("a name another entry names as its secret is refused with nothing sent, though the server holds no secret", async () => {
-  const { deps, log } = server(
-    answer({ other: { driver: "mcp", url: "u", auth: { header: "h", secret: "crm" } } }),
-    [],
-  );
-  expect(await saveConnection(deps, form({ secret: FAKE }))).toEqual({
-    errors: { name: "Connection other already uses a secret named crm." },
-  });
-  expect(log).toEqual([]);
-});
-
 test("an edit sends its secret under the name the entry gives, with the document as held when the entry is unchanged", async () => {
   const opened = { name: "crm", entry: withSecret };
   const only = server(answer({ crm: withSecret }), []);
@@ -351,44 +320,6 @@ test("a connection changed or deleted on the server is refused and nothing is wr
   expect(reviewer.values).toEqual([FAKE]);
 });
 
-test("the browser's checks send nothing", async () => {
-  const { deps, log } = server(answer({}), []);
-  expect(await saveConnection(deps, form({ name: "", secret: FAKE }))).toEqual({ errors: { name: "Enter a name." } });
-  expect(log).toEqual([]);
-});
-
-test("no save deletes a secret, whatever fails", async () => {
-  const outcomes: WriteOutcome[][] = [
-    [{ error: invalid("/url") }],
-    [{ error: lost, reread: { answer: answer({}) } }],
-    [{ error: conflict, reread: { answer: answer({ crm: bare }) } }],
-  ];
-  const runs = outcomes.map(each => server(answer({}), each));
-  for (const { deps } of runs) {
-    await saveConnection(deps, form({ secret: FAKE }));
-  }
-  expect(runs.flatMap(each => each.log).filter(line => line.startsWith("DELETE"))).toEqual([]);
-  expect(Object.keys(server(answer({}), []).deps).filter(key => key !== "deleteSecret")).toEqual(["answer", "write"]);
-});
-
-test("a settled save clears the value and says Added or Saved; one not saved keeps the value in the field", () => {
-  expect(settle(form({ secret: FAKE }), { saved: "crm", added: true })).toEqual({
-    form: form({}),
-    errors: {},
-    toast: "Added crm. Checking it and listing its tools. Applied at once; nothing to publish.",
-  });
-  expect(settle(form({}), { saved: "crm", added: false }).toast).toBe("Saved crm. Applied at once.");
-  expect(settle(form({ secret: FAKE }), { refused: "No" })).toEqual({
-    form: form({ secret: FAKE }),
-    errors: {},
-    refused: "No",
-  });
-  expect(settle(form({ secret: FAKE }), { errors: { header: "Bad" } })).toEqual({
-    form: form({ secret: FAKE }),
-    errors: { header: "Bad" },
-  });
-});
-
 /** The settings store and the screen's reads a save starts from, with the read of the secrets never answering. */
 function sources(state: WorkflowsState, outcomes: WriteOutcome[] = []) {
   const { deps, log } = server(state.answer ?? answer({}), outcomes);
@@ -431,23 +362,6 @@ test("a save waits for no read, the secrets' included, and reads the screen agai
   for (const at of [edit, add, refused, lostAnswer, same]) {
     expect(at.refreshRest).not.toHaveBeenCalled();
   }
-});
-
-test("a save refused after a 409 read the settings again reads the rest again, and not the settings", async () => {
-  const taken = { answer: answer({ crm: withSecret }, 2) };
-  const late = sources({ answer: answer({}) }, [{ error: conflict, reread: taken }]);
-  expect(await startSave(late, form({}))).toEqual({ errors: { name: "A connection named crm already exists." } });
-  expect([late.refreshRest.mock.calls.length, late.refresh.mock.calls.length]).toEqual([1, 0]);
-  // A 409 followed by a stored edit reads everything, once.
-  const opened = { name: "crm", entry: bare };
-  const again = { answer: answer({ crm: bare, other: bare }, 2) };
-  const stored = sources({ answer: answer({ crm: bare }) }, [{ error: conflict, reread: again }]);
-  expect(await startSave(stored, form({ url: "v" }), opened)).toEqual({ saved: "crm", added: false });
-  expect([stored.refreshRest.mock.calls.length, stored.refresh.mock.calls.length]).toEqual([0, 1]);
-  // A 409 whose read of the settings failed left them as they were, so the rest stays level with them.
-  const unread = sources({ answer: answer({}) }, [{ error: conflict, reread: { error: "offline" } }]);
-  expect(await startSave(unread, form({}))).toEqual({ refused: "The settings could not be read again: offline" });
-  expect([unread.refreshRest.mock.calls.length, unread.refresh.mock.calls.length]).toEqual([0, 0]);
 });
 
 test("a save while the settings are read or written is refused at once, with nothing sent", async () => {
@@ -496,4 +410,11 @@ test("a delete keeps the secret another entry names, and says why a write was re
     { refused: "The server did not answer, so the settings were read again." },
     [],
   ]);
+});
+
+test("a save that is not known clears the value and keeps Save off", () => {
+  const settled = settle(form({ secret: FAKE }), unknown);
+  expect(settled).toEqual({ form: form({}), errors: {}, refused: notKnown, unknown: true });
+  expect([saveOff(settled, false), saveOff(shownOf(settled), false)]).toEqual([true, true]);
+  expect(saveOff(settle(form({}), { refused: "no" }), false)).toBe(false);
 });

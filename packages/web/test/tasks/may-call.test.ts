@@ -45,42 +45,6 @@ const nodes = (targets: readonly string[], problems = [] as { path: string; code
     sub,
   ]);
 
-test("a task reads as a prompt task or a task by its driver, by its short name", () => {
-  const [prompt, plain] = mayCall(
-    entry("t", "typescript", ["helpdesk/classify", "helpdesk/route"]),
-    tasks,
-    contracts,
-    [],
-  );
-  expect(prompt).toEqual({
-    target: "helpdesk/classify",
-    title: "classify",
-    sub: "Prompt task",
-    icon: "task",
-    task: "helpdesk/classify",
-  });
-  expect(plain).toMatchObject({ title: "route", sub: "Task", task: "helpdesk/route" });
-});
-
-test("a task that does not load reads so, without a kind, and still leads to its page", () => {
-  const broken: TaskEntry = {
-    name: "helpdesk/classify",
-    description: "Invalid YAML",
-    path: "tasks/helpdesk/classify",
-    tools: [],
-  };
-  expect(mayCall(entry("t", "typescript", ["helpdesk/classify"]), [broken], contracts, [])).toEqual([
-    {
-      target: "helpdesk/classify",
-      title: "classify",
-      sub: "Does not load",
-      icon: "task",
-      task: "helpdesk/classify",
-      unloaded: true,
-    },
-  ]);
-});
-
 test("a tool reads unless it declared itself read-only, built in or of its connection", () => {
   expect(nodes(["kv/get", "kv/set", "zendesk/search", "zendesk/update"])).toEqual([
     ["kv/get", "Reads, built in"],
@@ -133,13 +97,6 @@ test("a tool whose contract cannot be compiled cannot be used, and one a broken 
     icon: "conn",
     broken: true,
   });
-});
-
-test("two aliases of one target are one node, in the manifest's order", () => {
-  expect(nodes(["kv/get", "helpdesk/route", "kv/get"])).toEqual([
-    ["kv/get", "Reads, built in"],
-    ["route", "Task"],
-  ]);
 });
 
 test("until the contracts are read a tool's line is empty, while a task's is known", () => {

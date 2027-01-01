@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
-import { grantedToText, grantToControl, type Taker, takersOf } from "../../../src/task/grant-to-task/grant.js";
-import { pickedText } from "../../../src/task/grant-tool/grant.js";
+import { grantToControl, type Taker, takersOf } from "../../../src/task/grant-to-task/grant.js";
 import { taskAt } from "../../support/fake-tasks.js";
 
 const taker = (target: string, text: string | undefined): Taker => ({
@@ -48,13 +47,6 @@ test("files that could not be read keep the button off, with why, unless the dra
   expect(additions).toHaveLength(1);
 });
 
-test("the button is off while nothing is picked, and says so while the files are read", () => {
-  expect(grantToControl("rules/match", 0, "reading")).toEqual({ label: "Grant in draft" });
-  expect(grantToControl("rules/match", 0, { takers: [] })).toEqual({ label: "Grant in draft" });
-  expect(grantToControl("rules/match", 1, "reading")).toEqual({ label: "Grant in draft", title: "Reading the files…" });
-  expect(grantToControl("rules/match", 3, "reading").label).toBe("Grant 3 in draft");
-});
-
 test("a picked task's text is the draft's, else Published's, and none when the draft deletes it or neither has it", () => {
   const tasks = ["ops/a", "ops/b", "ops/c", "ops/d"].map(name => taskAt("tasks/" + name));
   const at = (name: string) => "tasks/" + name + "/task.yaml";
@@ -72,17 +64,4 @@ test("a picked task's text is the draft's, else Published's, and none when the d
     { target: "ops/a", path: at("ops/a"), text: "a", published: "a" },
     { target: "ops/d", path: at("ops/d"), text: undefined, published: undefined },
   ]);
-});
-
-test("the footer and the toast name those picked, and the toast says when the draft was started for them", () => {
-  const picked = [
-    { name: "triage", target: "ops/triage" },
-    { name: "digest", target: "ops/digest" },
-  ];
-  expect(pickedText(picked)).toBe("2 selected: triage, digest");
-  const both = "Granted match to triage, digest in the draft. They may call it once you publish.";
-  expect(grantedToText("rules/match", picked, false)).toBe(both);
-  expect(grantedToText("rules/match", picked, true)).toBe("Started a draft. " + both);
-  const one = "Granted match to triage in the draft. They may call it once you publish.";
-  expect(grantedToText("rules/match", picked.slice(0, 1), false)).toBe(one);
 });

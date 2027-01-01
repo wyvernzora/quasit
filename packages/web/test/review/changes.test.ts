@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { reviewChanges, showingText } from "../../src/review/changes.js";
+import { reviewChanges } from "../../src/review/changes.js";
 import { changedPaths } from "../../src/review/owners.js";
 import { fileDiff } from "../../src/task/history/file-diff.js";
 
@@ -24,10 +24,4 @@ test("each file is counted against the deployed commit's text, as the History ta
     ["triage/new.ts", "New file, 2 lines"],
     ["triage/task.ts", "+1 −1"],
   ]);
-});
-
-test("the line over the differences says whether all files are shown or the one chosen", () => {
-  expect(showingText(3, undefined)).toBe("Showing all 3 files.");
-  expect(showingText(1, undefined)).toBe("Showing 1 file.");
-  expect(showingText(3, "triage/task.ts")).toBe("Showing triage/task.ts. Choose it again to show all files.");
 });

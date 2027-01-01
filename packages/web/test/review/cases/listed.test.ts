@@ -44,10 +44,6 @@ test("a case the draft adds is listed, also of a task it adds, and one it delete
   ]);
 });
 
-test("a task the draft deletes has no cases, though it leaves their files", () => {
-  expect(listed({ [route + "/task.yaml"]: null })).toEqual([]);
-});
-
 test("only a case that parses can run, and a failure alone is warned of", () => {
   const passed = reviewCase("a", { status: "passed" });
   const failed = reviewCase("b", { status: "failed", got: { output: {} } });

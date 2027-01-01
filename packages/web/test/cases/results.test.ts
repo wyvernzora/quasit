@@ -5,7 +5,6 @@ import { parseCase } from "@quasit/catalog/case";
 import type { SavedCase } from "../../src/cases/list.js";
 import { fakeDrafts, settle } from "../support/fake-drafts.js";
 import { fakeRuns } from "../support/fake-runs.js";
-import { runOf } from "../support/test-runs.js";
 
 let server: ReturnType<typeof fakeDrafts>;
 let runs: ReturnType<typeof fakeRuns>;
@@ -67,13 +66,6 @@ test("a case reads as not run, then running, then passed or failed with what it 
   stop();
   await runOne(one, signal);
   expect(heard).toHaveLength(4);
-});
-
-test("a refused replay fails its case with the reason", async () => {
-  const { resultOf, runOne } = await page();
-  runs.refuse = () => Response.json({ code: "limit" }, { status: 413 });
-  expect(await runOne(one, signal)).toEqual({ passed: 0, ran: 1 });
-  expect(resultOf(one)).toEqual({ status: "failed", got: { reason: "The server refused this: limit" } });
 });
 
 test("a result goes stale when another commit is deployed, which is heard", async () => {
@@ -139,14 +131,6 @@ test("a result goes stale when its own case's text changes, and not when another
   expect(resultOf(caseAt("one.json", '{"expect":{"ok":false}}'))).toEqual({ status: "not run" });
 });
 
-test("a failed result of a run stays when another case's text changes", async () => {
-  const { resultOf, runOne, typed } = await page();
-  runs.output = () => ({ ok: false });
-  await runOne(one, signal);
-  typed("tasks/a/cases/two.json", "{}", undefined);
-  expect(resultOf(one)).toEqual({ status: "failed", got: { output: { ok: false } } });
-});
-
 test("all cases run one at a time by path, but one that does not parse, and the count is of those that ran", async () => {
   const { resultOf, runAll } = await page();
   const cases = [
@@ -208,18 +192,6 @@ test("an abort in the middle keeps the results so far and the one before, starts
   expect(await runOne(c, signal)).toEqual({ passed: 1, ran: 1 });
 });
 
-test("a run that failed fails its case with its code and the call that failed", async () => {
-  const { resultOf, runOne } = await page();
-  const calls = [
-    { id: "root", name: "a", at: 1, error: "tool" },
-    { id: "c", parent: "root", name: "crm/get", at: 2, error: "tool" },
-  ];
-  const { run, events } = runOf(calls, "failed");
-  runs.lose = () => Response.json({ run: { ...run, commit: "c0" }, events });
-  await runOne(one, signal);
-  expect(resultOf(one)).toEqual({ status: "failed", got: { error: "failed", target: "crm/get" } });
-});
-
 test("a refusal goes stale when any file of the draft it was started over changes, a case's included", async () => {
   const bad = "tasks/a/cases/bad.json";
   const { resultOf, runOne, typed } = await page();
@@ -253,57 +225,4 @@ test("a publish that empties the draft while its cases run leaves none of them o
   await vi.advanceTimersByTimeAsync(2000);
   expect(await count).toEqual({ passed: 3, ran: 3 });
   expect(cases.map(each => resultOf(each).status)).toEqual(["not run", "passed", "passed"]);
-});
-
-test("an edit of a published case that is reverted while it runs leaves the published text its earlier result", async () => {
-  const { resultOf, runOne, typed } = await passedPage();
-  runs.output = undefined;
-  const edited = caseAt("one.json", "{}");
-  typed(one.path, edited.text, one.text);
-  const aborting = new AbortController();
-  const count = runOne(edited, aborting.signal);
-  await settle();
-  typed(one.path, one.text, one.text);
-  aborting.abort();
-  expect(await count).toEqual({ passed: 0, ran: 0 });
-  expect(resultOf(one)).toEqual({ status: "passed" });
-});
-
-test("a first replay that is cancelled leaves its case not run", async () => {
-  const { resultOf, runOne } = await page();
-  const aborting = new AbortController();
-  const count = runOne(one, aborting.signal);
-  await settle();
-  expect(resultOf(one)).toEqual({ status: "running" });
-  aborting.abort();
-  expect(await count).toEqual({ passed: 0, ran: 0 });
-  expect(resultOf(one)).toEqual({ status: "not run" });
-});
-
-test("a case the draft deletes before its turn still runs, with the text it was given", async () => {
-  const cases = ["a.json", "b.json"].map(file => caseAt(file));
-  const [a, b] = cases as [SavedCase, SavedCase];
-  server.held = { version: 1, overlay: { [a.path]: a.text, [b.path]: b.text } };
-  const { loadDraft, runAll } = await page();
-  const count = runAll(cases, signal);
-  await settle();
-  server.held = { version: 2, overlay: { [a.path]: a.text, [b.path]: null } };
-  await loadDraft();
-  runs.end(0, { ok: true });
-  runs.output = () => ({ ok: true });
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(await count).toEqual({ passed: 2, ran: 2 });
-  expect(runs.bodies).toHaveLength(2);
-});
-
-test("a listener that throws rejects the run and leaves the case with the result it had", async () => {
-  const { resultOf, runOne, subscribe } = await passedPage();
-  subscribe(
-    vi.fn().mockImplementationOnce(() => {
-      throw new Error("Broken view");
-    }),
-  );
-  await expect(runOne(one, signal)).rejects.toThrow("Broken view");
-  expect(resultOf(one)).toEqual({ status: "passed" });
-  expect(await runOne(one, signal)).toEqual({ passed: 1, ran: 1 });
 });

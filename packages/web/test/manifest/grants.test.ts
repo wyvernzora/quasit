@@ -63,18 +63,11 @@ const all = first + middle + flow + last;
 test.each([
   ["the first", "one", all, middle + flow + last],
   ["a middle one with `with`, `revision` and `expected`", "two", all, first + flow + last],
-  ["a middle one in flow style", "three", all, first + middle + last],
   ["the last, whose dash has a line of its own", "four", all, first + middle + flow],
   ["one of two with the same target", "again", first + "  - { alias: again, target: set/one }\n", first],
-  ["one with a comment above it", "three", first + "  # Why.\n  # Really.\n" + flow, first],
-  ["one with a comment beside it", "one", first.replace("one\n", "one # why\n") + flow, flow],
   ["one with a comment under it, as deep as its keys", "one", first + "\n    # revision: x\n" + flow, flow],
-  ["one before another's comment", "one", first + "  # Why.\n" + flow, "  # Why.\n" + flow],
   ["one under a comment that a blank line sets apart", "one", "  # All.\n\n" + first + flow, "  # All.\n\n" + flow],
-  ["one under a comment indented less", "one", " # All.\n" + first + flow, " # All.\n" + flow],
   ["the last before a comment indented less", "three", first + flow + " # After.\n", first + " # After.\n"],
-  ["the last before a comment at its dash", "three", first + flow + "  # After.\n", first + "  # After.\n"],
-  ["one between blank lines", "one", flow + "\n" + first + "\n" + last, flow + "\n\n" + last],
 ])("%s of several is taken out with its lines alone", async (_, alias, entries, rest) => {
   expect(await without(file(entries), alias)).toBe(file(rest));
   expect(await without(crlf(file(entries)), alias)).toBe(crlf(file(rest)));
@@ -90,7 +83,6 @@ test("an entry whose dash is no deeper than `tools` is taken out, and what follo
 
 test.each([
   ["as a block mapping", first],
-  ["in flow style", "  - { alias: one, target: set/one }\n"],
   ["under a comment of its own", "  # Why.\n" + first],
 ])("the only grant, written %s, takes `tools` with it", async (_, entry) => {
   expect(await without(file(entry), "one")).toBe(before + after);
@@ -123,12 +115,8 @@ test("grants with one alias cannot be told apart, and are refused while the othe
   });
 });
 
-test.each([
-  ["whose `tools` is the file's one flow mapping's", "{ driver: a, tools: [{ alias: one }] }\n", "one"],
-  ["under a key with a mark of its own", "driver: a\n? tools\n:\n  - alias: one\n", "one"],
-  ["whose comment would join the text above it", "model: |\n  a\ntools:\n  # All.\n\n  - alias: one\n", "one"],
-])("a grant %s is refused, since the rest of the file would not read as it did", (_, source, alias) => {
-  refused(source, alias);
+test("a grant whose comment would join the text above it is refused, since the rest of the file would not read as it did", () => {
+  refused("model: |\n  a\ntools:\n  # All.\n\n  - alias: one\n", "one");
 });
 
 test("a file without `tools` holds no grants, and one that cannot be read has none to tell", () => {

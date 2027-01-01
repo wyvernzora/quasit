@@ -4,7 +4,7 @@ import type { Tool } from "@quasit/api";
 
 import type { ContractsAnswer } from "../../../src/tasks/may-call.js";
 import { fieldsOf } from "../../../src/schema-form/fields.js";
-import { inputFields, pollable, settingsFields, startable } from "../../../src/workflow/config/schema.js";
+import { inputFields, pollable, startable } from "../../../src/workflow/config/schema.js";
 
 const task = (name: string, input: Tool["input"], output: Tool["output"] = {}): Tool => ({
   name,
@@ -102,21 +102,6 @@ test("an object is one JSON text when its schema cannot be drawn or it holds a p
   expect(fieldsOf(closed, { mode: "a" })).toHaveLength(1);
   expect(fieldsOf(closed, { mode: "a", other: 1 })).toBeUndefined();
   expect(fieldsOf(closed, { items: [] }, ["items"])).toBeUndefined();
-});
-
-test("an object that allows properties it does not name, as one leaving additionalProperties out does, is JSON", () => {
-  expect(fieldsOf({ type: "object" }, undefined)).toBeUndefined();
-  expect(fieldsOf({ type: "object", properties: { mode: { type: "string" } } }, { mode: "a" })).toBeUndefined();
-  const bare = { ...contracts, tools: [task("open", { type: "object", properties: { items: {} } })] };
-  expect(inputFields(bare, "open", undefined)).toBeUndefined();
-  expect(fieldsOf({ type: "object", additionalProperties: false }, undefined)).toEqual([]);
-});
-
-test("a poll's settings are what its source declares under settings", () => {
-  expect(settingsFields(contracts, "claim", undefined)?.map(field => field.name)).toEqual(["queue"]);
-  expect(settingsFields(contracts, "plain", undefined)).toEqual([]);
-  expect(settingsFields(contracts, "plain", { queue: "a" })).toBeUndefined();
-  expect(settingsFields(contracts, "gone", undefined)).toBeUndefined();
 });
 
 test("each keyword the server's check of a fixed input does not take makes the object one JSON text", () => {

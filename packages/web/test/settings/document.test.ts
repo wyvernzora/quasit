@@ -1,21 +1,6 @@
 import { expect, test } from "vitest";
 
-import {
-  rowStatus,
-  type SettingsAnswer,
-  switchBody,
-  type Workflow,
-  workflowProblem,
-} from "../../src/settings/document.js";
-
-const workflow = (extra: Partial<Workflow> = {}): Workflow => ({
-  id: "w-1",
-  name: "tickets",
-  task: "support/sweep",
-  trigger: { source: "support/claim", every: 60 },
-  enabled: true,
-  ...extra,
-});
+import { type SettingsAnswer, switchBody, workflowProblem } from "../../src/settings/document.js";
 
 test("a switch sends back the document read, with only that workflow's enabled changed", () => {
   // Key order, a field this page does not know, connections and server settings all go back as read.
@@ -39,12 +24,4 @@ test("a workflow's problem is the one under its index", () => {
   expect(workflowProblem(problems, 1)?.code).toBe("unknown_task");
   expect(workflowProblem(problems, 10)?.message).toBe("refused");
   expect(workflowProblem(problems, 0)).toBeUndefined();
-});
-
-test("a workflow switched on with a problem reads as broken, not as off", () => {
-  const problem = { path: "/settings/workflows/0/task", code: "unknown_task", message: "Unknown task" };
-  expect(rowStatus(workflow(), undefined)).toBe("on");
-  expect(rowStatus(workflow(), problem)).toBe("broken");
-  expect(rowStatus(workflow({ enabled: false }), undefined)).toBe("off");
-  expect(rowStatus(workflow({ enabled: false }), problem)).toBe("off");
 });

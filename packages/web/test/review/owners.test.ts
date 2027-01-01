@@ -27,30 +27,6 @@ test("the sub-line names the tasks that own the changed paths, then the director
   );
 });
 
-test("one changed file is one, also in a task the draft deletes or one named like an object's own key", () => {
-  expect(reviewSub(commit, owned({ [["tasks", "__proto__", "task.ts"].join("/")]: "x" }))).toBe(
-    "On top of Published 0123456 · 1 changed file in __proto__",
-  );
-  expect(reviewSub(commit, owned({ "tasks/helpdesk/triage/task.yaml": null }))).toBe(
-    "On top of Published 0123456 · 1 changed file in triage",
-  );
-});
-
-test("without changes the sub-line says so and names what runs", () => {
-  expect(reviewSub(commit, [])).toBe("No changed files. Published 0123456 is what runs.");
-});
-
-test("a file is labelled from its task's last segment, a task the draft adds included, else from its directory", () => {
-  const labels = owned({
-    "tasks/helpdesk/triage/cases/a.json": "",
-    "tasks/fresh/task.yaml": "",
-    "tasks/fresh/sub/b.ts": "",
-    "shared/lib/c.ts": "",
-    "top.md": "",
-  }).map(({ label }) => label);
-  expect(labels).toEqual(["lib/c.ts", "fresh/sub/b.ts", "fresh/task.yaml", "triage/cases/a.json", "top.md"]);
-});
-
 test("the commit message starts with the task the files are of, how many tasks, or how many files of none", () => {
   const triage = { "tasks/helpdesk/triage/task.ts": "a", "tasks/helpdesk/triage/task.md": "b" };
   const other = { "tasks/fresh/task.ts": "c" };

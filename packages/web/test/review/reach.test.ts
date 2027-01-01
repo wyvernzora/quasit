@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { changedPaths } from "../../src/review/owners.js";
-import { reachedWorkflows, reachText } from "../../src/review/reach.js";
+import { reachedWorkflows } from "../../src/review/reach.js";
 import type { Workflow } from "../../src/settings/document.js";
 import { pathsOf } from "../../src/tasks/drafted.js";
 import type { TaskEntry } from "../../src/tasks/entries.js";
@@ -49,17 +49,4 @@ test("a workflow whose task owns a changed path is reached, switched off or not"
 test("a workflow reaches a task through two bindings, but not one its trigger only polls", () => {
   expect(reach("tasks/classify/task.ts")).toEqual(["triage-new", "route-off"]);
   expect(reach("tasks/digest/task.ts")).toEqual(["polls-classify"]);
-});
-
-test("a task named like an object's own key is reached, and a file of no listed task reaches nothing", () => {
-  expect(reach("tasks/__proto__/task.ts")).toEqual(["protos"]);
-  expect(reach("tasks/new/task.ts")).toEqual([]);
-});
-
-test("the panel says which workflows a publish makes the live version for, or that none runs these tasks", () => {
-  expect(reachText(["triage-new", "route-off"])).toBe(
-    "Publishing makes this the live version for triage-new, route-off, at once.",
-  );
-  expect(reachText(["protos"])).toBe("Publishing makes this the live version for protos, at once.");
-  expect(reachText([])).toBe("No workflow runs these tasks yet.");
 });

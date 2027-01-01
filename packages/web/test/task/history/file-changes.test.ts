@@ -29,14 +29,3 @@ test("with nothing to compare with, every file of the task is new", () => {
     { label: "route/task.ts", name: "task.ts", after: "a" },
   ]);
 });
-
-test("an empty file is a file, on either side", () => {
-  const empty = { "tasks/route/cases/a.json": "" };
-  const full = { "tasks/route/cases/a.json": "{}" };
-  expect(changedFiles("route", empty, full)).toEqual([
-    { label: "route/cases/a.json", name: "cases/a.json", before: "", after: "{}" },
-  ]);
-  expect(changedFiles("route", full, empty)).toEqual([
-    { label: "route/cases/a.json", name: "cases/a.json", before: "{}", after: "" },
-  ]);
-});

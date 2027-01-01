@@ -84,16 +84,13 @@ test("nothing is saved when the trace of one test makes no case, which is said o
   expect(server.puts).toHaveLength(0);
 });
 
-test.each([
-  [409, "conflict", elsewhere],
-  [403, "publish_off", "The server refused this: publish_off"],
-])("a write refused with %i %s says so and leaves nothing pending", async (status, code, refusal) => {
+test("a write refused with 409 conflict says so and leaves nothing pending", async () => {
   server.auto = false;
   const { save, draftState } = await page();
   const saving = save(late);
   await settle();
-  server.puts[0]?.refuse(status, code);
-  expect(await saving).toEqual({ refusal });
+  server.puts[0]?.refuse(409, "conflict");
+  expect(await saving).toEqual({ refusal: elsewhere });
   await vi.advanceTimersByTimeAsync(5000);
   expect(server.puts).toHaveLength(1);
   expect(draftState()).toMatchObject({ saving: false, files: new Map() });

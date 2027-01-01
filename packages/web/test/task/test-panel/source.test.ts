@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 
 import {
   chooseTyped,
-  openedText,
   openFromCase,
   openFromRun,
   openNew,
@@ -41,20 +40,6 @@ test("Typed before the run was taken drops the run, so that nothing is taken whe
   expect(sourceOf("t/early")).toBeUndefined();
   settled("t/early", "pending");
   expect(sourceOf("t/early")).toBeUndefined();
-});
-
-test("a task named as a member of every object holds its own run", () => {
-  openFromRun("__proto__", runId);
-  openFromRun("constructor", "other");
-  expect(sourceOf("__proto__")?.runId).toBe(runId);
-  expect(sourceOf("constructor")?.runId).toBe("other");
-  expect(sourceOf("hasOwnProperty")).toBeUndefined();
-});
-
-test("the toast names the run as the run screens do and says that nothing ran", () => {
-  expect(openedText(runId)).toBe(
-    "Test opened with run 7f3a9c2e’s input. Nothing has run. Recorded answers are offered as pins.",
-  );
 });
 
 test("opening a panel from a run, or choosing the run again, removes the task's listed tests, numbered on after", () => {

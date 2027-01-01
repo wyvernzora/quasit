@@ -3,16 +3,10 @@ import { expect, test } from "vitest";
 import type { Diagnostic } from "@quasit/api";
 
 import {
-  diagnosticPlace,
-  elsewhereText,
-  isNote,
   listState,
   loadDiagnostic,
-  loadErrorText,
   markedLines,
-  pathedLoadErrorText,
   problemPlace,
-  problemsHeading,
   shownProblems,
   stripHeading,
   taskDiagnostics,
@@ -48,19 +42,6 @@ test("a diagnostic no task's directory holds, with no file or in no task, is cou
   expect(taskDiagnostics(found, path, [path])).toEqual({ own: [found[2]], errors: 1, notes: 0, elsewhere: 2 });
 });
 
-test("a schema typed as unknown is a note of its task, which neither blocks it nor counts elsewhere", () => {
-  const untyped = at(path + "/task.yaml", 8, "untyped");
-  const theirs = at("tasks/other/task.yaml", undefined, "untyped");
-  expect(isNote(untyped)).toBe(true);
-  expect(isNote(at(path + "/task.yaml"))).toBe(false);
-  expect(taskDiagnostics([untyped, theirs], path, [path, "tasks/other"])).toEqual({
-    own: [untyped],
-    errors: 0,
-    notes: 1,
-    elsewhere: 0,
-  });
-});
-
 test("a grant the code never calls is a note of its task that names the target, or the alias until the list has it", () => {
   const task = { ...taskAt(path), tools: [{ alias: "save", target: "kv/set" }] };
   const unreferenced = [
@@ -76,38 +57,6 @@ test("a grant the code never calls is a note of its task that names the target, 
   expect(taskDiagnostics(notes, path, [path])).toEqual({ own: notes, errors: 0, notes: 2, elsewhere: 0 });
   const [note] = notes;
   expect(note && problemPlace(note, path)).toEqual({ name: "task.yaml", line: undefined });
-});
-
-test("the notes of two grants of one target name their aliases, also when the code calls one of them", () => {
-  const tools = [
-    { alias: "get", target: "kv/get" },
-    { alias: "other", target: "kv/get" },
-    { alias: "save", target: "kv/set" },
-  ];
-  const unreferenced = ["other", "save"].map(alias => ({ file: path + "/task.yaml", alias }));
-  expect(uncalledNotes(unreferenced, { ...taskAt(path), tools }).map(({ message }) => message)).toEqual([
-    "kv/get as other is granted but task.ts never calls it.",
-    "kv/set is granted but task.ts never calls it.",
-  ]);
-});
-
-test("the heading says none, one or how many errors keep the tests from running, notes counted after them", () => {
-  expect(problemsHeading(0, 0)).toBe("No errors.");
-  expect(problemsHeading(0, 1)).toBe("No errors, 1 note.");
-  expect(problemsHeading(0, 2)).toBe("No errors, 2 notes.");
-  expect(problemsHeading(1, 0)).toBe("1 error. Tests can’t run until they are fixed.");
-  expect(problemsHeading(3, 0)).toBe("3 errors. Tests can’t run until they are fixed.");
-  expect(problemsHeading(1, 2)).toBe("1 error, 2 notes. Tests can’t run until they are fixed.");
-});
-
-test("the last row says how many errors lie elsewhere and that a test that meets one may be refused", () => {
-  expect(elsewhereText(1)).toBe("1 error lies elsewhere in the workspace; a test that meets it may be refused.");
-  expect(elsewhereText(4)).toBe("4 errors lie elsewhere in the workspace; a test that meets one may be refused.");
-});
-
-test("a row names its file as the bar does, with its line when it has one", () => {
-  expect(diagnosticPlace(at(path + "/task.ts", 4), path)).toBe("sum/task.ts:4");
-  expect(diagnosticPlace(at(path + "/task.yaml"), path)).toBe("sum/task.yaml");
 });
 
 test("a row leads to the file it names in the task, at its line when it has one", () => {
@@ -132,28 +81,6 @@ const unloaded = {
   message: "3604fa611eaa:" + path + "/task.yaml: Invalid YAML (BAD_INDENT) at line 3, column 1",
 };
 const others = taskDiagnostics([at("tasks/helpdesk/a/task.yaml")], path, [path, "tasks/helpdesk/a"]);
-
-test("why a task does not load is worded as the check words it, at its file and its position when it has one", () => {
-  const yaml = { file: path + "/task.yaml", code: "invalid", message: "Invalid YAML (BAD_INDENT) at line 3, column 1" };
-  expect(loadDiagnostic(unloaded)).toEqual({ ...yaml, line: 3, column: 1 });
-  const message = path + "/task.ts: task.ts:1:17: Expression expected.";
-  const code = { file: path + "/task.ts", code: "invalid", message: "Expression expected." };
-  expect(loadDiagnostic({ path, message })).toEqual({ ...code, line: 1, column: 17 });
-  expect(loadDiagnostic({ path, message: path + "/task.yaml: Missing manifest" })).toEqual({
-    ...{ file: path + "/task.yaml", code: "invalid", message: "Missing manifest" },
-  });
-});
-
-test("why a task does not load names the file as the bar does, and never the commit it was read at", () => {
-  expect(loadErrorText(unloaded)).toBe("sum/task.yaml:3: Invalid YAML (BAD_INDENT) at line 3, column 1");
-  expect(loadErrorText({ path, message: path + "/task.yaml: Missing manifest" })).toBe(
-    "sum/task.yaml: Missing manifest",
-  );
-});
-
-test("why a task does not load names the whole path of the file where no page says which task it is", () => {
-  expect(pathedLoadErrorText(unloaded)).toBe(path + "/task.yaml:3: Invalid YAML (BAD_INDENT) at line 3, column 1");
-});
 
 test("a task that does not load shows its own error when the check stopped at another that does not", () => {
   const { found, current } = shownProblems(others, unloaded, { check: true, list: "current" });

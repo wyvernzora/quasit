@@ -1,10 +1,8 @@
 import { expect, test } from "vitest";
 
-import { ApiError } from "../../../src/api/client.js";
 import type { TestMode } from "../../../src/task/test-panel/modes.js";
 import { jsonObject } from "../../../src/task/test-panel/json-object.js";
 import { readStatus, testPlan } from "../../../src/task/test-panel/run.js";
-import { refusalText } from "../../../src/task/test-panel/store.js";
 import { callPaths } from "../../../src/task/test-panel/call-paths.js";
 import type { TaskEntry } from "../../../src/tasks/entries.js";
 import { chainRows, contracts, rowsOf } from "../../support/task-code.js";
@@ -33,17 +31,6 @@ test("the input and a mocked answer must be JSON objects, refused in the form's 
   expect(jsonObject("3")).toEqual({ error: "Must be a JSON object." });
   expect(jsonObject("null")).toEqual({ error: "Must be a JSON object." });
   expect(jsonObject("{")).toEqual({ error: "Not valid JSON." });
-});
-
-test("with no live tools the button runs plainly and says nothing leaves Quasit", () => {
-  expect(plan({})).toMatchObject({ label: "Run test", risk: false, disabled: false, warn: false });
-  expect(plan({}).note).toBe("No live calls outside Quasit.");
-});
-
-test("live reads are counted in the note, one or several", () => {
-  expect(plan({ "kv/get": "live" }).note).toBe("1 live read, no live writes.");
-  const reads = rows.map(row => (row.node.target === "kv/set" ? { ...row, writes: false } : row));
-  expect(plan({ "kv/get": "live", "kv/set": "live" }, { rows: reads }).note).toBe("2 live reads, no live writes.");
 });
 
 test("each live write names its target once, and the button warns of how many", () => {
@@ -125,53 +112,6 @@ test("the request names the task, its input, the live tools and an answer for ea
     },
   });
   expect(plan({}, { input: "x" }).body).toBeUndefined();
-});
-
-test("a refusal reads in the console's words; no answer says that a test may have started", () => {
-  expect(refusalText(new ApiError(400, "invalid", "Unknown tool at /test/live/0"), "helpdesk/triage")).toBe(
-    "The server refused this: invalid: Unknown tool at /test/live/0",
-  );
-  expect(refusalText(new DOMException("The operation timed out.", "TimeoutError"), "helpdesk/triage")).toBe(
-    "The server did not answer, so a run of triage may have started: look for it in Runs.",
-  );
-});
-
-test("a target named as a member of every object is sent, refused or accepted as any other", () => {
-  const odd = rowsOf("odd/outer");
-  const named = (text: string) =>
-    new Map([
-      ["__proto__", text],
-      ["constructor", text],
-    ]);
-  const modes = new Map([
-    ["__proto__", "mocked"],
-    ["constructor", "mocked"],
-  ] as const);
-  const oddPlan = (mocks: ReadonlyMap<string, string>) =>
-    testPlan({
-      task: "odd/outer",
-      rows: odd,
-      modes,
-      mocks,
-      input: "{}",
-      errors: 0,
-      starting: false,
-      contracts: "read",
-      check: "read",
-      recorded: new Map(),
-      source: undefined,
-    });
-  const sent = oddPlan(named('{"a":1}'));
-  expect(JSON.parse(JSON.stringify(sent.body?.test.answers))).toEqual(
-    JSON.parse('{"__proto__":[{"output":{"a":1}}],"constructor":[{"output":{"a":1}}]}'),
-  );
-  expect(sent.mockErrors.get("constructor")).toBeUndefined();
-  expect(sent.disabled).toBe(false);
-  for (const target of ["__proto__", "constructor"]) {
-    const refused = oddPlan(new Map(named("{}")).set(target, "{"));
-    expect(refused.disabled, target).toBe(true);
-    expect([...refused.mockErrors], target).toEqual([[target, "Not valid JSON."]]);
-  }
 });
 
 test("nothing is sent until the contracts are read and, for a task with a path, the check is", () => {

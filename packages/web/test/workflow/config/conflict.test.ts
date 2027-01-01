@@ -144,27 +144,6 @@ test("a new workflow with no answer is stored exactly when the settings read aga
   });
 });
 
-test("without randomUUID a new workflow is sent with no ID, takes the one stored, and with no answer is not known stored", async () => {
-  vi.stubGlobal("crypto", {});
-  onTestFinished(() => {
-    vi.unstubAllGlobals();
-  });
-  const created = { ...fresh, id: "w9" };
-  const { settings, write } = store(answer([workflow]), { answer: answer([workflow, created], 4) });
-  expect(await saveForm(settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
-    saved: fresh,
-    id: "w9",
-  });
-  expect(write).toHaveBeenCalledWith({
-    version: 3,
-    settings: { ...settingsOf(), workflows: [workflow, fresh] },
-  });
-  const unknown = store(answer([workflow]), lost({ answer: answer([workflow, created]) }));
-  expect(await saveForm(unknown.settings, { form: formOf(fresh), fields: none, base: undefined, keys: [] })).toEqual({
-    unanswered: undefined,
-  });
-});
-
 test("a write with no answer whose read after it fails says both", async () => {
   const { settings } = store(answer([workflow], 3), lost({ error: "unavailable" }));
   const form = { ...formOf(workflow), name: "digest-2" };

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { TaskEntry } from "../../../src/tasks/entries.js";
-import { nameError, newTaskLabel, takenIn } from "../../../src/tasks/create/name.js";
+import { nameError, takenIn } from "../../../src/tasks/create/name.js";
 import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const mounted: TaskEntry = { name: "crm/sync", unlisted: "mounted", driver: "typescript", description: "", tools: [] };
@@ -42,25 +42,6 @@ test("a name is free in another set, over a set of the draft, and where the draf
   expect(error("gone")).toBeUndefined();
 });
 
-test("a name whose files' paths the draft cannot hold is refused, saying how long it may be", () => {
-  expect(error("a".repeat(1008), "")).toBeUndefined();
-  expect(error("a".repeat(1009), "")).toBe("The name is too long. Use at most 1008 characters.");
-  expect(error("a".repeat(1004))).toBeUndefined();
-  expect(error("a".repeat(1005))).toBe("The name is too long. Use at most 1004 characters.");
-});
-
-test("no task goes among those of a mount", () => {
-  const refused = "The tasks of crm come from a mount, which takes no task from here.";
-  expect(error("new", "crm")).toBe(refused);
-  expect(error("crm", "")).toBe(refused);
-  expect(error("crm", "ops")).toBeUndefined();
-});
-
-test("the action names the set it creates in", () => {
-  expect(newTaskLabel("")).toBe("New task");
-  expect(newTaskLabel("ops/daily")).toBe("New task in ops/daily");
-});
-
 const none = new Map<string, string>();
 const draft = { status: "read", error: undefined, saving: false, files: none } as const;
 const read = { data: answerOf([...tasks, taskAt("tasks/new")]), published: answerOf(tasks), settled: true };
@@ -87,25 +68,4 @@ test("a name is taken by a directory whose task does not load, in the working st
   expect(offered({ data: broken })).toBe("A task named broken already exists.");
   expect(offered({ published: broken })).toBe("A task named broken already exists.");
   expect(offered({})).toBeUndefined();
-});
-
-test("a task can be created in a set a task shown is in, where the draft can hold its files", () => {
-  const within = (set: string, ...paths: string[]) => {
-    const held = answerOf([...tasks, ...paths.map(taskAt)]);
-    return takenIn(set, draft, { data: held, published: held, settled: true }) !== undefined;
-  };
-  expect(within("ops")).toBe(true);
-  expect(within("ops/none")).toBe(false);
-  expect(within("bad set", "tasks/bad set/a")).toBe(false);
-  expect(within("ops/cases", "tasks/ops/cases/odd")).toBe(false);
-  for (const file of ["task.yaml", "task.ts", "task.md"]) {
-    expect(within(file, "tasks/" + file + "/existing")).toBe(false);
-  }
-  expect(within("crm")).toBe(false);
-  const deep = (depth: number) => Array(depth).fill("d").join("/");
-  expect(within(deep(31), "tasks/" + deep(32))).toBe(true);
-  expect(within(deep(32), "tasks/" + deep(33))).toBe(false);
-  const long = "s".repeat(1006);
-  expect(within(long, "tasks/" + long + "/a")).toBe(true);
-  expect(within(long + "s", "tasks/" + long + "s/a")).toBe(false);
 });

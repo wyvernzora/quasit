@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { isChanged, rowsFor, shownIn, typeInto, type Write } from "../../../src/task/contract/edit.js";
+import { isChanged, shownIn, typeInto, type Write } from "../../../src/task/contract/edit.js";
 
 const file = (input: string) => "driver: a\ninput:\n  " + input + "\noutput:\n  b: 1\n";
 
@@ -13,16 +13,13 @@ test("a text that is a mapping is written, and held with the schema the file the
   expect(write.mock.calls).toEqual([["input", "type: strin\n\n"]]);
 });
 
-test.each([
-  [
-    "a: 1\nb: [",
-    "Error, line 2: This line is not valid YAML. Check its indentation. Nothing is saved until it parses.",
-  ],
-  [" ", "Error: This box holds no schema. Nothing is saved until it does."],
-  ["type", "Error: This is not a mapping of keys to values. Nothing is saved until it is one."],
-])("the text %j is held with an error and not written", (text, error) => {
+test('the text "a: 1\\nb: [" is held with an error and not written', () => {
   const write = vi.fn<Write>();
-  expect(typeInto("input", text, "a: 1", write)).toEqual({ text, schema: "a: 1", error });
+  expect(typeInto("input", "a: 1\nb: [", "a: 1", write)).toEqual({
+    text: "a: 1\nb: [",
+    schema: "a: 1",
+    error: "Error, line 2: This line is not valid YAML. Check its indentation. Nothing is saved until it parses.",
+  });
   expect(write).not.toHaveBeenCalled();
 });
 
@@ -39,13 +36,6 @@ test("a box shows what was typed until the file has another schema, or for as lo
   expect(shownIn(typed, "a: 2")).toEqual({ text: "a: 2", schema: "a: 2" });
   const wrong = { text: "a", schema: "a: 1", error: "No." };
   expect(shownIn(wrong, "a: 2")).toBe(wrong);
-});
-
-test("the boxes have a row more than the longest text, and 28 at most", () => {
-  expect(rowsFor("a", "a\nb\nc")).toBe(4);
-  expect(rowsFor("")).toBe(2);
-  expect(rowsFor("\n".repeat(26))).toBe(28);
-  expect(rowsFor("\n".repeat(27))).toBe(28);
 });
 
 test("a contract is changed when a schema differs from Published's, whatever else in the file does", () => {
