@@ -19,6 +19,14 @@ import type {
 } from './types/draftStamp.js';
 
 import type {
+  ListActivations200
+} from './types/listActivations200.js';
+
+import type {
+  ListActivationsParams
+} from './types/listActivationsParams.js';
+
+import type {
   ListContracts200
 } from './types/listContracts200.js';
 
@@ -67,6 +75,10 @@ import type {
 } from './types/readRunStatsParams.js';
 
 import type {
+  ReadSelection
+} from './types/readSelection.js';
+
+import type {
   ReadServer200
 } from './types/readServer200.js';
 
@@ -101,6 +113,14 @@ import type {
 import type {
   RunWorkflow200
 } from './types/runWorkflow200.js';
+
+import type {
+  SavedWorkspace
+} from './types/savedWorkspace.js';
+
+import type {
+  SelectionRead
+} from './types/selectionRead.js';
 
 import type {
   StartRunBody
@@ -843,6 +863,86 @@ export const getReadTaskHistoryUrl = (params: ReadTaskHistoryParams,) => {
 export const readTaskHistory = async (params: ReadTaskHistoryParams, options?: Parameters<typeof send>[1]): Promise<ReadTaskHistory200> => {
 
   return send<ReadTaskHistory200>(getReadTaskHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReadWorkspaceUrl = () => {
+
+
+
+
+  return `/v2/workspace`
+}
+
+/**
+ * Answers the heads of the workspace, what is live, the window for commands that are sent after this read, and how far the check of the Draft has come. All of it is of one read of the heads. It has nothing of any task or case.
+ * @summary Read what the saved workspace selects now and what its reader may do
+ */
+export const readWorkspace = async ( options?: Parameters<typeof send>[1]): Promise<SavedWorkspace> => {
+
+  return send<SavedWorkspace>(getReadWorkspaceUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReadSelectionUrl = () => {
+
+
+
+
+  return `/v2/workspace/read`
+}
+
+/**
+ * Everything in the answer is of the one set that `snapshotId` names: the Draft, or what is live, or what an earlier activation made live. A task or a case that the set does not have is left out. The texts are as their author wrote them, to the byte. To read more of the same set, give the `snapshotId` of the first answer: the read is refused as `conflict` when the Draft is another set by then.
+ * @summary Read tasks, test cases and a list of both from one saved set
+ */
+export const readSelection = async (readSelectionBody: ReadSelection, options?: Parameters<typeof send>[1]): Promise<SelectionRead> => {
+
+  return send<SelectionRead>(getReadSelectionUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', readSelectionBody, options?.headers)
+  }
+);}
+
+
+
+export const getListActivationsUrl = (params?: ListActivationsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v2/activations?${stringifiedParams}` : `/v2/activations`
+}
+
+/**
+ * Each activation says which saved set and which settings it made live, and by which operation. An answer has at most 50. What a publication says for itself is in `message`.
+ * @summary List what has been live, the newest first
+ */
+export const listActivations = async (params?: ListActivationsParams, options?: Parameters<typeof send>[1]): Promise<ListActivations200> => {
+
+  return send<ListActivations200>(getListActivationsUrl(params),
   {
     ...options,
     method: 'GET'

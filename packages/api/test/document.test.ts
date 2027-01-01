@@ -4,13 +4,17 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 
 import { apiDocument } from "../src/index.js";
+import * as internal from "../src/internal.js";
 
-const operations = Object.entries(apiDocument.paths).flatMap(([path, item]) =>
-  Object.entries(item).map(([method, operation]) => ({
-    name: `${method.toUpperCase()} ${path}`,
-    operation: operation as unknown as Record<string, unknown> & { responses: Record<string, Answer> },
-  })),
-);
+const operationsOf = ({ paths }: typeof apiDocument) =>
+  Object.entries(paths).flatMap(([path, item]) =>
+    Object.entries(item).map(([method, operation]) => ({
+      name: `${method.toUpperCase()} ${path}`,
+      operation: operation as unknown as Record<string, unknown> & { responses: Record<string, Answer> },
+    })),
+  );
+
+const operations = operationsOf(apiDocument);
 
 interface Answer {
   readonly $ref?: string;
@@ -18,6 +22,21 @@ interface Answer {
 }
 
 type Schema = Readonly<Record<string, unknown>> & { readonly $ref?: string };
+
+test("the served document leaves out what is marked as internal, and nothing else", () => {
+  const all = operationsOf(internal.wholeDocument);
+  const marked = all.filter(({ operation }) => operation["x-internal"] === true);
+  expect(marked.length).toBeGreaterThan(0);
+  expect(operations).toEqual(all.filter(one => !marked.includes(one)));
+  expect(Object.values(apiDocument.paths).filter(item => Object.keys(item).length === 0)).toEqual([]);
+  const served = JSON.stringify(apiDocument);
+  for (const [kind, components] of Object.entries(apiDocument.components ?? {})) {
+    const unused = Object.keys(components as object).filter(name => !served.includes(`"#/components/${kind}/${name}"`));
+    expect([kind, unused]).toEqual([kind, []]);
+  }
+  const functions = Object.entries(internal).filter(([, value]) => typeof value === "function");
+  expect(functions.map(([name]) => name).sort()).toEqual(marked.map(({ operation }) => operation.operationId).sort());
+});
 
 /** What a local reference such as `#/components/schemas/Failure` points at. */
 function resolve<T extends { readonly $ref?: string }>(value: T): T {

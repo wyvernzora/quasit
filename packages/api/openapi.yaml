@@ -1337,6 +1337,92 @@ paths:
           $ref: '#/components/responses/Unavailable'
           description: '`unavailable`: start-up has not completed, or the repository cannot be read.'
         '504': { $ref: '#/components/responses/Timeout' }
+  /v2/workspace:
+    get:
+      operationId: readWorkspace
+      x-internal: true
+      summary: Read what the saved workspace selects now and what its reader may do
+      description: >
+        Answers the heads of the workspace, what is live, the window for commands that are sent
+        after this read, and how far the check of the Draft has come. All of it is of one read of
+        the heads. It has nothing of any task or case.
+      responses:
+        '200':
+          description: The workspace as it is now.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedWorkspace' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/workspace/read:
+    post:
+      operationId: readSelection
+      x-internal: true
+      summary: Read tasks, test cases and a list of both from one saved set
+      description: >
+        Everything in the answer is of the one set that `snapshotId` names: the Draft, or what
+        is live, or what an earlier activation made live. A task or a case that the set does not
+        have is left out. The texts are as their author wrote them, to the byte. To read more of the
+        same set, give the `snapshotId` of the first answer: the read is refused as `conflict`
+        when the Draft is another set by then.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReadSelection' }
+      responses:
+        '200':
+          description: What the set has of what was asked for.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SelectionRead' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '409': { $ref: '#/components/responses/SavedConflict' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '422': { $ref: '#/components/responses/SavedRejected' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/activations:
+    get:
+      operationId: listActivations
+      x-internal: true
+      summary: List what has been live, the newest first
+      description: >
+        Each activation says which saved set and which settings it made live, and by which
+        operation. An answer has at most 50. What a publication says for itself is in `message`.
+      parameters:
+        - name: after
+          in: query
+          description: The `next` of the page before, to list what came earlier.
+          schema: { $ref: '#/components/schemas/SavedId' }
+      responses:
+        '200':
+          description: One page of activations.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [activations]
+                properties:
+                  activations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Activation' }
+                  next:
+                    $ref: '#/components/schemas/SavedId'
+                    description: Present when earlier ones follow.
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
 components:
   parameters:
     RunId:
@@ -2344,6 +2430,366 @@ components:
         check:
           $ref: '#/components/schemas/CheckSummary'
           description: On a publish the check refused, what it found.
+    SavedId:
+      type: string
+      description: >
+        An opaque ID, or a name where the document says so. It has no NUL, which the database does
+        not store.
+      minLength: 1
+      maxLength: 200
+      pattern: '^[^\u0000]+$'
+    Sequence:
+      type: string
+      description: A number that only grows, as decimal text, since JSON readers round large ones.
+      pattern: '^(0|[1-9][0-9]{0,18})$'
+    WorkspaceHeads:
+      type: object
+      description: What the workspace selects, and in which installation and restore epoch.
+      additionalProperties: false
+      required: [installationId, restoreEpoch, draftId, liveId, draftSeq, codeSeq, visibleSeq]
+      properties:
+        installationId: { $ref: '#/components/schemas/SavedId' }
+        restoreEpoch:
+          $ref: '#/components/schemas/Sequence'
+          description: Another one after each restore, which closes the commands of the one before.
+        draftId:
+          $ref: '#/components/schemas/SavedId'
+          description: The snapshot that is the Draft.
+        liveId:
+          $ref: '#/components/schemas/SavedId'
+          description: The activation that is live.
+        draftSeq:
+          $ref: '#/components/schemas/Sequence'
+          description: Grows with each save.
+        codeSeq:
+          $ref: '#/components/schemas/Sequence'
+          description: Grows with each publication and each rollback.
+        visibleSeq:
+          $ref: '#/components/schemas/Sequence'
+          description: Grows with each change of anything here.
+    RequestWindow:
+      type: string
+      description: >
+        Begins the ID of each command that is sent after this read, before a dot and a nonce of 1
+        to 128 letters, digits, `_` and `-`. It closes an hour after the read.
+    SavedWorkspace:
+      type: object
+      additionalProperties: false
+      required:
+        [heads, requestWindow, liveSnapshotId, settingsId, capabilities, draftCheck, connections]
+      properties:
+        heads: { $ref: '#/components/schemas/WorkspaceHeads' }
+        requestWindow: { $ref: '#/components/schemas/RequestWindow' }
+        liveSnapshotId:
+          $ref: '#/components/schemas/SavedId'
+          description: The snapshot that is live.
+        settingsId:
+          $ref: '#/components/schemas/SavedId'
+          description: The version of the settings that is live.
+        capabilities:
+          type: object
+          description: What the reader may do now. Each operation decides again.
+          additionalProperties: false
+          required: [save, check]
+          properties:
+            save: { type: boolean }
+            check: { type: boolean }
+        draftCheck:
+          type: string
+          description: >
+            Whether the check that follows a save has ended for the Draft as it is now. It is
+            `unchecked` where no check is under way and the last one was of something else.
+          enum: [pending, checked, unchecked]
+        connections:
+          type: object
+          description: How far the live connections are ready for use.
+          additionalProperties: false
+          required: [isUnread, unbuilt]
+          properties:
+            isUnread:
+              type: boolean
+              description: >
+                Whether something live is shut because the server could not read it. It tries
+                again soon.
+            unbuilt:
+              type: array
+              description: The connections that could not be built, whose tools cannot be called.
+              items: { $ref: '#/components/schemas/SavedId' }
+    ReadSelection:
+      type: object
+      additionalProperties: false
+      required: [taskIds, caseIds, names]
+      properties:
+        activationId:
+          $ref: '#/components/schemas/SavedId'
+          description: >
+            Reads what this activation made live, such as the `liveId` of the heads. Without it
+            the Draft is read.
+        snapshotId:
+          $ref: '#/components/schemas/SavedId'
+          description: The set that an earlier answer was of, which has to be selected still.
+        list:
+          type: object
+          description: >
+            Lists the members of the set, the cases and then the tasks, each in an order of
+            their IDs that stays. An answer has at most 500.
+          additionalProperties: false
+          properties:
+            after:
+              $ref: '#/components/schemas/SelectionCursor'
+              description: The `next` of the page before.
+        taskIds:
+          type: array
+          description: Tasks to read whole.
+          maxItems: 200
+          items: { $ref: '#/components/schemas/SavedId' }
+        caseIds:
+          type: array
+          description: Test cases to read whole.
+          maxItems: 200
+          items: { $ref: '#/components/schemas/SavedId' }
+        names:
+          type: array
+          description: Names of tasks to look for.
+          maxItems: 200
+          items: { $ref: '#/components/schemas/SavedId' }
+    SelectionCursor:
+      type: object
+      description: Where a list goes on. It holds for its own set only.
+      additionalProperties: false
+      required: [snapshotId, kind, id]
+      properties:
+        snapshotId: { $ref: '#/components/schemas/SavedId' }
+        kind: { type: string, enum: [case, task] }
+        id: { $ref: '#/components/schemas/SavedId' }
+    SelectionRead:
+      type: object
+      additionalProperties: false
+      required: [heads, requestWindow, snapshotId, tasks, cases, absentNames]
+      properties:
+        heads: { $ref: '#/components/schemas/WorkspaceHeads' }
+        requestWindow: { $ref: '#/components/schemas/RequestWindow' }
+        snapshotId:
+          $ref: '#/components/schemas/SavedId'
+          description: The set that everything here is of.
+        list: { $ref: '#/components/schemas/SelectionList' }
+        tasks:
+          type: array
+          description: Those of `taskIds` that the set has, in no order.
+          items: { $ref: '#/components/schemas/SavedTask' }
+        cases:
+          type: array
+          description: Those of `caseIds` that the set has, in no order.
+          items: { $ref: '#/components/schemas/SavedCase' }
+        absentNames:
+          type: array
+          description: Those of `names` that no task of the set has.
+          items: { $ref: '#/components/schemas/SavedId' }
+    SelectionList:
+      type: object
+      additionalProperties: false
+      required: [tasks, cases]
+      properties:
+        tasks:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [taskId, versionId, name, driver]
+            properties:
+              taskId: { $ref: '#/components/schemas/SavedId' }
+              versionId: { $ref: '#/components/schemas/SavedId' }
+              name: { type: string }
+              driver: { $ref: '#/components/schemas/TaskDriver' }
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/CaseVersion' }
+        next:
+          $ref: '#/components/schemas/SelectionCursor'
+          description: Present when more members follow.
+    CaseVersion:
+      type: object
+      additionalProperties: false
+      required: [caseId, versionId, taskId, name]
+      properties:
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        versionId: { $ref: '#/components/schemas/SavedId' }
+        taskId:
+          $ref: '#/components/schemas/SavedId'
+          description: The task that owns the case.
+        name: { type: string }
+    TaskDriver:
+      type: string
+      enum: [typescript, inference]
+    SavedTask:
+      type: object
+      description: >
+        A version of a task. Each text that holds JSON is as its author wrote it, and need not be
+        valid.
+      additionalProperties: false
+      required:
+        - taskId
+        - versionId
+        - name
+        - driver
+        - source
+        - options
+        - description
+        - inputSchemaText
+        - outputSchemaText
+        - limitsText
+        - tools
+      properties:
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        versionId: { $ref: '#/components/schemas/SavedId' }
+        name: { type: string }
+        driver: { $ref: '#/components/schemas/TaskDriver' }
+        source:
+          type: string
+          description: The module of a TypeScript task, or the instructions of an inference task.
+        options: { type: string, description: The JSON of the options of the driver. }
+        description: { type: string, description: 'What the task does, for whoever may call it.' }
+        inputSchemaText: { type: string, description: The JSON Schema of the input. }
+        outputSchemaText: { type: string, description: The JSON Schema of the output. }
+        limitsText: { type: string, description: The JSON of the limits that the task sets itself. }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/SavedTool' }
+    SavedTool:
+      type: object
+      additionalProperties: false
+      required: [alias, link]
+      properties:
+        alias: { type: string, description: What the task calls the tool. }
+        link: { $ref: '#/components/schemas/SavedLink' }
+        expected:
+          $ref: '#/components/schemas/ToolInterface'
+          description: The interface that the author pinned, if any.
+        with: { $ref: '#/components/schemas/PinnedInput' }
+    ToolInterface:
+      type: object
+      description: The JSON Schemas of what a tool takes and gives.
+      additionalProperties: false
+      required: [input, output]
+      properties:
+        input: { type: object, additionalProperties: true }
+        output: { type: object, additionalProperties: true }
+    PinnedInput:
+      type: object
+      description: Members of the input that the author sets, which the task cannot set itself.
+      additionalProperties: true
+    SavedLink:
+      type: object
+      description: >
+        What a tool or an answer of a case leads to. The name is the one that its author chose by,
+        and nothing looks it up again.
+      additionalProperties: false
+      required: [spelling, target]
+      properties:
+        spelling: { type: string }
+        target:
+          type: object
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [task, builtin, connection, unresolved] }
+            id:
+              $ref: '#/components/schemas/SavedId'
+              description: Of the task, the server's own tool or the connection.
+            tool: { type: string, description: Which tool of the connection. }
+    SavedCase:
+      type: object
+      description: >
+        A version of a test case. Each text holds JSON as its author wrote it, and need not be
+        valid. The order of its names and the sign of a zero are part of what was written.
+      additionalProperties: false
+      required: [caseId, versionId, taskId, name, inputText, expectedOutputText, fixtures]
+      properties:
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        versionId: { $ref: '#/components/schemas/SavedId' }
+        taskId:
+          $ref: '#/components/schemas/SavedId'
+          description: The task that owns the case.
+        name: { type: string }
+        inputText: { type: string }
+        expectedOutputText:
+          type: [string, 'null']
+          description: Null where the output is not compared.
+        fixtures:
+          type: array
+          description: Answers that stand in for calls.
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, link, outputText]
+            properties:
+              kind:
+                type: string
+                description: >
+                  A recorded answer is for the one input in `inputText`. A mock is for any other.
+                enum: [recorded, mock]
+              link: { $ref: '#/components/schemas/SavedLink' }
+              inputText: { type: string, description: Of a recorded answer only. }
+              outputText: { type: string }
+    Activation:
+      type: object
+      additionalProperties: false
+      required: [activationId, operation, snapshotId, settingsId, activatedAt]
+      properties:
+        activationId: { $ref: '#/components/schemas/SavedId' }
+        operation:
+          type: string
+          description: >
+            What made it live. `start` is the empty workspace of a new installation, and
+            `operation` a change of the settings.
+          enum: [start, publication, rollback, operation]
+        snapshotId: { $ref: '#/components/schemas/SavedId' }
+        settingsId: { $ref: '#/components/schemas/SavedId' }
+        activatedAt:
+          type: number
+          description: By the clock of the database, in milliseconds since the Unix epoch.
+        message: { type: string, description: What was said with a publication or a rollback. }
+    SavedFailure:
+      type: object
+      description: >
+        Why a request on the saved workspace gets no result. It quotes nothing of the request and
+        nothing that an exception says.
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum:
+            - invalid
+            - forbidden
+            - not_found
+            - method_not_allowed
+            - conflict
+            - limit
+            - unsupported_media_type
+            - rejected
+            - internal
+            - busy
+            - unavailable
+            - timeout
+        reason:
+          type: string
+          description: What exactly, where the code alone does not say it.
+          enum:
+            - too_large
+            - too_deep
+            - too_many_values
+            - repeated_name
+            - malformed
+            - aborted
+            - stale
+            - selection_too_large
+        pointer:
+          type: string
+          description: >
+            The part of the body at fault, as a JSON Pointer of names that this document
+            declares.
+        heads: { $ref: '#/components/schemas/WorkspaceHeads' }
   responses:
     Invalid:
       description: '`invalid`: the request breaks a rule.'
@@ -2392,3 +2838,51 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Failure' }
+    SavedInvalid:
+      description: >
+        `invalid`: the body is not read, or the request does not have the form that this document
+        gives it. The `reason` is `malformed`, `repeated_name` or `aborted`.
+      content: &savedFailure
+        application/json:
+          schema: { $ref: '#/components/schemas/SavedFailure' }
+    SavedForbidden:
+      description: >
+        `forbidden`: the `Host` header names another host than `localhost`, `127.0.0.1` or
+        `[::1]`, or the caller may not do this, and then nothing of the body is read. The
+        right is looked at again before the answer. A caller who lost it by then gets this answer
+        too, also where what was asked for has been done.
+      content: *savedFailure
+    SavedNotFound:
+      description: '`not_found`: something that the request names is not there.'
+      content: *savedFailure
+    SavedConflict:
+      description: '`conflict`: what the request goes by has changed. The answer has the heads as they are now.'
+      content: *savedFailure
+    SavedLimit:
+      description: >
+        `limit`: the body has more than 1 MiB, is nested more than 64 deep or has more than 50,000
+        values.
+      content: *savedFailure
+    SavedMediaType:
+      description: >
+        `unsupported_media_type`: the body is not sent as `application/json`, or has a content
+        encoding.
+      content: *savedFailure
+    SavedRejected:
+      description: >
+        `rejected`: the request is well-formed, and cannot be carried out for what it asks.
+        `selection_too_large` is a read whose tasks and cases have more than 16 MiB together. Ask for
+        fewer at once.
+      content: *savedFailure
+    SavedInternal:
+      description: '`internal`: something unexpected failed.'
+      content: *savedFailure
+    SavedUnavailable:
+      description: >
+        `unavailable`: the server has not started or cannot reach its database. `busy`: it does
+        too much at once. Whether a command was carried out is then not known: send the very same
+        request again.
+      content: *savedFailure
+    SavedTimeout:
+      description: '`timeout`: the server waited too long for something.'
+      content: *savedFailure
