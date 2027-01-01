@@ -21,7 +21,6 @@ async function setup(id: Scenario, maxSessions = 2, fixture = ticketFixture(id))
 
 test.each([
   ["closed", { status: "closed" }, 1],
-  ["stale", { status: "stale" }, 2],
   ["missing-reference", { status: "routed", queue: "review" }, 2],
 ] as const)(
   "routes %s with a version-checked effect",

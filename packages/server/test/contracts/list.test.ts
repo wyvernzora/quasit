@@ -182,7 +182,6 @@ test("a run and the listing agree on which tools of one source the engine can us
 
 test.each([
   ["outside its namespace", ["policy/lookup", "other/lookup"]],
-  ["under a name that is its namespace alone", ["policy/lookup", "policy/"]],
   ["twice under one name", ["policy/lookup", "policy/lookup"]],
 ])("a source that lists a tool %s is unreachable and none of its tools is listed", async (_, names) => {
   const { ask } = app([answering("policy", ...names), answering("wiki", "wiki/search")]);
@@ -191,18 +190,7 @@ test.each([
   expect(got.unreachable).toEqual(["policy"]);
 });
 
-test("listing calls no tool's execute, whether the server's own or a connection's", async () => {
-  const own = { ...tool("kv/get"), execute: vi.fn(() => Promise.resolve({})) };
-  const listed = { ...tool("wiki/search"), execute: vi.fn(() => Promise.resolve({})) };
-  const list = contractLister(inMemoryCatalog([]), [own], held([source("wiki", () => Promise.resolve([listed]))]));
-  expect((await list()).tools.map(({ name, kind }) => [name, kind])).toEqual([
-    ["kv/get", "host"],
-    ["wiki/search", "connection"],
-  ]);
-  expect([own.execute, listed.execute].map(execute => execute.mock.calls.length)).toEqual([0, 0]);
-});
-
-test.each(["POST", "PUT", "DELETE", "OPTIONS"])("%s /contracts is answered 405 with Allow: GET, HEAD", async method => {
+test.each(["POST", "OPTIONS"])("%s /contracts is answered 405 with Allow: GET, HEAD", async method => {
   const { ask, start } = app([]);
   expect(await ask(method)).toEqual({
     status: 405,

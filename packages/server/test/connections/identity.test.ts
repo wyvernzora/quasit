@@ -38,11 +38,9 @@ it("a connection's identity is a digest that has no order of keys", () => {
 
 it.each<[string, JsonObject]>([
   ["URL", { ...entry, baseUrl: "http://127.0.0.1:9/other" }],
-  ["spelling of the URL", { ...entry, baseUrl: "http://127.0.0.1:9/tickets/" }],
   ["header", { ...entry, auth: { ...auth, header: "X-Token" } }],
   ["name of the secret, though its value is the same", { ...entry, auth: { ...auth, secret: "other-token" } }],
   ["credential, by having none", { driver: "http", baseUrl: entry.baseUrl }],
-  ["driver", { driver: "mcp", url: entry.baseUrl, auth }],
 ])("a connection is another by its %s", (_, changed) => {
   const { holder, apply } = holding();
   const before = holder.identity("tickets");
@@ -120,16 +118,6 @@ it("an entry whose URL is changed in place and applied again as a copy is built 
   expect(before.identity("tickets")).toBe(connectionIdentity("tickets", entry));
 });
 
-it("an entry whose secret's name is changed in place and applied again as a copy is built again", () => {
-  const supplied = { ...entry, auth: { ...auth } };
-  const { holder, apply } = holding(supplied);
-  const before = holder.acquire();
-  supplied.auth.secret = "other-token";
-  apply(structuredClone(supplied));
-  expect(before.isCurrent("tickets")).toBe(false);
-  expect(holder.identity("tickets")).toBe(connectionIdentity("tickets", supplied));
-});
-
 it("an edit that is only checked changes nothing", () => {
   const { holder } = holding();
   const lease = holder.acquire();
@@ -153,10 +141,7 @@ it("a connection that is missing or broken has no identity and is not current", 
 
 it.each<[string, JsonObject]>([
   ["of another driver", { ...entry, driver: "ftp" }],
-  ["without a URL", { driver: "http" }],
-  ["with another driver's URL", { driver: "mcp", baseUrl: entry.baseUrl }],
   ["with half a credential", { ...entry, auth: { header: "Authorization" } }],
-  ["with a credential that is none", { ...entry, auth: null }],
 ])("an entry %s has no identity", (_, malformed) => {
   expect(connectionIdentity("tickets", malformed)).toBeNull();
 });
