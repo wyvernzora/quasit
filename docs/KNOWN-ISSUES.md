@@ -84,12 +84,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   task's time is counted again after the open (`executeTask` in
   `packages/core/src/invocation/execute.ts`). A fix would have a deadline ask the one above for its
   end each time.
-- **A caller's own model requests are not held while a task that it called still stops.** A caller
-  that catches the timeout of a task goes on at once. Its next calls wait until that task has ended
-  (`packages/core/src/journal/call-queue.ts`), but a request that its driver makes itself does not go
-  through that queue and can be sent before the task's close is stored. It bites only a driver that
-  asks a model, and durable runs have the TypeScript driver alone today. A fix would hold
-  `reserveModelRequest` until no task that was left still stops.
 - **In a run evaluated against a journal, a slow first call holds the places of calls that have ended.**
   A call keeps its place among `maxConcurrency` until its turn (`packages/core/src/journal/turns.ts`),
   since its result is only then charged and stored. With one slow call that many quick ones follow, no
@@ -112,86 +106,81 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   adapter refuses a call that never got its end only when the response ended as `toolUse`, so one that
   ended as `length` can hold such a call. The record cannot tell which call it is, and `replayResponse`
   (`packages/driver-inference/src/provider/replay.ts`) gives it an arguments delta and an end. Nothing
-  uses this code yet, and nothing would act on that end: Pi's agent loop fails every call of such a
-  message, and the driver refuses such a submission. A fix would give the calls of a response that
-  ended as `length` no delta and no end.
+  acts on that end: Pi's agent loop fails every call of such a message, and the driver refuses such a
+  submission. A fix would give the calls of a response that ended as `length` no delta and no end.
 - **`projectResponse` called directly can throw an error with text of the provider.** A message whose
   getter throws, or that lacks its usage, makes it throw what it met, such as a `TypeError`, and not a
   `ResponseError` (`packages/driver-inference/src/provider/response.ts`). `collectResponse` replaces
   every such error. `modelRequest` beside it does not, so under a recorder a request with such an answer
-  in its messages ends the task with that error. Nothing sets a recorder yet, and no answer of Pi is
-  known to do so. A fix would catch it in `projectResponse`.
+  in its messages ends the task with that error. No answer of Pi is known to do so. A fix would catch it
+  in `projectResponse`.
 - **What a recorder answers is given to the model's session as it is.** `acceptedAnswer` in
   `packages/driver-inference/src/provider/recording.ts` does not check that an answer has the shape of a
   response, is of the model that was asked, or is within the recorder's bounds. Only a recorder that
   answers something else than it was given for that request meets it: a wrong tool call is then executed
   before the next request shows the difference. The answer to a request that the provider refused also
-  has the kind of its failure added after its size was held to the bound, which is some 30 bytes.
-  Nothing sets a recorder yet. A fix would check a saved answer as a new one is, and the recorder has to
-  leave room for the kind.
+  has the kind of its failure added after its size was held to the bound, which is some 30 bytes. The
+  recorder of durable runs answers with what it was given. A fix would check a saved answer as a new one
+  is, and the recorder has to leave room for the kind.
 - **A model stream that breaks Pi's event shapes is read loosely in places.** In
   `packages/driver-inference/src/provider/`: a message whose getter throws a `ResponseError` picks the
-  reason `collectResponse` rejects with, though its object does not come out; an event's `type` that
-  is no string is matched as text, so an array rejects as `source` and a `String` object is accepted;
-  a `delta` on a start or an end event is neither checked nor counted in the bound; and a `role` that
+  reason `collectResponse` rejects with, though its object does not come out; an event's `type` that is
+  no string is matched as text, so an array rejects as `source` and a `String` object is accepted; a
+  `delta` on a start or an end event is neither checked nor counted in the bound; and a `role` that
   answers differently when read again is recorded as the second answer. No provider of pi-ai 1.10.0
-  sends any of these, and nothing uses this code yet. A fix would read each member once and refuse
-  a `type` that is no string.
-- **A recorded model request does not compare the order of names inside a tool's schema or a tool
-  call's arguments.** `modelRequest` (`packages/driver-inference/src/provider/model-request.ts`) gives
-  plain data that a recorder compares deeply, and two objects with the same members in another order
-  are equal. A provider reads them in order. The sections of a system message are kept as a list for
-  that reason. Nothing reorders a schema or saved arguments between two evaluations of one task
-  revision today, and nothing sets a recorder yet. A fix would compare the serialized text, with a
-  store that keeps that text as it was written.
-- **A model request that failed on its way out is saved as the provider's answer.** With a recorder, a
-  stream that ends in a complete error event is an answer
-  (`packages/driver-inference/src/provider/recording.ts`) once the request was let go, also when the
-  error is Pi's own and no byte left the process, such as a connection that was never made. A request
-  that fails before that, for want of credentials, is not saved. A later evaluation of the same request
-  repeats the failure after its cause is repaired. Nothing sets a recorder yet. A fix would tell an
-  error that was made before the request was written from one that the provider returned, which Pi's
-  events do not do.
+  sends any of these. A fix would read each member once and refuse a `type` that is no string.
 - **A recorder that answers without waiting for its own request still pays for it.** The function that
   sends refuses a call once the driver has seen `record` settle
   (`packages/driver-inference/src/provider/recording.ts`). A request that began before that goes on, can
   still go out if its credentials were being read, and ends the task if it fails, although the turn has
   its answer. What runs as `record` settles, such as a `then` on its own promise, can also still send or
-  change the answer. Only a recorder that breaks its contract does any of this, and nothing sets one
-  yet. A fix would end an unfinished request when `record` settles.
+  change the answer. Only a recorder that breaks its contract does any of this, and the one of durable
+  runs does not. A fix would end an unfinished request when `record` settles.
 - **An answer and a compaction are still ordered by the clock.** Pi compares an answer's time with the
   time of the latest compaction in two places. Under a recorder the driver waits for the next
   millisecond before it gives Pi an answer (`nextMillisecond` in
   `packages/driver-inference/src/provider/recording.ts`), so each answer is later than all that was
-  stamped before it, also when saved answers follow each other at once. A clock that steps backwards
-  can still make a stale answer look fresh or a fresh one stale, as it can without a recorder, and a
-  later evaluation then asks another request than the first and fails. Nothing sets a recorder yet. A
-  fix would be an order of answers and compactions in Pi that does not go by the clock.
+  stamped before it, also when saved answers follow each other at once. A clock that steps backwards can
+  still make a stale answer look fresh or a fresh one stale, as it can without a recorder, and a later
+  evaluation then asks another request than the first and fails. Only durable runs set a recorder, and
+  the server does not open their host yet. A fix would be an order of answers and compactions in Pi that
+  does not go by the clock.
 - **A source that was left after its second of grace can still report a failed credential.** A
   provider's stream that ignores its abort is left after a second (`untilAbandoned` in
-  `packages/driver-inference/src/provider/recording.ts`), and Pi gets the fixed error. The stream is
-  still read, so when it later ends with a 401 that is reported as a failure of the credential. The
-  turn's error and the usage stay as they were. Nothing sets a recorder yet. A fix would stop reading
-  a stream once it is left.
-- **Under a recorder a summary is not tried again after an overflow that is also retryable.**
-  `recoveryAfter` (`packages/driver-inference/src/provider/recording.ts`) looks for an overflow first,
-  as Pi's main loop does, but Pi's loop for a summary looks only at whether the error can be retried.
-  For an error such as `500 server error: context_length_exceeded` the provider's error can be retried
-  and the one that is delivered cannot, so a summary that Pi would try again without a recorder fails
-  at once with one. The first evaluation and a later one agree. Nothing sets a recorder yet. A fix
-  would save both properties of the error.
+  `packages/driver-inference/src/provider/receive.ts`), and Pi gets the fixed error. The stream is still
+  read, so when it later ends with a 401 that is reported as a failure of the credential. The turn's
+  error and the usage stay as they were. Only durable runs set a recorder, and the server does not open
+  their host yet. A fix would stop reading a stream once it is left.
 - **A plain error from a reservation of a model request is replaced.** When `reserveModelRequest`
   throws something that is not a `QuasitError`, the turn fails with a new "Model request denied" and
   not with what was thrown (`packages/driver-inference/src/provider/attempt.ts`). Core's own
   reservation refuses only through its budget, so nothing reaches this yet. A host that reserves
   through a store that can fail will. A fix would keep the error that was thrown.
+- **A durable run cannot ask a model of Amazon Bedrock.** Its client in Pi opens connections of its own,
+  so no request could be checked or charged. Admission refuses such a task
+  (`packages/server/src/durable/admission/graph.ts`). A fix would need Pi to take a transport for that
+  client.
+- **Anthropic's workload identity does not work in a durable run.** Its library exchanges a token
+  through the same `fetch` as the request. The exchange counts as the one send, and the request after it
+  is refused (`packages/server/src/durable/models/transport.ts`). A fix would tell the exchange from the
+  request and send it unrecorded.
+- **Durable runs ask models over HTTP/1.1 and without a proxy.** The sender in
+  `packages/connections/src/send/` has neither HTTP/2 nor proxy settings, so for a host that reaches its
+  provider only through a proxy each request ends as `unsent`. A fix would give that sender a proxy.
+- **A broken answer of a model that declares no length is taken for the provider's error.** If a body
+  without framing is just closed, nothing tells the break from its end, so it is not recorded as `lost`
+  (`packages/server/src/durable/models/transport.ts`). It is charged, and the driver asks again after it
+  as after a lost one, but for a model of Google's interactions API (`google-ai-ultra`), whose error
+  pi-ai does not count among those to retry: the task then fails. A fix would look for the end that each
+  provider's stream announces.
 - **Two model requests that compare equal can ask the provider for different output limits.** Pi's
-  estimate of the tokens a request has left (`utils/estimate.js` of pi-ai) looks at whether the
-  messages before an answer are newer than it, and the driver stamps its system message anew for each
-  request. `modelRequest` (`packages/driver-inference/src/provider/model-request.ts`) leaves times
-  out, so two requests that are deeply equal were given limits of 13,903 and of 16,000 tokens in a
-  review. Only a request that is really sent is affected, never a saved answer. Nothing sets a
-  recorder yet. A fix would give the system message one time for the whole turn.
+  estimate of the tokens a request has left (`utils/estimate.js` of pi-ai) looks at whether the messages
+  before an answer are newer than it, and the driver stamps its system message anew for each request.
+  `modelRequest` (`packages/driver-inference/src/provider/model-request.ts`) leaves times out, so two
+  requests that are deeply equal were given limits of 13,903 and of 16,000 tokens in a review. Only a
+  request that is really sent is affected, never a saved answer. Only durable runs set a recorder, and
+  the server does not open their host yet. A fix would give the system message one time for the whole
+  turn.
 - **A body in raw deflate fails its call.** `Content-Encoding: deflate` names the zlib format, and the
   decoder of the client that the drivers send with (`packages/connections/src/send/decoding.ts`) reads
   only that. A server that answers with a raw deflate stream under this name gets its body refused, and
@@ -412,21 +401,31 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   value that was parsed from JSON of a bounded size. A direct caller that gives it another can upset it
   with a `toJSON` that changes the run's limits, or with shared references that its JSON text writes out
   many times over. The server has no such caller. The names of a real request are not bounded before
-  their key is made in `allowanceFor`, so a very long one throws a `RangeError`. Admission reads the
-  grants of a test run, but no request is charged to one yet. A fix would bound a request's names where
-  it is charged, and put the limits of a grant into the API document.
+  their key is made in `allowanceFor`, so a very long one throws a `RangeError`. Requests are charged to
+  the grants of a test run, but the server does not open the host of such runs yet. A fix would bound a
+  request's names where it is charged, and put the limits of a grant into the API document.
 - **The token limit of a model grant holds nothing back for a provider that tells no usage.** A request
   whose tokens are not wholly known is charged as one request and no tokens
   (`packages/server/src/durable/host/model-spend.ts`): one that ends in an error, or whose provider
   reports only zeros. The limit of the run itself counts what an error did report, and nothing where
   nothing is reported, so `maxRequests` can be the only limit on what a test run spends. The tokens of
-  requests under way can pass the limit together as well, since they are known only afterwards. Nothing
-  charges a request yet. A fix would give such a request a bound on its tokens, which the store already
-  takes as `boundTokens`.
-- **A model request that could not be sent stays charged.** The charge comes before the credentials are
-  read, and nothing takes it back (`packages/server/src/durable/host/model-spend.ts`). So a test run
-  without credentials loses one request of its grant, and that attempt is never charged or sent again.
-  Nothing charges a request yet. A fix would read the credentials before the charge.
+  requests under way can pass the limit together as well, since they are known only afterwards. The
+  server does not open the host of such runs yet. A fix would give such a request a bound on its tokens,
+  which the store already takes as `boundTokens`.
+- **A model request that is stopped after its charge stays charged, though it was not sent.** The charge
+  comes once the credentials are read and the connection is ready, and nothing takes it back
+  (`packages/server/src/durable/models/gate.ts`). A task or a run that is stopped between the charge and
+  the first byte, a check that refuses the request then, and a connection that the provider closes
+  meanwhile each cost one request of the grant or the limits. Between the two lies only that check,
+  which can be asked again when the database does not answer. A fix would take the charge back in the
+  step that records that nothing was sent.
+- **A charge or a check that the database does not answer holds its request until the task's time is
+  over.** What loses its connection waits for both (`packages/server/src/durable/models/transport.ts`),
+  and `changeOnce` sets no limit to a statement. The pool of
+  `packages/server/src/store/open/postgres.ts` has such limits. The one for local changes
+  (`packages/server/src/durable/local-change.ts`) limits only the wait for a connection. The tokens of
+  an answer are stored through `db` with no signal at all. The server does not open this host yet. What
+  does must give pools with limits for both `changes.sessions` and `db`.
 - **No run reaches the reader of a source's tool in a test.** `readOutside` in
   `packages/server/src/durable/discovery/isolated.ts` would run a tool of a source that only reads.
   `packages/server/src/durable/discovery/list.ts` lists no source for a private run, so core fails such
@@ -581,7 +580,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `quasit_model_spend` (`packages/server/src/store/spend/schema.ts`) holds the execution's ID and the
   path, and Postgres refuses an index row of more than about 2,700 bytes. The store passes that on as a
   failure of the database, not as an invalid request. Paths are short positions, so it takes a wrong
-  caller, and nothing charges a request yet. A fix would bound the lengths before the insert.
+  caller. A fix would bound the lengths before the insert.
 - **A run that is opened while a poll hands off to it, without the caller's lock: the hand-off is
   answered `unavailable`.** The store (`packages/server/src/store/occupancy`) relies on its caller's
   lock on the workflow. Without that lock an `open` of a run and a `handOff` to the same run can both
@@ -2123,11 +2122,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
   (`packages/web/src/workflows/use-live.ts`) and the overlay sent with a check
   (`packages/web/src/draft/check.ts`). The tests of those screens replace the request.
-- **The drivers' test journals name `-0` and `0` alike.** The journals in
-  `packages/driver-typescript/test/support/journal.ts` and
-  `packages/driver-inference/test/support/journal.ts` name a step with `JSON.stringify`, which loses
-  the sign of a zero, where a journal must give any two steps that differ different names. No test
-  of either driver passes `-0`; one that did would not see the difference.
 - **Some paths of a task's grants in the console have no test.** Which list a task keeps its grants
   from when the draft deletes its `task.yaml` or the text cannot be read, Published's or the working
   one, in `packages/web/src/task/drafted-grants.ts`; a `with` that is empty or a text in
