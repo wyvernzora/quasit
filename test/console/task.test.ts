@@ -1,0 +1,124 @@
+import { expect, test, vi } from "vitest";
+
+import { changed } from "../../packages/server/test/support/saved/commands.js";
+import { mailServer } from "../../packages/server/test/support/saved/run-host.js";
+import { markup } from "../../packages/web/test/support/markup.js";
+
+import { openedConsole } from "./opened-console.js";
+
+/** What the page of tasks goes by, over a server with the connection `mail`, with everything followed. */
+async function openedTasks() {
+  const { via } = await openedConsole();
+  const mail = { op: "setConnection", name: "mail", driver: "mcp", address: (await mailServer()).url };
+  await changed(via, [{ ...mail, auth: null, tools: [] }]);
+  const { draft, live } = await import("../../packages/web/src/saved/members.js");
+  const { settings } = await import("../../packages/web/src/saved/settings.js");
+  const findings = await import("../../packages/web/src/draft/findings.js");
+  for (const store of [draft, live, settings, findings.followingCheck]) {
+    store.subscribe(() => undefined);
+  }
+  await vi.waitFor(() => {
+    expect([draft.snapshot().value?.tasks.size, settings.snapshot().value?.connections.length]).toEqual([0, 1]);
+  }, 10_000);
+  const linked = () => ({
+    tasks: draft.snapshot().value?.tasks ?? new Map<never, never>(),
+    connections: settings.snapshot().value?.connections,
+  });
+  return { linked, findings, draft };
+}
+
+/** Create a task as the dialog does, and open it once the draft has it. */
+async function createdTask(name: string) {
+  const { saveToDraft } = await import("../../packages/web/src/draft/save.js");
+  const { sessionOf } = await import("../../packages/web/src/draft/session.js");
+  const { draft } = await import("../../packages/web/src/saved/members.js");
+  const { newTask } = await import("../../packages/web/src/tasks/create/new.js");
+  const saved = await saveToDraft("create-task", {
+    edits: [newTask(name, "typescript")],
+    versions: [],
+    reads: [],
+    absentNames: [name],
+  });
+  expect(saved).toMatchObject({ state: "completed" });
+  return vi.waitFor(() => {
+    const task = [...(draft.snapshot().value?.tasks.values() ?? [])].find(each => each.name === name);
+    return sessionOf(task ?? expect.fail("The draft does not have " + name));
+  }, 10_000);
+}
+
+test("a task is created, its fault is shown and corrected, and it is granted tools", { timeout: 90_000 }, async () => {
+  const { linked, findings, draft } = await openedTasks();
+  const { offeredTo } = await import("../../packages/web/src/task/grant-tool/offered.js");
+  const { namedTools, readTools, toolList } = await import("../../packages/web/src/task/grant-tool/tools.js");
+  await createdTask("letters/triage");
+  const session = await createdTask("greet");
+  /** What the page shows of the check once that is of the task as it is typed. */
+  const found = () =>
+    vi.waitFor(() => {
+      const Found = () => {
+        const faults = findings.useFound(session.task.taskId, session.useSnapshot());
+        const verdict = faults.found.state === "found" && faults.found.report.verdict;
+        return JSON.stringify([verdict, findings.errorsOf(faults.found, "source")]);
+      };
+      const html = markup(Found, {});
+      expect(html).not.toContain("false");
+      return JSON.parse(html.replaceAll("&quot;", '"').replaceAll("&#x27;", "'")) as unknown;
+    }, 30_000);
+
+  const { source } = session.snapshot().edits.mine.values;
+  session.edit({ source: source.replace("return {};", 'const count: number = "one";\n  return {};') });
+  await expect(found()).resolves.toEqual(["invalid", expect.stringMatching(/^Line 4: Type '…'.* TS2322$/)]);
+  session.edit({ source });
+  await expect(found()).resolves.toEqual(["valid", null]);
+
+  /** What the picker offers under these names. */
+  const offered = (...names: string[]) => {
+    const list = toolList.snapshot().value ?? expect.fail("The tools are not read");
+    const all = offeredTo(session.task.taskId, [], linked(), namedTools(list, linked()));
+    return names.map(name => all.find(({ target }) => target === name) ?? expect.fail("There is no " + name));
+  };
+  const names = ["letters/triage", "mail/send", "kv/get"];
+  const picked = await vi.waitFor(async () => {
+    await readTools();
+    return offered(...names);
+  }, 10_000);
+  const [triage, send, get] = picked.map(({ link }, index) => ({ alias: "tool" + String(index), link }));
+  const tools = [triage, send, get && { ...get, with: { namespace: "greet" } }].filter(tool => tool !== undefined);
+  session.edit({ tools });
+  await expect(session.save()).resolves.toBe(true);
+  await expect(found()).resolves.toEqual(["valid", null]);
+  await draft.refresh();
+  expect(draft.snapshot().value?.tasks.get(session.task.taskId)?.tools).toMatchObject(tools);
+});
+
+test("a task, a grant of it and a new case of it, typed together, are all saved by one flush", async () => {
+  await openedTasks();
+  const { inTurn, saveToDraft } = await import("../../packages/web/src/draft/save.js");
+  const { linkToTask } = await import("../../packages/web/src/draft/task-values.js");
+  const { draft } = await import("../../packages/web/src/saved/members.js");
+  const { flush, setPending } = await import("../../packages/web/src/saved/pending.js");
+  const called = await createdTask("called");
+  const caller = await createdTask("caller");
+  const { taskId } = called.task;
+  called.edit({ description: "Typed" });
+  caller.edit({ tools: [{ alias: "called", link: linkToTask(called.task) }] });
+  const saveCase = () => {
+    const { versionId } = draft.snapshot().value?.tasks.get(taskId) ?? expect.fail("The task is not shown");
+    const edits = [{ op: "createCase" as const, taskId, name: "one", inputText: "{}" }];
+    return saveToDraft("case", { edits, versions: [], reads: [{ taskId, versionId }], absentNames: [] });
+  };
+  const takeBack = setPending("case", async () => {
+    const saved = await inTurn("case", saveCase);
+    if (saved?.state === "completed") {
+      takeBack();
+    }
+  });
+  await expect(flush()).resolves.toBe(true);
+  await draft.refresh();
+  const { tasks } = draft.snapshot().value ?? expect.fail("The draft is not read");
+  expect(tasks.get(taskId)?.description).toBe("Typed");
+  expect(tasks.get(caller.task.taskId)?.tools).toMatchObject([{ link: { target: { id: taskId } } }]);
+  await vi.waitFor(() => {
+    expect(draft.snapshot().value?.cases).toMatchObject([{ name: "one" }]);
+  }, 10_000);
+}, 60_000);
