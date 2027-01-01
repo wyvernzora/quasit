@@ -1,3 +1,5 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import type { ReviewSelection, StoredReview } from "../../../saved/review/stored.js";
 import { nowMs } from "../../database-clock.js";
 import { guarded, validText } from "../../failure.js";
@@ -31,7 +33,6 @@ FROM quasit_review, clock WHERE id = $1 AND actor = $2 AND expires_at > now`;
 
 interface Row extends Omit<StoredReview, "draftSeq" | "finished"> {
   readonly draftSeq: string | null;
-  readonly validationId: string | null;
   readonly basis: Uint8Array | null;
 }
 
@@ -42,7 +43,8 @@ export async function readReview(db: Queryable, id: string, actor: string): Prom
   if (!row) {
     return undefined;
   }
-  const { draftSeq, validationId, basis, ...review } = row;
+  const { draftSeq, basis, ...review } = row;
+  const { validationId } = review;
   return {
     ...review,
     draftSeq: draftSeq === null ? null : BigInt(draftSeq),
@@ -87,4 +89,30 @@ FROM quasit_snapshot AS saved WHERE id = $1`;
 export async function candidateMembers(db: Queryable, snapshotId: string, caseIds: readonly string[]) {
   const { rows } = await guarded(db.query(readMembers, [snapshotId, caseIds]));
   return rows[0] as { readonly membershipDigest: string; readonly caseIds: readonly string[] };
+}
+
+const keepRow = `UPDATE quasit_review SET validation_id = $3
+WHERE id = $1 AND basis IS NULL AND validation_id IS NOT DISTINCT FROM $2`;
+
+/**
+ * Keep the evidence of a check for a review that is not finished, in the place of `replaced`, which no longer holds.
+ * Nothing is written if the review is over or finished, or has other evidence by now. `session` holds the lock.
+ */
+export async function keepValidation(session: Queryable, id: string, replaced: string | null, validationId: string) {
+  await guarded(session.query(keepRow, [id, replaced, validationId]));
+}
+
+const finishRow = `UPDATE quasit_review SET validation_id = $2, basis = $3, expires_at = $4
+WHERE id = $1 AND basis IS NULL`;
+
+/** Give a review that is not finished its evidence and its basis, once and for all. `session` holds the lock. */
+export async function finishReview(
+  session: Queryable,
+  id: string,
+  { validationId, basis, expiresAt }: NonNullable<StoredReview["finished"]> & { readonly expiresAt: number },
+) {
+  const { rowCount } = await guarded(session.query(finishRow, [id, validationId, basis, expiresAt]));
+  if (rowCount !== 1) {
+    throw new QuasitError(codes.internal, "The review is not there to be finished");
+  }
 }

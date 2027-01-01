@@ -3,9 +3,13 @@ import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
+import type { CheckResult } from "../../../src/saved/check/result.js";
+import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import { BodyReader } from "../../../src/saved/input/reader.js";
+import { preparationAbis } from "../../../src/saved/prepare/product.js";
 import { acceptPublication } from "../../../src/saved/publish/command.js";
 import { acceptReview } from "../../../src/saved/review/command.js";
+import { examineReview } from "../../../src/saved/review/examine.js";
 import { openReview } from "../../../src/saved/review/open.js";
 import type { OpenedReview, OpeningOutcome } from "../../../src/saved/review/opened.js";
 import type { CaseResult, Reviewing } from "../../../src/saved/review/reviewing.js";
@@ -15,8 +19,9 @@ import { completed } from "../durable/saves.js";
 import { openPool } from "../store/database.js";
 
 import { producer } from "./body-streams.js";
-import { checker, checkWorkspace } from "./checks.js";
+import { checker, checkWorkspace, reportOn, staying } from "./checks.js";
 import { key } from "./saving.js";
+import { unasked } from "./subjects.js";
 
 const bodyOf = (sent: unknown) => ({
   signal: new AbortController().signal,
@@ -37,6 +42,27 @@ export function opened(outcome: OpeningOutcome): OpenedReview {
   return outcome.result;
 }
 
+interface GivenExamination {
+  readonly actor?: string;
+  readonly check?: (subject: CheckSubject) => Promise<CheckResult>;
+}
+
+/** Have this server prepare tasks otherwise, until the test ends, so that what it prepared before is of no use to it. */
+export function prepareOtherwise(typescript = "another") {
+  const abis = { ...preparationAbis };
+  onTestFinished(() => void Object.assign(preparationAbis, abis));
+  Object.assign(preparationAbis, { typescript });
+}
+
+/** A check that finds nothing wrong, but could not ask for the tool that each of these tasks calls. */
+export const unable =
+  (...taskIds: string[]) =>
+  (subject: CheckSubject): Promise<CheckResult> => {
+    const report = reportOn(subject);
+    const tasks = report.tasks.map(task => (taskIds.includes(task.taskId) ? { ...task, unresolved: [unasked] } : task));
+    return Promise.resolve({ state: "checked", attemptId: subject.attemptId, report: { ...report, tasks } });
+  };
+
 /** An installation whose selections are reviewed by people that a test can take the permission from. */
 export async function reviewWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await checkWorkspace(url, opening);
@@ -47,12 +73,12 @@ export async function reviewWorkspace(url: string, opening: Pick<ReturnType<type
   onTestFinished(() => reads.end());
   const publishers = new Set(["ann", "ben"]);
   const results: CaseResult[] = [];
-  const reviewing: Reviewing = {
+  const reviewing = {
     ...{ decide: saving.decide, reads, receiptKey: key, rules },
     mayPublish: (_, actor) => Promise.resolve(publishers.has(actor)),
     checks: workspace.checks(checker()).selections,
     caseResults: () => Promise.resolve(results),
-  };
+  } satisfies Reviewing;
 
   /** A request with a nonce of its own, from a window that is issued now. */
   async function requestOf(sent: Readonly<Record<string, unknown>>, principal: string) {
@@ -75,10 +101,17 @@ export async function reviewWorkspace(url: string, opening: Pick<ReturnType<type
     return completed(await workspace.save({ edits, versions })).result;
   }
 
+  /** Examine a review by a check that answers with `check`, which finds nothing wrong unless it is given. */
+  async function examine(reviewId: string, { actor = "ann", check = checker() }: GivenExamination = {}) {
+    const checks = workspace.checks(check).selections;
+    return examineReview({ ...reviewing, checks }, { reviewId, actor }, staying());
+  }
+
   return {
     ...workspace,
     reviewing,
     edit,
+    examine,
     publishers,
     results,
     reviewCommand,

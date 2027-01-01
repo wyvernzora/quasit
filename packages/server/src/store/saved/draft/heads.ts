@@ -20,11 +20,13 @@ const columns = `installation_id AS "installationId", restore_epoch AS "restoreE
   live_activation AS "liveId", draft_seq AS "draftSeq", code_seq AS "codeSeq", visible_seq AS "visibleSeq",
   owner_generation AS "ownerGeneration"`;
 
+const readWorkspace = `SELECT ${columns} FROM quasit_workspace`;
+
 /**
  * The workspace alone: after a wait for the lock, Postgres reads this row again, but a table joined to it as it was
  * before the wait.
  */
-const lockWorkspace = `SELECT ${columns} FROM quasit_workspace FOR UPDATE`;
+const lockWorkspace = `${readWorkspace} FOR UPDATE`;
 
 const advanceDraft = `UPDATE quasit_workspace
 SET draft_snapshot = $1, draft_seq = draft_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
@@ -46,6 +48,9 @@ function headsOf(rows: readonly unknown[]): WorkspaceHeads {
     ownerGeneration: BigInt(ownerGeneration),
   };
 }
+
+/** The heads as they are now, which may be others at once. */
+export const readHeads = async (db: Queryable) => headsOf((await guarded(db.query(readWorkspace))).rows);
 
 /** The heads, which nobody else changes until the transaction of `session` ends. */
 export const lockHeads = async (session: Queryable) => headsOf((await guarded(session.query(lockWorkspace))).rows);

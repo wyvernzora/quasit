@@ -6,6 +6,8 @@ import type { WorkspaceHeads } from "../../store/saved/draft/heads.js";
 import type { SettledCommand } from "../../store/saved/receipts/store.js";
 import { object } from "../check/answer.js";
 
+import type { ReviewSelection } from "./stored.js";
+
 /** What the opening of a review settled. It is kept in the receipt, so every retry gets the same review. */
 export interface OpenedReview {
   readonly reviewId: string;
@@ -20,6 +22,14 @@ export interface OpenedReview {
   /** In epoch milliseconds of the database's clock. The review can end before, with the evidence of its check. */
   readonly expiresAt: number;
 }
+
+export const openedOf = (selection: ReviewSelection, expiresAt: number): OpenedReview => {
+  const { id, operation, snapshotId, draftSeq, targetId, liveId, settingsId } = selection;
+  return {
+    ...{ reviewId: id, operation, snapshotId, draftSeq: draftSeq === null ? null : String(draftSeq) },
+    ...{ targetId, liveId, settingsId, expiresAt },
+  };
+};
 
 export type OpeningOutcome =
   | {

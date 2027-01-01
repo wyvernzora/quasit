@@ -14,7 +14,7 @@ import {
 import { contextIdOf } from "../check/context.js";
 
 import type { ReviewCommand, ReviewRequest } from "./command.js";
-import { decodeOpened, encodeOpened, type OpenedReview, type OpeningOutcome } from "./opened.js";
+import { decodeOpened, encodeOpened, openedOf, type OpeningOutcome } from "./opened.js";
 import { type Lookup, lookUp, type Reviewing } from "./reviewing.js";
 import type { ReviewSelection } from "./stored.js";
 
@@ -110,14 +110,6 @@ async function selected(
     caseIds: request.caseIds,
   };
 }
-
-const openedOf = (selection: ReviewSelection, expiresAt: number): OpenedReview => {
-  const { id, operation, snapshotId, draftSeq, targetId, liveId, settingsId } = selection;
-  return {
-    ...{ reviewId: id, operation, snapshotId, draftSeq: draftSeq === null ? null : String(draftSeq) },
-    ...{ targetId, liveId, settingsId, expiresAt },
-  };
-};
 
 async function open(session: Queryable, reviewing: Reviewing, command: ReviewCommand): Promise<OpeningOutcome> {
   const found = await lookUp(session, reviewing, command);

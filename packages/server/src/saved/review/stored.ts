@@ -27,6 +27,11 @@ export interface StoredReview extends ReviewSelection {
   readonly expiresAt: number;
   /** What the clock said when the row was read. */
   readonly now: number;
+  /**
+   * The evidence of a check of the candidate that found nothing wrong. Null before the first one. Until the review is
+   * finished it may no longer hold, and is then replaced.
+   */
+  readonly validationId: string | null;
   /** What it was finished with. Null until then. */
   readonly finished: { readonly validationId: string; readonly basis: Uint8Array } | null;
   /** What the actor accepted of what the basis requires. */
