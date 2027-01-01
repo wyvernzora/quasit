@@ -37,6 +37,23 @@ interface Opened extends Scope {
 
 const scopes = new AsyncLocalStorage<Opened>();
 
+/** One connection that the scope of a run and its own driver know by different names. */
+interface Naming {
+  readonly inRun: string;
+  readonly inDriver: string;
+}
+
+const namings = new AsyncLocalStorage<Naming>();
+
+/** Do what sends over a connection of this naming. In a scope of any other connection it may send nothing more by that. */
+export const sendingAs = <T>(naming: Naming, work: () => T): T => namings.run(naming, work);
+
+/** What its driver calls the one connection of the scope. */
+function driversName({ connection }: Scope) {
+  const naming = namings.getStore();
+  return naming?.inRun === connection ? naming.inDriver : connection;
+}
+
 /** What a driver asks before each request and right before it is sent, and what it tells of it then. */
 export interface Guard {
   readonly check: Check;
@@ -118,7 +135,7 @@ export function guardOf(purposeOf: (method: string) => "setUp" | "call" | undefi
       const scope = scopes.getStore();
       const purpose = purposeOf(request.method);
       const authorize = purpose && scope?.[purpose];
-      if (!authorize || scope.connection !== request.connection) {
+      if (!authorize || driversName(scope) !== request.connection) {
         throw new UnauthorizedRequestError("No call asked for the request");
       }
       const asked: Known = { scope, isCall: purpose === "call", end: countRequest(scope) };
