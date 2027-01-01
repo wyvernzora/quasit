@@ -1,3 +1,5 @@
+import { rootPath } from "../../interruption/tree.js";
+
 import { type Evidence, gatherEvidence, type Span } from "./evidence.js";
 import type { Restricted, RootSummary, RunFact, TurnFact } from "./facts.js";
 import type { Disclosed, Disclosure, InvocationNode, RunTree, TurnNode } from "./nodes.js";
@@ -14,9 +16,8 @@ export function buildRunTree(run: RootSummary, facts: readonly RunFact[], disclo
   const evidence = gatherEvidence(facts);
   const isRunning = run.status === "running";
   const spans = [...evidence.spans.values()];
-  // A run can fail before its root is called, but not succeed. Of an interrupted one nobody knows.
-  const lacksRoot = spans.length === 0 && (run.status === "succeeded" || run.status === "interrupted");
-  const incomplete = lacksRoot || evidence.strays.size > 0 || spans.some(span => isIncomplete(span, isRunning));
+  const incomplete =
+    isAtOdds(run, evidence) || evidence.strays.size > 0 || spans.some(span => isIncomplete(span, isRunning));
   const usage = totalUsage([...evidence.attempts.values()], !isRunning && !incomplete);
   const view = { evidence, disclosure, isRunning };
   return {
@@ -25,6 +26,16 @@ export function buildRunTree(run: RootSummary, facts: readonly RunFact[], disclo
     ...(usage && { usage }),
     calls: spans.filter(span => !span.caller).map(span => invocationNode(span, view)),
   };
+}
+
+/** Whether the status of the run cannot be right with what is known of its root. */
+function isAtOdds({ status }: RootSummary, { spans }: Evidence) {
+  if (spans.size === 0) {
+    // A run can fail before its root is called, but not succeed. Of an interrupted one nobody knows.
+    return status === "succeeded" || status === "interrupted";
+  }
+  const end = spans.get(rootPath)?.close;
+  return status === "succeeded" && end !== undefined && end.status !== "succeeded";
 }
 
 /** A caller can hand over more than a summary, and none of the rest is checked against the disclosure. */

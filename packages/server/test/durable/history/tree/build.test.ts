@@ -173,6 +173,7 @@ it.each<[string, RunFact[]]>([
   ["a call without its caller", [root, invocation("0/1/0"), close("0/1/0"), close("0")]],
   ["a missing turn", [root, turn("0", 1), close("0")]],
   ["another usage of one attempt", [root, used, close("0", { attempts: [{ attempt: 0, usage: tokens(1, 2) }] }), used]],
+  ["a root that failed", [root, used, close("0", { status: "failed" })]],
   ["two ends", [root, used, close("0"), close("0", { status: "failed" })]],
   ["two calls at one place", [root, used, { ...root, name: "other" }, close("0")]],
 ])("flags a run with %s as incomplete", (_, facts) => {
