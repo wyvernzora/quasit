@@ -1266,8 +1266,10 @@ acceptable only during development and evaluation.
 ## Open questions
 
 - **Embedded Postgres.** PGlite needs a review before anything depends on it.
-- **Server API access.** Nothing authenticates the API that starts runs and
-  reads traces. Keep it on loopback until this is decided.
+- **Server API access.** A server of saved tasks can ask for the token that a
+  proxy signs for each request, and everybody whom the proxy lets in may do
+  everything. Without one, nothing authenticates the API that starts runs and
+  reads traces, and it stays on loopback. Who may do what is not decided.
 - **Ambient agent tools.** Which search and file tools do existing agents
   rely on, and which connection supplies each?
 - **Foreign evaluation.** A server's schema can stall the engine or

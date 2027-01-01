@@ -3,9 +3,10 @@ info:
   title: Quasit server API
   version: 0.0.0
   description: >
-    The HTTP API of `quasit serve`, on the loopback port that `--api-port` opens. A client calls the
-    origin it fetched this document from, so the document names no server. The API authenticates
-    nobody, so no operation asks for credentials.
+    The HTTP API of `quasit serve`, on the port that `--api-port` opens. A client calls the origin it
+    fetched this document from, so the document names no server. The API has no login. It is served on
+    loopback, or the operations on saved tasks behind a proxy that lets people in and signs a token for
+    each request. The proxy adds the token, so no operation asks a client for credentials.
   license:
     name: MIT
     identifier: MIT
