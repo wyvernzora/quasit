@@ -11,6 +11,10 @@ import type {
 } from './types/checkAnswer.js';
 
 import type {
+  CheckDraftRequest
+} from './types/checkDraftRequest.js';
+
+import type {
   CommandPending
 } from './types/commandPending.js';
 
@@ -19,8 +23,16 @@ import type {
 } from './types/draft.js';
 
 import type {
+  DraftCheck
+} from './types/draftCheck.js';
+
+import type {
   DraftStamp
 } from './types/draftStamp.js';
+
+import type {
+  FoundReceipt
+} from './types/foundReceipt.js';
 
 import type {
   ListActivations200
@@ -45,6 +57,10 @@ import type {
 import type {
   ListSecrets200
 } from './types/listSecrets200.js';
+
+import type {
+  LookupReceipt
+} from './types/lookupReceipt.js';
 
 import type {
   OverlayBody
@@ -131,8 +147,20 @@ import type {
 } from './types/savedWorkspace.js';
 
 import type {
+  SelectionChecked
+} from './types/selectionChecked.js';
+
+import type {
   SelectionRead
 } from './types/selectionRead.js';
+
+import type {
+  StartCompleted
+} from './types/startCompleted.js';
+
+import type {
+  StartRequest
+} from './types/startRequest.js';
 
 import type {
   StartRunBody
@@ -145,6 +173,10 @@ import type {
 import type {
   StoredSettings
 } from './types/storedSettings.js';
+
+import type {
+  TestCheckRequest
+} from './types/testCheckRequest.js';
 
 import type {
   TokenCounts
@@ -983,5 +1015,122 @@ export const saveDraft = async (saveRequest: SaveRequest, options?: Parameters<t
   {
     ...options,
     ...jsonRequestOptions('POST', saveRequest, options?.headers)
+  }
+);}
+
+
+
+export const getReadDraftCheckUrl = () => {
+
+
+
+
+  return `/v2/draft/check`
+}
+
+/**
+ * A save is followed by a check of the tasks that it concerns. `pending` is the one that has not ended, and `last` what the latest one that ended has found. It says nothing of a task that its report does not list, and nothing of any test case. `checkDraft` checks them all.
+ * @summary Read what the last check of the Draft found and which check is outstanding
+ */
+export const readDraftCheck = async ( options?: Parameters<typeof send>[1]): Promise<DraftCheck> => {
+
+  return send<DraftCheck>(getReadDraftCheckUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getCheckDraftUrl = () => {
+
+
+
+
+  return `/v2/checks/draft`
+}
+
+/**
+ * Checks the very snapshot that is named, also when the Draft is another one by now. It runs nothing, saves nothing and opens no review. What is at fault is in the report, which is a success like any other. The answer comes once the check has ended. A caller who goes away does not end it: the same request sent meanwhile waits for it too, and one that is sent later begins another.
+ * @summary Check every task and every test case of the Draft that was read
+ */
+export const checkDraft = async (checkDraftRequest: CheckDraftRequest, options?: Parameters<typeof send>[1]): Promise<SelectionChecked> => {
+
+  return send<SelectionChecked>(getCheckDraftUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', checkDraftRequest, options?.headers)
+  }
+);}
+
+
+
+export const getCheckTestUrl = () => {
+
+
+
+
+  return `/v2/checks/test`
+}
+
+/**
+ * Checks the task, all that it calls, and the test case if one is named, and nothing else of the snapshot. It runs nothing. With nothing wrong the answer has a `validation`, which the start of this very test names. The answer waits for the check as that of `checkDraft` does.
+ * @summary Check one task of a saved snapshot for one test of it
+ */
+export const checkTest = async (testCheckRequest: TestCheckRequest, options?: Parameters<typeof send>[1]): Promise<SelectionChecked> => {
+
+  return send<SelectionChecked>(getCheckTestUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', testCheckRequest, options?.headers)
+  }
+);}
+
+
+
+export const getRequestRunUrl = () => {
+
+
+
+
+  return `/v2/runs`
+}
+
+/**
+ * Queues one run and answers with its ID. It never waits for the run. A `workflow` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and a workflow that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.
+ * @summary Start a run of a saved task, of a workflow or of a test
+ */
+export const requestRun = async (startRequest: StartRequest, options?: Parameters<typeof send>[1]): Promise<StartCompleted | CommandPending> => {
+
+  return send<StartCompleted | CommandPending>(getRequestRunUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', startRequest, options?.headers)
+  }
+);}
+
+
+
+export const getLookupReceiptUrl = () => {
+
+
+
+
+  return `/v2/receipts/lookup`
+}
+
+/**
+ * Answers as the command itself was answered, with the same `result` and with what else holds now. It carries out nothing. `unseen` promises nothing: the command can still be under way, or can have been refused, which leaves no record. Only the very same bytes may be sent again under that `requestId`. An ID of somebody else, or from before the workspace was restored, is refused like one that the server never gave a window for.
+ * @summary Look up what became of a command whose answer was lost
+ */
+export const lookupReceipt = async (lookupReceiptBody: LookupReceipt, options?: Parameters<typeof send>[1]): Promise<FoundReceipt | CommandPending> => {
+
+  return send<FoundReceipt | CommandPending>(getLookupReceiptUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', lookupReceiptBody, options?.headers)
   }
 );}

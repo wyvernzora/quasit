@@ -10,4 +10,4 @@
 /**
  * What exactly, where the code alone does not say it.
  */
-export type SavedFailureReason = 'too_large' | 'too_deep' | 'too_many_values' | 'repeated_name' | 'malformed' | 'aborted' | 'duplicate' | 'contradictory' | 'unlisted' | 'unconfirmed' | 'inexact_number' | 'unknown_task' | 'ownerless' | 'reserved_name' | 'installation' | 'restore_epoch' | 'reused' | 'not_one_match' | 'text_too_large' | 'stale' | 'selection_too_large';
+export type SavedFailureReason = 'too_large' | 'too_deep' | 'too_many_values' | 'repeated_name' | 'malformed' | 'aborted' | 'duplicate' | 'contradictory' | 'unlisted' | 'unconfirmed' | 'inexact_number' | 'unknown_task' | 'ownerless' | 'reserved_name' | 'installation' | 'restore_epoch' | 'reused' | 'not_one_match' | 'text_too_large' | 'stale' | 'selection_too_large' | 'report_too_large' | 'workflow_busy';

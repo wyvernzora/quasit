@@ -10,13 +10,13 @@ import type { SavedId } from './savedId.js';
 import type { Sequence } from './sequence.js';
 
 /**
- * What the check that follows a save looks at. It is no check of the whole Draft unless `isWhole` says so.
+ * What the check that follows a save looks at. It never covers a test case.
  */
 export interface DraftCheckScope {
   snapshotId: SavedId;
   draftSeq: Sequence;
-  /** Whether it is of every task. The lists are then empty. */
-  isWhole: boolean;
+  /** Whether it covers every task, though still no test case. The lists are then empty. */
+  isOfAllTasks: boolean;
   /** The tasks that saves changed since the last check. */
   changed: SavedId[];
   /** The tasks that call those. */

@@ -1945,6 +1945,289 @@
           }
         }
       }
+    },
+    "/v2/draft/check": {
+      "get": {
+        "operationId": "readDraftCheck",
+        "x-internal": true,
+        "summary": "Read what the last check of the Draft found and which check is outstanding",
+        "description": "A save is followed by a check of the tasks that it concerns. `pending` is the one that has not ended, and `last` what the latest one that ended has found. It says nothing of a task that its report does not list, and nothing of any test case. `checkDraft` checks them all.\n",
+        "responses": {
+          "200": {
+            "description": "How far the checks of the Draft have come.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCheck"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/checks/draft": {
+      "post": {
+        "operationId": "checkDraft",
+        "x-internal": true,
+        "summary": "Check every task and every test case of the Draft that was read",
+        "description": "Checks the very snapshot that is named, also when the Draft is another one by now. It runs nothing, saves nothing and opens no review. What is at fault is in the report, which is a success like any other. The answer comes once the check has ended. A caller who goes away does not end it: the same request sent meanwhile waits for it too, and one that is sent later begins another.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The check has ended, whatever it found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionChecked"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/checks/test": {
+      "post": {
+        "operationId": "checkTest",
+        "x-internal": true,
+        "summary": "Check one task of a saved snapshot for one test of it",
+        "description": "Checks the task, all that it calls, and the test case if one is named, and nothing else of the snapshot. It runs nothing. With nothing wrong the answer has a `validation`, which the start of this very test names. The answer waits for the check as that of `checkDraft` does.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The check has ended, whatever it found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectionChecked"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/runs": {
+      "post": {
+        "operationId": "requestRun",
+        "x-internal": true,
+        "summary": "Start a run of a saved task, of a workflow or of a test",
+        "description": "Queues one run and answers with its ID. It never waits for the run. A `workflow` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and a workflow that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The run is queued, now or by an earlier request with the same ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartCompleted"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Nobody knows yet what became of the command.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandPending"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/SavedExpired"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/receipts/lookup": {
+      "post": {
+        "operationId": "lookupReceipt",
+        "x-internal": true,
+        "summary": "Look up what became of a command whose answer was lost",
+        "description": "Answers as the command itself was answered, with the same `result` and with what else holds now. It carries out nothing. `unseen` promises nothing: the command can still be under way, or can have been refused, which leaves no record. Only the very same bytes may be sent again under that `requestId`. An ID of somebody else, or from before the workspace was restored, is refused like one that the server never gave a window for.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LookupReceipt"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The command was carried out, or nothing is recorded of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoundReceipt"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The command is recorded, and nobody knows yet what became of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandPending"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "410": {
+            "$ref": "#/components/responses/SavedExpired"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5403,12 +5686,12 @@
       },
       "DraftCheckScope": {
         "type": "object",
-        "description": "What the check that follows a save looks at. It is no check of the whole Draft unless `isWhole` says so.\n",
+        "description": "What the check that follows a save looks at. It never covers a test case.\n",
         "additionalProperties": false,
         "required": [
           "snapshotId",
           "draftSeq",
-          "isWhole",
+          "isOfAllTasks",
           "changed",
           "callers"
         ],
@@ -5419,9 +5702,9 @@
           "draftSeq": {
             "$ref": "#/components/schemas/Sequence"
           },
-          "isWhole": {
+          "isOfAllTasks": {
             "type": "boolean",
-            "description": "Whether it is of every task. The lists are then empty."
+            "description": "Whether it covers every task, though still no test case. The lists are then empty.\n"
           },
           "changed": {
             "type": "array",
@@ -5565,7 +5848,9 @@
               "not_one_match",
               "text_too_large",
               "stale",
-              "selection_too_large"
+              "selection_too_large",
+              "report_too_large",
+              "workflow_busy"
             ]
           },
           "pointer": {
@@ -5581,6 +5866,850 @@
           },
           "heads": {
             "$ref": "#/components/schemas/WorkspaceHeads"
+          },
+          "refusals": {
+            "type": "array",
+            "description": "Why the run may not be started as things are.",
+            "items": {
+              "$ref": "#/components/schemas/StartObstacle"
+            }
+          }
+        }
+      },
+      "DraftCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "heads"
+        ],
+        "properties": {
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads"
+          },
+          "pending": {
+            "$ref": "#/components/schemas/DraftCheckScope",
+            "description": "The check that has not ended, if there is one."
+          },
+          "last": {
+            "$ref": "#/components/schemas/DraftFeedback"
+          }
+        }
+      },
+      "DraftFeedback": {
+        "type": "object",
+        "description": "What the latest check that follows a save has found. It is feedback for an author and never a check of the whole Draft. Its `scope` says which tasks it covers.\n",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "isCurrent",
+          "report"
+        ],
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/DraftCheckScope"
+          },
+          "isCurrent": {
+            "type": "boolean",
+            "description": "Whether it was of the Draft as it is now, by the settings and the connections as they are now.\n"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SavedCheckReport"
+          }
+        }
+      },
+      "SavedCheckReport": {
+        "type": "object",
+        "description": "What a check found. It looked at the tasks and the test cases that are listed, and at no other.\n",
+        "additionalProperties": false,
+        "required": [
+          "tasks",
+          "cases",
+          "workspace"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskCheckReport"
+            }
+          },
+          "cases": {
+            "type": "array",
+            "description": "A check that follows a save looks at none.",
+            "items": {
+              "$ref": "#/components/schemas/CaseCheckReport"
+            }
+          },
+          "workspace": {
+            "type": "object",
+            "description": "What is of no task or test case alone, such as the name of a connection.",
+            "additionalProperties": false,
+            "required": [
+              "findings",
+              "omittedFindings"
+            ],
+            "properties": {
+              "findings": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CheckFinding"
+                }
+              },
+              "omittedFindings": {
+                "type": "integer",
+                "description": "How many more there are."
+              }
+            }
+          }
+        }
+      },
+      "TaskCheckReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "taskId",
+          "verdict",
+          "isLocalComplete",
+          "blockedBy",
+          "unresolved",
+          "findings",
+          "omittedFindings"
+        ],
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "verdict": {
+            "type": "string",
+            "description": "`invalid` has findings. `blocked` has none, but calls a task that cannot be used. `incomplete` has none, but not all of it could be checked.\n",
+            "enum": [
+              "valid",
+              "invalid",
+              "blocked",
+              "incomplete"
+            ]
+          },
+          "isLocalComplete": {
+            "type": "boolean",
+            "description": "Whether all was checked that this task alone decides."
+          },
+          "blockedBy": {
+            "type": "array",
+            "description": "The tasks it calls that cannot be used.",
+            "items": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          "unresolved": {
+            "type": "array",
+            "description": "The tools whose connection could not be asked. They were checked against an interface that somebody still has to confirm.\n",
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedTool"
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckFinding"
+            }
+          },
+          "omittedFindings": {
+            "type": "integer",
+            "description": "How many more there are."
+          }
+        }
+      },
+      "CaseCheckReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "caseId",
+          "findings",
+          "omittedFindings"
+        ],
+        "properties": {
+          "caseId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckFinding"
+            }
+          },
+          "omittedFindings": {
+            "type": "integer",
+            "description": "How many more there are."
+          }
+        }
+      },
+      "CheckFinding": {
+        "type": "object",
+        "description": "Something that an author has to correct.",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "It quotes nothing of what was written."
+          },
+          "field": {
+            "type": "string",
+            "description": "The field of the task or the test case."
+          },
+          "alias": {
+            "type": "string",
+            "description": "What the task calls the tool that is at fault."
+          },
+          "fixture": {
+            "type": "integer",
+            "description": "Its place among the fixtures of the case."
+          },
+          "line": {
+            "type": "integer"
+          },
+          "column": {
+            "type": "integer"
+          }
+        }
+      },
+      "UnresolvedTool": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "alias",
+          "connectionId",
+          "tool",
+          "contract",
+          "basis"
+        ],
+        "properties": {
+          "alias": {
+            "type": "string",
+            "description": "What the task calls the tool."
+          },
+          "connectionId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "tool": {
+            "type": "string",
+            "description": "Which tool of the connection."
+          },
+          "contract": {
+            "type": "string",
+            "description": "The SHA-256 digest of the interface in hexadecimal."
+          },
+          "basis": {
+            "type": "string",
+            "description": "Whether the author pinned the interface, or the same server had it before.",
+            "enum": [
+              "pinned",
+              "same destination"
+            ]
+          }
+        }
+      },
+      "CheckDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshotId"
+        ],
+        "properties": {
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The `draftId` of the heads that were read."
+          }
+        }
+      },
+      "SelectionChecked": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "heads",
+          "snapshotId",
+          "scope",
+          "report"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "checked"
+          },
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads",
+            "description": "As they are now, which can be after later saves."
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "What was checked."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/SelectionScope"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SavedCheckReport"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/TestValidation",
+            "description": "Of a test that nothing stands against, for its start."
+          }
+        }
+      },
+      "SelectionScope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "isWhole"
+        ],
+        "properties": {
+          "isWhole": {
+            "type": "boolean",
+            "description": "Whether it is of every task and every test case of the snapshot."
+          },
+          "root": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The task of a test. The check is of it and of what it calls."
+          },
+          "caseId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The test case, if the test has one."
+          }
+        }
+      },
+      "TestValidation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "validationId",
+          "expiresAt"
+        ],
+        "properties": {
+          "validationId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "description": "When it can no longer start the test, in milliseconds since the Unix epoch."
+          }
+        }
+      },
+      "TestCheckRequest": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AskedTest"
+          }
+        ],
+        "unevaluatedProperties": false,
+        "required": [
+          "snapshotId"
+        ],
+        "properties": {
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId"
+          }
+        }
+      },
+      "AskedTest": {
+        "type": "object",
+        "description": "One test of one task, which its check and its start ask for in the same words. No list names one thing twice.\n",
+        "required": [
+          "root",
+          "may",
+          "given"
+        ],
+        "properties": {
+          "root": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The ID of the task."
+          },
+          "may": {
+            "$ref": "#/components/schemas/TestMay"
+          },
+          "given": {
+            "$ref": "#/components/schemas/TestGiven"
+          }
+        }
+      },
+      "TestMay": {
+        "type": "object",
+        "description": "What the test may really do. Any other call is answered by a fixture, or refused when it is made.\n",
+        "additionalProperties": false,
+        "required": [
+          "live",
+          "modelGrants"
+        ],
+        "properties": {
+          "live": {
+            "type": "array",
+            "description": "The tools that it may call. One of the server's own acts on a state of the run alone.",
+            "items": {
+              "$ref": "#/components/schemas/SavedTarget"
+            }
+          },
+          "modelGrants": {
+            "type": "array",
+            "description": "The models that it may pay for, each for one task at one version.",
+            "maxItems": 1024,
+            "items": {
+              "$ref": "#/components/schemas/SavedModelGrant"
+            }
+          }
+        }
+      },
+      "TestGiven": {
+        "type": "object",
+        "description": "A saved test case with its own input and answers, or both of them.",
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "caseId"
+            ],
+            "properties": {
+              "caseId": {
+                "$ref": "#/components/schemas/SavedId"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "input",
+              "answers"
+            ],
+            "properties": {
+              "input": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "answers": {
+                "type": "array",
+                "description": "At most one for a target and an input, and one mock for a target.",
+                "items": {
+                  "$ref": "#/components/schemas/GivenAnswer"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "GivenAnswer": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/GivenRecorded"
+          },
+          {
+            "$ref": "#/components/schemas/GivenMock"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        }
+      },
+      "GivenRecorded": {
+        "type": "object",
+        "description": "The answer to this very input.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "target",
+          "input",
+          "output"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "recorded"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SavedTarget"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "output": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "GivenMock": {
+        "type": "object",
+        "description": "The answer to any input that has none recorded.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "target",
+          "output"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "mock"
+          },
+          "target": {
+            "$ref": "#/components/schemas/SavedTarget"
+          },
+          "output": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "SavedTarget": {
+        "type": "object",
+        "description": "What a call goes to.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/OwnTarget"
+          },
+          {
+            "$ref": "#/components/schemas/ConnectionTarget"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        }
+      },
+      "OwnTarget": {
+        "type": "object",
+        "description": "A task, or one of the server's own tools.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "builtin"
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/SavedId"
+          }
+        }
+      },
+      "ConnectionTarget": {
+        "type": "object",
+        "description": "One tool of a connection.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "tool"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "connection"
+          },
+          "id": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "tool": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "SavedModelGrant": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "taskId",
+          "version",
+          "provider",
+          "model",
+          "maxRequests",
+          "maxTokens"
+        ],
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "version": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/GrantName"
+          },
+          "model": {
+            "$ref": "#/components/schemas/GrantName"
+          },
+          "maxRequests": {
+            "$ref": "#/components/schemas/GrantCeiling"
+          },
+          "maxTokens": {
+            "$ref": "#/components/schemas/GrantCeiling"
+          }
+        }
+      },
+      "GrantName": {
+        "type": "string",
+        "description": "One name exactly. It is no pattern.",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[^*\\u0000]+$"
+      },
+      "GrantCeiling": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9007199254740991
+      },
+      "StartRequest": {
+        "type": "object",
+        "description": "A command to start one run.",
+        "additionalProperties": false,
+        "required": [
+          "installationId",
+          "restoreEpoch",
+          "requestId",
+          "start"
+        ],
+        "properties": {
+          "installationId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "restoreEpoch": {
+            "$ref": "#/components/schemas/Sequence"
+          },
+          "requestId": {
+            "type": "string",
+            "description": "As of a save."
+          },
+          "start": {
+            "$ref": "#/components/schemas/RequestedStart"
+          }
+        }
+      },
+      "RequestedStart": {
+        "type": "object",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TaskStart"
+          },
+          {
+            "$ref": "#/components/schemas/WorkflowStart"
+          },
+          {
+            "$ref": "#/components/schemas/TestStart"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "kind"
+        }
+      },
+      "TaskStart": {
+        "type": "object",
+        "description": "Runs the live version of a task.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "taskId",
+          "input"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "task"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "input": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        }
+      },
+      "WorkflowStart": {
+        "type": "object",
+        "description": "Runs the live task of a workflow with the input that the workflow has.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "workflowId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "workflow"
+          },
+          "workflowId": {
+            "$ref": "#/components/schemas/SavedId"
+          }
+        }
+      },
+      "TestStart": {
+        "type": "object",
+        "description": "Runs the very test that was checked.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AskedTest"
+          }
+        ],
+        "unevaluatedProperties": false,
+        "required": [
+          "kind",
+          "snapshotId",
+          "validationId"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "test"
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "validationId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "From the check of the test."
+          }
+        }
+      },
+      "StartCompleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "requestId",
+          "result",
+          "heads"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "completed"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/StartResult"
+          },
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads",
+            "description": "As they are now."
+          }
+        }
+      },
+      "StartResult": {
+        "type": "object",
+        "description": "What the start did. Every retry gets the same.",
+        "additionalProperties": false,
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "$ref": "#/components/schemas/SavedId"
+          }
+        }
+      },
+      "StartObstacle": {
+        "type": "object",
+        "description": "One reason why a run may not be started. It names things by their IDs.",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "What is wrong, by the `kind` of what `id` names.\n\n- `workflow`: `unknown_workflow` (not in the settings), `polled` (only its source starts\n  it).\n- `check`, where it helps to check the test again: `unknown_check` (no check of this\n  test), `other_test` (of other permissions or answers), `outdated_check` (expired, or\n  something that it went by has changed).\n- `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can\n  run), `broken_link` (calls something that is not there), `ambiguous_name` (two things\n  have one name), `input_refused` (does not take the input), `unrecordable` (given\n  something too large or too deep to be stored), `grants_refused` (a model grant is over\n  the limits of a run), `not_checked` (not in the form that its check saw: a test\n  is checked again, live code waits for the server to do that), `not_granted` (calls a\n  built-in tool without the `namespace` that it has to pin).\n- `connection`, where it helps to change the settings: `unknown_connection` (not there),\n  `unknown_account` (they do not say whose account it uses), `missing_secret` (its\n  secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the\n  access to the `tool` was taken away).\n- `builtin`: `no_private_state` (the test would act on what other runs share: give it an\n  answer for the tool).\n- Any: `not_reached` (the test may use it, but its task does not lead to it, or only to\n  another version).\n"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "connection",
+              "workflow",
+              "builtin",
+              "case",
+              "check"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool of the connection that may not be called."
+          }
+        }
+      },
+      "LookupReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "description": "That of the command."
+          }
+        }
+      },
+      "FoundReceipt": {
+        "type": "object",
+        "description": "With `completed`, the members that the answer to the command has. With `unseen`, none but these two.\n",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "requestId"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "unseen"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string",
+            "description": "Who sent the command, where its answer says so."
+          },
+          "result": {
+            "type": "object",
+            "description": "What the command did, in the form of its own operation.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SaveResult"
+              },
+              {
+                "$ref": "#/components/schemas/StartResult"
+              }
+            ]
+          },
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads"
+          },
+          "check": {
+            "$ref": "#/components/schemas/DraftCheckScope"
           }
         }
       }
@@ -5707,7 +6836,7 @@
         }
       },
       "SavedConflict": {
-        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, and `reused` is an ID that was used for another command.\n",
+        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run: send the request again once that has ended.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -5747,7 +6876,7 @@
         }
       },
       "SavedRejected": {
-        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together. Ask for fewer at once. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it.\n",
+        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts: the Draft has to become smaller. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -5767,7 +6896,7 @@
         }
       },
       "SavedUnavailable": {
-        "description": "`unavailable`: the server has not started or cannot reach its database. `busy`: it does too much at once. Whether a command was carried out is then not known: send the very same request again.\n",
+        "description": "`unavailable`: the server has not started, cannot reach its database or could not finish a check, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.\n",
         "content": {
           "application/json": {
             "schema": {

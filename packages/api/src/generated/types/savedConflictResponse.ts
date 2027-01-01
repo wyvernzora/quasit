@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, and `reused` is an ID that was used for another command.
+ * `conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run: send the request again once that has ended.
  */
 export type SavedConflictResponse = SavedFailure;

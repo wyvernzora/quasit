@@ -21,7 +21,7 @@ import type { SavedServices } from "./services.js";
 function wireCheck({ snapshotId, scope: { draft, coverage } }: PendingCheck): DraftCheckScope {
   const { changed, callers } = coverage === "all" ? { changed: [], callers: [] } : coverage;
   return {
-    ...{ snapshotId, draftSeq: String(draft), isWhole: coverage === "all" },
+    ...{ snapshotId, draftSeq: String(draft), isOfAllTasks: coverage === "all" },
     ...{ changed: [...changed], callers: [...callers] },
   };
 }

@@ -54,7 +54,7 @@ withPostgres("the saves of the draft", (url, databaseName) => {
     expect(told).toEqual({ state: "completed", requestId: sent.requestId, actor: principal });
     expect(heads).toEqual({ ...expected.heads, draftId: result.draftId });
     const taskIds = result.tasks.map(({ taskId }) => taskId);
-    expect(check).toMatchObject({ isWhole: false, changed: changed ?? taskIds, callers });
+    expect(check).toMatchObject({ isOfAllTasks: false, changed: changed ?? taskIds, callers });
     const caseIds = result.cases.map(({ caseId }) => caseId);
     const read = await readSelection({ taskIds, caseIds, names: [] }, { via });
     expect(read.tasks).toEqual(expected.result.tasks.map((task, at) => ({ ...task, ...result.tasks[at], tools: [] })));

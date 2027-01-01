@@ -9,6 +9,7 @@
 import type { FailedPrecondition } from './failedPrecondition.js';
 import type { SavedFailureCode } from './savedFailureCode.js';
 import type { SavedFailureReason } from './savedFailureReason.js';
+import type { StartObstacle } from './startObstacle.js';
 import type { WorkspaceHeads } from './workspaceHeads.js';
 
 /**
@@ -24,4 +25,6 @@ export interface SavedFailure {
   requestId?: string;
   failed?: FailedPrecondition;
   heads?: WorkspaceHeads;
+  /** Why the run may not be started as things are. */
+  refusals?: StartObstacle[];
 }
