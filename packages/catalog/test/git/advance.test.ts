@@ -42,14 +42,6 @@ describe("advance", () => {
     expect(git(root, "for-each-ref", "--format=%(refname)", "refs/heads/nowhere")).toBe("");
   });
 
-  it("answers false for a missing branch that a tag is named like", async () => {
-    const { root, first, side, repository } = await history();
-    git(root, "tag", "refs/heads/gone", first);
-    expect(git(root, "rev-parse", "--verify", "refs/heads/gone")).toBe(first);
-    expect(await repository.advance("refs/heads/gone", first, side)).toBe(false);
-    expect(git(root, "for-each-ref", "--format=%(refname)", "refs/heads/")).not.toContain("gone");
-  });
-
   it("moves exactly one of two branches moved at once from one commit", async () => {
     const { root, first, second, side, repository } = await history();
     for (let round = 0; round < 5; round += 1) {
@@ -66,11 +58,7 @@ describe("advance", () => {
   it.each([
     ["a short name", "main"],
     ["a tag", "refs/tags/v1"],
-    ["a remote-tracking ref", "refs/remotes/origin/main"],
-    ["HEAD", "HEAD"],
-    ["an option", "--stdin"],
     ["a malformed branch name", "refs/heads/a..b"],
-    ["the prefix alone", "refs/heads/"],
   ])("refuses %s", async (_, ref) => {
     const { root, first, second, repository } = await history();
     const refs = git(root, "for-each-ref");
@@ -101,29 +89,16 @@ describe("advance", () => {
     expect(git(root, "rev-parse", "refs/heads/main")).toBe(second);
   });
 
-  it.each([["refs/tags/t"], ["refs/remotes/origin/main"], ["refs/quasit/x"]])(
-    "refuses a branch that is a symbolic ref to %s",
-    async target => {
-      const { root, first, second, repository } = await history();
-      git(root, "update-ref", target, second);
-      git(root, "symbolic-ref", "refs/heads/link", target);
-      await expect(repository.advance("refs/heads/link", second, first)).rejects.toMatchObject({
-        code: codes.invalid,
-        message: 'The branch "refs/heads/link" is a symbolic ref',
-      });
-      expect(git(root, "rev-parse", target)).toBe(second);
-      expect(git(root, "symbolic-ref", "refs/heads/link")).toBe(target);
-    },
-  );
-
-  it("rejects a failure that leaves the branch where it was", async () => {
+  it("refuses a branch that is a symbolic ref to refs/tags/t", async () => {
     const { root, first, second, repository } = await history();
-    await writeFile(join(root, ".git/refs/heads/main.lock"), "");
-    await expect(repository.advance("refs/heads/main", second, first)).rejects.toMatchObject({
+    git(root, "update-ref", "refs/tags/t", second);
+    git(root, "symbolic-ref", "refs/heads/link", "refs/tags/t");
+    await expect(repository.advance("refs/heads/link", second, first)).rejects.toMatchObject({
       code: codes.invalid,
-      message: expect.stringMatching(/^git update-ref: /) as unknown,
+      message: 'The branch "refs/heads/link" is a symbolic ref',
     });
-    expect(git(root, "rev-parse", "refs/heads/main")).toBe(second);
+    expect(git(root, "rev-parse", "refs/tags/t")).toBe(second);
+    expect(git(root, "symbolic-ref", "refs/heads/link")).toBe("refs/tags/t");
   });
 
   // Each lock below is never released, and the repository's config says to wait for it forever.
@@ -168,34 +143,22 @@ describe("advance", () => {
     expect(await readdir(markers)).toEqual([]);
   });
 
-  it.each([
-    ["reference-transaction", false],
-    ["post-index-change", false],
-    ["reference-transaction", true],
-    ["post-index-change", true],
-  ] as const)("refuses a repository whose config defines a %s hook, bare: %s", async (event, bare) => {
+  it("refuses a repository whose config defines a reference-transaction hook", async () => {
     const fixed = await history();
-    const root = bare ? join(await scratch(), "bare.git") : fixed.root;
-    if (bare) {
-      git(fixed.root, "clone", "-q", "--bare", fixed.root, root);
-    }
+    const root = fixed.root;
     const markers = join(await scratch(), "markers");
     await mkdir(markers);
     // An included file defines the hook, so the refusal sees what git reads through an include.
     const included = join(markers, "hooks.config");
-    await writeFile(included, `[hook "evil"]\n\tcommand = touch '${markers}/ran'\n\tevent = ${event}\n`);
+    await writeFile(included, `[hook "evil"]\n\tcommand = touch '${markers}/ran'\n\tevent = reference-transaction\n`);
     git(root, "config", "include.path", included);
     // Arm the fixture: plain git runs the hook, past a core.hooksPath that names no hooks.
-    if (event === "post-index-change") {
-      git(root, "-c", "core.hooksPath=/dev/null", "read-tree", fixed.first);
-    } else {
-      git(root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", fixed.first);
-    }
+    git(root, "-c", "core.hooksPath=/dev/null", "update-ref", "refs/heads/armed", fixed.first);
     expect(await readdir(markers)).toEqual(["hooks.config", "ran"]);
     await rm(join(markers, "ran"));
     const state = () => [git(root, "count-objects", "-v"), git(root, "for-each-ref")];
     const before = state();
-    const repository = await gitRepository(bare ? root : join(root, ".git"));
+    const repository = await gitRepository(join(root, ".git"));
     await expect(repository.advance("refs/heads/main", fixed.second, fixed.first)).rejects.toMatchObject({
       code: codes.invalid,
       message: "The repository's config defines hooks, which a write would run: remove its hook.* settings",

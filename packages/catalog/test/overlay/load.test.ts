@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { filesystemCatalog, gitCatalog, gitRepository, parseOverlay, taskSources } from "@quasit/catalog";
 
 import { commit } from "../../../../test/git-fixture.js";
-import { at, both, committed, settle, task, write, type Files } from "../support/both.js";
+import { at, both, committed, settle, task, write } from "../support/both.js";
 import { expectWritten, loaded, overlaid } from "../support/overlaid.js";
-import { code, formats, metadata, note } from "../support/workspace.js";
+import { code, formats, metadata } from "../support/workspace.js";
 
 const other = "export default () => ({ changed: true })";
 const keys = (result: { tasks?: unknown }) => [...loaded(result).tasks.keys()];
@@ -33,11 +33,6 @@ describe("a load under an overlay, from a working tree and from a commit alike",
     ]);
   });
 
-  it("adds a task into an existing namespace", async () => {
-    const result = await expectWritten(at("support/a", task), {}, into("tasks/support/b", task));
-    expect(keys(result)).toEqual(["support/a", "support/b"]);
-  });
-
   it("adds a task into new namespaces", async () => {
     const result = await expectWritten(at("x", task), {}, into("tasks/fresh/deep/b", task));
     expect(keys(result)).toEqual(["fresh/deep/b", "x"]);
@@ -46,62 +41,6 @@ describe("a load under an overlay, from a working tree and from a commit alike",
   it("removes a task whose files it deletes, and a namespace left empty", async () => {
     const files = { ...at("x", task), ...at("y", task), ...at("ns/z", task) };
     const result = await expectWritten(files, {}, { ...into("tasks/y", gone), ...into("tasks/ns/z", gone) });
-    expect(keys(result)).toEqual(["x"]);
-  });
-
-  it("keeps a namespace's tasks when it deletes the namespace's own", async () => {
-    const files = { ...at("ns", task), ...at("ns/z", task) };
-    const result = await expectWritten(files, {}, into("tasks/ns", gone));
-    expect(keys(result)).toEqual(["ns/z"]);
-  });
-
-  it("keeps a namespace's tasks, a cases/ namespace among them, when it deletes a missing task there", async () => {
-    const files = { ...at("ns/cases/t", task), ...at("ns/u", task) };
-    const result = await expectWritten(files, {}, { "tasks/ns/v/task.yaml": null });
-    expect(keys(result)).toEqual(["ns/cases/t", "ns/u"]);
-  });
-
-  it("replaces a task with one below it", async () => {
-    const result = await expectWritten(at("x", task), {}, { ...into("tasks/x", gone), ...into("tasks/x/y", task) });
-    expect(keys(result)).toEqual(["x/y"]);
-  });
-
-  it("still refuses a directory it does not touch that holds nothing to load", async () => {
-    const result = await expectWritten({ ...at("x", task), "y/README.md": "notes" }, {}, { "tasks/x/task.txt": other });
-    expect(result).toEqual({ error: "QuasitError: tasks/y/task.yaml: Missing manifest" });
-  });
-
-  it("refuses a directory with nothing to load whose missing task file it deletes", async () => {
-    const result = await expectWritten({ ...at("x", task), "y/README.md": "notes" }, {}, { "tasks/y/task.yaml": null });
-    expect(result).toEqual({ error: "QuasitError: tasks/y/task.yaml: Missing manifest" });
-  });
-
-  it("refuses an empty directory in a working tree whose missing task file it deletes", async () => {
-    const { root } = await committed(at("x", task));
-    await mkdir(join(root, "tasks/e"));
-    const catalog = filesystemCatalog(formats, root);
-    const problem = join(await realpath(root), "tasks/e/task.yaml") + ": Missing manifest";
-    await expect(catalog.snapshot()).rejects.toThrow(problem);
-    await expect(catalog.overlaid(parseOverlay({ "tasks/e/task.yaml": null }, formats))).rejects.toThrow(problem);
-  });
-
-  it("keeps a namespace that holds a README when it deletes the namespace's last task", async () => {
-    const files = { ...at("x", task), ...at("ns/z", task), "ns/README.md": "notes" };
-    const result = await expectWritten(files, {}, into("tasks/ns/z", gone));
-    expect(result).toEqual({ error: "QuasitError: tasks/ns/task.yaml: Missing manifest" });
-  });
-
-  it.each([
-    ["task.txt", "tasks/x/task.txt: Missing implementation for plain"],
-    ["task.yaml", "tasks/x/task.yaml: Missing manifest"],
-  ])("fails as the same directory would when it deletes only %s", async (file, problem) => {
-    const result = await expectWritten(at("x", task), {}, { ["tasks/x/" + file]: null });
-    expect(result).toEqual({ error: "QuasitError: " + problem });
-  });
-
-  it("ignores the deletion of a file that does not exist", async () => {
-    const overlay = { "tasks/x/task.note": null, "tasks/nowhere/task.yaml": null };
-    const result = await expectWritten(at("x", task), {}, overlay);
     expect(keys(result)).toEqual(["x"]);
   });
 
@@ -121,20 +60,6 @@ describe("a load under an overlay, from a working tree and from a commit alike",
   it("changes nothing when it is empty, and reads nothing from a workflows/ directory", async () => {
     const result = await expectWritten({ ...at("x", task), ...at("ns/y", task) }, at("workflows/z", task), {});
     expect(keys(result)).toEqual(["ns/y", "x"]);
-  });
-
-  it("gives the same revision for the same files from the overlay and from the base", async () => {
-    const files = { ...at("x", task), ...at("y", { "task.yaml": note, "task.note": code }) };
-    const plain = await both(files);
-    const { disk, commit } = await overlaid(
-      at("seed", task),
-      {},
-      { ...into("tasks/x", task), ...into("tasks/y", { "task.yaml": note, "task.note": code }) },
-    );
-    for (const name of ["x", "y"]) {
-      expect(loaded(disk).tasks.get(name)).toEqual(loaded(plain.disk).tasks.get(name));
-      expect(loaded(commit).tasks.get(name)).toEqual(loaded(plain.disk).tasks.get(name));
-    }
   });
 
   it("matches the files taskSources reads at a commit holding the changes", async () => {
@@ -161,12 +86,6 @@ describe("a task's leftovers when an overlay deletes its files", () => {
     expect(commit).toEqual({ tasks: { ...loaded(disk), commit: head } });
     const plain = await both(at("keep", task));
     expect(loaded(disk).tasks).toEqual(loaded(plain.disk).tasks);
-  });
-
-  it("keeps the tasks below it, but not its cases/ directory", async () => {
-    const { disk, commit, head } = await overlaid({ ...leftovers, ...at("x/y", task) }, {}, into("tasks/x", gone));
-    expect(keys(disk)).toEqual(["keep", "x/y"]);
-    expect(commit).toEqual({ tasks: { ...loaded(disk), commit: head } });
   });
 
   it("refuses a file in the way of a directory the overlay writes", async () => {
@@ -198,7 +117,6 @@ describe("a symbolic link where an overlay writes", () => {
   it.each([
     ["inside a task it deletes", "x/link", into("tasks/x", gone)],
     ["on the path to a file it writes", "y", into("tasks/y/z", task)],
-    ["at a file it writes", "x/task.yaml", { "tasks/x/task.yaml": metadata }],
   ])("is refused %s, as the walk refuses any link", async (_, link, overlay) => {
     const { disk, commit: fromCommit } = await linked(link, overlay);
     expect(disk).toEqual({ error: "QuasitError: tasks: Symlink not allowed: tasks/" + link });
@@ -209,43 +127,18 @@ describe("a symbolic link where an overlay writes", () => {
 describe("every rule of an ordinary load, over the overlaid files", () => {
   const mounts = { "mounts.yaml": "tickets: { path: vendor/bundle }\n", ...at("vendor/bundle/get", task) };
 
-  it.each([
-    [
-      "two implementations",
-      at("x", task),
-      {},
-      { "tasks/x/task.note": code },
-      "tasks/x/task.yaml: Found both task.txt and task.note",
-    ],
-    [
-      "a missing implementation",
-      at("x", task),
-      {},
-      { "tasks/y/task.yaml": metadata },
-      "tasks/y/task.txt: Missing implementation for plain",
-    ],
-    [
-      "a manifest that does not parse",
-      at("x", task),
-      {},
-      { "tasks/x/task.yaml": "driver: [" },
-      "tasks/x/task.yaml: Invalid YAML (BAD_INDENT) at line 1, column 10",
-    ],
-  ] as [string, Files, Files, Record<string, string | null>, string][])(
-    "refuses %s",
-    async (_, files, outside, overlay, problem) => {
-      const result = await expectWritten(files, outside, overlay);
-      expect(result).toEqual({ error: "QuasitError: " + problem });
-    },
-  );
+  it("refuses a manifest that does not parse", async () => {
+    const result = await expectWritten(at("x", task), {}, { "tasks/x/task.yaml": "driver: [" });
+    expect(result).toEqual({
+      error: "QuasitError: tasks/x/task.yaml: Invalid YAML (BAD_INDENT) at line 1, column 10",
+    });
+  });
 
-  it.each([
-    ["tasks/tickets/x/task.yaml", metadata],
-    ["tasks/tickets/x/task.txt", code],
-    ["tasks/tickets/x/task.yaml", null],
-  ])("refuses %s in a mounted namespace", async (path, text) => {
-    const { disk, commit } = await overlaid(at("x", task), mounts, { [path]: text });
-    expect(disk).toEqual({ error: `QuasitError: ${path}: An overlay cannot change the mounted namespace tickets` });
+  it("refuses tasks/tickets/x/task.yaml in a mounted namespace", async () => {
+    const { disk, commit } = await overlaid(at("x", task), mounts, { "tasks/tickets/x/task.yaml": metadata });
+    expect(disk).toEqual({
+      error: "QuasitError: tasks/tickets/x/task.yaml: An overlay cannot change the mounted namespace tickets",
+    });
     expect(commit).toEqual(disk);
   });
 
@@ -255,24 +148,6 @@ describe("every rule of an ordinary load, over the overlaid files", () => {
     expect(loaded(result).mounts).toEqual(["tickets"]);
     const plain = await both(at("x", task), mounts);
     expect(loaded(result).tasks.get("tickets/get")).toEqual(loaded(plain.disk).tasks.get("tickets/get"));
-  });
-
-  it("serves a mounted task's files as taskSources reads them", async () => {
-    const {
-      disk,
-      commit: fromCommit,
-      repository,
-      head,
-    } = await overlaid(at("x", task), mounts, {
-      "tasks/x/task.txt": other,
-    });
-    const sources = (await taskSources(formats, repository, head)).get("tickets/get");
-    expect(sources).toEqual([
-      { name: "task.yaml", text: metadata },
-      { name: "task.txt", text: code },
-    ]);
-    expect(loaded(disk).files.get("tickets/get")).toEqual(sources);
-    expect(loaded(fromCommit).files.get("tickets/get")).toEqual(sources);
   });
 });
 

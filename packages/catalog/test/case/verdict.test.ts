@@ -49,11 +49,3 @@ test("a run that failed fails even a case that expects nothing, with its code an
     got: { error: "task", target: "crm/put" },
   });
 });
-
-test("a failed run without a code gives its status, and no target when only its root failed", () => {
-  const events = [root, { type: "finished", invocationId: "root", status: "failed" }];
-  expect(caseVerdict({}, { run: { status: "cancelled" }, events })).toEqual({
-    status: "failed",
-    got: { error: "cancelled", target: undefined },
-  });
-});

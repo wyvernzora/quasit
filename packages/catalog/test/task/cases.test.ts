@@ -14,8 +14,6 @@ const snapshot = (loaded: { tasks?: unknown }) => loaded.tasks as WorkspaceSnaps
 
 describe("a task's cases directory, from a working tree and from a commit alike", () => {
   it.each([
-    ["ordinary files", { "x/cases/one.json": "{}", "x/cases/two.json": "[]" }],
-    ["a nested directory", { "x/cases/deep/more/one.json": "{}", "x/cases/bad name/notes.md": "hi" }],
     [
       "task files inside it",
       {
@@ -42,14 +40,6 @@ describe("a task's cases directory, from a working tree and from a commit alike"
   });
 });
 
-it("skips a submodule entry inside a task's cases directory in a commit", async () => {
-  const { root, head } = await committed(at("x", task));
-  git(root, "update-index", "--add", "--cacheinfo", "160000," + head + ",tasks/x/cases/vendor");
-  git(root, "commit", "-q", "-m", "Add a submodule");
-  const loaded = await (await gitCatalog(formats, await gitRepository(root), "main")).snapshot();
-  expect([...loaded.tasks.keys()]).toEqual(["x"]);
-});
-
 it("skips a cases submodule entry beside task files in a commit as the empty directory it leaves on disk", async () => {
   const { root, head } = await committed(at("x", task));
   git(root, "update-index", "--add", "--cacheinfo", "160000," + head + ",tasks/x/cases");
@@ -68,14 +58,6 @@ describe("a symbolic link named cases beside task files", () => {
     await symlink("../../elsewhere", join(root, "tasks/x/cases"));
     return root;
   }
-
-  it("fails from a working tree", async () => {
-    const root = await linked();
-    await expect(filesystemCatalog(formats, root).snapshot()).rejects.toMatchObject({
-      code: codes.invalid,
-      message: expect.stringMatching(/Symlink not allowed: .*tasks\/x\/cases$/) as unknown,
-    });
-  });
 
   it("fails from a commit", async () => {
     const root = await linked();

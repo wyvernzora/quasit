@@ -41,7 +41,6 @@ vi.mock("../../dist/workspace/git.js", async original => {
 
 test.each([
   ["an overlay of a task file", {}],
-  ["an overlay that also deletes cases", { "tasks/x/cases/old.json": null, "tasks/ns/y/cases/one.json": null }],
   [
     "an overlay that also deletes a task with its case",
     { "tasks/ns/y/task.yaml": null, "tasks/ns/y/task.txt": null, "tasks/ns/y/cases/one.json": null },

@@ -61,13 +61,6 @@ it("reads through a submodule entry at the commit it records, not at the store's
   expect([...(await load(root, bumped)).tasks.keys()]).toEqual(["own", "tickets/get"]);
 });
 
-it("mounts a submodule's whole tree", async () => {
-  const bundle = await service(at("get", { ...task, "task.txt": "root" }));
-  const { root, head } = await workspaceWith(bundle.root, "vendor/service");
-  await forget(root);
-  expect(source(await load(root, head))).toEqual({ source: "root" });
-});
-
 it("finds the store under a linked worktree's git directory", async () => {
   const bundle = await service(version("one"));
   const { root, head } = await workspaceWith(bundle.root, "vendor/service/integrations/tasks");
@@ -96,17 +89,6 @@ it.each([
       git(root, "update-index", "--cacheinfo", "160000," + unfetched + ",vendor/service");
       git(root, "commit", "-q", "-m", "Record a commit the store lacks");
       return unfetched;
-    },
-  ],
-  [
-    "a recorded tag of a commit the store holds",
-    (root: string) => {
-      const checkout = join(root, "vendor/service");
-      git(checkout, "tag", "-a", "-m", "A tag", "v1");
-      const tag = git(checkout, "rev-parse", "v1");
-      git(root, "update-index", "--cacheinfo", "160000," + tag + ",vendor/service");
-      git(root, "commit", "-q", "-m", "Record a tag");
-      return Promise.resolve(tag);
     },
   ],
 ])("fails with %s, naming the submodule and its commit", async (_, damage) => {

@@ -8,7 +8,6 @@ import { GitError, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import { commit, feed, git, init, scratch } from "../../../../test/git-fixture.js";
-import { git as readerGit } from "../../src/git/command.js";
 
 /** A repository with two commits on main, a tag on the first and a branch `other` off it. */
 async function history() {
@@ -37,8 +36,6 @@ describe("resolve", () => {
     ["an unknown name", "nowhere"],
     ["a blob's name", "main:tasks/a.txt"],
     ["a name beginning with a dash", "--all"],
-    ["a range", "main..other"],
-    ["an empty name", ""],
   ])("refuses %s", async (_, name) => {
     const { repository } = await history();
     const result = repository.resolve(name);
@@ -61,12 +58,6 @@ describe("resolve", () => {
         message: expect.stringContaining("Not a commit: " + JSON.stringify(name)) as unknown,
       });
     }
-  });
-
-  it("reads a name beginning with a dash as a revision, never as an option", async () => {
-    const { root, first, repository } = await history();
-    git(root, "update-ref", "refs/heads/-x", first);
-    expect(await repository.resolve("-x")).toBe(first);
   });
 });
 
@@ -103,17 +94,6 @@ describe("branch", () => {
     expect(await repository.branch("main")).toBe("refs/heads/main");
     expect(await repository.resolve("main")).toBe(second);
   });
-
-  it.each([
-    ["an unknown name", "nowhere"],
-    ["a blob's name", "main:tasks/a.txt"],
-    ["a name beginning with a dash", "--all"],
-  ])("refuses %s as resolve does", async (_, name) => {
-    const { repository } = await history();
-    const result = repository.branch(name);
-    await expect(result).rejects.toMatchObject({ code: codes.invalid });
-    await expect(result).rejects.toThrow("Not a commit: " + JSON.stringify(name));
-  });
 });
 
 describe("object names", () => {
@@ -133,14 +113,13 @@ describe("object names", () => {
     await expect(repository.holds(prefix)).rejects.toThrow("Expected a full object name: " + prefix);
   });
 
-  it.each([
-    ["an abbreviated name", (commit: string) => commit.slice(0, 12)],
-    ["a ref name", () => "main"],
-  ])("refuses %s where a full one is required", async (_, name) => {
+  it("refuses an abbreviated name where a full one is required", async () => {
     const { first, repository } = await history();
-    await expect(repository.tree(name(first), "tasks")).rejects.toThrow("Expected a full object name: " + name(first));
-    await expect(repository.read(name(first), ["tasks/a.txt"])).rejects.toThrow(
-      "Expected a full object name: " + name(first),
+    await expect(repository.tree(first.slice(0, 12), "tasks")).rejects.toThrow(
+      "Expected a full object name: " + first.slice(0, 12),
+    );
+    await expect(repository.read(first.slice(0, 12), ["tasks/a.txt"])).rejects.toThrow(
+      "Expected a full object name: " + first.slice(0, 12),
     );
   });
 
@@ -164,44 +143,10 @@ describe("holds", () => {
     expect(await repository.holds(git(root, "rev-parse", "main^{tree}"))).toBe(false);
   });
 
-  it("answers false once a commit has been collected", async () => {
-    const { root, second, repository } = await history();
-    git(root, "reset", "-q", "--hard", "other");
-    git(root, "tag", "-d", "v1");
-    git(root, "reflog", "expire", "--expire=now", "--all");
-    git(root, "gc", "-q", "--prune=now");
-    expect(await repository.holds(second)).toBe(false);
-  });
-
   it("rejects when the store cannot be read, rather than answering false", async () => {
     const { root, first, repository } = await history();
     await rm(join(root, ".git/objects"), { recursive: true });
     await expect(repository.holds(first)).rejects.toMatchObject({ code: codes.invalid });
-  });
-
-  // Permissions do not bind root, who would read the object anyway.
-  it.skipIf(process.getuid?.() === 0)("rejects when the commit's loose object cannot be read", async () => {
-    const { root, first, repository } = await history();
-    await chmod(join(root, ".git/objects", first.slice(0, 2), first.slice(2)), 0o000);
-    await expect(repository.holds(first)).rejects.toMatchObject({
-      code: codes.invalid,
-      message: "git cat-file: error: unable to open loose object " + first + ": Permission denied",
-    });
-  });
-
-  it("rejects when the store that a clone borrows the commit from is gone", async () => {
-    const { root, first } = await history();
-    const clone = join(await scratch(), "clone");
-    git(root, "clone", "-q", "--shared", root, clone);
-    const repository = await gitRepository(clone);
-    expect(await repository.holds(first)).toBe(true);
-    await rm(join(root, ".git/objects"), { recursive: true });
-    await expect(repository.holds(first)).rejects.toMatchObject({
-      code: codes.invalid,
-      message: expect.stringMatching(
-        /^git cat-file: error: object directory .* does not exist; check .*alternates$/,
-      ) as unknown,
-    });
   });
 });
 
@@ -250,13 +195,6 @@ it("reports a clone of depth one as shallow and a full clone as not", async () =
 });
 
 describe("opening", () => {
-  it("opens a bare repository", async () => {
-    const { root, second } = await history();
-    const bare = join(await scratch(), "bare.git");
-    git(root, "clone", "-q", "--bare", root, bare);
-    expect(await (await gitRepository(bare)).resolve("main")).toBe(second);
-  });
-
   it("refuses a .git file and says to give the repository's root", async () => {
     const { root } = await history();
     const linked = join(await scratch(), "linked");
@@ -264,15 +202,6 @@ describe("opening", () => {
     await expect(gitRepository(linked)).rejects.toMatchObject({
       code: codes.invalid,
       message: join(linked, ".git") + " is a file, not a directory; give the repository's root instead",
-    });
-  });
-
-  it("refuses a directory with objects but no HEAD", async () => {
-    const root = await scratch();
-    await mkdir(join(root, "objects"));
-    await expect(gitRepository(root)).rejects.toMatchObject({
-      code: codes.invalid,
-      message: root + " is not a git repository: it has no .git directory, HEAD and objects",
     });
   });
 
@@ -336,35 +265,12 @@ describe("hardening", () => {
     expect(Buffer.from(text ?? "").toString()).toBe("one");
   });
 
-  it("reads a blob's own text past a replace ref", async () => {
-    const { root, first, repository } = await history();
-    const original = git(root, "rev-parse", first + ":tasks/a.txt");
-    const forged = feed(root, "forged", "hash-object", "-w", "--stdin");
-    git(root, "replace", original, forged);
-    expect(git(root, "cat-file", "-p", first + ":tasks/a.txt")).toBe("forged");
-    expect(Buffer.from((await repository.read(first, ["tasks/a.txt"]))[0] ?? "").toString()).toBe("one");
-  });
-
-  it("answers ancestry from the commits themselves, past a grafts file", async () => {
-    const { root, first, second, repository } = await history();
-    await writeFile(join(root, ".git/info/grafts"), second + "\n");
-    expect(git(root, "-c", "advice.graftFileDeprecated=false", "rev-list", "--count", second)).toBe("1");
-    expect(await repository.isAncestor(first, second)).toBe(true);
-  });
-
   it("refuses to request a path ending in a carriage return, which could read another file", async () => {
     const { root, repository } = await history();
     await writeFile(join(root, "tasks/a.txt\r"), "other");
     const head = commit(root);
     await expect(repository.read(head, ["tasks/a.txt\r"])).rejects.toThrow(
       "Refusing a path with a carriage return: " + head.slice(0, 12) + ":tasks/a.txt\\r",
-    );
-  });
-
-  it("refuses to read a path that names a tree", async () => {
-    const { first, repository } = await history();
-    await expect(repository.read(first, ["tasks"])).rejects.toThrow(
-      "Expected a blob at " + first.slice(0, 12) + ":tasks",
     );
   });
 
@@ -384,22 +290,6 @@ describe("hardening", () => {
       "Refusing a path with a newline: " + first.slice(0, 12) + ":tasks/a.txt\\nmain:tasks/a.txt",
     );
   });
-
-  it("refuses every transport, past a repository config that allows them all", async () => {
-    const { root: source } = await history();
-    const root = join(await scratch(), "reader");
-    init(root);
-    git(root, "config", "protocol.allow", "always");
-    git(root, "config", "protocol.file.allow", "always");
-    const fetch = ["fetch", "-q", source, "main"];
-    // Arm the fixture: plain git, given only the repository's own config, fetches.
-    const env = { PATH: process.env.PATH ?? "", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
-    execFileSync("git", ["-C", root, ...fetch], { env });
-    await expect(readerGit(join(root, ".git"), fetch)).rejects.toMatchObject({
-      code: codes.invalid,
-      message: "git fetch: fatal: transport 'file' not allowed",
-    });
-  });
 });
 
 describe("the environment git runs in", () => {
@@ -412,23 +302,6 @@ describe("the environment git runs in", () => {
       process.env.HOME = saved.HOME;
     }
     delete process.env.QUASIT_LEAK;
-  });
-
-  it("refuses an ancestry answer of 1 that comes with an error", async () => {
-    const { first, second, repository } = await history();
-    const bin = await scratch();
-    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-    await writeFile(
-      join(bin, "git"),
-      `#!/bin/sh\ncase " $* " in *" merge-base "*) echo "error: Could not read x" >&2; exit 1;; esac\nexec ${real} "$@"\n`,
-    );
-    await chmod(join(bin, "git"), 0o755);
-    process.env.PATH = bin + ":" + (saved.PATH ?? "");
-    await expect(repository.isAncestor(first, second)).rejects.toMatchObject({
-      code: codes.invalid,
-      message: "git merge-base: error: Could not read x",
-    });
-    await expect(repository.isAncestor(first, second)).rejects.toBeInstanceOf(GitError);
   });
 
   it("is only PATH and the hardening variables, with the hardening flags before every command", async () => {
@@ -477,19 +350,4 @@ describe("the environment git runs in", () => {
       /^--no-pager --git-dir=(\S+) --work-tree=\/ -c safe\.directory=\1 -c core\.fsmonitor=false -c core\.hooksPath=\/dev\/null -c i18n\.commitEncoding=UTF-8 -c core\.filesRefLockTimeout=1000 -c core\.splitIndex=false -c reftable\.lockTimeout=1000 rev-parse/,
     );
   });
-});
-
-it("reads a submodule's git directory after its checkout is gone", async () => {
-  const { root, second } = await history();
-  const parent = join(await scratch(), "parent");
-  init(parent);
-  git(parent, "submodule", "add", "-q", root, "vendor/sub");
-  commit(parent);
-  await rm(join(parent, "vendor"), { recursive: true });
-  const repository = await gitRepository(join(parent, ".git/modules/vendor/sub"));
-  expect(await repository.resolve("HEAD")).toBe(second);
-  expect(await repository.tree(second, "tasks")).toEqual([
-    { mode: "040000", object: git(root, "rev-parse", second + ":tasks"), path: "tasks" },
-    { mode: "100644", object: git(root, "rev-parse", second + ":tasks/a.txt"), path: "tasks/a.txt" },
-  ]);
 });

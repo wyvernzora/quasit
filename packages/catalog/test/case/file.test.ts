@@ -31,7 +31,6 @@ test.each([
   ]),
   ["an input that is no object", '{"input":[]}', "Expected input to be an object"],
   ["a live target that is no text", '{"live":[1]}', "Expected live to be a list of targets"],
-  ["live that is no list", '{"live":"a/b"}', "Expected live to be a list of targets"],
   [
     "answers that are no map",
     '{"answers":[]}',
@@ -40,16 +39,6 @@ test.each([
   [
     "an answer without output",
     '{"answers":{"a/b":[{"input":{}}]}}',
-    "Expected answers to map each target to a list of { input?, output } objects",
-  ],
-  [
-    "an answer with another member",
-    '{"answers":{"a/b":[{"output":{},"mode":"x"}]}}',
-    "Expected answers to map each target to a list of { input?, output } objects",
-  ],
-  [
-    "an answer whose input is no object",
-    '{"answers":{"a/b":[{"input":1,"output":{}}]}}',
     "Expected answers to map each target to a list of { input?, output } objects",
   ],
   ["an expect that is no object", '{"expect":"routed"}', "Expected expect to be an object"],

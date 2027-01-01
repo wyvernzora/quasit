@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { GitError, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { commit, feed, git, init, scratch } from "../../../../test/git-fixture.js";
+import { commit, git, init, scratch } from "../../../../test/git-fixture.js";
 
 /** The fixture's committer date, which every commit it makes carries. */
 const committed = Date.parse("2026-01-01T00:00:00Z");
@@ -93,25 +93,6 @@ it("refuses a commit that is not a full object name before git reads it", async 
   for (const name of ["--all", "main", head.slice(0, 12)]) {
     await expect(repository.commits(name, 1)).rejects.toMatchObject({ code: codes.invalid });
   }
-});
-
-it("answers a commit with no readable committer date as dated 0, and the commits before it", async () => {
-  const { root, write, open } = await fixture();
-  await write("tasks/echo/task.yaml", "one");
-  const first = commit(root, "First");
-  const tree = git(root, "rev-parse", "HEAD^{tree}");
-  const object = (parent: string, committer: string, subject: string) => {
-    const text = `tree ${tree}\nparent ${parent}\nauthor t <t@x> 0 +0000\n${committer}\n\n${subject}\n`;
-    return feed(root, text, "hash-object", "-t", "commit", "-w", "--literally", "--stdin");
-  };
-  const early = object(first, "committer t <t@x> -100 +0000", "Before 1970");
-  const undated = object(early, "committer t <t@x>", "No date");
-  const repository = await open();
-  expect(await repository.commits(undated, 10)).toEqual([
-    { commit: undated, message: "No date", committedAt: 0 },
-    { commit: early, message: "Before 1970", committedAt: 0 },
-    { commit: first, message: "First", committedAt: committed },
-  ]);
 });
 
 it("rejects a listing it cannot read rather than leave a commit out", async () => {

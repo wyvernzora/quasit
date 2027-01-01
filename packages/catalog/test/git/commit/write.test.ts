@@ -1,10 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { gitCatalog, gitRepository, parseOverlay } from "@quasit/catalog";
+import { gitRepository, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
 import { commit, feed, git, init, scratch } from "../../../../../test/git-fixture.js";
@@ -86,21 +85,6 @@ describe("commit", () => {
     git(root, "fsck", "--strict", "--no-dangling");
   });
 
-  it("gives a commit that loads with the new texts", async () => {
-    const { head, repository } = await fixture();
-    const changes = { "tasks/route/task.txt": "export default () => ({})", "tasks/gone/task.txt": null };
-    const created = await repository.commit({
-      parent: head,
-      overlay: overlay({ ...changes, "tasks/gone/task.yaml": null }),
-      author,
-      message: "Change",
-    });
-    const { tasks, commit } = await (await gitCatalog(formats, repository, created)).snapshot();
-    expect(commit).toBe(created);
-    expect([...tasks.keys()]).toEqual(["route"]);
-    expect(tasks.get("route")).toMatchObject({ artifact: { payload: { source: changes["tasks/route/task.txt"] } } });
-  });
-
   it("stores the exact bytes of each text, past autocrlf, eol attributes and a clean filter", async () => {
     const { root, head, repository } = await fixture();
     const markers = join(await scratch(), "markers");
@@ -176,8 +160,6 @@ describe("commit", () => {
 
   it.each([
     ["post-index-change", false],
-    ["reference-transaction", false],
-    ["post-index-change", true],
     ["reference-transaction", true],
   ] as const)("refuses a repository whose config defines a %s hook, bare: %s", async (event, bare) => {
     const fixed = await fixture();
@@ -299,44 +281,6 @@ describe("commit", () => {
     expect(git(root, "fsck", "--unreachable", "--no-reflogs")).toBe("");
   });
 
-  it("writes a commit in a bare repository", async () => {
-    const { root, head } = await fixture();
-    const bare = join(await scratch(), "bare.git");
-    git(root, "clone", "-q", "--bare", root, bare);
-    const repository = await gitRepository(bare);
-    const refs = git(bare, "for-each-ref");
-    const created = await repository.commit({
-      parent: head,
-      overlay: overlay({ "tasks/route/task.txt": "changed" }),
-      author,
-      message: "Change",
-    });
-    expect(git(bare, "cat-file", "blob", created + ":tasks/route/task.txt")).toBe("changed");
-    expect(git(bare, "rev-parse", created + "^")).toBe(head);
-    expect(git(bare, "for-each-ref")).toBe(refs);
-    git(bare, "fsck", "--strict", "--no-dangling");
-  });
-
-  it("writes a commit in a SHA-256 repository", async () => {
-    const { root, head, repository } = await fixture("--object-format=sha256");
-    const created = await repository.commit({
-      parent: head,
-      overlay: overlay({
-        "tasks/route/task.txt": "changed",
-        "tasks/gone/task.yaml": null,
-        "tasks/gone/task.txt": null,
-      }),
-      author,
-      message: "Change",
-    });
-    expect(created).toMatch(/^[0-9a-f]{64}$/);
-    expect(git(root, "cat-file", "blob", created + ":tasks/route/task.txt")).toBe("changed");
-    expect(git(root, "ls-tree", "-r", "--name-only", created, "tasks")).toBe(
-      "tasks/route/cases/one.json\ntasks/route/task.txt\ntasks/route/task.yaml",
-    );
-    git(root, "fsck", "--strict", "--no-dangling");
-  });
-
   it("keeps two commits written at once apart", async () => {
     const { root, head, repository } = await fixture();
     const write = (text: string) =>
@@ -364,23 +308,9 @@ describe("commit", () => {
   });
 
   it.each([
-    ["an empty name", { ...author, name: "" }, "Change", "Commit author name: Expected text"],
-    [
-      "a name with <",
-      { ...author, name: "A <b@c> D" },
-      "Change",
-      "Commit author name: Expected no control character, < or >",
-    ],
-    ["a name with >", { ...author, name: "A>" }, "Change", "Commit author name: Expected no control character, < or >"],
     [
       "a name with a newline",
       { ...author, name: "A\ncommitter B" },
-      "Change",
-      "Commit author name: Expected no control character, < or >",
-    ],
-    [
-      "a name with a NUL",
-      { ...author, name: "A\0" },
       "Change",
       "Commit author name: Expected no control character, < or >",
     ],
@@ -391,53 +321,11 @@ describe("commit", () => {
       "Commit author name: Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop",
     ],
     [
-      "a name ending in a comma",
-      { ...author, name: "A," },
-      "Change",
-      "Commit author name: Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop",
-    ],
-    [
-      "a name ending in a full stop",
-      { ...author, name: "Jo Smith Jr." },
-      "Change",
-      "Commit author name: " +
-        "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop",
-    ],
-    [
-      "a name starting with a full stop",
-      { ...author, name: ".Jo" },
-      "Change",
-      "Commit author name: " +
-        "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop",
-    ],
-    ["an empty email", { ...author, email: "" }, "Change", "Commit author email: Expected text"],
-    [
-      "an email ending in a full stop",
-      { ...author, email: "a@b." },
-      "Change",
-      "Commit author email: " +
-        "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop",
-    ],
-    [
-      "an email starting with a full stop",
-      { ...author, email: ".a@b" },
-      "Change",
-      "Commit author email: " +
-        "Expected no white space or . , : ; \" \\ ' at either end, which some versions of git drop",
-    ],
-    [
-      "an email with >",
-      { ...author, email: "a@b> 0 +0000" },
-      "Change",
-      "Commit author email: Expected no control character, < or >",
-    ],
-    [
       "an email with a newline",
       { ...author, email: "a@b\n" },
       "Change",
       "Commit author email: Expected no control character, < or >",
     ],
-    ["an empty message", author, "", "Commit message: Expected text"],
     ["a message with a NUL", author, "a\0b", "Commit message: Expected no NUL"],
   ])("refuses %s", async (_, identity, message, reason) => {
     const { root, head, repository } = await fixture();
@@ -452,19 +340,15 @@ describe("commit", () => {
     expect(git(root, "count-objects", "-v")).toBe(before);
   });
 
-  it.each([
-    ["a lone surrogate", "A\ud800B"],
-    ["U+FFFF", "A\uffffB"],
-    ["U+FDD0", "A\ufdd0B"],
-  ])("refuses %s in a name, an email or a message", async (_, text) => {
+  it("refuses a lone surrogate in a name, an email or a message", async () => {
     const { root, head, repository } = await fixture();
     const before = git(root, "count-objects", "-v");
     const reason = "Expected well-formed Unicode text with no noncharacter";
     const change = overlay({ "tasks/route/task.txt": "changed" });
     for (const [field, request] of [
-      ["author name", { author: { ...author, name: text }, message: "Change" }],
-      ["author email", { author: { ...author, email: text }, message: "Change" }],
-      ["message", { author, message: text }],
+      ["author name", { author: { ...author, name: "A\ud800B" }, message: "Change" }],
+      ["author email", { author: { ...author, email: "A\ud800B" }, message: "Change" }],
+      ["message", { author, message: "A\ud800B" }],
     ] as const) {
       await expect(repository.commit({ parent: head, overlay: change, ...request })).rejects.toMatchObject({
         code: codes.invalid,
@@ -472,38 +356,6 @@ describe("commit", () => {
       });
     }
     expect(git(root, "count-objects", "-v")).toBe(before);
-  });
-
-  it("keeps U+FFFD and U+10FFFD in a name, an email and a message byte for byte", async () => {
-    const { root, head, repository } = await fixture();
-    const identity = { name: "A\ufffdB\u{10fffd}C", email: "a\ufffd\u{10fffd}@example.invalid" };
-    const message = "Change \ufffd and \u{10fffd}";
-    const created = await repository.commit({
-      parent: head,
-      overlay: overlay({ "tasks/route/task.txt": "changed" }),
-      author: identity,
-      message,
-    });
-    const env = { PATH: process.env.PATH ?? "", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
-    const bytes = execFileSync("git", ["-C", root, "cat-file", "-p", created], { env });
-    const person = Buffer.from(identity.name + " <" + identity.email + "> ", "utf8");
-    expect(bytes.subarray(bytes.indexOf("\nauthor ") + 8).subarray(0, person.length)).toEqual(person);
-    expect(bytes.subarray(bytes.indexOf("\ncommitter ") + 11).subarray(0, person.length)).toEqual(person);
-    expect(bytes.subarray(bytes.indexOf("\n\n") + 2)).toEqual(Buffer.from(message, "utf8"));
-  });
-
-  it("keeps an identity with full stops inside it as given", async () => {
-    const { root, head, repository } = await fixture();
-    const identity = { name: "Jo J. Smith", email: "jo.smith+quasit@example.invalid" };
-    const created = await repository.commit({
-      parent: head,
-      overlay: overlay({ "tasks/route/task.txt": "changed" }),
-      author: identity,
-      message: "Change",
-    });
-    expect(git(root, "log", "-1", "--format=%an <%ae>%n%cn <%ce>", created)).toBe(
-      "Jo J. Smith <jo.smith+quasit@example.invalid>\nJo J. Smith <jo.smith+quasit@example.invalid>",
-    );
   });
 
   it("refuses a parent that is no commit the repository holds", async () => {

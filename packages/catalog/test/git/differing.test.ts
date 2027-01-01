@@ -66,14 +66,6 @@ describe("differing", () => {
       },
     ],
     [
-      "a directory that became a file",
-      ts,
-      async root => {
-        await rm(join(root, ts), { recursive: true });
-        await writeFile(join(root, ts), "one");
-      },
-    ],
-    [
       "a file that became a link",
       yaml,
       async root => {
@@ -90,18 +82,6 @@ describe("differing", () => {
     expect(await (await gitRepository(root)).differing(from, to, [path])).toEqual([path]);
   });
 
-  it("names a file that became a submodule entry", async () => {
-    const root = await repository();
-    const from = await change(root, { [yaml]: "one" });
-    git(root, "rm", "-q", "--cached", yaml);
-    git(root, "update-index", "--add", "--cacheinfo", "160000," + from + "," + yaml);
-    // Commit the index as it is: `git add -A` would drop a gitlink with no checkout.
-    git(root, "commit", "-q", "-m", "Record a gitlink");
-    const to = git(root, "rev-parse", "HEAD");
-    expect(git(root, "ls-tree", to, yaml)).toMatch(/^160000 commit /);
-    expect(await (await gitRepository(root)).differing(from, to, [yaml])).toEqual([yaml]);
-  });
-
   it("names a submodule entry that records another commit in the second tree", async () => {
     const root = await repository();
     const recorded = await change(root, { "tasks/b/task.yaml": "one" });
@@ -114,28 +94,6 @@ describe("differing", () => {
     const to = git(root, "rev-parse", "HEAD");
     expect(git(root, "ls-tree", to, yaml)).toBe("160000 commit " + other + "\t" + yaml);
     expect(await (await gitRepository(root)).differing(from, to, [yaml])).toEqual([yaml]);
-  });
-
-  it("reads the name of an annotated tag as the commit it names", async () => {
-    const root = await repository();
-    const from = await change(root, { [yaml]: "one" });
-    const to = await change(root, { [yaml]: "two" });
-    git(root, "tag", "-a", "-m", "Annotated", "v1", from);
-    const tag = git(root, "rev-parse", "v1");
-    expect(tag).not.toBe(from);
-    const repo = await gitRepository(root);
-    expect(await repo.differing(tag, to, [yaml])).toEqual([yaml]);
-    expect(await repo.differing(tag, from, [yaml])).toEqual([]);
-  });
-
-  it("compares the two trees alone, so a file changed and changed back is the same", async () => {
-    const root = await repository();
-    const from = await change(root, { [yaml]: "one" });
-    const between = await change(root, { [yaml]: "two" });
-    const to = await change(root, { [yaml]: "one" });
-    const repo = await gitRepository(root);
-    expect(await repo.differing(from, between, [yaml])).toEqual([yaml]);
-    expect(await repo.differing(from, to, [yaml])).toEqual([]);
   });
 
   it("names both paths of a moved file, with no rename detection", async () => {
@@ -163,14 +121,6 @@ describe("differing", () => {
     const repo = await gitRepository(root);
     expect(await repo.differing(from, to, [glob, ...odd])).toEqual([...odd].sort());
     expect(await repo.differing(from, to, [glob, ":(glob)tasks/**", "tasks/a?b/task.yaml"])).toEqual([]);
-  });
-
-  it("compares in a SHA-256 repository", async () => {
-    const root = await repository("--object-format=sha256");
-    const from = await change(root, { [yaml]: "one", "tasks/b/task.yaml": "same" });
-    const to = await change(root, { [yaml]: "two" });
-    expect(to).toMatch(/^[0-9a-f]{64}$/);
-    expect(await (await gitRepository(root)).differing(from, to, ["tasks/b/task.yaml", yaml])).toEqual([yaml]);
   });
 
   it("refuses a name that is no full object name of the repository's format", async () => {

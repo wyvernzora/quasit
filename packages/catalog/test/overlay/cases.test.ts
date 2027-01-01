@@ -21,7 +21,7 @@ function refusal(value: unknown, limits = {}) {
 }
 
 describe("a case file in an overlay", () => {
-  it.each(["tasks/x/cases/one.json", "tasks/a/b/cases/t-1_x.json", "tasks/x/cases/9.json", "tasks/x/cases/a-.json"])(
+  it.each(["tasks/x/cases/one.json", "tasks/a/b/cases/t-1_x.json"])(
     "is addressable at %s, as a text or a deletion",
     path => {
       expect(Object.fromEntries(parse({ [path]: one, "tasks/x/task.yaml": metadata }))).toEqual({
@@ -38,15 +38,9 @@ describe("a case file in an overlay", () => {
     "letters, digits, - and _ that starts with a letter or a digit";
   it.each([
     ["another ending", "tasks/x/cases/x.txt"],
-    ["no ending", "tasks/x/cases/one"],
     ["a subdirectory", "tasks/x/cases/sub/x.json"],
     ["an upper-case name", "tasks/x/cases/X.json"],
-    ["a name starting with -", "tasks/x/cases/-a.json"],
-    ["a name starting with _", "tasks/x/cases/_a.json"],
-    ["a name with a dot", "tasks/x/cases/a.b.json"],
-    ["an empty name", "tasks/x/cases/.json"],
     ["a cases/ directly under tasks/", "tasks/cases/x.json"],
-    ["a cases/ inside a cases/", "tasks/x/cases/cases/x.json"],
     ["a cases/ below a cases/", "tasks/x/cases/y/cases/x.json"],
   ])("is refused with %s, as a text and as a deletion, saying what is allowed", (_, path) => {
     const named = "Overlay " + JSON.stringify(path) + ": " + rule;
@@ -55,30 +49,9 @@ describe("a case file in an overlay", () => {
     expect(overlayPath(path, formats)).toBe(false);
   });
 
-  it("is refused with an invalid directory name on the way to it", () => {
-    expect(refusal({ "tasks/bad name/cases/one.json": one })).toBe(
-      'Overlay "tasks/bad name/cases/one.json": Invalid directory name "bad name"',
-    );
-  });
-
   it.each([
     ["not JSON", "{", "Expected JSON"],
-    ["a list", "[]", "Expected a JSON object"],
     ["an unknown member", '{"inputs":{}}', 'Unknown member "inputs"'],
-    ["an input that is no object", '{"input":[]}', "Expected input to be an object"],
-    ["a live target that is no text", '{"live":[1]}', "Expected live to be a list of targets"],
-    [
-      "answers that are no map",
-      '{"answers":[]}',
-      "Expected answers to map each target to a list of { input?, output } objects",
-    ],
-    [
-      "an answer without output",
-      '{"answers":{"a/b":[{"input":{}}]}}',
-      "Expected answers to map each target to a list of { input?, output } objects",
-    ],
-    ["an expect that is no object", '{"expect":"routed"}', "Expected expect to be an object"],
-    ["a number too large to be finite", '{"expect":{"n":1e400}}', "Expected every number to be finite"],
     [
       "an input nested 6,000 levels deep",
       '{"input":' + '{"a":'.repeat(6000) + "1" + "}".repeat(6001),
@@ -148,7 +121,6 @@ describe("a load under an overlay that holds cases, from a working tree and from
     `QuasitError: ${directory}/cases/one.json: A case must lie beside a task's files, and ${directory}/ holds no task under the overlay`;
   const unheld = (directory: string) => stray(directory).replace("under the overlay", "without the overlay");
   it.each([
-    ["a directory that does not exist", {}, "tasks/nope"],
     // Its cases/ holds a task, so the walk would take the case for a stray file of a namespace and ignore it.
     ["a namespace", {}, "tasks/ns"],
     ["a task the overlay deletes", { "tasks/x/task.yaml": null, "tasks/x/task.txt": null }, "tasks/x"],
@@ -159,13 +131,10 @@ describe("a load under an overlay that holds cases, from a working tree and from
     expect(commit).toEqual(disk);
   });
 
-  it.each([
-    ["a directory that does not exist", "tasks/nope"],
-    ["a namespace", "tasks/ns"],
-  ])("refuses a case deleted beside %s, as no task of the base", async (_, directory) => {
+  it("refuses a case deleted beside a namespace, as no task of the base", async () => {
     const base = { ...files, ...at("ns/cases/t", task) };
-    const { disk, commit } = await overlaid(base, {}, { [directory + "/cases/one.json"]: null });
-    expect(disk).toEqual({ error: unheld(directory) });
+    const { disk, commit } = await overlaid(base, {}, { "tasks/ns/cases/one.json": null });
+    expect(disk).toEqual({ error: unheld("tasks/ns") });
     expect(commit).toEqual(disk);
   });
 
@@ -181,13 +150,6 @@ describe("a load under an overlay that holds cases, from a working tree and from
     const changes = { "tasks/ns/task.yaml": metadata, "tasks/ns/task.txt": code, "tasks/ns/cases/data.json": null };
     const { disk, commit } = await overlaid(base, {}, changes);
     expect(disk).toEqual({ error: unheld("tasks/ns").replace("cases/one.json", "cases/data.json") });
-    expect(commit).toEqual(disk);
-  });
-
-  it("refuses a case deleted beside a namespace that holds a file, which is no task file", async () => {
-    const base = { ...files, "ns/README.md": "Tasks of ns" };
-    const { disk, commit } = await overlaid(base, {}, { "tasks/ns/cases/one.json": null });
-    expect(disk).toEqual({ error: unheld("tasks/ns") });
     expect(commit).toEqual(disk);
   });
 

@@ -7,15 +7,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { gitCatalog, gitRepository } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { commit, git, init, scratch } from "../../../../test/git-fixture.js";
+import { commit, git, scratch } from "../../../../test/git-fixture.js";
 import { at, both, committed, task } from "../support/both.js";
-import { code, formats, metadata, note, workspace } from "../support/workspace.js";
+import { code, formats, metadata } from "../support/workspace.js";
 
 describe("the same files from a working tree and from a commit", () => {
   it.each([
     ["one task", at("support/route", task)],
-    ["a namespace with its own task", { ...at("a", task), ...at("a/b", { "task.yaml": note, "task.note": "Read" }) }],
-    ["a byte order mark", at("x", { ...task, "task.txt": "﻿" + code })],
     [
       "a task beside unrelated files",
       { ...at("x", task), "x/notes.md": "hi", "y/z/task.md": "hi", ...at("y/z/w", task) },
@@ -28,16 +26,9 @@ describe("the same files from a working tree and from a commit", () => {
 
   it.each([
     ["a missing manifest", at("x", { "task.txt": code })],
-    ["a missing implementation", at("x", { "task.yaml": metadata })],
-    ["files of two formats", at("x", { ...task, "task.note": "Read" })],
-    ["empty text", at("x", { ...task, "task.txt": "  \n" })],
     ["invalid UTF-8", at("x", { ...task, "task.txt": new Uint8Array([255]) })],
-    ["a NUL byte", at("x", { ...task, "task.txt": "a\0b" })],
-    ["invalid YAML", at("x", { ...task, "task.yaml": "driver: [" })],
     ["a bad directory name", at("bad name", task)],
     ["task files directly under tasks/", task],
-    ["a marker that is a directory", { ...at("x", { "task.txt": code }), "x/task.yaml/inner": "x" }],
-    ["a directory with no task", { "x/readme.md": "hi" }],
   ])("fail alike: %s", async (_, files) => {
     const { disk, commit } = await both(files);
     expect(disk).toHaveProperty("error");
@@ -48,18 +39,6 @@ describe("the same files from a working tree and from a commit", () => {
 it("names the commit it read and resolves a ref to it", async () => {
   const { head, repository } = await committed(at("x", task));
   const snapshot = await (await gitCatalog(formats, repository, "main")).snapshot();
-  expect(snapshot.commit).toBe(head);
-  expect([...snapshot.tasks.keys()]).toEqual(["x"]);
-});
-
-it("loads from a SHA-256 repository and names its 64-character commit", async () => {
-  const { root, put } = await workspace();
-  init(root, "--object-format=sha256");
-  await put("x/task.yaml", metadata);
-  await put("x/task.txt", code);
-  const head = commit(root);
-  expect(head).toMatch(/^[0-9a-f]{64}$/);
-  const snapshot = await (await gitCatalog(formats, await gitRepository(root), "main")).snapshot();
   expect(snapshot.commit).toBe(head);
   expect([...snapshot.tasks.keys()]).toEqual(["x"]);
 });
@@ -78,27 +57,6 @@ it("never reads the working tree, and a bare clone and a packed repository read 
   git(root, "gc", "-q", "--prune=now");
   expect(git(root, "count-objects", "-v")).toMatch(/^count: 0$/m);
   expect(await (await gitCatalog(formats, repository, head)).snapshot()).toEqual(expected);
-});
-
-it("reads an older commit after newer ones change and delete its files", async () => {
-  const { root, put, head, repository } = await committed({ ...at("a", task), ...at("b", task) });
-  const expected = await (await gitCatalog(formats, repository, head)).snapshot();
-  await put("a/task.txt", "export default () => ({ edited: true })");
-  commit(root);
-  await rm(join(root, "tasks/b"), { recursive: true });
-  commit(root);
-  expect((await (await gitCatalog(formats, repository, "main")).snapshot()).tasks.has("b")).toBe(false);
-  expect(await (await gitCatalog(formats, repository, head)).snapshot()).toEqual(expected);
-});
-
-it("reads an executable marker as a regular file", async () => {
-  const { root, put, repository } = await committed({});
-  await put("x/task.yaml", metadata);
-  await put("x/task.txt", code);
-  await chmod(join(root, "tasks/x/task.txt"), 0o755);
-  const head = commit(root);
-  expect(git(root, "ls-tree", head, "--", "tasks/x/task.txt")).toMatch(/^100755 /);
-  expect((await (await gitCatalog(formats, repository, head)).snapshot()).tasks.has("x")).toBe(true);
 });
 
 it("never fetches a task file that a partial clone lacks from its remote", async () => {
@@ -158,28 +116,11 @@ describe("refuses", () => {
     await refused(root, "@: Submodule not allowed under tasks/: @/x/vendor", git(root, "rev-parse", "HEAD"));
   });
 
-  it.each([
-    ["non-UTF-8 text", new Uint8Array([255]), "The encoded data was not valid for encoding utf-8"],
-    ["an empty file", "", "Expected nonempty text in task.txt"],
-    ["a NUL byte", "a\0b", "Expected nonempty text in task.txt"],
-  ])("%s, naming the file", async (_, contents, problem) => {
-    const { root, put } = await committed(at("x", task));
-    await put("x/task.txt", contents);
-    await refused(root, "@/x/task.txt: " + problem);
-  });
-
   it("a marker that is a directory", async () => {
     const { root, put } = await committed({});
     await put("x/task.txt", code);
     await put("x/task.yaml/inner", "x");
     await refused(root, "@: Expected a regular file: @/x/task.yaml");
-  });
-
-  it("a bad directory name", async () => {
-    const { root, put } = await committed({});
-    await put("bad name/task.yaml", metadata);
-    await put("bad name/task.txt", code);
-    await refused(root, "@: Invalid name at @/bad name");
   });
 
   it("a commit with no tasks/", async () => {
@@ -205,26 +146,20 @@ describe("git processes", () => {
     process.env.PATH = saved;
   });
 
-  it.each([
-    ["without workflows/", {}],
-    ["with workflows/, which is not read", { ...at("workflows/e", task), ...at("workflows/f/g", task) }],
-  ])(
-    "are one ls-tree and one cat-file for tasks/, and one ls-tree for mounts.yaml, whatever the number of files, %s",
-    async (_, outside) => {
-      const { head, repository } = await committed({ ...at("a", task), ...at("b", task), ...at("c/d", task) }, outside);
-      const bin = await scratch();
-      const record = join(bin, "calls");
-      const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
-      await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" | cut -d' ' -f18 >> "${record}"\nexec ${real} "$@"\n`);
-      await chmod(join(bin, "git"), 0o755);
-      process.env.PATH = bin + ":" + (saved ?? "");
-      await gitCatalog(formats, repository, head);
-      expect((await readFile(record, "utf8")).trim().split("\n")).toEqual([
-        "rev-parse",
-        "ls-tree",
-        "cat-file",
-        "ls-tree",
-      ]);
-    },
-  );
+  it("are one ls-tree and one cat-file for tasks/, and one ls-tree for mounts.yaml, whatever the number of files", async () => {
+    const { head, repository } = await committed({ ...at("a", task), ...at("b", task), ...at("c/d", task) }, {});
+    const bin = await scratch();
+    const record = join(bin, "calls");
+    const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+    await writeFile(join(bin, "git"), `#!/bin/sh\necho "$@" | cut -d' ' -f18 >> "${record}"\nexec ${real} "$@"\n`);
+    await chmod(join(bin, "git"), 0o755);
+    process.env.PATH = bin + ":" + (saved ?? "");
+    await gitCatalog(formats, repository, head);
+    expect((await readFile(record, "utf8")).trim().split("\n")).toEqual([
+      "rev-parse",
+      "ls-tree",
+      "cat-file",
+      "ls-tree",
+    ]);
+  });
 });

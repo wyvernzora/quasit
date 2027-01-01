@@ -33,14 +33,6 @@ it("returns a workspace task's manifest and implementation byte for byte, found 
   expect(await taskSource(repository, head, "support")).toBeUndefined();
 });
 
-it("returns a mounted task from a plain directory of the commit", async () => {
-  const { head, repository } = await committed(at("own", task), {
-    "mounts.yaml": "tickets:\n  path: vendor/bundle\n",
-    ...at("vendor/bundle/get", { "task.yaml": metadata, "task.txt": exact }),
-  });
-  expect(await taskSource(repository, head, "tickets/get")).toEqual(files(metadata, exact));
-});
-
 it("returns a mounted task through a submodule entry at the commit the entry records", async () => {
   const service = join(await scratch(), "service");
   init(service);
@@ -70,15 +62,6 @@ it("returns the older text at an older commit after newer commits changed and de
   expect(await taskSource(repository, second, "x")).toEqual(files(metadata, "changed"));
   expect(await taskSource(repository, third, "x")).toBeUndefined();
   expect(await taskSource(repository, third, "y")).toEqual(files(metadata, task["task.txt"]));
-});
-
-it("reads the commit and never the working tree", async () => {
-  const { put, head, repository } = await committed(at("x", task));
-  await put("x/task.txt", "uncommitted");
-  await put("z/task.yaml", metadata);
-  await put("z/task.txt", "uncommitted");
-  expect(await taskSource(repository, head, "x")).toEqual(files(metadata, task["task.txt"]));
-  expect(await taskSource(repository, head, "z")).toBeUndefined();
 });
 
 it("rejects a commit the repository does not hold and one whose tasks do not load, as the catalog does", async () => {

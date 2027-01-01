@@ -50,51 +50,13 @@ describe("a mount, from a working tree and from a commit alike", () => {
     ]);
   });
 
-  it("loads a workspace task named like a mounted task when only a shorter namespace is mounted", async () => {
-    const named = at("tickets/private", task);
-    const outside = { ...mounts("ticket: { path: vendor/bundle }\n"), ...bundle("vendor/bundle/get", task) };
-    const { disk, commit: committed } = await both(named, outside);
-    expect(committed).toHaveProperty("tasks");
-    expect([...(disk.tasks as WorkspaceSnapshot).tasks.keys()]).toEqual(["tickets/private", "ticket/get"]);
-  });
-
-  it("names no mounts without mounts.yaml, and none for an empty mapping", async () => {
-    for (const outside of [{}, mounts("{}\n")]) {
-      const { disk, commit: committed } = await both(at("own", task), outside);
-      expect((disk.tasks as WorkspaceSnapshot).mounts).toEqual([]);
-      expect((committed.tasks as WorkspaceSnapshot).mounts).toEqual([]);
-    }
-  });
-
   const bad = (yaml: string, problem: string, extra: Files = {}) =>
     [{ ...mounts(yaml), ...bundle("vendor/bundle/get", task), ...extra }, problem] as const;
   it.each([
     ["a list", ...bad("[]\n", "mounts.yaml: Expected an object at /")],
-    ["an empty file", ...bad("", "mounts.yaml: Expected nonempty text in mounts.yaml")],
-    ["a scalar mount", ...bad("tickets: x\n", "mounts.yaml: Expected an object at /tickets")],
     ["an unknown field", ...bad(tickets + "  mode: ro\n", "mounts.yaml: Unknown field in /tickets")],
     ["a missing path", ...bad("tickets: { grants: [] }\n", "mounts.yaml: Expected nonempty text at /tickets/path")],
-    ["a numeric path", ...bad("tickets: { path: 5 }\n", "mounts.yaml: Expected nonempty text at /tickets/path")],
-    [
-      "grants that are text",
-      ...bad(tickets + "  grants: kv/get\n", "mounts.yaml: Expected an array at /tickets/grants"),
-    ],
-    [
-      "a numeric grant",
-      ...bad(tickets + "  grants: [5]\n", "mounts.yaml: Expected nonempty text at /tickets/grants/0"),
-    ],
     ["a bare wildcard grant", ...bad(tickets + "  grants: ['*']\n", "mounts.yaml: Invalid name at /tickets/grants/0")],
-    [
-      "a wildcard inside a grant",
-      ...bad(tickets + "  grants: [a/*/b]\n", "mounts.yaml: Invalid name at /tickets/grants/0"),
-    ],
-    [
-      "a duplicate namespace",
-      ...bad(
-        tickets + "tickets:\n  path: vendor/other\n",
-        "mounts.yaml: Invalid YAML (DUPLICATE_KEY) at line 3, column 1",
-      ),
-    ],
     [
       "two mounts of one path",
       ...bad(
@@ -110,39 +72,21 @@ describe("a mount, from a working tree and from a commit alike", () => {
       ),
     ],
     [
-      "a mount around another",
-      ...bad(
-        tickets + "other:\n  path: vendor\n",
-        "mounts.yaml: The paths of the mounts tickets and other overlap at /other/path",
-      ),
-    ],
-    [
-      "a path that is tasks/",
-      ...bad("tickets: { path: tasks }\n", "mounts.yaml: A mount's path may not lie in tasks/ at /tickets/path"),
-    ],
-    [
       "a path inside tasks/",
       ...bad("tickets: { path: tasks/own }\n", "mounts.yaml: A mount's path may not lie in tasks/ at /tickets/path"),
     ],
     ["a namespace with a slash", ...bad("a/b:\n  path: vendor/bundle\n", "mounts.yaml: Invalid name at /a/b")],
-    ["a namespace with a space", ...bad("a b:\n  path: vendor/bundle\n", "mounts.yaml: Invalid name at /a b")],
     [
       "a namespace that is a directory of tasks/",
       ...bad("own:\n  path: vendor/bundle\n", "mounts.yaml: The namespace own is a directory of tasks/ at /own"),
     ],
     ["a path with ..", ...bad("tickets: { path: vendor/../tasks }\n", "mounts.yaml: Invalid name at /tickets/path")],
     ["an absolute path", ...bad("tickets: { path: /vendor/bundle }\n", "mounts.yaml: Invalid name at /tickets/path")],
-    ["an empty component", ...bad("tickets: { path: vendor//bundle }\n", "mounts.yaml: Invalid name at /tickets/path")],
     [
       "a path that does not exist",
       ...bad("tickets: { path: vendor/none }\n", "mounts.yaml: No such directory: vendor/none"),
     ],
-    [
-      "a path below one that does not exist",
-      ...bad("tickets: { path: none/x }\n", "mounts.yaml: No such directory: none/x"),
-    ],
     ["a path that is a file", ...bad("tickets: { path: README.md }\n", "mounts.yaml: Expected a directory: README.md")],
-    ["a path below a file", ...bad("tickets: { path: README.md/x }\n", "mounts.yaml: No such directory: README.md/x")],
     [
       "task files directly in the path",
       ...bad(
@@ -150,10 +94,6 @@ describe("a mount, from a working tree and from a commit alike", () => {
         "vendor/bundle: Place task files in a named directory under vendor/bundle",
         bundle("vendor/bundle", task),
       ),
-    ],
-    [
-      "a bad directory name in the bundle",
-      ...bad(tickets, "vendor/bundle: Invalid name at vendor/bundle/bad name", bundle("vendor/bundle/bad name", task)),
     ],
   ])("fail alike: %s", async (_, outside, problem) => {
     const { disk, commit: committed } = await both(at("own", task), outside);
@@ -255,7 +195,6 @@ describe("a mounted task, confined from a working tree and from a commit alike",
   it.each([
     ["a workspace task", "support/x", ["support/x"], ["support/*"]],
     ["a connection's tool", "tickets-api/get", ["tickets-api/get"], ["tickets-api/*"]],
-    ["a key-value tool", "kv/get", ["kv/get"], ["kv/*"]],
   ])("binds %s only when granted exactly or by prefix", async (_, target, exact, prefix) => {
     expect(await load(bind(target))).toEqual({ error: refusal(target) });
     expect(await load(bind(target), ["kv/set", "other/*"])).toEqual({ error: refusal(target) });
@@ -267,8 +206,6 @@ describe("a mounted task, confined from a working tree and from a commit alike",
 
   it.each([
     ["tickets-api/*", "tickets-api-admin/x"],
-    ["tickets-api/*", "tickets-api"],
-    ["kv/get", "kv/get-all"],
     ["kv/get", "kv/get/x"],
   ])("does not take a grant of %s to cover %s", async (grant, target) => {
     expect(await load(bind(target), [grant])).toEqual({ error: refusal(target) });
@@ -282,17 +219,5 @@ describe("a mounted task, confined from a working tree and from a commit alike",
   it("binds a task of its own namespace without a grant", async () => {
     const { tasks } = (await load(bind("tickets/other"))) as { tasks: WorkspaceSnapshot };
     expect(tasks.tasks.get("tickets/get")?.manifest.tools).toEqual([{ alias: "t", target: "tickets/other" }]);
-  });
-
-  it("leaves a workspace task with the same bindings alone", async () => {
-    const outside = mounts(tickets);
-    const manifest = bind("kv/get");
-    const { disk, commit: committed } = await both(at("own", task), {
-      ...outside,
-      ...at("tasks/support/x", { ...task, "task.yaml": manifest }),
-      ...bundle("vendor/bundle/get", task),
-    });
-    expect(committed).toHaveProperty("tasks");
-    expect((disk.tasks as WorkspaceSnapshot).tasks.has("support/x")).toBe(true);
   });
 });

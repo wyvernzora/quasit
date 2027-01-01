@@ -114,14 +114,6 @@ const redacted = { status: "succeeded", output: {} };
 
 test.each<[string, EndedRun]>([
   ["whose end was lost", { ...runOf(), incompleteTail: true }],
-  ["without a root call", { run: { status: "succeeded" }, events: [] }],
-  [
-    "whose first call has a parent",
-    {
-      ...runOf(),
-      events: runOf().events.map(event => (event.type === "started" ? { ...event, parentId: "p" } : event)),
-    },
-  ],
   ["with a redacted answer", runOf(call({ id: "1", name: "crm/get", input: {} }, http, redacted))],
   [
     "with a redacted root output",

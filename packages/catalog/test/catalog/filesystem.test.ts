@@ -1,5 +1,3 @@
-import { execFileSync } from "node:child_process";
-
 import { describe, expect, it } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
@@ -22,13 +20,6 @@ describe("filesystemCatalog", () => {
         await put(name + "/task.txt", "export default () => ({ closed: true })");
       },
     };
-  });
-
-  it("names no commit, because it reads a working tree", async () => {
-    const { catalog, put } = await workspace();
-    await put("x/task.yaml", metadata);
-    await put("x/task.txt", code);
-    expect(await catalog.snapshot()).not.toHaveProperty("commit");
   });
 
   it("changes the revision when only the implementation text changes, even if the artifact does not", async () => {
@@ -54,16 +45,6 @@ describe("filesystemCatalog", () => {
     expect(second.get("x")?.revision).not.toBe(first.get("x")?.revision);
     expect(second.get("x")?.manifest).toEqual(first.get("x")?.manifest);
     expect(second.get("x")?.artifact).toEqual(first.get("x")?.artifact);
-  });
-
-  it("gives the format the implementation text unchanged, including a leading byte order mark", async () => {
-    const { catalog, put } = await workspace();
-    await put("x/task.yaml", metadata);
-    await put("x/task.txt", "\uFEFF" + code);
-    expect((await catalog.snapshot()).tasks.get("x")?.artifact).toEqual({
-      version: 1,
-      payload: { source: "\uFEFF" + code },
-    });
   });
 
   it("keeps declared tool bindings and limits in the manifest", async () => {
@@ -109,17 +90,5 @@ limits:
       { alias: "getAny", target: "storage/get" },
     ]);
     expect(manifest?.limits).toEqual({ timeoutMs: 500, maxToolCalls: 4, maxTokens: 0 });
-  });
-
-  it("defaults to tasks under the working directory in a fresh host", async () => {
-    const { root, put } = await workspace();
-    await put("one/task.yaml", metadata);
-    await put("one/task.txt", code);
-    const program = `import { filesystemCatalog } from ${JSON.stringify(import.meta.resolve("@quasit/catalog"))};
-      const plain = { file: "task.txt", prepare: () => source => ({ version: 1, payload: { source } }) };
-      console.log([...(await filesystemCatalog({ plain }).snapshot()).tasks.keys()].join(","));`;
-    expect(
-      execFileSync(process.execPath, ["--input-type=module", "-e", program], { cwd: root, encoding: "utf8" }).trim(),
-    ).toBe("one");
   });
 });

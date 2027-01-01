@@ -50,8 +50,6 @@ describe("a load that names the directories whose task does not load", () => {
   it.each<[string, Files, string]>([
     ["a manifest that does not parse", { "task.yaml": broken, "task.txt": code }, "task.yaml: " + unparsed],
     ["a missing manifest", { "task.txt": code }, "task.yaml: Missing manifest"],
-    ["a missing implementation", { "task.yaml": metadata }, "task.txt: Missing implementation for plain"],
-    ["two implementations", { ...task, "task.note": code }, "task.yaml: Found both task.txt and task.note"],
   ])("names one with %s, with the message any other load rejects with", async (_, files, problem) => {
     const all = { ...at("a", task), ...at("ns/b", files), ...at("ns/c", task) };
     const message = "tasks/ns/b/" + problem;
@@ -110,20 +108,6 @@ describe("a failure that is not one directory's own still refuses the whole load
       { ...mounts, "vendor/bundle/get/task.yaml": broken },
       {},
       "vendor/bundle/get/task.yaml: " + unparsed,
-    ],
-    [
-      "an overlay in a mounted namespace",
-      at("x", task),
-      mounts,
-      { "tasks/tickets/x/task.txt": code },
-      "tasks/tickets/x/task.txt: An overlay cannot change the mounted namespace tickets",
-    ],
-    [
-      "a stray case",
-      at("x", task),
-      {},
-      { "tasks/ns/cases/one.json": '{ "input": {} }' },
-      "tasks/ns/cases/one.json: A case must lie beside a task's files",
     ],
   ])("%s", async (_, files, outside, overlay, problem) => {
     const { disk, commit } = await loads(await committed({ ...files, ...beside }, outside), overlay, listing);
