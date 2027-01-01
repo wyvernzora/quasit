@@ -1,4 +1,5 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
+import { getTransactionalDataSource } from "@dbos-inc/dbos-sdk/internal/decorators";
 import { NodePostgresDataSource } from "@dbos-inc/node-pg-datasource";
 
 import type { Queryable } from "../store/queryable.js";
@@ -54,6 +55,15 @@ export async function localChange(name: string, change: (db: Queryable) => Promi
     throw isSafeFailure(error) ? safeFailure(error) : error;
   }
 }
+
+/**
+ * Have the data source delete the answers that it keeps of the run's changes, apart from the library's steps. It does so
+ * itself only when a run succeeds or fails, and the library does not when it deletes a run. It waits up to 10 seconds
+ * for a change of another run that is under way, and then fails.
+ */
+export const forgetLocalChanges = async (id: string) => {
+  await getTransactionalDataSource(dataSource.name).deleteCheckpoints?.(id, 0);
+};
 
 /** The client until `end`. A query sent on it later would be outside the transaction, or in that of another change. */
 function lend(client: Queryable) {

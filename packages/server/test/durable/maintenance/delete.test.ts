@@ -7,7 +7,7 @@ import { inTransaction } from "../../../dist/durable/cancellation/transaction.js
 import { type DeletingHost, deleteWorkflows } from "../../../dist/durable/maintenance/delete.js";
 import { lookForRows } from "../../../dist/durable/maintenance/look.js";
 import { unhurried } from "../../support/durable/cancelling.ts";
-import { startedRun } from "../../support/durable/deleting.ts";
+import { endedRun } from "../../support/durable/deleting.ts";
 import { storedRun } from "../../support/durable/recorded.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { columnsHolding } from "../../support/durable/traces.ts";
@@ -33,9 +33,8 @@ const insertStatus = (id: string) => `INSERT INTO dbos.workflow_status (workflow
 durableTest("a run leaves no row behind, and those of its child and of another run stay", async ({ durable }) => {
   const { database } = durable;
   const places = (id: string) => columnsHolding(id, database);
-  const run = await startedRun();
-  const neighbour = await startedRun();
-  await Promise.all([run.end(), neighbour.end()]);
+  const run = await endedRun();
+  const neighbour = await endedRun();
   const before = await places(neighbour.id);
   expect(before).toEqual([
     "notifications.destination_uuid",
@@ -59,6 +58,20 @@ durableTest("a run leaves no row behind, and those of its child and of another r
     "workflow_status.workflow_uuid",
   ]);
   expect(await places(neighbour.id)).toEqual(before);
+});
+
+durableTest("the kept answers of a cancelled run's local changes go with it", async ({ durable }) => {
+  const { database } = durable;
+  const { id } = await endedRun("cancel");
+  expect(await columnsHolding(id, database)).toContain("transaction_completion.workflow_id");
+  const ids: string[] = [id];
+  const reusing: Library = {
+    deleteWorkflows: (...given) => {
+      ids[0] = "of another call";
+      return DBOS.deleteWorkflows(...given);
+    },
+  };
+  expect(await deleterOf(database)(ids, reusing)).toEqual(proven(id));
 });
 
 /** A row of each table that holds any of a workflow, which its first column names. */

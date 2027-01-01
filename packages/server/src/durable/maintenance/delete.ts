@@ -6,6 +6,7 @@ import { guarded, validText } from "../../store/failure.js";
 import { unlessAborted } from "../cancellation/gate.js";
 import { inTransaction } from "../cancellation/transaction.js";
 import type { Sessions } from "../changes/transaction.js";
+import { forgetLocalChanges } from "../local-change.js";
 
 import { type Look, lookForRows } from "./look.js";
 
@@ -39,6 +40,16 @@ export async function deleteWorkflows(
   }
   validText(...ids);
   signal.throwIfAborted();
-  await unlessAborted(signal, guarded(library.deleteWorkflows([...ids], false)));
+  await unlessAborted(signal, deleteByLibrary(library, ids, signal));
   return inTransaction(sessions, { signal, work: session => lookForRows(session, ids) });
+}
+
+async function deleteByLibrary(library: DeletingHost["library"], ids: readonly string[], signal: AbortSignal) {
+  await guarded(library.deleteWorkflows([...ids], false));
+  // Last, since an execution that no longer finds its run keeps no further answer. One that fails, as when a change is
+  // under way for too long, fails the whole batch.
+  for (const id of ids) {
+    signal.throwIfAborted();
+    await guarded(forgetLocalChanges(id));
+  }
 }
