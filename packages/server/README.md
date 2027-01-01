@@ -675,6 +675,82 @@ clock.
 The server neither calls `openSavedChecks` nor creates the tables. No route asks for a check, `ContractSource` has
 no implementation that asks the connections, and nothing publishes or runs a task by what a check found.
 
+## What a run of saved versions was made from
+
+A durable run has one argument, which is sealed. `src/saved/read/` proves that the argument and the saved versions
+of a run are those that it was admitted with, before a source is shown or the body of the run does anything. The
+server does not open it yet, and no run is admitted of saved versions.
+
+`RunSelectors` in `src/durable/admission/selectors.ts` says what an admission selected: the epoch and the origin, the
+activation or the rules and the case of a test, the settings, the snapshot with the digest of its members, the
+evidence of the check, and every task that the root reaches, with its version, digests, ABI and bindings. They are
+sealed in the argument and kept beside the run in the clear, with the SHA-256 of the sealed argument. Nothing keeps
+them yet. `form` is the number of their form. Another set of members is another form.
+
+### Order of a read
+
+`SavedRunReader.source` answers the source of one task of a run:
+
+1. The admission is read, which holds no payload. `mayRead` is asked about the actor, also for a run that is not
+   there, so that a fault or a wait tells nobody which runs exist. The task has to be one that the run reaches.
+   Otherwise the answer is `refused`, and nothing else is read.
+2. The argument is read by the run's ID and the epoch that it was admitted in, without its result. The run that the
+   library answers has to have that ID, epoch, workflow and application, whatever its filter let pass.
+3. It has to be one string with the admitted digest. Only then is it opened, for that run alone, and its selectors
+   compared with those in the clear.
+4. The selectors are compared with what is stored: the settings, the activation, the evidence by its checksum,
+   and the members of the snapshot. Settings are held to their ID and the digest beside them, and not to the
+   bytes of their policy, since nothing defines yet how that digest is made. A live run has those of its
+   activation, as they can be changed after the publication that its evidence is of, and a test those of its
+   evidence. The version and the product of each task that the run reaches, and its case, are read and have to
+   have their digests. No other version is read. The tasks that are reached and their bindings are made again
+   from those versions. A test has to call the connections and the built-in tools by the names in its evidence.
+   Those of a live run can have been renamed since the check, and are taken as admitted.
+5. The admission is read again and `mayRead` is asked again, whatever was found. A run that is gone by then, or is to
+   go, is `deleted`, and one that the actor may no longer see is `refused`.
+
+The names and the draft of today are never asked. That evidence has expired says nothing against a run that it
+admitted. Nothing is compiled, and a product is not decoded.
+
+A read keeps its place also when its caller has given up, and there are only as many as `limits` says. The place
+is free once the read has ended, its last look at the admission and the permission included. The reader of the
+sealed argument has places and a limit of its own. If that limit ends the wait, the place here can be free
+before the library's query has ended, which then keeps its place there. Give that reader the client of
+`openSealedReads`, which ends each read itself and repeats none.
+
+### Answers of a read
+
+| Answer        | Meaning                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `proven`      | The task as its author wrote it, with what was selected, and the case of a test.       |
+| `refused`     | There is no such run, the actor may not see it, or it does not reach the task.         |
+| `deleted`     | It was decided that the run goes, maybe while it was read.                             |
+| `unavailable` | Too much is read at once, or a read failed or was late. It says nothing of the run.    |
+| `damaged`     | The run is not what was admitted. Its `damage` says how. Other runs are not concerned. |
+
+| Damage               | What was found                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------- |
+| `missing_status`     | The library has no such run in that epoch.                                                  |
+| `wrong_scope`        | It answered another run, or one that names no application.                                  |
+| `missing_input`      | The run has no argument.                                                                    |
+| `invalid_shape`      | It is not one string, or the library cannot decode it.                                      |
+| `digest_mismatch`    | It is another string than the admitted one, such as one that an earlier run of the ID left. |
+| `key_missing`        | The server does not have the key that the argument names.                                   |
+| `unreadable`         | It does not open as the argument of this run.                                               |
+| `selector_mismatch`  | The sealed selectors are not those in the clear. `selector` names the first that differs.   |
+| `selection_mismatch` | What is stored is not what was selected. `selector` names the first that differs.           |
+| `damaged_record`     | A version, a product or the evidence is gone, was changed or cannot be read.                |
+
+No answer and no error quotes what is stored.
+
+### In the body of a run
+
+The body of a run is given its argument, and must not ask the library for it, which would record a step. It calls
+`suppliedArgument`, which reads nothing, and `requireAdmitted` once the admission is read. `suppliedArgument` needs
+all arguments of the run to refuse one that has more than one. The body is handed only the first today, so whoever
+registers it has to count them before.
+`provenRun` then reads the saved versions as for the reader.
+
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
