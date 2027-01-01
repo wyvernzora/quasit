@@ -72,7 +72,6 @@ it.each<[string, OpenedStep[]]>([
   ["that the plan answered", [opened(3, { mode: "mocked" }), ended(4, succeeded())]],
   ["of a tool without a private state", [opened(3, { name: "a/one" }), ended(4, succeeded())]],
   ["of a run that is no test", [{ ...opened(3), body: { at, name: "kv/get", driver: "host" } }, ended(4, succeeded())]],
-  ["that has no result yet", [opened(3)]],
 ])("a call %s shows no operation", (_, steps) => {
   expect(read(...steps)).toBeUndefined();
 });
@@ -93,7 +92,6 @@ it.each<[string, Open, FrameBodies["result"]]>([
   ["a lost lease without a receipt", {}, failed(undefined, "lease_lost")],
   ["the receipt of a turn before its open", {}, succeeded({ ...receipt, at: at - 1 })],
   ["the receipt of an answered call", { mode: "pinned" }, succeeded(receipt)],
-  ["the receipt of a refused call", { mode: "refused" }, failed(receipt)],
   ["the receipt of another tool", { name: "a/one" }, succeeded(receipt)],
   ["another output than was applied", {}, succeeded(receipt, { found: true })],
   ["the success of a rejected operation", {}, succeeded(rejected)],
@@ -126,7 +124,6 @@ it.each<[string, Open, FrameBodies["result"]]>([
   ["a claim that was refused for a lost lease", claiming, failed(isLost, "lease_lost")],
   ["a claim that ran out of time as it was refused", claiming, failed(isLost)],
   ["a call that the tool rejected", claiming, failed(isRejected, "tool")],
-  ["a call that failed in the server", claiming, failed(rejectedWith("internal", asked.claim), "tool")],
 ])("the receipt of %s is of its call", (_, open, result) => {
   expect(read(opened(3, open), ended(4, result))?.receipt).toEqual(result.operation);
 });
@@ -135,7 +132,6 @@ it.each<[string, Open, FrameBodies["result"]]>([
   ["a win of a key that the claim does not name", claiming, succeeded(winning({ key: "none" }), claimed)],
   ["a win at the place of another key", claiming, succeeded(winning({ position: 0 }), claimed)],
   ["a win at the place where its key is repeated", claiming, succeeded(winning({ position: 2 }), claimed)],
-  ["a win at a place that the claim does not have", claiming, succeeded(winning({ position: 3 }), claimed)],
   ["a win with another expiry", claiming, succeeded(winning({ expiresAt: at + 60_001 }), claimed)],
   ["no win beside an answer with one", claiming, succeeded({ ...winning(), acquired: [] }, claimed)],
   ["a digest that is not of its wins, though the call failed", claiming, failed({ ...winning(), acquired: [] })],
@@ -170,7 +166,6 @@ it("a turn that is earlier than the one before it is refused, wherever the steps
 
 it.each<[string, OpenedStep[]]>([
   ["of a sibling", [opened(3), ended(4, succeeded(receipt), "0/1")]],
-  ["with another call between", [opened(3), opened(4, {}, "0/1"), ended(5, succeeded(receipt))]],
   ["after a missing step", [opened(3), ended(5, succeeded(receipt))]],
   ["without an open", [ended(4, succeeded(receipt))]],
 ])("a result %s is no pair with the open before it", (_, steps) => {

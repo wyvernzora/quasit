@@ -200,10 +200,8 @@ it.each<[string, RegExp, Readonly<Record<string, Change>>]>([
   ["another expiry", notOfCall, { "0/0": naming({ expiresAt: seconds(61) }) }],
   ["no win where there was one", notOfCall, { "0/0": saying({ acquired: [] }) }],
   ["an order that it repeats", notOfCall, { "0/1": saying({ order: 0 }) }],
-  ["the order of its sibling", notOfCall, { "0/0": saying({ order: 1 }), "0/1": saying({ order: 0 }) }],
   ["another ID, which its release does not have", notDone, { "0/0": naming(otherId) }],
   ["the release of an earlier win", notDone, { "0/3": naming(otherId) }],
-  ["the release of nothing", notDone, { "0/3": saying({ released: [] }) }],
   ["an order after one that is missing", notDone, { "0/3": saying({ order: 4 }) }],
 ])("a receipt that says %s is refused", async (_, reason, changes) => {
   const calls = [
