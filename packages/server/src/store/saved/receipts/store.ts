@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import { codes, QuasitError } from "@quasit/core";
 
+import { nowMs } from "../../database-clock.js";
 import { guarded, validText } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
 
@@ -61,17 +62,29 @@ VALUES ($1, $2, $3, $4, $5)`;
 const finishPending = `UPDATE quasit_command_receipt SET result = $3
 WHERE restore_epoch = $1 AND request_id = $2 AND result IS NULL`;
 
-/**
- * Raises the floor no further than the database's clock, so that no window is refused before the clock reached its end.
- * A floor that is there already stays, also when it is ahead of a clock that was set back.
- */
-const raiseFloor = `INSERT INTO quasit_command_receipt_floor AS floor (restore_epoch, retired_through)
-VALUES ($1, least($2::bigint, floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint))
-ON CONFLICT (restore_epoch) DO UPDATE SET retired_through = greatest(floor.retired_through, excluded.retired_through)`;
+/** Whoever sends a command waits while these are removed. */
+const mostAtOnce = 5_000;
 
-const deleteFinished = `DELETE FROM quasit_command_receipt AS receipt USING quasit_command_receipt_floor AS floor
-WHERE receipt.restore_epoch = $1 AND floor.restore_epoch = receipt.restore_epoch
-  AND receipt.expires_at <= floor.retired_through AND receipt.result IS NOT NULL`;
+/**
+ * The floor rises only to the last window whose receipt goes, since it never falls: raised to the time, it would close
+ * the windows of everybody if the clock was ahead and is put right.
+ */
+const retireFinished = `WITH retired AS (
+  DELETE FROM quasit_command_receipt WHERE (restore_epoch, request_id) IN (
+    SELECT restore_epoch, request_id FROM quasit_command_receipt
+    WHERE restore_epoch = $1 AND expires_at <= least($2::bigint, (SELECT ${nowMs})) AND result IS NOT NULL
+    ORDER BY expires_at LIMIT ${String(mostAtOnce)})
+  RETURNING expires_at
+), raised AS (
+  INSERT INTO quasit_command_receipt_floor AS floor (restore_epoch, retired_through)
+  SELECT $1, max(expires_at) FROM retired HAVING count(*) > 0
+  ON CONFLICT (restore_epoch) DO UPDATE SET retired_through = greatest(floor.retired_through, excluded.retired_through)
+)
+SELECT count(*)::int AS gone FROM retired`;
+
+const deleteEarlier = `DELETE FROM quasit_command_receipt WHERE (restore_epoch, request_id) IN (
+  SELECT restore_epoch, request_id FROM quasit_command_receipt WHERE restore_epoch < $1
+  LIMIT ${String(mostAtOnce)})`;
 
 /** The request ID is among the fields, so two receipts do not show that their commands were the same. */
 function bindingOf(key: Uint8Array, { requestId, principal, operation, preconditions, intent }: Command) {
@@ -173,13 +186,23 @@ export async function finishCommand(
 }
 
 /**
- * Remove the finished receipts of an epoch whose windows closed at or before `through`, in epoch milliseconds, and
- * refuse those commands from then on. A pending one keeps its receipt.
+ * Remove finished receipts of an epoch whose windows closed at or before `through`, in epoch milliseconds, the oldest
+ * first, and refuse those commands from then on, whatever the clock says. A command without a receipt is refused by the
+ * clock alone if its window closed after all of theirs. A pending one keeps its receipt. Answers how many went, which is
+ * not all at once: call it again until none does. One that is still there answers as before.
  */
-export async function retireReceipts(session: Queryable, restoreEpoch: string, through: number) {
+export async function retireReceipts(session: Queryable, restoreEpoch: string, through: number): Promise<number> {
   if (!Number.isSafeInteger(through)) {
     throw new QuasitError(codes.invalid, "Receipts are retired through a whole millisecond");
   }
-  await guarded(session.query(raiseFloor, [restoreEpoch, through]));
-  await guarded(session.query(deleteFinished, [restoreEpoch]));
+  const { rows } = await guarded(session.query(retireFinished, [restoreEpoch, through]));
+  return (rows as { readonly gone: number }[])[0]?.gone ?? 0;
+}
+
+/**
+ * Remove receipts of the epochs before that of the workspace, pending ones too, as many at once as above. Commands are
+ * only ever looked up in the epoch of the workspace, which never goes back, and an ID of another one is `invalid`.
+ */
+export async function removeEarlierReceipts(session: Queryable, restoreEpoch: string): Promise<number> {
+  return (await guarded(session.query(deleteEarlier, [restoreEpoch]))).rowCount ?? 0;
 }

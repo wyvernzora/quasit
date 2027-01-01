@@ -511,7 +511,8 @@ call to be made.
   nothing was saved.
 - A save, a start, the opening of a review, a publication and a change of the settings are commands, each bound to the
   bytes of its body. The same bytes with the same `requestId` get the first result again, and other bytes get `409` with
-  `reused`, also where only white space differs.
+  `reused`, also where only white space differs. Once its [receipt is deleted](#what-is-deleted-again), either gets
+  `410` with `expired`, unless the workspace was restored since.
 - The lookup of a command carries out nothing. It tells a recorded command as the command itself is answered when it is
   sent again, and also asks for the right to the operation that its receipt names.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells

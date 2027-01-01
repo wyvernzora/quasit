@@ -8,6 +8,7 @@ import {
   findCommand,
   finishCommand,
   lookUpCommand,
+  removeEarlierReceipts,
   retireReceipts,
   startCommand,
 } from "../../../../src/store/saved/receipts/store.js";
@@ -216,17 +217,49 @@ withPostgres("the receipts of commands", url => {
     expect(await startLocked(session, unsent)).toEqual({ status: "started" });
   });
 
+  it("close no window that is still to be used when they are retired by a clock that was ahead", async () => {
+    const { session, setClock } = await receiptTables(url());
+    const monthMs = 30 * 86_400_000;
+    const retire = () => underLock(session, () => retireReceipts(session, "0", start + monthMs));
+    await setClock(start + monthMs);
+    expect(await retire()).toBe(0);
+    await setClock(start);
+    const due = commandOf();
+    expect(await startLocked(session, due)).toEqual({ status: "started" });
+    await underLock(session, () => finishCommand(session, due, result));
+    await setClock(start + monthMs);
+    expect(await retire()).toBe(1);
+    await setClock(start);
+    expect(await startLocked(session, due)).toEqual({ status: "expired" });
+    const next = commandOf({ nonce: "nonce-2", expiresAt: start + 1_001 });
+    expect(await startLocked(session, next)).toEqual({ status: "started" });
+  });
+
   it("are retired in one restore epoch without a change to another", async () => {
     const { session, setClock } = await receiptTables(url());
     const command = commandOf();
     await startLocked(session, command);
     await underLock(session, () => finishCommand(session, command, result));
+    // The same command in the next epoch, which raises the floor of that one.
+    await session.query(`INSERT INTO quasit_command_receipt
+      SELECT 1, request_id, expires_at, operation, binding, result FROM quasit_command_receipt`);
     await setClock(start + 5_000);
-    await underLock(session, () => retireReceipts(session, "1", start + 5_000));
+    expect(await underLock(session, () => retireReceipts(session, "1", start + 5_000))).toBe(1);
     expect(await startLocked(session, command)).toEqual({ status: "finished", result });
     // Only the floor of the other epoch could refuse this one.
     await setClock(start);
     expect(await startLocked(session, commandOf({ nonce: "nonce-2" }))).toEqual({ status: "started" });
+  });
+
+  it("go with an earlier restore epoch, also unfinished ones, and stay in that of the workspace", async () => {
+    const { session } = await receiptTables(url());
+    const command = commandOf();
+    await startLocked(session, command);
+    expect(await underLock(session, () => removeEarlierReceipts(session, "0"))).toBe(0);
+    expect(await startLocked(session, command)).toEqual({ status: "pending" });
+    expect(await underLock(session, () => removeEarlierReceipts(session, "1"))).toBe(1);
+    expect(await receipts(session)).toEqual([]);
+    expect(await startLocked(session, { ...command, restoreEpoch: "1" })).toEqual({ status: "invalid" });
   });
 
   it("are found by the request ID alone, by who was issued its window", async () => {
