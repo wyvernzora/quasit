@@ -1,4 +1,4 @@
-import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
+import type { ErrorObject, ValidateFunction } from "ajv/dist/2020.js";
 import type { Context, MiddlewareHandler } from "hono";
 
 import { type ApiDocument, apiDocument } from "@quasit/api";
@@ -8,14 +8,8 @@ import { jsonBody } from "../runs/request.js";
 import { declaredNames } from "./declared-names.js";
 import { refusal, type Refused } from "./refusal.js";
 import { bodySchema, find, parametersSchema } from "./schema.js";
+import { validator } from "./validator.js";
 import { parameterValues } from "./values.js";
-
-/**
- * The keys of an OpenAPI document outside its schemas, and the annotations OpenAPI adds to a schema, which the
- * validator holds without reading.
- */
-const documentKeys = ["openapi", "info", "security", "tags", "paths", "components", "webhooks"];
-const annotations = ["example", "xml", "externalDocs"];
 
 /** The request's JSON body, absent when it has none and `null` when it is not JSON, which a schema may allow. */
 async function bodyOf(c: Context) {
@@ -23,16 +17,6 @@ async function bodyOf(c: Context) {
     return {};
   }
   return { body: (await jsonBody(c)) ?? null };
-}
-
-/**
- * A validator over the document, which it holds as `api`. It reads a `discriminator`, so a value is checked by the one
- * schema of a `oneOf` that its tag names and a refusal gives that schema's rule, not the first schema's.
- */
-function validator(document: ApiDocument) {
-  const ajv = new Ajv2020({ strict: true, discriminator: true });
-  ajv.addVocabulary([...documentKeys, ...annotations]);
-  return ajv.addSchema(document, "api");
 }
 
 /** Each middleware `checked` made, with the operation it checks, so a test can see that a route is held. */

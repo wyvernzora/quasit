@@ -12,15 +12,8 @@ import type { Publish } from "../publish/gate.js";
 import { pageRoute } from "./page-route.js";
 import { apiGuard } from "./guard.js";
 import { fail, failure } from "./failure.js";
-import {
-  checkRoutes,
-  pullRoutes,
-  readRoutes,
-  type RoutePaths,
-  settingsRoutes,
-  sourceRoutes,
-  workspaceRoutes,
-} from "./route-groups.js";
+import { refuseOtherMethods } from "./methods.js";
+import { checkRoutes, pullRoutes, readRoutes, settingsRoutes, sourceRoutes, workspaceRoutes } from "./route-groups.js";
 
 export interface ApiRoutes extends RunRoutes {
   /** Answers `GET /contracts`. A rejection is answered by its code, as a run's refusal is. */
@@ -65,13 +58,4 @@ export function apiApp(routes: ApiRoutes, ready: () => boolean, pull?: Pull, sou
   app.notFound(c => fail(c, "not_found"));
   app.onError((error, c) => failure(c, error));
   return app;
-}
-
-function refuseOtherMethods(app: Hono, paths: RoutePaths) {
-  for (const [path, allow] of paths) {
-    app.all(path, c => {
-      c.header("Allow", allow);
-      return fail(c, "method_not_allowed");
-    });
-  }
 }
