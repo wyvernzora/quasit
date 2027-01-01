@@ -4,7 +4,7 @@ import { answerWithin } from "../bounded-reads.js";
 import { type MayRead, runTraceReader, type TraceFailure, traceLimits } from "../inspect/read.js";
 import type { AskedRun } from "../inspect/stored.js";
 import type { RunTrace } from "../inspect/trace.js";
-import { readRun, type RunMetadata } from "../metadata.js";
+import { readRunsById, type RunMetadata, stillThere } from "../metadata.js";
 import type { SealedReads } from "../read-pool.js";
 import type { RunFacts } from "../summary/classification.js";
 import { readFacts, type RunSources } from "../summary/facts.js";
@@ -95,9 +95,13 @@ export function runTreeReader({ sessions, keys, rule, ...sources }: TreeSources,
 
 async function recordedOf(sources: RunSources, id: string, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const metadata = await readRun(sources, id);
+  const runs = await readRunsById(sources, [id]);
   signal?.throwIfAborted();
-  return { metadata, facts: await readFacts(sources, metadata ? [metadata] : []) };
+  const facts = await readFacts(sources, runs);
+  signal?.throwIfAborted();
+  const [metadata] = await stillThere(sources, runs);
+  signal?.throwIfAborted();
+  return { metadata, facts };
 }
 
 /** The run at the moment that its steps are of. It is read after them, so it can have ended since. */

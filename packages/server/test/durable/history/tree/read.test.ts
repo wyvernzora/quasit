@@ -124,6 +124,18 @@ it("a run that ends while it is read is shown as it ended", async () => {
   expect(await read(run, everything)).toMatchObject({ run: { status: "succeeded" }, incomplete: [], tree: ended });
 });
 
+it("an old run that is deleted before what is recorded of it is read has no tree", async () => {
+  const { change, client, database } = await saved("SUCCESS", whole);
+  await change("one", "completed_at = 1");
+  const listWorkflows = async (options: GetWorkflowsInput) => {
+    const found = await client.listWorkflows(options);
+    await client.deleteWorkflow("one");
+    return found;
+  };
+  const read = await treesOf(database, undefined, { library: { listWorkflows } });
+  expect(await read(run, everything)).toEqual({ failure: "missing_status" });
+});
+
 it("a run whose status is never that of its steps is shown as it was when they were read", async () => {
   const { database, client } = await saved("PENDING", unanswered);
   const listWorkflows = async (options: GetWorkflowsInput) =>

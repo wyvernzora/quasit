@@ -1,4 +1,4 @@
-import { readRunPage, type RunPosition } from "../metadata.js";
+import { readRunPage, type RunPosition, stillThere } from "../metadata.js";
 
 import type { ReadBounds } from "./bounds.js";
 import { readFacts, type RunSources } from "./facts.js";
@@ -19,8 +19,8 @@ export interface ClassifiedListQuery extends ClassifiedPageQuery {
  *
  * It is no snapshot. Each run is shown as it was when its page was read, and its place never changes, so none is
  * answered twice, and none is passed over that was there from the start and still matches when its page is read. One
- * that is created, or whose creation is committed, meanwhile may be answered or not. Rejects as `readRunPage` does, and
- * as unavailable if anything that classifies a run cannot be read.
+ * that is created, or whose creation is committed, meanwhile may be answered or not, as may one that is deleted. Rejects
+ * as `readRunPage` does, and as unavailable if anything that classifies a run cannot be read.
  */
 export async function listClassifiedRuns(
   sources: RunSources,
@@ -38,7 +38,8 @@ export async function listClassifiedRuns(
       ...(page.next && { after: page.next }),
     });
     const facts = await readFacts(sources, listed.runs);
-    page = classifiedPage(listed, facts, { ...query, limit: page.missing });
+    const runsLeft = await stillThere(sources, listed.runs);
+    page = classifiedPage({ ...listed, runs: runsLeft }, facts, { ...query, limit: page.missing });
     runs.push(...page.runs);
   }
   return { ...page, runs };

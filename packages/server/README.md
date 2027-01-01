@@ -2181,8 +2181,9 @@ application included, and not the runs that match: a list of `blocked` runs fail
 millisecond.
 
 An answer is no snapshot, and neither are the pages after each other. Each run is shown as it was when it was
-read. One that is created, or whose creation is committed, while the list is read may be answered or not. None is
-passed over that was there from the start and still matches when its page is read, and none is answered twice.
+read. One that is created, or whose creation is committed, while the list is read may be answered or not, as may one
+that [is deleted](#deletion) meanwhile. None is passed over that was there from the start and still matches when its
+page is read, and none is answered twice.
 
 `readClassifiedStats` counts in one pass, up to the instant that it is given, the runs created in the window
 and in the one before. Each window has its start and not its end. It also counts as active every

@@ -2,6 +2,7 @@ import type { GetWorkflowsInput, WorkflowStatus, WorkflowStatusString } from "@d
 
 import { guarded } from "../../store/failure.js";
 import type { postgresInterruptionStore, RunInterruption } from "../../store/interruptions/store.js";
+import { keptMs } from "../../store/saved/admitted/expired.js";
 import { metadataOfRuns, type RunAttributes, type RunLibrary, type RunRecord, runRecord } from "../records.js";
 
 /** A run as the library keeps it, without its input or result, and the mark it has if it was interrupted. */
@@ -93,8 +94,27 @@ export async function readRunsById(
   return found.map(run => runMetadata(run, marks.get(run.workflowID)));
 }
 
-/** The run of this ID, or nothing if there is none. */
-export const readRun = async (sources: RunMetadataSources, id: string) => (await readRunsById(sources, [id]))[0];
+/** As much as the clock of this process may differ from that of the database. */
+const clockSlackMs = 86_400_000;
+
+/**
+ * Those of these runs that are still there, in their order. One that is old enough to be deleted can be gone with what
+ * was recorded of it before that was read, and would then be told as another end than it had. Only for such runs is the
+ * listing read again.
+ */
+export async function stillThere(
+  { library }: Pick<RunMetadataSources, "library">,
+  runs: readonly RunMetadata[],
+): Promise<RunMetadata[]> {
+  const oldSince = Date.now() - keptMs + clockSlackMs;
+  const old = new Set(runs.filter(({ completedAt = Infinity }) => completedAt < oldSince).map(({ id }) => id));
+  if (old.size === 0) {
+    return [...runs];
+  }
+  const ask = async () => library.listWorkflows({ ...metadataOfRuns, workflowIDs: [...old] });
+  const found = new Set((await guarded(ask())).map(({ workflowID }) => workflowID));
+  return runs.filter(({ id }) => !old.has(id) || found.has(id));
+}
 
 /** The library's own filter also lets a workflow pass that names no application. */
 const isOwnRun = ({ applicationName, workflowName }: WorkflowStatus) =>

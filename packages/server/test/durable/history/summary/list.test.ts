@@ -1,8 +1,10 @@
-import { expect, it } from "vitest";
+import type { GetWorkflowsInput } from "@dbos-inc/dbos-sdk";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import type { ReadBounds } from "../../../../dist/durable/history/summary/bounds.js";
 import type { RunSources } from "../../../../dist/durable/history/summary/facts.js";
 import { type ClassifiedListQuery, listClassifiedRuns } from "../../../../dist/durable/history/summary/list.js";
+import { keptMs } from "../../../../dist/store/saved/admitted/expired.js";
 import { classifiedWorld, recordedSources, withoutPayloads } from "../../../support/durable/classified.ts";
 
 /** Epoch milliseconds. */
@@ -54,6 +56,24 @@ it("answers the runs of every queue and epoch once in one order, and nothing for
   expect(listings.every(({ loadInput, loadOutput }) => loadInput === false && loadOutput === false)).toBe(true);
   expect(new Set(skipsAsked.flat())).toEqual(new Set(all));
   expect(statements.filter(text => !/FROM quasit_run_(interruption|cancellation) /.test(text))).toEqual([]);
+});
+
+it("leaves out an old run that is deleted before what is recorded of it is read, and none that is there", async () => {
+  const world = await classifiedWorld();
+  const old = { status: "CANCELLED", completedAt: at + 1 };
+  const agesMeanwhile = { at: at - 1, completedAt: Date.now() - keptMs + 86_460_000 };
+  await world.storeAll({ gone: { at, ...old }, kept: { at, ...old }, agesMeanwhile });
+  const { sources } = recordedSources(world);
+  onTestFinished(() => void vi.useRealTimers());
+  const listWorkflows = async (options: GetWorkflowsInput) => {
+    const found = await sources.library.listWorkflows(options);
+    await world.client.deleteWorkflow("gone");
+    vi.useFakeTimers({ toFake: ["Date"], now: options.workflowIDs ? Date.now() + 120_000 : Date.now() });
+    return found;
+  };
+  expect(await list({ ...sources, library: { listWorkflows } }, { limit: 3 })).toEqual({
+    ...{ ids: ["kept", "agesMeanwhile"], missing: 0 },
+  });
 });
 
 it("ends at its last match when a page holds more than it may answer", async () => {
