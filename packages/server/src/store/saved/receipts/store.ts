@@ -31,15 +31,24 @@ export type SettledCommand =
   /** The ID is malformed, or its window was not issued to this principal in this restore epoch. */
   | { readonly status: "invalid" };
 
+export type SentCommand = Pick<Command, "restoreEpoch" | "requestId" | "principal">;
+
+export type FoundCommand =
+  | { readonly status: "pending"; readonly operation: string }
+  | { readonly status: "finished"; readonly operation: string; readonly result: Uint8Array }
+  | { readonly status: "expired" | "invalid" }
+  | { readonly status: "unseen" };
+
 interface ReceiptRow {
-  /** Null without a receipt. */
+  /** Null without a receipt, as the operation is. */
   readonly binding: Buffer | null;
+  readonly operation: string | null;
   readonly result: Buffer | null;
   readonly isOpen: boolean;
 }
 
 /** One row whatever is stored, in one statement, so that it never sees a receipt gone and the floor not yet raised. */
-const readReceipt = `SELECT receipt.binding, receipt.result,
+const selectReceipt = `SELECT receipt.binding, receipt.operation, receipt.result,
   $3::bigint > extract(epoch FROM clock_timestamp()) * 1000
     AND $3::bigint > coalesce(floor.retired_through, 0) AS "isOpen"
 FROM (SELECT 1) AS always
@@ -74,16 +83,18 @@ function bindingOf(key: Uint8Array, { requestId, principal, operation, precondit
   return keyedDigest(key, ["quasit command binding 1", requestId, principal, operation, preconditions, intent]);
 }
 
-function recorded({ result }: ReceiptRow): SettledCommand {
-  return result ? { status: "finished", result } : { status: "pending" };
+async function readReceipt(db: Queryable, { restoreEpoch, requestId }: SentCommand, { expiresAt }: WindowParts) {
+  const { rows } = await guarded(db.query(selectReceipt, [restoreEpoch, requestId, expiresAt]));
+  return rows[0] as ReceiptRow;
 }
 
-function refusalOf(key: Uint8Array, command: Command, parts: WindowParts, isOpen: boolean) {
-  if (parts.restoreEpoch !== command.restoreEpoch || !isAuthentic(key, command.principal, parts)) {
-    return "invalid";
-  }
-  return isOpen ? undefined : "expired";
-}
+const recorded = ({ result }: ReceiptRow) =>
+  result ? ({ status: "finished", result } as const) : ({ status: "pending" } as const);
+
+const unrecorded = ({ isOpen }: ReceiptRow) => ({ status: isOpen ? "unseen" : "expired" }) as const;
+
+const isIssued = (key: Uint8Array, { restoreEpoch, principal }: SentCommand, parts: WindowParts) =>
+  parts.restoreEpoch === restoreEpoch && isAuthentic(key, principal, parts);
 
 /**
  * What is already decided about a command, or `unseen` if nothing is and it could still be started. Only reads, so it
@@ -101,12 +112,28 @@ export async function findCommand(
   if (!parts) {
     return { status: "invalid" };
   }
-  const { rows } = await guarded(db.query(readReceipt, [command.restoreEpoch, command.requestId, parts.expiresAt]));
-  const row = rows[0] as ReceiptRow;
+  const row = await readReceipt(db, command, parts);
   if (row.binding) {
     return timingSafeEqual(row.binding, binding) ? recorded(row) : { status: "conflict" };
   }
-  return { status: refusalOf(key, command, parts, row.isOpen) ?? "unseen" };
+  return isIssued(key, command, parts) ? unrecorded(row) : { status: "invalid" };
+}
+
+/**
+ * What became of a command, for somebody who has its ID and no longer the command. Only reads, as `findCommand` does.
+ * Whom the window was issued to is asked first, so the ID of somebody else does not tell whether it was used.
+ * Neither `unseen` nor `expired` is final, since a transaction that has started the command may still commit. Nor does
+ * `unseen` promise an outcome: a command that was refused or met a conflict leaves no receipt. Only the identical command
+ * may be sent again under the same ID.
+ */
+export async function lookUpCommand(db: Queryable, key: Uint8Array, sent: SentCommand): Promise<FoundCommand> {
+  requirePrincipal(sent.principal);
+  const parts = parseRequestId(sent.requestId);
+  if (!parts || !isIssued(key, sent, parts)) {
+    return { status: "invalid" };
+  }
+  const row = await readReceipt(db, sent, parts);
+  return row.operation === null ? unrecorded(row) : { ...recorded(row), operation: row.operation };
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   type Command,
   findCommand,
   finishCommand,
+  lookUpCommand,
   retireReceipts,
   startCommand,
 } from "../../../../src/store/saved/receipts/store.js";
@@ -140,6 +141,9 @@ withPostgres("the receipts of commands", url => {
       expect(await startLocked(session, command)).toEqual({ status: "started" });
       expect(await startLocked(session, command)).toEqual({ status: "pending" });
     }
+    // Nor does a row show that the two were the same but for their request IDs.
+    const [one, other] = await receipts(session);
+    expect(one?.binding).not.toEqual(other?.binding);
     const otherResult = Buffer.from("activation 3");
     await underLock(session, () => finishCommand(session, first, result));
     expect(await startLocked(session, second)).toEqual({ status: "pending" });
@@ -225,6 +229,45 @@ withPostgres("the receipts of commands", url => {
     expect(await startLocked(session, commandOf({ nonce: "nonce-2" }))).toEqual({ status: "started" });
   });
 
+  it("are found by the request ID alone, by who was issued its window", async () => {
+    const { session, observer, setClock } = await receiptTables(url());
+    const retired = commandOf({ nonce: "retired" });
+    const closed = commandOf({ nonce: "closed", expiresAt: start + 1_500 });
+    const finished = commandOf({ nonce: "finished", expiresAt: start + 9_000 });
+    const pending = { ...commandOf({ nonce: "pending", expiresAt: start + 9_000 }), operation: "save" };
+    for (const command of [retired, closed, finished]) {
+      await startLocked(session, command);
+      await underLock(session, () => finishCommand(session, command, result));
+    }
+    await startLocked(session, pending);
+    await setClock(start + 2_000);
+    await underLock(session, () => retireReceipts(session, "0", start + 1_000));
+    const lookUp = ({ restoreEpoch, principal, requestId }: Command) =>
+      lookUpCommand(observer, key, { restoreEpoch, principal, requestId });
+    // Only the floor can now tell that its receipt is gone.
+    await setClock(start);
+    expect(await lookUp(retired)).toEqual({ status: "expired" });
+    await setClock(start + 2_000);
+    await observer.query("SET default_transaction_read_only = on");
+    expect({
+      finished: await lookUp(finished),
+      pending: await lookUp(pending),
+      closedWithReceipt: await lookUp(closed),
+      unsent: await lookUp(commandOf({ nonce: "unsent", expiresAt: start + 9_000 })),
+      ofAnother: await lookUp({ ...finished, principal: "another@example.test" }),
+      ofAnotherEpoch: await lookUp({ ...finished, restoreEpoch: "1" }),
+      malformed: await lookUp({ ...finished, requestId: windowIn(finished) }),
+    }).toStrictEqual({
+      finished: { status: "finished", operation: "publish", result },
+      pending: { status: "pending", operation: "save" },
+      closedWithReceipt: { status: "finished", operation: "publish", result },
+      unsent: { status: "unseen" },
+      ofAnother: { status: "invalid" },
+      ofAnotherEpoch: { status: "invalid" },
+      malformed: { status: "invalid" },
+    });
+  });
+
   it("do not show who sent a command or what was in it", async () => {
     const { session } = await receiptTables(url());
     const command = commandOf();
@@ -239,13 +282,5 @@ withPostgres("the receipts of commands", url => {
     for (const secret of [command.principal, "draft 1", "secret plan", key.toString("latin1")]) {
       expect(stored).not.toContain(secret);
     }
-  });
-
-  it("do not show that two commands were the same but for their request IDs", async () => {
-    const { session } = await receiptTables(url());
-    await startLocked(session, commandOf({ nonce: "nonce-1" }));
-    await startLocked(session, commandOf({ nonce: "nonce-2" }));
-    const bindings = (await receipts(session)).map(({ binding }) => binding.toString("hex"));
-    expect(new Set(bindings).size).toBe(2);
   });
 });
