@@ -4,7 +4,8 @@ import type { CaseText, FixtureText, TaskText } from "./request.js";
 export type AuthoredField = Exclude<keyof TaskText, "driver">;
 
 const maxText = 1_048_576;
-const maxShortText = 65_536;
+/** The most bytes of UTF-8 in a text that people read, such as a description or the message of a publication. */
+export const maxShortText = 65_536;
 
 /** The most bytes of UTF-8 in each text of a task. A larger one can only come of a replacement or of a short field. */
 export const taskTextBytes: Readonly<Record<AuthoredField, number>> = {

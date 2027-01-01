@@ -17,10 +17,10 @@ const nullable = (schema: Schema) => ({ anyOf: [schema, { type: "null" }] });
 
 const text = { type: "string" };
 /** Short enough for an index, and without the character that Postgres does not store. */
-const id = { type: "string", minLength: 1, maxLength: 200, pattern: "^[^\\u0000]+$" };
+export const id = { type: "string", minLength: 1, maxLength: 200, pattern: "^[^\\u0000]+$" };
 /** An account is shown to people, so it is no place for a control character. */
 const account = { type: "string", maxLength: 200, pattern: "^(?=[^]*\\S)[^\\p{Cc}]+$" };
-const sequence = { type: "string", pattern: "^(0|[1-9][0-9]{0,18})$" };
+export const sequence = { type: "string", pattern: "^(0|[1-9][0-9]{0,18})$" };
 const flag = { type: "boolean" };
 const count = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 
