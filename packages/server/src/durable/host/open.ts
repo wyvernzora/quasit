@@ -3,11 +3,13 @@ import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { unbounded } from "../../engine/open.js";
 import { preparingSaved, type SavedPreparingHost } from "../../saved/host/prepare.js";
+import { keepReleasing } from "../../saved/occupancy/release.js";
 import { logSink } from "../../server/log-sink.js";
 import type { CloseResult } from "../closing.js";
 import { type Evaluating, evaluatingBody } from "../evaluation.js";
 import { type LibraryOptions, runQueue, testQueue } from "../library.js";
 import { type DurableRuns, openDurableRuns } from "../runs.js";
+import type { Occupying } from "../occupying.js";
 import type { StartUpOptions } from "../start-up/decision.js";
 
 import { type PreparingHost, preparingOn } from "./prepare.js";
@@ -40,13 +42,16 @@ export const openDurableHost = (
 ) => openHost(host, opened => preparingOn({ ...host, ...opened }), options, replaced);
 
 /** As `openDurableHost`, for the live runs and the tests of saved tasks, each resumed from its argument. */
-export const openSavedHost = (host: SavedDurableHost, options: LibraryOptions & StartUpOptions) =>
-  openHost(host, ({ driver }) => preparingSaved({ ...host, driver }), { ...options, queues: [runQueue, testQueue] });
+export function openSavedHost(host: SavedDurableHost, options: LibraryOptions & StartUpOptions) {
+  const occupying: Occupying = { keepReleasing: releasing => keepReleasing(host.changes.sessions, releasing) };
+  const settings = { ...options, queues: [runQueue, testQueue], occupying };
+  return openHost(host, ({ driver }) => preparingSaved({ ...host, driver }), settings);
+}
 
 async function openHost(
   { keys, db, log, schedule }: RunningHost,
   prepareOn: (opened: Pick<PreparingHost, "driver" | "sender">) => Evaluating["prepare"],
-  options: LibraryOptions & StartUpOptions,
+  options: LibraryOptions & StartUpOptions & { readonly occupying?: Occupying },
   replaced: Partial<typeof opening> = {},
 ): Promise<DurableRuns> {
   const open = { ...opening, ...replaced };

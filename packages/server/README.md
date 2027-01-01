@@ -860,6 +860,13 @@ A run that has saved nothing is entered [as its admission is compared](#how-a-ru
 run of a schedule is [told there whether it runs](#decisions-of-schedules): its row becomes `running`. A run that was
 entered already goes on in that row. One that nobody gave a row is damaged, as `no_place`.
 
+The row ends once the library has an end for the run, whichever, and nothing of the run goes on in this process, which
+`isUnderWay` tells. So a run that was cancelled keeps its workflow busy until its last tool has let go. It ends at the
+later of when the run ended and now. This is looked at whenever an attempt at a run has ended, whenever a request to
+cancel one was decided, and about once a second, since the library also cancels a run in its queue whose time is over
+and tells nobody. What fails is told to the log once, as `occupancy_unavailable`, and tried again. A close does not wait
+for it, as the next launch does it.
+
 Every transaction here locks the workflow before the run. The changes of a run wait for its row while they hold
 what an activation waits for, and an activation has the workflow.
 

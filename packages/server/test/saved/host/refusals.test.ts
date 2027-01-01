@@ -1,15 +1,8 @@
 import { expect, it, vi } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
-import { principal } from "../../support/durable/saves.js";
-import {
-  carryingOut,
-  input,
-  queued,
-  runningWorkspace,
-  type RunningWorkspace,
-  startOf,
-} from "../../support/saved/run-host.js";
+import { startOfWorkflow } from "../../support/saved/occupying.js";
+import { carryingOut, input, queued, runningWorkspace, startOf } from "../../support/saved/run-host.js";
 import { clockId } from "../../support/saved/starting.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -55,12 +48,6 @@ const rows: Readonly<Record<string, Row>> = {
   },
 };
 
-/** What the run of this row is started for. */
-const startFor = (workspace: RunningWorkspace, { task = "single" }: Row) =>
-  task === ""
-    ? ({ kind: "workflow", workflowId: workspace.workflowId, actor: principal } as const)
-    : startOf(workspace, task);
-
 withPostgres("a run of saved tasks that cannot be carried out", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
@@ -70,7 +57,8 @@ withPostgres("a run of saved tasks that cannot be carried out", (url, databaseNa
     await installing({ op: "switchWorkflow", workflowId, enabled: true });
     const ids = new Map<string, string>();
     for (const [what, row] of Object.entries(rows)) {
-      const runId = await queued(workspace, startFor(workspace, row));
+      const { task = "single" } = row;
+      const runId = await queued(workspace, task ? startOf(workspace, task) : startOfWorkflow(workspace));
       ids.set(what, runId);
       await (row.sql && pool.query(row.sql, [runId]));
     }

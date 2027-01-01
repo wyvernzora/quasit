@@ -5,7 +5,7 @@ import { listClassifiedRuns } from "../../../dist/durable/history/summary/list.j
 import { postgresInterruptionStore } from "../../../dist/store/interruptions/store.js";
 import { scheduleSkips } from "../../../dist/store/schedules/start.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { scheduledRun, segmentsOf } from "../../support/saved/occupying.js";
+import { isFree, scheduledRun, segmentsOf } from "../../support/saved/occupying.js";
 import { carryingOut, runningWorkspace } from "../../support/saved/run-host.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -36,7 +36,9 @@ withPostgres("a run that a schedule started", (url, databaseName) => {
     const sources = { library: DBOS, interruptions: postgresInterruptionStore(pool), db: pool };
     const { runs } = await listClassifiedRuns({ ...sources, skips: scheduleSkips(pool) }, { limit: 10 });
     expect(runs).toContainEqual(expect.objectContaining({ id: runId, ...told }));
+    await isFree(workspace);
     expect(await segmentsOf(workspace, runId)).toMatchObject([{ phase: "queued" }, { phase: "running" }]);
-    expect(log).toEqual([]);
+    // A run that the other test left is taken up here too, and is not admitted here.
+    expect(log).not.toContainEqual(expect.objectContaining({ runId }));
   });
 });

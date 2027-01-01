@@ -170,21 +170,26 @@ async function savedHost({ operating, pool, keyValues, requesting }: RunningWork
     changes: { sessions: pool },
     log: entry => log.push(entry),
   };
-  return { host, log };
+  return { host, installation, log };
 }
 
-/** Carry out the runs of an installation in this process, which takes them off the queues at once. */
-export async function carryingOut(workspace: RunningWorkspace, given: Partial<SavedDurableHost> = {}) {
-  const { host, log } = await savedHost(workspace);
+/** Open the runs of an installation in this process, none of which begins before they are told to. */
+export async function launched(workspace: RunningWorkspace, given: Partial<SavedDurableHost> = {}) {
+  const { host, installation, log } = await savedHost(workspace);
   const options = { url: workspace.url, epoch, pollingIntervalMs: 20 };
   const runs = await openSavedHost({ ...host, ...given }, options);
   onTestFinished(async () => {
     await runs.close(0);
   });
-  runs.ready();
   return {
-    runs,
-    log,
+    ...{ runs, installation, log },
     output: async (runId: string) => outputOf(runId, await runs.result(runId)),
   };
+}
+
+/** Carry out the runs of an installation in this process, which takes them off the queues at once. */
+export async function carryingOut(workspace: RunningWorkspace, given?: Partial<SavedDurableHost>) {
+  const carrying = await launched(workspace, given);
+  carrying.runs.ready();
+  return carrying;
 }

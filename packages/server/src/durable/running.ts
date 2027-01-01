@@ -1,11 +1,13 @@
 import { DBOS, type EnqueueWorkflowOptions, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 
+import type { CancellationIntent } from "../store/cancellation/store.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import type { RunAttempts } from "./cancellation/attempts.js";
 import { keepReconciling } from "./cancellation/pending.js";
 import { closeOnce, endWork } from "./closing.js";
 import { launchedDatabase, launchLibrary, runQueue, shutDownLibrary, stopReceivers } from "./library.js";
+import type { Occupying } from "./occupying.js";
 import { cancelRun, listOtherEpochs, listRuns } from "./records.js";
 import type { DurableRuns, RunsSettings, RunStart } from "./runs.js";
 import { clearLaunch, onProbation } from "./start-up/launches.js";
@@ -15,6 +17,7 @@ interface Launching {
   readonly settings: RunsSettings;
   readonly body: RunBody;
   readonly log: (entry: LogEntry) => void;
+  readonly occupying?: Occupying;
   /** The number the launch is marked under. */
   readonly launch: string;
   /** Called once the process may open durable runs again: the library is shut down and nothing is under way. */
@@ -22,11 +25,14 @@ interface Launching {
 }
 
 export async function launchRuns(launching: Launching): Promise<DurableRuns> {
-  const hosting = hostRuns(launching.body);
-  await launchLibrary(launching.settings);
+  const { body, log, occupying, settings } = launching;
+  const hosting = hostRuns(body, () => releasing?.look());
+  await launchLibrary(settings);
+  const releasing = occupying?.keepReleasing({ isUnderWay: hosting.attempts.isUnderWay, log });
   try {
-    return hostedRuns(launching, hosting);
+    return hostedRuns(launching, hosting, releasing);
   } catch (error) {
+    await releasing?.stop();
     // Why the opening failed is what is worth reading, also when the shutdown then fails.
     await shutDownLibrary().catch(() => undefined);
     throw error;
@@ -37,16 +43,24 @@ export async function launchRuns(launching: Launching): Promise<DurableRuns> {
  * Decide the requests to cancel runs until the function returned is called. Each decision stops what the run is still
  * doing, and not before: a task that failed by that could otherwise end the run first.
  */
-function decideRequests({ closeGate, decide }: RunAttempts, log: Launching["log"]) {
+function decideRequests({ closeGate, decide }: RunAttempts, log: Launching["log"], look?: () => void) {
   const library = launchedDatabase();
-  return keepReconciling({ host: { sessions: library.pool, library, closeGate }, log, onDecided: decide });
+  const onDecided = (intent: CancellationIntent) => {
+    decide(intent);
+    look?.();
+  };
+  return keepReconciling({ host: { sessions: library.pool, library, closeGate }, log, onDecided });
 }
 
-function hostedRuns({ settings, launch, log, release }: Launching, hosting: ReturnType<typeof hostRuns>): DurableRuns {
+function hostedRuns(
+  { settings, launch, log, release }: Launching,
+  hosting: ReturnType<typeof hostRuns>,
+  releasing: ReturnType<Occupying["keepReleasing"]> | undefined,
+): DurableRuns {
   const clear = () => clearLaunch(settings, launch);
   const endProbation = onProbation(settings.clock, clear);
   // Before any run may begin.
-  const stopDeciding = decideRequests(hosting.attempts, log);
+  const stopDeciding = decideRequests(hosting.attempts, log, releasing?.look);
   const closing = closeOnce(async ({ cutoff, end }) => {
     hosting.letNoMoreBegin();
     endProbation();
@@ -58,7 +72,7 @@ function hostedRuns({ settings, launch, log, release }: Launching, hosting: Retu
     // Not before, since a run that goes on can be asked to be cancelled.
     const decided = stopDeciding();
     const tearDown = async () => {
-      await decided;
+      await Promise.all([decided, releasing?.stop()]);
       await shutDownLibrary();
     };
     const result = await endWork({ underWay: hosting.underWay, end, tearDown, release });

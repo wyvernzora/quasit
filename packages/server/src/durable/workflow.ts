@@ -54,16 +54,19 @@ const stayPending = () => new Promise<never>(() => undefined);
 
 /**
  * Give the workflow its body, before a launch, and return what lets runs begin, what lets no more begin and what cuts
- * off those that go on.
+ * off those that go on. See `attemptsWith`.
  */
-export function hostRuns(body: RunBody) {
-  const hosting = attemptsWith(body);
+export function hostRuns(body: RunBody, onEnd?: () => void) {
+  const hosting = attemptsWith(body, onEnd);
   execute = hosting.execute;
   return hosting;
 }
 
-/** The attempts of one launch at its runs, and which of them are under way. */
-export function attemptsWith(body: RunBody) {
+/**
+ * The attempts of one launch at its runs, and which of them are under way. `onEnd` is called each time that one is not
+ * any more, and how the run ended, if it has, is stored by then.
+ */
+export function attemptsWith(body: RunBody, onEnd?: () => void) {
   const { promise: ready, resolve } = Promise.withResolvers<undefined>();
   const closing = new AbortController();
   const cutoff = new AbortController();
@@ -88,7 +91,7 @@ export function attemptsWith(body: RunBody) {
       return await body(id, onlyString(given), closing.signal, attempted);
     } finally {
       // Not awaited, since the library stores the outcome only once it has it.
-      void allStored().then(ended).then(end);
+      void allStored().then(ended).then(end).then(onEnd);
     }
   };
   return {

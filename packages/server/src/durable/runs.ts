@@ -3,6 +3,7 @@ import type { LogEntry } from "../triggers/run.js";
 import type { CloseResult } from "./closing.js";
 import { heldRuns } from "./held.js";
 import { defaults, ignoreCloudEnvironment, type LibraryOptions, type LibrarySettings } from "./library.js";
+import type { Occupying } from "./occupying.js";
 import type { RunAttributes, RunFilter, RunRecord } from "./records.js";
 import { launchRuns } from "./running.js";
 import { openDatabase, type RunsDatabase } from "./start-up/database.js";
@@ -66,6 +67,8 @@ interface OpeningOptions extends LibraryOptions, StartUpOptions {
   readonly body: RunBody;
   /** Gets what goes wrong as the requests to cancel runs are decided, and never throws. */
   readonly log: (entry: LogEntry) => void;
+  /** For runs that occupy workflows. */
+  readonly occupying?: Occupying;
 }
 
 /** The library keeps its runtime in globals, so a process has one. */
@@ -84,7 +87,7 @@ export async function openDurableRuns(options: OpeningOptions): Promise<DurableR
   if (isOpen) {
     throw new Error("This process already has durable runs open");
   }
-  const { body, log, ...given } = options;
+  const { body, log, occupying, ...given } = options;
   const settings: RunsSettings = { ...defaults, ...startUpDefaults, ...given };
   if (settings.epoch === "") {
     // The library would take DBOS__APPVERSION for it.
@@ -93,14 +96,14 @@ export async function openDurableRuns(options: OpeningOptions): Promise<DurableR
   isOpen = true;
   ignoreCloudEnvironment();
   try {
-    return await holdOrLaunch(settings, { body, log });
+    return await holdOrLaunch(settings, { body, log, ...(occupying && { occupying }) });
   } catch (error) {
     release();
     throw error;
   }
 }
 
-async function holdOrLaunch(settings: RunsSettings, executing: Pick<OpeningOptions, "body" | "log">) {
+async function holdOrLaunch(settings: RunsSettings, executing: Pick<OpeningOptions, "body" | "log" | "occupying">) {
   const database = await openDatabase(settings);
   const prepared = await prepareLaunch(database, settings).catch(async (error: unknown) => {
     await database.close();
