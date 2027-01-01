@@ -1585,7 +1585,7 @@ export const getReadPollUrl = (decisionId: SavedId,) => {
 }
 
 /**
- * Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided. It can still hold its workflow for a while, until nothing that its source began goes on any more.
+ * Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided, and is `unknown` once it is deleted, 30 days later at the earliest. It can still hold its workflow for a while, until nothing that its source began goes on any more.
  * @summary Read how one poll of a workflow stands
  */
 export const readPoll = async (decisionId: SavedId, options?: Parameters<typeof send>[1]): Promise<SavedPoll> => {
@@ -1689,7 +1689,7 @@ export const getDismissNoticeUrl = () => {
 }
 
 /**
- * Each failure is decided once. If that was done before, by the failure task or by another request, nothing changes, and the answer is what was decided then. Nobody can be told of a dismissed failure later. The same request sent again answers the first result, so send it again after a `503` or a `504`, which do not say whether it was carried out.
+ * Each failure is decided once. If that was done before, by the failure task or by another request, nothing changes, and the answer is what was decided then, or `unknown` once the failure is deleted, 30 days later at the earliest. Nobody can be told of a dismissed failure later. The same request sent again answers the first result, so send it again after a `503` or a `504`, which do not say whether it was carried out.
  * @summary Decide that nobody is told of a failure
  */
 export const dismissNotice = async (dismissalRequest: DismissalRequest, options?: Parameters<typeof send>[1]): Promise<DismissalCompleted | SavedPendingResponse> => {

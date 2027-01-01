@@ -2992,7 +2992,7 @@
         "operationId": "readPoll",
         "x-internal": true,
         "summary": "Read how one poll of a workflow stands",
-        "description": "Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided. It can still hold its workflow for a while, until nothing that its source began goes on any more.\n",
+        "description": "Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided, and is `unknown` once it is deleted, 30 days later at the earliest. It can still hold its workflow for a while, until nothing that its source began goes on any more.\n",
         "parameters": [
           {
             "name": "decisionId",
@@ -3210,7 +3210,7 @@
         "operationId": "dismissNotice",
         "x-internal": true,
         "summary": "Decide that nobody is told of a failure",
-        "description": "Each failure is decided once. If that was done before, by the failure task or by another request, nothing changes, and the answer is what was decided then. Nobody can be told of a dismissed failure later. The same request sent again answers the first result, so send it again after a `503` or a `504`, which do not say whether it was carried out.\n",
+        "description": "Each failure is decided once. If that was done before, by the failure task or by another request, nothing changes, and the answer is what was decided then, or `unknown` once the failure is deleted, 30 days later at the earliest. Nobody can be told of a dismissed failure later. The same request sent again answers the first result, so send it again after a `503` or a `504`, which do not say whether it was carried out.\n",
         "requestBody": {
           "required": true,
           "content": {
