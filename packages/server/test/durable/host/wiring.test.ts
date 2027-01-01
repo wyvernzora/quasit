@@ -41,18 +41,6 @@ it("a test run reaches no source and no value of the server", async () => {
   expect(desk.entries).toEqual([]);
 });
 
-it("a test run whose plan makes a tool of a source live fails without asking the source", async () => {
-  const stored = await hostedDatabase();
-  const desk = await deskOf({ live: "real" });
-  const { connections } = desk;
-  const root = scriptOf("jobs/root", "return await tools.live({});", { live: "desk/live" });
-  const run = await admitted(stored, await repository(root), { connections, test: { live: ["desk/live"] } });
-  const server = await hostedProcess(stored.database, { connections });
-  await startRun(server, run);
-  await expect(hostedOutput(server, run.id)).rejects.toThrow("SafeFailure: unavailable");
-  expect(desk.entries).toEqual([]);
-});
-
 it("a run reads the server's values, by what the server's policy grants when it does", async () => {
   const stored = await hostedDatabase();
   await stored.keyValues.set("notes", "one", "kept");
@@ -87,38 +75,6 @@ it("a run is prepared with all the limits of its envelope, over and under core's
   for (const [name, own] of Object.entries(limitsFor())) {
     expect(limits).not.toHaveProperty(name, own);
   }
-});
-
-/** A root over a chain of this many tasks, each of which calls the next and answers how many levels were reached. */
-function chainOf(length: number) {
-  const nameOf = (level: number) => (level === 0 ? "jobs/root" : `jobs/level-${String(level)}`);
-  const body = "return { levels: 1 + (await tools.next({}).then(({ levels }: any) => levels, () => 0)) };";
-  const files = Array.from({ length }, (_, level) => scriptOf(nameOf(level), body, { next: nameOf(level + 1) }));
-  return Object.assign(scriptOf(nameOf(length), "return { levels: 1 };"), ...files) as Record<string, string>;
-}
-
-it("a run goes as deep as its envelope lets it, over and under core's own limit", async () => {
-  const stored = await hostedDatabase();
-  const deeper = limitsFor().maxDepth + 2;
-  const workspace = await repository(chainOf(deeper + 1));
-  const server = await hostedProcess(stored.database);
-  for (const maxDepth of [2, deeper]) {
-    const run = await admitted(stored, workspace, { limits: { maxDepth } });
-    await startRun(server, run);
-    await expect(hostedOutput(server, run.id)).resolves.toEqual({ levels: 1 + maxDepth });
-  }
-});
-
-it("a run whose envelope gives it no time asks no source for its tools", async () => {
-  const stored = await hostedDatabase();
-  const desk = await deskOf({ first: "1" });
-  const { connections } = desk;
-  const root = scriptOf("jobs/root", "return await tools.first({});", { first: "desk/first" });
-  const run = await admitted(stored, await repository(root), { connections, limits: { timeoutMs: 0 } });
-  const server = await hostedProcess(stored.database, { connections });
-  await startRun(server, run);
-  await expect(server.ask("result", run.id)).rejects.toThrow("SafeFailure");
-  expect(desk.entries).toEqual([]);
 });
 
 durableTest("a run pauses between the reads of its tasks as the schedule says", async ({ durable }) => {

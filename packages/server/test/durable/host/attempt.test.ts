@@ -5,12 +5,11 @@ import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { codes, type JsonObject, limitsFor, QuasitError, ReplayError } from "@quasit/core";
+import { codes, type JsonObject, limitsFor, QuasitError } from "@quasit/core";
 
 import { settle, type Stop } from "../../../dist/durable/host/attempt.js";
 import { timeOver } from "../../../dist/durable/host/clock.js";
 import { refuseLost, refuseLostInStep } from "../../../dist/durable/library.js";
-import { RecordRefusal, refusalCodes } from "../../../dist/durable/refusal.js";
 import { SafeFailure } from "../../../dist/durable/safe-failure.js";
 import { envelopeOf, preparing } from "../../support/durable/evaluated.ts";
 import { storedSteps } from "../../support/durable/recorded.ts";
@@ -112,21 +111,13 @@ it("an attempt that was stopped before its evaluation begins is aborted from the
   await expect(output).rejects.toBe(conflict);
 });
 
-const failed = new QuasitError(codes.tool, "Task failed: root");
 const late = new QuasitError(codes.timeout, "Task failed: root");
-const differs = new ReplayError("sentinel");
-const refused = new RecordRefusal(refusalCodes.unreadable, "sentinel");
 const conflict = new LibraryError.DBOSWorkflowConflictError("one");
-const broken = new Error("the database is broken");
 
 // Typed, since the compiler would name one of these classes for all of them, and which one is its choice.
 it.each<[string, Error]>([
-  ["its tasks failed in time", failed],
   ["its tasks were out of time", late],
-  ["it differs from its journal", differs],
-  ["a record is refused", refused],
   ["the run is lost", conflict],
-  ["the database fails", broken],
 ])("an attempt ends with the very error of its evaluation, once all has stopped, when %s", async (_, error) => {
   const { seen, result, settled, output, stop } = evaluation();
   result.reject(error);

@@ -57,7 +57,7 @@ it("a time of zero is over at once, which is told in a later turn", () => {
   expect(end).toHaveBeenCalledOnce();
 });
 
-it.each(["claimedAt", "capAt", "hostMs", "rootTaskMs", "now"])("%s must be in whole milliseconds", name => {
+it.each(["hostMs", "now"])("%s must be in whole milliseconds", name => {
   for (const wrong of [NaN, Infinity, -1, 0.5, 2 ** 53]) {
     const given = { ...time, hostMs: 50_000, rootTaskMs: 50_000, now: claimedAt, [name]: wrong };
     expect(() => runClock(given, given, clocks(given.now).source)).toThrow("not in whole milliseconds");

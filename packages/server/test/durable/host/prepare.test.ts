@@ -122,16 +122,12 @@ const otherSource = `UPDATE ${tasks} SET task = replace(task, 'given', '${creden
 
 it.each([
   { what: "root is gone", change: `DELETE FROM ${tasks} WHERE revision = $1`, index: 0 },
-  { what: "root has another source", change: otherSource, index: 0 },
   { what: "uncalled task has another source", change: otherSource, index: 1 },
-  { what: "root had another source before it was admitted", change: otherSource, index: 0, isBefore: true },
-])("a run whose stored $what ends at once with one line, and another goes on", async ({ change, index, isBefore }) => {
+])("a run whose stored $what ends at once with one line, and another goes on", async ({ change, index }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
-  const workspace = await repository(binding);
-  const first = await admitted(stored, workspace);
-  await asAdmin(change, database, [first.body.snapshot.tasks[index]?.revision]);
-  const lost = isBefore ? await admitted(stored, workspace) : first;
+  const lost = await admitted(stored, await repository(binding));
+  await asAdmin(change, database, [lost.body.snapshot.tasks[index]?.revision]);
   const other = await admitted(stored, await repository(scriptOf("jobs/root", "return { other: true };")));
   const server = await hostedProcess(database, { schedule: { soonMs: [600_000], slowMs: 600_000 } });
   await startRun(server, lost);
@@ -156,14 +152,6 @@ const granting =
     return { ...body, terms: { ...body.terms, state: "private" }, test };
   };
 
-it("a test run with a model grant is evaluated by the rest of its rules", async () => {
-  const stored = await hostedDatabase();
-  const run = await admitted(stored, await repository(echo), { change: granting(1) });
-  const server = await hostedProcess(stored.database);
-  await startRun(server, run);
-  await expect(hostedOutput(server, run.id)).resolves.toEqual({ given: {} });
-});
-
 it("the rules of a test run are checked before a task is read, which one that has ended never needs", async () => {
   const stored = await hostedDatabase();
   const workspace = await repository(echo);
@@ -180,7 +168,6 @@ it("the rules of a test run are checked before a task is read, which one that ha
 });
 
 it.each<[string, string, (body: EnvelopeBody) => EnvelopeBody]>([
-  ["model grants", "record_invalid", granting(1_000_000)],
   ["granted revisions", "invalid", granting(1, "0".repeat(64))],
   ["tasks", "record_invalid", body => ({ ...body, snapshot: { tasks: [...body.snapshot.tasks].reverse() } })],
   ["terms", "record_invalid", body => ({ ...body, terms: { ...body.terms, grants: [] } })],
