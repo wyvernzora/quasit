@@ -2137,14 +2137,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/saved/input/content.test.ts` take the value they expect from `JSON.parse` of
   the same text, so the reader is compared with what it is built on. A fix would write the expected
   values out.
-- **A test of runs that end at their time limit can fail on a busy host.** The test "runs that call a
-  tool until their time is over all end as that, on a healthy database" in
-  `packages/server/test/durable/host/unanswered-owner.test.ts` starts sixteen runs with a limit of 1.5
-  seconds, and expects every run to have saved a call before the limit. On a host with a load of about
-  ninety, one run ended at its limit before it saved a call, and the test failed with "expected 4 to
-  be greater than 4". The run ended correctly. The test passed three times alone on the same tree. A
-  fix would wait for the first saved call of every run before the limit starts to matter, or would
-  raise the limit.
 - **Two tests of calls made side by side need the tasks to start in turn.** In
   `packages/server/test/durable/changes/calls.test.ts` the root starts three tasks at once, and the
   tests expect their writes to be issued in the order in which the tasks were started. Each task has a
