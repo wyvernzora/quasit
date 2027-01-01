@@ -700,8 +700,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A decision on a review reads its whole basis under the lock.** To publish, to accept what the review
   requires and to send the command of an opening again each call `readReview`
   (`packages/server/src/store/saved/reviews/store.ts`), which fetches the bytes of the basis while it
-  holds the lock of the workspace. That is up to 16 MiB, for which every other decision waits. A fix
-  would leave the bytes out there.
+  holds the lock of the workspace. That is up to 16 MiB, for which every other decision waits. A
+  publication does so twice, before its gates close and after. A fix would leave the bytes out there.
+- **A publication that changes the failure task closes nothing for it.** Only workflows have a gate and
+  counters that a change of code moves (`packages/server/src/saved/activate/decide/gates.ts`). A notice
+  that was prepared before the publication can still start with the code of before, and so can a run on
+  request of any task that is not started through its workflow. Nothing starts either from saved tasks
+  yet. A fix would have whatever starts a run compare what is live under the lock.
+- **A look at a review can say that it is finished just after it was used.** `examineReview`
+  (`packages/server/src/saved/review/examine.ts`) does not read the review again once it has found it
+  finished. If it becomes live during that look, the answer is out of date. The next look names the
+  activation, and a second command is a conflict. A fix would read the review once more before it
+  answers.
 - **A review can leave out what was blocked before while its candidate breaks much.** At most ten
   reasons are told of one workflow, and `blockedBefore` in
   `packages/server/src/saved/review/workflows.ts` takes the new ones out of these ten. So an old reason
@@ -1367,7 +1377,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   another. The route would also give back a secret that was deleted, and nobody would check where its
   connection was pointed meanwhile, which a change may do while the secret is missing. Nothing serves
   saved tasks yet. A fix has to come before anything does, and would have the routes move the count,
-  close what uses the secret and check what can start again. They cannot go through `operate` as it is,
+  close what uses the secret and check what can start again. The routes also take no lock on the
+  workspace, so a secret can be deleted between the look at the names of the secrets and the commit of a
+  publication that needs it. They would have to take it. They cannot go through `operate` as it is,
   which takes a new value only for a secret that the settings use, and with the account that it is for.
 - **Nothing removes old versions of the settings.** Each change of them, but for a secret that is set or
   deleted alone, stores all of them anew, up to 1 MiB, in `quasit_settings_version`, with its evidence
