@@ -333,8 +333,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   ago.
 - **Held durable runs decide no request to cancel.** `heldRuns` in `packages/server/src/durable/held.ts`
   starts no pass, so a request waits for the next launch, which begins to decide before any run begins.
-  `cancel` works meanwhile, but leaves the cause unknown. The server does not use this code yet. A fix
-  would run the pass while the runs are held.
+  `cancel` works meanwhile, but leaves the cause unknown. The route of the API that stops a run answers
+  `recorded` then, without a resolution. No server mounts it yet. A fix would run the pass while the
+  runs are held.
 - **An attempt that lost its durable run can log a failure of that run.** When the attempt's
   evaluation had failed before the check found the run cancelled or taken over, or a check of the owner
   had failed for another reason before that, the attempt ends with the earlier error
@@ -449,39 +450,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   would look at the input first.
 - **A page of durable runs leaves its filters and a run's epoch to whoever first uses it.**
   `readRunPage` (`packages/server/src/durable/history/metadata.ts`) passes the attributes and statuses
-  it is asked for to the durable library unchecked. The lists and the statistics over it refuse text
-  that the database cannot hold and ask for four statuses at most, so this takes another caller. Such
-  text then fails as if the database were not there. A list of more than 65,535 statuses can leave the
-  page never settling: the database refuses the statement as a protocol error, which the library
-  takes for a lost connection and tries again without end. A run that was queued without an
-  application version has `null` as its epoch where the type says `undefined` (`runRecord` in
-  `packages/server/src/durable/records.ts`); the server always queues with one. A run whose
-  transaction commits long after it began can appear above a position that a reader has passed, and
-  paging on does not show it. Nothing serves these reads yet. A fix would check the filters where a
-  request is read, and answer `undefined` for an absent epoch.
-- **A list or a count of durable runs has no limit in time.** `listClassifiedRuns` and
-  `readClassifiedStats` (`packages/server/src/durable/history/summary/`) are bounded in the pages that
-  they read. The durable library repeats a listing whose connection was lost for as long as the
-  database is away, so an answer can take as long as that. A listing that is only slow ends after 30
-  seconds by default. Nothing serves these reads yet, and a route that does needs a deadline first. A
-  fix would give the reader one.
+  it is asked for to the durable library unchecked. The lists, the statistics and the
+  [API](../packages/api/openapi.yaml) over them refuse text that the database cannot hold and ask for
+  known statuses alone, so this takes another caller. Such text then fails as if the database were not
+  there. A list of more than 65,535 statuses can leave the page never settling: the database refuses the
+  statement as a protocol error, which the library takes for a lost connection and tries again without
+  end. A run that was queued without an application version has `null` as its epoch where the type says
+  `undefined` (`runRecord` in `packages/server/src/durable/records.ts`); the server always queues with
+  one. A run whose transaction commits long after it began can appear above a position that a reader has
+  passed, and paging on does not show it. A fix would answer `undefined` for an absent epoch.
+- **A listing of durable runs that was given up can go on while the database is away.** `inTime` in
+  `packages/server/src/api/saved/deadline.ts` ends the answer of a route after 30 seconds, or once its
+  caller has left, and no further page is read then. But the durable library repeats a listing whose
+  connection was lost until the database is back, and nothing tells it to stop. Requests that come
+  meanwhile add up. A fix would end it at the signal of the route with `runWithAbortableDbRetries` of
+  the library, as `read-pool.ts` in `packages/server/src/durable/history/` does.
+- **A list of runs and their figures tell of every run to whoever may read at all.** `GET /v2/runs`,
+  `GET /v2/runs/stats` and `GET /v2/runs/tokens` (`packages/server/src/api/saved/runs.ts`, `figures.ts`)
+  do not ask whether the caller may see each run, as `GET /v2/runs/{runId}` does. So somebody who may
+  not see a run still learns all that a list has of it, such as its task, its workflow and its status,
+  and the tokens of its task. There is one user today, who may see all. A fix would give all three the
+  right to a run.
+- **A right that never answers leaves a request open.** `allowed` in
+  `packages/server/src/api/saved/answer.ts` asks for the right of a caller before and after each route
+  of saved tasks, and waits without a limit. Within the routes of runs these waits have one, and within
+  the others, such as those to save and to check, they have none. The rights of today answer at once,
+  and a statement of the database has its own limit. It takes a right that asks somebody else. A fix
+  would give these questions the same 30 seconds.
 - **A list of blocked durable runs reads every run.** Shown as `blocked` are `SUSPENDED` and every
   status that this release of the durable library does not know, and the second cannot be said to the
   database (`packages/server/src/durable/history/summary/selection.ts`). With a long history most
-  answers are empty and only say where to go on. Nothing serves these reads yet. A fix would ask for
-  all statuses but the seven that are shown as something else, which the library cannot express.
+  answers are empty and only say where to go on. The API of saved tasks tells them, which no server
+  mounts yet. A fix would ask for all statuses but the seven that are shown as something else, which the
+  library cannot express.
 - **The statistics of durable runs miss an old run of an unknown status.** From the first page that
   starts before both windows, `readClassifiedStats`
   (`packages/server/src/durable/history/summary/stats.ts`) asks for the unfinished statuses by name. A
   run with another one, as a newer release of the durable library could have left before it was rolled
-  back, is `blocked` in a list and is not counted as active. Nothing serves these reads yet. A fix
-  would count the unknown statuses by a query of its own.
+  back, is `blocked` in a list and is not counted as active. The API of saved tasks tells them, which no
+  server mounts yet. A fix would count the unknown statuses by a query of its own.
 - **The statistics of many durable runs are slow, and past a million they fail.** `readClassifiedStats`
   reads every run of the period and of the one before it, a thousand at a time. For `30d` and 300,000
   runs in 60 days that took 3.5 seconds with the database on the same host, and it kept about one
-  processor core of the server busy. With more than a million runs it answers `limit`. A count or a
-  list fails with a plain error instead, for which a route would have no code, if a page ends in a
-  millisecond with more than 1,000 runs. Nothing serves these reads yet. A fix would count in the
+  processor core of the server busy. With more than a million runs the answer is `too_many_runs`. A
+  count or a list is answered as `internal` instead if a page ends in a millisecond with more than 1,000
+  runs. The API of saved tasks tells them, which no server mounts yet. A fix would count in the
   database.
 - **The links between saved tasks take a binding's pins and expected schemas as JSON data without a
   check.** The execution digest (`packages/server/src/saved/identity/digest.ts`) is of their JSON
@@ -515,9 +528,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A run whose ID is longer than about 2,600 bytes cannot get a cancellation request.** The index of
   pending requests in `packages/server/src/store/cancellation/store.ts` holds the run's ID beside the
   time of the request, and Postgres refuses an index row over 2,704 bytes. A request for such a run is
-  refused by the database and records nothing. The run IDs that the server makes today are 36
-  characters long. Nothing the server runs uses this store yet. A fix would refuse an ID over a stated
-  length as `invalid` where the text is checked.
+  refused by the database and records nothing. The run IDs that the server makes today are 36 characters
+  long, and the route that stops a run takes at most 200. A fix would refuse an ID over a stated length
+  as `invalid` where the text is checked.
 - **A request to cancel a run that is not there stays pending for good.** `reconcileCancellation` in
   `packages/server/src/durable/cancellation/reconcile.ts` decides nothing for a run that the application
   does not have. A request for a run that was deleted, or that never began, is therefore read by every
@@ -641,11 +654,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   too, the run stays among those that the log was told of (`failed`). No later pass sees it, so it is
   never taken out. Each such case costs one ID until the server ends. A fix would forget at each pass
   the runs that the read no longer finds.
-- **The trace of a skipped run says that its end is missing.** A scheduled run that came too late or too
-  early ends as it should and has no steps. `#endOf` in
-  `packages/server/src/durable/history/inspect/trace.ts` answers `missing_end` for it, as for a run with
-  a lost end. Nothing shows a trace to anybody yet. A fix would give the trace what `scheduleSkips` in
-  `packages/server/src/store/schedules/start.ts` reads.
 - **A generation of a run's occupancy that is too large for its column is answered `unavailable`.** The
   store accepts any safe whole number (`validGenerations` in
   `packages/server/src/store/occupancy/segment.ts`), but the column is a Postgres `integer`. `enter`,
@@ -976,32 +984,35 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The tree of a durable run is built by recursion over nested calls.** `invocationNode` and
   `isPending` in `packages/server/src/durable/history/tree/build.ts` call themselves once for each level
   of nesting. A run whose calls nest a thousand or more deep can exceed the stack, and the build then
-  throws. The server does not show the tree yet. A fix would walk the calls with a loop.
+  throws. The API of saved tasks tells the tree, which no server mounts yet. A fix would walk the calls
+  with a loop.
 - **The token totals of a run tree can pass the largest safe integer.** `addCounts` in
   `packages/server/src/durable/history/tree/usage.ts` adds the counts of every attempt as plain numbers.
   A sum beyond `Number.MAX_SAFE_INTEGER` loses precision, and the total still says that it is complete.
-  The server does not show the tree yet. A fix would mark such a total incomplete.
+  The API of saved tasks tells the tree, which no server mounts yet. A fix would mark such a total
+  incomplete.
 - **The tree of a durable run does not say when the call of a tool ended.** The saved result has only
   the time at which its call was issued, so `closeFact` in
   `packages/server/src/durable/history/tree/steps.ts` leaves `finishedAt` out. Every message has the
-  time of its request. The server does not show the tree yet. A fix would read the times that the
-  library keeps of its steps.
+  time of its request. The API of saved tasks tells the tree, which no server mounts yet. A fix would
+  read the times that the library keeps of its steps.
 - **The last answer of an agent looks unanswered in the tree of its run.** That an answer was accepted
   is in no saved step, so the last turn that `packages/server/src/durable/history/tree/requests.ts`
-  builds ends with the call of `submit_response`. The server does not show the tree yet. A fix would
-  have the console take that call as the end.
+  builds ends with the call of `submit_response`. The API of saved tasks tells the tree, which no server
+  mounts yet. A fix would have the console take that call as the end.
 - **No call of a batch has its `callId` in the tree of a run if one of them was refused before it was
   called.** No saved step says which one that was, so `nameCalls` in
   `packages/server/src/durable/history/tree/requests.ts` names none. The same holds while only some of
-  them were made. The server does not show the tree yet. A fix would save the ID that the model gave
-  with each call, as a field that older runs do not have.
+  them were made. The API of saved tasks tells the tree, which no server mounts yet. A fix would save
+  the ID that the model gave with each call, as a field that older runs do not have.
 - **A call that was going to be refused can be marked as one that may have had an effect.** If the
   process ends between such a call and its saved refusal, `canReachOutside` in
   `packages/server/src/durable/history/tree/steps.ts` sees a call without an answer. A change of what
   the server stores that had its turn, but was not committed when the time of its task ended, as while
   it waited for a lock in the database, is marked too, since its saved result does not say whether the
-  commit was sent. The mark says too much then and never too little. The server does not show the tree
-  yet. A fix would save the refusal with the call, and with the result whether the commit was sent.
+  commit was sent. The mark says too much then and never too little. The API of saved tasks tells the
+  tree, which no server mounts yet. A fix would save the refusal with the call, and with the result
+  whether the commit was sent.
 - **The key-value store on the lock session reads its clock before its statement has its turn.**
   `postgresKeyValueStore` in `packages/server/src/store/key-values/store.ts` takes the time when its
   own queue starts an operation. On the lock session the statement then waits behind a decision, for
@@ -1209,8 +1220,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A large early value hides the rest of a durable run's trace.** `traceOf` in
   `packages/server/src/durable/history/inspect/trace.ts` shows the saved steps up to the first one that
   is over the limit for opened steps, and `readStored` beside it does the same for stored ones. A run
-  whose input is over about 16 MiB shows only its discovery, and the answer says `limit`. Nothing serves
-  the trace yet. A fix would show such a step by its name alone and go on.
+  whose input is over about 16 MiB shows only its discovery, and the answer says `limit`. The API of
+  saved tasks tells it as a tree, which no server mounts yet. A fix would show such a step by its name
+  alone and go on.
 - **The steps of a durable run that were saved in an older form are shown as damaged or contradictory.**
   `openStep` in `packages/server/src/durable/interruption/scan.ts` knows one version of the step names
   and one of the frames. A run that is kept from before a change of either would be shown so. No version
@@ -1807,11 +1819,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   field goes without a toast. Each needs a publish from another window at that moment
   (`packages/web/src/task/description/line.tsx`). A fix would say "may not be saved", compare the
   text with what the field opened with, and speak when the task is gone too.
-- **A cancelled replay goes on running on the server.** The server cannot stop a run, so cancelling
-  the replay of a saved case in the page only stops watching it. Cancelling and starting again
-  several times leaves several runs going at once, and the server has no cap on them. Each keeps
+- **A cancelled replay goes on running on the server.** The API that is served cannot stop a run, so
+  cancelling the replay of a saved case in the page only stops watching it. Cancelling and starting
+  again several times leaves several runs going at once, and the server has no cap on them. Each keeps
   using the server, and an inference session when its task opens one, until it ends or its own time
-  limit ends it. A fix would cancel the run on the server, once runs can be cancelled.
+  limit ends it. A fix would have the page stop the run by `POST /v2/runs/{runId}/cancel`, which only
+  durable runs have and no server mounts yet.
 - **Results of cases that are gone are kept for the life of the page.** The page keeps the last
   result of each saved case it ran by the case's path, with the draft's files it was computed on
   (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
@@ -2299,10 +2312,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The tests of the classification of durable runs leave rows of its table open.** Each of these
   changes to `packages/server/src/durable/history/summary/` passes every test under
   `packages/server/test/durable/history/summary/`: a blocked or stopping run counted as failed in the
-  slices (`served.ts`); the other filters ignored when a status is asked for (`page.ts`); an origin
-  that is not known, or a task that is not text, kept on the run (`run.ts`). The code is right in
-  each. Nothing serves these summaries yet. A fix would add those rows to the tables of the test
-  files.
+  slices (`served.ts`); the other filters ignored when a status is asked for (`page.ts`); an origin that
+  is not known, or a task that is not text, kept on the run (`run.ts`). The code is right in each. A fix
+  would add those rows to the tables of the test files.
 - **The tests of the check of saved selections leave four lines of it unheld.** Each of these passes
   every test under `packages/server/test/saved/check/`: the comparison of two expected interfaces also
   made where the tool was seen (`content/expected.ts`); `grant.subject` in place of `subjectOf` in
