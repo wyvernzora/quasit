@@ -1,3 +1,5 @@
+import { signedZero } from "../encode-json.js";
+
 /** The parts that the schemas of frames are made of. */
 export type Schema = Readonly<Record<string, unknown>>;
 
@@ -21,7 +23,7 @@ export const tagged = (tag: string, oneOf: readonly Schema[]) => ({
   oneOf,
 });
 
-/** A list of which no two items have the same values at all of `keys`, each a member or the path to one. */
+/** A list of which no two items have the very same values at all of `keys`, each a member or the path to one. */
 export const listOf = (items: Schema, ...keys: readonly string[]) => ({ type: "array", items, distinct: keys });
 
 const valueAt = (item: unknown, key: string) =>
@@ -35,11 +37,16 @@ export const maxUnits = {
   validate: (most: number, value: string) => value.length <= most,
 } as const;
 
+const textOf = (item: unknown, keys: readonly string[]) => {
+  const values = keys.map(key => valueAt(item, key));
+  return JSON.stringify(values, signedZero);
+};
+
 /** The keyword of `listOf`, for Ajv. */
 export const distinct = {
   keyword: "distinct",
   type: "array",
   schemaType: "array",
   validate: (keys: readonly string[], items: readonly unknown[]) =>
-    new Set(items.map(item => JSON.stringify(keys.map(key => valueAt(item, key))))).size === items.length,
+    new Set(items.map(item => textOf(item, keys))).size === items.length,
 } as const;

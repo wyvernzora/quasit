@@ -2,31 +2,37 @@ import { randomUUID } from "node:crypto";
 
 import { expect } from "vitest";
 
-import { inTransaction, type Transaction } from "../../../dist/durable/admission/transaction.js";
+import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import type { DescribedTool } from "../../../src/durable/admission/terms.js";
 import { type CheckContext, checkersVersion } from "../../../src/saved/check/context.js";
 import type { ExplicitScope } from "../../../src/saved/check/queue.js";
 import { sealed } from "../../../src/saved/check/run/evidence.js";
 import { digestOfSubject } from "../../../src/saved/check/run/subject.js";
+import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
+import { BodyReader } from "../../../dist/saved/input/reader.js";
 import { PreparationCoordinator } from "../../../src/saved/prepare/attempt/coordinator.js";
 import { preparationLimits } from "../../../src/saved/prepare/limits.js";
 import { prepareTask } from "../../../src/saved/prepare/task.js";
 import { admitStart } from "../../../dist/saved/start/admit.js";
+import { acceptStart } from "../../../dist/saved/start/command/accept.js";
 import { prepareStart } from "../../../dist/saved/start/prepare.js";
-import type { Admitting, PreparedStart, Start } from "../../../src/saved/start/start.js";
+import type { Requesting } from "../../../src/saved/start/request.js";
+import type { PreparedStart, RequestedStart, Start } from "../../../src/saved/start/start.js";
 import { taskFormats } from "../../../src/server/drivers.js";
 import { occupancySchema } from "../../../src/store/occupancy/schema.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { activatedPair, settingsRow } from "../../../src/store/saved/operations/live.js";
+import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import { evidenceBytes, insertEvidence } from "../../../src/store/saved/validation/evidence.js";
 import { decodeSettings } from "../../../src/saved/activate/settings/form.js";
 import { builtRing } from "../durable/built-ring.js";
 import type { decisions } from "../durable/decisions.js";
-import { completed as completedSave, createTask } from "../durable/saves.js";
+import { completed as completedSave, createTask, principal } from "../durable/saves.js";
 
+import { producer } from "./body-streams.js";
 import { completed, madeBy, mail, operatingWorkspace, token } from "./operations.js";
-import { id } from "./saving.js";
+import { id, key } from "./saving.js";
 import { storedSubject } from "./stored-checks.js";
 
 export const epoch = "engine-of-saved-runs";
@@ -66,7 +72,7 @@ const daily = {
 };
 
 type Opening = Pick<ReturnType<typeof decisions>, "openStores" | "library">;
-type Transact = <Result>(work: (transaction: Transaction) => Promise<Result>) => Promise<Result>;
+type Stores = Awaited<ReturnType<Opening["openStores"]>>["stores"];
 type Workspace = Awaited<ReturnType<typeof operatingWorkspace>>;
 
 /** What a check is made in now, which a test can change but for the settings. */
@@ -147,13 +153,24 @@ export async function startingWorkspace(url: string, opening: Opening) {
     { ...server, failureTaskId: taskOf("told") },
   );
 
-  const { decide } = workspace.stores;
-  const requesting: Admitting & { readonly transact: Transact } = {
-    ...{ reads: pool, keys: builtRing, epoch, contextOf },
+  /** What the server with these stores starts runs with. */
+  const requestingOn = ({ decide }: Pick<Stores, "decide">): Requesting => ({
+    ...{ reads: pool, keys: builtRing, epoch, receiptKey: key, contextOf },
     tools: [{ id: clockId, tool: clock }],
     gates: { prepare: gates => (gates.every(isReady) ? { release: () => undefined } : undefined) },
     transact: work => inTransaction({ client: opening.library(), decide }, work),
-  };
+    mayStart: (_, actor) => Promise.resolve(actor === principal),
+  });
+  const requesting = requestingOn(workspace.stores);
+
+  /** A command with a nonce of its own. */
+  async function command(start: RequestedStart) {
+    const { installationId, restoreEpoch } = await readHeads(pool);
+    const window = issueSaveWindow(key, { restoreEpoch, principal, now: Date.now() });
+    const body = JSON.stringify({ installationId, restoreEpoch, requestId: requestIdOf(window, randomUUID()), start });
+    const input = { signal: new AbortController().signal, stream: producer([body]).stream };
+    return acceptStart(new BodyReader(), input, { principal, installationId });
+  }
 
   async function prepared(start: Start, runId: string = randomUUID()): Promise<PreparedStart> {
     const preparing = await prepareStart(requesting, runId, start);
@@ -165,6 +182,8 @@ export async function startingWorkspace(url: string, opening: Opening) {
     ...workspace,
     ...{
       requesting,
+      requestingOn,
+      command,
       prepared,
       installing,
       mailId,

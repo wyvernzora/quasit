@@ -29,13 +29,16 @@ const answer = tagged("kind", [
   closed({ target, kind: { const: "mock" }, output: json }),
 ]);
 
-const modelGrant = closed({
+/** For one target at most one answer to any input, and at most one recorded for the very same input. */
+export const answers = listOf(answer, "target/kind", "target/id", "target/tool", "kind", "input");
+
+export const modelGrant = closed({
   ...{ taskId: id, version: id, provider: exactName, model: exactName },
   ...{ maxRequests: ceiling, maxTokens: ceiling },
 } satisfies Record<keyof SavedModelGrant, Schema>);
 
 const test = closed({
-  answers: orNull({ type: "array", items: answer }),
+  answers: orNull(answers),
   modelGrants: { type: "array", maxItems: maxModelGrants, items: modelGrant },
 } satisfies Record<keyof SavedTestRules, Schema>);
 

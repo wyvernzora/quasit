@@ -39,7 +39,7 @@ const fixtureText = (given: SelectedCase | readonly GivenAnswer[]): Json =>
 
 /**
  * What tells one test from another in the context of its check: what it may really do, in any order, and the saved case
- * or the answers that it is given, in the order in which they are looked through.
+ * or the answers that it is given, in their order.
  */
 export const testDigests = (
   { live, modelGrants }: TestMay,

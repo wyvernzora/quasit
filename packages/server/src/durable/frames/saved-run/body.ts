@@ -27,13 +27,16 @@ export type StartedBy =
   | { readonly kind: "failure" }
   | { readonly kind: "test" };
 
-/** An answer that a test was given for the calls of one target. */
+/**
+ * An answer that a test was given for the calls of one target. A call gets the one that was recorded for its very input,
+ * or else the `mock`, in whatever order they are. So no target has two of either that answer the same call.
+ */
 export type GivenAnswer =
   | { readonly target: Target; readonly kind: "recorded"; readonly input: JsonObject; readonly output: JsonObject }
   | { readonly target: Target; readonly kind: "mock"; readonly output: JsonObject };
 
 export interface SavedTestRules {
-  /** In the order in which they are looked through. Null for a test of a saved case, which has its own. */
+  /** Null for a test of a saved case, which has its own. */
   readonly answers: readonly GivenAnswer[] | null;
   /** All that the test may pay for. */
   readonly modelGrants: readonly SavedModelGrant[];

@@ -24,7 +24,7 @@ export interface CaseFields<Answer = Fixture> extends CaseText {
   readonly name: string;
   /** The task that owns it. */
   readonly taskId: ObjectId;
-  /** In the order in which they are looked through. They allow no call to be made. */
+  /** A call gets the one recorded for its very input, or else the `mock`. They allow no call to be made. */
   readonly fixtures: readonly Answer[];
 }
 

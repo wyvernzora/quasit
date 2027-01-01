@@ -22,11 +22,26 @@ const held = (kind: string, subjectId: string, generation = "1") => ({ kind, sub
 const selecting = ({ selectors }: SavedRunBody, changed: object) => ({ selectors: { ...selectors, ...changed } });
 const [root] = liveBody.selectors.tasks;
 const claim = { key: "k", id: "c1", expiresAt: 1.5 };
+const target = { kind: "connection", id: "c1", tool: "send" };
+const mock = { target, kind: "mock", output: { sent: true } };
+const recorded = { target, kind: "recorded", input: { a: 0, b: 1 }, output: {} };
+const given = (...answers: readonly object[]) => ({
+  ...selecting(testBody, { basis: { ...testBody.selectors.basis, case: null } }),
+  ...{ input: {}, test: { answers, modelGrants: [] } },
+});
 const ofPoll = { ...selecting(liveBody, { origin: "trigger" }), workflow: "w1" };
 
 it.each<[string, SavedRunBody, object]>([
   ["the action of a workflow", liveBody, { workflow: "w1", input: { zero: -0, nested: [null, "\0"] } }],
   ["a poll", liveBody, { ...ofPoll, start: { kind: "poll", claims: [claim, { ...claim, key: "l" }] } }],
+  [
+    "a test with answers that differ",
+    testBody,
+    given(
+      ...[mock, recorded, { ...recorded, input: { a: -0, b: 1 } }, { ...recorded, input: { b: 1, a: 0 } }],
+      ...[mock, recorded].map(one => ({ ...one, target: { ...target, tool: "list" } })),
+    ),
+  ],
   ["the longest ID", liveBody, { workflow: "𝒳".repeat(200) }],
 ])("the argument of %s opens as it was sealed", async (_, body, changed) => {
   const whole = { ...body, ...changed };
@@ -51,6 +66,12 @@ it.each<[string, SavedRunBody, object]>([
   ["the rules of a test for a live run", liveBody, { test: testBody.test }],
   ["a test without rules", testBody, { test: null }],
   ["a saved case with answers of its own", testBody, { test: { answers: [], modelGrants: [] } }],
+  ["two fixed answers for one target", testBody, given(mock, recorded, { ...mock, output: {} })],
+  [
+    "two answers for one input",
+    testBody,
+    given(recorded, { ...recorded, target: { tool: "send", id: "c1", kind: "connection" }, output: { a: 1 } }),
+  ],
   ["a test of a workflow", testBody, { workflow: "w1" }],
 ])("an argument with %s is neither sealed nor opened", async (_, body, changed) => {
   const wrong = { ...body, ...changed };
