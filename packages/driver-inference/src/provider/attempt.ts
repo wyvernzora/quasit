@@ -11,7 +11,12 @@ export function providerAttempt(
   budget: Budget,
 ) {
   let sent = false;
+  let reported = false;
   return {
+    /** Whether the request was let through to the provider. */
+    get sent() {
+      return sent;
+    },
     reserve() {
       invocation.signal.throwIfAborted();
       try {
@@ -24,10 +29,10 @@ export function providerAttempt(
       }
     },
     report(raw?: Usage) {
-      if (!sent) {
+      if (!sent || reported) {
         return;
       }
-      sent = false;
+      reported = true;
       invocation.emit({ type: "usage", usage: attemptUsage(raw) });
     },
   };

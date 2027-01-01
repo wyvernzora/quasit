@@ -2,7 +2,7 @@ import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
 import { type Result } from "../driver/result.js";
 import type { Turn } from "../driver/runtime.js";
-import { isProviderAuthFailure } from "../provider/auth.js";
+import { authError, isProviderAuthFailure } from "../provider/auth.js";
 
 import type { Budget } from "./budget.js";
 import type { installHooks } from "./hooks/install.js";
@@ -10,10 +10,6 @@ import type { createTools } from "./tools/loadout.js";
 
 type Loadout = ReturnType<typeof createTools>;
 type Hooks = ReturnType<typeof installHooks>;
-
-function authError() {
-  return new QuasitError(codes.provider, "Provider authentication failed. Check the provider credentials.");
-}
 
 /** Undefined when the model must be reminded to submit. */
 export function settledResult(loadout: Loadout, { usage, observer }: Hooks, outputSchema: JsonObject | undefined) {

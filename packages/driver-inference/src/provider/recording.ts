@@ -3,10 +3,11 @@ import { setTimeout as wait } from "node:timers/promises";
 
 import { type AssistantMessage, isContextOverflow, isRetryableAssistantError } from "@earendil-works/pi-ai";
 
-import type { JsonObject } from "@quasit/core";
+import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
 import type { ModelRecorder, ModelRequest, ResponseBounds, SendRequest } from "../driver/recorder.js";
 
+import { authError } from "./auth.js";
 import type { ProviderFailure } from "./codex-errors.js";
 import { collectResponse } from "./collect.js";
 import { modelRequest } from "./model-request.js";
@@ -129,9 +130,14 @@ async function receive(observation: Observation, exchange: Exchange, receiving: 
   if (response.stopReason === "aborted") {
     throw new ResponseError("incomplete");
   }
-  return response.stopReason === "error"
-    ? { ...response, failure: { category: observation.failure ?? "other", recovery: seen.recovery } }
-    : response;
+  if (response.stopReason !== "error") {
+    return response;
+  }
+  // Pi answers so too when it could not send, such as without credentials. That is no answer to keep.
+  if (!attempt.reservation?.sent) {
+    throw observation.failure === "auth" ? authError() : new QuasitError(codes.provider, "Model request was not sent");
+  }
+  return { ...response, failure: { category: observation.failure ?? "other", recovery: seen.recovery } };
 }
 
 /** Send the request once, unless the turn has ended already. `stop` ends it, and is aborted if it fails. */

@@ -154,6 +154,8 @@ then Pi has nothing of the answer: no text, no tool call and no usage.
   Who counts a run's requests and tokens has to count those of a saved answer itself.
 - **A rejection**, such as for a request that differs from the saved one, ends the task with that error. The
   model never sees it, no tool fails with it and nothing is asked again.
+- **A request that could not be sent**, such as for want of credentials, has no answer. The task ends with a
+  `provider` failure and nothing is tried again, while without a recorder Pi retries some of these.
 - **`bounds`** limit the bytes of an answer. One that passes them ends the task too.
 - **An answer is private** and only this driver reads it. Its form can change with the driver's version.
 

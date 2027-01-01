@@ -1,5 +1,7 @@
 import { ModelsError } from "@earendil-works/pi-ai";
 
+import { codes, QuasitError } from "@quasit/core";
+
 const authCode = /^(?:invalid_api_key|invalid_grant|authentication_error|token_expired)$/i;
 
 export function hasAuthCode(value: unknown): boolean {
@@ -21,6 +23,10 @@ const piAuthMessages = [
   /^OAuth (?:refresh failed|auth derivation failed|refresh returned a token)/i,
   /^API key auth (?:check )?failed for /i,
 ];
+
+export function authError() {
+  return new QuasitError(codes.provider, "Provider authentication failed. Check the provider credentials.");
+}
 
 /** Pi can flatten credential resolution errors into a failed assistant message before dispatch. */
 export function isProviderAuthFailure(error: unknown): boolean {

@@ -306,3 +306,18 @@ test("a request still being prepared when its recorder fails is neither reserved
   expect(run.failures[0]).toBe(lost);
   expect(run.counts()).toMatchObject({ streams: 0, reservations: 0, usage: 0 });
 });
+
+test("a request that could not be sent for want of credentials is no answer to save", async () => {
+  const store = new AnswerStore();
+  const arrange = (pi: ModelRuntime) => {
+    vi.spyOn(pi, "hasConfiguredAuth").mockReturnValue(false);
+    vi.spyOn(pi, "checkAuth").mockResolvedValue(undefined);
+    vi.spyOn(pi, "getAuth").mockResolvedValue(undefined);
+  };
+  const run = await start(store.recorder(), [submit()], { arrange });
+  await expect(run.result).rejects.toMatchObject({ code: codes.provider });
+  expect(run.failures).toMatchObject([{ message: "Provider authentication failed. Check the provider credentials." }]);
+  expect(store.saved.size).toBe(0);
+  expect(run.counts()).toStrictEqual({ streams: 0, reservations: 0, usage: 0, tools: 0 });
+  expect(run.stats()).toMatchObject({ providerAuthFailures: 1 });
+});
