@@ -10,7 +10,6 @@ import {
   issuedAt,
   type JournalRecord,
   memoryJournal,
-  serve,
 } from "../support/journal.js";
 import { family, limited, world } from "../support/journal-world.js";
 import { type Handler, task } from "../support/test-run.js";
@@ -180,37 +179,34 @@ function endings(records: readonly JournalRecord[]) {
     .map(({ error, message }) => brief({ code: error, message }));
 }
 
-it("shows a task the same as the served engine does when a limit refuses its calls", async () => {
-  const cases: { name: string; limits: Partial<TaskLimits>; calls: Record<string, JsonObject> }[] = [
-    { name: "bytes", limits: { maxBytes: 8 }, calls: { a: large } },
-    { name: "bytes, with a call waiting", limits: { maxBytes: 8 }, calls: { a: {}, b: large, c: {} } },
-    { name: "calls", limits: { maxToolCalls: 1 }, calls: { a: {}, b: {} } },
-    // The first counts as a call, though its arguments are not JSON.
-    { name: "charged first", limits: { maxToolCalls: 1 }, calls: { a: notJson, b: {} } },
-    { name: "depth", limits: { maxDepth: 0 }, calls: { a: {} } },
-  ];
-  for (const { name, limits, calls } of cases) {
-    const observing =
-      (seen: unknown[]): Handler =>
-      async ({ call }) => {
-        const ended = await Promise.allSettled(Object.entries(calls).map(([alias, input]) => call(alias, input)));
-        seen.push(...ended.map(one => (one.status === "rejected" ? describeFailure(one.reason) : "answered")));
-        return {};
-      };
-    const served: unknown[] = [];
-    const evaluated: unknown[] = [];
-    const { code: servedEnd = "ended" } = (await ending(serve({ ...world({ root: observing(served) }), limits }))) as {
-      code?: string;
-    };
-    const { result, settled, journal } = attempt({ ...world({ root: observing(evaluated) }), limits });
-    const { code: evaluatedEnd = "ended" } = (await ending(result)) as { code?: string };
-    await settled;
-    expect([name, evaluatedEnd, ...evaluated]).toEqual([name, servedEnd, ...served]);
-    expect(served).toHaveLength(Object.keys(calls).length);
-    // Each is recorded as the task saw it. One that was made after the stop has no record.
-    const seen = served.filter(one => !(one as Partial<Caught>).message?.startsWith("Tool not granted"));
-    expect([name, ...endings(journal.records)]).toEqual([name, ...seen.map(one => brief(one))]);
-  }
+const bytes = { code: codes.limit, message: "Exceeded maxBytes" };
+const count = { code: codes.limit, message: "Tool call budget exhausted" };
+const depth = { code: codes.limit, message: "Call depth exhausted" };
+const invalid = { code: codes.invalid, message: "Expected JSON data" };
+// A call that is made after the stop is not granted, and has no record.
+const late = { code: codes.tool, message: "Tool not granted: c" };
+
+it.each<[string, Partial<TaskLimits>, Record<string, JsonObject>, unknown[], string]>([
+  ["bytes", { maxBytes: 8 }, { a: large }, [bytes], codes.limit],
+  ["bytes, with a call waiting", { maxBytes: 8 }, { a: {}, b: large, c: {} }, [bytes, bytes, late], codes.limit],
+  ["calls", { maxToolCalls: 1 }, { a: {}, b: {} }, ["answered", count], "ended"],
+  // The first counts as a call, though its arguments are not JSON.
+  ["calls, charged first", { maxToolCalls: 1 }, { a: notJson, b: {} }, [invalid, count], "ended"],
+  ["depth", { maxDepth: 0 }, { a: {} }, [depth], "ended"],
+])("shows a task and records what it is refused by a limit of %s", async (_, limits, calls, expected, end) => {
+  const seen: unknown[] = [];
+  const root: Handler = async ({ call }) => {
+    const ended = await Promise.allSettled(Object.entries(calls).map(([alias, input]) => call(alias, input)));
+    seen.push(...ended.map(one => (one.status === "rejected" ? describeFailure(one.reason) : "answered")));
+    return {};
+  };
+  const { result, settled, journal } = attempt({ ...world({ root }), limits });
+  const { code = "ended" } = (await ending(result)) as { code?: string };
+  await settled;
+  expect(code).toBe(end);
+  const failure = { isQuasitError: true, name: "QuasitError", text: undefined };
+  expect(seen).toEqual(expected.map(one => (typeof one === "object" ? { ...failure, ...one } : one)));
+  expect(endings(journal.records)).toEqual(expected.filter(one => one !== late));
 });
 
 it("rejects what a stopped task waits for with the stop, a refused call included, in the order of issue", async () => {

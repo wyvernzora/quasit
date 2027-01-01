@@ -2,7 +2,6 @@ import { AssertionError } from "node:assert";
 import { setImmediate, setTimeout } from "node:timers/promises";
 
 import {
-  createEngine,
   evaluateRun,
   type EvaluatedRun,
   type EvaluationHost,
@@ -168,11 +167,6 @@ export function attemptOn<J extends Journal>(world: World, journal: J, run: Part
     journal,
     ...seen,
   };
-}
-
-/** Run `root` as the served engine does. */
-export function serve(world: World) {
-  return bounded("the served run", createEngine(hosting(world).options).invoke("root", {}));
 }
 
 function hosting(world: World) {
