@@ -1874,6 +1874,67 @@
             "$ref": "#/components/responses/SavedTimeout"
           }
         }
+      },
+      "post": {
+        "operationId": "activateReview",
+        "x-internal": true,
+        "summary": "Make live what was reviewed, a Draft or what was live before",
+        "description": "Goes by one finished review of the caller, everything in which is acknowledged, and opens none by itself. The Draft, the settings and the runs that have started stay as they are. The same request sent again answers the first result, whatever became live since.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The candidate became live, now or when the command came first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationCompleted"
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/SavedPending"
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/SavedExpired"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
       }
     },
     "/v2/draft/saves": {
@@ -6903,6 +6964,9 @@
               },
               {
                 "$ref": "#/components/schemas/OpenedReview"
+              },
+              {
+                "$ref": "#/components/schemas/PublicationResult"
               }
             ]
           },
@@ -7630,6 +7694,156 @@
         "items": {
           "type": "string"
         }
+      },
+      "PublicationRequest": {
+        "type": "object",
+        "description": "Which review to go by, with the members of the schema that its `operation` names. What becomes live is what the review is of, and nothing in the request chooses it.\n",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PublishRequest"
+          },
+          {
+            "$ref": "#/components/schemas/RollbackRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "operation"
+        }
+      },
+      "PublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "requestId",
+          "reviewId",
+          "message"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "const": "publication"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/CommandId"
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ActivationMessage"
+          }
+        }
+      },
+      "RollbackRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "requestId",
+          "reviewId",
+          "targetId",
+          "message"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "const": "rollback"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/CommandId"
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The activation to go back to, which has to be the one reviewed."
+          },
+          "message": {
+            "$ref": "#/components/schemas/ActivationMessage"
+          }
+        }
+      },
+      "ActivationMessage": {
+        "type": "string",
+        "description": "Is kept with the activation for whoever reads what was live. It can be empty, and has at most 65,536 bytes of UTF-8 and no NUL.\n",
+        "pattern": "^[^\\u0000]*$"
+      },
+      "PublicationCompleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "requestId",
+          "result",
+          "heads"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "completed"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/PublicationResult"
+          },
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads",
+            "description": "As they are now, when something else can be live."
+          }
+        }
+      },
+      "PublicationResult": {
+        "type": "object",
+        "description": "What became live. Every retry gets the same, whatever is live by now.",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "reviewId",
+          "activationId",
+          "activationSeq",
+          "predecessorId",
+          "snapshotId",
+          "settingsId",
+          "codeSeq",
+          "activatedAt"
+        ],
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/ReviewedOperation"
+          },
+          "reviewId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "activationId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "activationSeq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Its number, in the order in which activations became live."
+          },
+          "predecessorId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The activation that was live before."
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "settingsId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "codeSeq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "The `codeSeq` of the heads that it left."
+          },
+          "activatedAt": {
+            "type": "number",
+            "description": "By the clock of the database, in milliseconds since the Unix epoch."
+          }
+        }
       }
     },
     "responses": {
@@ -7764,7 +7978,7 @@
         }
       },
       "SavedConflict": {
-        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run: send the request again once that has ended. `nothing_changed` is a review of what is live already. Any other `reason` is what keeps a review from being used, and its list says whether only a new review helps.\n",
+        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run: send the request again once that has ended. `nothing_changed` is a review of what is live already. Any other `reason` is what keeps a review from being used, and its list says whether only a new review helps. A publication has the heads beside it.\n",
         "content": {
           "application/json": {
             "schema": {

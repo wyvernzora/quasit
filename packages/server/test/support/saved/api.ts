@@ -24,6 +24,7 @@ import type { decisions } from "../durable/decisions.js";
 import { principal } from "../durable/saves.js";
 
 import { producer } from "./body-streams.js";
+import { installOn } from "./installed.js";
 import { openedWorkspace } from "./opened-checks.js";
 import { stored } from "./saving.js";
 import { startingWorkspace } from "./starting.js";
@@ -133,7 +134,7 @@ async function served(
   const services: SavedServices = {
     ...{ principal, ready: () => true, reader: new BodyReader() },
     ...{ mayRead: allowing, mayStart: allowing },
-    live: { state: () => ({ isUnread: false, problems: [] }) },
+    live: await installOn(given.saving),
     reviewing: {
       ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },
       caseResults: () => Promise.resolve([]),

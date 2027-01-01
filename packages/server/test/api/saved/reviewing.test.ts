@@ -1,9 +1,13 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, it } from "vitest";
 
 import type { Sender } from "@quasit/api";
 import {
   acknowledgeReview,
+  activateReview,
   examineReview,
+  listActivations,
   openReview,
   readWorkspace,
   saveDraft,
@@ -24,32 +28,28 @@ const unasked = {
 const sound = "export default () => ({});\n";
 
 /** The ID for a command that is sent now. */
-async function commandId(via: Sender, nonce: string) {
-  return `${(await readWorkspace({ via })).requestWindow}.${nonce}`;
+const commandId = async (via: Sender) => `${(await readWorkspace({ via })).requestWindow}.${randomUUID()}`;
+
+/** What a command came to. One that is pending fails the test. */
+function settled<Outcome extends { readonly state: string }>(outcome: Outcome) {
+  if (outcome.state !== "completed") {
+    throw new Error("The command is " + outcome.state);
+  }
+  return outcome as Extract<Outcome, { readonly state: "completed" }>;
 }
 
 /** Save these edits, by an author who has just read. */
 async function saved(via: Sender, edits: readonly object[], versions: readonly object[] = []) {
-  const { heads, requestWindow } = await readWorkspace({ via });
-  const { installationId, restoreEpoch, draftSeq, codeSeq } = heads;
+  const { installationId, restoreEpoch, draftSeq, codeSeq } = (await readWorkspace({ via })).heads;
   const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions, reads: [], absentNames: [] };
-  const outcome = await saveDraft({ ...seen, requestId: `${requestWindow}.s`, edits } as unknown as SaveRequest, {
-    via,
-  });
-  if (outcome.state !== "completed") {
-    throw new Error("The save is pending");
-  }
-  return outcome.result;
+  const request = { ...seen, requestId: await commandId(via), edits } as unknown as SaveRequest;
+  return settled(await saveDraft(request, { via })).result;
 }
 
-async function opened(via: Sender, nonce = "r") {
-  const requestId = await commandId(via, nonce);
-  const outcome = await openReview({ requestId, operation: "publication", caseIds: [] }, { via });
-  if (outcome.state !== "completed") {
-    throw new Error("The review is pending");
-  }
-  return outcome.result;
-}
+type Candidate = { readonly operation: "publication" } | { readonly operation: "rollback"; readonly targetId: string };
+
+const opened = async (via: Sender, candidate: Candidate = { operation: "publication" }) =>
+  settled(await openReview({ ...candidate, requestId: await commandId(via), caseIds: [] }, { via })).result;
 
 async function finished(via: Sender, reviewId: string) {
   const outcome = await examineReview(reviewId, {}, { via });
@@ -62,21 +62,48 @@ async function finished(via: Sender, reviewId: string) {
 withPostgres("the reviews of the saved workspace", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  it("shows what a publication would change and what has to be accepted for it", async () => {
+  it("publishes what was reviewed once all of it is accepted, rolls it back and answers a retry", async () => {
     const { via } = await apiWorkspace(url(), opening);
     const { draftId, tasks } = await saved(via, [createTask("one", sound, [unasked])]);
-    const review = await opened(via);
-    const view = await finished(via, review.reviewId);
+    const { heads: before, liveSnapshotId } = await readWorkspace({ via });
+    const { reviewId } = await opened(via);
+    const view = await finished(via, reviewId);
     const { taskId, versionId } = there(tasks[0]);
     expect(view).toMatchObject({
-      review: { reviewId: review.reviewId, snapshotId: draftId, draftSeq: "1", targetId: null },
+      review: { reviewId, snapshotId: draftId, draftSeq: "1", targetId: null, liveId: before.liveId },
       changes: { tasks: [{ taskId, before: null, after: { versionId, name: "one" }, fields: [] }], cases: [] },
       required: [{ taskId, alias: "send", connectionId: "c1", tool: "send", basis: "pinned" }],
       acknowledged: [],
     });
+    const requestId = await commandId(via);
+    const publication = { operation: "publication", requestId, reviewId, message: "The first" } as const;
+    await expect(activateReview(publication, { via })).rejects.toMatchObject({
+      status: 409,
+      body: { code: "conflict", reason: "acknowledgement" },
+    });
+    await expect(acknowledgeReview(reviewId, { itemIds: ["nobody"] }, { via })).rejects.toMatchObject({
+      status: 422,
+      body: { code: "rejected", reason: "unknown_item" },
+    });
     const itemIds = view.required.map(({ itemId }) => itemId);
     const accepted = { state: "acknowledged", acknowledged: itemIds };
-    expect(await acknowledgeReview(review.reviewId, { itemIds }, { via })).toEqual(accepted);
+    expect(await acknowledgeReview(reviewId, { itemIds }, { via })).toEqual(accepted);
+    const first = settled(await activateReview(publication, { via }));
+    expect(first.result).toMatchObject({ operation: "publication", predecessorId: before.liveId, snapshotId: draftId });
+    const targetId = before.liveId;
+    const back = await opened(via, { operation: "rollback", targetId });
+    await finished(via, back.reviewId);
+    const rollback = { operation: "rollback", reviewId: back.reviewId, targetId, message: "" } as const;
+    const { heads } = settled(await activateReview({ ...rollback, requestId: await commandId(via) }, { via }));
+    expect(await activateReview(publication, { via })).toEqual({ ...first, heads });
+    const after = await readWorkspace({ via });
+    expect([after.liveSnapshotId, after.heads.draftId]).toEqual([liveSnapshotId, draftId]);
+    const { activations } = await listActivations({}, { via });
+    expect(activations.map(({ operation, message }) => [operation, message])).toEqual([
+      ["rollback", ""],
+      ["publication", "The first"],
+      ["start", undefined],
+    ]);
   });
 
   it("asks for another look where what the check goes by changed meanwhile", async () => {
@@ -104,26 +131,20 @@ withPostgres("the reviews of the saved workspace", (url, databaseName) => {
     });
   });
 
-  it.each([
-    { name: "a review whose task was saved since", status: 409, body: { code: "conflict", reason: "edited" } },
-    { name: "a review of somebody else", status: 404, body: { code: "not_found" } },
-    { name: "an item that nobody knows", status: 422, body: { code: "rejected", reason: "unknown_item" } },
-  ])("refuses $name", async ({ name, ...refused }) => {
+  it("refuses a review of somebody else, and one whose task was saved since", async () => {
     const { via, viaOf } = await apiWorkspace(url(), opening);
     const { tasks } = await saved(via, [createTask("one", sound)]);
     const { reviewId } = await opened(via);
+    const other = await viaOf({ principal: "ben" });
+    await expect(examineReview(reviewId, {}, { via: other })).rejects.toMatchObject({
+      status: 404,
+      body: { code: "not_found" },
+    });
     const { taskId, versionId } = there(tasks[0]);
-    const sent = {
-      "a review whose task was saved since": async () => {
-        await saved(via, [{ op: "editTask", taskId, description: "Another" }], [{ taskId, versionId }]);
-        return examineReview(reviewId, {}, { via });
-      },
-      "a review of somebody else": async () => examineReview(reviewId, {}, { via: await viaOf({ principal: "ben" }) }),
-      "an item that nobody knows": async () => {
-        await finished(via, reviewId);
-        return acknowledgeReview(reviewId, { itemIds: ["nobody"] }, { via });
-      },
-    }[name];
-    await expect(there(sent)()).rejects.toMatchObject(refused);
+    await saved(via, [{ op: "editTask", taskId, description: "Another" }], [{ taskId, versionId }]);
+    await expect(examineReview(reviewId, {}, { via })).rejects.toMatchObject({
+      status: 409,
+      body: { code: "conflict", reason: "edited" },
+    });
   });
 });

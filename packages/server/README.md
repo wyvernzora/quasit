@@ -486,6 +486,7 @@ call to be made.
 | `GET /v2/workspace`                            | The heads of Draft and Live and whether the last check was of the present draft         |
 | `POST /v2/workspace/read`                      | The members of Draft, of Live or of one activation in pages, or named ones in full      |
 | `GET /v2/activations`                          | What was live, the latest first, in pages                                               |
+| `POST /v2/activations`                         | The activation that a reviewed publication or rollback made live                        |
 | `POST /v2/draft/saves`                         | `200` with the result of the save, `202` while it is not known, `409` with what differs |
 | `GET /v2/draft/check`                          | What the last check of the draft found, what it covered, and what waits to be checked   |
 | `POST /v2/checks/draft`                        | `200` with the report on all of a snapshot, once its check has ended                    |
@@ -499,9 +500,9 @@ call to be made.
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save, a start and the opening of a review are commands, each bound to the bytes of its body. The same bytes with the
-  same `requestId` get the first result again, and other bytes get `409` with `reused`, also where only white space
-  differs.
+- A save, a start, the opening of a review and a publication are commands, each bound to the bytes of its body. The same
+  bytes with the same `requestId` get the first result again, and other bytes get `409` with `reused`, also where only
+  white space differs.
 - The lookup of a command carries out nothing. It tells a recorded command as the command itself is answered when it is
   sent again, and also asks for the right to the operation that its receipt names.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells
@@ -511,6 +512,7 @@ call to be made.
   changed, the next examination and the publication answer `409`, and the `reason` says what. To accept an item does
   not look at that and can still answer `200`. To examine a review can take as long as a check of all tasks, and goes on
   when the caller leaves. It executes nothing.
+- A publication goes by one finished review, in which all that is required was accepted, and opens none by itself.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 

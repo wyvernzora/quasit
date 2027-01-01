@@ -1,10 +1,18 @@
 import { expect, it } from "vitest";
 
-import { lookupReceipt, openReview, readWorkspace, requestRun, saveDraft } from "@quasit/api/internal";
+import {
+  activateReview,
+  examineReview,
+  lookupReceipt,
+  openReview,
+  readWorkspace,
+  requestRun,
+  saveDraft,
+} from "@quasit/api/internal";
 
 import { finishCommand, startCommand } from "../../../src/store/saved/receipts/store.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { principal } from "../../support/durable/saves.js";
+import { createTask, principal } from "../../support/durable/saves.js";
 import { apiOfStarts, refusalOf } from "../../support/saved/api.js";
 import { key } from "../../support/saved/saving.js";
 import { withPostgres } from "../../support/store/database.js";
@@ -21,7 +29,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
     const saved = await saveDraft(
       {
         ...{ ...(await stamp()), draftSeq, codeSeq, versions: [], reads: [], absentNames: [] },
-        edits: [{ op: "createTask", name: "another", source: "" }],
+        edits: [{ ...createTask("another", "export default () => ({});\n"), op: "createTask", tools: [] }],
       },
       { via },
     );
@@ -61,14 +69,19 @@ withPostgres("the lookup of a command", (url, databaseName) => {
     const { via, viaOf, services, stamp } = await withCommands();
     const never = () => Promise.resolve(false);
     const unpublishing = { reviewing: { ...services.reviewing, mayPublish: never } };
-    const commands = [
-      {
-        send: async () =>
-          openReview({ operation: "publication", requestId: (await stamp()).requestId, caseIds: [] }, { via }),
-        without: unpublishing,
-      },
-    ];
-    for (const { send, without } of commands) {
+    const review = { operation: "publication" as const, requestId: (await stamp()).requestId, caseIds: [] };
+    const open = () => openReview(review, { via });
+    const publish = async () => {
+      const opened = await open();
+      const reviewId = opened.state === "completed" ? opened.result.reviewId : "";
+      await examineReview(reviewId, {}, { via });
+      const { requestId } = await stamp();
+      return activateReview({ operation: "publication", requestId, reviewId, message: "" }, { via });
+    };
+    for (const [send, without] of [
+      [open, unpublishing],
+      [publish, unpublishing],
+    ] as const) {
       const answered = await send();
       expect(answered.state).toBe("completed");
       const { requestId } = answered;
@@ -76,6 +89,29 @@ withPostgres("the lookup of a command", (url, databaseName) => {
       const refused = await refusalOf(lookupReceipt({ requestId }, { via: await viaOf(without) }));
       expect(refused).toEqual({ status: 403, code: "forbidden" });
     }
+    const used = await lookupReceipt({ requestId: review.requestId }, { via });
+    expect(used).toMatchObject({ isOpen: false, activationId: used.heads?.liveId });
+    expect(used).toEqual(await open());
+  });
+
+  it("tells what is live with the publication that made it so, also one that commits meanwhile", async () => {
+    const { via, viaOf, services, stamp } = await withCommands();
+    const review = { operation: "publication" as const, requestId: (await stamp()).requestId, caseIds: [] };
+    const opened = await openReview(review, { via });
+    const reviewId = opened.state === "completed" ? opened.result.reviewId : "";
+    await examineReview(reviewId, {}, { via });
+    const { requestId } = await stamp();
+    const { saving } = services;
+    const query = async (...asked: Parameters<typeof saving.reads.query>) => {
+      if (asked[0].includes("FROM quasit_review")) {
+        await activateReview({ operation: "publication", requestId, reviewId, message: "" }, { via });
+      }
+      return saving.reads.query(...asked);
+    };
+    const overtaken = await viaOf({ saving: { ...saving, reads: { query } } });
+    const told = await lookupReceipt({ requestId: opened.requestId }, { via: overtaken });
+    const { heads } = await readWorkspace({ via });
+    expect(told).toMatchObject({ isOpen: false, activationId: heads.liveId, heads });
   });
 
   it("says what is not decided, and guesses at no result of an operation that it does not know", async () => {

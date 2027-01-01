@@ -79,6 +79,14 @@ import type {
 } from './types/overlayBody.js';
 
 import type {
+  PublicationCompleted
+} from './types/publicationCompleted.js';
+
+import type {
+  PublicationRequest
+} from './types/publicationRequest.js';
+
+import type {
   PublishDraft200
 } from './types/publishDraft200.js';
 
@@ -1020,6 +1028,29 @@ export const listActivations = async (params?: ListActivationsParams, options?: 
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getActivateReviewUrl = () => {
+
+
+
+
+  return `/v2/activations`
+}
+
+/**
+ * Goes by one finished review of the caller, everything in which is acknowledged, and opens none by itself. The Draft, the settings and the runs that have started stay as they are. The same request sent again answers the first result, whatever became live since.
+ * @summary Make live what was reviewed, a Draft or what was live before
+ */
+export const activateReview = async (publicationRequest: PublicationRequest, options?: Parameters<typeof send>[1]): Promise<PublicationCompleted | SavedPendingResponse> => {
+
+  return send<PublicationCompleted | SavedPendingResponse>(getActivateReviewUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', publicationRequest, options?.headers)
   }
 );}
 

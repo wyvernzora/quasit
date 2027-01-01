@@ -5,6 +5,7 @@ import type { CheckFailure } from "../../saved/check/result.js";
 import type { SelectionRefusal } from "../../saved/check/selection/decisions.js";
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
 import { BodyRefusal, type BodyRefusalReason } from "../../saved/input/refusal.js";
+import type { PublicationOutcome } from "../../saved/publish/select.js";
 import type { AcknowledgementOutcome } from "../../saved/review/acknowledge.js";
 import type { Conflict } from "../../saved/review/basis.js";
 import type { Examination } from "../../saved/review/examine.js";
@@ -41,7 +42,8 @@ type Refusal =
   | ReviewRefusalReason
   | ReasonOf<OpeningOutcome>
   | ReasonOf<Examination>
-  | ReasonOf<AcknowledgementOutcome>;
+  | ReasonOf<AcknowledgementOutcome>
+  | ReasonOf<PublicationOutcome>;
 
 /** What is answered for each reason that a service gives. */
 export const failures = {

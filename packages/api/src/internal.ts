@@ -4,7 +4,7 @@ import whole from "./generated/whole.json" with { type: "json" };
 /** The document with the operations marked `x-internal` too, which no server serves yet and `apiDocument` leaves out. */
 export const wholeDocument = whole as unknown as ApiDocument;
 export { listActivations, readSelection, readWorkspace, saveDraft } from "./generated/client.js";
-export { acknowledgeReview, examineReview, openReview } from "./generated/client.js";
+export { acknowledgeReview, activateReview, examineReview, openReview } from "./generated/client.js";
 export { checkDraft, checkTest, lookupReceipt, readDraftCheck, requestRun } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";
 export type { CaseVersion } from "./generated/types/caseVersion.js";
@@ -36,6 +36,8 @@ export type { Acknowledgement } from "./generated/types/acknowledgement.js";
 export type { AcknowledgementRequest } from "./generated/types/acknowledgementRequest.js";
 export type { Examination } from "./generated/types/examination.js";
 export type { OpenedReview } from "./generated/types/openedReview.js";
+export type { PublicationCompleted } from "./generated/types/publicationCompleted.js";
+export type { PublicationResult } from "./generated/types/publicationResult.js";
 export type { Rejection } from "./generated/types/rejection.js";
 export type { ReviewOpened } from "./generated/types/reviewOpened.js";
 export type { ReviewView } from "./generated/types/reviewView.js";

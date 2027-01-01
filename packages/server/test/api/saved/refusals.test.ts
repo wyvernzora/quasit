@@ -22,6 +22,7 @@ const { installationId, restoreEpoch, requestId } = save;
 const bodies: Readonly<Record<string, object>> = {
   "/v2/workspace/read": { taskIds: [], caseIds: [], names: [] },
   "/v2/draft/saves": save,
+  "/v2/activations": { requestId: "1.1.1.w.n", operation: "publication", reviewId: "r", message: "" },
   "/v2/checks/draft": { snapshotId: "d1" },
   "/v2/checks/test": {
     ...{ snapshotId: "d1", root: "t1" },

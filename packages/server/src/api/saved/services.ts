@@ -22,7 +22,8 @@ export interface SavedServices {
   readonly saving: Saving;
   readonly reviewing: Reviewing;
   readonly rules: CheckRules;
-  readonly live: Pick<LiveInstallation, "state">;
+  /** Its gates are those of every change of what is live. */
+  readonly live: Pick<LiveInstallation, "state" | "gates">;
   readonly checks: Pick<SelectionChecks, "check">;
   /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
   readonly mayStart: Right;

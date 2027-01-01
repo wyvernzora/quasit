@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import type { LookupReceipt } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
 
+import { settledOutcome as settledPublication } from "../../saved/publish/select.js";
 import { settledOutcome as settledOpening } from "../../saved/review/open.js";
 import { settledOutcome as settledSave } from "../../saved/save/selection.js";
 import { settledOutcome as settledStart } from "../../saved/start/request.js";
@@ -10,6 +11,7 @@ import { headsAndCheck } from "../../store/saved/draft/check.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { type FoundCommand, lookUpCommand, type SentCommand } from "../../store/saved/receipts/store.js";
 
+import { told as toldPublication } from "./activations.js";
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
 import { bodyOf } from "./request.js";
@@ -26,6 +28,12 @@ interface Operation {
   /** As the operation answers a command that it has carried out already. */
   readonly tell: (c: Context, services: SavedServices, sent: SentCommand, recorded: Recorded) => Promise<Response>;
 }
+
+const publication: Operation = {
+  right: ({ reviewing }) => reviewing.mayPublish,
+  tell: async (c, { saving: { reads } }, { requestId }, recorded) =>
+    toldPublication(c, settledPublication(requestId, { ...recorded, heads: await readHeads(reads) })),
+};
 
 /** By the name that the receipts have for each. A result is read by the operation that made it and by nothing else. */
 const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
@@ -53,6 +61,8 @@ const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
         toldOpening(c, await settledOpening(reads, sent, recorded)),
     },
   ],
+  ["publication", publication],
+  ["rollback", publication],
 ]);
 
 /** Whether the principal has the right to any of the operations. Of which one a command is, only its receipt says. */

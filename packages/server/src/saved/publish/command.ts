@@ -1,8 +1,5 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-
+import { compileWire, wireSchema } from "../../request/wire.js";
 import { requirePrincipal } from "../../store/saved/receipts/request-id.js";
-import { id } from "../activate/command/schema.js";
-import { object } from "../check/answer.js";
 import { maxShortText } from "../commands/bounds.js";
 import type { BodyInput, BodyReader } from "../input/reader.js";
 import { type Accepted, readRequest } from "../review/command.js";
@@ -23,17 +20,7 @@ export type PublicationRequest = {
 
 export type PublicationCommand = Accepted<PublicationRequest>;
 
-const common = { requestId: { type: "string" }, reviewId: id, message: { type: "string", pattern: "^[^\\u0000]*$" } };
-
-const isPublicationRequest = new Ajv2020({ discriminator: true }).compile<PublicationRequest>({
-  type: "object",
-  discriminator: { propertyName: "operation" },
-  required: ["operation"],
-  oneOf: [
-    object({ ...common, operation: { const: "publication" } }),
-    object({ ...common, operation: { const: "rollback" }, targetId: id }),
-  ],
-});
+const isPublicationRequest = compileWire<PublicationRequest>(wireSchema("PublicationRequest"));
 
 /** Rejects with a `BodyRefusal` or a `ReviewRefusal`. */
 export async function acceptPublication(
