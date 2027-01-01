@@ -2,7 +2,9 @@ import { expect, it } from "vitest";
 
 import type { ChangeOwner, Reservation } from "../../../dist/durable/changes/owner.js";
 import { OwnerLostError } from "../../../dist/durable/changes/owner.js";
+import { CancellationRequestedError } from "../../../dist/durable/cancellation/requested.js";
 import { asAdmin } from "../../support/store/admin.ts";
+import { ask, storedIntent } from "../../support/durable/cancelling.ts";
 import { patience } from "../../support/durable/hosted.ts";
 import { changesOf, ownedRun, waitingWith } from "../../support/durable/local-changes.ts";
 import { reserve, revoke, written } from "../../support/durable/local-writes.ts";
@@ -103,6 +105,59 @@ it("a change that waits for the owner's row itself is not made once that has ano
   taking.release();
   await refused;
   expect(await written(database)).toEqual([]);
+});
+
+it.each([
+  { waits: "INSERT INTO quasit_kv", lock: lockEntry },
+  { waits: "SELECT $1 <> ALL", lock: lockPermission },
+])("a run that is asked to be cancelled as its change waits by $waits does not make it", async ({ lock, waits }) => {
+  const world = await ownedRun();
+  const { database, owner } = world;
+  const unlock = await holdLock(database, lock);
+  const refused = expect(changesOf(world, owner).set("one", 1)).rejects.toThrow(CancellationRequestedError);
+  await expect.poll(() => waitingWith(database, waits), patience).toBe(1);
+  await ask(world, owner.id);
+  await unlock();
+  await refused;
+  expect(await written(database)).toEqual([]);
+});
+
+it("a request that comes as a change is about to commit waits for it, and leaves it as it is", async () => {
+  const world = await ownedRun();
+  const { database, owner } = world;
+  const commits = holdingCommits();
+  const setting = changesOf(world, owner, commits.send).set("one", 1);
+  await expect.poll(commits.come, patience).toBe(1);
+  const asking = ask(world, owner.id);
+  await expect.poll(() => waitingWith(database, "SELECT status FROM dbos.workflow_status"), patience).toBe(1);
+  expect(await storedIntent(database, owner.id)).toBeUndefined();
+  commits.open();
+  await setting;
+  await expect(asking).resolves.toMatchObject({ kind: "recorded" });
+  await expect(changesOf(world, owner).set("one", 2)).rejects.toThrow(CancellationRequestedError);
+  expect(await written(database)).toEqual(["notes one 1"]);
+});
+
+it("a request to cancel a run stops no poll of its ID, and the stop of the poll not the run", async () => {
+  const world = await ownedRun();
+  const { database, owner } = world;
+  const decision = decisionOf(owner.id);
+  const winning = pollOf(decision);
+  const losing = pollOf({ ...decision, generation: "6" });
+  await reserve(database, decision, { isStopped: true });
+  await expect(changesOf(world, winning).set("one", 1)).rejects.toThrow(OwnerLostError);
+  await changesOf(world, owner).set("one", 2);
+  await asAdmin("UPDATE reservation SET stopped = false", database);
+  await ask(world, owner.id);
+  await expect(changesOf(world, owner).set("one", 3)).rejects.toThrow(CancellationRequestedError);
+  await expect(changesOf(world, losing).set("one", 4)).rejects.toThrow(OwnerLostError);
+  await changesOf(world, winning).set("one", 5);
+  // The run ends, and the poll that won still goes on until another decision supersedes it.
+  await asAdmin(cancel, database, [owner.id]);
+  await changesOf(world, winning).set("one", 6);
+  await asAdmin(`UPDATE reservation SET decision = jsonb_set(decision, '{generation}', '"8"')`, database);
+  await expect(changesOf(world, winning).set("one", 7)).rejects.toThrow(OwnerLostError);
+  expect(await written(database)).toEqual(["notes one 2", "notes one 5", "notes one 6"]);
 });
 
 it("a takeover that comes as a change is about to commit waits for it, and leaves it as it is", async () => {

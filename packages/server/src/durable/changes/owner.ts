@@ -6,6 +6,7 @@ import { requireOwnerXid } from "@dbos-inc/dbos-sdk/internal/context";
 
 import { guarded } from "../../store/failure.js";
 import type { Queryable } from "../../store/queryable.js";
+import { refuseRequested } from "../cancellation/requested.js";
 import { OutsideRunError } from "../library.js";
 
 /** An execution of a run, by the claim that it was handed when it took the run. */
@@ -67,12 +68,16 @@ WHERE workflow_uuid = $1 AND owner_xid = $2 AND status = 'PENDING' FOR NO KEY UP
 
 /**
  * Fail unless the owner still is the one, and keep it so until the transaction ends. Without `holdReservation` no poll
- * is one.
+ * is one. A run that somebody asked to cancel is refused too. Whoever asks locks the run first, so either this sees the
+ * request or that waits for the transaction. A poll is stopped by its reservation alone, whatever run has its ID.
  */
 export async function holdOwner(db: Queryable, owner: ChangeOwner, holdReservation?: HoldReservation) {
   const isHeld = owner.kind === "run" ? await holdsRun(db, owner) : await holdsPoll(db, owner, holdReservation);
   if (!isHeld) {
     throw new OwnerLostError(`The ${owner.kind} has another owner or none`);
+  }
+  if (owner.kind === "run") {
+    await refuseRequested(db, owner.id);
   }
 }
 
