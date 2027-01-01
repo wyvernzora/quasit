@@ -38,8 +38,10 @@ async function settledOutcome(
     return { state: "refused", requestId, reason: found.status };
   }
   const result = decodeOpened(found.result);
-  const isOpen = (await readReview(session, result.reviewId, principal)) !== undefined;
-  return { state: "completed", requestId, result, isOpen, heads: found.heads };
+  const review = await readReview(session, result.reviewId, principal);
+  const activationId = review?.activationId ?? null;
+  const isOpen = review !== undefined && activationId === null;
+  return { state: "completed", requestId, result, isOpen, activationId, heads: found.heads };
 }
 
 async function candidateOf(
@@ -133,7 +135,7 @@ async function open(session: Queryable, reviewing: Reviewing, command: ReviewCom
   await removeExpiredReviews(session);
   const result = openedOf(selection, await insertReview(session, selection, lifetimeMs));
   await finishCommand(session, receipt, encodeOpened(result));
-  return { state: "completed", requestId, result, isOpen: true, heads };
+  return { state: "completed", requestId, result, isOpen: true, activationId: null, heads };
 }
 
 /**

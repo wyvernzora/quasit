@@ -2,13 +2,14 @@ import type { Queryable } from "../../store/queryable.js";
 import { lockHeads } from "../../store/saved/draft/heads.js";
 import { acknowledgeItems, readReview } from "../../store/saved/reviews/store.js";
 
-import type { ReviewReference } from "./examine.js";
+import type { ReviewReference, UsedReview } from "./examine.js";
 import { decodeBasis } from "./form.js";
 import type { Reviewing } from "./reviewing.js";
 
 export type AcknowledgementOutcome =
   /** All that the actor accepted of this review by now. */
   | { readonly state: "acknowledged"; readonly acknowledged: readonly string[] }
+  | UsedReview
   | {
       readonly state: "refused";
       readonly reason:
@@ -33,8 +34,12 @@ async function decide(
   if (!(await mayPublish(session, actor))) {
     return refused("unauthorized");
   }
-  if (!(await readReview(session, reviewId, actor))) {
+  const stored = await readReview(session, reviewId, actor);
+  if (!stored) {
     return refused("not_found");
+  }
+  if (stored.activationId !== null) {
+    return { state: "activated", activationId: stored.activationId };
   }
   return { state: "acknowledged", acknowledged: await acknowledgeItems(session, reviewId, items) };
 }
@@ -52,6 +57,9 @@ export async function acknowledge(
   const stored = await readReview(reads, reference.reviewId, reference.actor);
   if (!stored) {
     return refused("not_found");
+  }
+  if (stored.activationId !== null) {
+    return { state: "activated", activationId: stored.activationId };
   }
   // Once there, it never changes, so the decision need not read it again.
   const basis = decodeBasis(stored);

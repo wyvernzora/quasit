@@ -17,6 +17,7 @@ const row: Omit<StoredReview, "finished"> = {
   ...{ id: "r1", operation: "publication", actor: "ann", installationId: "i1", restoreEpoch: "0" },
   ...{ liveId: "a40", targetId: null, snapshotId: "s41", settingsId: "x", contextId: "y", draftSeq: 41n },
   ...{ caseIds: ["c1"], expiresAt: 2_000, now: 1_000, validationId: "v1", acknowledged: [] },
+  activationId: null,
 };
 
 const bytes = encodeBasis({ ...row, validationId: "v1" }, basis);
@@ -28,8 +29,8 @@ const stored = (changed: Partial<StoredReview> = {}, written: Uint8Array = bytes
 
 const rewritten = (change: (text: string) => string) => Buffer.from(change(Buffer.from(bytes).toString()));
 
-it("reads a basis back for the row that it was written for, whatever was acknowledged since", () => {
-  expect(decodeBasis(stored({ acknowledged: ["edge"] }))).toEqual(basis);
+it("reads a basis back for the row that it was written for, whatever became of it since", () => {
+  expect(decodeBasis(stored({ acknowledged: ["edge"], activationId: "a41" }))).toEqual(basis);
   expect(decodeBasis(stored({ finished: null }))).toBeUndefined();
 });
 

@@ -36,4 +36,6 @@ export interface StoredReview extends ReviewSelection {
   readonly finished: { readonly validationId: string; readonly basis: Uint8Array } | null;
   /** What the actor accepted of what the basis requires. */
   readonly acknowledged: readonly string[];
+  /** The activation that came of it, after which nothing else can. Null until then. */
+  readonly activationId: string | null;
 }

@@ -50,6 +50,12 @@ export interface ReviewView {
   readonly acknowledged: readonly string[];
 }
 
+/** The review did what it was for. Nothing of it can be decided any more. */
+export interface UsedReview {
+  readonly state: "activated";
+  readonly activationId: string;
+}
+
 export type Examination =
   /** It can be published, once everything that is required is acknowledged. */
   | { readonly state: "finished"; readonly view: ReviewView }
@@ -61,6 +67,7 @@ export type Examination =
   /** What the review rests on is no longer so. Only a new one helps. */
   | { readonly state: "conflict"; readonly reason: Conflict }
   | { readonly state: "refused"; readonly reason: "unauthorized" | "not_found" }
+  | UsedReview
   | Unchecked;
 
 /** The ID is of all that the item says, so to accept one is to accept nothing that reads otherwise. */
@@ -195,12 +202,15 @@ export async function examineReview(
   if (!stored) {
     return refused("not_found");
   }
+  if (stored.activationId !== null) {
+    return { state: "activated", activationId: stored.activationId };
+  }
   const examined = await examine(reviewing, stored, signal).catch(failure);
   if (examined.state === "finished") {
     return examined;
   }
-  // Another call can have finished it meanwhile, or its time ran out. Neither happens twice.
+  // Meanwhile it can have been finished, used or over, none of which happens twice.
   const present = await readReview(reviewing.reads, reviewId, actor);
-  const isSame = present && Boolean(present.finished) === Boolean(stored.finished);
+  const isSame = present?.activationId === null && Boolean(present.finished) === Boolean(stored.finished);
   return isSame ? examined : examineReview(reviewing, reference, signal);
 }

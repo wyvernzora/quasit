@@ -36,8 +36,10 @@ export type OpeningOutcome =
       readonly state: "completed";
       readonly requestId: string;
       readonly result: OpenedReview;
-      /** Whether the review is still there. Once it is over, its actor opens another one with another command. */
+      /** Whether it has neither expired nor been used. The workspace may have moved on from it all the same. */
       readonly isOpen: boolean;
+      /** The activation that came of it, or null if none did. */
+      readonly activationId: string | null;
       readonly heads: WorkspaceHeads;
     }
   /** The draft is not the one that the sender insists on. */

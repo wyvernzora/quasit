@@ -3,8 +3,11 @@ import { expect, it, vi } from "vitest";
 import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
 import { operate } from "../../../dist/saved/activate/operate.js";
 import { publish } from "../../../dist/saved/publish/gated.js";
+import { acknowledge } from "../../../src/saved/review/acknowledge.js";
+import { openReview } from "../../../src/saved/review/open.js";
 import type { ChangeOutcome } from "../../../src/saved/install/gates.js";
 import type { PublicationOutcome } from "../../../src/saved/publish/select.js";
+import type { Queryable } from "../../../src/store/queryable.js";
 import { postgresSecretStore } from "../../../src/store/secrets/store.js";
 import { decisions, type Query, replace, thrownBy } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
@@ -12,6 +15,7 @@ import { collected } from "../../support/saved/checking.js";
 import { installOn } from "../../support/saved/installed.js";
 import { completed, mail, token, watching } from "../../support/saved/operations.js";
 import { published, type PublishingWorkspace, publishingWorkspace } from "../../support/saved/publishing.js";
+import { opened } from "../../support/saved/reviewing.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -239,6 +243,48 @@ withPostgres("making reviewed code live", (url, databaseName) => {
       });
     const second = published(await publish(publishing, copy));
     expect(second).toEqual(first);
+  });
+
+  it("leaves a review that says by which activation it was used, also once its time is over", async () => {
+    const workspace = await publishingWorkspace(url(), opening);
+    const { publishing, reviewing } = workspace;
+    await workspace.saved({ op: "editTask", taskId: workspace.editedId, source: "export default () => 2;\n" });
+    const opensIt = await workspace.reviewCommand();
+    const { reviewId } = opened(await openReview(reviewing, opensIt));
+    await workspace.examine(reviewId);
+    expect(await openReview(reviewing, opensIt)).toMatchObject({ isOpen: true, activationId: null });
+    const close = vi.spyOn(publishing.gates, "close");
+    const command = await commandOf(workspace, reviewId);
+    let activationId = "";
+    const reads: Queryable = reviewing.reads;
+    const query = reads.query.bind(reads);
+    // Between its first read, of the review, and all others.
+    vi.spyOn(reads, "query").mockImplementationOnce(async (...sent) => {
+      const review = await query(...sent);
+      ({ activationId } = published(await publish(publishing, command)).result);
+      return review;
+    });
+    const overtaken = await workspace.examine(reviewId);
+    expect(await publish(publishing, command)).toMatchObject({ state: "completed", result: { activationId } });
+    const used = { state: "activated", activationId };
+    expect(overtaken).toEqual(used);
+    // Something is live after it, so that it is not told by what is live.
+    completed(await workspace.change([{ ...token, value: "second value" }]));
+
+    for (const ms of [1_000, 3_600_000]) {
+      await workspace.setClock(ms);
+      expect(await workspace.examine(reviewId)).toEqual(used);
+      expect(await acknowledge(reviewing, { reviewId, actor: "ann" }, ["unknown"])).toEqual(used);
+      expect(await openReview(reviewing, opensIt)).toMatchObject({ isOpen: false, activationId });
+      const again = await publish(publishing, await commandOf(workspace, reviewId));
+      expect(again).toMatchObject({ state: "conflict", reason: "live" });
+    }
+    const missing = { state: "refused", reason: "not_found" };
+    expect(await workspace.examine(reviewId, { actor: "ben" })).toEqual(missing);
+    const byOther = await workspace.publicationCommand({ reviewId }, "ben");
+    expect(await publish(publishing, byOther)).toMatchObject(missing);
+    // Of the one that made it live, and of none that was settled or refused.
+    expect(close).toHaveBeenCalledTimes(1);
   });
 
   it.each(["committed", "rolledBack"] as const)(

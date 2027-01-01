@@ -23,20 +23,26 @@ export async function insertReview(session: Queryable, review: ReviewSelection, 
   return (rows as [{ readonly expiresAt: number }])[0].expiresAt;
 }
 
-/** The clock is read once, so that a review which is answered had not expired at `now`. */
-const readRow = `WITH clock AS MATERIALIZED (SELECT ${nowMs} AS now)
+/** The clock is read once, so that a review which is answered and was not used had not expired at `now`. */
+const readRow = `WITH clock AS MATERIALIZED (SELECT ${nowMs} AS now), review AS (
+  SELECT *, (SELECT id FROM quasit_activation WHERE review_id = saved.id) AS used_by FROM quasit_review AS saved
+  WHERE id = $1 AND actor = $2)
 SELECT id, operation, actor, installation_id AS "installationId", restore_epoch AS "restoreEpoch",
   live_activation AS "liveId", target_activation AS "targetId", snapshot_id AS "snapshotId",
   settings_id AS "settingsId", context_id AS "contextId", draft_seq AS "draftSeq", case_ids AS "caseIds",
-  expires_at::float8 AS "expiresAt", now::float8 AS now, validation_id AS "validationId", basis, acknowledged
-FROM quasit_review, clock WHERE id = $1 AND actor = $2 AND expires_at > now`;
+  expires_at::float8 AS "expiresAt", now::float8 AS now, validation_id AS "validationId", basis, acknowledged,
+  used_by AS "activationId"
+FROM review, clock WHERE expires_at > now OR used_by IS NOT NULL`;
 
 interface Row extends Omit<StoredReview, "draftSeq" | "finished"> {
   readonly draftSeq: string | null;
   readonly basis: Uint8Array | null;
 }
 
-/** Nothing for a review that never was, is over or is another actor's, and no word of which of these it is. */
+/**
+ * Nothing for a review that never was, is over or is another actor's, and no word of which of these it is. One by which
+ * something became live is never over.
+ */
 export async function readReview(db: Queryable, id: string, actor: string): Promise<StoredReview | undefined> {
   validText(id, actor);
   const [row] = (await guarded(db.query(readRow, [id, actor]))).rows as Row[];
