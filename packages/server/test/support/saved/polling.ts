@@ -147,9 +147,7 @@ export async function polledInstallation(
   /** So many more workflows on the same source. Answers their IDs. */
   const others = (count: number) => {
     const made = { op: "setWorkflow", enabled: true, input: {}, overlap: false, ...settingsOf(does) };
-    return workspace.installing(
-      ...Array.from({ length: count }, (_, at) => ({ ...made, name: `other ${String(at)}` })),
-    );
+    return workspace.installing(...Array.from({ length: count }, () => ({ ...made, name: `other ${randomUUID()}` })));
   };
 
   const isFree = async () => (await rows("SELECT FROM quasit_workflow_occupancy WHERE end_at IS NULL")).length === 0;

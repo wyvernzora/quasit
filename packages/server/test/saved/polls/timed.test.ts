@@ -4,35 +4,74 @@ import { postgresOccupancyStore } from "../../../dist/store/occupancy/store.js";
 import { databaseNow } from "../../../dist/store/saved/operations/live.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { polledInstallation, type PolledInstallation } from "../../support/saved/polling.js";
-import { ofPreparation } from "../../support/saved/scheduling.js";
 import { nextServer, timedPolls } from "../../support/saved/timed-polls.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const patience = { timeout: 20_000, interval: 20 };
+/** Before the look that comes after ten seconds. */
+const soon = { ...patience, timeout: 8_000 };
 const skipped = { level: "info", msg: "poll skipped", reason: "busy" };
 const refused = (reason: string) => ({ level: "warn", msg: "poll refused", reason });
 
-interface Change {
-  readonly what: string;
-  readonly change: (installation: PolledInstallation) => Promise<unknown>;
-  /** If it has the workflow polled at once. */
-  readonly isPolled?: boolean;
-  /** If it has a poll asked for that is refused, for this reason. */
-  readonly reason?: string;
+/** What an activation changes, and whether it has the workflow polled at once, or a poll refused for a reason. */
+const changes = [
+  { what: "gives its target another input", given: { input: { tone: "dry" } } },
+  { what: "sets another interval", given: { interval: 90_000 }, isPolled: true },
+  { what: "switches it off", given: { enabled: false } },
+  { what: "makes its cursor one of another source", settings: { sends: 0 }, reason: "unconfirmed" },
+];
+
+/** Have each poll wait before it is reserved, from now on until all are let go. */
+function holdReservations({ host }: PolledInstallation) {
+  const { transact } = host;
+  const held: PromiseWithResolvers<undefined>[] = [];
+  const waiting: typeof transact = async work => {
+    const one = Promise.withResolvers<undefined>();
+    held.push(one);
+    await one.promise;
+    return transact(work);
+  };
+  Object.assign(host, { transact: waiting });
+  const letGo = () => {
+    Object.assign(host, { transact });
+    held.forEach(({ resolve }) => {
+      resolve(undefined);
+    });
+  };
+  return { held, letGo };
 }
 
-const changes: readonly Change[] = [
-  { what: "gives its target another input", change: ({ change }) => change({}, { input: { tone: "dry" } }) },
-  { what: "sets another interval", change: ({ change }) => change({}, { interval: 90_000 }), isPolled: true },
-  { what: "switches it off", change: ({ change }) => change({}, { enabled: false }) },
-  {
-    what: "makes its cursor one of another source",
-    change: ({ change }) => change({ sends: 0 }),
-    reason: "unconfirmed",
-  },
-];
+/** Else the workflow could be among the first without having been due the longest. */
+function nameLast({ host }: PolledInstallation, workflowId: string) {
+  const { reads } = host;
+  const query = async (text: string, values?: unknown[]) => {
+    const result = (await reads.query(text, values)) as { rows: { workflowId?: string }[] };
+    result.rows.sort((one, two) => Number(one.workflowId === workflowId) - Number(two.workflowId === workflowId));
+    return result;
+  };
+  Object.assign(host, { reads: { query } });
+}
+
+/** Have this done before each look reads the timers, when it has read what is live. */
+function beforeTimers({ host }: PolledInstallation, work: () => Promise<unknown>) {
+  const { reads } = host;
+  const query = async (text: string, values?: unknown[]) => {
+    await (text.includes("discarded_through") && work());
+    return reads.query(text, values);
+  };
+  Object.assign(host, { reads: { query } });
+}
+
+/** Have no look go on before a poll is stored and over. */
+function letFirstEnd(installation: PolledInstallation) {
+  const { stored, untilFree } = installation;
+  beforeTimers(installation, async () => {
+    await expect.poll(async () => (await stored()).length, patience).toBeGreaterThan(0);
+    await untilFree();
+  });
+}
 
 withPostgres("the polls of saved workflows in time", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -78,14 +117,14 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     await expect.poll(async () => (await stored()).slice(0, 2), patience).toMatchObject(ends);
   });
 
-  it.each(changes)("go by an activation that $what", async ({ change, isPolled = false, reason }) => {
+  it.each(changes)("go by an activation that $what", async ({ settings = {}, given, isPolled = false, reason }) => {
     const installation = await polledInstallation(url(), opening);
-    const { cursor, stored, untilFree, untilInstalled, workflowId } = installation;
+    const { change, cursor, stored, untilFree, untilInstalled, workflowId } = installation;
     const { log, looked, transactions } = await timedPolls(installation);
     await expect.poll(cursor, patience).toBe(1);
     await untilFree();
     const before = transactions();
-    await change(installation);
+    await change(settings, given);
     await untilInstalled();
     await looked();
     await expect.poll(stored, patience).toHaveLength(isPolled ? 2 : 1);
@@ -96,32 +135,55 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     await untilFree();
   });
 
-  it("go by another timer that came while the poll of the one before was prepared", async () => {
+  it.each([
+    { what: "its action, untold,", given: { input: { tone: "dry" } }, isSeen: false },
+    { what: "its timer", given: { interval: 90_000 }, isSeen: true },
+  ])("ask again at once where $what changed while a poll was prepared", async ({ given, isSeen }) => {
     const installation = await polledInstallation(url(), opening);
-    const { change, host, stored, untilFree, untilInstalled, workflowId } = installation;
-    const { reads } = host;
-    const preparing = Promise.withResolvers<undefined>();
-    const held = Promise.withResolvers<undefined>();
-    const query = async (text: string, values?: unknown[]) => {
-      if (text.includes(ofPreparation)) {
-        preparing.resolve(undefined);
-        await held.promise;
-      }
-      return reads.query(text, values);
-    };
-    Object.assign(host, { reads: { query } });
-    const { log, look, looked } = await timedPolls(installation);
-    await preparing.promise;
-    await change({}, { interval: 90_000 });
+    const { change, stored, untilFree, untilInstalled } = installation;
+    const { looked } = await timedPolls(installation);
+    const { held, letGo } = holdReservations(installation);
+    await expect.poll(() => held.length, patience).toBe(1);
+    await change({}, given);
     await untilInstalled();
+    await (isSeen && looked());
+    held[0]?.resolve(undefined);
+    await expect.poll(() => held.length, soon).toBe(2);
+    letGo();
+    await expect.poll(stored, patience).toHaveLength(1);
+    await untilFree();
+  });
+
+  it("go by the new interval alone where it came while what is live was read", async () => {
+    const installation = await polledInstallation(url(), opening);
+    const { change, reservedAt, untilFree } = installation;
+    const activated = vi.fn(() => change({}, { interval: 6_000 }));
+    beforeTimers(installation, async () => activated.mock.calls.length > 0 || activated());
+    const { looked } = await timedPolls(installation);
+    const { held, letGo } = holdReservations(installation);
+    await expect.poll(() => held.length, patience).toBe(1);
     await looked();
-    expect(log).toEqual([{ ...skipped, workflow: workflowId }]);
-    held.resolve(undefined);
-    const afterLook = () => {
-      look();
-      return stored();
-    };
-    await expect.poll(afterLook, patience).toHaveLength(1);
+    letFirstEnd(installation);
+    letGo();
+    await expect.poll(reservedAt, patience).toHaveLength(2);
+    const [one = NaN, two = NaN] = await reservedAt();
+    expect(two - one).toBeGreaterThan(3_000);
+    await untilFree();
+  });
+
+  it("skip a time that passes while a poll is prepared, also if its source is over at once", async () => {
+    const everyMs = 4_000;
+    const installation = await polledInstallation(url(), opening, { everyMs });
+    const { reservedAt, untilFree } = installation;
+    await timedPolls(installation);
+    const { held, letGo } = holdReservations(installation);
+    await expect.poll(() => held.length, patience).toBe(1);
+    await new Promise(resolve => setTimeout(resolve, everyMs));
+    letFirstEnd(installation);
+    letGo();
+    await expect.poll(reservedAt, patience).toHaveLength(2);
+    const [one = NaN, two = NaN] = await reservedAt();
+    expect(two - one).toBeGreaterThan(everyMs / 2);
     await untilFree();
   });
 
@@ -156,9 +218,11 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     const { host, stored, workflowId } = installation;
     const read = Promise.withResolvers<undefined>();
     Object.assign(host.keyValues, { get: () => read.promise });
-    const { close, log } = await timedPolls(installation);
+    const { close, log, transactions } = await timedPolls(installation);
     await expect.poll(() => log.length, patience).toBeGreaterThan(1);
     expect(log).toEqual(log.map(() => ({ ...skipped, workflow: workflowId })));
+    // Two to take over and one to reserve: none was asked for again.
+    expect(transactions()).toBe(3);
     const times = log.length;
     let hasClosed = false;
     const closing = close().then(() => (hasClosed = true));
@@ -169,41 +233,35 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     expect(await stored()).toEqual([{ disposition: "cancelled", reason: null, started: false }]);
   });
 
-  it("have twenty of them at work, those due the longest first, and the next once one has settled", async () => {
-    const installation = await polledInstallation(url(), opening, { does: { reads: true, ends: "empty" } });
-    const { asked, host, others, polled, pool, stored, workflowId: longest } = installation;
-    const { reads } = host;
-    await others(21);
-    await polled(await asked(longest));
-    await pool.query("UPDATE quasit_poll_attempt SET reserved_at = reserved_at - 3600000");
-    const query = async (text: string, values?: unknown[]) => {
-      const result = (await reads.query(text, values)) as { rows: { workflowId?: string }[] };
-      // Else it could be among the first without having been due the longest.
-      result.rows.sort((one, two) => Number(one.workflowId === longest) - Number(two.workflowId === longest));
-      return result;
-    };
-    const held: PromiseWithResolvers<undefined>[] = [];
-    const get = () => {
-      const reading = Promise.withResolvers<undefined>();
-      held.push(reading);
-      return reading.promise;
-    };
-    Object.assign(host, { reads: { query }, keyValues: { ...host.keyValues, get } });
-    const { close, looked } = await timedPolls(installation);
+  it("prepare twenty at once, those due the longest first, whose sources then wait without a place", async () => {
+    const installation = await polledInstallation(url(), opening, { does: { reads: true } });
+    const { host, others, pool, present, stored, untilInstalled, workflowId: longest } = installation;
+    const read = Promise.withResolvers<undefined>();
+    Object.assign(host.keyValues, { get: () => read.promise });
+    await others(20);
+    nameLast(installation, longest);
+    present.isInstalling = true;
+    const { close, log, look, looked } = await timedPolls(installation);
+    await expect.poll(() => log.length, patience).toBe(21);
+    const { held, letGo } = holdReservations(installation);
+    look();
     await expect.poll(() => held.length, patience).toBe(20);
+    present.isInstalling = false;
+    // It is due from now on, later than the refused one that no place is left for.
+    await others(1);
+    await untilInstalled();
     await looked();
-    const pollsOf = "SELECT FROM quasit_poll_attempt WHERE workflow_id = $1";
-    expect([held.length, (await pool.query(pollsOf, [longest])).rows.length]).toEqual([20, 2]);
+    expect(held.length).toBe(20);
 
     held[0]?.resolve(undefined);
-    // Before the look that comes after ten seconds.
-    await expect.poll(() => held.length, { ...patience, timeout: 8_000 }).toBe(21);
+    await expect.poll(() => held.length, soon).toBe(21);
+    held[20]?.resolve(undefined);
+    const pollsOf = "SELECT FROM quasit_poll_attempt WHERE workflow_id = $1";
+    await expect.poll(async () => (await pool.query(pollsOf, [longest])).rowCount, soon).toBe(1);
     const closing = close();
-    held.forEach(({ resolve }) => {
-      resolve(undefined);
-    });
+    letGo();
+    read.resolve(undefined);
     await closing;
-    const ends = (await stored()).map(({ disposition }) => disposition);
-    expect(ends.sort()).toEqual([...Array<string>(20).fill("cancelled"), "empty", "empty"]);
+    expect((await stored()).map(({ disposition }) => disposition)).toEqual(["cancelled", "cancelled"]);
   });
 });

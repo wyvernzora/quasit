@@ -1493,16 +1493,18 @@ clock moves that, and what was missed is not made up for.
   that starts again and again does not poll each time. Without such a poll it is due at once. An `interrupted` poll
   counts. A `cancelled` one does not, since a server that stops cancels polls whose source it never asked, and neither
   does one that is stored as begun in the future, by a clock that was put right since.
-- At most 20 polls of timers go on at once, since all of them share the one session of the database with everything else
-  that decides. What is due beyond that stays due. The one that has been due the longest is asked for as soon as another
-  has settled. A poll that somebody asks for needs no such place.
+- At most 20 polls of timers are prepared and reserved at once, since they share the one session of the database with
+  everything else that decides. What is due beyond that stays due. The one that has been due the longest is asked for as
+  soon as another is reserved or refused. So a source that waits keeps no other from its turn, and nothing bounds how
+  many wait. A poll that somebody asks for needs no such place.
 - A change of the source, its settings, the interval or the target that is started, and switching the workflow on, make
   another timer. Any other change leaves the time as it is.
 - A time at which the workflow is busy, also with its own last poll, is skipped. The next one is a whole interval later.
-  But if the poll of an earlier timer was still prepared, and then did not begin, the new timer is asked for again as
-  below.
-- A poll that cannot begin for another reason is asked for again after ten seconds, or after `everyMs` if that is
-  shorter, and as soon as `look` is called.
+  While a poll is only being prepared, a time that comes, also that of a new timer, waits for what comes of it: it is
+  skipped if the poll is reserved or the workflow is busy, and asked for if the poll is refused for another reason.
+- A poll that cannot begin for another reason is asked for again ten seconds after it was asked for, or after `everyMs`
+  if that is shorter. `look` makes it due at once, also if it is called while the poll is prepared, and never later than
+  it was. It is due at once as well if it was refused since something else was live by then.
 
 Beside what is logged of each poll that began, the log says what did not:
 

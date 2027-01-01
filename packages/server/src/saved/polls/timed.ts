@@ -3,7 +3,7 @@ import { takeOverPolls } from "../../store/polls/reconcile.js";
 import { keepLookingAtLive } from "../timers/live.js";
 
 import { asker } from "./ask.js";
-import { dueAt, type TimedWorkflow, timedWorkflows } from "./due.js";
+import { type TimedWorkflow, timedWorkflows } from "./due.js";
 import { savedPolls } from "./open.js";
 import type { PollHost } from "./poll.js";
 
@@ -30,26 +30,27 @@ export async function openPolls(given: Omit<PollHost, "loading">): Promise<Polls
   await takeOverPolls(transact);
   const polls = savedPolls(host);
   const workflowsNow = timedWorkflows(reads);
-  let toldAt = -Infinity;
-  const onSettled = () => {
+  let workflows: readonly TimedWorkflow[] = [];
+  const onBegun = () => {
     looking.look();
   };
-  const ask = asker({ poll: request => polls.poll(request), log, onSettled });
+  const ask = asker({ poll: request => polls.poll(request), log, onBegun });
   const looking = keepLookingAtLive({ log, unread }, async stopping => {
-    const workflows = await workflowsNow();
+    workflows = await workflowsNow(workflows);
     stopping.throwIfAborted();
     const now = performance.now();
-    const isDue = (one: TimedWorkflow) => dueAt(one, toldAt) <= now;
-    const due = workflows.filter(isDue).sort((one, two) => dueAt(one, toldAt) - dueAt(two, toldAt));
-    due.forEach(ask);
-    // One that is due still waits for another poll to settle, which ends the pause.
-    const later = workflows.filter(one => !isDue(one));
-    return Math.min(...later.map(one => dueAt(one, toldAt))) - now;
+    const due = workflows.filter(({ timer }) => timer.dueAt <= now);
+    due.sort((one, two) => one.timer.dueAt - two.timer.dueAt).forEach(ask);
+    // One that is due still waits for another poll to begin, which ends the pause.
+    return Math.min(...workflows.map(({ timer }) => timer.dueAt).filter(dueAt => dueAt > now)) - now;
   });
   return {
     ...polls,
     look: () => {
-      toldAt = performance.now();
+      const now = performance.now();
+      for (const { timer } of workflows.filter(one => one.timer.canComeForward)) {
+        timer.dueAt = Math.min(timer.dueAt, now);
+      }
       looking.look();
     },
     close: async () => {

@@ -7,24 +7,31 @@ import type { CarriedPoll } from "./carry-out.js";
 import type { TimedWorkflow } from "./due.js";
 
 /**
- * So many polls of timers go on at once. All that they do in the database goes through its one session, which others
- * wait for too, and the time of a source runs while it waits.
+ * So many polls of timers are prepared and reserved at once, so that no more of them wait for the one session of the
+ * database, which others wait for too. One that is reserved no longer counts, since its source can wait for long.
  */
 const mostAtOnce = 20;
+/** How soon a poll that could not begin is asked for again, unless its interval is shorter. */
+const againMs = 10_000;
 
 interface Asking {
   readonly poll: (request: PollRequest) => CarriedPoll;
   readonly log: (entry: LogEntry) => void;
-  /** Called once nothing of a poll goes on any more: there is room for another, and its own can be due again. */
-  readonly onSettled: () => void;
+  /** Called once a poll is reserved or refused, which leaves room for another. */
+  readonly onBegun: () => void;
 }
 
 /** Why no poll was begun, or nothing for one that took place. */
-function refusalOf(answer: Awaited<CarriedPoll["answer"]>) {
-  if (answer.state === "refused") {
-    return answer.reason;
+function refusalOf(begun: Awaited<CarriedPoll["begun"]>) {
+  if (begun?.state === "refused") {
+    return begun.reason;
   }
-  return answer.state === "unconfirmed" ? answer.state : undefined;
+  return begun?.state === "unconfirmed" ? begun.state : undefined;
+}
+
+function hasHadItsTime(timer: TimedWorkflow["timer"], nextAt: number) {
+  timer.dueAt = nextAt;
+  timer.canComeForward = false;
 }
 
 const skipped = (workflow: string): LogEntry => ({ level: "info", msg: "poll skipped", workflow, reason: "busy" });
@@ -38,43 +45,50 @@ function tell(log: Asking["log"], { workflowId: workflow, timer }: TimedWorkflow
   }
 }
 
-/** Answers what asks for the poll of a workflow, but for no second one while one goes on. Without room it stays due. */
-export function asker({ poll, log, onSettled }: Asking) {
-  /** The timer that each workflow was last to be polled by, of those whose polls go on. */
-  const underWay = new Map<string, TimedWorkflow["timer"]>();
-  async function follow(workflow: TimedWorkflow, { answer, settled }: CarriedPoll) {
-    const { workflowId, timer } = workflow;
+/**
+ * Answers what asks for the poll of a workflow. One whose own poll goes on is skipped. One that is being prepared, or
+ * that there is no room for, stays due.
+ */
+export function asker({ poll, log, onBegun }: Asking) {
+  const preparing = new Set<string>();
+  const goingOn = new Set<string>();
+  async function follow(workflow: TimedWorkflow, { begun, settled }: CarriedPoll, askedAt: number) {
+    const { workflowId, everyMs, timer } = workflow;
     // One that rejects can have been reserved. It then has the workflow, so the next one finds it busy.
-    const refusal = await answer.then(refusalOf, () => "failed" as const);
-    await settled;
-    const latest = underWay.get(workflowId) ?? timer;
-    underWay.delete(workflowId);
+    const refusal = await begun.then(refusalOf, () => "failed" as const);
+    preparing.delete(workflowId);
     if (refusal === undefined) {
       timer.told = undefined;
+      goingOn.add(workflowId);
     } else {
       tell(log, workflow, refusal);
-      const hasHadItsTime = refusal === "busy" || refusal === "stopped";
-      // Another timer that came meanwhile was skipped for a poll that never was.
-      latest.isRefused = latest !== timer || !hasHadItsTime;
     }
-    onSettled();
+    if (refusal === undefined || refusal === "busy" || refusal === "stopped") {
+      const now = performance.now();
+      // The times that passed while it was prepared are skipped.
+      hasHadItsTime(timer, now + everyMs - ((now - askedAt) % everyMs));
+    } else if (refusal === "stale") {
+      // Something else is live, which the next look reads.
+      timer.dueAt = askedAt;
+    }
+    onBegun();
+    await settled;
+    goingOn.delete(workflowId);
   }
   return (workflow: TimedWorkflow) => {
-    const { workflowId, action: actionGeneration, generation: timerGeneration, timer } = workflow;
-    const isUnderWay = underWay.has(workflowId);
-    if (!isUnderWay && underWay.size >= mostAtOnce) {
-      return;
-    }
-    timer.askedAt = performance.now();
-    timer.isRefused = false;
-    if (isUnderWay) {
-      underWay.set(workflowId, timer);
+    const { workflowId, everyMs, action: actionGeneration, generation: timerGeneration, timer } = workflow;
+    const now = performance.now();
+    if (goingOn.has(workflowId)) {
+      hasHadItsTime(timer, now + everyMs);
       log(skipped(workflowId));
-      return;
+    } else if (!preparing.has(workflowId) && preparing.size < mostAtOnce) {
+      const origin = { kind: "timer", timerGeneration } as const;
+      const carried = poll({ decisionId: randomUUID(), workflowId, actionGeneration, origin });
+      preparing.add(workflowId);
+      // As if it were refused, until it is known.
+      timer.dueAt = now + Math.min(againMs, everyMs);
+      timer.canComeForward = true;
+      void follow(workflow, carried, now);
     }
-    const origin = { kind: "timer", timerGeneration } as const;
-    const carried = poll({ decisionId: randomUUID(), workflowId, actionGeneration, origin });
-    underWay.set(workflowId, timer);
-    void follow(workflow, carried);
   };
 }
