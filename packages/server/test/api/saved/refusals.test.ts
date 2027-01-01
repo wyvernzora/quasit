@@ -37,6 +37,7 @@ const bodies: Readonly<Record<string, object>> = {
   "/v2/reviews": { requestId: "1.1.1.w.n", operation: "publication", caseIds: [] },
   "/v2/reviews/{reviewId}/examine": {},
   "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
+  "/v2/notices/dismiss": { requestId, failure: { kind: "run", subject: "r1", episode: "1" }, reason: "known" },
   "/v2/settings/changes": JSON.parse(operationText({ changes: [token] })) as object,
 };
 
@@ -80,6 +81,8 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["GET", "/v2/runs/{runId}", noReading],
   ["GET", "/v2/runs/{runId}/source/{taskId}", noReading],
   ["GET", "/v2/notices", noReading],
+  ["POST", "/v2/notices/dismiss", noOperating],
+  ["POST", "/v2/notices/dismiss", noReading],
   ["POST", "/v2/runs/{runId}/cancel", noStopping],
   ["POST", "/v2/runs/{runId}/cancel", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],

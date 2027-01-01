@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { DismissalResult } from './dismissalResult.js';
 import type { DraftCheckScope } from './draftCheckScope.js';
 import type { FoundReceiptState } from './foundReceiptState.js';
 import type { OpenedReview } from './openedReview.js';
@@ -25,7 +26,7 @@ export interface FoundReceipt {
   /** Who sent the command, where its answer says so. */
   actor?: string;
   /** What the command did, in the form of its own operation. */
-  result?: SaveResult | StartResult | OpenedReview | PublicationResult | SettingsChangeResult;
+  result?: SaveResult | StartResult | OpenedReview | PublicationResult | SettingsChangeResult | DismissalResult;
   /** As `openReview` answers it. */
   isOpen?: boolean;
   /** As `openReview` answers it. */

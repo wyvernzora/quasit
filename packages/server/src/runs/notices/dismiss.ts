@@ -1,55 +1,56 @@
-import { codes, QuasitError } from "@quasit/core";
-
-import type { PostgresStores } from "../../store/open/postgres.js";
-import { type NoticeDecision, readNotice, storeDecision } from "../../store/notices/decided.js";
+import { lookUp, type Reviewing } from "../../saved/review/reviewing.js";
+import { readNotice, storeDecision } from "../../store/notices/decided.js";
 import type { FailureKey } from "../../store/notices/events.js";
 import type { Queryable } from "../../store/queryable.js";
-import { lockHeads } from "../../store/saved/draft/heads.js";
+import { finishCommand, startCommand } from "../../store/saved/receipts/store.js";
 
-export interface Dismissing {
-  readonly decide: PostgresStores["decide"];
+import type { DismissalCommand } from "./dismissal/command.js";
+import { type DismissalOutcome, encodeResult, resultOf, settledOutcome } from "./dismissal/outcome.js";
+
+export interface Dismissing extends Pick<Reviewing, "decide" | "receiptKey"> {
   /** Whether this operator may change what is live now. */
   readonly mayOperate: (session: Queryable, actor: string) => Promise<boolean>;
+  /** Whether they may see this run, as `SavedServices` has it. */
+  readonly mayReadRun: (session: Queryable, actor: string, runId: string) => Promise<boolean>;
 }
 
-/** Who wants nobody to be told of a failure, and why. */
-export interface Dismissal {
-  readonly actor: string;
-  readonly reason: string;
+/** What is stored of the failure, unless it is of a run that the actor may not see. */
+async function seenNotice(session: Queryable, { mayReadRun }: Dismissing, actor: string, failure: FailureKey) {
+  const isHidden = failure.kind === "run" && !(await mayReadRun(session, actor, failure.subject));
+  return isHidden ? undefined : readNotice(session, failure);
 }
 
-export type Dismissed =
-  /** What is stored, which is another decision than this if one was there. */
-  | { readonly state: "decided"; readonly decision: NoticeDecision }
-  | { readonly state: "unknown" }
-  | { readonly state: "unauthorized" };
-
-const maxReasonBytes = 4096;
-
-function checkReason(reason: string) {
-  const isText = reason.trim() !== "" && reason.isWellFormed() && !reason.includes("\0");
-  if (!isText || Buffer.byteLength(reason) > maxReasonBytes) {
-    throw new QuasitError(codes.invalid, "The reason is empty, too long or not valid text");
+async function dismiss(
+  session: Queryable,
+  dismissing: Dismissing,
+  command: DismissalCommand,
+): Promise<DismissalOutcome> {
+  const { receiptKey, mayOperate: mayPublish } = dismissing;
+  const { requestId, failure, reason } = command.request;
+  const found = await lookUp(session, { receiptKey, mayPublish }, command);
+  if (found.status !== "unseen") {
+    return settledOutcome(requestId, found);
   }
+  const { heads, receipt } = found;
+  const { principal: actor } = receipt;
+  const stored = await seenNotice(session, dismissing, actor, failure);
+  if (!stored) {
+    return { state: "refused", requestId, reason: "unknown" };
+  }
+  const started = await startCommand(session, receiptKey, receipt);
+  if (started.status !== "started") {
+    return settledOutcome(requestId, { ...started, heads });
+  }
+  const decision =
+    stored.decision ?? (await storeDecision(session, failure, { disposition: "dismissed", actor, reason }));
+  const result = resultOf(decision);
+  await finishCommand(session, receipt, encodeResult(result));
+  return { state: "completed", requestId, result, heads };
 }
 
-/** Decide that nobody is told of a pending failure. It is as final as any other decision, and never takes one's place. */
-export async function dismissNotice(
-  { decide, mayOperate }: Dismissing,
-  key: FailureKey,
-  { actor, reason }: Dismissal,
-): Promise<Dismissed> {
-  checkReason(reason);
-  return decide(async ({ db }) => {
-    await lockHeads(db);
-    if (!(await mayOperate(db, actor))) {
-      return { state: "unauthorized" };
-    }
-    const stored = await readNotice(db, key);
-    if (!stored) {
-      return { state: "unknown" };
-    }
-    const decision = stored.decision ?? (await storeDecision(db, key, { disposition: "dismissed", actor, reason }));
-    return { state: "decided", decision };
-  });
-}
+/**
+ * Decide that nobody is told of a pending failure, in one decision with the receipt. It is as final as any other
+ * decision of a notice and never takes one's place: if there is one, that is the result.
+ */
+export const dismissNotice = (dismissing: Dismissing, command: DismissalCommand): Promise<DismissalOutcome> =>
+  dismissing.decide(({ db }) => dismiss(db, dismissing, command));

@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   activateReview,
   changeSettings,
+  dismissNotice,
   examineReview,
   lookupReceipt,
   openReview,
@@ -12,6 +13,7 @@ import {
   saveDraft,
 } from "@quasit/api/internal";
 
+import { recordFailure } from "../../../src/runs/episodes/subject.js";
 import { finishCommand, startCommand } from "../../../src/store/saved/receipts/store.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, principal } from "../../support/durable/saves.js";
@@ -68,7 +70,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
   });
 
   it("tells of each other command as the command was answered, to whoever may still send it", async () => {
-    const { via, viaOf, services, stamp, workflowId } = await withCommands();
+    const { via, viaOf, services, stamp, stores, workflowId } = await withCommands();
     const never = () => Promise.resolve(false);
     const unpublishing = { reviewing: { ...services.reviewing, mayPublish: never } };
     const review = { operation: "publication" as const, requestId: (await stamp()).requestId, caseIds: [] };
@@ -86,10 +88,17 @@ withPostgres("the lookup of a command", (url, databaseName) => {
       const changes = [{ op: "switchWorkflow" as const, workflowId, enabled: false }];
       return changeSettings({ ...seen, intent: "restrict", changes }, { via });
     };
+    await stores.decide(({ db }) => recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined));
+    const failure = { kind: "connection" as const, subject: "c1", episode: "1" };
+    const dismissal = { requestId: (await stamp()).requestId, failure, reason: "known" };
+    const dismiss = () => dismissNotice(dismissal, { via });
+    const unoperating = { operating: { ...services.operating, mayOperate: never } };
     for (const [send, without] of [
       [open, unpublishing],
       [publish, unpublishing],
-      [change, { operating: { ...services.operating, mayOperate: never } }],
+      [change, unoperating],
+      [dismiss, unoperating],
+      [dismiss, { mayRead: never }],
     ] as const) {
       const answered = await send();
       expect(answered.state).toBe("completed");

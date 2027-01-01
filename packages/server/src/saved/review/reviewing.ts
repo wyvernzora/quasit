@@ -66,3 +66,31 @@ export async function lookUp(
   const found = await findCommand(session, receiptKey, command);
   return found.status === "unseen" ? { status: found.status, heads, receipt: command } : { ...found, heads };
 }
+
+/** What a caller learns of a command for which `lookUp` is asked. Only `completed` is stored. */
+export type CommandOutcome<Result, Refusal> =
+  /** The heads are as they are now. */
+  | {
+      readonly state: "completed";
+      readonly requestId: string;
+      readonly result: Result;
+      readonly heads: WorkspaceHeads;
+    }
+  | { readonly state: "pending"; readonly requestId: string; readonly heads: WorkspaceHeads }
+  | {
+      readonly state: "refused";
+      readonly requestId: string;
+      readonly reason: "unauthorized" | Exclude<SettledCommand["status"], "pending" | "finished"> | Refusal;
+    };
+
+/** What is decided about a command already, whatever became of it. */
+export const outcomeOf =
+  <Result>(decode: (bytes: Uint8Array) => Result) =>
+  (requestId: string, found: Exclude<Lookup, { status: "unseen" }>): CommandOutcome<Result, never> => {
+    if (found.status === "pending") {
+      return { state: "pending", requestId, heads: found.heads };
+    }
+    return found.status === "finished"
+      ? { state: "completed", requestId, result: decode(found.result), heads: found.heads }
+      : { state: "refused", requestId, reason: found.status };
+  };

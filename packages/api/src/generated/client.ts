@@ -27,6 +27,14 @@ import type {
 } from './types/checkDraftRequest.js';
 
 import type {
+  DismissalCompleted
+} from './types/dismissalCompleted.js';
+
+import type {
+  DismissalRequest
+} from './types/dismissalRequest.js';
+
+import type {
   Draft
 } from './types/draft.js';
 
@@ -1553,6 +1561,29 @@ export const listPendingNotices = async (params?: ListPendingNoticesParams, opti
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getDismissNoticeUrl = () => {
+
+
+
+
+  return `/v2/notices/dismiss`
+}
+
+/**
+ * Each failure is decided once. If that was done before, by the failure task or by another request, nothing changes, and the answer is what was decided then. Nobody can be told of a dismissed failure later. The same request sent again answers the first result, so send it again after a `503` or a `504`, which do not say whether it was carried out.
+ * @summary Decide that nobody is told of a failure
+ */
+export const dismissNotice = async (dismissalRequest: DismissalRequest, options?: Parameters<typeof send>[1]): Promise<DismissalCompleted | SavedPendingResponse> => {
+
+  return send<DismissalCompleted | SavedPendingResponse>(getDismissNoticeUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', dismissalRequest, options?.headers)
   }
 );}
 

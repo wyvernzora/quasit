@@ -505,15 +505,16 @@ call to be made.
 | `GET /v2/runs/{runId}/source/{taskId}`         | One task that the run reaches, as it was written when the run was admitted              |
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `GET /v2/notices`                              | Failures that nobody was told of yet, the oldest first, in pages, and what blocks each  |
+| `POST /v2/notices/dismiss`                     | What is decided of the failure: that nobody is told, or what was decided before         |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save, a start, the opening of a review, a publication and a change of the settings are commands, each bound to the
-  bytes of its body. The same bytes with the same `requestId` get the first result again, and other bytes get `409` with
-  `reused`, also where only white space differs. Once its [receipt is deleted](#what-is-deleted-again), either gets
-  `410` with `expired`, unless the workspace was restored since.
+- A save, a start, the opening of a review, a publication, a change of the settings and the dismissal of a failure are
+  commands, each bound to the bytes of its body. The same bytes with the same `requestId` get the first result again, and
+  other bytes get `409` with `reused`, also where only white space differs. Once its
+  [receipt is deleted](#what-is-deleted-again), either gets `410` with `expired`, unless the workspace was restored since.
 - The lookup of a command carries out nothing. It tells a recorded command as the command itself is answered when it is
   sent again, and also asks for the right to the operation that its receipt names.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells
@@ -550,6 +551,9 @@ call to be made.
   back. A `503` or a `504` does not say whether the request was stored.
 - The list of failures tells of every run, as the list of runs does. What blocks a failure is what `blockers` of
   [the notices](#notices-of-failures) knows at that moment.
+- To dismiss a failure takes the right to read and the right to change the settings, and so does the lookup of it. One
+  of a run that the caller may not see is `404`, as one that never was. An answer never says who dismissed the failure
+  or why, and neither does the receipt.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -1453,7 +1457,8 @@ pending.
 - `decideNotice` prepares the run, then queues it and stores the decision in one transaction. If other settings become
   live meanwhile it prepares again, three times in all. A failure task that is broken or does not take the notice leaves
   the failure pending, and the answer names what to repair.
-- `dismissNotice` lets an operator decide that nobody is told.
+- `dismissNotice` lets an operator decide that nobody is told, in one transaction with the receipt of the request. If the
+  failure is decided already, that decision is the result.
 
 `keepTelling` has all of this done for the runs of saved tasks, whenever the process dies:
 
@@ -1473,11 +1478,11 @@ It looks when it is opened, about once a second, and whenever its `look` is call
 given back, and neither waits for the other. Whoever stores the failure of anything but a run calls `ask`. A second
 finds nothing to do in two short reads. The log has one line for each decision, one when a failure begins to wait for a
 repair, with the codes of what blocks it, and one for what fails, as `notices_unavailable`, which is tried again. A
-listing of the library that has no answer after five seconds fails too, but the next one begins only when it has ended.
-So give it a client whose reads end, as that of `openSealedReads` does. After a commit whose outcome is not known it
-stops, as the lock of the server is lost with it. It needs the library's tables. Open it before the host and close it
-after that, before the stores: `close` waits for the run or the failure that is under way and leaves the rest to the
-next start.
+failure that is dismissed while it waits gets no line for that. A listing of the library that has no answer after five
+seconds fails too, but the next one begins only when it has ended. So give it a client whose reads end, as that of
+`openSealedReads` does. After a commit whose outcome is not known it stops, as the lock of the server is lost with it.
+It needs the library's tables. Open it before the host and close it after that, before the stores: `close` waits for the
+run or the failure that is under way and leaves the rest to the next start.
 
 A decision is final: `admitted`, `dismissed` or `suppressed`, which is because there is no failure task (`disabled`) or
 it is the one that failed (`failure_task`). No failure is stored for a test or for a run that told of a failure, so look

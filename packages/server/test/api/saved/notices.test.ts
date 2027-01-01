@@ -1,16 +1,31 @@
 import { expect, it, vi } from "vitest";
 
-import { listPendingNotices } from "@quasit/api/internal";
+import type { Sender } from "@quasit/api";
+import { dismissNotice, listPendingNotices, lookupReceipt } from "@quasit/api/internal";
 
 import { storeDecision } from "../../../src/store/notices/decided.js";
-import type { FailureKey } from "../../../src/store/notices/events.js";
-import { decisions } from "../../support/durable/decisions.js";
-import { apiWorkspace, refusalOf, there } from "../../support/saved/api.js";
+import type { Telling } from "../../../dist/runs/notices/telling.js";
+import { recordFailure } from "../../../src/runs/episodes/subject.js";
+import { notificationIdOf } from "../../../src/runs/notices/notice.js";
+import { type FailureKey, storeRunFailure } from "../../../src/store/notices/events.js";
+import { decisions, replace } from "../../support/durable/decisions.js";
+import { principal } from "../../support/durable/saves.js";
+import { apiOfStarts, apiWorkspace, posted, refusalOf, there } from "../../support/saved/api.js";
+import { telling, tellingWith } from "../../support/saved/telling.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
+const never = () => Promise.resolve(false);
+const patience = { timeout: 20_000, interval: 20 };
+const connectionKey: FailureKey = { kind: "connection", subject: "c1", episode: "1" };
 const runKey = (subject: string): FailureKey => ({ kind: "run", subject, episode: "1" });
+
+/** What the dismissal is answered, which has to be a decision. */
+async function resultOf(request: Parameters<typeof dismissNotice>[0], via: Sender) {
+  const answered = await dismissNotice(request, { via });
+  return answered.state === "completed" ? answered.result : undefined;
+}
 
 /** An ID as long as one can be, which takes more bytes than characters. */
 const longest = "a".padEnd(200, "é");
@@ -24,6 +39,16 @@ const storeMany = `INSERT INTO quasit_failure_event
     ('run', 'second', 1, 'failed', 100, 't1', 'triage', NULL, NULL, NULL),
     ('source_failure', 'w1', 2, 'tool', 100, 't2', 'triage', 'feed', NULL, 'daily')`;
 
+/** When an operator dismisses a failure while the run that tells of it is being started, and what is decided then. */
+const races = [
+  { when: "before", isQueueing: false, decided: { disposition: "dismissed" }, queued: [] },
+  {
+    ...{ when: "as", isQueueing: true },
+    decided: { disposition: "admitted", runId: notificationIdOf(connectionKey) },
+    queued: [notificationIdOf(connectionKey)],
+  },
+];
+
 withPostgres("the notices of failures over HTTP", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
@@ -33,7 +58,7 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
     const refused = { code: "missing_secret", kind: "connection", id: "c9" } as const;
     const blockers = ({ subject }: FailureKey) =>
       subject === "second" ? [refused, { ...refused, id: "c8" }] : undefined;
-    const via = await viaOf({ mayReadRun: () => Promise.resolve(false), notices: { blockers } });
+    const via = await viaOf({ mayReadRun: never, notices: { blockers } });
 
     const first = await listPendingNotices({}, { via });
     expect(first.notices.slice(0, 48).map(({ subject }) => subject)).toEqual(
@@ -58,5 +83,114 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
         ...{ status: 400, code: "invalid", reason: "malformed" },
       });
     }
+  });
+
+  /** An installation whose failure task can be started, with a connection and a run that failed. */
+  async function failing() {
+    const workspace = await apiOfStarts(url(), opening);
+    // A run that tells of the same failure in another test has the same ID.
+    await workspace.pool.query("TRUNCATE dbos.workflow_status, dbos.workflow_input CASCADE");
+    await workspace.stores.decide(async ({ db }) => {
+      await recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined);
+      await storeRunFailure(db, "r1", "failed", { task: { id: "t1", name: "triage" } });
+    });
+    const requestOf = async (failure = connectionKey, reason = "known") => {
+      const { requestId } = await workspace.stamp();
+      return { requestId, failure, reason };
+    };
+    const pending = async (via: Sender) => (await listPendingNotices({}, { via })).notices.map(one => one.subject);
+    return { ...workspace, requestOf, pending };
+  }
+
+  it.each(races)("decides once if dismissed $when the run that tells of it is queued", async race => {
+    const { viaOf, requesting, requestOf, runs } = await failing();
+    const via = await viaOf({ mayReadRun: never });
+    const request = await requestOf();
+    const answered = Promise.withResolvers<unknown>();
+    const dismissed = () => {
+      answered.resolve(dismissNotice(request, { via }));
+      return answered.promise;
+    };
+    const given = tellingWith(requesting, opening.library());
+    const prepare: Telling["prepare"] = async asked => {
+      const prepared = await given.prepare(asked);
+      if (asked.notice.event !== "connection broken" || !("admit" in prepared)) {
+        return prepared;
+      }
+      await (!race.isQueueing && dismissed());
+      return {
+        admit: transaction => {
+          void (race.isQueueing && dismissed());
+          return prepared.admit(transaction);
+        },
+      };
+    };
+    const { log } = telling({ ...given, prepare });
+    const result = { ...race.decided, decidedAt: expect.any(Number) as number };
+    expect(await answered.promise).toMatchObject({ state: "completed", requestId: request.requestId, result });
+    await expect
+      .poll(() => log, patience)
+      .toMatchObject([
+        { kind: "connection", disposition: race.decided.disposition },
+        { kind: "run", disposition: "admitted" },
+      ]);
+    expect((await runs()).map(({ id }) => id)).toEqual([...race.queued, notificationIdOf(runKey("r1"))]);
+  });
+
+  it("answers the first result again, also by another server after the first answer was lost", async () => {
+    const { via, viaOf, services, session, takeOver, requestOf, pool, pending } = await failing();
+    const request = await requestOf(connectionKey, "é".repeat(2_048));
+    replace(session, "COMMIT", async query => {
+      await query("COMMIT");
+      throw new Error("Query read timeout");
+    });
+    expect(await refusalOf(dismissNotice(request, { via }))).toEqual({ status: 503, code: "unavailable" });
+    await opening.terminate(session);
+    const { stores } = await takeOver();
+    const next = await viaOf({ operating: { ...services.operating, decide: stores.decide } });
+
+    const first = await dismissNotice(request, { via: next });
+    expect(first).toMatchObject({ state: "completed", requestId: request.requestId });
+    const { rows } = await pool.query(
+      `SELECT disposition, actor, reason, decided_at AS "decidedAt" FROM quasit_notice`,
+    );
+    const { decidedAt, ...decision } = rows[0] as { decidedAt: number };
+    expect(decision).toEqual({ disposition: "dismissed", actor: principal, reason: request.reason });
+    const result = { disposition: "dismissed", decidedAt };
+    expect(await resultOf(request, next)).toEqual(result);
+    expect(await lookupReceipt({ requestId: request.requestId }, { via: next })).toEqual(first);
+    expect(await resultOf(await requestOf(connectionKey, "another reason"), next)).toEqual(result);
+    const reused = dismissNotice({ ...request, reason: "another reason" }, { via: next });
+    expect(await refusalOf(reused)).toEqual({ status: 409, code: "conflict", reason: "reused" });
+    expect(await pending(next)).toEqual(["r1"]);
+  });
+
+  it("dismisses nothing that never failed or is hidden, nor without a reason that can be kept", async () => {
+    const { via, viaOf, appWith, requestOf, pending } = await failing();
+    const hidden = await viaOf({ mayReadRun: never });
+    const missing = { status: 404, code: "not_found" };
+    const unfailed = await requestOf({ ...connectionKey, episode: "2" });
+    expect(await refusalOf(dismissNotice(unfailed, { via }))).toEqual(missing);
+    expect(await refusalOf(dismissNotice(await requestOf(runKey("r1")), { via: hidden }))).toEqual(missing);
+    for (const [reason, why] of [
+      [" \n", "malformed"],
+      ["a\0b", "malformed"],
+      ["é".repeat(2_048) + "e", "message_too_long"],
+    ] as const) {
+      const text = JSON.stringify(await requestOf(connectionKey, reason));
+      const { status, body } = await posted(appWith(), "/v2/notices/dismiss", [text]);
+      expect([status, body]).toEqual([400, { code: "invalid", reason: why, pointer: "/reason" }]);
+    }
+    expect(await pending(via)).toEqual(["c1", "r1"]);
+  });
+
+  it("dismisses nothing for an operator who loses the right before the decision", async () => {
+    const { via, viaOf, services, requestOf, pending } = await failing();
+    const request = await requestOf();
+    const mayOperate = vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false);
+    const losing = await viaOf({ operating: { ...services.operating, mayOperate } });
+    expect(await refusalOf(dismissNotice(request, { via: losing }))).toEqual({ status: 403, code: "forbidden" });
+    expect(await pending(via)).toEqual(["c1", "r1"]);
+    expect(await lookupReceipt({ requestId: request.requestId }, { via })).toMatchObject({ state: "unseen" });
   });
 });

@@ -2,9 +2,12 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { dismissNotice } from "../../../dist/runs/notices/dismiss.js";
+import { acceptDismissal } from "../../../src/runs/notices/dismissal/command.js";
+import { BodyReader } from "../../../src/saved/input/reader.js";
 import { losingCommits } from "../../support/durable/commits.js";
 import { decisions, holdLock } from "../../support/durable/decisions.js";
 import { principal } from "../../support/durable/saves.js";
+import { producer } from "../../support/saved/body-streams.js";
 import { expired, expiring, isGone, leftOf, whole } from "../../support/saved/expiring.js";
 import { askToStop } from "../../support/saved/occupying.js";
 import { type RunningWorkspace, runningWorkspace, startOf } from "../../support/saved/run-host.js";
@@ -20,12 +23,16 @@ const failure = `INSERT INTO quasit_failure_event (kind, subject, episode, reaso
   VALUES ('run', $1, 1, 'failed', 5, 'id', 'single')`;
 const request = "INSERT INTO quasit_run_cancellation VALUES ($1, 'ada', 5)";
 
-const dismissed = ({ stores }: RunningWorkspace, subject: string) =>
-  dismissNotice(
-    { decide: stores.decide, mayOperate: () => Promise.resolve(true) },
-    { kind: "run", subject, episode: "1" },
-    { actor: principal, reason: "Known" },
-  );
+const allowing = () => Promise.resolve(true);
+
+async function dismissed({ stores, requesting, stamp }: RunningWorkspace, subject: string) {
+  const { requestId } = await stamp();
+  const body = JSON.stringify({ requestId, failure: { kind: "run", subject, episode: "1" }, reason: "Known" });
+  const input = { signal: new AbortController().signal, stream: producer([body]).stream };
+  const command = await acceptDismissal(new BodyReader(), input, principal);
+  const { receiptKey } = requesting;
+  return dismissNotice({ decide: stores.decide, receiptKey, mayOperate: allowing, mayReadRun: allowing }, command);
+}
 
 /** What is owed of a run, each with what settles it. */
 const owed: Record<string, readonly [owe: string, settle: string]> = {
@@ -109,14 +116,17 @@ withPostgres("the deletion of old runs", (url, databaseName) => {
     const again = await workspace.prepared(startOf(workspace, "single"), runId);
     await expect(workspace.admit(again)).rejects.toThrow("Database request failed");
     expect(await askToStop(workspace, runId)).toEqual({ kind: hasDeleted ? "unknown" : "ended" });
-    expect(await dismissed(workspace, runId)).toMatchObject({ decision: { disposition: "dismissed" } });
+    expect(await dismissed(workspace, runId)).toMatchObject({ result: { disposition: "dismissed" } });
     expect(await leftOf(workspace, runId)).toEqual(between);
     expiring(workspace);
     await isGone(workspace, runId);
   });
 
   it.each([
-    { what: "failure", owe: failure, decide: dismissed, answer: { state: "decided" }, late: { state: "unknown" } },
+    {
+      ...{ what: "failure", owe: failure, decide: dismissed },
+      ...{ answer: { state: "completed" }, late: { reason: "unknown" } },
+    },
     {
       ...{ what: "cancellation", owe: request, answer: { kind: "recorded" }, late: { kind: "unknown" } },
       decide: async (workspace: RunningWorkspace, runId: string) => {
@@ -138,7 +148,7 @@ withPostgres("the deletion of old runs", (url, databaseName) => {
     expect(await decide(workspace, runId)).toMatchObject(answer);
     expiring(workspace);
     await isGone(workspace, runId);
-    expect(await decide(workspace, runId)).toEqual(late);
+    expect(await decide(workspace, runId)).toMatchObject(late);
   });
 
   it("leaves a marked run whose row somebody holds until it is free, and holds up none for it", async () => {

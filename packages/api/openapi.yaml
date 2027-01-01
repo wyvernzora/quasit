@@ -2005,6 +2005,38 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/notices/dismiss:
+    post:
+      operationId: dismissNotice
+      x-internal: true
+      summary: Decide that nobody is told of a failure
+      description: >
+        Each failure is decided once. If that was done before, by the failure task or by another
+        request, nothing changes, and the answer is what was decided then. Nobody can be told of a
+        dismissed failure later. The same request sent again answers the first result, so send it
+        again after a `503` or a `504`, which do not say whether it was carried out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DismissalRequest' }
+      responses:
+        '200':
+          description: What is decided of the failure, by this request or before it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DismissalCompleted' }
+        '202': { $ref: '#/components/responses/SavedPending' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '409': { $ref: '#/components/responses/SavedConflict' }
+        '410': { $ref: '#/components/responses/SavedExpired' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
   /v2/settings:
     get:
       operationId: readLiveSettings
@@ -4842,6 +4874,7 @@ components:
             - { $ref: '#/components/schemas/OpenedReview' }
             - { $ref: '#/components/schemas/PublicationResult' }
             - { $ref: '#/components/schemas/SettingsChangeResult' }
+            - { $ref: '#/components/schemas/DismissalResult' }
         isOpen: { type: boolean, description: As `openReview` answers it. }
         activationId:
           description: As `openReview` answers it.
@@ -5345,6 +5378,66 @@ components:
           type: array
           items: { $ref: '#/components/schemas/PendingNotice' }
         next: { type: string, description: Present when later ones follow. }
+    DismissalRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, failure, reason]
+      properties:
+        requestId: { $ref: '#/components/schemas/CommandId' }
+        failure:
+          type: object
+          description: The failure, by the three members that a `PendingNotice` has of it.
+          additionalProperties: false
+          required: [kind, subject, episode]
+          properties:
+            kind: { $ref: '#/components/schemas/FailureKind' }
+            subject: { $ref: '#/components/schemas/SavedId' }
+            episode: { $ref: '#/components/schemas/FailureEpisode' }
+        reason:
+          type: string
+          description: >
+            Why nobody is to be told, which is kept with the decision. It has more than white space, at
+            most 4,096 bytes of UTF-8 and no NUL.
+          pattern: '^\s*[^\s\u0000][^\u0000]*$'
+    DismissalCompleted:
+      type: object
+      additionalProperties: false
+      required: [state, requestId, result, heads]
+      properties:
+        state: { type: string, const: completed }
+        requestId: { type: string }
+        result: { $ref: '#/components/schemas/DismissalResult' }
+        heads:
+          $ref: '#/components/schemas/WorkspaceHeads'
+          description: As they are now.
+    DismissalResult:
+      type: object
+      description: What is decided of the failure for good. Every retry gets the same decision.
+      additionalProperties: false
+      required: [disposition, decidedAt]
+      properties:
+        disposition:
+          type: string
+          description: |
+            - `dismissed`: nobody is told, as an operator decided.
+            - `admitted`: a run of the failure task was started before the request came.
+            - `suppressed`: nobody is told, as was decided before the request came.
+          enum: [dismissed, admitted, suppressed]
+        decidedAt:
+          type: number
+          description: By the clock of the database, in milliseconds since the Unix epoch.
+        runId:
+          $ref: '#/components/schemas/SavedId'
+          description: The run that tells of the failure, if one was started.
+        suppression:
+          type: string
+          description: |
+            Why the failure was `suppressed`:
+
+            - `disabled`: there was no failure task.
+            - `failure_task`: the failure task itself had failed.
+            - `notification`: what failed was a run that told of a failure.
+          enum: [disabled, failure_task, notification]
     LiveSettings:
       type: object
       additionalProperties: false

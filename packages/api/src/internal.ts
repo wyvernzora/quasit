@@ -9,7 +9,7 @@ export { checkDraft, checkTest, lookupReceipt, readDraftCheck, requestRun } from
 export { changeSettings, readLiveSettings } from "./generated/client.js";
 export { cancelSavedRun, readRunSource } from "./generated/client.js";
 export { listTaskChanges } from "./generated/client.js";
-export { listPendingNotices } from "./generated/client.js";
+export { dismissNotice, listPendingNotices } from "./generated/client.js";
 export { listSavedRuns, readSavedRun, readSavedRunStats, readSpentTokens } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";
 export type { CaseVersion } from "./generated/types/caseVersion.js";
@@ -65,3 +65,5 @@ export type { ToldRun } from "./generated/types/toldRun.js";
 export type { SpentTokens } from "./generated/types/spentTokens.js";
 export type { PendingNotice } from "./generated/types/pendingNotice.js";
 export type { PendingNoticePage } from "./generated/types/pendingNoticePage.js";
+export type { DismissalCompleted } from "./generated/types/dismissalCompleted.js";
+export type { DismissalResult } from "./generated/types/dismissalResult.js";

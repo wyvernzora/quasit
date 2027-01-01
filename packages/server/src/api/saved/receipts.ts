@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import type { LookupReceipt } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
 
+import { settledOutcome as settledDismissal } from "../../runs/notices/dismissal/outcome.js";
 import { settledOutcome as settledChange } from "../../saved/activate/selection.js";
 import { settledOutcome as settledPublication } from "../../saved/publish/select.js";
 import { settledOutcome as settledOpening } from "../../saved/review/open.js";
@@ -15,6 +16,7 @@ import { type FoundCommand, lookUpCommand, type SentCommand } from "../../store/
 import { told as toldPublication } from "./activations.js";
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
+import { toldDismissal } from "./notices.js";
 import { bodyOf } from "./request.js";
 import { toldOpening } from "./reviews.js";
 import { toldStart } from "./runs.js";
@@ -41,6 +43,15 @@ const settingsChange: Operation = {
   right: ({ operating }) => operating.mayOperate,
   tell: async (c, { saving: { reads } }, sent, recorded) =>
     toldChange(c, settledChange(sent, await readHeads(reads), recorded)),
+};
+
+const dismissal: Operation = {
+  right:
+    ({ mayRead, operating }) =>
+    async (...asked) =>
+      (await mayRead(...asked)) && operating.mayOperate(...asked),
+  tell: async (c, { saving: { reads } }, { requestId }, recorded) =>
+    toldDismissal(c, settledDismissal(requestId, { ...recorded, heads: await readHeads(reads) })),
 };
 
 /** By the name that the receipts have for each. A result is read by the operation that made it and by nothing else. */
@@ -72,6 +83,7 @@ const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
   ["publication", publication],
   ["rollback", publication],
   ["operate", settingsChange],
+  ["dismiss", dismissal],
 ]);
 
 /** Whether the principal has the right to any of the operations. Of which one a command is, only its receipt says. */

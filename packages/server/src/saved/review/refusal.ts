@@ -8,7 +8,10 @@ const refusals = {
 
 export type ReviewRefusalReason = keyof typeof refusals;
 
-/** Why a request to review or to publish is refused for what it says, whatever is live. It quotes nothing of it. */
+/**
+ * Why a request to review, to publish or to dismiss a failure is refused for what it says, whatever is live. It quotes
+ * nothing of it.
+ */
 export class ReviewRefusal extends QuasitError {
   override name = "ReviewRefusal";
 
