@@ -1,15 +1,26 @@
 import type { Json } from "@quasit/core";
 
+import { compileWire, wireSchema } from "../../../request/wire.js";
 import { parseRequestId, requirePrincipal } from "../../../store/saved/receipts/request-id.js";
 import type { Command } from "../../../store/saved/receipts/store.js";
+import { namesNothingTwice } from "../../admit/asked-form.js";
 import type { SaveAuthority } from "../../commands/accept.js";
 import { isExact } from "../../commands/parse.js";
 import { freeze } from "../../input/freeze.js";
 import type { BodyInput, BodyReader } from "../../input/reader.js";
 import { encodeFields } from "../../save/fields.js";
+import type { RequestedStart } from "../start.js";
 
 import { StartRefusal } from "./refusal.js";
-import { isStartRequest, type StartRequest } from "./schema.js";
+
+/** A request to start one run, by the installation that its sender saw and by nothing else of what is live. */
+export interface StartRequest {
+  readonly installationId: string;
+  /** Decimal text. */
+  readonly restoreEpoch: string;
+  readonly requestId: string;
+  readonly start: RequestedStart;
+}
 
 /** A request to start a run that was accepted to be decided about. Nothing of it may be logged. */
 export interface StartCommand {
@@ -17,6 +28,10 @@ export interface StartCommand {
   readonly receipt: Omit<Command, "restoreEpoch">;
   readonly request: StartRequest;
 }
+
+const isStartRequest = compileWire<StartRequest>({
+  allOf: [wireSchema("StartRequest"), { type: "object", properties: { start: namesNothingTwice } }],
+});
 
 function parsed(body: Json): StartRequest {
   const value: unknown = body;

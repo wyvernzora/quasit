@@ -1,17 +1,14 @@
-import { Ajv2020 } from "ajv/dist/2020.js";
-
 import { type JsonObject, snapshotJson } from "@quasit/core";
 
 import type { SelectedCase } from "../../durable/admission/selectors.js";
 import { maxEnvelopeBytes } from "../../durable/frames/envelope.js";
-import { closed, distinct } from "../../durable/frames/parts.js";
 import type { Queryable } from "../../store/queryable.js";
 import { testedRows } from "../../store/saved/validation/membership.js";
 import type { TestScope } from "../check/queue.js";
 import { isExact } from "../commands/parse.js";
 
 import type { AskedTest } from "./asked.js";
-import { askedTest } from "./asked-form.js";
+import { isAskedTest } from "./asked-form.js";
 import { testDigests } from "./test-digests.js";
 
 /** What a test is, or why there can be none of it, whatever the settings are. */
@@ -29,8 +26,6 @@ export type ScopedTest =
       /** The snapshot does not have the root, or not the case as one of the root. Or no start could ask for this. */
       readonly reason: "unknown member" | "malformed";
     };
-
-const isAskedTest = new Ajv2020({ discriminator: true, keywords: [distinct] }).compile<AskedTest>(closed(askedTest));
 
 /** A copy of what the test is asked for, if a request to start it could ask for the same. */
 function exactlyAsked({ root, may, given }: AskedTest): AskedTest | undefined {

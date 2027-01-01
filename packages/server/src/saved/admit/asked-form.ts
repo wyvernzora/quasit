@@ -1,18 +1,19 @@
-import { closed, json, listOf, type Schema } from "../../durable/frames/parts.js";
-import { answers, modelGrant } from "../../durable/frames/saved-run/schema.js";
-import { id, target } from "../../durable/frames/saved-run/selectors.js";
-import { maxModelGrants } from "../../durable/frames/test-rules.js";
+import { compileWire, wireSchema } from "../../request/wire.js";
 
 import type { AskedTest } from "./asked.js";
 
-const grants = listOf(modelGrant, "taskId", "version", "provider", "model");
+const object = (properties: object) => ({ type: "object", properties });
+const unrepeated = (...keys: readonly string[]) => ({ type: "array", distinct: keys });
 
-/** The members of what a test is asked for, for its check as for its start. Nothing is named twice. */
-export const askedTest = {
-  root: id,
-  may: closed({
-    live: listOf(target, "kind", "id", "tool"),
-    modelGrants: { ...grants, maxItems: maxModelGrants },
-  }),
-  given: { anyOf: [closed({ caseId: id }), closed({ input: json, answers })] },
-} satisfies Record<keyof AskedTest, Schema>;
+const may = object({
+  live: unrepeated("kind", "id", "tool"),
+  modelGrants: unrepeated("taskId", "version", "provider", "model"),
+});
+/** At most one of them fits any call, and at most one is recorded for the very same input. */
+const answers = unrepeated("target/kind", "target/id", "target/tool", "kind", "input");
+
+/** What the document cannot say of a test: that no list names one thing twice. */
+export const namesNothingTwice = object({ may, given: object({ answers }) });
+
+/** Whether a start can ask for this test. Any other member is left to whoever adds one. */
+export const isAskedTest = compileWire<AskedTest>({ allOf: [wireSchema("AskedTest"), namesNothingTwice] });
