@@ -745,9 +745,8 @@ No answer and no error quotes what is stored.
 ### In the body of a run
 
 The body of a run is given its argument, and must not ask the library for it, which would record a step. It calls
-`suppliedArgument`, which reads nothing, and `requireAdmitted` once the admission is read. `suppliedArgument` needs
-all arguments of the run to refuse one that has more than one. The body is handed only the first today, so whoever
-registers it has to count them before.
+`openedArgument`, which reads nothing, and `requireAdmitted` once the admission is read. A run that the library calls
+with anything but one string has no body: it ends as `record_invalid`, without a step.
 `provenRun` then reads the saved versions as for the reader.
 
 ## Changes of the settings of saved tasks

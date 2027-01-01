@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import type { RunBody } from "../../../dist/durable/workflow.js";
-import { type AdmittedSelection, requireAdmitted, suppliedArgument } from "../../../dist/saved/read/argument.js";
+import { type AdmittedSelection, openedArgument, requireAdmitted } from "../../../dist/saved/read/argument.js";
 import { openSelectors } from "../saved/sealed-selectors.ts";
 
 import { isHeld, record } from "./recorded.ts";
@@ -15,7 +15,7 @@ export const admissions = new Map<string, AdmittedSelection>();
 export const proven: { readonly id: string; readonly digest: string }[] = [];
 
 async function requireProven(id: string, input: string) {
-  const argument = await suppliedArgument(id, [input], openSelectors);
+  const argument = await openedArgument(id, input, openSelectors);
   const admitted = admissions.get(id);
   if (!admitted) {
     throw new Error("Nothing was admitted under this ID");

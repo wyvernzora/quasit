@@ -3,8 +3,10 @@ import { setImmediate } from "node:timers/promises";
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
 import { workUnderWay } from "./closing.js";
+import { soleArgument } from "./history/argument.js";
 import { executionEnd, refuseCancelled, stopsRun } from "./library.js";
-import { safeFailure } from "./safe-failure.js";
+import { refusalCodes } from "./refusal.js";
+import { SafeFailure, safeFailure } from "./safe-failure.js";
 
 /**
  * What a run does with its input. It may call the library's steps, and is called again when the run is recovered.
@@ -35,7 +37,7 @@ export const runWorkflowName = "run";
 export const maxRecoveryAttempts = 100;
 
 /** What the launch does with a run the library hands it. Set before each launch; a run keeps the one it began under. */
-let execute: (id: string, input: string, ended: ExecutionEnd) => Promise<string>;
+let execute: (id: string, given: readonly unknown[], ended: ExecutionEnd) => Promise<string>;
 
 type ExecutionEnd = ReturnType<typeof executionEnd>;
 
@@ -55,7 +57,7 @@ export function attemptsWith(body: RunBody) {
   const closing = new AbortController();
   const { signal } = closing;
   const underWay = workUnderWay();
-  const attempt = async (id: string, input: string, ended: ExecutionEnd) => {
+  const attempt = async (id: string, given: readonly unknown[], ended: ExecutionEnd) => {
     const end = underWay.begin();
     const storing = workUnderWay();
     const park = async () => {
@@ -66,7 +68,7 @@ export function attemptsWith(body: RunBody) {
     try {
       await refuseCancelledAtFirst(id, signal);
       // A close may have begun while that was asked.
-      return await (signal.aborted ? park() : body(id, input, signal, { park, storing }));
+      return await (signal.aborted ? park() : body(id, onlyString(given), signal, { park, storing }));
     } finally {
       // Not awaited, since the library stores the outcome only once it has it.
       void allStored(storing).then(ended).then(end);
@@ -74,10 +76,13 @@ export function attemptsWith(body: RunBody) {
   };
   return {
     underWay,
-    /** `ended` tells when the library is done with the execution, once that has returned or thrown. */
-    execute: async (id: string, input: string, ended: ExecutionEnd) => {
+    /**
+     * `given` has all arguments of the run. `ended` tells when the library is done with the execution, once that has
+     * returned or thrown.
+     */
+    execute: async (id: string, given: readonly unknown[], ended: ExecutionEnd) => {
       await ready;
-      return signal.aborted ? stayPending() : attempt(id, input, ended);
+      return signal.aborted ? stayPending() : attempt(id, given, ended);
     },
     letRunsBegin: () => {
       resolve(undefined);
@@ -113,9 +118,18 @@ async function refuseCancelledAtFirst(id: string, closing: AbortSignal) {
   }
 }
 
+/** The library hands over whatever was queued, and a body that took one argument would not hear of any other. */
+function onlyString(given: readonly unknown[]) {
+  const argument = soleArgument(given);
+  if ("failure" in argument) {
+    throw new SafeFailure(refusalCodes.invalid);
+  }
+  return argument.sealed;
+}
+
 /** The one workflow every run executes. It is registered when this file is loaded, so before any launch. */
-const runWorkflow = async (input: string) => {
+const runWorkflow = async (...given: unknown[]) => {
   const id = String(DBOS.workflowID);
-  return execute(id, input, executionEnd(id));
+  return execute(id, given, executionEnd(id));
 };
 DBOS.registerWorkflow(runWorkflow, { name: runWorkflowName, maxRecoveryAttempts });

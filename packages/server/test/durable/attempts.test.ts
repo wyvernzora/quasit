@@ -28,7 +28,7 @@ async function attempted(durable: DurableWorker, body: RunBody, check = () => Pr
   const asked = answering(durable, check);
   const attempts = attemptsWith(body);
   const settled = vi.fn();
-  attempts.execute("one", "input", () => Promise.resolve()).then(settled, settled);
+  attempts.execute("one", ["input"], () => Promise.resolve()).then(settled, settled);
   await setImmediate();
   return { ...attempts, asked, settled };
 }
@@ -140,7 +140,7 @@ function executedByLibrary({ execute }: ReturnType<typeof attemptsWith>, input: 
   }
   const entry = library.registerRunningWorkflow("one");
   onTestFinished(entry.release);
-  library.trackRunningWorkflow("one", entry, execute("one", input, executionEnd("one")));
+  library.trackRunningWorkflow("one", entry, execute("one", [input], executionEnd("one")));
 }
 
 durableTest("a parked attempt holds no other attempt at its run, and none waits for its end", async ({ durable }) => {

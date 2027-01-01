@@ -1,6 +1,5 @@
 import { digestOf } from "../../durable/admission/catalog.js";
 import { differingSelector, type RunSelectors } from "../../durable/admission/selectors.js";
-import { soleArgument } from "../../durable/history/input.js";
 import { RecordRefusal, refusalCodes } from "../../durable/refusal.js";
 
 import { RunRefusal } from "./refusal.js";
@@ -28,20 +27,6 @@ export async function openedArgument(id: string, sealed: string, open: OpenSelec
     }
     throw error;
   }
-}
-
-/**
- * For the body of a run: what it was given, of which `given` has to be all arguments. The body itself is handed one,
- * and is not told of any others, so whoever registers it has to count them before. This reads nothing, so it takes no
- * step of the run's journal. Hold it to the admission with `requireAdmitted` before anything is done by it, once that
- * is read.
- */
-export async function suppliedArgument(id: string, given: readonly unknown[], open: OpenSelectors) {
-  const argument = soleArgument(given);
-  if ("failure" in argument) {
-    throw new RunRefusal(argument.failure);
-  }
-  return openedArgument(id, argument.sealed, open);
 }
 
 /** Rejects an argument that is not the one that was admitted. */
