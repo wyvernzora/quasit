@@ -37,7 +37,7 @@ export const timed = (given: Partial<PollRequest> = {}): PollRequest => ({
 
 const tables = [
   ...["quasit_workflow_guard", "quasit_cursor", "quasit_poll_attempt", "quasit_workflow_occupancy"],
-  ...["quasit_failure_episode", "quasit_failure_event"],
+  ...["quasit_failure_episode", "quasit_failure_event", "quasit_schedule_decision", "quasit_schedule_start"],
 ];
 
 /** A poll that is asked for by a command, which has a receipt. */
@@ -152,7 +152,7 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
       query(`SELECT failed_task_id AS "failedTaskId", task, source, name FROM quasit_failure_event ORDER BY kind`),
     /** How many runs of this ID the library has. */
     runs: async (id: string) => (await query("SELECT FROM dbos.workflow_status WHERE workflow_uuid = $1", id)).length,
-    /** Every row that a poll could write, as text. */
+    /** Every row that the decision of a poll or of a slot could write, as text. */
     rows: async () => {
       const all = tables.map(table => `SELECT '${table}' AS "table", saved::text AS row FROM ${table} AS saved`);
       return query(`${all.join(" UNION ALL ")} ORDER BY 1, 2`);

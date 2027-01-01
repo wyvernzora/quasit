@@ -34,18 +34,38 @@ export function isTimely(dueAt: number, observedAt: number) {
   return -toleranceMs < ageMs && ageMs <= toleranceMs;
 }
 
+/** The latest whole millisecond that is stale at `now` by `isTimely`. */
+export const latestStale = (now: number) => Math.ceil(now - toleranceMs) - 1;
+
+/** Whether the schedule names the time. Croner looks after the time it is given. */
+export const namesTime = (schedule: Cron, at: number) => schedule.nextRun(new Date(at - 1))?.getTime() === at;
+
+/** Why a schedule does not fire for a time that it names, whatever the time is now. */
+export type Suppression = "not_in_effect" | "passed" | "discarded";
+
+/** What keeps the workflow from firing for the time, if anything does. */
+export function suppressionOf(dueAt: number, bounds: Omit<OccurrenceBounds, "now">): Suppression | undefined {
+  const { effectiveAt, lastDecidedAt = -Infinity, discardedThrough = -Infinity } = bounds;
+  if (dueAt < effectiveAt) {
+    return "not_in_effect";
+  }
+  if (dueAt <= lastDecidedAt) {
+    return "passed";
+  }
+  return dueAt <= discardedThrough ? "discarded" : undefined;
+}
+
 /**
  * The time that a schedule from `scheduleOf` is to fire for at `now`, whether its timer woke on time, late or after a
  * restart, or undefined if there is none. Its times are whole minutes, so at most one is recent enough and the first
  * that croner finds is the latest. If that one is decided, no earlier one stands in for it.
  */
 export function dueOccurrence(schedule: Cron, bounds: OccurrenceBounds): number | undefined {
-  const { now, effectiveAt, lastDecidedAt = -Infinity, discardedThrough = -Infinity } = bounds;
+  const { now } = bounds;
   // Croner looks after the time it is given, so this starts just before the oldest that is recent enough.
   const dueAt = schedule.nextRun(new Date(now - toleranceMs - 1))?.getTime();
   if (dueAt === undefined || dueAt > now || !isTimely(dueAt, now)) {
     return undefined;
   }
-  const open = dueAt >= effectiveAt && dueAt > Math.max(lastDecidedAt, discardedThrough);
-  return open ? dueAt : undefined;
+  return suppressionOf(dueAt, bounds) ? undefined : dueAt;
 }

@@ -1,0 +1,91 @@
+import { codes, QuasitError } from "@quasit/core";
+
+import type { SafeCode } from "../../durable/safe-failure.js";
+import type { OccurrenceBounds } from "../../triggers/occurrences.js";
+import { guarded } from "../failure.js";
+import type { Queryable } from "../queryable.js";
+
+import { type ScheduledSlot, scheduledRunId, type SlotDecision } from "./slot.js";
+
+interface DecisionRow extends Pick<SlotDecision, "workflowId" | "at" | "disposition"> {
+  /** As text, as Postgres has a `bigint`. */
+  readonly timer: string;
+  readonly reason: SafeCode | null;
+}
+
+/** A start tells of a slot that was admitted, also once a later decision has replaced its own. */
+const readRecorded = `SELECT workflow_id AS "workflowId", timer_generation AS timer, last_slot::float8 AS at, disposition,
+  reason FROM quasit_schedule_decision WHERE workflow_id = $1 AND last_slot = $2
+UNION ALL
+SELECT workflow_id, timer_generation, slot::float8, 'admitted', NULL FROM quasit_schedule_start
+WHERE workflow_id = $1 AND slot = $2 LIMIT 1`;
+
+function decisionOf({ workflowId, at, disposition, timer, reason }: DecisionRow): SlotDecision {
+  const slot = { workflowId, timerGeneration: BigInt(timer), at };
+  return {
+    ...{ ...slot, disposition },
+    ...(reason !== null && { reason }),
+    ...(disposition === "admitted" && { runId: scheduledRunId(slot) }),
+  };
+}
+
+/** What was decided of the slot, by whichever timer, as far as it is still on record. */
+export async function recordedDecision(session: Queryable, { workflowId, at }: ScheduledSlot) {
+  const [row] = (await guarded(session.query(readRecorded, [workflowId, at]))).rows as DecisionRow[];
+  return row && decisionOf(row);
+}
+
+/** One row, also for a workflow that was never live, whose timer may fire from any time on. */
+const readRow = `SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now,
+  coalesce(guard.effective_at, '-infinity') AS "effectiveAt", guard.discarded_through::float8 AS "discardedThrough",
+  (SELECT max(last_slot)::float8 FROM quasit_schedule_decision WHERE workflow_id = $1) AS "lastDecidedAt"
+FROM (SELECT) AS asked LEFT JOIN quasit_workflow_guard AS guard ON guard.workflow_id = $1`;
+
+interface BoundsRow extends Pick<OccurrenceBounds, "now" | "effectiveAt"> {
+  readonly lastDecidedAt: number | null;
+  readonly discardedThrough: number | null;
+}
+
+/** What the next slot of the workflow depends on beside its schedule, by the database's clock. */
+export async function readBounds(db: Queryable, workflowId: string): Promise<OccurrenceBounds> {
+  const { rows } = await guarded(db.query(readRow, [workflowId]));
+  const [{ lastDecidedAt, discardedThrough, ...bounds }] = rows as [BoundsRow];
+  return {
+    ...bounds,
+    lastDecidedAt: lastDecidedAt ?? undefined,
+    discardedThrough: discardedThrough ?? undefined,
+  };
+}
+
+const writeRow = `INSERT INTO quasit_schedule_decision AS decided
+  (workflow_id, timer_generation, last_slot, action_generation, decided_at, disposition, reason)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (workflow_id, timer_generation) DO UPDATE SET last_slot = excluded.last_slot,
+  action_generation = excluded.action_generation, decided_at = excluded.decided_at,
+  disposition = excluded.disposition, reason = excluded.reason
+WHERE decided.last_slot < excluded.last_slot`;
+
+/** Store the decision over that of an earlier slot. `action` is the count of what the workflow did when it was made. */
+export async function writeDecision(
+  session: Queryable,
+  { workflowId, timerGeneration, at, disposition, reason }: SlotDecision,
+  { action, decidedAt }: { readonly action: string; readonly decidedAt: number },
+) {
+  const values = [workflowId, String(timerGeneration), at, action, decidedAt, disposition, reason];
+  const { rowCount } = await guarded(session.query(writeRow, values));
+  if (!rowCount) {
+    throw new QuasitError(codes.internal, "A slot before the last decided one cannot be decided");
+  }
+}
+
+const insertRow =
+  "INSERT INTO quasit_schedule_start (run_id, workflow_id, timer_generation, slot) VALUES ($1, $2, $3, $4)";
+
+/** Keep which slot the run is for. */
+export async function insertStart(
+  session: Queryable,
+  { workflowId, timerGeneration, at }: ScheduledSlot,
+  runId: string,
+) {
+  await guarded(session.query(insertRow, [runId, workflowId, String(timerGeneration), at]));
+}
