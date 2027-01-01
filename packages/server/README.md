@@ -933,7 +933,7 @@ the lock is lost.
 | `quasit_workflow_guard`    | How often what a workflow does and when it fires have changed, and since when.         |
 | `quasit_validation`        | Why the change was allowed, with the scope `operation`.                                |
 | `quasit_activation`        | What became live after what, by whom and when.                                         |
-| `quasit_command_receipt`   | What its sender was told, as JSON with `form` 1.                                       |
+| `quasit_command_receipt`   | The operation `operate`, and what its sender was told, as JSON with `form` 1.          |
 
 - Counters only go up, and their rows stay when what they count is gone. So nothing that was decided about a
   workflow or an access holds again because it looks as it did before.

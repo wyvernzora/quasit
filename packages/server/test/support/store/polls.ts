@@ -43,7 +43,7 @@ const tables = [
 /** A poll that is asked for by a command, which has a receipt. */
 export const asked = { kind: "request", restoreEpoch: "0", requestId: "request-1" } as const;
 
-const insertReceipt = `INSERT INTO quasit_command_receipt VALUES ($1, $2, 1, sha256('command'))`;
+const insertReceipt = `INSERT INTO quasit_command_receipt VALUES ($1, $2, 1, 'poll', sha256('command'))`;
 
 const readProgress = `SELECT revision, cursor, last_poll_at IS NOT NULL AS polled,
   convert_from(stream, 'UTF8')::json ->> 'sourceClosureDigest' AS closure FROM quasit_cursor`;

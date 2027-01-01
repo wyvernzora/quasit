@@ -235,8 +235,8 @@ withPostgres("the receipts of commands", url => {
       Object.values(row ?? {})
         .map(String)
         .join();
-    expect(stored).toContain(command.requestId);
-    for (const secret of [command.principal, command.operation, "draft 1", "secret plan", key.toString("latin1")]) {
+    expect(row).toMatchObject({ request_id: command.requestId, operation: command.operation });
+    for (const secret of [command.principal, "draft 1", "secret plan", key.toString("latin1")]) {
       expect(stored).not.toContain(secret);
     }
   });

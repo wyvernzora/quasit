@@ -46,8 +46,8 @@ FROM (SELECT 1) AS always
 LEFT JOIN quasit_command_receipt AS receipt ON receipt.restore_epoch = $1::bigint AND receipt.request_id = $2
 LEFT JOIN quasit_command_receipt_floor AS floor ON floor.restore_epoch = $1::bigint`;
 
-const insertPending = `INSERT INTO quasit_command_receipt (restore_epoch, request_id, expires_at, binding)
-VALUES ($1, $2, $3, $4)`;
+const insertPending = `INSERT INTO quasit_command_receipt (restore_epoch, request_id, expires_at, operation, binding)
+VALUES ($1, $2, $3, $4, $5)`;
 
 const finishPending = `UPDATE quasit_command_receipt SET result = $3
 WHERE restore_epoch = $1 AND request_id = $2 AND result IS NULL`;
@@ -123,9 +123,10 @@ export async function startCommand(
   if (found.status !== "unseen") {
     return found;
   }
-  const { restoreEpoch, requestId } = command;
+  const { restoreEpoch, requestId, operation } = command;
   const expiresAt = parseRequestId(requestId)?.expiresAt;
-  await guarded(session.query(insertPending, [restoreEpoch, requestId, expiresAt, bindingOf(key, command)]));
+  const receipt = [restoreEpoch, requestId, expiresAt, operation, bindingOf(key, command)];
+  await guarded(session.query(insertPending, receipt));
   return { status: "started" };
 }
 
