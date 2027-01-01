@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
-import { callThrough, counted, task, testEngine } from "../support/test-run.js";
+import { testEngine } from "../support/served/engine.js";
+import { callThrough, counted, task } from "../support/test-run.js";
 
 /** A test run and then a normal run of the same task, which calls a host tool. */
 async function both() {

@@ -3,7 +3,8 @@ import { expect, it } from "vitest";
 import { inMemoryRunStore, type JsonObject } from "@quasit/core";
 
 import { objects } from "../support/nested.js";
-import { type Handler, task, testEngine } from "../support/test-run.js";
+import { testEngine } from "../support/served/engine.js";
+import { type Handler, task } from "../support/test-run.js";
 
 it("records the message of a call whose arguments nest too deeply without them, and the task goes on", async () => {
   const store = inMemoryRunStore();

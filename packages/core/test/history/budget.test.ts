@@ -2,9 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { codes, inMemoryRunStore, type Invocation, type JsonObject } from "@quasit/core";
 
-import { fixture } from "../support/budget.js";
+import { fixture } from "../support/served/budget.js";
 import { objects } from "../support/nested.js";
-import { failure } from "../support/run-failure.js";
+import { failure } from "../support/served/failure.js";
 
 afterEach(() => {
   vi.useRealTimers();

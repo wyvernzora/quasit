@@ -2,8 +2,9 @@ import { expect, it, vi } from "vitest";
 
 import { codes, createRunInspector, inMemoryCatalog } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
-import { callThrough, task, testEngine } from "../support/test-run.js";
+import { failure } from "../support/served/failure.js";
+import { testEngine } from "../support/served/engine.js";
+import { callThrough, task } from "../support/test-run.js";
 
 it("reads a run's tasks, nested ones included, from the run's own catalog, once, and every other run's from the engine's", async () => {
   const { engine, opened } = testEngine([task("root", [{ alias: "child", target: "child" }]), task("child")], {

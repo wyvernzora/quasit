@@ -2,7 +2,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { codes, inMemoryRunStore, type JsonObject, QuasitError, type RunEvent } from "@quasit/core";
 
-import { fixture } from "../support/budget.js";
+import { fixture } from "../support/served/budget.js";
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));

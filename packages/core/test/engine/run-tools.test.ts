@@ -2,7 +2,8 @@ import { expect, it, vi } from "vitest";
 
 import { codes, type HostTool } from "@quasit/core";
 
-import { callThrough, counted, object, task, testEngine } from "../support/test-run.js";
+import { testEngine } from "../support/served/engine.js";
+import { callThrough, counted, object, task } from "../support/test-run.js";
 
 it("gives a run its own implementation of a host tool and leaves other runs with the engine's", async () => {
   const engineTool = counted("store/get");

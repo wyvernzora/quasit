@@ -13,27 +13,14 @@ import {
   type Invocation,
   type JsonObject,
   type RunEvent,
-  type TaskRevision,
 } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
+import { failure } from "../support/served/failure.js";
+import { task } from "../support/test-run.js";
 
 const schema = { type: "object" };
 
-function task(name: string, target: string): TaskRevision {
-  return {
-    revision: "v1",
-    manifest: {
-      name,
-      driver: "test",
-      description: name,
-      input: schema,
-      output: schema,
-      tools: [{ alias: "next", target }],
-    },
-    artifact: { version: 1, payload: {} },
-  };
-}
+const next = (target: string) => [{ alias: "next", target }];
 
 type Handler = (name: string, invocation: Invocation) => Promise<JsonObject>;
 
@@ -47,9 +34,9 @@ function setup(thrown: unknown, handle: Handler, history?: HistoryOptions) {
     },
   };
   return createEngine({
-    tasks: inMemoryCatalog([task("root", "child"), task("child", "write")]),
+    tasks: inMemoryCatalog([task("root", next("child")), task("child", next("write"))]),
     drivers: {
-      test: {
+      fake: {
         versions: [1],
         open: (_, contract, invocation) =>
           Promise.resolve({ run: () => handle(contract.name, invocation), dispose: () => Promise.resolve() }),

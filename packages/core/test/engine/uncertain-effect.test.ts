@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { codes, type Invocation, type JsonObject, ToolError } from "@quasit/core";
 
-import { fixture } from "../support/budget.js";
+import { fixture } from "../support/served/budget.js";
 
 afterEach(() => {
   vi.useRealTimers();

@@ -2,8 +2,9 @@ import { expect, it } from "vitest";
 
 import { codes, type InvokeOptions, type JsonObject } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
-import { callThrough, counted, task, testEngine } from "../support/test-run.js";
+import { failure } from "../support/served/failure.js";
+import { testEngine } from "../support/served/engine.js";
+import { callThrough, counted, task } from "../support/test-run.js";
 
 /** A root that calls a counting host tool. */
 function graph() {

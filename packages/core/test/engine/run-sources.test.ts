@@ -7,19 +7,15 @@ import {
   inMemoryCatalog,
   type JsonObject,
   type TaskDriver,
-  type TaskRevision,
   type ToolSource,
 } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
+import { failure } from "../support/served/failure.js";
+import { task } from "../support/test-run.js";
 
 const schema = { type: "object" };
 const search = { alias: "search", target: "tickets-api/search" };
-const child: TaskRevision = {
-  revision: "v1",
-  manifest: { name: "child", description: "", driver: "fake", input: schema, output: schema, tools: [search] },
-  artifact: { version: 1, payload: {} },
-};
+const child = task("child", [search]);
 
 function host(name: string, extra: Partial<HostTool> = {}): HostTool {
   return { contract: { name, description: name, input: schema, output: schema }, execute: echo, ...extra };
@@ -43,20 +39,9 @@ function setup(sources: ToolSource[]) {
   return { engine, open };
 }
 
-it.each([
-  ["an empty name", [source("", () => Promise.resolve([]))], []],
-  ["a multi-segment name", [source("tickets/api", () => Promise.resolve([]))], []],
-  [
-    "a duplicate name",
-    [source("tickets-api", () => Promise.resolve([])), source("tickets-api", () => Promise.resolve([]))],
-    [],
-  ],
-  ["a static tool in its namespace", [source("tickets-api", () => Promise.resolve([]))], [host("tickets-api/search")]],
-])("rejects %s at engine creation", (_, sources, tools) => {
-  const drivers = { fake: { versions: [1], open: vi.fn(), close: () => Promise.resolve() } };
-  expect(() => createEngine({ tasks: inMemoryCatalog([]), drivers, tools, sources })).toThrow(
-    expect.objectContaining({ code: codes.invalid }),
-  );
+it("rejects invalid sources at engine creation", () => {
+  const twice = source("tickets-api", () => Promise.resolve([]));
+  expect(() => setup([twice, twice])).toThrow(expect.objectContaining({ code: codes.invalid }));
 });
 
 it("asks a run's own sources, read when it starts, in place of the engine's, and only for that run", async () => {

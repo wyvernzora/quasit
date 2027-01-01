@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { codes, inMemoryRunStore, type JsonObject, type RunStore, type TaskLimits, type TestPlan } from "@quasit/core";
 
-import { fixture } from "../support/budget.js";
+import { fixture } from "../support/served/budget.js";
 
 const secret = { text: "SECRET" + "x".repeat(200) };
 

@@ -19,7 +19,7 @@ import {
   type RunStore,
 } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
+import { failure } from "../support/served/failure.js";
 
 const schema = { type: "object" };
 
