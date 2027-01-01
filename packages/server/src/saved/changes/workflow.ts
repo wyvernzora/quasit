@@ -2,6 +2,18 @@ import type { Json, JsonObject } from "@quasit/core";
 
 import { encodeJson } from "../../durable/encode-json.js";
 
+/**
+ * What a task comes to under one activation. Only a whole one has a digest, so that neither one that is gone nor one
+ * that lacks something can be taken for what could be executed, now or before.
+ */
+export type Executable =
+  /** Everything that it can execute, by its digest. */
+  | { readonly state: "whole"; readonly digest: string }
+  /** It is there, but it or a task that it reaches cannot be executed as it is. */
+  | { readonly state: "broken" }
+  /** There is no such task. */
+  | { readonly state: "missing" };
+
 /** A schedule, its time zone spelled out. */
 export interface ScheduleProducer {
   readonly kind: "schedule";
@@ -15,8 +27,7 @@ export interface PollProducer {
   readonly taskId: string;
   readonly everyMs: number;
   readonly settings: JsonObject;
-  /** The digest of everything that the source task can execute. */
-  readonly closure: string;
+  readonly closure: Executable;
 }
 
 /**
@@ -28,8 +39,7 @@ export interface EffectiveWorkflow {
   readonly enabled: boolean;
   /** The task it starts. */
   readonly taskId: string;
-  /** The digest of everything that the task can execute. */
-  readonly closure: string;
+  readonly closure: Executable;
   readonly producer: ScheduleProducer | PollProducer;
   readonly input: JsonObject;
   readonly overlap: boolean;

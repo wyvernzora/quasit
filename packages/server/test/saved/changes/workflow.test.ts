@@ -1,20 +1,27 @@
 import { expect, it } from "vitest";
 
-import { type EffectiveWorkflow, type PollProducer, workflowChange } from "../../../src/saved/changes/workflow.js";
+import {
+  type EffectiveWorkflow,
+  type Executable,
+  type PollProducer,
+  workflowChange,
+} from "../../../src/saved/changes/workflow.js";
+
+const whole = (digest: string): Executable => ({ state: "whole", digest });
 
 const poll: PollProducer = {
   kind: "poll",
   taskId: "source",
   everyMs: 60_000,
   settings: { limit: 0, label: "new" },
-  closure: "source-a",
+  closure: whole("source-a"),
 };
 
 const polled: EffectiveWorkflow = {
   id: "workflow",
   enabled: true,
   taskId: "target",
-  closure: "target-a",
+  closure: whole("target-a"),
   producer: poll,
   input: { offset: 0, note: "x" },
   overlap: false,
@@ -43,11 +50,28 @@ it.each([polled, scheduled])("advances the timer alone as a $producer.kind workf
 });
 
 it.each<[string, EffectiveWorkflow]>([
-  ["the target's body", { ...polled, closure: "target-b" }],
-  ["the source's body", { ...polled, producer: { ...poll, closure: "source-b" } }],
+  ["the target's body", { ...polled, closure: whole("target-b") }],
+  ["the source's body", { ...polled, producer: { ...poll, closure: whole("source-b") } }],
   ["a grant", { ...polled, authority: "revoked" }],
 ])("advances the action alone when %s changes and again when it is as before", (_, changed) => {
   expect(consecutive([polled, changed, polled])).toEqual([actionOnly, actionOnly]);
+});
+
+it.each(["missing", "broken"] as const)(
+  "advances the action alone as a task is %s and again as it is repaired",
+  state => {
+    const closure: Executable = { state };
+    const withoutTarget = { ...polled, closure };
+    const withoutSource = { ...polled, producer: { ...poll, closure } };
+    for (const without of [withoutTarget, withoutSource]) {
+      expect(consecutive([polled, without, without, polled])).toEqual([actionOnly, neither, actionOnly]);
+    }
+  },
+);
+
+it("tells a missing task from a broken one", () => {
+  const missing: EffectiveWorkflow = { ...polled, closure: { state: "missing" } };
+  expect(workflowChange(missing, { ...polled, closure: { state: "broken" } })).toEqual(actionOnly);
 });
 
 it.each<[string, Activations]>([
