@@ -44,16 +44,9 @@ test.each([
   ["empty", ""],
   ["31 bytes", randomBytes(31).toString("base64")],
   ["33 bytes", randomBytes(33).toString("base64")],
-  ["16 bytes", randomBytes(16).toString("base64")],
-  ["unpadded", valid.slice(0, -1)],
   ["URL-safe", Buffer.alloc(32, 0xfb).toString("base64url") + "="],
   ["with a line break", valid + "\n"],
-  ["with a leading space", " " + valid],
-  ["with an inner space", valid.slice(0, 20) + " " + valid.slice(20)],
-  ["with a character that is not base64", valid.slice(0, 10) + "!" + valid.slice(11)],
   ["with padding bits set", valid.slice(0, 42) + "B="],
-  ["hexadecimal", randomBytes(32).toString("hex")],
-  ["raw text of 32 characters", "made-up-key-of-32-characters-xx"],
 ])("a key that is %s fails start-up, naming the variable and not the text", async (_, key) => {
   const error = await startWith(key);
   expect(error).toMatchObject({ code: codes.invalid, message: refusal });

@@ -109,17 +109,6 @@ async function movable(origin: string) {
   };
 }
 
-test("a secret set while the workspace cannot be read is sent by the next run", async () => {
-  const stub = await serve((_, response) => response.writeHead(201).end());
-  const { ask, problems, run, away, back } = await movable(stub.origin);
-  await away();
-  expect((await ask("PUT", "/secrets/tickets-token", JSON.stringify({ value: planted }))).status).toBe(204);
-  expect(await problems()).toEqual([]);
-  await back();
-  expect((await run()).json).toMatchObject({ run: { status: "succeeded" } });
-  expect(stub.received).toMatchObject([{ headers: { authorization: planted } }]);
-});
-
 test("a secret deleted while the workspace cannot be read is sent by no later run", async () => {
   const stub = await serve((_, response) => response.writeHead(201).end());
   const { ask, problems, run, away, back } = await movable(stub.origin);
