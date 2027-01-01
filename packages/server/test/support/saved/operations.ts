@@ -20,7 +20,7 @@ import { taskFormats } from "../../../src/server/drivers.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import type { decisions } from "../durable/decisions.js";
-import { completed as completedSave, principal, savedWorkspace } from "../durable/saves.js";
+import { completed as completedSave, principal, type SavedWorkspace, savedWorkspace } from "../durable/saves.js";
 import { fakeKey } from "../fake-key.js";
 
 import { acceptText, operationText, type SentOperation } from "./operating.js";
@@ -59,10 +59,13 @@ async function rowsOf(db: Queryable) {
 }
 
 /** Calls `before` with each statement of a decision. What it throws is thrown in the place of the statement. */
-export const watching = (operating: Operating, before: (statement: string) => unknown): Operating => ({
-  ...operating,
+export const watching = <Deciding extends Pick<Operating, "decide">>(
+  deciding: Deciding,
+  before: (statement: string) => unknown,
+): Deciding => ({
+  ...deciding,
   decide: work =>
-    operating.decide(scope => {
+    deciding.decide(scope => {
       const db: Queryable = {
         query: async (text, values) => {
           await before(text);
@@ -80,9 +83,8 @@ export interface Closed {
   readonly replacement: Replacement;
 }
 
-/** An installation whose settings are changed, with gates of its own. Its servers say what `answers` has, or nothing. */
-export async function operatingWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
-  const workspace = await savedWorkspace(url, opening);
+/** What changes the settings of this installation, with gates of its own. Its servers say what `answers` has, or nothing. */
+export function operationsOn(workspace: SavedWorkspace) {
   const { pool, save, publish } = workspace;
   const answers = new Map<string, ConnectionAnswer>();
   const present = { mayOperate: true, contracts: "1" };
@@ -180,5 +182,9 @@ export async function operatingWorkspace(url: string, opening: Pick<ReturnType<t
     },
   };
 }
+
+/** An installation whose settings are changed. */
+export const operatingWorkspace = async (url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) =>
+  operationsOn(await savedWorkspace(url, opening));
 
 export type OperatingWorkspace = Awaited<ReturnType<typeof operatingWorkspace>>;

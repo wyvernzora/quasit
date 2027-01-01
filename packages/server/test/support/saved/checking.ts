@@ -97,7 +97,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
 export type CheckingWorkspace = Awaited<ReturnType<typeof checkingWorkspace>>;
 
 /** Lock and collect in one go. */
-export async function collected({ collector }: CheckingWorkspace, snapshotId: string) {
+export async function collected({ collector }: Pick<CheckingWorkspace, "collector">, snapshotId: string) {
   const session = await collector();
   await session.lock();
   const isGone = await session.collect(snapshotId);
