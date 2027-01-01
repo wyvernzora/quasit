@@ -622,12 +622,55 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `coveringCheck` (`packages/server/src/saved/recheck/covering.ts`) reads the evidence, up to 16 MiB
   each, until one covers the run. There is one for each raise of an ABI since the publication. A fix
   would keep the decoded evidence, which never changes.
-- **Some damage to a saved run is told as an outage.** `SavedRunReader`
-  (`packages/server/src/saved/read/reader.ts`) answers `damaged` only for what it recognizes. The
-  clear copy of the selectors comes from `admissionOf` as it is, so one without a list of tasks makes
-  the reader fail, and the answer is `unavailable`, as it is for a fault in the reader's own code.
-  Nothing of the run is shown either way. A fix would have whoever reads the admission check the form
-  of the copy.
+- **Some damage to a saved run is told as an outage.** `admissionOf`
+  (`packages/server/src/store/saved/admitted/runs.ts`) refuses a row whose clear copy of the selectors
+  is not in its form or not that of its columns. `SavedRunReader`
+  (`packages/server/src/saved/read/reader.ts`) reads the row before it can say what is damaged, so its
+  answer is `unavailable`, as it is for a fault in the reader's own code. Nothing of the run is shown
+  either way. A fix would have the reader answer `damaged` for it, once it knows that the actor may see
+  the run.
+- **No check is told what a test may do, so no test can be started.** The scope of a check
+  (`ExplicitScope` in `packages/server/src/saved/check/queue.ts`) holds only the root and the case. The
+  context of the check has to have digests of what the test may do and of its answers, and its evidence
+  cannot be stored without them. So there is no check that `prepareStart`
+  (`packages/server/src/saved/start/basis.ts`) could rest a test on. A fix would give the scope both
+  digests of `testDigests`, and make the context from it.
+- **The answers that an exploratory test is given are not compared with the tools they stand for.**
+  `prepareStart` checks their form alone (`packages/server/src/saved/start/argument.ts`). An answer that
+  the tool could never give is found only when the run uses it, and one for a target that no task of the
+  run binds is never found. A fix would check each one against the contract of its target, and refuse
+  one without a target.
+- **A saved case can hold two recorded answers for the very same input.** Its save and its check
+  (`packages/server/src/saved/save/findings.ts`, `packages/server/src/saved/check/content/cases.ts`)
+  refuse a second `mock` of a target, but not that. The engine takes the first and says nothing of the
+  other (`packages/core/src/test-run/plan.ts`). An exploratory test is refused with such answers. A fix
+  would apply the same rule where a case is checked. Live code with such a case would then have to be
+  changed before a check after a release could accept it.
+- **Nothing reminds of the version of a saved run's argument when a shared part of its schema changes.**
+  `savedRunVersion` (`packages/server/src/durable/frames/seal.ts`) has to be raised with any change of
+  the schema of `run`, which takes the limits and the tools from the schemas of other frames. If it is
+  not, arguments stored before can become unreadable, or be read by another rule. A fix would keep one
+  sealed argument as text in a test that opens it.
+- **A scheduled slot can be refused for something that was just put right.** `slotOf`
+  (`packages/server/src/saved/start/slot.ts`) trusts a refusal for as long as the same activation is
+  live. A secret that is set, or an accepted new check of live code, lifts a refusal without a new
+  activation. If that is committed between the preparation of the run and the decision on its slot,
+  usually within milliseconds, the slot is decided as `refused` and its run does not take place. The
+  next slot is not affected. A fix would prepare the run once more before it is refused.
+- **A request ID that was used tells somebody else so.** `findCommand`
+  (`packages/server/src/store/saved/receipts/store.ts`) looks for the receipt before it asks whom the
+  window of the ID was issued to. An ID of another person is therefore a conflict if it was used, and
+  invalid if not. One must know the ID to ask, and nothing else of the other request is shown. Starts
+  and changes of saved tasks answer alike. A fix would ask whose window it is first.
+- **A test may ask for a built-in tool that has no private state.** The admission lets it pass as
+  allowed (`packages/server/src/saved/admit/terms.ts`), and the test would then act on the state that
+  live runs share. Nothing executes such a run yet. A fix would refuse the tool where tests are carried
+  out, or before.
+- **A run whose ID was used before can find the input of the earlier run.** The library keeps the old
+  row of `dbos.workflow_input` and says nothing, and the new run then ends as one with another argument
+  (`digest_mismatch`). Only an ID that follows from what starts the run can come again, as for a
+  schedule or a failure, and only once the earlier run was deleted without its input. A fix would delete
+  the input with the run.
 - **A JSON body read within limits can differ from its text in ways that `JSON.parse` brings.** The
   reader (`packages/server/src/saved/input/body.ts`) builds its value with `JSON.parse`. Members whose
   names look like whole numbers come first and in numeric order, whatever order they were written in,
@@ -758,11 +801,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/store/saved/reviews/store.ts`), which fetches the bytes of the basis while it
   holds the lock of the workspace. That is up to 16 MiB, for which every other decision waits. A
   publication does so twice, before its gates close and after. A fix would leave the bytes out there.
-- **A publication that changes the failure task closes nothing for it.** Only workflows have a gate and
-  counters that a change of code moves (`packages/server/src/saved/activate/decide/gates.ts`). A run on
-  request of a task that is not started through its workflow, prepared before the publication, can still
-  start with the code of before. Nothing starts one from saved tasks yet. A notice compares what is live
-  under the lock, and a fix would have whatever starts a run do the same.
 - **A look at a review can say that it is finished just after it was used.** `examineReview`
   (`packages/server/src/saved/review/examine.ts`) does not read the review again once it has found it
   finished. If it becomes live during that look, the answer is out of date. The next look names the
@@ -1467,8 +1505,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   keeps that slot.
 - **The decisions and the starts of schedules are never deleted.** `quasit_schedule_decision` keeps a
   row for each timer that a workflow had, and `quasit_schedule_start` one for each scheduled run
-  (`packages/server/src/store/schedules/schema.ts`). Nothing writes them yet. A fix would delete the
-  decisions up to the answer of `discardSlots`, and a start with its run.
+  (`packages/server/src/store/schedules/schema.ts`). A start goes with the row of `quasit_run_admission`
+  that its run was admitted by, which nothing deletes yet. A fix would delete the admissions of expired
+  runs, and the decisions up to the answer of `discardSlots`.
 - **The first change of the settings after a start compiles the input schema of every workflow.** With
   100 workflows it took 2 seconds here with small schemas and 16 with large ones
   (`packages/server/src/saved/activate/effect/`). The process gives way between two of them, for at most
