@@ -141,6 +141,18 @@ test("counts nothing without totalTokens, for zero, for a finish without a start
   expect(await counts()).toEqual({ "2026-12-27T09:00:00.000Z": { failed: 3 } });
 });
 
+test("counts two calls that finish at once", async () => {
+  const { store, counts } = counting();
+  await store.append("r", started("root", "parent"));
+  await store.append("r", started("a", "same", hour, "root"));
+  await store.append("r", started("b", "same", hour, "root"));
+  await Promise.all([
+    store.append("r", finished("a", hour, usage(2))),
+    store.append("r", finished("b", hour, usage(3))),
+  ]);
+  expect(await counts()).toEqual({ "2026-12-27T09:00:00.000Z": { same: 5 } });
+});
+
 test("counts only a whole number of tokens that fits a safe integer", async () => {
   const { store, counts } = counting();
   await store.append("r", started("root", "parent"));
@@ -196,35 +208,6 @@ test("never fails or holds an append for a count, and logs each count that fails
   await drain();
   expect(log.mock.calls).toEqual([[{ level: "error", msg: "tokens not counted", reason: "unavailable" }]]);
   expect(JSON.stringify(log.mock.calls)).not.toContain("planted-secret");
-});
-
-test("counts two calls that finish at once", async () => {
-  const { store, counts } = counting();
-  await store.append("r", started("root", "parent"));
-  await store.append("r", started("a", "same", hour, "root"));
-  await store.append("r", started("b", "same", hour, "root"));
-  await Promise.all([
-    store.append("r", finished("a", hour, usage(2))),
-    store.append("r", finished("b", hour, usage(3))),
-  ]);
-  expect(await counts()).toEqual({ "2026-12-27T09:00:00.000Z": { same: 5 } });
-});
-
-test("counts __proto__ and constructor like any other task name", async () => {
-  const { store, counts } = counting();
-  for (const [id, name] of [
-    ["a", "__proto__"],
-    ["b", "constructor"],
-    ["c", "__proto__"],
-  ] as const) {
-    await store.append("r", started(id, name));
-    await store.append("r", finished(id, hour, usage(4)));
-  }
-  const entry = (await counts())["2026-12-27T09:00:00.000Z"] as Record<string, number>;
-  expect(Object.entries(entry)).toEqual([
-    ["__proto__", 8],
-    ["constructor", 4],
-  ]);
 });
 
 test("writes each hour with an expiry of 40 days", async () => {

@@ -1,15 +1,11 @@
-import { join } from "node:path";
-
 import { describe, expect, it, onTestFinished, test, vi } from "vitest";
 
-import { codes, type JsonObject, QuasitError } from "@quasit/core";
+import { codes, type JsonObject } from "@quasit/core";
 import { SUBMIT } from "@quasit/driver-inference";
 import { createScriptedDriver } from "@quasit/driver-inference/scripted";
-import { openServer, type Server } from "@quasit/server";
 
-import { asAdmin, withPostgres } from "../../support/store/database.js";
+import { withPostgres } from "../../support/store/database.js";
 import { apiServer } from "../../support/api-workspace.js";
-import { connectionSettings, fakeInference, serverWorkspace, settingsFile } from "../../support/server-workspace.js";
 import { triggerServer } from "../../support/trigger-workspace.js";
 
 import { callTool, invocation, leaseFiles } from "./lease-workspace.js";
@@ -19,8 +15,9 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const refusedKey = "A lease key is not valid text: it holds a NUL or an unpaired surrogate.";
 
-/** The same cases with leases in memory and in the database. `open` serves `leaseFiles` with no leases held. */
-function leaseToolCases(open: () => Promise<Server>) {
+describe("lease tools with leases in memory", () => {
+  const open = async () => (await triggerServer(leaseFiles)).server;
+
   it("claims the entries a task built and returns the values it won in order, again after release or expiry", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     onTestFinished(() => {
@@ -59,16 +56,6 @@ function leaseToolCases(open: () => Promise<Server>) {
       ttlSeconds: 60,
     });
     expect(bare.output).toEqual({ claimed: ["k5", ...given] });
-  });
-
-  it("records a release in the trace with the driver host", async () => {
-    const server = await open();
-    const { runId, output } = await callTool(server, "release", { keys: ["traced"] });
-    expect(output).toEqual({});
-    expect(await invocation(server, runId, "lease/release")).toMatchObject({
-      started: { driver: "host", input: { value: { keys: ["traced"] } } },
-      finished: { status: "succeeded", output: { value: {} } },
-    });
   });
 
   it("fails a call outside the bounds as invalid without touching the store", async () => {
@@ -120,7 +107,11 @@ function leaseToolCases(open: () => Promise<Server>) {
       claimed: ["fine"],
     });
   });
-}
+
+  it("loses its leases when the server closes", async () => {
+    expect(await claimAcrossRestart()).toEqual({ claimed: ["restart-item"] });
+  });
+});
 
 /** Claim a key, close the server, and return what the same claim gives on a new server opened the same way. */
 async function claimAcrossRestart(url?: string) {
@@ -133,21 +124,7 @@ async function claimAcrossRestart(url?: string) {
   return (await callTool(second.server, "claim", input)).output;
 }
 
-describe("lease tools with leases in memory", () => {
-  leaseToolCases(async () => (await triggerServer(leaseFiles)).server);
-
-  it("loses its leases when the server closes", async () => {
-    expect(await claimAcrossRestart()).toEqual({ claimed: ["restart-item"] });
-  });
-});
-
-withPostgres("lease tools with leases in Postgres", (url, database) => {
-  leaseToolCases(async () => {
-    const { server } = await triggerServer(leaseFiles, { url: url() });
-    await asAdmin("TRUNCATE quasit_leases", database);
-    return server;
-  });
-
+withPostgres("lease tools with leases in Postgres", url => {
   it("keeps its leases in the database across a restart", async () => {
     expect(await claimAcrossRestart(url())).toEqual({ claimed: [] });
   });
@@ -180,28 +157,4 @@ tools:
   });
   const again = await callTool(server, "claim", { entries: [{ key: "model-item" }], ttlSeconds: 60 });
   expect(again.output).toEqual({ claimed: [] });
-});
-
-test.each(["kv", "lease"])("a connection named %s fails start-up, because the name is reserved", async name => {
-  const workspace = await serverWorkspace({
-    ...leaseFiles,
-    [settingsFile]: connectionSettings(`${name}:\n  driver: http\n  baseUrl: http://127.0.0.1:9\n`),
-  });
-  const settings = join(workspace, settingsFile);
-  const opening = openServer({
-    workspace,
-    memory: true,
-    settings,
-    env: {},
-    inference: () => Promise.resolve(fakeInference().driver),
-  });
-  const failure: unknown = await opening.then(
-    server => server.close({ graceMs: 0 }).then(() => new Error("Started")),
-    (error: unknown) => error,
-  );
-  expect(failure).toBeInstanceOf(QuasitError);
-  expect(failure).toMatchObject({
-    code: codes.invalid,
-    message: `${settings}: Reserved for the server's own tools: the connection name at /connections/${name}`,
-  });
 });

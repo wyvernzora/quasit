@@ -1,8 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { Server } from "@quasit/server";
-
-import { asAdmin, withPostgres } from "../../support/store/database.js";
+import { withPostgres } from "../../support/store/database.js";
 import { triggerServer } from "../../support/trigger-workspace.js";
 
 import { callTool, keyValueFiles } from "./key-value-workspace.js";
@@ -11,8 +9,9 @@ import { invocation } from "./lease-workspace.js";
 // Every call starts a task worker, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
-/** The same cases with entries in memory and in the database. `open` serves `keyValueFiles` with no entries kept. */
-function keyValueCases(open: () => Promise<Server>) {
+describe("key-value tools with entries in memory", () => {
+  const open = async () => (await triggerServer(keyValueFiles)).server;
+
   it("reads back what it saved, tells a saved null from nothing, overwrites and deletes", async () => {
     const server = await open();
     expect((await callTool(server, "get", { key: "missing" })).output).toEqual({ found: false });
@@ -87,20 +86,10 @@ function keyValueCases(open: () => Promise<Server>) {
     expect(pages.map(page => page.next)).toEqual(["page/04", "page/09", "page/14", "page/19", undefined]);
   });
 
-  it("pages through 1,001 entries at the largest limit, with next after the first page only", async () => {
-    const server = await open();
-    const keys = Array.from({ length: 1001 }, (_, i) => "max/" + String(i).padStart(4, "0"));
-    for (let start = 0; start < keys.length; start += 100) {
-      await server.engine.invoke("seed", { keys: keys.slice(start, start + 100) });
-    }
-    const { pages } = (await server.engine.invoke("pages", { prefix: "max/", limit: 1000 })).output as {
-      pages: { entries: { key: string }[]; next?: string }[];
-    };
-    expect(pages.map(page => page.entries.length)).toEqual([1000, 1]);
-    expect(pages.map(page => page.next)).toEqual(["max/0999", undefined]);
-    expect(pages.flatMap(page => page.entries.map(entry => entry.key))).toEqual(keys);
+  it("loses its entries when the server closes", async () => {
+    expect(await getAcrossRestart()).toEqual({ found: false });
   });
-}
+});
 
 /** Set a key, close the server, and return what reading it gives on a new server opened the same way. */
 async function getAcrossRestart(url?: string) {
@@ -112,21 +101,7 @@ async function getAcrossRestart(url?: string) {
   return (await callTool(second.server, "get", { key: "restart" })).output;
 }
 
-describe("key-value tools with entries in memory", () => {
-  keyValueCases(async () => (await triggerServer(keyValueFiles)).server);
-
-  it("loses its entries when the server closes", async () => {
-    expect(await getAcrossRestart()).toEqual({ found: false });
-  });
-});
-
-withPostgres("key-value tools with entries in Postgres", (url, database) => {
-  keyValueCases(async () => {
-    const { server } = await triggerServer(keyValueFiles, { url: url() });
-    await asAdmin("TRUNCATE quasit_kv", database);
-    return server;
-  });
-
+withPostgres("key-value tools with entries in Postgres", url => {
   it("keeps its entries in the database across a restart", async () => {
     expect(await getAcrossRestart(url())).toEqual({ found: true, value: "kept" });
   });

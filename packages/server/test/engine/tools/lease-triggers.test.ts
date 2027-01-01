@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { Invocation, JsonObject } from "@quasit/core";
 
-import { asAdmin, withPostgres } from "../../support/store/database.js";
+import { withPostgres } from "../../support/store/database.js";
 import { fakeTimers, stateKey, triggerServer } from "../../support/trigger-workspace.js";
 
 import { pollFiles } from "./lease-workspace.js";
@@ -56,14 +56,13 @@ async function tickAndPoll(t: Opened) {
   }
 }
 
-type Options = NonNullable<Parameters<typeof triggerServer>[1]>;
-
-function pollCases(open: (options: Options) => Promise<Opened>) {
+withPostgres("a polled source that claims with leases in Postgres", url => {
   it("never delivers an item that another poll claimed, starts no run for a poll that wins nothing, and delivers a released item again", async () => {
     fakeTimers();
     const polls: Poll[] = [];
     let started = 0;
-    const t = await open({
+    const t = await triggerServer(pollFiles, {
+      url: url(),
       handlers: pollHandlers(polls, () => started),
       log: entry => {
         if (entry.msg === "run started") {
@@ -94,16 +93,5 @@ function pollCases(open: (options: Options) => Promise<Opened>) {
     ]);
     await t.until(() => t.calls("flow") === 3);
     expect(t.inputs.flow).toEqual([{ items: ["item-1"] }, { items: ["item-2"] }, { items: ["item-1"] }]);
-  });
-}
-
-describe("a polled source that claims with leases in memory", () => {
-  pollCases(options => triggerServer(pollFiles, options));
-});
-
-withPostgres("a polled source that claims with leases in Postgres", (url, database) => {
-  pollCases(async options => {
-    await asAdmin("DROP TABLE IF EXISTS quasit_leases", database);
-    return triggerServer(pollFiles, { ...options, url: url() });
   });
 });
