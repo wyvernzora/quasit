@@ -16,7 +16,6 @@ interface Props {
   /** Whether the screen is shown; opening it, or another connection's page, reads what it shows again. */
   readonly active: boolean;
   readonly at: Route;
-  readonly settings?: unknown;
 }
 
 /**

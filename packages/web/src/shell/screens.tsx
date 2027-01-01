@@ -57,7 +57,7 @@ export function shownScreens(route: Route, settings: SettingsStore) {
           <DraftReview settings={settings} />
         </ViewBoundary>
       )}
-      <ConnectionsScreen active={route.view === "connections"} at={route} settings={settings} />
+      <ConnectionsScreen active={route.view === "connections"} at={route} />
       {unbuilt.map(
         screen =>
           route.view === screen && (
