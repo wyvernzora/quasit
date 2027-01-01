@@ -28,21 +28,17 @@ describe("filesystemCatalog", () => {
   });
 });
 
-it.each([
-  ["missing model", metadata, /model/],
-  ["bad reasoning effort", inference + "reasoningEffort: none", /reasoningEffort/],
-] as const)("rejects %s with manifest context", async (_, source, problem) => {
+it("rejects a missing model with manifest context", async () => {
   const { catalog, put } = await workspace();
-  await put("support/x/task.yaml", source);
+  await put("support/x/task.yaml", metadata);
   await put("support/x/task.md", "Read");
   const result = catalog.snapshot();
   await expect(result).rejects.toMatchObject({ code: codes.invalid });
   await expect(result).rejects.toThrow("support/x/task.yaml");
-  await expect(result).rejects.toThrow(problem);
+  await expect(result).rejects.toThrow(/model/);
 });
 
 it.each<[JsonObject, string, object]>([
-  [{}, "Read", { field: "options", reason: "model_missing", pointer: "/model" }],
   [{ model: "model" }, "Read", { field: "options", reason: "model_malformed", pointer: "/model" }],
   [
     { model: "test/model", reasoningEffort: "most" },

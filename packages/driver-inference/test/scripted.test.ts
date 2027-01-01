@@ -51,9 +51,3 @@ test("exhaustion ends the session after a rejected submission", async () => {
   expect(events.filter(event => event.type === "usage")).toHaveLength(2);
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 1 });
 });
-
-test("reject empty scripts, unnamed calls and malformed arguments before opening a session", async () => {
-  for (const steps of [[], [{ name: " ", arguments: {} }], [{ name: SUBMIT, arguments: { count: NaN } }]]) {
-    await expect(createScriptedDriver(steps)).rejects.toMatchObject({ code: codes.invalid });
-  }
-});

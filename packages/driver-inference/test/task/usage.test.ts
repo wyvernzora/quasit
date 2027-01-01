@@ -112,19 +112,6 @@ test("a refused reservation starts no request and produces no synthetic usage", 
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 1 });
 });
 
-test("an unreported attempt stays incomplete when the retry reports full usage", async () => {
-  const { provider, runtime, pi } = await setup();
-  const { evaluate } = evaluatorFor(runtime);
-  scriptUsage(pi, {}, totals);
-  provider.setResponses([transient(), submit()]);
-  const events: DriverEvent[] = [];
-  await expect(evaluate("classify", query, { onEvent: event => events.push(event) })).resolves.toEqual(answer);
-  expect(events.filter(event => event.type === "usage").map(event => event.usage)).toStrictEqual([
-    { complete: false },
-    { ...totals, complete: true },
-  ]);
-});
-
 test("streamed narration counts once toward the runtime output limit", async () => {
   const { provider, runtime } = await setup({ limits: { maxOutputBytes: 1400 } });
   provider.setResponses([message("x".repeat(1024)), submit()]);

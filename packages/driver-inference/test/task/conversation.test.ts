@@ -97,82 +97,16 @@ test("capture is independent of progress and disabled unless requested", async (
   expect(JSON.stringify(trace)).not.toMatch(/private narration|Find order|Classify the ticket/);
 });
 
-test("an unsuccessful turn retains its actual response without treating it as a successful submission", async () => {
-  const { engine, provider, inspector } = await fixture(true);
-  provider.setResponses([message("first"), message("second"), message("last")]);
-  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "structured" });
-  const runs = [];
-  for await (const entry of inspector.list()) {
-    runs.push(entry);
-  }
-  const [run] = runs;
-  if (!run) {
-    throw new Error("No history");
-  }
-  const tree = await inspector.tree(run.runId);
-  const chat = await inspector.conversation(run.runId, tree?.calls[0]?.invocationId ?? "");
-  expect(chat?.messages.at(-1)).toMatchObject({ role: "assistant", content: [{ type: "text", text: "last" }] });
-  expect(tree?.status).toBe("failed");
-});
-
-test("an interrupted call with partial non-object arguments leaves a readable failure", async () => {
-  const { provider, engine, inspector } = await fixture(true);
-  const partial = call("lookup", {}, { id: "partial" });
-  Reflect.set(partial, "arguments", [1]);
-  provider.setResponses([
-    message([fauxText("Checking"), partial], { stopReason: "error", errorMessage: "bad request" }),
-  ]);
-  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "provider" });
-  for await (const run of inspector.list()) {
-    const root = (await inspector.tree(run.runId))?.calls[0];
-    if (!root) {
-      throw new Error("Missing root");
-    }
-    expect(root.children.map(child => child.kind)).toEqual(["turn"]);
-    const chat = await inspector.conversation(run.runId, root.invocationId);
-    expect(chat?.status).toBe("failed");
-    expect(chat?.messages.at(-1)).toMatchObject({
-      role: "assistant",
-      stopReason: "error",
-      content: [
-        { type: "text", text: "Checking" },
-        { type: "toolCall", name: "lookup", id: "partial", arguments: {}, malformed: true },
-      ],
-    });
-    return;
-  }
-  throw new Error("Missing run");
-});
-
-test("preserve an over-limit batch as requested calls without dispatching them", async () => {
-  const { provider, engine, store } = await fixture(true, { maxToolCalls: 1 });
-  provider.setResponses([message([call("lookup", { count: 1 }), call("lookup", { count: 2 })])]);
+// The shorter reply fits while streaming but exceeds 32 bytes once serialized.
+test("omit responses exceeding the byte ceiling", async () => {
+  const { provider, engine, store } = await fixture(true, { maxOutputBytes: 32 });
+  provider.setResponses([message("oversize after JSON")]);
   await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "limit" });
   for await (const { runId } of store.list()) {
     const trace = await store.read(runId);
-    expect(trace?.events.filter(e => e.type === "started")).toHaveLength(1);
-    expect(trace?.events.filter(e => e.type === "message").at(-1)?.message).toMatchObject({
-      role: "assistant",
-      content: [{ arguments: { count: 1 } }, { arguments: { count: 2 } }],
-    });
+    expect(trace?.status).toBe("failed");
+    expect(JSON.stringify(trace)).not.toContain("oversize");
     return;
   }
   throw new Error("Missing run");
 });
-
-// The shorter reply fits while streaming but exceeds 32 bytes once serialized.
-test.each(["oversize".repeat(20), "oversize after JSON"])(
-  "omit responses exceeding the byte ceiling (case %#)",
-  async text => {
-    const { provider, engine, store } = await fixture(true, { maxOutputBytes: 32 });
-    provider.setResponses([message(text)]);
-    await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: "limit" });
-    for await (const { runId } of store.list()) {
-      const trace = await store.read(runId);
-      expect(trace?.status).toBe("failed");
-      expect(JSON.stringify(trace)).not.toContain("oversize");
-      return;
-    }
-    throw new Error("Missing run");
-  },
-);

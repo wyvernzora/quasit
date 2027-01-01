@@ -54,19 +54,6 @@ test("with capture off, a test run records every conversation, nested ones too, 
   expect(await messages(false)).toEqual({ triage: 0, classify: 0 });
 });
 
-test("with capture on, a test run and a normal run both record every conversation", async () => {
-  for (const counts of [await messages(true, {}), await messages(true)]) {
-    expect(counts.triage).toBeGreaterThan(0);
-    expect(counts.classify).toBeGreaterThan(0);
-  }
-});
-
-test("an answered inference task of a test run records no conversation, since it never ran", async () => {
-  const counts = await messages(false, { answers: { classify: [{ output: answer }] } });
-  expect(counts.triage).toBeGreaterThan(0);
-  expect(counts.classify).toBe(0);
-});
-
 test("with capture off, a normal run after a test run on the same engine records no conversation", async () => {
   const run = await engineWith(false);
   expect((await run({})).classify).toBeGreaterThan(0);

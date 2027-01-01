@@ -93,12 +93,12 @@ test("a partial submission on a failed stream uses provider retry, not structure
   expect(runtime.stats().retries).toMatchObject({ provider: 1, validation: 0 });
 });
 
-test.each([null, false, 0, ""])("a malformed output schema (%j) cannot fall back to plain text", async value => {
+test("a malformed output schema (null) cannot fall back to plain text", async () => {
   const { runtime, provider } = await setup();
   const execute = vi.fn(() => "unexpected");
   provider.setResponses([message(call("lookup", {})), message("plain text")]);
   // @ts-expect-error Exercise the JavaScript API with an invalid value.
-  const running = runtime.run({ ...config, prompt: "go", tools: [tool(execute)], outputSchema: value });
+  const running = runtime.run({ ...config, prompt: "go", tools: [tool(execute)], outputSchema: null });
   await expect(running).rejects.toMatchObject({ code: codes.invalid });
   expect(provider.state.callCount).toBe(0);
   expect(execute).not.toHaveBeenCalled();

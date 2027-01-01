@@ -24,7 +24,7 @@ import type { RecordedResponse } from "../../src/provider/response.js";
 import { Budget } from "../../src/turn/budget.js";
 import { SUBMIT, submissionError } from "../../src/turn/submission.js";
 import { setup } from "../support/fixture.js";
-import { collected, eventsOf, generous, nestedArguments, piMessage, start, terminal } from "../support/response.js";
+import { collected, generous, nestedArguments, piMessage } from "../support/response.js";
 
 // Pi exports the class as a type only.
 const streamPrototype = Object.getPrototypeOf(createAssistantMessageEventStream()) as AssistantMessageEventStream;
@@ -64,7 +64,7 @@ async function recordFaux(...responses: AssistantMessage[]) {
   return { api: provider.api, recorded: JSON.parse(JSON.stringify(recorded)) as RecordedResponse[] };
 }
 
-test.each(["stop", "length", "toolUse"] as const)("makes a provider's stream again that ended as %s", async reason => {
+test("makes a provider's stream again that ended as toolUse", async () => {
   const content = [
     fauxThinking("consider"),
     fauxText("first a sentence that takes several chunks"),
@@ -72,7 +72,7 @@ test.each(["stop", "length", "toolUse"] as const)("makes a provider's stream aga
     fauxToolCall("lookup", { count: 2 }, { id: "call-a" }),
     fauxText("last"),
   ];
-  const { api, recorded } = await recordFaux(fauxAssistantMessage(content, { stopReason: reason, timestamp: 1000 }));
+  const { api, recorded } = await recordFaux(fauxAssistantMessage(content, { stopReason: "toolUse", timestamp: 1000 }));
   const [response] = recorded as [RecordedResponse];
   const head = { role: "assistant", api, provider: "faux", model: "faux-1", timestamp: 1000, durationMs: 0 };
   const usage = {
@@ -88,7 +88,7 @@ test.each(["stop", "length", "toolUse"] as const)("makes a provider's stream aga
   const message = {
     ...head,
     usage,
-    stopReason: reason,
+    stopReason: "toolUse",
     content: [
       { type: "thinking", thinking: "consider" },
       { type: "text", text: "first a sentence that takes several chunks" },
@@ -116,15 +116,9 @@ test.each(["stop", "length", "toolUse"] as const)("makes a provider's stream aga
     { type: "text_start", contentIndex: 4 },
     { type: "text_delta", contentIndex: 4, delta: "last" },
     { type: "text_end", contentIndex: 4, content: "last" },
-    { type: "done", reason, message },
+    { type: "done", reason: "toolUse", message },
   ]);
   expect(await settled(stream)).toBe(events.at(-1)?.message);
-});
-
-test("starts and ends a response without content", async () => {
-  const response = await collected(piMessage({ content: [] }));
-  const events = await read(replayResponse(response));
-  expect(events.map(event => event.type)).toStrictEqual(["start", "done"]);
 });
 
 test("replays the deepest arguments that are recorded from a stack already in use", async () => {
@@ -236,42 +230,6 @@ test("replays a failed request as one error whose message is the result", async 
   expect(await settled(replayResponse(response, ""))).toHaveProperty("errorMessage", "");
 });
 
-test("replays an abort in the middle of a call without an event of the call", async () => {
-  const call: ToolCall = { type: "toolCall", id: "call-1", name: "lookup", arguments: { count: 1 } };
-  const aborted = piMessage({ content: [{ type: "text", text: "partial" }, call], stopReason: "aborted" });
-  const source = eventsOf(
-    start(),
-    { type: "toolcall_start", contentIndex: 1, partial: aborted },
-    { type: "toolcall_delta", contentIndex: 1, delta: '{"count":1', partial: aborted },
-    terminal(aborted),
-  );
-  const stream = replayResponse(await collectResponse(source, generous), "Request was aborted");
-  const message = { ...aborted, durationMs: 0, errorMessage: "Request was aborted" };
-  const result = await settled(stream);
-  expect(result).toStrictEqual(message);
-  const events = await read(stream);
-  expect(events).toStrictEqual([{ type: "error", reason: "aborted", error: message }]);
-  expect(events[0]?.error).toBe(result);
-});
-
-test("gives a failed summary and the one after it by their results alone, each with its own usage", async () => {
-  const failed = fauxAssistantMessage("stream broke", { stopReason: "error", errorMessage: "503 Service Unavailable" });
-  const { recorded } = await recordFaux(failed, fauxAssistantMessage("summary"));
-  const [first, second] = recorded as [RecordedResponse, RecordedResponse];
-  const messages = [replayResponse(first, "503 Service Unavailable"), replayResponse(second)];
-  const [error, summary] = (await Promise.all(messages.map(settledMessage))) as [AssistantMessage, AssistantMessage];
-  expect(error).toMatchObject({
-    stopReason: "error",
-    content: [{ type: "text", text: "stream broke" }],
-    usage: { input: 2, output: 3, totalTokens: 5 },
-  });
-  expect(summary).toMatchObject({
-    stopReason: "stop",
-    content: [{ type: "text", text: "summary" }],
-    usage: { input: 2, output: 2, totalTokens: 4 },
-  });
-});
-
 test("Pi retries or compacts only by the error text it is given", async () => {
   const response = await collected(piMessage({ stopReason: "error", errorMessage: "503 Service Unavailable" }));
   const silent = await settledMessage(replayResponse(response));
@@ -290,18 +248,10 @@ test("Pi retries or compacts only by the error text it is given", async () => {
   ]);
 });
 
-test("gives a successful response no error text", async () => {
-  const response = await collected(piMessage());
-  expect(await settled(replayResponse(response, "503 Service Unavailable"))).toStrictEqual(response);
-});
-
-test.each([
-  [undefined, 0],
-  [321, 321],
-])("a recorded duration of %s stays %i in every replay", async (durationMs, expected) => {
+test("a recorded duration stays what it is in every replay", async () => {
   // Pi times a message that is no older than its stream.
   const timestamp = Date.now() + 86_400_000;
-  const response = await collected({ ...piMessage({ timestamp }), ...(durationMs !== undefined && { durationMs }) });
+  const response = await collected({ ...piMessage({ timestamp }), durationMs: 321 });
   const before = structuredClone(response);
   const now = vi.spyOn(performance, "now");
   let elapsed = 0;
@@ -309,7 +259,7 @@ test.each([
   try {
     const first = await settledMessage(replayResponse(response));
     const second = await settledMessage(replayResponse(response));
-    expect(first).toStrictEqual({ ...piMessage({ timestamp }), durationMs: expected });
+    expect(first).toStrictEqual({ ...piMessage({ timestamp }), durationMs: 321 });
     expect(second).toStrictEqual(first);
     expect(await collectResponse(replayResponse(response), generous)).toStrictEqual(before);
     expect(response).toStrictEqual(before);

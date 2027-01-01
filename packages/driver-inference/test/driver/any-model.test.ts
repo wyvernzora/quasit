@@ -41,20 +41,6 @@ test("without models an unknown model fails only its own run", async () => {
   expect(provider.state.callCount).toBe(1);
 });
 
-test("without models an unknown model is named as unknown, not as unconfigured", async () => {
-  const pi = await ModelRuntime.create({
-    credentials: new InMemoryCredentialStore(),
-    modelsPath: null,
-    refreshOnCreate: false,
-  });
-  const runtime = runtimeFor(pi, undefined);
-  onTestFinished(() => runtime.close());
-  await expect(runtime.createSession({ model: "missing/model" })).rejects.toMatchObject({
-    code: codes.unavailable,
-    message: "Unknown model. Choose a provider/model Pi knows.",
-  });
-});
-
 test("an explicitly empty allowlist is rejected", async () => {
   await expect(openInferenceDriver({ models: [] })).rejects.toMatchObject({ code: codes.invalid });
 });

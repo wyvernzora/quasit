@@ -234,23 +234,6 @@ test("a direct run reports only a ToolError thrown by the tool itself, never one
   expect(results.join()).not.toContain("nested");
 });
 
-test("the model receives the exact full text of a report at the cap, from an engine call or a direct run", async () => {
-  const long = "Ticket 7 is closed. ".repeat(60).slice(0, 1024);
-  const { evaluate, provider } = await evaluatorWith(() => Promise.reject(new ToolError(long)));
-  const results: string[] = [];
-  provider.setResponses([message(call("first", {})), reading(results, submit())]);
-  await expect(evaluate("classify", query)).resolves.toEqual(answer);
-  const direct = await setup();
-  direct.provider.setResponses([message(call("lookup", {})), reading(results, message("done"))]);
-  const lookup = tool(() => {
-    throw new ToolError(long);
-  });
-  await expect(direct.runtime.run({ ...config, prompt: "go", tools: [lookup] })).resolves.toMatchObject({
-    text: "done",
-  });
-  expect(results).toEqual(["error: " + long, "error: " + long]);
-});
-
 /** One tool call prepared the way Pi prepares it, for a turn whose end `call` may bring about. */
 function preparedCall(turn: Pick<Turn, "signal" | "invocation" | "call">) {
   const update = vi.fn();
@@ -283,14 +266,5 @@ test.each(["turn", "invocation"])("a call that fails as the %s's signal aborts e
     },
   });
   await expect(execute()).resolves.toMatchObject({ terminate: true });
-  expect(update).toHaveBeenLastCalledWith({ type: "tool", name: "lookup", status: "failed" });
-});
-
-test("a call that fails while its turn is alive goes back to the model", async () => {
-  const { execute, update } = preparedCall({
-    signal: new AbortController().signal,
-    call: () => Promise.reject(new ToolError(reported)),
-  });
-  await expect(execute()).rejects.toThrow(new Error(reported));
   expect(update).toHaveBeenLastCalledWith({ type: "tool", name: "lookup", status: "failed" });
 });

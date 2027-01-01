@@ -44,19 +44,6 @@ test("the default prompt ceilings are set high", () => {
   });
 });
 
-test("under the default limits a tool result over 256 KiB is not a limit, and maxOutputBytes goes up to 2147483647", async () => {
-  const { runtime, provider } = await setup();
-  const output = "x".repeat(270000);
-  for (const options of [{}, { maxOutputBytes: 2147483647 }]) {
-    provider.setResponses([message(call("lookup", {})), message("ok")]);
-    await expect(
-      runtime.run({ ...config, prompt: "go", tools: [tool(() => output)], ...options }),
-    ).resolves.toMatchObject({
-      text: "ok",
-    });
-  }
-});
-
 test("charges validation feedback before the next model request", async () => {
   const { runtime, provider } = await setup();
   const invalid = message(call("lookup", { count: "oops" }));

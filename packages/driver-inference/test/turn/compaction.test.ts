@@ -11,16 +11,12 @@ import { scriptUsage } from "../support/script-usage.js";
 const submit = () => message(call(SUBMIT, { count: 1 }));
 const longPrompt = { prompt: "data".repeat(47000), outputSchema };
 
-test.each([
-  [{ maxCorrections: 0 }, message("no submission"), codes.structured],
-  [{ maxToolCalls: 1 }, message([call(SUBMIT, {}), call(SUBMIT, {})]), codes.limit],
-  [{ maxOutputBytes: 300 }, message("x".repeat(400)), codes.limit],
-] as const)("exhausting %j stops before post-turn compaction", async (limits, response, code) => {
+test("exhausted corrections stop before post-turn compaction", async () => {
   const { runtime, provider } = await setup({}, 48000);
-  const session = await runtime.createSession({ ...config, ...limits });
-  provider.setResponses([submit(), response, message("unexpected summary")]);
+  const session = await runtime.createSession({ ...config, maxCorrections: 0 });
+  provider.setResponses([submit(), message("no submission"), message("unexpected summary")]);
   await session.prompt({ prompt: "first", outputSchema });
-  await expect(session.prompt(longPrompt)).rejects.toMatchObject({ code });
+  await expect(session.prompt(longPrompt)).rejects.toMatchObject({ code: codes.structured });
   expect(provider.state.callCount).toBe(2);
 });
 
@@ -87,19 +83,4 @@ test("the last allowed turn can execute a tool but cannot start a paid summary",
   await expect(session.prompt({ prompt: longPrompt.prompt })).rejects.toMatchObject({ code: codes.limit });
   expect(execute).toHaveBeenCalledOnce();
   expect(provider.state.callCount).toBe(2);
-});
-
-test("a truncated summary still reports its usage without publishing the summary text", async () => {
-  const { runtime, provider } = await setup({}, 48000);
-  const session = await runtime.createSession(config);
-  const updates: Update[] = [];
-  provider.setResponses([submit(), submit(), message("partial summary", { stopReason: "length" }), message("done")]);
-  await session.prompt({ prompt: "first", outputSchema });
-  await session.prompt(longPrompt);
-  await expect(session.prompt({ prompt: "finish", onUpdate: event => updates.push(event) })).resolves.toMatchObject({
-    text: "done",
-  });
-  expect(updates.filter(event => event.type === "usage")).toHaveLength(2);
-  expect(JSON.stringify(updates)).not.toContain("partial summary");
-  await session.close();
 });

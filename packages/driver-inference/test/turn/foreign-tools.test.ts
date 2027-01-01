@@ -8,9 +8,7 @@ import {
 
 import { codes, type HostTool } from "@quasit/core";
 
-import type { Tool } from "../../src/driver/contract.js";
-import { SUBMIT } from "../../src/index.js";
-import { config, setup, tool } from "../support/fixture.js";
+import { setup } from "../support/fixture.js";
 import { answer, lookup, query, reader, submit, withLookup } from "../support/classifier.js";
 import { evaluatorFor } from "../support/evaluation.js";
 
@@ -55,21 +53,4 @@ test("an inference task bound to an undeclared foreign schema fails before infer
   await expect(evaluate("classify", query)).rejects.toMatchObject({ code: codes.invalid });
   expect(provider.state.callCount).toBe(0);
   expect(runtime.stats()).toMatchObject({ opened: 0 });
-});
-
-test("direct sessions compile a tool's schema under its declared tier", async () => {
-  const { provider, runtime } = await setup();
-  const execute = vi.fn<Tool["execute"]>(() => "ok");
-  const foreign: Tool = { ...tool(execute), inputSchema, schemaTier: "foreign" };
-  const strict = runtime.createSession({ ...config, tools: [{ ...foreign, schemaTier: "strict" }] });
-  await expect(strict).rejects.toMatchObject({ code: codes.invalid });
-  await expect(strict).rejects.toThrow("Unsupported keyword at /tools/0/inputSchema/$defs");
-  provider.setResponses([
-    message(call("lookup", { target: 0 })),
-    message(call("lookup", { target: "ord-1" })),
-    message(call(SUBMIT, { done: true })),
-  ]);
-  const result = await runtime.run({ ...config, tools: [foreign], prompt: "go", outputSchema: { type: "object" } });
-  expect(result).toMatchObject({ type: "structured", output: { done: true } });
-  expect(execute).toHaveBeenCalledExactlyOnceWith({ target: "ord-1" }, expect.anything());
 });

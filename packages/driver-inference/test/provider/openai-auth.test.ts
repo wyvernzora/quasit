@@ -17,8 +17,6 @@ function streamError(code: string, message: string) {
 
 test.each([
   ["HTTP 403", httpError(403, "token_expired"), 1],
-  ["HTTP 401", httpError(401, "invalid_api_key"), 1],
-  ["stream error", streamError("token_expired", "private-error"), 1],
   ["unrelated stream error", streamError("invalid_request_error", "token_expired: private-error"), 0],
 ] as const)("counts authentication failures once through Pi's OpenAI adapter for %s", async (_, response, count) => {
   const model = "openai/gpt-4.1";

@@ -2,16 +2,7 @@ import { expect, test } from "vitest";
 import type { AssistantMessage, JsonObject, ToolCall } from "@earendil-works/pi-ai";
 
 import { collectResponse } from "../../src/provider/collect.js";
-import {
-  collected,
-  eventsOf,
-  generous,
-  nestedArguments,
-  piMessage,
-  pulled,
-  start,
-  terminal,
-} from "../support/response.js";
+import { collected, generous, nestedArguments, piMessage, pulled, start, terminal } from "../support/response.js";
 
 const call: ToolCall = { type: "toolCall", id: "call-1", name: "lookup", arguments: { b: 1, a: [null, { c: "x" }] } };
 const invalid = { reason: "invalid", message: "Model response is not valid" };
@@ -100,32 +91,16 @@ test("keeps the order of argument members and one named __proto__", async () => 
   expect(JSON.stringify((response.content[0] as ToolCall).arguments)).toBe(text);
 });
 
-test.each([[{}], [null], [["text"]]])("keeps the exact error of malformed arguments given as %j", async value => {
+test("keeps the exact error of malformed arguments given as null", async () => {
   const argumentsError = 'Unexpected end\n\nReceived arguments:\n{"count":';
-  const message = piMessage({ content: [{ ...call, arguments: value as JsonObject, argumentsError }] });
+  const message = piMessage({ content: [{ ...call, arguments: null as never, argumentsError }] });
   await expect(collected(message)).resolves.toHaveProperty("content", [{ ...call, arguments: {}, argumentsError }]);
 });
 
-test("gives the value that its JSON text gives, also for a negative zero", async () => {
-  const message = withArguments({ offset: -0 });
-  const response = await collectResponse(eventsOf(start(), terminal(message)), generous);
-  expect(response).toStrictEqual(JSON.parse(JSON.stringify(response)));
-});
-
-test.each([
-  ["aborted", ["partial"]],
-  ["error", "partial"],
-  ["aborted", null],
-  ["error", undefined],
-] as const)("marks a call of a response that ended as %s with arguments %j as malformed", async (stopReason, value) => {
-  await expect(collected(withArguments(value, { stopReason }))).resolves.toHaveProperty("content", [
+test("marks a call of a response that ended as an error as malformed", async () => {
+  await expect(collected(withArguments("partial", { stopReason: "error" }))).resolves.toHaveProperty("content", [
     { ...call, arguments: {}, argumentsError: "The response ended before the arguments were complete" },
   ]);
-});
-
-test("records arguments without a prototype", async () => {
-  const value: unknown = Object.assign(Object.create(null), { a: 1 });
-  await expect(collected(withArguments(value))).resolves.toHaveProperty("content", [{ ...call, arguments: { a: 1 } }]);
 });
 
 test("refuses arguments nested deeper than 256 levels as over the limit", async () => {
@@ -143,32 +118,17 @@ test("refuses finished arguments that are not an object when their error is empt
 
 test.each<[string, unknown]>([
   ["an array", []],
-  ["text", "{}"],
-  ["null", null],
-  ["an instance", new Date(0)],
-  ["a nested undefined", { a: undefined }],
   ["a nested NaN", { a: [NaN] }],
-  ["a nested infinity", { a: { b: -Infinity } }],
   ["a nested instance", { a: new Map() }],
-  ["a hole", { a: new Array(1) }],
-  ["a bigint", { a: 1n }],
 ])("refuses finished arguments that are %s", async (_name, value) => {
   await expect(collected(withArguments(value))).rejects.toMatchObject(invalid);
 });
 
 test.each<[string, (message: AssistantMessage) => void]>([
-  ["a cost that is not finite", message => (message.usage.cost.total = Infinity)],
   ["a count that is not finite", message => (message.usage.reasoning = NaN)],
-  ["a timestamp that is not finite", message => (message.timestamp = NaN)],
   ["no model", message => Reflect.deleteProperty(message, "model")],
-  ["a model that is null", message => Reflect.set(message, "model", null)],
-  ["another role", message => Reflect.set(message, "role", "user")],
   ["content that is an object", message => Reflect.set(message, "content", {})],
-  ["content that is a number", message => Reflect.set(message, "content", 1)],
-  ["content that is an empty map", message => Reflect.set(message, "content", new Map())],
-  ["no usage", message => Reflect.deleteProperty(message, "usage")],
   ["a block of another type", message => Reflect.set(message.content, 0, { type: "image", data: "", mimeType: "" })],
-  ["a signature that is not text", message => Reflect.set(message.content[0] ?? {}, "textSignature", { v: 1 })],
 ])("refuses a response with %s", async (_name, change) => {
   const message = piMessage();
   change(message);

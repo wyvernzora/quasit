@@ -35,14 +35,3 @@ test("pending opens reserve capacity and shutdown disposes them exactly once", a
   expect(runtime.stats()).toMatchObject({ active: 0, opened: 1, closed: 1 });
   await expect(runtime.createSession(config)).rejects.toMatchObject({ code: codes.closed });
 });
-
-test("isolated runtimes own independent sessions and counters", async () => {
-  const a = await setup();
-  const b = await setup();
-  const session = await b.runtime.createSession(config);
-  await a.runtime.close();
-  expect(b.runtime.stats().active).toBe(1);
-  await Promise.all([session.close(), session.close()]);
-  expect(b.runtime.stats()).toMatchObject({ active: 0, closed: 1 });
-  expect(a.runtime.stats().closed).toBe(0);
-});

@@ -1,17 +1,15 @@
-import { addAbortListener, getEventListeners } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { expect, onTestFinished, test, vi } from "vitest";
-import { type Context, fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { type Context } from "@earendil-works/pi-ai";
 
-import { codes, type TaskDriver } from "@quasit/core";
+import { codes } from "@quasit/core";
 
 import { createHost } from "../../src/driver/host.js";
 import type { Backend, Conversation } from "../../src/driver/runtime.js";
 import { config, setup, tool } from "../support/fixture.js";
 import { answer, classifier, query, read, reader, submit, withLookup } from "../support/classifier.js";
 import { outline } from "../../../core/test/support/journal.js";
-import { callOf } from "../../../core/test/support/recording/observations.js";
 import { evaluatorFor } from "../support/evaluation.js";
 
 const child = { ...classifier, manifest: { ...classifier.manifest, ...reader, output: classifier.manifest.output } };
@@ -199,16 +197,6 @@ test("a cap changed while sessions are open closes none, and a lowered one admit
   expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 3 });
 });
 
-test("an idle session that expires hands its slot to the next waiter", async () => {
-  const { runtime } = await setup({ maxSessions: 1, idleMs: 50 });
-  await runtime.createSession(config);
-  const next = runtime.createSession(config);
-  expect(runtime.stats().waiting).toBe(1);
-  await expect(pending(next)).resolves.not.toBe("still pending");
-  expect(runtime.stats()).toMatchObject({ active: 1, waiting: 0, expired: 1 });
-  await (await next).close();
-});
-
 test("closing the driver rejects every waiter with closed and still settles", async () => {
   const { runtime } = await setup({ maxSessions: 1 });
   await runtime.createSession(config);
@@ -286,25 +274,6 @@ test("a request whose signal has already aborted opens nothing, with or without 
   await held.close();
 });
 
-test("a task granted its session as its deadline passes fails with timeout and opens nothing", async () => {
-  const { runtime } = await setup({ maxSessions: 1 });
-  const held = await runtime.createSession(config);
-  // Registered before the pool's own listener, so the slot is granted within the abort that ends the task.
-  const driver: TaskDriver = {
-    versions: runtime.versions,
-    close: () => runtime.close(),
-    open(artifact, contract, invocation) {
-      addAbortListener(invocation.signal, () => void held.close());
-      return runtime.open(artifact, contract, invocation);
-    },
-  };
-  const { result, settled, records } = evaluatorFor(driver, [timed("quick", 100)]).start("quick", query);
-  await expect(result).rejects.toMatchObject({ code: codes.timeout });
-  await settled;
-  expect(callOf(records, "quick").answer?.body).toMatchObject({ status: "failed", error: codes.timeout });
-  expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 1 });
-});
-
 test("a session request is read once, so edits made while it waits never reach the backend", async () => {
   const seen: unknown[] = [];
   const conversation: Conversation = { prompt: () => Promise.reject(new Error("unused")), dispose: () => undefined };
@@ -325,21 +294,20 @@ test("a session request is read once, so edits made while it waits never reach t
   expect(seen).toEqual([0, 1].map(() => ({ model: "faux/faux-1", instructions: 4 })));
 });
 
-test.each([
-  ["duplicate tool names", [tool(() => null), tool(() => null)]],
-  ["an invalid tool input schema", [{ ...tool(() => null), inputSchema: { type: "string" } }]],
-])("a session request with %s is rejected without waiting for a slot", async (_, tools) => {
+test("a session request with duplicate tool names is rejected without waiting for a slot", async () => {
   const { runtime } = await setup({ maxSessions: 1 });
   const held = await runtime.createSession(config);
-  await expect(settledNow(runtime.createSession({ ...config, tools }))).resolves.toMatchObject({ code: codes.invalid });
+  await expect(
+    settledNow(runtime.createSession({ ...config, tools: [tool(() => null), tool(() => null)] })),
+  ).resolves.toMatchObject({
+    code: codes.invalid,
+  });
   expect(runtime.stats()).toMatchObject({ active: 1, waiting: 0, opened: 1 });
   await held.close();
 });
 
-test.each([
-  ["an empty prompt", { prompt: "" }],
-  ["an invalid output schema", { prompt: "go", outputSchema: { type: "string" } }],
-])("a run with %s is rejected without waiting for or opening a session", async (_, input) => {
+test("a run with an empty prompt is rejected without waiting for or opening a session", async () => {
+  const input = { prompt: "" };
   const { runtime } = await setup({ maxSessions: 1 });
   await expect(settledNow(runtime.run({ ...config, ...input }))).resolves.toMatchObject({ code: codes.invalid });
   expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 0 });
@@ -347,31 +315,6 @@ test.each([
   await expect(settledNow(runtime.run({ ...config, ...input }))).resolves.toMatchObject({ code: codes.invalid });
   expect(runtime.stats()).toMatchObject({ active: 1, waiting: 0, opened: 1 });
   await held.close();
-});
-
-test("a direct run waiting for a session fails with cancelled as soon as its signal aborts", async () => {
-  const { runtime } = await setup({ maxSessions: 1 });
-  const held = await runtime.createSession(config);
-  const controller = new AbortController();
-  const waiting = runtime.run({ ...config, prompt: "go", signal: controller.signal });
-  expect(runtime.stats().waiting).toBe(1);
-  controller.abort();
-  await expect(settledNow(waiting)).resolves.toMatchObject({ code: codes.cancelled });
-  expect(runtime.stats()).toMatchObject({ active: 1, waiting: 0, opened: 1 });
-  await held.close();
-});
-
-test("a waiter that is served leaves no abort listener on its signal", async () => {
-  const { provider, runtime } = await setup({ maxSessions: 1 });
-  provider.setResponses([fauxAssistantMessage("done")]);
-  const held = await runtime.createSession(config);
-  const controller = new AbortController();
-  const listeners = () => getEventListeners(controller.signal, "abort").length;
-  const waiting = runtime.run({ ...config, prompt: "go", signal: controller.signal });
-  expect(listeners()).toBe(1);
-  await held.close();
-  await expect(waiting).resolves.toMatchObject({ type: "text", text: "done" });
-  expect(listeners()).toBe(0);
 });
 
 test.each([

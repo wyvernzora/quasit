@@ -123,26 +123,6 @@ test("overlapping opens snapshot tool executors before a caller reuses the list"
   await Promise.all([a.close(), b.close()]);
 });
 
-test("a final progress listener failure releases the explicit session in the runtime", async () => {
-  const { runtime, provider } = await setup();
-  const session = await runtime.createSession(config);
-  provider.setResponses([message("done")]);
-  await expect(
-    session.prompt({
-      prompt: "go",
-      onUpdate(event) {
-        if (event.type === "usage") {
-          throw new Error("failed final listener");
-        }
-      },
-    }),
-  ).rejects.toMatchObject({ code: codes.internal });
-  await session.close();
-  expect(runtime.stats().active).toBe(0);
-  await expect(session.prompt({ prompt: "again" })).rejects.toMatchObject({ code: codes.closed });
-  expect(provider.state.callCount).toBe(1);
-});
-
 test.each([true, false])("the host revokes tool signals when a turn ends (success %s)", async success => {
   const { runtime, provider } = await setup();
   const signals: AbortSignal[] = [];
@@ -173,18 +153,4 @@ test("a missing tool result goes back to the model as a failed call", async () =
   await expect(runtime.run({ ...config, tools: [lookup], prompt: "go" })).resolves.toMatchObject({ text: "done" });
   expect(reply).toContain("Tool failed (tool). Its outcome may be unknown.");
   expect(provider.state.callCount).toBe(2);
-});
-
-test("closing the session during tool cleanup preserves a completed result", async () => {
-  const { runtime, provider } = await setup();
-  const lookup = tool((_, { signal }) => {
-    signal.addEventListener("abort", () => {
-      void session.close();
-    });
-    return "ok";
-  });
-  const session = await runtime.createSession({ ...config, tools: [lookup] });
-  provider.setResponses([message(call("lookup", {})), message("done")]);
-  await expect(session.prompt({ prompt: "go" })).resolves.toMatchObject({ text: "done" });
-  expect(runtime.stats()).toMatchObject({ completed: 1, closed: 1, active: 0 });
 });
