@@ -971,8 +971,8 @@ in `quasit_failure_episode`.
 
 Every function but `reconcilePolls` and `holdPoll` takes the session of one `decide`, and locks the workspace, then the
 workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each poll then lock the poll.
-`holdPoll` locks the poll alone. The tables of `quasit_workflow_occupancy` and `quasit_failure_episode` are created by
-no server yet.
+`holdPoll` locks the poll alone. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and
+only tests create it yet.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
@@ -991,6 +991,31 @@ no server yet.
 6. `reconcilePolls` lets go of the polls that an earlier server left. One that was not decided becomes `interrupted`,
    also if it was to stop. It relies on `owner_generation` in `quasit_workspace`, which every server has to raise once
    it holds the database lock and before it reserves a poll. No server does so yet.
+
+## Notices of failures
+
+`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. Nothing calls it
+yet: the served [failure notification](#failure-notification) is as before. `quasit_failure_event` keeps each failure
+with its time, its code, its IDs and the names that the notice says, as they were then. It keeps no message of an error,
+input, cursor or credential. `quasit_notice` keeps what was decided, and a failure without a row there is pending.
+
+- `pendingFailures` lists what is pending in pages. Go on after the last of each page, whatever became of it, and start
+  again from the first after the last page, since a failure can be stored late.
+- `decideNotice` prepares the run, then queues it and stores the decision in one transaction. If other settings become
+  live meanwhile it prepares again, three times in all. A failure task that is broken or does not take the notice leaves
+  the failure pending, and the answer names what to repair.
+- `dismissNotice` lets an operator decide that nobody is told.
+
+A decision is final: `admitted`, `dismissed` or `suppressed`, which is because there is no failure task (`disabled`) or
+it is the one that failed (`failure_task`). No failure is stored for a test or for a run that told of a failure, so look
+for a failed notification among the runs. `notification` only guards against one whose origin was not known.
+
+Four things differ from the served notifier:
+
+- A source that fails is told of even if its workflow starts the failure task, but not if it is the failure task.
+- A run that an operator stopped is not told of.
+- Whoever sets a failure task for the first time is not told of the failures that were `disabled` before.
+- A workflow or connection that is broken is told of as `internal`, and not by the code of its problem.
 
 ## Durable runs
 
