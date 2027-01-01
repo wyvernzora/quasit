@@ -2114,7 +2114,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   waiting session back before the one that holds the lock, so the test ends only after the ten seconds
   of the hook. The code is right in each. A fix would add a row for each refused input, read the
   column, and release the blocking session first.
-- **The tests of workflow occupancy leave four things open.** All 21 tests under
+- **The tests of workflow occupancy leave four things open.** All 20 tests under
   `packages/server/test/store/occupancy` pass with `quasit_workflow_occupancy_open` made an ordinary
   index in place of a unique one (`packages/server/src/store/occupancy/schema.ts`), with a repeated
   hand-off known by any recorded poll (`handed_off_by IS NOT NULL` in `readSegment`), with an open
@@ -2186,48 +2186,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/store/notices/events.test.ts` checks that the other subject is still failing,
   and not that the first one recovered. A change that ends no episode while two subjects of one kind
   fail passes every test. A fix would fail the first subject again and expect a new episode.
-- **The teardown of a test scope ends its sessions in a loop without a limit.** `endSessions` in
-  `packages/server/test/support/store/isolation.ts` asks the server to end the scope's sessions until
-  none is listed. If the server could not end one, `close()` would not return, and the test would fail
-  by its own timeout without saying why. Nothing uses the scope yet. A fix would stop after a limit
-  and name the session that is left.
-- **A test scope whose schema could not be dropped keeps it.** In
-  `packages/server/test/support/store/isolation.ts` every call of `close()` reports the failure of the
-  one teardown, and nothing tries the drop again. The drop fails when the admin connection does, and
-  also on a healthy one when it waits too long for a lock that another transaction holds in the
-  schema. A `CREATE SCHEMA` that commits while its reply is lost also leaves a schema that no scope
-  owns. A fix would have the scope try its own drop again. Left-over schemas cannot be found by their
-  name, since the scopes of other suites that still run have the same pattern.
-- **A session that is still being opened when a test scope closes rejects for its caller.**
-  `pool.connect()` in such a moment rejects with `Connection terminated unexpectedly`, in
-  `packages/server/test/support/store/isolation.ts`. A test that discarded the promise gets an
-  unhandled rejection. No session is left on the server, and no test covers the case. A fix would have
-  the scope hold such a promise until the teardown ends.
-- **A session that changes its `application_name` outlives its test scope.** `endSessions` in
-  `packages/server/test/support/store/isolation.ts` finds the sessions of a scope by that name. A
-  session that set another name and no statement limit runs on after `close()`, and the drop of the
-  schema waits for it while it holds a lock there. One that took the name of another scope is ended by
-  that scope's teardown. No source and no test sets the name of a session. A fix would end the
-  sessions by the process IDs that the pool was given.
-- **A session that is never released keeps the pool of its test scope from ending.** `close()` in
-  `packages/server/test/support/store/isolation.ts` does not wait for `pool.end()`, which settles only
-  once every borrower has released. After a test that kept a session the pool stays in its `ending`
-  state with one client counted. No session and no socket is left on the server. A fix would release
-  what is still borrowed before the pool ends.
-- **Closing a test scope whose pool has ended already gives an unhandled rejection.** `close()` in
-  `packages/server/test/support/store/isolation.ts` calls `pool.end()` and drops its result. If the
-  code under test ended the pool it was given, the call rejects with `Called end on pool more than
-once`, and Vitest counts an error for a run whose tests all pass. Nothing uses the scope yet. A fix
-  would skip the call when `pool.ending` is set.
-- **Two parts of the teardown of a test scope are held by no test.** Every test in
-  `packages/server/test/support/store/isolation.test.ts` passes without the `error` listener of the
-  pool, and without the ending of its sockets, since `endSessions` does the same for sessions that are
-  open. A fix would test a session that is still being opened when its scope closes.
-- **A scope of the isolation tests that opens after its test has failed is not closed.**
-  `scopeForTest` in `packages/server/test/support/store/isolation.test.ts` registers the close once
-  the scope is open. If one of several openings rejects, the test ends, and an opening that finishes
-  later finds no test to register with, so its schema stays. A fix would register the close before it
-  opens the scope.
 - **The examples of saved workspace requests lack several pairs.** In
   `packages/server/test/support/saved/examples.ts` no pair shows a save that missed a publication,
   though a comment states its rule, nor a conflict for a name that is taken, nor a diagnostic on a
