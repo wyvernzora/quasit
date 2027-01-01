@@ -523,8 +523,9 @@ call to be made.
   refusal and no log. One with another value is another request, so to learn what came of a change, send the very same
   bytes again or look the command up.
 - A page of runs can be short of its limit, or empty, and still have a `next`, since one request reads a bounded
-  number of them. Figures of more runs than that are `422` with `too_many_runs`. Neither reads on once the caller has
-  left. Both tell of every run to whoever has the right to read at all.
+  number of them. Figures of more runs than that are `422` with `too_many_runs`. Once the caller has left or
+  30 seconds are over, which is `504`, either reads to the end of the page that is under way. Both tell of every run to
+  whoever has the right to read at all.
 - One run is told to whoever may see that very run, which is asked before anything of it is read and again before the
   answer. To others it is `404`, as one that never was. Its conversation is told only as
   [its tree](#the-tree-of-one-run) allows. A run of which a saved step does not open is `500` with `damaged_run`.

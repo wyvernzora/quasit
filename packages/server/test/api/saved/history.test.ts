@@ -1,4 +1,6 @@
-import { expect, it } from "vitest";
+import { setTimeout } from "node:timers/promises";
+
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { listSavedRuns, type ListSavedRunsParams, readSavedRunStats, readSpentTokens } from "@quasit/api/internal";
 
@@ -116,6 +118,24 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     expect(to - Date.now()).toBeLessThanOrEqual(3_600_000);
     expect(asked).toEqual([[from, to]]);
     expect(told).toEqual({ from: new Date(from).toISOString(), to: told.to, hours });
+  });
+
+  it("waits no longer than its time for a library that repeats its reads without end", async () => {
+    const { viaOf } = await apiWorkspace(url(), opening);
+    const never = () => new Promise<never>(() => undefined);
+    const via = await viaOf({ runs: { ...noRuns, list: never, stats: never, tokens: never } });
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    onTestFinished(() => {
+      timeout.mockRestore();
+    });
+    for (const read of [
+      () => listSavedRuns({}, { via }),
+      () => readSavedRunStats({}, { via }),
+      () => readSpentTokens({ via }),
+    ]) {
+      const waiting = setTimeout(1_000, "it still waits", { ref: false });
+      expect(await Promise.race([refusalOf(read()), waiting])).toEqual({ status: 504, code: "timeout" });
+    }
   });
 
   it.each(["/v2/runs?status=skipped", "/v2/runs/stats"])("reads no further for who left: %s", async path => {

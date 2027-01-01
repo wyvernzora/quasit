@@ -38,6 +38,8 @@ export interface TreeSources extends RunSources {
 export interface Viewer {
   readonly mayRead: MayRead;
   readonly disclosure: Disclosure;
+  /** Once it is aborted nothing further is read, and the answer is `unavailable`. */
+  readonly signal?: AbortSignal;
 }
 
 export interface ToldRun {
@@ -63,12 +65,12 @@ export function runTreeReader({ sessions, keys, rule, ...sources }: TreeSources,
   const readTrace = runTraceReader({ sessions, keys }, limits);
   const within = <T>(answer: Promise<T>) => answerWithin(answer, limits.timeoutMs);
 
-  async function look(run: AskedRun, mayRead: MayRead): Promise<Seen | TraceFailure> {
-    const answer = await readTrace(run, mayRead);
+  async function look(run: AskedRun, mayRead: MayRead, signal?: AbortSignal): Promise<Seen | TraceFailure> {
+    const answer = await readTrace(run, mayRead, signal);
     if ("failure" in answer) {
       return answer;
     }
-    const recorded = await within(recordedOf(sources, run.id));
+    const recorded = await within(recordedOf(sources, run.id, signal));
     if (!recorded) {
       return { failure: "unavailable" };
     }
@@ -76,23 +78,25 @@ export function runTreeReader({ sessions, keys, rule, ...sources }: TreeSources,
     return metadata ? { ...answer, metadata, facts } : { failure: "missing_status" };
   }
 
-  return async ({ id, epoch }: AskedRun, { mayRead, disclosure }: Viewer): Promise<ToldRun | TraceFailure> => {
-    const first = await look({ id, epoch }, mayRead);
+  return async ({ id, epoch }: AskedRun, { mayRead, disclosure, signal }: Viewer): Promise<ToldRun | TraceFailure> => {
+    const first = await look({ id, epoch }, mayRead, signal);
     const hasMoved = !("failure" in first) && first.trace.status !== first.metadata.status;
-    const seen = hasMoved ? await look({ id, epoch }, mayRead) : first;
+    const seen = hasMoved ? await look({ id, epoch }, mayRead, signal) : first;
     if ("failure" in seen) {
       return seen;
     }
     const run = runOfSteps(seen);
-    const isShown = disclosure.conversation && (await within(mayShow(run, rule)));
+    const isShown = disclosure.conversation && (await within(mayShow(run, rule, signal)));
     return isShown === undefined
       ? { failure: "unavailable" }
       : toldRun(run, seen.trace, { ...disclosure, conversation: isShown });
   };
 }
 
-async function recordedOf(sources: RunSources, id: string) {
+async function recordedOf(sources: RunSources, id: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const metadata = await readRun(sources, id);
+  signal?.throwIfAborted();
   return { metadata, facts: await readFacts(sources, metadata ? [metadata] : []) };
 }
 
@@ -102,7 +106,8 @@ function runOfSteps({ trace: { status }, metadata, facts }: Seen): ClassifiedRun
   return classifiedRun({ ...metadata, status, ...(isLater && { completedAt: undefined }) }, facts);
 }
 
-async function mayShow({ id, test }: ClassifiedRun, { atAdmission, now }: ConversationRule) {
+async function mayShow({ id, test }: ClassifiedRun, { atAdmission, now }: ConversationRule, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   if (test) {
     return true;
   }

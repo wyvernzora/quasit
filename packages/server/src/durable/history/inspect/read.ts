@@ -53,32 +53,38 @@ export type MayRead = (id: string) => Promise<boolean>;
  * What reads what a run has saved so far, as it was at one moment, for a person to see. It is no ground to go on with
  * the run or to end it. Within its limits it shows the steps from the first on. The check of the caller and the read
  * each have the time limit. A read keeps its place until it has settled, also when its caller has given up, and then
- * opens no further step. Its places and those of the other readers on the same sessions should not be more than the
- * sessions, or a read waits for one.
+ * opens no further step. Once the signal is aborted nothing further is begun, and the answer is `unavailable`. Its
+ * places and those of the other readers on the same sessions should not be more than the sessions, or a read waits for
+ * one.
  */
 export function runTraceReader(
   { sessions, keys }: { readonly sessions: Pick<SealedReads, "readView">; readonly keys: KeyRing },
   limits: TraceLimits = traceLimits,
 ) {
   const bounded = boundedReads(limits);
-  const read = async (run: AskedRun): Promise<TraceAnswer> => {
+  const read = async (run: AskedRun, signal?: AbortSignal): Promise<TraceAnswer> => {
+    signal?.throwIfAborted();
     const late = AbortSignal.timeout(limits.timeoutMs);
+    const ending = signal ? AbortSignal.any([signal, late]) : late;
     const stored = await sessions.readView(db => readStored(db, run, limits));
     if ("failure" in stored) {
       return stored;
     }
     // Not the run's own limit, which only its sealed argument has.
     const sealing = { keys, lineage: run.id, maxBytes: ceilingsFor(maxRunBytes).frame };
-    return traceOf(stored, sealing, limits.decodedBytes, late).then(trace => ({ trace }), damaged);
+    return traceOf(stored, sealing, limits.decodedBytes, ending).then(trace => ({ trace }), damaged);
   };
   // Taken from the caller's object once, so that no other run is read than the one that was asked about.
-  return async ({ id, epoch }: AskedRun, mayRead: MayRead): Promise<TraceAnswer> => {
-    const ask = async () => mayRead(id);
+  return async ({ id, epoch }: AskedRun, mayRead: MayRead, signal?: AbortSignal): Promise<TraceAnswer> => {
+    const ask = async () => {
+      signal?.throwIfAborted();
+      return mayRead(id);
+    };
     const isAllowed = await answerWithin(ask(), limits.timeoutMs);
     if (isAllowed === false) {
       return { failure: "denied" };
     }
-    const answer = isAllowed ? await bounded(() => read({ id, epoch }), { failure: "busy" }) : undefined;
+    const answer = isAllowed ? await bounded(() => read({ id, epoch }, signal), { failure: "busy" }) : undefined;
     return answer ?? { failure: "unavailable" };
   };
 }

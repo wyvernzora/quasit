@@ -9,6 +9,7 @@ import { requestStart } from "../../saved/start/request.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
+import { inTime } from "./deadline.js";
 import { failures } from "./failures.js";
 import { bodyInput, FormRefusal, queryOf } from "./request.js";
 import type { SavedServices } from "./services.js";
@@ -53,14 +54,15 @@ function placeOf(cursor: string) {
 async function runPage(
   { list }: SavedServices["runs"],
   asked: ListSavedRunsParams,
-  signal: AbortSignal,
+  leaving: AbortSignal,
 ): Promise<SavedRunPage> {
   const { limit = 50, status, after, ...filters } = asked;
-  const { runs, next } = await list({
-    ...{ limit, asked: filters, signal },
+  const query = {
+    ...{ limit, asked: filters },
     ...(status && { status }),
     ...(after !== undefined && { after: placeOf(after) }),
-  });
+  };
+  const { runs, next } = await inTime(leaving, signal => list({ ...query, signal }));
   return { runs: runs.map(wireRun), ...(next && { next: writeCursor([next.createdAt, next.id]) }) };
 }
 
