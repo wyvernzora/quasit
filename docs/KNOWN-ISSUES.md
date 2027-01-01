@@ -629,17 +629,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   answer is `unavailable`, as it is for a fault in the reader's own code. Nothing of the run is shown
   either way. A fix would have the reader answer `damaged` for it, once it knows that the actor may see
   the run.
-- **No check is told what a test may do, so no test can be started.** The scope of a check
-  (`ExplicitScope` in `packages/server/src/saved/check/queue.ts`) holds only the root and the case. The
-  context of the check has to have digests of what the test may do and of its answers, and its evidence
-  cannot be stored without them. So there is no check that `prepareStart`
-  (`packages/server/src/saved/start/basis.ts`) could rest a test on. A fix would give the scope both
-  digests of `testDigests`, and make the context from it.
-- **The answers that an exploratory test is given are not compared with the tools they stand for.**
-  `prepareStart` checks their form alone (`packages/server/src/saved/start/argument.ts`). An answer that
-  the tool could never give is found only when the run uses it, and one for a target that no task of the
-  run binds is never found. A fix would check each one against the contract of its target, and refuse
-  one without a target.
+- **A check of a test passes though its start will be refused for what the test may do.** A test may ask
+  for a tool or a grant that no task of the run leads to, for a tool of a connection that the settings
+  do not let it use, for a built-in tool without private state, or for a grant over the limits of a run.
+  It is checked and gets evidence. Only `prepareStart` refuses it, as `not_reached`, `no_grant` or
+  `no_private_state`, for example (`packages/server/src/saved/admit/terms.ts`). Nothing wrong is
+  admitted, but the check is wasted and the author learns of it late. A fix would have `holdSelection`
+  ask the same rules with the settings of the context. Nothing serves these checks yet. What does must
+  read its request as a start is read (`packages/server/src/saved/input/reader.ts`), or a check also
+  passes for a request that is too large for a start or is not well-formed Unicode.
+- **The answers that an exploratory test is given are not compared with the tools they stand for.** The
+  check and the start look at their form alone (`packages/server/src/saved/admit/test-scope.ts`). An
+  answer that the tool could never give is found only when the run uses it, and one for a target that no
+  task of the run binds is never found. A fix would check each one against the contract of its target,
+  and refuse one without a target.
 - **A saved case can hold two recorded answers for the very same input.** Its save and its check
   (`packages/server/src/saved/save/findings.ts`, `packages/server/src/saved/check/content/cases.ts`)
   refuse a second `mock` of a target, but not that. The engine takes the first and says nothing of the
@@ -662,10 +665,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   window of the ID was issued to. An ID of another person is therefore a conflict if it was used, and
   invalid if not. One must know the ID to ask, and nothing else of the other request is shown. Starts
   and changes of saved tasks answer alike. A fix would ask whose window it is first.
-- **A test may ask for a built-in tool that has no private state.** The admission lets it pass as
-  allowed (`packages/server/src/saved/admit/terms.ts`), and the test would then act on the state that
-  live runs share. Nothing executes such a run yet. A fix would refuse the tool where tests are carried
-  out, or before.
 - **A run whose ID was used before can find the input of the earlier run.** The library keeps the old
   row of `dbos.workflow_input` and says nothing, and the new run then ends as one with another argument
   (`digest_mismatch`). Only an ID that follows from what starts the run can come again, as for a
@@ -1040,10 +1039,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   overtook, `saveDraft` in `packages/server/src/saved/save/save.ts` answers `busy`, and no order is
   kept among those who wait. Nothing is stored and the same request can be sent again. Nothing serves
   a save yet. A fix would prepare one save at a time.
-- **A pin accepts a test of a task or a case that its snapshot does not have.** `acquirePin` in
-  `packages/server/src/store/saved/validation/pins.ts` checks only that the snapshot exists, so the
-  mistake shows only when the check runs. Nothing makes a pin yet. A fix would look up the root and
-  the case among the members of the snapshot and refuse the request.
 - **A delete of a snapshot that does not hold the workspace can deadlock with a pin being acquired.**
   `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` locks the workspace and then
   the snapshot. A session that deletes the present draft's snapshot without the lock of the workspace
