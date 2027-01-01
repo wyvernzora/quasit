@@ -887,21 +887,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
   the failure is kept. An ID of 2,600 random bytes was stored. `quasit_notice` has the same key. Saved
   connections and workflows have IDs of at most 200 characters. Only the decisions of a poll and of a
-  slot of a schedule write the tables, and both are of saved workflows. A fix would bound the ID where a
-  connection is named, or key the tables by a digest of it.
+  slot of a schedule and the look at ended runs write the tables, all for saved workflows. A fix would
+  bound the ID where a connection is named, or key the tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
   `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
   pending or ended with an error. If the library cancels a marked run before it ends, the run is
   `failed` with the cause `timeout` or `stopped_unknown`, in its summary and in its stored failure
-  alike. Nothing calls `recordEndedRun` yet. A fix would read the mark before the stop of a cancelled
-  run, unless an operator stopped it.
-- **The stored failure of a run that passed its own time limit does not say so.** Such a run ends with
-  an error, which `classify` in `packages/server/src/durable/history/summary/classification.ts` calls
-  `failed` without a cause, so `failureReason` in `packages/server/src/runs/episodes/ended-run.ts`
-  stores `failed`. `timeout` is given only to a run that the library cancelled and whose deadline is
-  proven to have stopped it, which nothing stored proves yet. The failure is told once, and its reason
-  is not changed later. `recordEndedRun` takes the code that the run ended with and prefers it, but
-  nothing calls it yet, and a listing of runs does not read that code. A fix is a caller that reads it.
+  alike. A fix would read the mark before the stop of a cancelled run, unless an operator stopped it.
 - **Why a workflow or a connection is broken is not kept.** `recordFailure` in
   `packages/server/src/runs/episodes/subject.ts` keeps only a code that `safeFailure` knows, and the
   codes of these problems, such as `unknown_task` or `unknown_secret`, are not among them. So such a
@@ -914,11 +906,62 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   same word, and does not see past a `const` or an `enum` of whole notices. A schema that fixes single
   members, or has an `enum` of events, is taken. Nobody is told wrongly: the task cannot be set as the
   failure task. A fix would try the notices that the schema itself names.
+- **A failure that is refused while a change is being installed can wait a minute.** `decideNotice`
+  answers the blocker `closed` then, and `PendingNotices` in
+  `packages/server/src/runs/notices/pending.ts` keeps the failure as blocked until something else is
+  live or the minute is over. The log says that it is not told yet, and it is told later. All that are
+  decided after it in the same pass wait as long, since it answers for them, and so they do after
+  `changed`. A fix would look again soon after blockers that pass by themselves.
+- **One change of what is live has each failure that does not fit its notice decided once more.**
+  `PendingNotices` in `packages/server/src/runs/notices/pending.ts` takes the blockers
+  `notice_mismatch`, `input_refused` and `unrecordable` as those of one notice alone, so none answers
+  for the others. Each took about 17 ms, and no other failure is told of meanwhile. It takes many
+  failures whose notice the failure task does not accept. Each start of the server does the same. A fix
+  would try one of each kind first.
+- **What becomes of a failure of the failure task itself depends on what waits before it.** Such a
+  failure is never told. But what blocks all failures is asked of the first one alone, and
+  `PendingNotices` in `packages/server/src/runs/notices/pending.ts` takes the answer for those after it.
+  So one that comes after another that is blocked is listed by `blocked()`, and logged as not told yet,
+  until the repair, and is decided as `suppressed` then. If another failure task is chosen meanwhile,
+  that one tells of it. A fix would look for the failure task first.
+- **A failure that waits is logged again after its decision failed.** `#note` in
+  `packages/server/src/runs/notices/pending.ts` forgets what blocked a failure when nothing could be
+  decided of it, as while the database is away. `blocked()` leaves it out until it is decided again,
+  within a minute, and the log then says once more that it is not told yet. A fix would keep what
+  blocked it beside that it is to be tried again.
+- **Failures that come faster than they are decided keep ended runs from being looked at.** A pass of
+  `PendingNotices` in `packages/server/src/runs/notices/pending.ts` goes on until no page is left, and
+  one decision took about 17 ms. It takes more than about 50 failures in each second that can be told,
+  without a pause. A fix would end a pass at the last failure that was there when it began.
+- **The log of a failure names its workflow by the ID alone.** `namesOf` in
+  `packages/server/src/runs/notices/pending.ts` has the name of the task and not that of the workflow,
+  which the notice has. A fix would have `pendingFailures` read it.
+- **A listing of the library that never ends stops the telling of failed runs until the next start.**
+  `inTime` in `packages/server/src/runs/notices/telling.ts` gives up after five seconds, but
+  `boundedReads` keeps the one place until the query has ended. It takes a client whose queries have no
+  limit and a connection that dies without a word. The log says once that the ended runs were not read,
+  and failures that are stored already are still told. `keepTelling` is not opened by the server yet,
+  and the README names a client whose reads end.
+- **A run that is found damaged after its root had ended is told by the code of the damage.** The
+  process has to die between the write of the sealed end and that of the library, and what is sealed of
+  the run has to be damaged by the time it is taken up again. It is told as `record_unreadable` then,
+  though its own code may be known. `seeEndedRuns` in `packages/server/src/runs/episodes/ended-runs.ts`
+  goes by the library alone. A fix would read the sealed end of such a run.
+- **A run that is resumed at the moment at which its end is looked at is never looked at again.** `see`
+  in `packages/server/src/runs/episodes/ended-runs.ts` goes by what was read of the run before its
+  transaction. A run that somebody resumes between the two is marked as seen and told of as it was, and
+  how it ends then is told to nobody. It takes the library's own `resumeWorkflow`, which this server
+  calls nowhere. A fix would read the status in the transaction.
+- **A run that cannot be marked as seen is tried every second.** `seeEndedRuns` in
+  `packages/server/src/runs/episodes/ended-runs.ts` has no longer pause for a run whose transaction
+  always fails. The log is told once, and no other run is held up. Nothing is known that causes it. A
+  fix would leave such a run for a minute, as a failure that cannot be decided.
 - **The scan for failures that nobody was told of takes longer the more failures are kept.**
   `pendingFailures` in `packages/server/src/store/notices/pending.ts` compares every failure that is
-  kept with its decision. With 100,000 failures, of which 10 were pending, one page took 87 ms. Nothing
-  calls it yet, and nothing deletes a failure. A fix would delete old failures that are decided, or keep
-  an index of those that are pending.
+  kept with its decision. With 100,000 failures, of which 10 were pending, one page took 87 ms. What
+  tells of failures reads it when one was stored, when something else is live and once a minute, and
+  nothing deletes a failure. A fix would delete old failures that are decided, or keep an index of those
+  that are pending.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
   `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
