@@ -3,21 +3,20 @@ import { codes, QuasitError } from "@quasit/core";
 import {
   type AskedSubject,
   type CheckEvidence,
-  type EvidenceCodec,
   type EvidenceRow,
   isEvidenceOf,
   storedScopes,
 } from "../../../saved/check/run/evidence.js";
+import { evidenceCodec } from "../../../saved/check/run/stored-evidence.js";
 import { guarded, validText } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
 
 const maxEvidenceBytes = 16 * 1024 * 1024;
 
 /** The evidence as it is stored. Encode it before a decision. */
-export function evidenceBytes(codec: EvidenceCodec, evidence: CheckEvidence): Uint8Array {
-  const bytes = codec.encode(evidence);
-  // An installation starts with an empty one for its empty set, which must stay the only one.
-  if (bytes.length === 0 || bytes.length > maxEvidenceBytes) {
+export function evidenceBytes(evidence: CheckEvidence): Uint8Array {
+  const bytes = evidenceCodec.encode(evidence);
+  if (bytes.length > maxEvidenceBytes) {
     throw new QuasitError(codes.limit, "The evidence of a check cannot be stored in its length");
   }
   return bytes;
@@ -43,9 +42,9 @@ WHERE saved.id = $1 AND octet_length(saved.evidence) > 0`;
 
 type StoredRow = EvidenceRow & { readonly evidence: Uint8Array | null };
 
-function evidenceIn({ evidence: bytes, ...row }: StoredRow, codec: EvidenceCodec, asked: AskedSubject) {
+function evidenceIn({ evidence: bytes, ...row }: StoredRow, asked: AskedSubject) {
   try {
-    const evidence = bytes && codec.decode(bytes);
+    const evidence = bytes && evidenceCodec.decode(bytes);
     if (evidence && isEvidenceOf(evidence, row, asked)) {
       return evidence;
     }
@@ -62,7 +61,6 @@ function evidenceIn({ evidence: bytes, ...row }: StoredRow, codec: EvidenceCodec
  */
 export async function readEvidence(
   db: Queryable,
-  codec: EvidenceCodec,
   validationId: string,
   asked: AskedSubject,
 ): Promise<CheckEvidence | undefined> {
@@ -70,5 +68,5 @@ export async function readEvidence(
   // The caller can go on to change what it passed.
   const own = structuredClone(asked);
   const [row] = (await guarded(db.query(selectRow, [validationId]))).rows as StoredRow[];
-  return row && evidenceIn(row, codec, own);
+  return row && evidenceIn(row, own);
 }

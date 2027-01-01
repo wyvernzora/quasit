@@ -25,7 +25,7 @@ import {
   grantRead,
   longestCheckMs,
 } from "./decisions.js";
-import { type CheckEvidence, evidenceOf, type EvidenceCodec, type OutstandingEdge } from "./evidence.js";
+import { type CheckEvidence, evidenceOf, type OutstandingEdge } from "./evidence.js";
 import { CheckUnavailable } from "./failure.js";
 import { prepareTasks } from "./preparation.js";
 import { memberContents, membersOf, type PreparedRun, preparedRun } from "./subject.js";
@@ -40,7 +40,6 @@ export interface RunnerOptions {
   readonly checker: Pick<SavedChecker, "check">;
   /** After it a check counts as one that timed out. For a test, shorter than usual. */
   readonly checkTimeoutMs?: number;
-  readonly evidence: EvidenceCodec;
 }
 
 /** The stored evidence of a test or a review with nothing wrong. */
@@ -173,7 +172,7 @@ export class CheckRunner {
     if (!evidence) {
       return { write: () => Promise.resolve() };
     }
-    const bytes = evidenceBytes(this.#options.evidence, evidence);
+    const bytes = evidenceBytes(evidence);
     return { write: session => insertEvidence(session, evidence, bytes), validation: validationOf(evidence) };
   }
 

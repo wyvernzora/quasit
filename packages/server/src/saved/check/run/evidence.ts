@@ -38,14 +38,6 @@ export interface CheckEvidence {
   readonly checksum: Digest;
 }
 
-/** How evidence is written down. It holds no credential, no error of a provider and nothing that allows anything. */
-export interface EvidenceCodec {
-  /** The bytes name the version of their form, which is no concern of the checkers' version in the evidence. */
-  readonly encode: (evidence: CheckEvidence) => Uint8Array;
-  /** Reads every form that was ever stored, since evidence can be behind what is live, and throws for any other bytes. */
-  readonly decode: (bytes: Uint8Array) => CheckEvidence;
-}
-
 function checksumOf(parts: Omit<CheckEvidence, "checksum">) {
   const { subjectDigest, checkersVersion, context, outstanding, checkedAt, expiresAt } = parts;
   const edges = outstanding.map(({ taskId, alias, connection, tool, contract, basis }) => [

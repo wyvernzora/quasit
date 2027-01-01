@@ -15,7 +15,7 @@ export interface DraftFeedOptions {
   /** Reads of the same primary that wait for no decision. */
   readonly reads: Queryable;
   readonly rules: CheckRules;
-  readonly queue: Pick<SavedCheckQueue<unknown>, "request" | "withdrawSave">;
+  readonly queue: Pick<SavedCheckQueue<unknown>, "request">;
   /** Hears of what kept a check from being asked for. One that failed is told by whoever makes it. It must not throw. */
   readonly onFailure: (cause: unknown) => void;
 }
@@ -66,10 +66,9 @@ export class DraftFeed {
     }
   }
 
-  /** Start no other check, not even one that waits its turn. One that runs goes on. */
+  /** Ask for no other check. What the queue has already is for the queue to end. */
   close() {
     this.#isClosed = true;
-    this.#options.queue.withdrawSave();
     this.#rest();
   }
 

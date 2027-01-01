@@ -1,6 +1,7 @@
 import { vi } from "vitest";
 
 import { removeExpiredAttempts } from "../../../src/store/saved/validation/attempts.js";
+import { readFeedback } from "../../../src/store/saved/validation/feedback.js";
 import { removeExpiredPins } from "../../../src/store/saved/validation/pins.js";
 import { pendingCheck } from "../../../src/store/saved/draft/check.js";
 import { type CheckContext, contextIdOf } from "../../../src/saved/check/context.js";
@@ -19,6 +20,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
   const { pool, present } = workspace;
   const rowsOf = async (sql: string) => (await pool.query(sql)).rows as Record<string, unknown>[];
   const [live] = await rowsOf("SELECT settings_id, validation_id FROM quasit_activation");
+  const bootstrapValidation = String(live?.validation_id);
   let context: CheckContext = {
     settings: { id: String(live?.settings_id), digest: "no settings" },
     generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
@@ -53,11 +55,15 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
     context: () => context,
     setContext,
     allowed,
-    bootstrapValidation: String(live?.validation_id),
+    bootstrapValidation,
     rowsOf,
     pins: () => rowsOf("SELECT * FROM quasit_selection_pin ORDER BY actor"),
     checkAttempts: () => rowsOf("SELECT * FROM quasit_check_attempt"),
     pendingCheck: () => pendingCheck(pool),
+    feedback: () => readFeedback(pool),
+    /** What checks have proven, without the empty one that the installation started with. */
+    evidence: async () =>
+      (await rowsOf("SELECT * FROM quasit_validation")).filter(({ id }) => id !== bootstrapValidation),
     /** A session on the clock of the test that deletes snapshots, once it holds the workspace. */
     collector: async () => {
       const client = await pool.connect();

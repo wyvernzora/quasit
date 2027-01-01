@@ -61,7 +61,7 @@ function heldQueue(explicitLimit = 8) {
     await setImmediate();
   };
   const order = () => started.map(({ snapshotId }) => snapshotId);
-  return { ask, started, running, finish, order };
+  return { ask, close: () => queue.close(), started, running, finish, order };
 }
 
 test("a check goes on when its only caller disconnects, and a later caller joins it", async () => {
@@ -314,6 +314,14 @@ test("a save that waits while another fails checks what that one had inherited t
   await expect(failed).resolves.toMatchObject({ status: "unavailable" });
   expect(started).toHaveLength(3);
   expect(running().scope).toMatchObject({ draft: 4n, coverage: tasks(["b", "c", "d"]) });
+});
+
+test("a closed queue takes nothing more", async () => {
+  const { ask, close, started } = heldQueue();
+  await close();
+  const asked = [ask(save(1)), ask(review("one"))];
+  expect(started).toEqual([]);
+  await expect(Promise.all(asked)).resolves.toEqual([{ status: "busy" }, { status: "busy" }]);
 });
 
 test.each([0, -1, 1.5, Number.POSITIVE_INFINITY])("a limit of %d is refused", explicitLimit => {

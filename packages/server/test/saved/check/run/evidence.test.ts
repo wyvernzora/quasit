@@ -38,8 +38,8 @@ withPostgres("the evidence of a check", (url, databaseName) => {
       }
       return validation;
     };
-    const read = (validationId: string, asked: Partial<Parameters<typeof readEvidence>[3]> = {}) =>
-      readEvidence(workspace.pool, evidenceCodec, validationId, {
+    const read = (validationId: string, asked: Partial<Parameters<typeof readEvidence>[2]> = {}) =>
+      readEvidence(workspace.pool, validationId, {
         snapshotId: draftId,
         scope: { kind: "review" },
         ...asked,
@@ -106,11 +106,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
     const { workspace, read, testScope, ...validations } = await validated();
     const { pool } = workspace;
     const bytesOf = async (validationId: string) =>
-      (
-        (await pool.query("SELECT evidence FROM quasit_validation WHERE id = $1", [validationId])).rows as {
-          evidence: Buffer;
-        }[]
-      )[0]?.evidence ?? Buffer.of();
+      (await workspace.evidence()).find(one => one.id === validationId)?.evidence as Buffer;
     const { validationId } = validations[kind];
     const scope = kind === "test" ? testScope : ({ kind: "review" } as const);
     const own = await bytesOf(validationId);
@@ -193,7 +189,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
   it("is held to what was asked for, whatever becomes of the question while it is read", async () => {
     const { validations, readOwn, workspace, evidence } = await stored("full");
     const asked = { snapshotId: "other", scope: { kind: "review" } as const };
-    const reading = readEvidence(workspace.pool, evidenceCodec, validations.full.validationId, asked);
+    const reading = readEvidence(workspace.pool, validations.full.validationId, asked);
     asked.snapshotId = evidence.subject.snapshotId;
     await expect(reading).rejects.toMatchObject(damaged);
     expect(await readOwn()).toEqual(evidence);

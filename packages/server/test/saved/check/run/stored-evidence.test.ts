@@ -104,7 +104,7 @@ test.each<[string, object]>([
 test("evidence of 16 MiB is stored, and none that is a byte longer", () => {
   const most = 16 * 1024 * 1024;
   const ofLength = (padding: number) =>
-    evidenceBytes(evidenceCodec, {
+    evidenceBytes({
       ...evidence,
       context: { ...context, settings: { id: "s1", digest: "d".repeat(padding) } },
     });

@@ -4,7 +4,7 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { list, object } from "../answer.js";
 
-import type { CheckEvidence, EvidenceCodec } from "./evidence.js";
+import type { CheckEvidence } from "./evidence.js";
 
 /** Change it whenever the form of what is written changes, and go on to read the forms before it. */
 const formVersion = 1;
@@ -69,9 +69,15 @@ function requireForm(stored: unknown): StoredEvidence {
   return stored;
 }
 
-/** Evidence as the UTF-8 of its JSON text, beside the version of this form. */
-export const evidenceCodec: EvidenceCodec = {
+/**
+ * Evidence as the UTF-8 of its JSON text, beside the version of this form, which is no concern of the checkers' version
+ * in it. It holds no credential, no error of a provider and nothing that allows anything.
+ */
+export const evidenceCodec = {
   // Checked too, so that nothing is stored that nobody could read or that a host put into the context beside its fields.
-  encode: given => Buffer.from(JSON.stringify(requireForm({ form: formVersion, evidence: given }))),
-  decode: bytes => requireForm(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))).evidence,
+  encode: (given: CheckEvidence): Uint8Array =>
+    Buffer.from(JSON.stringify(requireForm({ form: formVersion, evidence: given }))),
+  /** Reads every form that was ever stored, since evidence can be behind what is live, and throws for any other bytes. */
+  decode: (bytes: Uint8Array): CheckEvidence =>
+    requireForm(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))).evidence,
 };

@@ -43,7 +43,6 @@ describe("the feed of the draft's checks, by the clock", () => {
           times.push(Date.now());
           return Promise.resolve(state.outcome);
         },
-        withdrawSave: () => undefined,
       },
       onFailure: () => undefined,
     });
@@ -214,8 +213,9 @@ withPostgres("the feed of the draft's checks", (url, databaseName) => {
     const waking = feed.wake();
     await expect.poll(() => asked.mock.calls.length).toBe(1);
     feed.close();
+    const closed = queue.close();
     review.resolve(undefined);
-    await Promise.all([reviewed, waking]);
+    await Promise.all([reviewed, waking, closed]);
     expect(executions.map(({ scope }) => scope.kind)).toEqual(["review"]);
     expect(await workspace.pendingCheck()).toBeDefined();
   });

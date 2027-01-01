@@ -41,9 +41,10 @@ export type CheckOutcome<Result> =
   | { readonly status: "unavailable"; readonly execution: CheckExecution; readonly cause: unknown }
   /**
    * No check of this save was started: a save of a newer draft, or of the same one with another selection, replaced it
-   * while it waited, it arrived after a newer draft, or it was withdrawn. The next save to start checks its tasks.
+   * while it waited, it arrived after a newer draft, or the queue was closed. The next save to start checks its tasks.
    */
   | { readonly status: "superseded" }
+  /** Too many wait, or the queue is closed. */
   | { readonly status: "busy" };
 
 export interface CheckQueueOptions<Result> {
@@ -145,6 +146,7 @@ export class SavedCheckQueue<Result> {
   #newestDraft: bigint | undefined;
   /** What replaced, late and failed saves asked for, until the next save starts. */
   #unchecked: Unchecked | undefined;
+  #isClosed = false;
 
   constructor({ worker, explicitLimit }: CheckQueueOptions<Result>) {
     if (!Number.isSafeInteger(explicitLimit) || explicitLimit < 1) {
@@ -162,15 +164,23 @@ export class SavedCheckQueue<Result> {
     return untilAborted(this.#admit(request), signal);
   }
 
-  /** Have the save that waits its turn not started. The next save to start checks its tasks. */
-  withdrawSave() {
+  /** Start no other check, not even one that waits its turn. Resolves once the one that runs has come to its end. */
+  async close() {
+    this.#isClosed = true;
     if (this.#save) {
       this.#supersede(this.#save);
       this.#save = undefined;
     }
+    for (const { completion } of this.#explicit.splice(0)) {
+      completion.resolve({ status: "busy" });
+    }
+    await this.#active?.completion.promise;
   }
 
   #admit(asked: CheckRequest): Promise<CheckOutcome<Result>> {
+    if (this.#isClosed) {
+      return Promise.resolve({ status: "busy" });
+    }
     const request = ownRequest(asked);
     const key = requestKey(request);
     const { scope, ...selection } = request;

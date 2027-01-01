@@ -2,13 +2,11 @@ import { onTestFinished } from "vitest";
 
 import { savedChecks, type SavedCheckOptions } from "../../../src/saved/check/open.js";
 import type { CheckFinding, CheckReport, CheckResult } from "../../../src/saved/check/result.js";
-import { evidenceCodec } from "../../../src/saved/check/run/stored-evidence.js";
 import { requiredCases, requiredTasks } from "../../../src/saved/check/scope.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { ObjectId } from "../../../src/saved/identity/ids.js";
 import type { TaskSelection } from "../../../src/saved/prepare/attempt/coordinator.js";
 import type { Saving } from "../../../src/saved/save/selection.js";
-import { readFeedback } from "../../../src/store/saved/validation/feedback.js";
 import type { decisions } from "../durable/decisions.js";
 
 import { checkingWorkspace } from "./checking.js";
@@ -55,7 +53,7 @@ interface GivenOptions extends Partial<SavedCheckOptions> {
 
 export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await checkingWorkspace(url, opening);
-  const { rules, rowsOf, bootstrapValidation, pool } = workspace;
+  const { rules } = workspace;
   const failures: unknown[] = [];
 
   /** The checks of a server, that of `saving`. Their feed is closed with the test. */
@@ -74,12 +72,11 @@ export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeo
         },
       },
       checker: { check: ({ subject }) => check(subject) },
-      evidence: evidenceCodec,
       onFailure: cause => failures.push(cause),
       ...options,
     });
     onTestFinished(() => {
-      opened.draft.close();
+      void opened.close();
     });
     return opened;
   };
@@ -88,10 +85,6 @@ export async function checkWorkspace(url: string, opening: Pick<ReturnType<typeo
     ...workspace,
     checks,
     failures,
-    feedback: () => readFeedback(pool),
-    /** What checks have proven, without the empty one that the installation started with. */
-    evidence: async () =>
-      (await rowsOf("SELECT * FROM quasit_validation")).filter(({ id }) => id !== bootstrapValidation),
   };
 }
 
