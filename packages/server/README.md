@@ -1573,12 +1573,18 @@ other connections than those that `guardedHolder` makes with these drivers.
 - **The messages of a session** are `initialize`, `notifications/initialized`, each page of `tools/list` and an answer
   to what the server asks meanwhile, such as a `ping`. Each has the check of a call, without the tool, and needs one
   granted binding to the source, which is the call's own where it is for a call. Calls that share a handshake have it
-  checked for the one that began it. None is sent once the connection was replaced.
+  checked for the one that began it. None is sent once the connection was replaced, except that a call which was sent
+  goes on to answer its server on the connection that it began on. What a driver does for one call or one listing has
+  its checks made one after another, so they hold one session of the database at most, however much a server asks.
 - **Nothing else** is sent, but for the [notice of a cancellation](../driver-mcp/README.md), which begins nothing and
   has no check.
 - **A check that fails** or came a second or more before its request ends the run as `internal`, as one of
   [the owner](#sources-of-tools) does, also while the sources are asked. One that finds the source, the binding or a
-  lease lost is an answer, and only its request is not sent.
+  lease lost is an answer.
+- **A request that is refused** ends the call or the listing that it is for at once, by that error, whatever the driver
+  makes of it. Nothing more is sent for it, and its checks that are still under way end with it, so one that fails only
+  then is no matter of the run. The one exception is a call that was sent and whose run is then asked to be cancelled:
+  its answers to the server are refused, and it goes on until it is decided what comes of the run.
 
 ### One request for each call to a connection
 
@@ -1600,17 +1606,14 @@ request begins. It is given what carries the call out, which gets the source and
    somebody asked for the run to be cancelled, the runs close or a time is over, and that the connection was not replaced or closed since step 1, not even by a
    change that was rolled back.
 
-- **The first refusal** of `recheck` or `start` is what the call ends with, also when the driver catches it or makes
-  another error of it, and nothing begins on that connection after it. The caller is told once the driver's result
-  has settled.
 - **A connection that was replaced** before the request began does not end the call of a run, neither when `start`
   refuses for that nor when the driver failed by itself meanwhile. The run waits until nothing uses the old connection,
   lets go of it and begins again at step 1, also if the old one no longer listed the tool. A poll fails with a
   `PollSupersededError` then, since it is to be decided anew. If the call is stopped or its time is over during that
   wait, the caller is told at once. What `recheck` refuses does end the call.
-- **The end of the run's time** does not end what the driver waits for in step 2, nor a `recheck` that waits for a lock
-  in the database. An abort of the call's signal ends such a `recheck`; the driver has to heed the signal itself.
-  However late either ends, no request begins after that.
+- **The end of the run's time** aborts the call's signal. The caller is told at once, and a `recheck` that waits for a
+  lock in the database ends. The driver has to heed the signal itself. However late it does, no request begins after
+  that.
 - **A request that has begun** is never begun again, whatever it ends with. Whether it arrived is not known.
 - **The connection is held** until nothing of the call uses it any more, which can be long after the result, also if
   the call was refused or its credential changed. `released` tells when. A call never holds two.

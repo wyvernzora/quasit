@@ -1,13 +1,8 @@
 import { type Handoff, handOff, type HeldCall, StaleHoldError } from "./handoff.js";
 import { type Hold, holdWhenReady, refuseSuperseded, type Sending } from "./hold.js";
+import { endsRun } from "./recheck.js";
+import type { Carrying } from "./scope.js";
 import { onStop } from "./stop-check.js";
-
-/** What goes on over a held connection. */
-export interface Carrying<T> {
-  readonly result: Promise<T>;
-  /** Settles once nothing of it uses the connection any more, which can be long after the result. */
-  readonly settled: Promise<unknown>;
-}
 
 export interface Sent<T> {
   readonly result: Promise<T>;
@@ -65,27 +60,21 @@ async function carryOutOn<T>(hold: Hold, handoff: Handoff, { carryOut, answer }:
   const result = carrying.then(({ result }) => result);
   // Listened to from the start, since it can reject before the result is there.
   const ended = Promise.allSettled([carrying.then(({ settled }) => settled)]);
-  await Promise.allSettled([result]);
-  const refusal = handoff.refusal();
-  const isOver = !isOutdated(hold, handoff);
-  if (isOver && refusal) {
-    answer.reject(refusal.error);
-  } else if (isOver) {
+  const [end] = await Promise.allSettled([result]);
+  const isOver = end.status === "fulfilled" || !isOutdated(hold, handoff, end.reason);
+  if (isOver) {
     answer.resolve(result);
   }
   return { ended, isOver };
 }
 
-/** Whether nothing was sent and that may only be so because the connection was replaced. */
-function isOutdated(hold: Hold, handoff: Handoff) {
+/** Whether nothing was sent and that may only be so because the connection was replaced. What ends the run ends it all the same. */
+function isOutdated(hold: Hold, handoff: Handoff, failure: unknown) {
   if (handoff.isStarted()) {
     return false;
   }
-  const refusal = handoff.refusal();
-  if (refusal) {
-    return refusal.error instanceof StaleHoldError;
-  }
-  // It failed by itself, as a list can on a connection that is being replaced. The hold is used up before anything else
-  // is looked at, so that nothing begins on it any more, also if the connection comes back.
-  return !hold.start(() => true) || !hold.isCurrent();
+  // It can have failed by itself, as a list can on a connection that is being replaced. The hold is used up before
+  // anything else is looked at, so that nothing begins on it any more, also if the connection comes back.
+  const isReplaced = !hold.start(() => true) || !hold.isCurrent() || failure instanceof StaleHoldError;
+  return isReplaced && !endsRun(failure);
 }

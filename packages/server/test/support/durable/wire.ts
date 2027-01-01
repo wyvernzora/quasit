@@ -17,7 +17,7 @@ import { fenced } from "./fence.ts";
 import { graphOf, taskOf } from "./graph.ts";
 import { gate } from "./library.ts";
 import type { OwnedRun } from "./local-changes.ts";
-import { changeHost } from "./local-writes.ts";
+import { changeHost, type Send } from "./local-writes.ts";
 import { readyConnections } from "./ready-connections.ts";
 
 /** Node's own types say nothing of this method, by which an agent finds or makes the socket of a request. */
@@ -64,6 +64,12 @@ export function holdConnects(port: string) {
 
 const never = new AbortController().signal;
 
+interface Wiring {
+  readonly connected?: (holder: RunConnections["holder"]) => RunConnections;
+  /** Stands between the checks and the database. */
+  readonly send?: Send;
+}
+
 /**
  * A run that another process executes, whose sources are asked and called from here, over the drivers of durable runs
  * to what listens on this machine. Every check is made in the database that has the run.
@@ -72,7 +78,7 @@ export function wiredRun(
   world: OwnedRun,
   connections: JsonObject,
   targets: string[],
-  connected: (holder: RunConnections["holder"]) => RunConnections = readyConnections,
+  { connected = readyConnections, send }: Wiring = {},
 ) {
   onTestFinished(runsTime.reset);
   const holder = guardedHolder(() => ({ value: "fake-credential" }));
@@ -84,7 +90,7 @@ export function wiredRun(
   const terms = currentTerms(graph, { tools: [], policy, connections: holder });
   const reach = {
     connections: connected(holder),
-    host: changeHost(world.database, world.pool),
+    host: changeHost(world.database, world.pool, send),
     owner: () => world.owner,
     leases: () => [],
   };

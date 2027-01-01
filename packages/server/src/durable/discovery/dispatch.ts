@@ -13,9 +13,9 @@ import { type Call, execute, type Guards, refuseEnded, refuseOther, refuseRevoke
 import { type Reach, reaching } from "./reach.js";
 import type { HeldCall } from "./sending/handoff.js";
 import type { Sending } from "./sending/hold.js";
-import { type Carrying, sendOnce } from "./sending/once.js";
+import { sendOnce } from "./sending/once.js";
 import { endsRun } from "./sending/recheck.js";
-import { type Authorize, within } from "./sending/scope.js";
+import { type Authorize, type Carrying, within } from "./sending/scope.js";
 import { unavailable } from "./sources.js";
 
 export interface Dispatching extends Guards {
@@ -130,7 +130,8 @@ async function callSource(dispatching: Dispatching, call: Call) {
   );
   dispatching.late.add(released);
   void released.then(() => dispatching.late.delete(released));
-  return result;
+  // Before the task hears of it, which could catch the error and go on.
+  return result.catch((error: unknown) => stopIfLost(dispatching, call, error));
 }
 
 function sendingOf({ reach, policy, closing, clock, fence }: Dispatching, call: Call, pin: SourcePin): Sending {
@@ -145,46 +146,25 @@ function noteHandOff({ handedOff }: Dispatching, { path }: Call) {
   }
 }
 
-/** Stops the run as soon as a check of its request fails, since a driver can make another error of that or wait on. */
-function stoppingRun(dispatching: Dispatching, call: Call, authorize: Authorize): Authorize {
-  return async signal => {
-    const start = await authorize(signal).catch((error: unknown) => stopIfLost(dispatching, call, error));
-    return () => {
-      try {
-        start();
-      } catch (error) {
-        if (endsRun(error)) {
-          dispatching.stop(error);
-        }
-        throw error;
-      }
-    };
-  };
-}
-
 /** List and call over the connection of this name. */
 function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connection: string): Carrying<JsonObject> {
-  const scope = { connection, setUp: stoppingRun(dispatching, call, held.setUp) };
-  const listAndCall = async () => {
-    const tools = await within(scope, () => listTools(held.source, call.signal)).catch(() => {
+  let tool: HostTool | undefined;
+  const send: Authorize = async signal => {
+    await held.recheck(tool, signal);
+    return () => {
+      held.start(() => {
+        noteHandOff(dispatching, call);
+      });
+    };
+  };
+  return within({ connection, signal: call.signal, setUp: held.setUp, call: send }, async signal => {
+    const tools = await listTools(held.source, signal).catch(() => {
       throw unavailable();
     });
     // Again, since the run and the policy can have changed while the source answered.
     await stayOwner(dispatching, call);
     refuseRevoked(dispatching, call);
-    const tool = tools.get(call.binding.target);
-    const send: Authorize = async signal => {
-      await held.recheck(tool, signal);
-      return () => {
-        held.start(() => {
-          noteHandOff(dispatching, call);
-        });
-      };
-    };
-    return within({ ...scope, call: stoppingRun(dispatching, call, send) }, async () =>
-      execute(dispatching, call, tool),
-    );
-  };
-  const result = listAndCall();
-  return { result, settled: result };
+    tool = tools.get(call.binding.target);
+    return execute(dispatching, { ...call, signal }, tool);
+  });
 }

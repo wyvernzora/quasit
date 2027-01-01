@@ -2,21 +2,31 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { Check, HandedRequest, HandOff } from "@quasit/connections";
 
+import { oneAtATime, type Queue } from "../../../server/one-at-a-time.js";
+import { unlessAborted } from "../../cancellation/gate.js";
+import { CancellationRequestedError } from "../../cancellation/requested.js";
+
 /** Checks that one request may be sent, and answers what to call right before it is, which throws if it no longer may. */
 export type Authorize = (signal: AbortSignal) => Promise<() => void>;
 
-/** What a driver may send while it does one thing for a run. */
+/** What a driver may send while it does one thing for a run: a call, or the listing of a source. */
 export interface Scope {
   /** The one connection that it may send on. */
   readonly connection: string;
-  /** Asked for each message that makes a session or lists tools. */
+  /** Aborts when nobody waits any more for what the driver does. */
+  readonly signal: AbortSignal;
+  /** Asked for each message that makes a session, lists tools or answers the server. */
   readonly setUp: Authorize;
   /** Asked for the request of the call itself. Without it there is none. */
   readonly call?: Authorize;
 }
 
 interface Opened extends Scope {
-  isOver: boolean;
+  /** Only the first reason counts, and none once `signal` has aborted. */
+  readonly end: (reason: unknown) => void;
+  /** One after another, or a server that asks much at once would take every session of the database. */
+  readonly checks: Queue;
+  isCallSent: boolean;
 }
 
 const scopes = new AsyncLocalStorage<Opened>();
@@ -32,14 +42,31 @@ export class UnauthorizedRequestError extends Error {
   override name = "UnauthorizedRequestError";
 }
 
-/** Let a driver send what the scope allows for as long as `work` takes, and nothing that it began for that later. */
-export async function within<T>(scope: Scope, work: () => Promise<T>): Promise<T> {
-  const opened: Opened = { ...scope, isOver: false };
-  try {
-    return await scopes.run(opened, work);
-  } finally {
-    opened.isOver = true;
-  }
+/** What goes on over a held connection. */
+export interface Carrying<T> {
+  readonly result: Promise<T>;
+  /** Settles once nothing of it uses the connection any more, which can be long after the result. */
+  readonly settled: Promise<unknown>;
+}
+
+/**
+ * Let a driver send what the scope allows until the result is there, and nothing that it began for that later. The first
+ * refusal of a request is the result at once, whatever the driver makes of it. The signal tells the driver of every
+ * end, and the checks that are still under way end by it too.
+ */
+export function within<T>(scope: Scope, work: (signal: AbortSignal) => Promise<T>): Carrying<T> {
+  const ending = new AbortController();
+  const signal = AbortSignal.any([scope.signal, ending.signal]);
+  const end = (reason: unknown) => {
+    ending.abort(reason);
+  };
+  const worked = scopes.run({ ...scope, signal, end, checks: oneAtATime(), isCallSent: false }, async () =>
+    work(signal),
+  );
+  const result = unlessAborted(signal, worked).finally(() => {
+    end(new UnauthorizedRequestError("The call that asked for the request has ended"));
+  });
+  return { result, settled: Promise.allSettled([worked]) };
 }
 
 /**
@@ -56,11 +83,10 @@ export function guardOf(purposeOf: (method: string) => "setUp" | "call" | undefi
       if (!authorize || scope.connection !== request.connection) {
         throw new UnauthorizedRequestError("No call asked for the request");
       }
-      refuseOutside(scope);
-      const start = await authorize(signal);
+      const start = await checked(scope, authorize, signal);
       authorized.set(request, () => {
-        refuseOutside(scope);
-        start();
+        begin(scope, start);
+        scope.isCallSent ||= purpose === "call";
       });
     },
     handOff: request => {
@@ -73,8 +99,35 @@ export function guardOf(purposeOf: (method: string) => "setUp" | "call" | undefi
   };
 }
 
-function refuseOutside({ isOver }: Opened) {
-  if (isOver) {
-    throw new UnauthorizedRequestError("The call that asked for the request has ended");
+/** A request that ends while it is checked is not refused, and what asked for it goes on. */
+async function checked(scope: Opened, authorize: Authorize, signal: AbortSignal) {
+  const ended = AbortSignal.any([scope.signal, signal]);
+  try {
+    return await scope.checks.run(async () => {
+      ended.throwIfAborted();
+      return authorize(ended);
+    });
+  } catch (error) {
+    if (!signal.aborted) {
+      refuse(scope, error);
+    }
+    throw error;
+  }
+}
+
+function begin(scope: Opened, start: () => void) {
+  scope.signal.throwIfAborted();
+  try {
+    start();
+  } catch (error) {
+    refuse(scope, error);
+    throw error;
+  }
+}
+
+/** A call that was sent goes on when its run is only asked to be cancelled, until it is decided what comes of that. */
+function refuse({ isCallSent, end }: Opened, error: unknown) {
+  if (!(isCallSent && error instanceof CancellationRequestedError)) {
+    end(error);
   }
 }

@@ -6,8 +6,9 @@ import { storedTool } from "../../../../dist/durable/admission/terms.js";
 import { ConfirmedCancellationError } from "../../../../dist/durable/cancellation/attempts.js";
 import type { HeldCall } from "../../../../dist/durable/discovery/sending/handoff.js";
 import { PollSupersededError, type Sending } from "../../../../dist/durable/discovery/sending/hold.js";
-import { type Carrying, sendOnce } from "../../../../dist/durable/discovery/sending/once.js";
+import { sendOnce } from "../../../../dist/durable/discovery/sending/once.js";
 import type { Checking } from "../../../../dist/durable/discovery/sending/recheck.js";
+import type { Carrying } from "../../../../dist/durable/discovery/sending/scope.js";
 import { timeLeft } from "../../../support/durable/clock.ts";
 import { patience } from "../../../support/durable/hosted.ts";
 import { fenced } from "../../../support/durable/fence.ts";
@@ -162,24 +163,31 @@ it.each(points.flatMap(point => Object.entries(stops).map(([what, given]) => ({ 
   },
 );
 
+const tooLongAgo = { name: "FailedCheckError", message: "The check of a request was too long ago" };
+
 it.each([
+  { what: "a second after its check", leases: [], error: tooLongAgo },
   {
-    what: "a second after its check",
+    what: "a second after its check, also if its connection was replaced",
     leases: [],
-    error: { name: "FailedCheckError", message: "The check of a request was too long ago" },
+    replaced: true,
+    error: tooLongAgo,
   },
   {
     what: "once a lease that it does not use has ended since its check",
     leases: [{ key: "unrelated", id: "id-sentinel", expiresAt: 1_000, position: 0 }],
     error: { code: "lease_lost", message: "Leases were lost" },
   },
-])("a call begins no request $what, and is not checked again", async ({ leases, error }) => {
+])("a call begins no request $what, and is not checked again", async ({ leases, replaced = false, error }) => {
   const world = await deskWorld(checkingWith({ leases: () => leases }));
   const at = gate();
   const { result } = sendOnce(world.sending, driverOf({ handoff: at }).carryOut);
   const refused = expect(result).rejects.toMatchObject(error);
   await expect.poll(at.come, patience).toBe(1);
   runsTime.block(1_000);
+  if (replaced) {
+    await world.rotate().install();
+  }
   at.open();
   await refused;
   expect(at.come()).toBe(1);
@@ -356,42 +364,17 @@ it.each(["loses its answer", "fails as it is begun"])("a request that %s is not 
   expect(begun).toHaveBeenCalledOnce();
 });
 
-it("a call that was not checked begins nothing, and one that was refused begins nothing after that", async () => {
+it("a call that was not checked begins nothing", async () => {
   const world = await deskWorld(checkingWith());
   const begun = vi.fn(() => Promise.resolve({}));
-  const carryOut = (first: (call: HeldCall) => Promise<unknown>) => (call: HeldCall) => {
-    // As a driver that keeps what it met to itself.
-    const result = first(call)
-      .catch(() => call.recheck(tool))
-      .then(() => call.start(begun))
-      .catch(() => ({ fabricated: true }));
-    return { result, settled: result };
-  };
-  const unchecked = sendOnce(
-    world.sending,
-    carryOut(async call => call.start(begun)),
-  );
-  await expect(unchecked.result).rejects.toThrow("only once it was checked");
-  const missing = sendOnce(
-    world.sending,
-    carryOut(call => call.recheck(undefined)),
-  );
-  await expect(missing.result).rejects.toStrictEqual(refusal);
-  expect(begun).not.toHaveBeenCalled();
-});
-
-it("a call whose driver throws at once after a refusal ends with the refusal", async () => {
-  const world = await deskWorld(checkingWith());
-  const carryOut = (call: HeldCall): Carrying<JsonObject> => {
-    try {
-      return call.start(() => ({ result: Promise.resolve({}), settled: Promise.resolve() }));
-    } catch {
-      throw new Error("no session");
-    }
-  };
+  const carryOut = (call: HeldCall) => ({
+    result: Promise.resolve().then(() => call.start(begun)),
+    settled: Promise.resolve(),
+  });
   const { result, released } = sendOnce(world.sending, carryOut);
   await expect(result).rejects.toThrow("only once it was checked");
   await released;
+  expect(begun).not.toHaveBeenCalled();
   expect(held(world)).toBe(0);
 });
 

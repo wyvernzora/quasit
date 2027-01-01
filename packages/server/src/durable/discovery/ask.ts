@@ -4,7 +4,7 @@ import type { Edge } from "../admission/graph.js";
 import type { SourcePin } from "../frames/kinds.js";
 
 import { type Reach, reaching } from "./reach.js";
-import { firstRefusal, settingUp } from "./sending/handoff.js";
+import { settingUp } from "./sending/handoff.js";
 import { holdWhenReady } from "./sending/hold.js";
 import { isOfRun } from "./sending/recheck.js";
 import { within } from "./sending/scope.js";
@@ -41,17 +41,16 @@ export async function askSource(pin: SourcePin, { reach, edges, stops, late }: A
     hold?.release();
     return undefined;
   }
-  const refusals = firstRefusal();
-  const scope = { connection: pin.name, setUp: settingUp(asking, hold, refusals) };
-  const listing = within(scope, () => listTools(hold.source, stops.signal)).finally(hold.release);
-  late.add(listing);
-  // The error of a source can carry a URL or a credential.
-  const tools = await Promise.race([listing, whenAborted(stops.signal)]).catch(() => undefined);
-  const refusal = refusals.refusal();
-  // Before the time, which a check that failed can have used up.
-  if (refusal && isOfRun(refusal.error)) {
-    throw refusal.error;
-  }
+  const scope = { connection: pin.name, signal: stops.signal, setUp: settingUp(asking, hold) };
+  const { result, settled } = within(scope, signal => listTools(hold.source, signal));
+  late.add(settled.finally(hold.release));
+  const tools = await result.catch((error: unknown) => {
+    if (isOfRun(error)) {
+      throw error;
+    }
+    // The error of a source can carry a URL or a credential.
+    return undefined;
+  });
   return !isOver(stops) && hold.isCurrent() ? tools : undefined;
 }
 
@@ -63,11 +62,3 @@ function isOver(stops: StopConditions) {
     return true;
   }
 }
-
-const whenAborted = (signal: AbortSignal) =>
-  new Promise<never>((_, reject) => {
-    const stop = () => {
-      reject(new Error("Stopped"));
-    };
-    signal.addEventListener("abort", stop, { once: true });
-  });

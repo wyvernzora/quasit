@@ -1,9 +1,17 @@
 import { expect, it, vi } from "vitest";
 
-import { type Authorize, guardOf, type Scope, within } from "../../../../src/durable/discovery/sending/scope.js";
+import {
+  type Authorize,
+  guardOf,
+  type Scope,
+  within as opened,
+} from "../../../../src/durable/discovery/sending/scope.js";
 
 const { signal } = new AbortController();
+const within = <T>(scope: Scope, work: () => Promise<T>) => opened(scope, work).result;
 const guard = guardOf(method => (method === "tools/call" ? "call" : method === "initialize" ? "setUp" : undefined));
+/** Resolves once whatever was due has run. */
+const turn = () => new Promise(resolve => setImmediate(resolve));
 const requestOf = (method = "tools/call", connection = "desk") => Object.freeze({ connection, method });
 
 /** What a driver does for a request. */
@@ -19,7 +27,7 @@ function open(given: Partial<Scope> = {}) {
     (what: string): Authorize =>
     () =>
       Promise.resolve(() => void sent.push(what));
-  const scope: Scope = { connection: "desk", setUp: letting("set-up"), call: letting("call"), ...given };
+  const scope: Scope = { connection: "desk", signal, setUp: letting("set-up"), call: letting("call"), ...given };
   return { scope, sent };
 }
 
@@ -48,8 +56,8 @@ it.each([
 });
 
 const listing = (): Scope => {
-  const { connection, setUp } = open().scope;
-  return { connection, setUp };
+  const { setUp } = open().scope;
+  return { connection: "desk", signal, setUp };
 };
 
 const unchecked = () =>
@@ -84,7 +92,7 @@ async function begunLate() {
   const ended = Promise.withResolvers<undefined>();
   const setUp = vi.fn<Authorize>();
   let late: Promise<void> | undefined;
-  await within({ connection: "desk", setUp }, () => {
+  await within({ connection: "desk", signal, setUp }, () => {
     late = ended.promise.then(() => send(requestOf("initialize")));
     return Promise.resolve();
   });
@@ -93,3 +101,53 @@ async function begunLate() {
     expect(setUp).not.toHaveBeenCalled();
   });
 }
+
+const unavailable = new Error("unavailable");
+const failed = new Error("the database is away");
+
+it.each([
+  ["as it is checked", () => Promise.reject(unavailable)],
+  [
+    "as it is handed over",
+    () =>
+      Promise.resolve(() => {
+        throw unavailable;
+      }),
+  ],
+])("the first request that is refused %s ends all at once, whatever the driver does then", async (_, call) => {
+  const setUp = vi.fn<Authorize>();
+  const went = Promise.withResolvers<undefined>();
+  const { result, settled } = opened({ connection: "desk", signal, setUp, call }, async signal => {
+    await send().catch(() => undefined);
+    expect(signal.reason).toBe(unavailable);
+    await expect(send(requestOf("initialize"))).rejects.toBe(unavailable);
+    await went.promise;
+    return "fabricated";
+  });
+  await expect(result).rejects.toBe(unavailable);
+  expect(setUp).not.toHaveBeenCalled();
+  const ended = vi.fn();
+  void settled.then(ended);
+  await turn();
+  expect(ended).not.toHaveBeenCalled();
+  went.resolve(undefined);
+  await settled;
+});
+
+it("what has its result hears of no check any more, and ends those that are under way", async () => {
+  const held = Promise.withResolvers<() => void>();
+  let checking: AbortSignal | undefined;
+  const setUp: Authorize = signal => {
+    checking = signal;
+    return held.promise;
+  };
+  let late: Promise<unknown> | undefined;
+  const { result } = opened({ connection: "desk", signal, setUp }, () => {
+    late = send(requestOf("initialize")).catch((error: unknown) => error);
+    return Promise.resolve("done");
+  });
+  await expect(result).resolves.toBe("done");
+  await expect.poll(() => checking?.aborted).toBe(true);
+  held.reject(failed);
+  await expect(late).resolves.toBe(failed);
+});

@@ -35,72 +35,46 @@ export interface Handoff {
   readonly call: HeldCall;
   /** Whether the request was begun, also when beginning it failed. Nothing may begin another then. */
   readonly isStarted: () => boolean;
-  /** The first refusal of a call that was not begun. A driver can have caught it or made another error of it. */
-  readonly refusal: () => { readonly error: unknown } | undefined;
 }
 
-/** Lets the call begin one request on what is held, and none after a refusal, whatever is asked again. */
+/** Lets the call begin one request on what is held. */
 export function handOff(sending: Sending, hold: Hold): Handoff {
   let isStarted = false;
   let checked: Checked | undefined;
-  const { refuse, refusal } = firstRefusal();
   const recheck: HeldCall["recheck"] = async (found, signal) => {
     checked = undefined;
-    checked = await recheckCall(during(sending, signal), found).catch(refuse);
+    checked = await recheckCall(during(sending, signal), found);
   };
-  const setUp = settingUp({ ...sending, edges: [sending.edge] }, hold, { refuse, refusal });
   const start: HeldCall["start"] = initiate => {
     if (isStarted) {
       throw new Error("A call begins one request at most");
     }
-    try {
-      refuseInitiation(sending, hold, checked);
-    } catch (error) {
-      refuse(error);
-    }
-    const begin = () => {
+    refuseInitiation(sending, hold, checked);
+    const started = hold.start(() => {
       isStarted = true;
       return initiate();
-    };
-    const started = refusal() ? undefined : hold.start(begin);
-    return started ? started.value : refuse(new StaleHoldError("The connection was replaced"));
+    });
+    if (!started) {
+      throw new StaleHoldError("The connection was replaced");
+    }
+    return started.value;
   };
-  return {
-    call: { source: hold.source, recheck, start, setUp },
-    isStarted: () => isStarted,
-    refusal: () => (isStarted ? undefined : refusal()),
-  };
+  const setUp = settingUp({ ...sending, edges: [sending.edge] }, hold, () => isStarted);
+  return { call: { source: hold.source, recheck, start, setUp }, isStarted: () => isStarted };
 }
 
-/** The first refusal, which every later one repeats. */
-export function firstRefusal() {
-  let first: { readonly error: unknown } | undefined;
-  return {
-    refusal: () => first,
-    refuse: (error: unknown): never => {
-      first ??= { error };
-      throw first.error;
-    },
-  };
-}
-
-/** Checks each message that is sent over what is held on its own, before the call whose request they make way for. */
-export function settingUp(
-  checking: SourceChecking,
-  hold: Hold,
-  { refuse, refusal }: ReturnType<typeof firstRefusal>,
-): Authorize {
+/**
+ * Checks each message that is sent over what is held on its own: those before the call whose request they make way for,
+ * and then the answers to what the server asks. The call ends on the connection that it began on, so these go out on it
+ * too, also once it was replaced.
+ */
+export function settingUp(checking: SourceChecking, hold: Hold, isCallBegun = () => false): Authorize {
   return async signal => {
-    const checked = await checkSource(during(checking, signal)).catch(refuse);
+    const checked = await checkSource(during(checking, signal));
     return () => {
-      try {
-        refuseOutdated(checked, checking.stops, hold);
-      } catch (error) {
-        refuse(error);
-      }
-      const earlier = refusal();
-      if (earlier) {
-        throw earlier.error;
+      refuseOutdated(checked, checking.stops);
+      if (!isCallBegun()) {
+        refuseReplaced(hold);
       }
     };
   };
@@ -121,11 +95,12 @@ function refuseInitiation(sending: Sending, hold: Hold, checked: Checked | undef
   if (!checked) {
     throw new Error("A call begins its request only once it was checked");
   }
-  refuseOutdated(checked, sending.stops, hold);
+  refuseOutdated(checked, sending.stops);
+  refuseReplaced(hold);
 }
 
-/** Refuse a message whose check no longer holds, or whose connection is no longer the one to send on. */
-function refuseOutdated(checked: Checked, stops: SourceChecking["stops"], hold: Hold) {
+/** Refuse a message whose check no longer holds. */
+function refuseOutdated(checked: Checked, stops: SourceChecking["stops"]) {
   if (!checked.areLeasesHeld()) {
     throw leaseLost();
   }
@@ -133,6 +108,9 @@ function refuseOutdated(checked: Checked, stops: SourceChecking["stops"], hold: 
   if (!checked.isFresh()) {
     throw new FailedCheckError("The check of a request was too long ago");
   }
+}
+
+function refuseReplaced(hold: Hold) {
   if (!hold.isCurrent() || !hold.isReady()) {
     throw new StaleHoldError("The connection was replaced");
   }

@@ -193,10 +193,11 @@ it("a call that is stopped while its source lists keeps the lease until the list
     expect(world.requests).toEqual([`list ${at}`]);
   });
   stopping.abort(new Error("stopped by the test"));
+  await ended;
   await new Promise(setImmediate);
   expect(world.leases).toEqual({ acquired: 1, released: 0 });
   late.resolve([toolOf("a/one")]);
-  await ended;
+  await new Promise(setImmediate);
   expect(world.requests).toEqual([`list ${at}`]);
   released(world, 1);
 });
@@ -213,9 +214,10 @@ it("a call whose source lists until it is stopped ends with its run's time, and 
   await vi.waitFor(() => {
     expect(world.requests).toEqual([`list ${at}`]);
   });
-  running.abort(new Error("the run's time is over"));
+  const over = new Error("the run's time is over");
+  running.abort(over);
   await new Promise(setImmediate);
-  expect(settled.mock.calls).toEqual([[refusal]]);
+  expect(settled.mock.calls).toEqual([[over]]);
   released(world, 1);
 });
 

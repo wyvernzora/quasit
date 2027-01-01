@@ -1,4 +1,3 @@
-import type { ServerResponse } from "node:http";
 import { setTimeout } from "node:timers/promises";
 
 import { expect, it, onTestFinished } from "vitest";
@@ -42,14 +41,6 @@ async function pagedServer() {
     return held;
   };
   return { ...server, hold, connections: { desk: { driver: "mcp", url: server.url } } };
-}
-
-/** One message of the server, as an event on a stream that it leaves open. */
-function streamed(response: ServerResponse, message: object) {
-  if (!response.headersSent) {
-    response.writeHead(200, { "content-type": "text/event-stream", "mcp-session-id": "raw" });
-  }
-  response.write(`data: ${JSON.stringify({ jsonrpc: "2.0", ...message })}\n\n`);
 }
 
 const pages = ["tools/list", "tools/list"];
@@ -151,32 +142,6 @@ it("a source to which no binding is granted any more hears nothing, whatever ano
   expect(shop.methods).toEqual([...opening, ...pages]);
 });
 
-it("an answer to what the server asks during a call is sent, after a check of its own", async () => {
-  const world = await ownedRun();
-  let answerCall: () => void;
-  const server = await serveRaw([tool("one")], ({ id, method }, response) => {
-    if (method === "tools/call") {
-      answerCall = () => {
-        streamed(response, { id, result: done });
-      };
-      streamed(response, { id: "asked", method: "ping" });
-      return true;
-    }
-    if ((id as unknown) === "asked") {
-      response.writeHead(202).end();
-      answerCall();
-      return true;
-    }
-    return false;
-  });
-  const { call, discovered } = wiredRun(world, { desk: { driver: "mcp", url: server.url } }, ["desk/one"]);
-  const listing = await discovered();
-  const called = call(listing, "desk/one", {});
-  await expect.poll(() => server.methods.slice(3), patience).toEqual(["tools/list", "tools/call", undefined]);
-  await expect(called).resolves.toMatchObject({ content: done.content });
-  expect(await dispatched(world.database)).toBe(6);
-});
-
 it("a source is asked once its connection is ready, and for no more once that was replaced", async () => {
   const world = await ownedRun();
   const server = await pagedServer();
@@ -187,11 +152,9 @@ it("a source is asked once its connection is ready, and for no more once that wa
     await replacement.install("account", () => Promise.resolve({ release: () => undefined }));
   };
   const first = change();
-  const { discovered } = wiredRun(world, server.connections, ["desk/two"], holder => ({
-    holder,
-    gates,
-    closureOf: () => ["account"],
-  }));
+  const { discovered } = wiredRun(world, server.connections, ["desk/two"], {
+    connected: holder => ({ holder, gates, closureOf: () => ["account"] }),
+  });
   const held = server.hold("tools/list");
   const listing = discovered();
   await setTimeout(100);
