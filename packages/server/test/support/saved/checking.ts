@@ -4,6 +4,7 @@ import { removeExpiredAttempts } from "../../../src/store/saved/validation/attem
 import { readFeedback } from "../../../src/store/saved/validation/feedback.js";
 import { removeExpiredPins } from "../../../src/store/saved/validation/pins.js";
 import { pendingCheck } from "../../../src/store/saved/draft/check.js";
+import { emptySettingsDigest } from "../../../src/saved/activate/settings/form.js";
 import { type CheckContext, contextIdOf } from "../../../src/saved/check/context.js";
 import type { ExplicitScope } from "../../../src/saved/check/queue.js";
 import type { CheckRules } from "../../../src/saved/check/rules.js";
@@ -22,7 +23,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
   const [live] = await rowsOf("SELECT settings_id, validation_id FROM quasit_activation");
   const bootstrapValidation = String(live?.validation_id);
   let context: CheckContext = {
-    settings: { id: String(live?.settings_id), digest: "no settings" },
+    settings: { id: String(live?.settings_id), digest: emptySettingsDigest },
     generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
     builtins: [],
     connections: [{ id: "c1" as ObjectId, name: "mail", destination: "https://mail.example.test", contracts: "1" }],

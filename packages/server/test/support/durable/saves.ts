@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, onTestFinished, vi } from "vitest";
 
+import { emptySettingsDigest } from "../../../src/saved/activate/settings/form.js";
 import type { SaveRequest } from "../../../src/saved/commands/request.js";
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
 import type { SaveContext } from "../../../src/saved/save/observed.js";
@@ -71,7 +72,7 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
   const parameters = `?options=${encodeURIComponent(`-c search_path=${namespace}`)}`;
   const pool = openPool(url + parameters);
   onTestFinished(() => pool.end());
-  const digests = { membership: membershipDigest({ tasks: [], cases: [] }), settings: "no settings" };
+  const digests = { membership: membershipDigest({ tasks: [], cases: [] }), settings: emptySettingsDigest };
   const setup = await pool.connect();
   await setup.query(`CREATE SCHEMA ${namespace}; BEGIN`);
   await applySavedTables(setup);

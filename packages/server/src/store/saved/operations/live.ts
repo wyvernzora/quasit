@@ -1,0 +1,60 @@
+import type { Digest } from "../../../saved/identity/ids.js";
+import { guarded } from "../../failure.js";
+import type { Queryable } from "../../queryable.js";
+import { MissingRecords } from "../draft/contents.js";
+
+/** What an activation selects, which never changes. */
+export interface ActivatedPair {
+  readonly activationId: string;
+  readonly snapshotId: string;
+  readonly settingsId: string;
+}
+
+export interface SettingsRow {
+  readonly id: string;
+  readonly digest: Digest;
+  readonly bytes: Uint8Array;
+}
+
+const readPair = `SELECT id AS "activationId", snapshot_id AS "snapshotId", settings_id AS "settingsId"
+FROM quasit_activation WHERE id = $1`;
+
+async function onlyRow<Row>(db: Queryable, sql: string, id: string) {
+  const [row] = (await guarded(db.query(sql, [id]))).rows as Row[];
+  if (!row) {
+    throw new MissingRecords();
+  }
+  return row;
+}
+
+export const activatedPair = (db: Queryable, activationId: string) =>
+  onlyRow<ActivatedPair>(db, readPair, activationId);
+
+/** One version of the settings. It never changes, so read it before a decision. */
+export const settingsRow = (db: Queryable, settingsId: string) =>
+  onlyRow<SettingsRow>(db, "SELECT id, digest, policy AS bytes FROM quasit_settings_version WHERE id = $1", settingsId);
+
+const readHeld = 'SELECT name FROM quasit_secrets ORDER BY name COLLATE "C"';
+
+/** The names of the secrets that there are. No value is read. */
+export const heldSecrets = async (db: Queryable): Promise<readonly string[]> =>
+  ((await guarded(db.query(readHeld))).rows as { readonly name: string }[]).map(({ name }) => name);
+
+const readNow = "SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now";
+
+/** What the database's clock says, in epoch milliseconds. */
+export async function databaseNow(db: Queryable) {
+  const { rows } = await guarded(db.query(readNow));
+  return (rows as { readonly now: number }[])[0]?.now ?? NaN;
+}
+
+const readRetired = `SELECT
+  ARRAY(SELECT workflow_id FROM quasit_workflow_guard WHERE retired AND workflow_id = ANY($1::text[])) AS workflows,
+  ARRAY(SELECT subject_id FROM quasit_authority WHERE kind = 'connection' AND subject_id = ANY($1::text[])) AS connections`;
+
+/** Those of the IDs that a removed workflow had, and those that a connection has or had. */
+export async function knownIds(db: Queryable, ids: readonly string[]) {
+  const { rows } = await guarded(db.query(readRetired, [ids]));
+  const [{ workflows, connections }] = rows as [Record<"workflows" | "connections", readonly string[]>];
+  return { workflows: new Set(workflows), connections: new Set(connections) };
+}

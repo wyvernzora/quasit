@@ -10,12 +10,15 @@ export interface WorkspaceHeads extends Heads {
   /** Decimal text, as the windows of commands have it. */
   readonly restoreEpoch: string;
   readonly visibleSeq: bigint;
+  /** Counts the servers that took over the installation. */
+  readonly ownerGeneration: bigint;
 }
 
 type HeadRow = { readonly [Field in keyof WorkspaceHeads]: string };
 
 const columns = `installation_id AS "installationId", restore_epoch AS "restoreEpoch", draft_snapshot AS "draftId",
-  live_activation AS "liveId", draft_seq AS "draftSeq", code_seq AS "codeSeq", visible_seq AS "visibleSeq"`;
+  live_activation AS "liveId", draft_seq AS "draftSeq", code_seq AS "codeSeq", visible_seq AS "visibleSeq",
+  owner_generation AS "ownerGeneration"`;
 
 /**
  * The workspace alone: after a wait for the lock, Postgres reads this row again, but a table joined to it as it was
@@ -26,13 +29,22 @@ const lockWorkspace = `SELECT ${columns} FROM quasit_workspace FOR UPDATE`;
 const advanceDraft = `UPDATE quasit_workspace
 SET draft_snapshot = $1, draft_seq = draft_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 
+const advanceLive = `UPDATE quasit_workspace
+SET live_activation = $1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
+
 function headsOf(rows: readonly unknown[]): WorkspaceHeads {
   const [row] = rows as readonly HeadRow[];
   if (!row) {
     throw new QuasitError(codes.invalid, "The saved installation is not initialized");
   }
-  const { draftSeq, codeSeq, visibleSeq, ...ids } = row;
-  return { ...ids, draftSeq: BigInt(draftSeq), codeSeq: BigInt(codeSeq), visibleSeq: BigInt(visibleSeq) };
+  const { draftSeq, codeSeq, visibleSeq, ownerGeneration, ...ids } = row;
+  return {
+    ...ids,
+    draftSeq: BigInt(draftSeq),
+    codeSeq: BigInt(codeSeq),
+    visibleSeq: BigInt(visibleSeq),
+    ownerGeneration: BigInt(ownerGeneration),
+  };
 }
 
 /** The heads, which nobody else changes until the transaction of `session` ends. */
@@ -41,3 +53,7 @@ export const lockHeads = async (session: Queryable) => headsOf((await guarded(se
 /** Make a stored snapshot the draft, and answer the heads after it. */
 export const selectDraft = async (session: Queryable, draftId: string) =>
   headsOf((await guarded(session.query(advanceDraft, [draftId]))).rows);
+
+/** Make a stored activation live whose snapshot is the one that was, and answer the heads after it. */
+export const selectOperation = async (session: Queryable, activationId: string) =>
+  headsOf((await guarded(session.query(advanceLive, [activationId]))).rows);

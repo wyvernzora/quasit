@@ -72,6 +72,7 @@ withPostgres("the draft that is read for an edit", url => {
       draftSeq: 9_007_199_254_740_993n,
       codeSeq: 0n,
       visibleSeq: 0n,
+      ownerGeneration: 0n,
     });
     await session.query("COMMIT");
   });
