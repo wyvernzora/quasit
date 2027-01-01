@@ -18,9 +18,10 @@ type VersionTable = "quasit_task_version" | "quasit_case_version";
 
 /**
  * Delete up to `limit` snapshots that nothing references, with their members and those versions of the members that
- * nothing else references. A row of any table with a foreign key to a snapshot or to one of its members keeps the
- * whole snapshot, and age never counts. Only versions of the snapshots deleted here are looked at. One that something
- * else references then stays, and stays for good if no snapshot that is deleted later has it.
+ * nothing else references. A row of any table with a foreign key to a snapshot or to one of its members keeps the whole
+ * snapshot, unless the key cascades its delete: such a row goes with what it references, as what came of preparing a
+ * version does. Age never counts. Only versions of the snapshots deleted here are looked at. One that something else
+ * references then stays, and stays for good if no snapshot that is deleted later has it.
  *
  * `session` is one connection inside a read committed transaction of the caller, which holds the row of the head. If
  * this rejects, the caller rolls back and may try again in a new transaction. A snapshot that is referenced while this
@@ -79,7 +80,7 @@ async function lockHead(session: Queryable) {
 }
 
 async function lockUnreferencedSnapshots(session: Queryable, limit: number) {
-  const unreferenced = await unreferencedCondition(session, ["quasit_snapshot", ...memberTables], memberTables);
+  const unreferenced = await unreferencedCondition(session, ["quasit_snapshot", ...memberTables]);
   const locked = await selectedIds(
     session,
     `SELECT id FROM quasit_snapshot AS saved WHERE ${unreferenced} ORDER BY id LIMIT $1::bigint FOR UPDATE`,
@@ -122,21 +123,24 @@ async function deleteUnreferencedVersions(session: Queryable, table: VersionTabl
   return deletedRows(session, `DELETE FROM ${table} AS saved WHERE ${unreferenced}`, locked);
 }
 
-/** Each foreign key to one of the tables $1, by its column for the ID of the snapshot or version, except from $2. */
+/**
+ * Each foreign key to one of the tables $1, by its column for the ID of the snapshot or version. One that cascades its
+ * delete says itself that its rows go with what they reference, so it is left out.
+ */
 const readReferences = `SELECT key.conrelid::regclass::text AS "table", quote_ident(own.attname) AS "column"
 FROM pg_constraint AS key
 CROSS JOIN LATERAL unnest(key.conkey, key.confkey) AS pair(own, target)
 JOIN pg_attribute AS own ON own.attrelid = key.conrelid AND own.attnum = pair.own
 JOIN pg_attribute AS target ON target.attrelid = key.confrelid AND target.attnum = pair.target
-WHERE key.contype = 'f' AND key.confrelid = ANY($1::regclass[]) AND key.conrelid <> ALL($2::regclass[])
-  AND target.attname = CASE WHEN key.confrelid = ANY($3::regclass[]) THEN 'snapshot_id' ELSE 'id' END`;
+WHERE key.contype = 'f' AND key.confrelid = ANY($1::regclass[]) AND key.confdeltype <> 'c'
+  AND target.attname = CASE WHEN key.confrelid = ANY($2::regclass[]) THEN 'snapshot_id' ELSE 'id' END`;
 
 /**
- * That no row references `saved`. The foreign keys are read from the database, so that a table added later keeps what
- * it references without being named here.
+ * That no row keeps `saved` by its reference. The foreign keys are read from the database, so that a table added later
+ * keeps what it references without being named here.
  */
-async function unreferencedCondition(session: Queryable, tables: string[], except: string[] = []) {
-  const { rows } = await guarded(session.query(readReferences, [tables, except, memberTables]));
+async function unreferencedCondition(session: Queryable, tables: string[]) {
+  const { rows } = await guarded(session.query(readReferences, [tables, memberTables]));
   return (rows as { table: string; column: string }[])
     .map(({ table, column }) => `NOT EXISTS (SELECT FROM ${table} AS holder WHERE holder.${column} = saved.id)`)
     .join(" AND ");

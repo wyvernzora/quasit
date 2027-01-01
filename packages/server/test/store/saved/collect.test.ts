@@ -5,6 +5,7 @@ import { codes } from "@quasit/core";
 
 import type { Queryable } from "../../../src/store/queryable.js";
 import { collectSnapshots } from "../../../src/store/saved/collect.js";
+import { applySavedTables } from "../../../src/store/saved/tables.js";
 import { withPostgres } from "../../support/store/database.js";
 
 import { contents, initialize, inTransaction, savedTables } from "./fixture.js";
@@ -17,6 +18,7 @@ const nothing = { snapshots: 0, taskMembers: 0, caseMembers: 0, taskVersions: 0,
 async function installed(url: string) {
   const { session, observer } = await savedTables(url);
   const { live } = await initialize(session);
+  await applySavedTables(session);
   await session.query(`
     CREATE TABLE review (snapshot_id text REFERENCES quasit_snapshot);
     CREATE TABLE "Test run" ("Snapshot" text REFERENCES quasit_snapshot);
@@ -67,6 +69,15 @@ const validate = (scope: string) =>
 /** A table of references to the members of one kind, by the key of the snapshot and of the task or the case. */
 const createMemberPins = (table: string, action: string) => `CREATE TABLE member_pin (
   snapshot text, member text, FOREIGN KEY (snapshot, member) REFERENCES ${table} ON DELETE ${action})`;
+
+/** What came of preparing the version of `held` for one ABI, and a failed attempt to prepare it for another. */
+const prepareHeld = `
+  INSERT INTO quasit_task_outcome (version_id, abi, authored_digest, diagnostic)
+    VALUES ('held version', 'one', 'digest', 'text');
+  INSERT INTO quasit_task_attempt (version_id, abi, failures, reason) VALUES ('held version', 'other', 1, 'failed')`;
+
+const pinUntil = (expiry: string) =>
+  `INSERT INTO quasit_selection_pin VALUES ('pin', 'actor', 'held', 'context', 'review', NULL, NULL, ${expiry})`;
 
 async function waits(session: Client, observer: Client) {
   const { processID } = session as Client & { processID: number };
@@ -151,6 +162,21 @@ withPostgres("the collection of saved snapshots", url => {
     expect(await complete(observer)).toEqual(["held"]);
   });
 
+  it.each([
+    ["nothing holds", "SELECT", 0],
+    ["a pin holds", pinUntil("now() + interval '1 hour'"), 1],
+  ])("decides on a prepared version that %s together with its products", async (_, hold, kept) => {
+    const { session, observer } = await installed(url());
+    await saveSnapshots(session, ["held"]);
+    await session.query(`${prepareHeld}; ${hold}`);
+    await expect(collect(session, 10)).resolves.toMatchObject({ snapshots: 1 - kept, taskVersions: 1 - kept });
+    const rest = await Promise.all(
+      ["quasit_task_outcome", "quasit_task_attempt"].map(table => ids(observer, table, "version_id")),
+    );
+    const held = Array.from({ length: kept }, () => "held version");
+    expect([await ids(observer, "quasit_task_version"), ...rest]).toEqual([held, held, held]);
+  });
+
   it("waits for whoever holds the head", async () => {
     const { session, observer } = await installed(url());
     await saveSnapshots(session, ["left"]);
@@ -189,9 +215,8 @@ withPostgres("the collection of saved snapshots", url => {
   });
 
   it.each([
-    ["quasit_snapshot_task", "task", "CASCADE"],
-    ["quasit_snapshot_case", "case", "CASCADE"],
     ["quasit_snapshot_task", "task", "SET NULL"],
+    ["quasit_snapshot_case", "case", "SET NULL"],
     ["quasit_snapshot_task", "task", "NO ACTION"],
   ])(
     "keeps a snapshot whose member in %s, a %s, is pinned while it waits, by a key that does %s",
@@ -238,7 +263,7 @@ withPostgres("the collection of saved snapshots", url => {
     await untilItWaits(session, observer);
     // It has the lock of the settings, which the save needs too, by the time that it asks for the one of the members.
     const creating = other.query(`CREATE TABLE both_pin (settings_id text REFERENCES quasit_settings_version,
-        snapshot text, task text, FOREIGN KEY (snapshot, task) REFERENCES quasit_snapshot_task ON DELETE CASCADE);
+        snapshot text, task text, FOREIGN KEY (snapshot, task) REFERENCES quasit_snapshot_task ON DELETE SET NULL);
       INSERT INTO both_pin VALUES (NULL, 'pinned', 'task')`);
     const created = await endedOrWaiting(creating, other, observer);
     const saving = await Promise.allSettled([
@@ -259,7 +284,7 @@ withPostgres("the collection of saved snapshots", url => {
   it("sees a foreign key that is being added when it starts", async () => {
     const { session, observer } = await installed(url());
     await saveSnapshots(session, ["free", "pinned"]);
-    await observer.query(`BEGIN; ${createMemberPins("quasit_snapshot_task", "CASCADE")};
+    await observer.query(`BEGIN; ${createMemberPins("quasit_snapshot_task", "SET NULL")};
       INSERT INTO member_pin VALUES ('pinned', 'task')`);
     const collecting = Promise.allSettled([collect(session, 10)]);
     await untilItWaits(session, observer);
@@ -355,7 +380,7 @@ withPostgres("the collection of saved snapshots", url => {
   it("keeps a task version that is pinned while the collection waits for it", async () => {
     const { session, observer } = await installed(url());
     await saveSnapshots(session, ["left"]);
-    await session.query("CREATE TABLE version_pin (version_id text REFERENCES quasit_task_version ON DELETE CASCADE)");
+    await session.query("CREATE TABLE version_pin (version_id text REFERENCES quasit_task_version ON DELETE SET NULL)");
     await observer.query("BEGIN; INSERT INTO version_pin VALUES ('left version')");
     const collecting = Promise.allSettled([collect(session, 10)]);
     await untilItWaits(session, observer);

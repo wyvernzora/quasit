@@ -5,6 +5,7 @@ import { encodeProduct, maxProductBytes } from "../../../../src/saved/prepare/pr
 import { saveDraft } from "../../../../src/saved/save/save.js";
 import { applyDraftSchema } from "../../../../src/store/saved/draft/schema.js";
 import { pendingCheck } from "../../../../src/store/saved/draft/check.js";
+import { collectSnapshots } from "../../../../src/store/saved/collect.js";
 import { readProduct } from "../../../../src/store/saved/products/outcomes.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { createTask, createTasks, completed } from "../../../support/durable/saves.js";
@@ -295,8 +296,8 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
     });
     const removed = coordinator.prepare(asked);
     const request = await begun(0);
-    await pool.query("DELETE FROM quasit_snapshot WHERE id = $1", [asked.snapshotId]);
-    await pool.query("DELETE FROM quasit_task_version WHERE id = $1", [a?.versionId]);
+    const collected = await workspace.stores.decide(({ db }) => collectSnapshots(db, 10));
+    expect(collected).toMatchObject({ taskVersions: 1 });
     answer(0, productOf(request));
     expect(onlyResult(await removed)).toEqual({ state: "stale" });
     expect([await workspace.outcomes(), await workspace.attempts()]).toEqual([[], []]);
