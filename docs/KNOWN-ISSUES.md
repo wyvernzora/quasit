@@ -588,13 +588,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   repeats queries, which the one over the pool for sealed arguments does not. Nothing calls the
   reader yet. To end the connection of a slow query is no fix by itself, since the library takes that
   for a lost connection and repeats the query. A fix must end the library's repetition too.
-- **The proof of a run does not hold its activation to the check that it names.** An admission names a
-  live activation and a check of all that the activation selects.
-  `packages/server/src/saved/read/recomputed.ts` compares the run with both, and not the two with each
-  other, since a change of the settings makes an activation whose own evidence is another. An admission
-  that named another check of all of the same snapshot would be `proven`. What is shown is still what
-  ran. Nothing admits such a run yet. Whoever admits it has to name the check of the last publication or
-  rollback. A fix here would follow the activations back to that one.
+- **A count of an access that is lost from the database begins again at 1.** `requireCounted` in
+  `packages/server/src/store/saved/operations/generations.ts` takes a grant that the settings before did
+  not have for a new one, and so a missing row for one that never was. If the row of a revoked grant was
+  deleted by hand or by damage, the next grant has the count of the first, and terms that were worked
+  out before the revocation (`packages/server/src/saved/admit/terms.ts`) are equal to those of today.
+  Nothing in the server deletes such a row, and nothing admits such a run yet. A fix would ask the
+  earlier activations whether the grant ever was.
+- **A damaged argument of a run can be refused by its history and carried out all the same.** The
+  library spreads what it decoded of the stored arguments over the function of the run. So a stored set
+  of one string, which only a change of the row by hand can make, arrives as one string, while the
+  history (`packages/server/src/durable/history/argument.ts`) answers `invalid_shape`. The string still
+  has to open as the sealed argument of that run. A fix would read the stored value before the run
+  begins.
+- **After a release that prepares tasks otherwise, a live run is refused until something else is
+  published.** A live run rests on the full check of the last publication or rollback, and `runTerms`
+  (`packages/server/src/saved/admit/terms.ts`) refuses a task whose product or ABI is not the one of
+  that check, as `not_checked`. So once a server raises the ABI of a driver and prepares the live tasks
+  anew, every live run that reaches one is refused until a selection that differs in at least one task
+  or case is published or rolled back to. To review the same selection again is refused, as
+  `nothing_changed`. Nothing admits such a run yet. A fix would check the live snapshot again after such
+  a preparation, and let a run rest on that check beside the one of the publication.
 - **Some damage to a saved run is told as an outage.** `SavedRunReader`
   (`packages/server/src/saved/read/reader.ts`) answers `damaged` only for what it recognizes. The
   clear copy of the selectors comes from `admissionOf` as it is, so one without a list of tasks makes
