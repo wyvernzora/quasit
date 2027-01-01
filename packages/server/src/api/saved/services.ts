@@ -1,3 +1,5 @@
+import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
+import type { ClassifiedStatsQuery, readClassifiedStats } from "../../durable/history/summary/stats.js";
 import type { Operating } from "../../saved/activate/selection.js";
 import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
@@ -10,6 +12,12 @@ import type { Queryable } from "../../store/queryable.js";
 
 /** Whether the principal may do one kind of thing, by what `session` reads. */
 export type Right = (session: Queryable, principal: string) => Promise<boolean>;
+
+/** What reads the durable runs, each bound to what it reads them from. */
+export interface RunServices {
+  readonly list: (query: ClassifiedListQuery) => ReturnType<typeof listClassifiedRuns>;
+  readonly stats: (query: ClassifiedStatsQuery) => ReturnType<typeof readClassifiedStats>;
+}
 
 /** What the routes of saved tasks are made of. Nothing of it comes from a request. */
 export interface SavedServices {
@@ -30,4 +38,5 @@ export interface SavedServices {
   /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
   readonly mayStart: Right;
   readonly starting: Requesting;
+  readonly runs: RunServices;
 }

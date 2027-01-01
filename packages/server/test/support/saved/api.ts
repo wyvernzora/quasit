@@ -138,16 +138,20 @@ export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
   );
 }
 
+/** Readers of durable runs that fail, for an installation of which no test reads one. */
+const unreadable = () => Promise.reject(new Error("No runs are read here"));
+const noRuns: SavedServices["runs"] = { list: unreadable, stats: unreadable };
+
 /** What the operations of every workspace are given alike, and the calls of its operations. */
 async function served(
-  given: Omit<SavedServices, "principal" | "ready" | "reader" | "mayRead" | "live" | "mayStart" | "reviewing">,
+  given: Omit<SavedServices, "principal" | "ready" | "reader" | "mayRead" | "live" | "mayStart" | "reviewing" | "runs">,
 ) {
   const { rules, checks } = given;
   const { decide, reads, receiptKey } = given.saving;
   const allowing = () => Promise.resolve(true);
   const services: SavedServices = {
     ...{ principal, ready: () => true, reader: new BodyReader() },
-    ...{ mayRead: allowing, mayStart: allowing },
+    ...{ mayRead: allowing, mayStart: allowing, runs: noRuns },
     live: await installOn(given.saving),
     reviewing: {
       ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },

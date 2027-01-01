@@ -57,12 +57,12 @@ export function runPage(summaries: RunSummary[], query: Query): RunPage {
 }
 
 /** Opaque to clients: base64url of the JSON `[startedAt, runId]`. */
-function writeCursor(at: Position) {
+export function writeCursor(at: Position) {
   return Buffer.from(JSON.stringify(at)).toString("base64url");
 }
 
 /** The position a cursor names, whose length and alphabet the API document has checked. */
-function readCursor(cursor: string): Position | undefined {
+export function readCursor(cursor: string): Position | undefined {
   let value: unknown;
   try {
     value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));

@@ -9,6 +9,13 @@ import { classifiedRun } from "./run.js";
 import { selectionFor, unfinishedStatuses } from "./selection.js";
 import { type ClassifiedStats, classifiedTally } from "./tally.js";
 
+export interface ClassifiedStatsQuery {
+  readonly asked: ReadRunStatsParams;
+  readonly to: number;
+  /** As that of a list. */
+  readonly signal?: AbortSignal;
+}
+
 /**
  * The figures of `classifiedTally`, from one pass over the runs, newest first: all that were created since the window
  * before began, and then only the unfinished ones, however old. Once it asks for those alone it does not find one whose
@@ -21,13 +28,14 @@ import { type ClassifiedStats, classifiedTally } from "./tally.js";
  */
 export async function readClassifiedStats(
   sources: RunSources,
-  { asked, to }: { readonly asked: ReadRunStatsParams; readonly to: number },
+  { asked, to, signal }: ClassifiedStatsQuery,
   { pageSize, maxPages }: ReadBounds = { pageSize: 1_000, maxPages: 1_000 },
 ): Promise<ClassifiedStats> {
   const tally = classifiedTally(asked, to);
   const selection = selectionFor(asked);
   let after: RunPosition | undefined;
   for (let read = 0; read < maxPages; read += 1) {
+    signal?.throwIfAborted();
     const isPastWindows = after !== undefined && after.createdAt < tally.since;
     const { runs, next } = await readRunPage(sources, {
       ...selection,

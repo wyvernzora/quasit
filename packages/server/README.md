@@ -497,6 +497,8 @@ call to be made.
 | `GET /v2/settings`                             | The live settings, the names of the secrets and the connections that could not be built |
 | `POST /v2/settings/changes`                    | What a change of the settings made and left blocked, or all that stands against it      |
 | `POST /v2/runs`                                | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
+| `GET /v2/runs`                                 | The runs, live and test, the latest first, in pages, with filters and finer statuses    |
+| `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -518,6 +520,9 @@ call to be made.
 - The settings are for whoever may change them. A secret is told by its name, and its value is in no answer, no
   refusal and no log. One with another value is another request, so to learn what came of a change, send the very same
   bytes again or look the command up.
+- A page of runs can be short of its limit, or empty, and still have a `next`, since one request reads a bounded
+  number of them. Figures of more runs than that are `422` with `too_many_runs`. Neither reads on once the caller has
+  left. Both tell of every run to whoever has the right to read at all.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -2017,9 +2022,10 @@ that is only in `unknown` used something or nothing, and one with `0` in `tokens
 
 ### Lists and statistics
 
-`src/durable/history/summary/` lists the durable runs and counts them. Nothing serves it yet. It reads the
-runs of this application on every queue and of every epoch, and leaves out a workflow that names no
-application. It never reads an input, a result, a saved step or a stored task.
+`src/durable/history/summary/` lists the durable runs and counts them, for the
+[API of saved tasks](#api-of-saved-tasks-and-cases). It reads the runs of this application on every
+queue and of every epoch, and leaves out a workflow that names no application. It never reads an input, a
+result, a saved step or a stored task.
 
 What a run came to is decided in one place, `classify`, from the status that the library has of it and from
 what is recorded beside it by its ID:

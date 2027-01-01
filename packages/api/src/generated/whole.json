@@ -2355,6 +2355,105 @@
       }
     },
     "/v2/runs": {
+      "get": {
+        "operationId": "listSavedRuns",
+        "x-internal": true,
+        "summary": "List the runs newest first, a page at a time, narrowed by task, status, kind, workflow or origin",
+        "description": "Lists live and test runs by `createdAt`, the newest first, and those of one millisecond by `runId` in reverse code-unit order. Every filter given narrows the list, all of them together. One request looks at a bounded number of runs, so a page can have fewer than `limit`, or none, and a `next` all the same: only a page without `next` is the last. `next` sent back as `after` with the same filters goes on after that place. No run is then answered twice, and none is passed over that was there when the first page was read and still matches when its own is read. Each run is told as it was when its page was read. Not all runs are of one moment.\n",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most runs the page holds, 50 when not given.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only the runs with this status.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedRunStatus"
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "description": "Only the runs of the task with this name, as it was named when they were queued.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "description": "Only the runs of the workflow with this ID, whatever it was named then.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
+            "name": "test",
+            "in": "query",
+            "description": "`true` for test runs only, `false` for the others only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only the runs with this origin.",
+            "schema": {
+              "$ref": "#/components/schemas/RunOrigin"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the page before. It is opaque: build none and read none. One that names no place is `malformed`.\n",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedRunPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      },
       "post": {
         "operationId": "requestRun",
         "x-internal": true,
@@ -2401,6 +2500,96 @@
           },
           "415": {
             "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/runs/stats": {
+      "get": {
+        "operationId": "readSavedRunStats",
+        "x-internal": true,
+        "summary": "Count the runs of a recent window, by status, duration and time slice",
+        "description": "Answers figures for the runs that were created in the window that ends at the request, and for all that have not ended, whenever they were created. The slices are equal, end at `to` and are aligned to no clock or calendar. A run on a boundary counts in the later slice. Every filter given narrows all figures. `too_many_runs` is the answer where more runs would have to be counted than one request reads, since a part would pass for a total: ask for a shorter window or narrow it.\n",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "`1h` has 12 slices of 5 minutes, `24h` has 24 of an hour and is meant when none is given, `7d` has 7 of a day and `30d` has 30 of a day. A day is exactly 24 hours.\n",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "description": "Only the runs of the task with this name, as it was named when they were queued.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "description": "Only the runs of the workflow with this ID, whatever it was named then.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
+            "name": "test",
+            "in": "query",
+            "description": "`true` for test runs only, `false` for the others only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only the runs with this origin.",
+            "schema": {
+              "$ref": "#/components/schemas/RunOrigin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The figures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedRunStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
           },
           "422": {
             "$ref": "#/components/responses/SavedRejected"
@@ -5035,6 +5224,294 @@
           }
         }
       },
+      "SavedRunStatus": {
+        "type": "string",
+        "description": "What is known of a run:\n\n- `queued`: it waits for its turn.\n- `running`: it goes on.\n- `stopping`: it may not go on, since it is not known what became of a call, and has not ended yet.\n- `blocked`: its state is one that the server does not know.\n- `succeeded`: it ended with an output.\n- `skipped`: it did nothing, on purpose.\n- `failed`: it ended without an output, or was stopped by nobody who asked for it.\n- `cancelled`: somebody asked to stop it, and that ended it.\n- `interrupted`: it ended since it is not known what became of a call.\n",
+        "enum": [
+          "queued",
+          "running",
+          "stopping",
+          "blocked",
+          "succeeded",
+          "skipped",
+          "failed",
+          "cancelled",
+          "interrupted"
+        ]
+      },
+      "SavedRun": {
+        "type": "object",
+        "description": "A run without its input, output and calls. Times are in milliseconds since the Unix epoch.\n",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "status",
+          "rawStatus",
+          "createdAt"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SavedRunStatus"
+          },
+          "rawStatus": {
+            "type": "string",
+            "description": "The state as the library that carries out the runs has it, which tells a `blocked` one."
+          },
+          "cause": {
+            "type": "string",
+            "description": "Of a `failed` run that was stopped: by its time limit, or by something that is not known.\n",
+            "enum": [
+              "timeout",
+              "stopped_unknown"
+            ]
+          },
+          "skipReason": {
+            "type": "string",
+            "description": "Of a `skipped` run."
+          },
+          "task": {
+            "type": "string",
+            "description": "The name of the task, as it was when the run was queued."
+          },
+          "workflow": {
+            "type": "object",
+            "description": "The workflow that the run is of, with its name when the run was queued.",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "origin": {
+            "$ref": "#/components/schemas/RunOrigin"
+          },
+          "test": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The run is a test run."
+          },
+          "createdAt": {
+            "type": "integer",
+            "description": "When the run was queued."
+          },
+          "dequeuedAt": {
+            "type": "integer",
+            "description": "When the run last got its turn."
+          },
+          "completedAt": {
+            "type": "integer",
+            "description": "When the run ended, if that was recorded."
+          }
+        }
+      },
+      "SavedRunPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runs"
+        ],
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SavedRun"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "Where the list goes on, unless this page is the last."
+          }
+        }
+      },
+      "SavedRunStats": {
+        "type": "object",
+        "description": "Figures of runs. Times are ISO 8601 in UTC.",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "runs",
+          "previousRuns",
+          "byStatus",
+          "slices",
+          "active"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The start of the window."
+          },
+          "to": {
+            "type": "string",
+            "description": "Its end, by the clock of the server."
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The runs created in the window."
+          },
+          "previousRuns": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The runs created in the window just before it."
+          },
+          "byStatus": {
+            "type": "object",
+            "description": "The runs of the window by status.",
+            "additionalProperties": false,
+            "required": [
+              "queued",
+              "running",
+              "stopping",
+              "blocked",
+              "succeeded",
+              "skipped",
+              "failed",
+              "cancelled",
+              "interrupted"
+            ],
+            "properties": {
+              "queued": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "running": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "stopping": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "blocked": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "succeeded": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "skipped": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "interrupted": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "durationMs": {
+            "type": "object",
+            "description": "The median and 95th percentile by nearest rank of the durations of the runs of the window that ended and were not skipped, in whole milliseconds. Absent when there is none.\n",
+            "additionalProperties": false,
+            "required": [
+              "median",
+              "p95"
+            ],
+            "properties": {
+              "median": {
+                "type": "integer"
+              },
+              "p95": {
+                "type": "integer"
+              }
+            }
+          },
+          "slices": {
+            "type": "array",
+            "description": "The equal slices of the window, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "runs",
+                "failed"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The start of the slice."
+                },
+                "runs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The runs created in it."
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Those of them that failed."
+                }
+              }
+            }
+          },
+          "active": {
+            "type": "object",
+            "description": "The runs that have not ended, whenever they were created. One from before both windows whose state the server does not know can be left out.\n",
+            "additionalProperties": false,
+            "required": [
+              "queued",
+              "running",
+              "stopping",
+              "blocked"
+            ],
+            "properties": {
+              "queued": {
+                "$ref": "#/components/schemas/ActiveRuns"
+              },
+              "running": {
+                "$ref": "#/components/schemas/ActiveRuns"
+              },
+              "stopping": {
+                "$ref": "#/components/schemas/ActiveRuns"
+              },
+              "blocked": {
+                "$ref": "#/components/schemas/ActiveRuns"
+              }
+            }
+          }
+        }
+      },
+      "ActiveRuns": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "oldestCreatedAt": {
+            "type": "string",
+            "description": "Of the oldest one. Absent when there is none."
+          }
+        }
+      },
       "SaveRequest": {
         "type": "object",
         "description": "Edits of the Draft, with what their author saw.",
@@ -6212,7 +6689,8 @@
               "edited",
               "replaced",
               "secret_name",
-              "secret_value"
+              "secret_value",
+              "too_many_runs"
             ]
           },
           "pointer": {
@@ -8895,7 +9373,7 @@
         }
       },
       "SavedRejected": {
-        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`, and a change of the settings that may not be made as it is has `rejections`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts: what it is of has to become smaller, which is the Draft, or the candidate of a review. A change of the settings checks what is live, as far as it lets workflows reach more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it. `unknown_item` is an item that the review does not require. None of the items is accepted then.\n",
+        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`, and a change of the settings that may not be made as it is has `rejections`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts: what it is of has to become smaller, which is the Draft, or the candidate of a review. A change of the settings checks what is live, as far as it lets workflows reach more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it. `unknown_item` is an item that the review does not require. None of the items is accepted then. `too_many_runs` is a request for figures of more runs than are counted at once.\n",
         "content": {
           "application/json": {
             "schema": {

@@ -1,7 +1,9 @@
 import type { Context, Hono } from "hono";
 
-import type { StartCompleted, WorkspaceHeads } from "@quasit/api/internal";
+import type { ListSavedRunsParams, SavedRun, SavedRunPage, StartCompleted, WorkspaceHeads } from "@quasit/api/internal";
 
+import type { ClassifiedRun } from "../../durable/history/summary/run.js";
+import { readCursor, writeCursor } from "../../runs/list.js";
 import { acceptStart } from "../../saved/start/command/accept.js";
 import type { StartOutcome } from "../../saved/start/outcome.js";
 import { requestStart } from "../../saved/start/request.js";
@@ -9,7 +11,7 @@ import { readHeads } from "../../store/saved/draft/heads.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
-import { bodyInput } from "./request.js";
+import { bodyInput, FormRefusal, queryOf } from "./request.js";
 import type { SavedServices } from "./services.js";
 
 type Obstacle = Extract<StartOutcome, { readonly state: "rejected" }>["refusals"][number];
@@ -35,13 +37,45 @@ export function toldStart(c: Context, outcome: StartOutcome, heads: WorkspaceHea
   }
 }
 
+const listParameters = queryOf("listSavedRuns");
+
+export const wireRun = ({ id, ...run }: ClassifiedRun): SavedRun => ({ runId: id, ...run });
+
+/** What a `Date` holds, in milliseconds. */
+const latestTime = 8.64e15;
+
+function placeOf(cursor: string) {
+  const [createdAt = NaN, id = ""] = readCursor(cursor) ?? [];
+  if (!Number.isInteger(createdAt) || createdAt < 0 || createdAt > latestTime) {
+    throw new FormRefusal("malformed");
+  }
+  return { createdAt, id };
+}
+
+async function runPage(
+  { list }: SavedServices["runs"],
+  asked: ListSavedRunsParams,
+  signal: AbortSignal,
+): Promise<SavedRunPage> {
+  const { limit = 50, status, after, ...filters } = asked;
+  const { runs, next } = await list({
+    ...{ limit, asked: filters, signal },
+    ...(status && { status }),
+    ...(after !== undefined && { after: placeOf(after) }),
+  });
+  return { runs: runs.map(wireRun), ...(next && { next: writeCursor([next.createdAt, next.id]) }) };
+}
+
 export function runRoutes(app: Hono, services: SavedServices): [string, string] {
   const path = "/v2/runs";
   const { reader, principal, installationId, starting, saving } = services;
+  app.get(path, allowed(services, services.mayRead), async c =>
+    answer(c, await runPage(services.runs, listParameters(c) as ListSavedRunsParams, c.req.raw.signal)),
+  );
   app.post(path, allowed(services, services.mayStart), async c => {
     const command = await acceptStart(reader, bodyInput(c), { principal, installationId });
     const outcome = await requestStart(starting, command);
     return toldStart(c, outcome, wireHeads(await readHeads(saving.reads)));
   });
-  return [path, "POST"];
+  return [path, "GET, HEAD, POST"];
 }

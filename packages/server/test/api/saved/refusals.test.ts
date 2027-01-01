@@ -71,6 +71,8 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["GET", "/v2/settings", noOperating],
   ["POST", "/v2/settings/changes", noOperating],
   ["POST", "/v2/runs", noStarting],
+  ["GET", "/v2/runs", noReading],
+  ["GET", "/v2/runs/stats", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
 ];
 
@@ -103,6 +105,7 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   oneMatch: [409, "conflict", "not_one_match"],
   textBytes: [422, "rejected", "text_too_large"],
   selection_too_large: [422, "rejected", "selection_too_large"],
+  too_many_runs: [422, "rejected", "too_many_runs"],
   "unknown member": [404, "not_found"],
   check_busy: [503, "busy"],
   check_timeout: [504, "timeout"],

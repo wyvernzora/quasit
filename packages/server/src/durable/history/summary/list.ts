@@ -8,6 +8,8 @@ import { selectionFor } from "./selection.js";
 export interface ClassifiedListQuery extends ClassifiedPageQuery {
   /** The list starts right after it. */
   readonly after?: RunPosition;
+  /** Ends the reading between two pages once nobody waits for the answer. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -22,13 +24,14 @@ export interface ClassifiedListQuery extends ClassifiedPageQuery {
  */
 export async function listClassifiedRuns(
   sources: RunSources,
-  { after, ...query }: ClassifiedListQuery,
+  { after, signal, ...query }: ClassifiedListQuery,
   { pageSize, maxPages }: ReadBounds = { pageSize: 100, maxPages: 10 },
 ): Promise<ClassifiedPage> {
   const selection = selectionFor(query.asked ?? {}, query.status);
   const runs: ClassifiedPage["runs"] = [];
   let page: ClassifiedPage = { runs, ...(after && { next: after }), missing: query.limit };
   for (let read = 0; read < maxPages && page.missing > 0; read += 1) {
+    signal?.throwIfAborted();
     const listed = await readRunPage(sources, {
       ...selection,
       limit: pageSize,

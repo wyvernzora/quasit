@@ -34,6 +34,8 @@ type Refusal =
   | "oneMatch"
   | "textBytes"
   | "selection_too_large"
+  /** More than are counted for one answer. */
+  | "too_many_runs"
   | Extract<SelectionRefusal, { readonly state: "refused" }>["reason"]
   | `check_${CheckFailure}`
   /** What a check goes by that is part of a review or of a change of the settings. Another one goes by what is so then. */
@@ -78,6 +80,7 @@ export const failures = {
   oneMatch: { code: "conflict", reason: "not_one_match" },
   textBytes: { code: "rejected", reason: "text_too_large" },
   selection_too_large: { code: "rejected", reason: "selection_too_large" },
+  too_many_runs: { code: "rejected", reason: "too_many_runs" },
   /** The snapshot does not have the task or the case to test. */
   "unknown member": { code: "not_found" },
   check_busy: { code: "busy" },

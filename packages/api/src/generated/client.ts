@@ -67,6 +67,10 @@ import type {
 } from './types/listRunsParams.js';
 
 import type {
+  ListSavedRunsParams
+} from './types/listSavedRunsParams.js';
+
+import type {
   ListSecrets200
 } from './types/listSecrets200.js';
 
@@ -117,6 +121,10 @@ import type {
 import type {
   ReadRunStatsParams
 } from './types/readRunStatsParams.js';
+
+import type {
+  ReadSavedRunStatsParams
+} from './types/readSavedRunStatsParams.js';
 
 import type {
   ReadSelection
@@ -181,6 +189,14 @@ import type {
 import type {
   SavedPendingResponse
 } from './types/savedPendingResponse.js';
+
+import type {
+  SavedRunPage
+} from './types/savedRunPage.js';
+
+import type {
+  SavedRunStats
+} from './types/savedRunStats.js';
 
 import type {
   SavedWorkspace
@@ -1233,6 +1249,38 @@ export const acknowledgeReview = async (reviewId: SavedId,
 
 
 
+export const getListSavedRunsUrl = (params?: ListSavedRunsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v2/runs?${stringifiedParams}` : `/v2/runs`
+}
+
+/**
+ * Lists live and test runs by `createdAt`, the newest first, and those of one millisecond by `runId` in reverse code-unit order. Every filter given narrows the list, all of them together. One request looks at a bounded number of runs, so a page can have fewer than `limit`, or none, and a `next` all the same: only a page without `next` is the last. `next` sent back as `after` with the same filters goes on after that place. No run is then answered twice, and none is passed over that was there when the first page was read and still matches when its own is read. Each run is told as it was when its page was read. Not all runs are of one moment.
+ * @summary List the runs newest first, a page at a time, narrowed by task, status, kind, workflow or origin
+ */
+export const listSavedRuns = async (params?: ListSavedRunsParams, options?: Parameters<typeof send>[1]): Promise<SavedRunPage> => {
+
+  return send<SavedRunPage>(getListSavedRunsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export const getRequestRunUrl = () => {
 
 
@@ -1251,6 +1299,38 @@ export const requestRun = async (startRequest: StartRequest, options?: Parameter
   {
     ...options,
     ...jsonRequestOptions('POST', startRequest, options?.headers)
+  }
+);}
+
+
+
+export const getReadSavedRunStatsUrl = (params?: ReadSavedRunStatsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v2/runs/stats?${stringifiedParams}` : `/v2/runs/stats`
+}
+
+/**
+ * Answers figures for the runs that were created in the window that ends at the request, and for all that have not ended, whenever they were created. The slices are equal, end at `to` and are aligned to no clock or calendar. A run on a boundary counts in the later slice. Every filter given narrows all figures. `too_many_runs` is the answer where more runs would have to be counted than one request reads, since a part would pass for a total: ask for a shorter window or narrow it.
+ * @summary Count the runs of a recent window, by status, duration and time slice
+ */
+export const readSavedRunStats = async (params?: ReadSavedRunStatsParams, options?: Parameters<typeof send>[1]): Promise<SavedRunStats> => {
+
+  return send<SavedRunStats>(getReadSavedRunStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
