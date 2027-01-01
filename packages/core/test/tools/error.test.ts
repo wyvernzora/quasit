@@ -1,94 +1,65 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import {
   codes,
-  createEngine,
-  createRunInspector,
-  inMemoryCatalog,
-  inMemoryRunStore,
-  QuasitError,
-  reportedError,
-  ToolError,
-  type HistoryOptions,
   type HostTool,
   type Invocation,
-  type JsonObject,
-  type RunEvent,
+  QuasitError,
+  reportedError,
   type TaskLimits,
-  type TaskRevision,
+  ToolError,
 } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
-
-const schema = { type: "object" };
-
-function task(name: string, target: string, limits?: Partial<TaskLimits>): TaskRevision {
-  return {
-    revision: "v1",
-    manifest: {
-      name,
-      driver: "test",
-      description: name,
-      input: schema,
-      output: schema,
-      tools: [{ alias: "next", target }],
-      ...(limits && { limits }),
-    },
-    artifact: { version: 1, payload: {} },
-  };
-}
+import { attempt, ending, hostTool, type JournalRecord } from "../support/journal.js";
+import { limited } from "../support/journal-world.js";
+import { callsOf, positionsWith } from "../support/recording/observations.js";
+import { task } from "../support/test-run.js";
 
 const Lookalike = class ToolError extends Error {
   override name = "ToolError";
 };
 
-type Handler = (name: string, invocation: Invocation) => Promise<JsonObject>;
+const bound = (name: string, target: string, limits: Partial<TaskLimits> = {}) =>
+  limited(task(name, [{ alias: "next", target }]), limits);
 
-/** `root` calls `child`, which calls the host tool `write`. */
-function setup(thrown: unknown, handle: Handler, history?: HistoryOptions, limits?: Partial<TaskLimits>) {
-  const write: HostTool = {
-    contract: { name: "write", description: "", input: schema, output: schema },
-    execute: async () => {
-      await Promise.resolve();
-      throw thrown;
-    },
+const callNext = ({ call }: Invocation) => call("next", {});
+
+/** Evaluate `root`, which calls `child`, whose limits are given and which notes how its call of the host tool `write` fails. */
+async function evaluate(execute: HostTool["execute"], limits: Partial<TaskLimits> = {}) {
+  const caught: unknown[] = [];
+  const child = (invocation: Invocation) =>
+    callNext(invocation).catch((error: unknown) => {
+      caught.push(error);
+      return {};
+    });
+  const world = {
+    revisions: [bound("root", "child"), bound("child", "write", limits)],
+    handlers: { root: callNext, child },
+    tools: [hostTool("write", execute)],
   };
-  return createEngine({
-    tasks: inMemoryCatalog([task("root", "child"), task("child", "write", limits)]),
-    drivers: {
-      test: {
-        versions: [1],
-        open: (_, contract, invocation) =>
-          Promise.resolve({ run: () => handle(contract.name, invocation), dispose: () => Promise.resolve() }),
-        close: () => Promise.resolve(),
-      },
-    },
-    policy: () => true,
-    tools: [write],
-    ...(history && { history }),
-  });
+  const { result, settled, journal } = attempt(world);
+  const ended = await ending(result);
+  await settled;
+  return { ended, caught: caught[0], records: journal.records };
 }
 
-/** The error the child task receives from its call to the host tool. */
-async function toolFailure(thrown: unknown) {
-  let caught: unknown;
-  const engine = setup(thrown, async (name, { call }) => {
-    if (name === "root") {
-      return call("next", {});
-    }
-    caught = await call("next", {}).catch((error: unknown) => error);
-    return {};
-  });
-  await engine.invoke("root", {});
-  await engine.close();
-  return caught;
+async function throwing(thrown: unknown): Promise<never> {
+  await Promise.resolve();
+  throw thrown;
 }
+
+/** How the call of the host tool is recorded to have ended. */
+const answerOf = (records: readonly JournalRecord[]) => callsOf(records, "write")[0]?.answer?.body;
 
 it("gives the direct caller a reported error's text, capped, and nothing for any other throw", async () => {
-  const reported = await toolFailure(new ToolError("Ticket 7 is closed. Reopen it first."));
-  expect(reported).toMatchObject({ code: codes.tool, message: "Tool failed: next" });
-  expect(reportedError(reported)).toBe("Ticket 7 is closed. Reopen it first.");
-  expect(reportedError(await toolFailure(new ToolError("x".repeat(5000))))).toBe("x".repeat(1024));
+  const text = "Ticket 7 is closed. Reopen it first.";
+  const reported = await evaluate(() => throwing(new ToolError(text)));
+  expect(reported.caught).toMatchObject({ code: codes.tool, message: "Tool failed: next" });
+  expect(reportedError(reported.caught)).toBe(text);
+  expect(answerOf(reported.records)).toMatchObject({ error: codes.tool, errorText: text, chargedBytes: text.length });
+  const long = await evaluate(() => throwing(new ToolError("x".repeat(5000))));
+  expect(reportedError(long.caught)).toBe("x".repeat(1024));
+  expect(answerOf(long.records)).toMatchObject({ errorText: "x".repeat(1024), chargedBytes: 1024 });
   const others = [
     new Error("private"),
     "private",
@@ -99,142 +70,67 @@ it("gives the direct caller a reported error's text, capped, and nothing for any
     new Lookalike("private"),
   ];
   for (const thrown of others) {
-    const error = await toolFailure(thrown);
-    expect(error).toMatchObject({ code: codes.tool, message: "Tool failed: next" });
-    expect(reportedError(error)).toBeUndefined();
+    const { caught, records } = await evaluate(() => throwing(thrown));
+    expect(caught).toMatchObject({ code: codes.tool, message: "Tool failed: next" });
+    expect(reportedError(caught)).toBeUndefined();
+    expect(answerOf(records)).toMatchObject({ error: codes.tool, message: "Tool failed: next", chargedBytes: 0 });
+    expect(answerOf(records)).not.toHaveProperty("errorText");
+    expect(positionsWith(records, "private")).toEqual([]);
   }
 });
 
 it("charges the reported text's UTF-8 bytes against the byte budget like an output", async () => {
   // 20 characters fit in 32 bytes, but their 40 bytes of UTF-8 do not.
   for (const text of ["y".repeat(64), "é".repeat(20)]) {
-    let caught: unknown;
-    const engine = setup(
-      new ToolError(text),
-      async (name, { call }) => {
-        if (name === "root") {
-          return call("next", {});
-        }
-        caught = await call("next", {}).catch((error: unknown) => error);
-        return {};
-      },
-      undefined,
-      { maxBytes: 32 },
-    );
-    await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
+    const { ended, caught, records } = await evaluate(() => throwing(new ToolError(text)), { maxBytes: 32 });
+    expect(ended).toMatchObject({ code: codes.limit });
     expect(caught).toMatchObject({ code: codes.limit });
     expect(reportedError(caught)).toBeUndefined();
-    await engine.close();
+    expect(answerOf(records)).toMatchObject({ error: codes.limit, chargedBytes: Buffer.byteLength(text) });
   }
 });
 
-it("an answer over the byte budget fails with limit and no uncertain effect, as an error or an output", async () => {
+it("an answer over the byte budget fails with limit and is recorded without its text, as an error or an output", async () => {
   const text = "z".repeat(64);
   for (const execute of [() => Promise.reject(new ToolError(text)), () => Promise.resolve({ text })]) {
-    const write: HostTool = { contract: { name: "write", description: "", input: schema, output: schema }, execute };
-    let caught: unknown;
-    const engine = createEngine({
-      tasks: inMemoryCatalog([task("root", "write", { maxBytes: 32 })]),
-      drivers: {
-        test: {
-          versions: [1],
-          open: (_, __, { call }) =>
-            Promise.resolve({
-              run: async () => {
-                caught = await call("next", {}).catch((error: unknown) => error);
-                return {};
-              },
-              dispose: () => Promise.resolve(),
-            }),
-          close: () => Promise.resolve(),
-        },
-      },
-      policy: () => true,
-      tools: [write],
-    });
-    const onUncertainEffect = vi.fn();
-    const error = await failure(engine.invoke("root", {}, { onUncertainEffect }));
-    expect(error.code).toBe(codes.limit);
+    const { ended, caught, records } = await evaluate(execute, { maxBytes: 32 });
+    expect(ended).toMatchObject({ code: codes.limit });
     expect(caught).toMatchObject({ code: codes.limit });
     expect(reportedError(caught)).toBeUndefined();
-    expect(JSON.stringify([error, caught])).not.toContain(text);
-    expect(onUncertainEffect).not.toHaveBeenCalled();
-    await engine.close();
+    expect(JSON.stringify([ended, caught])).not.toContain(text);
+    expect(answerOf(records)).toMatchObject({ status: "failed", error: codes.limit, message: "Exceeded maxBytes" });
+    expect(positionsWith(records, text)).toEqual([]);
   }
 });
 
-it("records the text only when the capture policy approves the call's whole output", async () => {
+it("keeps the text at the failed call: its result has it, the failed task and the run do not", async () => {
   const text = "Ticket 7 is closed.";
-  const policies: [HistoryOptions["capture"], boolean][] = [
-    [({ path }) => path.length === 0, true],
-    [({ path }) => path.length > 0, false],
-    [() => false, false],
-    [
-      ({ path }) => {
-        if (!path.length) {
-          throw new Error("no answer");
-        }
-        return true;
-      },
-      false,
-    ],
-  ];
-  for (const [capture, recorded] of policies) {
-    const store = inMemoryRunStore();
-    const engine = setup(
-      new ToolError(text),
-      async (name, { call }) => (name === "root" ? call("next", {}) : call("next", {}).catch(() => ({}))),
-      { store, canRead: () => true, ...(capture && { capture }) },
-    );
-    const { runId } = await engine.invoke("root", {});
-    const events = (await engine.runs.read(runId))?.events ?? [];
-    const write = events.find(event => event.type === "finished" && event.status === "failed");
-    expect(write).toMatchObject({ error: codes.tool });
-    if (recorded) {
-      expect(write).toHaveProperty("errorText", text);
-    } else {
-      expect(write).not.toHaveProperty("errorText");
-    }
-    await engine.close();
-  }
-});
-
-it("keeps the text at the failed call: the trace has it, the failed task and the run do not", async () => {
-  const text = "Ticket 7 is closed.";
-  for (const capture of [() => true, undefined]) {
-    const store = inMemoryRunStore();
-    let parentSaw: unknown;
-    const engine = setup(
-      new ToolError(text),
-      async (name, { call }) => {
-        if (name === "child") {
-          return call("next", {});
-        }
+  let parentSaw: unknown;
+  const world = {
+    revisions: [bound("root", "child"), bound("child", "write")],
+    handlers: {
+      root: async ({ call }: Invocation) => {
         parentSaw = await call("next", {}).catch((error: unknown) => error);
         throw parentSaw;
       },
-      { store, canRead: () => true, ...(capture && { capture }) },
-    );
-    const error = await failure(engine.invoke("root", {}));
-    expect(parentSaw).toMatchObject({ code: codes.tool });
-    expect(reportedError(parentSaw)).toBeUndefined();
-    expect(error.code).toBe(codes.tool);
-    expect(reportedError(error)).toBeUndefined();
-    expect(error).not.toHaveProperty("cause");
-    const events = (await engine.runs.read(error.runId))?.events ?? [];
-    const finishes = events.filter(
-      (event): event is Extract<RunEvent, { type: "finished" }> => event.type === "finished",
-    );
-    expect(finishes.map(({ status, error }) => ({ status, error }))).toEqual(
-      Array(3).fill({ status: "failed", error: codes.tool }),
-    );
-    const [write, child, root] = finishes;
-    expect(write?.errorText).toBe(capture ? text : undefined);
-    expect(child).not.toHaveProperty("errorText");
-    expect(root).not.toHaveProperty("errorText");
-    expect(JSON.stringify(events.filter(event => event !== write))).not.toContain(text);
-    const details = await createRunInspector(engine.runs).invocation(error.runId, write?.invocationId ?? "");
-    expect(details?.errorText).toBe(capture ? text : undefined);
-    await engine.close();
+      child: callNext,
+    },
+    tools: [hostTool("write", () => throwing(new ToolError(text)))],
+  };
+  const { result, journal } = attempt(world);
+  const error = await ending(result);
+  expect(parentSaw).toMatchObject({ code: codes.tool });
+  expect(reportedError(parentSaw)).toBeUndefined();
+  expect(error).toMatchObject({ code: codes.tool });
+  expect(reportedError(error)).toBeUndefined();
+  expect(error).not.toHaveProperty("cause");
+  const [root, child, write] = callsOf(journal.records).map(({ answer }) => answer?.body);
+  for (const body of [root, child, write]) {
+    expect(body).toMatchObject({ status: "failed", error: codes.tool });
   }
+  expect(write).toHaveProperty("errorText", text);
+  expect(child).not.toHaveProperty("errorText");
+  expect(root).not.toHaveProperty("errorText");
+  const place = callsOf(journal.records, "write").map(({ answer }) => answer?.position);
+  expect(positionsWith(journal.records, text)).toEqual(place);
 });

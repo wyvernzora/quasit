@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { codes, type Invocation, type JsonObject } from "@quasit/core";
+import { codes, type Invocation, type JsonObject, ToolError } from "@quasit/core";
 
 import { fixture } from "../support/budget.js";
 
@@ -102,6 +102,18 @@ it("inherits the exact parent deadline across a fractional millisecond", async (
     expect(onUncertainEffect).toHaveBeenCalledOnce();
   } finally {
     clock.mockRestore();
+    await engine.close();
+  }
+});
+
+it("reports no uncertain write when the answer is over the byte budget, as an error or an output", async () => {
+  const text = "z".repeat(64);
+  for (const answer of [() => Promise.reject(new ToolError(text)), () => Promise.resolve({ text })]) {
+    const onUncertainEffect = vi.fn();
+    const { engine, write } = fixture(({ call }) => call("write", {}), { maxBytes: 32 });
+    write.mockImplementationOnce(answer);
+    await expect(engine.invoke("root", {}, { onUncertainEffect })).rejects.toMatchObject({ code: codes.limit });
+    expect(onUncertainEffect).not.toHaveBeenCalled();
     await engine.close();
   }
 });
