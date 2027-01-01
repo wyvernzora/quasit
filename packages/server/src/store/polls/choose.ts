@@ -1,0 +1,55 @@
+import { type Chosen, type Confirmation, chooseProgress } from "../../triggers/progress/choice.js";
+import type { Progress } from "../../triggers/progress/stream.js";
+import type { Queryable } from "../queryable.js";
+import { lockHeads } from "../saved/draft/heads.js";
+import { databaseNow } from "../saved/operations/live.js";
+
+import { readCursor, rebindCursor } from "./cursor.js";
+import { type Present, streamOf } from "./live.js";
+import { lockGuard } from "./locked.js";
+
+/** Progress without its cursor, so that it can be kept where anybody who may operate reads it. */
+type Binding = Omit<Progress, "cursor">;
+
+export type CursorChange =
+  | Extract<Chosen, { kind: "refused" }>
+  | {
+      readonly kind: "chosen";
+      readonly before: Binding;
+      readonly after: Binding;
+      readonly activationId: string;
+      readonly at: number;
+    };
+
+const bindingOf = ({ stream, revision }: Progress): Binding => ({ stream, revision });
+
+/**
+ * Bind the cursor of the workflow's source to the stream that is live, and keep it or clear it, as an operator chose
+ * who saw both streams and the revision. A choice made about anything else than what is there now is refused and writes
+ * nothing. Every other raises the revision, so that no choice made before it and no poll under way goes on from it.
+ *
+ * Who chose is not stored here. The caller stores it with the answer, in the receipt of the command.
+ */
+export async function chooseCursor(
+  session: Queryable,
+  { workflowId, confirmation }: { readonly workflowId: string; readonly confirmation: Confirmation },
+  present: Present,
+): Promise<CursorChange> {
+  const { liveId: activationId } = await lockHeads(session);
+  const guard = await lockGuard(session, workflowId);
+  const live = guard && (await present(session, { activationId, workflowId }));
+  const key = live && { workflowId, sourceId: live.sourceId };
+  const before = key && (await readCursor(session, key));
+  if (!before) {
+    return { kind: "refused", reason: "stale" };
+  }
+  const now = { live: activationId, actionGeneration: BigInt(guard.action), progress: before };
+  const chosen = chooseProgress(confirmation, { ...now, currentStream: streamOf(live, workflowId) });
+  if (chosen.kind === "refused") {
+    return chosen;
+  }
+  const { progress: after } = chosen;
+  await rebindCursor(session, key, after, activationId);
+  const at = await databaseNow(session);
+  return { kind: "chosen", before: bindingOf(before), after: bindingOf(after), activationId, at };
+}

@@ -55,3 +55,18 @@ export async function advanceCursor(
 ) {
   await guarded(session.query(advanceProgress, [workflowId, sourceId, polledAt, cursor]));
 }
+
+const rebindProgress = `UPDATE quasit_cursor SET revision = $3, activation_id = $4, stream = $5,
+  cursor = CASE WHEN $6::boolean THEN cursor END
+WHERE workflow_id = $1 AND source_id = $2`;
+
+/** Bind a source to the stream with the cursor that it has or without one, as its progress says. */
+export async function rebindCursor(
+  session: Queryable,
+  { workflowId, sourceId }: SourceKey,
+  { stream, revision, cursor }: Progress,
+  activationId: string,
+) {
+  const values = [workflowId, sourceId, String(revision), activationId, encodeStream(stream), cursor !== undefined];
+  await guarded(session.query(rebindProgress, values));
+}

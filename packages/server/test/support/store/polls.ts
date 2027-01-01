@@ -9,11 +9,14 @@ import type { PollOwner } from "../../../src/durable/changes/owner.js";
 import type { PostgresStores } from "../../../src/store/open/postgres.js";
 import { failureEventTables } from "../../../src/store/notices/events.js";
 import { occupancySchema } from "../../../src/store/occupancy/schema.js";
+import { chooseCursor } from "../../../src/store/polls/choose.js";
+import { readCursor } from "../../../src/store/polls/cursor.js";
 import { decideAttempt, type PollEnd, type PollTarget } from "../../../src/store/polls/decide.js";
 import { decodeCursor, encodeCursor } from "../../../src/store/polls/encoded.js";
 import type { LivePoll, Present } from "../../../src/store/polls/live.js";
 import { type PollRequest, reservePoll } from "../../../src/store/polls/reserve.js";
 import { requestStop } from "../../../src/store/polls/stop.js";
+import type { Confirmation, Observation } from "../../../src/triggers/progress/choice.js";
 import { type decisions, replace, runNamed } from "../durable/decisions.js";
 import { savedWorkspace } from "../durable/saves.js";
 import { stream } from "../trigger-progress.js";
@@ -134,6 +137,23 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
         const run: PollTarget = { runId, available, enqueue: target.enqueue ?? queue };
         return decideAttempt(db, { owner, result, settled }, { present, target: run });
       }),
+    /** What an operator is shown now. */
+    observed: async (): Promise<Observation> => {
+      const key = { workflowId, sourceId: polling.sourceId };
+      const saved = await readCursor(pool, key);
+      const [{ id }] = (await query("SELECT live_activation AS id FROM quasit_workspace")) as [{ id: string }];
+      const [{ action }] = (await query("SELECT action_generation AS action FROM quasit_workflow_guard")) as [
+        { action: string },
+      ];
+      const currentStream = { ...(live.now ?? polling).evidence, ...key };
+      const { revision: cursorRevision, stream: savedStream } = saved ?? { revision: 0n, stream: currentStream };
+      return { live: id, actionGeneration: BigInt(action), cursorRevision, savedStream, currentStream };
+    },
+    choose: (choice: "keep" | "clear", observed: Observation) => {
+      const confirmation: Confirmation =
+        choice === "keep" ? { choice, observed, authorized: true, attestedCompatible: true } : { choice, observed };
+      return workspace.stores.decide(({ db }) => chooseCursor(db, { workflowId, confirmation }, present));
+    },
     stop: (id: string) => workspace.stores.decide(({ db }) => requestStop(db, id)),
     health: async () => (await query(readHealth))[0],
     /** How many runs of this ID the library has. */
