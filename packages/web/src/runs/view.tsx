@@ -1,6 +1,5 @@
 import type { Route } from "../routes/hashes.js";
 import { RunPage } from "../run/page.js";
-import type { Workflow } from "../settings/document.js";
 
 import { RunsList } from "./list.js";
 
@@ -8,8 +7,6 @@ interface Props {
   /** Whether the view is shown, which is when its list refreshes. */
   readonly active: boolean;
   readonly at: Route;
-  /** Not used: the list reads the live settings itself. */
-  readonly workflows: readonly Workflow[];
 }
 
 /**

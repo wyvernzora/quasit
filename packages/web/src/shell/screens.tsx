@@ -22,11 +22,7 @@ export function keptScreens({ route, settings }: Screens) {
     <>
       <div hidden={route.view !== "runs"}>
         <ViewBoundary at={location.hash}>
-          <RunsView
-            active={route.view === "runs"}
-            at={route}
-            workflows={settings.state.answer?.settings.workflows ?? []}
-          />
+          <RunsView active={route.view === "runs"} at={route} />
         </ViewBoundary>
       </div>
       <div className="h-full" hidden={route.view !== "tasks"}>
