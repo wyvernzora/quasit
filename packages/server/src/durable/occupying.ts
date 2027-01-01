@@ -1,3 +1,4 @@
+import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
 
 export interface Releasing {
@@ -14,6 +15,12 @@ export interface Occupying {
    * another epoch had given their workflows back. Each waits in the queue, where the launch puts those that had begun.
    */
   readonly takeOver: (epoch: string) => Promise<void>;
+  /**
+   * Lock the workflow of a run that is to be cancelled, for the rest of the transaction and before the run is locked.
+   * Answers what says there, in the same transaction, that the run only ends what it had begun from now on. Undefined
+   * if it does not run in a workflow.
+   */
+  readonly holdForCancel: (session: Queryable, runId: string) => Promise<(() => Promise<unknown>) | undefined>;
   /**
    * Give back the workflows of the runs that have ended, until `stop` is called. That answers once no session is used
    * any more, and waits for no database. `look` says that one may have ended now. One that nobody tells of, such as a

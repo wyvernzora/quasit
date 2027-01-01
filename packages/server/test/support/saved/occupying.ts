@@ -7,12 +7,14 @@ import { askToCancel } from "../../../dist/durable/cancellation/request.js";
 import { admitStart } from "../../../dist/saved/start/admit.js";
 import { prepareStart } from "../../../dist/saved/start/prepare.js";
 import { slotOf } from "../../../dist/saved/start/slot.js";
+import { databaseNow } from "../../../dist/store/saved/operations/live.js";
+import { postgresOccupancyStore } from "../../../dist/store/occupancy/store.js";
 import { decideSlot } from "../../../dist/store/schedules/decide.js";
 import { scheduledRunId } from "../../../dist/store/schedules/slot.js";
 import type { Start } from "../../../src/saved/start/start.js";
 import { principal } from "../durable/saves.js";
 
-import { type launched, otherProcess, queued, type RunningWorkspace, runningWorkspace } from "./run-host.js";
+import { launched, otherProcess, queued, type RunningWorkspace, runningWorkspace } from "./run-host.js";
 
 const patience = { timeout: 20_000, interval: 20 };
 
@@ -79,6 +81,13 @@ export async function another(workspace: RunningWorkspace) {
   return states[0];
 }
 
+/** What keeps a run out that was due at this instant, even where the runs of the workflow may overlap. */
+export async function keptOut({ pool, workflowId }: RunningWorkspace, dueAt: number) {
+  const check = { overlap: true, now: await databaseNow(pool), dueAt };
+  const blocker = await postgresOccupancyStore(pool).blocker(workflowId, check);
+  return blocker && `${blocker.phase} ${String(blocker.generation)}`;
+}
+
 /** Resolves once another start of the workflow would be admitted, which it is at the latest with the next pass. */
 export const isFree = (workspace: RunningWorkspace) => expect.poll(() => another(workspace), patience).toBe("admitted");
 
@@ -131,7 +140,7 @@ export const killPoints = {
 };
 
 /** Have each call of a connection keep it, once it is over for who made it, until `letGo` is called. */
-export function keepingConnections({ connections }: Awaited<ReturnType<typeof launched>>) {
+function keepingConnections({ connections }: Awaited<ReturnType<typeof launched>>) {
   const { promise: isLetGo, resolve: letGo } = Promise.withResolvers<undefined>();
   const keeping = (tool: HostTool): HostTool => ({
     ...tool,
@@ -144,4 +153,17 @@ export function keepingConnections({ connections }: Awaited<ReturnType<typeof la
     return { ...held, sources: held.sources.map(source => ({ ...source, list: list(source) })) };
   });
   return letGo;
+}
+
+/** Cancel the run as it sends a letter. Its connection stays held until `letGo`, and `dueAt` is an instant before. */
+export async function cancelledWhileSending(workspace: RunningWorkspace, runId: string) {
+  workspace.server.present.onSend = async () => {
+    await askToStop(workspace, runId);
+    await new Promise(() => undefined);
+  };
+  const carrying = await launched(workspace);
+  const letGo = keepingConnections(carrying);
+  carrying.runs.ready();
+  await expect(carrying.runs.result(runId)).rejects.toThrow("cancelled");
+  return { letGo, dueAt: await databaseNow(workspace.pool) };
 }

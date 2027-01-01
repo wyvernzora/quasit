@@ -5,8 +5,9 @@ export type Deciding<Result> = Pick<Guarding<Result>, "signal" | "work">;
 
 /**
  * Do the work in one transaction, and once more if it is not known whether that was committed. The work has to lock the
- * run first: it then waits until the first commit has come to its end, and finds what that left. If the second
- * transaction fails too, this fails with the `UnknownCommitError` of the first.
+ * same row first in both, whether that is the workflow's or the run's. The second then waits until the first commit has
+ * come to its end, and finds what that left. If the second transaction fails too, this fails with the
+ * `UnknownCommitError` of the first.
  */
 export async function decide<Result>(sessions: Sessions, deciding: Deciding<Result>): Promise<Result> {
   const once = () => inTransaction(sessions, deciding);

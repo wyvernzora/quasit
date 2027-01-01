@@ -866,6 +866,11 @@ at whenever an attempt at a run has ended, whenever a request to cancel one was 
 the library also cancels a run in its queue whose time is over and tells nobody. What fails is told to the log once, as
 `occupancy_unavailable`, and tried again. A close does not wait for it, as the next launch does it.
 
+A run that is cancelled by [a request](#requests-to-cancel) while an attempt at it goes on becomes `draining` in the
+transaction that cancels it, so that no other run starts beside what it still does, even where runs may overlap. One
+that waits in the queue has nothing to end. One that the library cancels by itself, as for `cancel` of the runs or for
+its time, stays `running` until nothing of it goes on.
+
 Before the library is launched nothing of an earlier process goes on any more. `takeOver` then makes the open rows of
 runs those of the unfinished runs of this [`engineEpoch`](#durable-runs) that ever had one. First it ends the rows of the
 runs that have ended and of those of another epoch, which this process never executes. They stay in the library as they
@@ -1946,7 +1951,8 @@ yet.
   pending or `lost`.
 - `reconcileCancellation` decides a pending request. It is for the one host that executes the runs. It
   first has the run's gate closed, by a function that the host gives, so that no attempt at the run
-  begins another action. Without that function it refuses. Then, in one transaction, it locks the run,
+  begins another action. Without that function it refuses. Then, in one transaction, it locks the
+  workflow that the run [occupies](#what-a-run-occupies-of-its-workflow), if it does, and then the run,
   cancels it by the library's own statements, checks that the run is cancelled and marks the request
   `confirmed`. A run that ended before keeps its end, one that was cancelled by something else too, and
   the request is `lost`. A request for a run that is no longer there stays pending.

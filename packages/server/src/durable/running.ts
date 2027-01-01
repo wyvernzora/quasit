@@ -1,6 +1,7 @@
 import { DBOS, type EnqueueWorkflowOptions, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 
 import type { CancellationIntent } from "../store/cancellation/store.js";
+import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import type { RunAttempts } from "./cancellation/attempts.js";
@@ -43,24 +44,35 @@ export async function launchRuns(launching: Launching): Promise<DurableRuns> {
  * Decide the requests to cancel runs until the function returned is called. Each decision stops what the run is still
  * doing, and not before: a task that failed by that could otherwise end the run first.
  */
-function decideRequests({ closeGate, decide }: RunAttempts, log: Launching["log"], look?: () => void) {
+function decideRequests(
+  { closeGate, decide, isUnderWay }: RunAttempts,
+  { log, occupying }: Launching,
+  look?: () => void,
+) {
   const library = launchedDatabase();
+  const holdForCancel = async (session: Queryable, runId: string) => {
+    const drain = await occupying?.holdForCancel(session, runId);
+    // What is not under way any more is given back at once.
+    return isUnderWay(runId) ? drain : undefined;
+  };
   const onDecided = (intent: CancellationIntent) => {
     decide(intent);
     look?.();
   };
-  return keepReconciling({ host: { sessions: library.pool, library, closeGate }, log, onDecided });
+  const host = { sessions: library.pool, library, closeGate, holdForCancel };
+  return keepReconciling({ host, log, onDecided });
 }
 
 function hostedRuns(
-  { settings, launch, log, release }: Launching,
+  launching: Launching,
   hosting: ReturnType<typeof hostRuns>,
   releasing: ReturnType<Occupying["keepReleasing"]> | undefined,
 ): DurableRuns {
+  const { settings, launch, release } = launching;
   const clear = () => clearLaunch(settings, launch);
   const endProbation = onProbation(settings.clock, clear);
   // Before any run may begin.
-  const stopDeciding = decideRequests(hosting.attempts, log, releasing?.look);
+  const stopDeciding = decideRequests(hosting.attempts, launching, releasing?.look);
   const closing = closeOnce(async ({ cutoff, end }) => {
     hosting.letNoMoreBegin();
     endProbation();

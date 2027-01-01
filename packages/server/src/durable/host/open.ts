@@ -3,6 +3,7 @@ import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { unbounded } from "../../engine/open.js";
 import { preparingSaved, type SavedPreparingHost } from "../../saved/host/prepare.js";
+import { holdForCancel } from "../../saved/occupancy/cancel.js";
 import { keepReleasing } from "../../saved/occupancy/release.js";
 import { takeOver } from "../../saved/occupancy/take-over.js";
 import { logSink } from "../../server/log-sink.js";
@@ -46,6 +47,7 @@ export const openDurableHost = (
 export function openSavedHost(host: SavedDurableHost, options: LibraryOptions & StartUpOptions) {
   const { sessions } = host.changes;
   const occupying: Occupying = {
+    holdForCancel,
     takeOver: epoch => takeOver(sessions, epoch),
     keepReleasing: releasing => keepReleasing(sessions, releasing),
   };

@@ -4,8 +4,9 @@ import { decisions } from "../../support/durable/decisions.js";
 import {
   another,
   askToStop,
+  cancelledWhileSending,
   isFree,
-  keepingConnections,
+  keptOut,
   libraryRow,
   segmentsOf,
   startOfWorkflow,
@@ -81,18 +82,12 @@ withPostgres("a workflow whose runs may not overlap", (url, databaseName) => {
 
   it("is free only once the tool of a cancelled run has let go of its connection", async () => {
     const { workspace, runId } = await waiting(url(), opening);
-    workspace.server.present.onSend = async () => {
-      await askToStop(workspace, runId);
-      await new Promise(() => undefined);
-    };
-    const carrying = await launched(workspace);
-    const letGo = keepingConnections(carrying);
-    carrying.runs.ready();
-    await expect(carrying.runs.result(runId)).rejects.toThrow("cancelled");
+    const { dueAt, letGo } = await cancelledWhileSending(workspace, runId);
     // Long enough for a pass that would find it.
     await new Promise(resolve => setTimeout(resolve, 1_500));
     expect(await another(workspace)).toBe("busy");
     letGo(undefined);
     await isFree(workspace);
+    expect(await keptOut(workspace, dueAt)).toBe("draining 0");
   });
 });

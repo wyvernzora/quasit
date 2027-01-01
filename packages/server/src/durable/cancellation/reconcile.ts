@@ -1,6 +1,7 @@
 import { type CancellationIntent, readCancellations, resolveCancellation } from "../../store/cancellation/store.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { Sessions } from "../changes/transaction.js";
+import type { Occupying } from "../occupying.js";
 
 import { type CancellingLibrary, cancelInTransaction, prepareToCancel } from "./cancel-workflow.js";
 import { type CloseGate, unlessAborted } from "./gate.js";
@@ -13,6 +14,11 @@ export interface DecidingHost {
   readonly library: CancellingLibrary;
   /** Without it nothing is decided, since the run could still act after its cancellation was confirmed. */
   readonly closeGate?: CloseGate;
+  /**
+   * For runs that occupy workflows. Called at the start of the transaction that decides, and what it answers once the
+   * run was cancelled in it. See `Occupying`.
+   */
+  readonly holdForCancel?: Occupying["holdForCancel"];
 }
 
 /**
@@ -31,7 +37,7 @@ export async function reconcileCancellation(
   runId: string,
   signal: AbortSignal,
 ): Promise<CancellationIntent | undefined> {
-  const { sessions, library, closeGate } = host;
+  const { sessions, library, closeGate, holdForCancel } = host;
   if (!closeGate) {
     throw new Error("A cancellation is decided only by the host that can keep the run from acting");
   }
@@ -45,8 +51,11 @@ export async function reconcileCancellation(
   return decide(sessions, {
     signal,
     work: async session => {
+      const drain = await holdForCancel?.(session, runId);
       const cancel = () => unlessAborted(signal, cancelInTransaction(library, session, runId));
-      return decideLocked(session, runId, cancel);
+      const decided = await decideLocked(session, runId, cancel);
+      await (decided?.resolution === "confirmed" && drain?.());
+      return decided;
     },
   });
 }
