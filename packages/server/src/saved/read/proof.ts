@@ -1,12 +1,7 @@
 import { createHash } from "node:crypto";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
-import {
-  differingSelector,
-  type RunSelectors,
-  type SelectedCase,
-  type SelectedTask,
-} from "../../durable/admission/selectors.js";
+import { differingSelector, type RunSelectors, type SelectedTask } from "../../durable/admission/selectors.js";
 import type { Queryable } from "../../store/queryable.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
@@ -16,8 +11,8 @@ import { storedTask } from "../check/stored-task.js";
 import type { CheckSubject } from "../check/subject.js";
 import type { ObjectId } from "../identity/ids.js";
 import { isOfCheck, liveChecks } from "../recheck/covering.js";
-import { caseDigest, decodeCase, type StoredCase } from "../save/authored.js";
 
+import { type ProvenCase, readCase } from "./case.js";
 import { recomputedSelectors, type WrittenTask } from "./recomputed.js";
 import { RunRefusal } from "./refusal.js";
 import { selectedSettings } from "./settings.js";
@@ -32,15 +27,7 @@ export interface ProvenTask {
 export interface ProvenRun {
   /** In the order of the selectors. */
   readonly tasks: readonly ProvenTask[];
-  readonly case: { readonly selected: SelectedCase; readonly written: StoredCase } | null;
-}
-
-const caseOf = ({ basis }: RunSelectors) => (basis.kind === "test" ? basis.case : null);
-
-/** The scope of a test for any run, as it is the one that holds what one root reaches and no more. */
-function reachOf(selectors: RunSelectors) {
-  const selected = caseOf(selectors);
-  return { kind: "test", root: selectors.root, ...(selected && { caseId: selected.id }) } as const;
+  readonly case: ProvenCase | null;
 }
 
 /**
@@ -63,8 +50,11 @@ async function admittingCheck(db: Queryable, { basis, snapshot, settings, valida
 /** That it has expired says nothing against a run that it admitted, so nobody asks here whether it still holds. */
 async function evidenceFor(db: Queryable, selectors: RunSelectors) {
   const check = await admittingCheck(db, selectors);
-  const { basis, snapshot, validation } = selectors;
-  const scope = basis.kind === "live" ? ({ kind: "review" } as const) : reachOf(selectors);
+  const { basis, root, snapshot, validation } = selectors;
+  const scope =
+    basis.kind === "live"
+      ? ({ kind: "review" } as const)
+      : ({ kind: "test", root, ...(basis.case && { caseId: basis.case.id }) } as const);
   const evidence = await readEvidence(db, validation.id, { snapshotId: snapshot.id, scope });
   if (!evidence || (check && !isOfCheck(evidence, check))) {
     throw new RunRefusal("damaged_record");
@@ -110,37 +100,32 @@ function provenTask(selected: SelectedTask, written: WrittenTask | undefined, pr
   return { selected, written };
 }
 
-function provenCase(selected: SelectedCase, { cases }: Records) {
-  const authored = cases.find(({ id }) => id === selected.id)?.authored;
-  if (!authored || caseDigest(authored) !== selected.digest) {
-    throw new RunRefusal("damaged_record");
-  }
-  return { selected, written: decodeCase(authored) };
-}
-
 /**
- * Hold selectors to what is stored of the versions that they name, and answer those versions. It reads the bytes of
- * the tasks that the run reaches and of its case, and of nothing else. It follows no name of today and compiles nothing.
- * All of it is of records that never change, so it needs no lock.
+ * Hold selectors to what is stored of the versions that they name, and answer the tasks. It reads the bytes of the
+ * tasks that the run reaches, and of nothing else. Those of its case are for `readCase`. It follows no name of today and
+ * compiles nothing. All of it is of records that never change, so it needs no lock.
  *
  * Rejects with a `RunRefusal`, or as what reads a selection to check does, and answers nothing in part.
  */
-export async function provenRun(db: Queryable, selectors: RunSelectors): Promise<ProvenRun> {
+async function provenTasks(db: Queryable, selectors: RunSelectors): Promise<readonly ProvenTask[]> {
   await selectedSettings(db, selectors.settings);
   const evidence = await evidenceFor(db, selectors);
   const members = await memberRows(db, selectors.snapshot.id);
   if (!members) {
     throw new RunRefusal("damaged_record");
   }
-  const records = await selectedRecords(db, { ...evidence.subject, scope: reachOf(selectors) }, selectionLimits);
+  const scope = { kind: "test", root: selectors.root } as const;
+  const records = await selectedRecords(db, { ...evidence.subject, scope }, selectionLimits);
   const written = await writtenTasks(records, evidence.subject);
   requireSame(differingSelector(selectors, recomputedSelectors(selectors, { members, evidence, written })));
   // Nothing is reached from a root that is not there, and no task of it is then missing.
   requireSame(selectors.tasks[0]?.id === selectors.root ? undefined : "root");
   const products = new Map(records.tasks.map(({ id, product }) => [id, product]));
-  const selectedCase = caseOf(selectors);
-  return {
-    tasks: selectors.tasks.map(task => provenTask(task, written.get(task.id), products.get(task.id))),
-    case: selectedCase && provenCase(selectedCase, records),
-  };
+  return selectors.tasks.map(task => provenTask(task, written.get(task.id), products.get(task.id)));
+}
+
+/** The versions of `provenTasks`, with the case. Rejects as either does. */
+export async function provenRun(db: Queryable, selectors: RunSelectors): Promise<ProvenRun> {
+  const tasks = await provenTasks(db, selectors);
+  return { tasks, case: await readCase(db, selectors) };
 }

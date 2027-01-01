@@ -1,3 +1,4 @@
+import type { SelectedCase } from "../../../durable/admission/selectors.js";
 import type { Digest, VersionId } from "../../../saved/identity/ids.js";
 import { guarded } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
@@ -59,4 +60,17 @@ export async function* outcomeBytes(db: Queryable, sizes: readonly OutcomeSize[]
   for (const batch of batchesOf(sizes, ({ bytes }) => bytes)) {
     yield* (await guarded(db.query(readBytes, columnsOf(batch)))).rows as OutcomeBytes[];
   }
+}
+
+const readCase = `SELECT authored FROM quasit_case_version
+WHERE id = $1 AND case_id = $2 AND task_id = $3 AND octet_length(authored) <= $4`;
+
+/** What is stored of this version, or nothing if it is not there, is of another case or owner, or has more bytes. */
+export async function caseBytes(
+  db: Queryable,
+  { version, id, taskId }: Pick<SelectedCase, "version" | "id" | "taskId">,
+  maxBytes: number,
+): Promise<Uint8Array | undefined> {
+  const { rows } = await guarded(db.query(readCase, [version, id, taskId, maxBytes]));
+  return (rows as { readonly authored: Uint8Array }[])[0]?.authored;
 }
