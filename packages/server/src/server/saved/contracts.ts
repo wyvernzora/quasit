@@ -21,6 +21,8 @@ interface Listing {
   readonly identity: string | null;
   readonly generation: string;
   readonly tools: readonly ToolInterface[];
+  /** The same in each answer until a question fails. */
+  readonly since: symbol;
 }
 
 const unseen = "unseen";
@@ -49,19 +51,32 @@ function interfaceOf(prefix: string, { contract, schemaTier }: HostTool): ToolIn
 export class InstalledContracts implements ContractSource {
   readonly #live: Pick<GuardedInstallation, "prepare">;
   readonly #log: (entry: LogEntry) => void;
+  readonly #closing: AbortSignal;
   readonly #listings = new Map<ObjectId, Listing>();
   /** Those that could not be asked the last time, which the log has. */
   readonly #failing = new Set<ObjectId>();
 
-  constructor(live: Pick<GuardedInstallation, "prepare">, log: (entry: LogEntry) => void) {
+  /** With `closing` whatever is asked ends, and nothing is asked any more. */
+  constructor(live: Pick<GuardedInstallation, "prepare">, log: (entry: LogEntry) => void, closing: AbortSignal) {
     this.#live = live;
     this.#log = log;
+    this.#closing = closing;
   }
 
   /** Another text whenever the tools of the connection may be others. */
   generationOf(connection: SavedConnection) {
+    return this.#listingOf(connection)?.generation ?? unseen;
+  }
+
+  /** Another one once the connection answers again, and nothing if the last question to it failed or there was none. */
+  answeringSince(connection: SavedConnection) {
+    return this.#failing.has(connection.id) ? undefined : this.#listingOf(connection)?.since;
+  }
+
+  /** What the connection told as it is now, and not as another account or from elsewhere. */
+  #listingOf(connection: SavedConnection) {
     const listing = this.#listings.get(connection.id);
-    return listing?.identity === usedIdentity(connection) ? listing.generation : unseen;
+    return listing?.identity === usedIdentity(connection) ? listing : undefined;
   }
 
   builtins(ids: readonly ObjectId[]) {
@@ -85,13 +100,14 @@ export class InstalledContracts implements ContractSource {
   /** Ask the server of a connection, and tell the log the first time that it cannot be. */
   async ask(id: ObjectId, signal: AbortSignal): Promise<Listing | undefined> {
     try {
-      const listing = await this.#list(id, signal);
+      const told = await this.#list(id, AbortSignal.any([signal, this.#closing]));
+      const before = this.#failing.delete(id) ? undefined : this.#listings.get(id);
+      const listing = { ...told, since: before?.since ?? Symbol(id) };
       this.#listings.set(id, listing);
-      this.#failing.delete(id);
       return listing;
     } catch {
       // What the source says can have a URL or a credential.
-      if (!this.#failing.has(id)) {
+      if (!this.#closing.aborted && !this.#failing.has(id)) {
         this.#failing.add(id);
         this.#log({ level: "error", msg: "tools not listed", connectionId: id, code: codes.unavailable });
       }
@@ -99,7 +115,7 @@ export class InstalledContracts implements ContractSource {
     }
   }
 
-  async #list(id: ObjectId, signal: AbortSignal): Promise<Listing> {
+  async #list(id: ObjectId, signal: AbortSignal): Promise<Omit<Listing, "since">> {
     const held = this.#live.prepare([gateIds.connection(id)]);
     const source = held?.sources.find(({ name }) => name === id);
     if (!held || !source) {

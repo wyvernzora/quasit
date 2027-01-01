@@ -58,6 +58,16 @@ export async function openInstallation(db: Queryable): Promise<Installation | un
   return undefined;
 }
 
+const raiseOwner = "UPDATE quasit_workspace SET owner_generation = owner_generation + 1";
+
+/**
+ * Tell that another server has the installation from now on, in a transaction of the session that holds its lock. What
+ * an earlier one left under way is told from what this one does by that.
+ */
+export async function takeInstallation(session: Queryable) {
+  await guarded(session.query(raiseOwner));
+}
+
 /** The head and all that `readHead` asks for records. The mode keeps out whoever writes them, and lets reads through. */
 const lockRecords = `LOCK TABLE quasit_workspace, quasit_snapshot, quasit_settings_version, quasit_task_version,
   quasit_case_version IN EXCLUSIVE MODE`;

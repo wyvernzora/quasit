@@ -2,14 +2,18 @@ import { randomUUID } from "node:crypto";
 
 import type { Sender } from "@quasit/api";
 import {
+  acknowledgeReview,
+  activateReview,
   changeSettings,
   examineReview,
   openReview,
   readLiveSettings,
   readWorkspace,
+  requestRun,
   saveDraft,
   type SaveRequest,
   type SettingsChangeRequest,
+  type StartRequest,
 } from "@quasit/api/internal";
 
 /** The ID for a command that is sent now. */
@@ -61,3 +65,22 @@ export async function changed(
 ) {
   return settled(await changeSettings(await requestBy(via, changes, { intent }), { via }));
 }
+
+/** Review the draft, accept all that its review asks for, and make it live. */
+export async function published(via: Sender) {
+  const { reviewId } = await opened(via);
+  const { required } = await finished(via, reviewId);
+  await acknowledgeReview(reviewId, { itemIds: required.map(({ itemId }) => itemId) }, { via });
+  const request = { operation: "publication", reviewId, message: "", requestId: await commandId(via) } as const;
+  return settled(await activateReview(request, { via }));
+}
+
+/** A request to start a run, by somebody who has just read. */
+export async function startRequest(via: Sender, start: StartRequest["start"]): Promise<StartRequest> {
+  const { installationId, restoreEpoch } = (await readWorkspace({ via })).heads;
+  return { installationId, restoreEpoch, requestId: await commandId(via), start };
+}
+
+/** Ask for the start of a run, and answer its ID. */
+export const started = async (via: Sender, start: StartRequest["start"]) =>
+  settled(await requestRun(await startRequest(via, start), { via })).result.runId;

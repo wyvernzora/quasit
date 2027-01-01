@@ -73,7 +73,7 @@ export function watchedLogs() {
 type App = ReturnType<typeof savedApi>;
 
 /** Sends over a socket of the loopback interface, and holds each answer to the document. */
-async function listening(app: App) {
+export async function listening(app: App) {
   const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
   const server = createServer((request, response) => void listener(request, response));
   server.listen(0, "127.0.0.1");

@@ -52,6 +52,14 @@ const readHeld = 'SELECT name FROM quasit_secrets ORDER BY name COLLATE "C"';
 export const heldSecrets = async (db: Queryable): Promise<readonly string[]> =>
   ((await guarded(db.query(readHeld))).rows as { readonly name: string }[]).map(({ name }) => name);
 
+const readSecretChanges = "SELECT coalesce(sum(generation), 0)::text AS changes FROM quasit_secret_generation";
+
+/** How often any secret was set, replaced or deleted, as Postgres writes it. No row goes, so it only ever goes up. */
+export async function secretChanges(db: Queryable) {
+  const { rows } = await guarded(db.query(readSecretChanges));
+  return (rows as { readonly changes: string }[])[0]?.changes ?? "";
+}
+
 const readNow = "SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now";
 
 /** What the database's clock says, in epoch milliseconds. */

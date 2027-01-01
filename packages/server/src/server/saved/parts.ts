@@ -1,0 +1,134 @@
+import { codes, QuasitError } from "@quasit/core";
+
+import { installGuarded } from "../../durable/discovery/sending/drivers.js";
+import { openSealedReads } from "../../durable/history/read-pool.js";
+import { openSavedHost } from "../../durable/host/open.js";
+import { engineEpoch } from "../../durable/library.js";
+import { inferenceOptions } from "../../engine/inference-options.js";
+import { openSavedChecks } from "../../saved/check/open.js";
+import { TaskPreparer } from "../../saved/prepare/worker/preparer.js";
+import { openPostgres } from "../../store/open/postgres.js";
+import { oneAtATime } from "../one-at-a-time.js";
+import { stage } from "../stages.js";
+
+import type { Opened } from "./close.js";
+import type { CheckedConfig, SavedServerConfig } from "./config.js";
+import { contextsOf } from "./context.js";
+import { InstalledContracts } from "./contracts.js";
+import { openSessions, storedInstallation } from "./database.js";
+import { allowed, sealedSessions } from "./services.js";
+import { ownTools } from "./tools.js";
+import { safeCode } from "./upkeep.js";
+
+/** What the lock and the phase of the server let be done. */
+export class Standing {
+  isOpen = false;
+  isLost = false;
+  /** Aborts as the first thing of every close. */
+  readonly closing = new AbortController();
+
+  requireLock() {
+    if (this.isLost) {
+      throw new QuasitError(codes.unavailable, "Lost the database lock");
+    }
+  }
+
+  isReady() {
+    return this.isOpen && !this.isLost && !this.closing.signal.aborted;
+  }
+}
+
+/** Callers who wait for each other, where the process itself would answer that it is busy. */
+function inTurns(preparer: TaskPreparer): Pick<TaskPreparer, "prepare" | "check"> {
+  const turns = oneAtATime();
+  return {
+    prepare: request => turns.run(() => preparer.prepare(request)),
+    check: job => turns.run(() => preparer.check(job)),
+  };
+}
+
+export interface Opening {
+  readonly given: SavedServerConfig;
+  readonly config: CheckedConfig;
+  readonly standing: Standing;
+  /** What is open, as it comes to be there. */
+  readonly opened: { -readonly [Part in keyof Opened]?: Opened[Part] };
+}
+
+/** Open one part that the close then knows of, or fail as `failure` if the lock is gone or the part cannot be had. */
+export async function part<Name extends keyof Opened, Part extends Opened[Name]>(
+  { standing, opened }: Opening,
+  name: Name,
+  failure: string,
+  open: () => Part | Promise<Part>,
+): Promise<Part> {
+  const one = await stage(failure, () => {
+    standing.requireLock();
+    return open();
+  });
+  opened[name] = one;
+  return one;
+}
+
+/** The database with its installation, and what is live there. */
+export async function openStored(opening: Opening) {
+  const { given, config, standing } = opening;
+  const stores = await part(opening, "stores", "The database could not be opened", () => openPostgres(given.url));
+  void stores.lost.then(() => {
+    standing.isLost = true;
+  });
+  const sessions = await part(opening, "sessions", "The sessions could not be opened", () => openSessions(given.url));
+  const sealed = await part(opening, "sealed", "The reads of sealed records could not be opened", () =>
+    openSealedReads({ url: given.url, sessions: sealedSessions }),
+  );
+  const { installationId } = await stage("The installation could not be opened", () => storedInstallation(stores));
+  const { decide } = stores;
+  const { secretsOf } = config;
+  const live = await part(opening, "live", "What is live could not be read", () =>
+    installGuarded({ decide, secretsOf }),
+  );
+  const inference = await part(opening, "inference", "The inference driver could not be opened", () =>
+    given.inference(inferenceOptions(live.openedWith.server.maxSessions ?? undefined)),
+  );
+  return { stores, sessions, sealed, installationId, live, inference };
+}
+
+type Stored = Awaited<ReturnType<typeof openStored>>;
+
+/** What checks the tasks that are saved and the settings that are changed, and what both go by. */
+export async function openChecks(opening: Opening, { stores: { decide }, sessions: { reads }, live }: Stored) {
+  const { config, standing } = opening;
+  const { log } = config;
+  const contracts = new InstalledContracts(live, log, standing.closing.signal);
+  const contexts = contextsOf(contracts);
+  const rules = { mayCheck: allowed, contextOf: contexts.ofLive };
+  const preparer = await part(opening, "preparer", "The checker could not be opened", () => new TaskPreparer());
+  const tasks = inTurns(preparer);
+  const onFailure = (cause: unknown) => {
+    // A check that the close ends is made by the next server.
+    if (!standing.closing.signal.aborted) {
+      log({ level: "error", msg: "saved tasks not checked", code: safeCode(cause) });
+    }
+  };
+  const checks = await part(opening, "checks", "The checks could not be opened", () =>
+    openSavedChecks({ decide, reads, rules, tasks, contracts, onFailure }),
+  );
+  const operating = { contextOf: contexts.under, contracts, check: tasks.check };
+  return { contracts, rules, checks, operating };
+}
+
+/** The runs of what is stored, none of which begins yet. */
+export async function openRuns(opening: Opening, { stores, sessions, live, inference }: Stored) {
+  const { given, config } = opening;
+  const { keys, log } = config;
+  const host = {
+    ...{ keys, log, inference, connections: live, tools: ownTools },
+    ...{ db: sessions.reads, changes: { sessions: sessions.changes }, keyValues: stores.keyValues },
+  };
+  const options = { url: given.url, epoch: engineEpoch, ...(given.hold && { hold: true }) };
+  const runs = await part(opening, "runs", "The runs could not be opened", () => openSavedHost(host, options));
+  if (runs.state.status === "held") {
+    log({ level: "warn", msg: "runs held", reason: runs.state.reason, runs: runs.state.runs.length });
+  }
+  return runs;
+}

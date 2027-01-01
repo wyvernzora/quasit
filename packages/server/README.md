@@ -445,11 +445,12 @@ closed, so cancelled runs and notifications record their outcomes.
 
 ## Saved tasks and cases
 
-`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. The server does not
-use it yet. A text that an author writes is stored as the bytes that were sent. It need not be right: a version
-with a broken text is saved, so that a later edit can repair it. The result names a field that is blank or has a
-fault in its JSON, but never `source`. The preparation tells the rest, such as a `source` that does not compile, a
-schema whose type is not `object` or a limit below 0.
+`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. The server that is
+served does not use it yet, only the [opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks). A
+text that an author writes is stored as the bytes that were sent. It need not be right: a version with a broken text
+is saved, so that a later edit can repair it. The result names a field that is blank or has a fault in its JSON, but
+never `source`. The preparation tells the rest, such as a `source` that does not compile, a schema whose type is not
+`object` or a limit below 0.
 
 | Field of a task                       | Left out at creation | Most bytes in UTF-8 |
 | ------------------------------------- | -------------------- | ------------------- |
@@ -630,13 +631,14 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
   it stays so if the database's clock goes back.
 - A version over the limit of 32 MiB, or an ABI that the process does not know, is `unavailable` without
   either. It is not counted, so whoever asks after the limit or the ABI has changed gets an attempt.
-- Both tables go with the version. They are created by `applyProductsSchema`, which start-up does not call.
+- Both tables go with the version. They are created by `applyProductsSchema`.
 
 ## Checks of saved selections
 
-A product says that one task compiles by itself. A check tells whether the tasks of one saved snapshot fit
-together, and its cases to them. `src/saved/check/` makes checks, decides who may have one made and stores what
-may be stored of it. It runs no task or case and calls no tool. The server does not open it yet.
+A product says that one task compiles by itself. A check tells whether the tasks of one saved snapshot fit together,
+and its cases to them. `src/saved/check/` makes checks, decides who may have one made and stores what may be stored
+of it. It runs no task or case and calls no tool. Only the [opening of a server of saved
+tasks](#opening-of-a-server-of-saved-tasks) opens it.
 
 `openSavedChecks` in `open.ts` is given the stores, the server's one `TaskPreparer`, a `ContractSource` and the
 `CheckRules`, which say who may ask and what a check is made in now, such as the settings and the generations of
@@ -761,7 +763,8 @@ of 31 MB does so for a quarter of a second, since its links are read there.
 
 ### What is stored
 
-`applySavedTables` creates all tables of saved versions. Start-up does not call it. All times are by the database's
+`applySavedTables` creates all tables of saved versions, also those of other sections that refer to them. Only the
+[opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks) calls it. All times are by the database's
 clock.
 
 | Table                   | What it holds                                        | For how long                                            |
@@ -822,17 +825,74 @@ Give it sessions with a limit for a statement, and a database that has `occupanc
 the wait in this process: a statement that waits for a lock of somebody else goes on in the database, with the workspace
 locked.
 
-### Not done at start-up
+## Opening of a server of saved tasks
 
-The server calls neither `openSavedChecks` nor `keepCollecting`, and does not create the tables. No route asks for a
-check, `ContractSource` has no implementation that asks the connections, and nothing publishes or runs a task by what a
-check found.
+`openSavedServer` in `src/server/saved/open.ts` opens all that the sections from [Saved tasks and
+cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, but for polls, schedules,
+notices and what deletes old records and runs, and answers `api`, `runs`, `lost` and `close`. Only tests call it. The
+server that is served opens none of it, and the two cannot have one database at once.
+
+It is given the URL of the database, the key of the receipts, that of the secrets and those of the sealed records, the
+log, the grace of a shutdown, whether to hold the runs, and what opens the one inference driver. It serves nothing by
+itself. Whoever calls it serves `api`, and stops to do so before `close`.
+
+### Order of the opening
+
+1. The keys, the log and the grace are looked at before anything is opened.
+2. The stores take the [lock](#one-server-per-database). From then on all that is decided goes through the session that
+   holds it. Reads and the local writes of runs have 10 sessions each of their own, where a statement may take 5 seconds
+   and a transaction 10.
+3. The tables that are missing are created. An installation is made only in an empty database: records without a head
+   fail the opening. `owner_generation` is raised, which tells what an earlier server left from what this one does.
+4. What is live is read, and the connections and the inference driver are opened.
+5. The one checker, and the checks of drafts and of selections. Who needs the checker waits for the one before.
+6. The [runs](#how-a-run-of-saved-tasks-is-carried-out), last, since a run that is taken up needs all of the above.
+   None begins before the opening has succeeded.
+
+Only the configuration, the database, its lock and the inference driver fail the opening, which then closes what it had
+opened in the reverse order and rejects with the first failure. What is stored never does: the log and the API tell it.
+At the start, and after each publication and each change of the settings, a connection that could not be built is tried
+again, the limit of the inference sessions is set, each connection is asked for its tools, and then the live code is
+[checked again](#checks-of-live-code-after-a-release) if it has to be. What fails for a reason that can pass is tried
+again after 1, 5 and 30 seconds, and after that at the next change.
+
+| Line in the log              | When                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------- |
+| `connection not built`       | The connection named by `connectionId` cannot be used. Its `code` is that of the settings API. |
+| `tools not listed`           | That connection did not tell its tools. It is told once, until it has answered again.          |
+| `live settings not followed` | The live settings could not be read, four times in a row.                                      |
+| `live task refused`          | The live code was checked again and may not run. `taskId` names the task if one is at fault.   |
+| `live tasks not checked`     | That check could not be made, four times in a row.                                             |
+| `live tasks checked again`   | That check was accepted, which is no error.                                                    |
+| `saved tasks not checked`    | The check of a draft or of a selection failed.                                                 |
+| `runs held`                  | The server executes no run, for `reason`.                                                      |
+| `database lost`              | The lock is gone.                                                                              |
+
+The tools that a connection last told are kept in memory. While its server cannot be asked, a check goes by them, and
+without them it finds the tools `unknown`.
+
+### While the runs are held
+
+`runs` is then `held` with the reason of [held runs](#held-runs). The server answers all reads, saves, checks, reviews,
+publications, changes of the settings and lookups, so that what is wrong can be repaired. A start is refused with `503`
+and `unavailable`, and no run is executed. The next opening decides anew whether to hold them.
+
+### Order of the close
+
+`close` refuses each new command and read with `503` at once. Then it closes, one after the other, the checks with the
+checker, the runs with the grace that was given, the inference driver, the connections, the sessions and the stores with
+the lock. It goes on past what fails, and rejects with the first failure. The runs close what they send requests with.
+A second call ends the grace, and both answer the same. `abandoned` says that a run did not stop, for which the process
+has to end.
+
+If the lock is lost, nothing can be started or stored any more. The server then closes without a grace, and `lost`
+resolves. Runs that were cut off are [taken up or marked](#evaluated-runs) by the next opening.
 
 ## What a run of saved versions was made from
 
 A durable run has one argument, which is sealed. `src/saved/read/` proves that the argument and the saved versions
-of a run are those that it was admitted with, before a source is shown or a task of the run begins. The server does
-not open it yet, and [starts no run of saved versions](#starts-of-runs-of-saved-tasks) either.
+of a run are those that it was admitted with, before a source is shown or a task of the run begins. The server that
+is served does not open it yet, and [starts no run of saved versions](#starts-of-runs-of-saved-tasks) either.
 
 `RunSelectors` in `src/durable/admission/selectors.ts` says what an admission selected: the epoch and the origin, the
 activation or the rules and the case of a test, the settings, the snapshot with the digest of its members, the
@@ -924,7 +984,8 @@ setting or grant of today, and nothing is compiled. An error that is not a `RunR
 ### How a run of saved tasks is carried out
 
 `openSavedHost` in `src/durable/host/open.ts` opens durable runs whose arguments are those of saved tasks, for the
-queue of live runs and that of tests. Nothing opens it yet. It has the one body of
+queue of live runs and that of tests. Only the [opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks)
+opens it. It has the one body of
 [all durable runs](#evaluated-runs), and a launch has either this way to prepare a run or that of `openDurableHost`.
 `src/saved/host/` prepares them:
 
@@ -1066,9 +1127,10 @@ so the order of their keys counts.
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
 workflow or for a test, the schedule of a workflow, a poll and a failure.
 [The schedules](#schedules-of-saved-workflows) call it, and so do [the polls](#how-a-poll-is-carried-out) and the API of
-saved tasks. No server opens any of them yet, nor [what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it
-queues. Whoever does has to open that first, also if the runs are then held: nothing is admitted before, since only then
-do the unfinished runs have [their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
+saved tasks. The server that is served does not use it yet. Whoever calls it has to open
+[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues first, also if the runs are then held:
+nothing is admitted before, since only then do the unfinished runs have
+[their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
 [the terms](#what-a-run-may-use), checks the input against the schema of the task, and seals the argument. What the
@@ -1171,8 +1233,9 @@ Of two changes that saw the same activation one is made, and the other one is a 
 ### Installation of what is live
 
 `installLive` in `src/saved/install/` holds the connections of the live settings, by their IDs, and the gates over
-them. Nothing calls it yet. It gets `decide` of the stores that hold the lock, and a change gets its `gates`. So does a
-publication, which closes workflows alone.
+them. Only the [opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks) calls it. It gets `decide`
+of the stores that hold the lock, and a change gets its `gates`. So does a publication, which closes workflows
+alone.
 
 - **At the start** it reads what is live in a decision, with the credentials stored beside it, and opens the rules for
   all runs, every workflow that is there and every connection that may be used. Until then all is shut. Nothing about
@@ -1338,8 +1401,9 @@ good. Whoever deletes stamps of the draft calls it first, and keeps every stamp 
 
 A live run rests on a full check of exact products. A server with another ABI for a driver prepares the same live
 tasks to other products, which nobody has checked, so no run that reaches one is allowed. `recheckLive` in
-`src/saved/recheck/` has all of the unchanged live code checked again under the settings that are live, and accepts that
-check for the publication or the rollback that made the code live. Nothing calls it yet. It changes neither what is live
+`src/saved/recheck/` has all of the unchanged live code checked again under the settings that are live, and accepts
+that check for the publication or the rollback that made the code live. Only the
+[opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks) calls it. It changes neither what is live
 nor the draft, a review or a count, and what a run may use is still up to the settings of its activation.
 
 | Answer     | When                                                                                                   |

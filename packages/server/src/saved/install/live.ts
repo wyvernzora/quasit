@@ -1,6 +1,7 @@
 import type { IdentifiedLease } from "../../connections/offer.js";
 import { oneAtATime } from "../../server/one-at-a-time.js";
 import { gateIds } from "../activate/decide/gates.js";
+import type { SavedSettings } from "../activate/settings/form.js";
 
 import { type ConnectionDrivers, LiveConnections, type UnbuiltConnection } from "./connections.js";
 import {
@@ -17,6 +18,8 @@ import { liveGates, type LiveReads, type LiveSettings, readLive } from "./read.j
 
 /** What is open, and the connections behind it, of the settings that are live. */
 export interface LiveInstallation {
+  /** The settings that were live when this was opened. */
+  readonly openedWith: SavedSettings;
   /**
    * What a change of the settings or a publication closes its gates with. What it closed is then installed here, once it
    * has committed. Each is known by an ID of `gateIds`.
@@ -57,6 +60,7 @@ const connectionIdsIn = (gates: readonly string[]) =>
 const nothingBuilt = { release: () => undefined };
 
 class Installation implements LiveInstallation {
+  readonly openedWith: SavedSettings;
   readonly #reads: LiveReads;
   readonly #gates: ResourceGates = resourceGates();
   readonly #connections: LiveConnections;
@@ -71,7 +75,8 @@ class Installation implements LiveInstallation {
   #readingAgain: NodeJS.Timeout | undefined;
   #isClosed = false;
 
-  constructor(reads: LiveReads, drivers?: ConnectionDrivers) {
+  constructor(reads: LiveReads, openedWith: SavedSettings, drivers?: ConnectionDrivers) {
+    this.openedWith = openedWith;
     this.#reads = reads;
     this.#connections = new LiveConnections(drivers);
   }
@@ -220,7 +225,7 @@ class Installation implements LiveInstallation {
  */
 export async function installLive(reads: LiveReads, drivers?: ConnectionDrivers): Promise<LiveInstallation> {
   const live = await readLive(reads);
-  const installation = new Installation(reads, drivers);
+  const installation = new Installation(reads, live.settings, drivers);
   await installation.open(live);
   return installation;
 }

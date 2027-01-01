@@ -27,8 +27,11 @@ const plain = { type: "object" } as const;
 /** The server's own tools that change something. */
 export const changingIds = { "kv/set": id("b4"), "lease/claim": id("b5"), "lease/release": id("b6") } as const;
 
-/** A server on loopback with the tool `send`, which answers with what it was sent once `onSend` has settled. */
-async function mailServer() {
+/**
+ * A server on loopback with the tool `send`, which answers with what it was sent once `onSend` has settled. `listed`
+ * resolves as it tells its tools for the first time.
+ */
+export async function mailServer() {
   const present = { onList: () => Promise.resolve(), onSend: () => Promise.resolve() };
   const calls: { readonly input: JsonObject; readonly credential: string | undefined }[] = [];
   const send = {
@@ -39,7 +42,12 @@ async function mailServer() {
       return { content: [], structuredContent: { got: input } };
     },
   };
-  const server = await serveMcp([send], { onList: () => present.onList() });
+  const first = Promise.withResolvers<undefined>();
+  const onList = async () => {
+    await present.onList();
+    first.resolve(undefined);
+  };
+  const server = await serveMcp([send], { onList });
   /** Do this while the tools are listed or a letter is sent for that time. */
   const meanwhile = (
     work: () => Promise<unknown>,
@@ -51,7 +59,9 @@ async function mailServer() {
       await (seen === nth && work());
     };
   };
-  return { present, meanwhile, calls, url: server.url, asked: () => server.received.length };
+  const { url, stop } = server;
+  const asked = () => server.received.length;
+  return { present, meanwhile, calls, url, stop, asked, listed: first.promise };
 }
 
 const errand = `import type { Context } from "./types.js";

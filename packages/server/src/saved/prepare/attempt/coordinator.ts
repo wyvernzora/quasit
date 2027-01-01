@@ -53,7 +53,7 @@ export type SelectionResult =
  * Whether trying again can help, so that the failure counts. The others last until a limit or an ABI changes, which the
  * next one who asks then finds, or say that nothing was tried.
  */
-const isTransient: Readonly<Record<UnavailableReason, boolean>> = {
+export const isTransient: Readonly<Record<UnavailableReason, boolean>> = {
   unsupported_abi: false,
   record_too_large: false,
   closed: false,
