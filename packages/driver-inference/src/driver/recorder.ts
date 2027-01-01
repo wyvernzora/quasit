@@ -22,10 +22,12 @@ export interface ResponseBounds {
 }
 
 /**
- * Ask the provider, which is when credentials are read and the request is reserved. The answer is private and only this
- * driver reads it.
+ * Ask the provider, which is when credentials are read and the request is reserved. `onTokens` hears what the request
+ * used, at most once and before this settles, also if it then rejects because the run was stopped. It hears nothing
+ * when the use is not wholly known, as after an error of the provider. The answer is private and only this driver reads
+ * it.
  */
-export type SendRequest = () => Promise<JsonObject>;
+export type SendRequest = (onTokens?: (tokens: number) => void) => Promise<JsonObject>;
 
 /** Holds each answer back from the conversation of one invocation until the host has accepted it. */
 export interface ModelRecorder {

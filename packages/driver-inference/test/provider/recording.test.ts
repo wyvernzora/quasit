@@ -233,7 +233,6 @@ test("a replay compacts where the first run did, though its answers were saved l
   expect(second.counts()).toMatchObject({ streams: 0, reservations: 0, usage: 0 });
 });
 
-/** About half the replays of the last two cases differed when an answer could get the time of a compaction. */
 const replays = 3;
 const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
 const large = { ...usage, input: 40_000, totalTokens: 40_012 };

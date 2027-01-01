@@ -12,17 +12,20 @@ export const mismatch = new Error("connect ECONNREFUSED: the saved request diffe
 export class AnswerStore {
   readonly saved = new Map<number, string>();
   requests: ModelRequest[] = [];
+  /** What each request that was sent told it used, by its number. */
+  tokens: [attempt: number, tokens: number][] = [];
 
   /** `accept` stands for the write of an answer: it can wait or fail. */
   recorder(accept: () => Promise<void> = () => Promise.resolve()): ModelRecorder {
     this.requests = [];
+    this.tokens = [];
     return {
       bounds: generous,
       record: async (request, send) => {
         this.requests.push(request);
         const text = this.saved.get(request.attempt);
         if (text === undefined) {
-          const answer = await send();
+          const answer = await send(tokens => this.tokens.push([request.attempt, tokens]));
           await accept();
           this.saved.set(request.attempt, JSON.stringify({ request, answer }));
           return answer;

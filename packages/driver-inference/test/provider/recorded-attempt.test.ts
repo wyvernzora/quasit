@@ -118,6 +118,43 @@ test("a cancelled request keeps the reason of its cancellation and ends as abort
   expect(emit).toHaveBeenCalledOnce();
 });
 
+const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+const untold = { ...none, cost: { ...none, total: 0 } };
+const spent = new QuasitError(codes.limit, "Exceeded maxTokens");
+
+test.each<[string, Partial<AssistantMessage>, Error | undefined, number[]]>([
+  ["an answer", {}, undefined, [17]],
+  ["an answer without a total", { usage: { ...untold, input: 7, output: 5 } }, undefined, [12]],
+  ["an answer that is over the limit of the run", {}, spent, [17]],
+  ["an answer whose provider told no usage", { usage: untold }, undefined, []],
+  ["an error, which can come before all was counted", { content: [], stopReason: "error" }, undefined, []],
+])("the host hears the tokens of a request once if they are known: %s", async (_name, message, refused, tokens) => {
+  const store = new AnswerStore();
+  const { observation, send, emit } = turnOver(store.recorder(), () => eventsOf(start(), terminal(piMessage(message))));
+  emit.mockImplementation(() => {
+    if (refused) {
+      throw refused;
+    }
+  });
+  await send().result();
+  expect(store.tokens).toStrictEqual(tokens.map(told => [0, told]));
+  expect(emit).toHaveBeenCalledOnce();
+  expect(observation.budget.failure).toBe(refused);
+  expect(store.saved.size).toBe(refused ? 0 : 1);
+});
+
+test("a host that fails to note the tokens still gets the usage of the request, and the task ends", async () => {
+  const recorder = new AnswerStore().recorder();
+  recorder.record = (_request, send) =>
+    send(() => {
+      throw lost;
+    });
+  const { observation, send, emit } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
+  await expect(send().result()).resolves.toMatchObject(failed);
+  expect(observation.budget.failure).toBe(lost);
+  expect(emit.mock.calls).toMatchObject([[{ type: "usage", usage: { totalTokens: 17, complete: true } }]]);
+});
+
 test("a refused reservation is no answer of the provider", async () => {
   const store = new AnswerStore();
   const { observation, send, emit, reserveModelRequest } = turnOver(store.recorder(), () => eventsOf());
@@ -204,6 +241,7 @@ test.each(stops)("a whole answer that ends after the %s is neither saved nor giv
   const message = await harness.send({ signal: controller.signal }).result();
   expect(message).toMatchObject({ content: [], errorMessage: failed.errorMessage });
   expect(harness.observation.budget.failure).toBe(cancelled);
+  expect(store.tokens).toStrictEqual([[0, 17]]);
   expect(store.saved.size).toBe(0);
 });
 

@@ -82,6 +82,7 @@ async function untilAbandoned<T>(work: Promise<T>, signal: AbortSignal) {
 interface Receiving {
   bounds: ResponseBounds;
   signal: AbortSignal;
+  onTokens: ((tokens: number) => void) | undefined;
 }
 
 /** What the collected response does not hold of its stream. */
@@ -93,7 +94,7 @@ interface Seen {
 async function* observed(
   observation: Observation,
   { model, context, attempt }: Exchange,
-  { signal }: Receiving,
+  { signal, onTokens }: Receiving,
   seen: Seen,
 ) {
   const options = attemptOptions({ ...attempt, options: { ...attempt.options, signal } });
@@ -101,7 +102,7 @@ async function* observed(
     for await (const event of observation.stream(model, context, options)) {
       // At once, since the answer can still be refused.
       if (event.type === "done") {
-        attempt.reservation?.report(event.message.usage);
+        attempt.reservation?.report(event.message.usage, onTokens);
       }
       if (event.type === "error") {
         attempt.reservation?.report(event.error.usage);
@@ -144,7 +145,7 @@ async function receive(observation: Observation, exchange: Exchange, receiving: 
 function sender(observation: Observation, bounds: ResponseBounds, exchange: Exchange, stop: AbortController) {
   const { options, reservation } = exchange.attempt;
   let called = false;
-  return async (): Promise<RecordedAnswer> => {
+  return async (onTokens?: (tokens: number) => void): Promise<RecordedAnswer> => {
     if (called) {
       const error = new Error("A model request can be sent only once");
       failRecording(observation, error);
@@ -153,7 +154,7 @@ function sender(observation: Observation, bounds: ResponseBounds, exchange: Exch
     called = true;
     const signal = options?.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
     try {
-      return await receive(observation, exchange, { bounds, signal });
+      return await receive(observation, exchange, { bounds, signal, onTokens });
     } catch (error) {
       // The recorder may wrap or hide it.
       failRecording(observation, error);
@@ -183,8 +184,8 @@ function deliver(observation: Observation, { failure, ...response }: RecordedAns
 /** The recorder can keep its answer and `send`. The answer is copied at once, and `send` works no more after it. */
 async function acceptedAnswer(recorder: ModelRecorder, request: ModelRequest, send: SendRequest) {
   let settled = false;
-  const sendWhileOpen: SendRequest = () =>
-    settled ? Promise.reject(new Error("A model request can be sent only while it is being recorded")) : send();
+  const sendWhileOpen: SendRequest = onTokens =>
+    settled ? Promise.reject(new Error("A model request can be sent only while it is being recorded")) : send(onTokens);
   try {
     return structuredClone(await recorder.record(request, sendWhileOpen)) as unknown as RecordedAnswer;
   } finally {
@@ -202,8 +203,8 @@ export async function recordedStream(observation: Observation, recording: Record
   try {
     const place = { attempt: recording.nextAttempt++, provider: model.provider, model: model.id };
     const request = modelRequest({ ...place, summary }, context, attempt.options);
-    const answer = await acceptedAnswer(recorder, request, () => {
-      const answered = send() as Promise<unknown> as Promise<JsonObject>;
+    const answer = await acceptedAnswer(recorder, request, onTokens => {
+      const answered = send(onTokens) as Promise<unknown> as Promise<JsonObject>;
       sent.push(answered);
       return answered;
     });

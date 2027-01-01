@@ -152,6 +152,10 @@ then Pi has nothing of the answer: no text, no tool call and no usage.
 
 - **A saved answer** reads no credentials, reserves no request, opens no stream and reports no `usage` event.
   Who counts a run's requests and tokens has to count those of a saved answer itself.
+- **What a request used** is told to the function that the recorder can pass to `send`: its total tokens, or
+  the sum of their parts if that is more, as the run's own limit counts them. It hears it once, also when the
+  answer is then refused because the run was stopped, and nothing when that is not wholly known: after an error
+  of the provider, or when all counts are zero, which is what Pi has for a provider that told none.
 - **A rejection**, such as for a request that differs from the saved one, ends the task with that error. The
   model never sees it, no tool fails with it and nothing is asked again.
 - **A request that could not be sent**, such as for want of credentials, has no answer. The task ends with a

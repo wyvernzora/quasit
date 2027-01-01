@@ -1,6 +1,6 @@
 import type { Usage } from "@earendil-works/pi-ai";
 
-import { codes, type Invocation, QuasitError } from "@quasit/core";
+import { chargedTokens, codes, type Invocation, QuasitError } from "@quasit/core";
 
 import type { Budget } from "../turn/budget.js";
 import { attemptUsage } from "../turn/usage.js";
@@ -28,12 +28,22 @@ export function providerAttempt(
         budget.checkFailure();
       }
     },
-    report(raw?: Usage) {
+    /** `onTokens` hears the tokens if all of them are known. */
+    report(raw?: Usage, onTokens?: (tokens: number) => void) {
       if (!sent || reported) {
         return;
       }
       reported = true;
-      invocation.emit({ type: "usage", usage: attemptUsage(raw) });
+      const usage = attemptUsage(raw);
+      const tokens = chargedTokens(usage);
+      try {
+        // Before the event, which throws once the run's own limit is passed. Pi puts zeros where a provider told nothing.
+        if (usage.complete && tokens > 0) {
+          onTokens?.(tokens);
+        }
+      } finally {
+        invocation.emit({ type: "usage", usage });
+      }
     },
   };
 }

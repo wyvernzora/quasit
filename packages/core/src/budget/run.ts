@@ -1,7 +1,7 @@
 import type { TaskLimits } from "../task/manifest.js";
 import { codes, QuasitError } from "../errors.js";
 import type { JsonObject } from "../json.js";
-import type { TokenUsage } from "../token-usage.js";
+import { chargedTokens, type TokenUsage } from "../token-usage.js";
 
 import { limitsFor } from "./limits.js";
 import { type Counting, Deadline } from "./deadline.js";
@@ -127,13 +127,9 @@ export class RunBudget {
   }
 
   usage(usage: TokenUsage) {
-    const { totalTokens, input, output, cacheRead, cacheWrite, cacheWrite1h, reasoning, imageOutput } = usage;
-    const generated = Math.max(output ?? 0, (reasoning ?? 0) + (imageOutput ?? 0));
-    const known = (input ?? 0) + generated + (cacheRead ?? 0) + Math.max(cacheWrite ?? 0, cacheWrite1h ?? 0);
-    const tokens = Math.max(totalTokens ?? 0, known);
     // A cancelled provider can still report its last attempt before it settles.
     // Charge the deepest live ancestor, without reviving the stopped execution.
     const live = this.#accounts.findLast(account => !account.deadline.signal.aborted);
-    live?.charge("maxTokens", tokens);
+    live?.charge("maxTokens", chargedTokens(usage));
   }
 }

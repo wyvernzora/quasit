@@ -11,7 +11,7 @@ export { inMemorySecretStore } from "./store/in-memory/secret.js";
 export type { AssistantPart, Conversation, ConversationMessage, RecordedMessage } from "./history/conversation.js";
 export type { Json, JsonObject } from "./json.js";
 export { snapshotJson } from "./snapshot-json.js";
-export type { TokenUsage } from "./token-usage.js";
+export { chargedTokens, type TokenUsage } from "./token-usage.js";
 export type { TaskCatalog, TaskSnapshot } from "./task/catalog.js";
 export type {
   Artifact,
