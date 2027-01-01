@@ -2211,6 +2211,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   refused lock of the database, not through its assertion, and leaves a rejection unhandled when it
   does. The code is right in each. A fix would add two releases at once, create the test database with
   another collation, and await the waiting statement.
+- **A connection that the database ends once failed a run in which every test passed.** Vitest caught an
+  uncaught "terminating connection due to administrator command" on 2027-01-01 while
+  `packages/server/test/durable/discovery/sending/recheck.test.ts` ran, and failed the whole run on CI.
+  A test database is dropped `WITH (FORCE)`, which ends whatever is still connected. Every pool of that
+  file listens for errors, so the source is not known. A fix would find the client that nothing listens
+  to.
 - **The tests of the store of model spend leave three things open.** Every case in
   `packages/server/test/store/spend/store.test.ts` passes without any one of the checks of a
   reservation's input (`validText` on the grant, on the ID and on the path, `validCount` on the
