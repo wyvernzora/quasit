@@ -1006,8 +1006,9 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   the very instant at which that ends. As in a real run, every call but `kv/get` and `kv/list` fails with
   `lease_lost` and changes nothing once a lease has expired that the run won and did not release. A tool of a
   source runs only over a `RestrictedReader` of exactly its name, a capability that can do nothing but read, and
-  only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its connection says it only reads makes it none. The server has no such reader. A test
-  run whose plan makes a tool of a source live fails as `unavailable` before its root begins.
+  only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its connection says it only reads makes it none. The server has no such reader,
+  and giving it one is not enough: a private run asks no source for its tools, so a test run whose plan makes a tool
+  of a source live fails as `unavailable` before its root begins.
 - **The owner** is checked before a source is contacted, once more when it has listed, and before each
   call. The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. When the check finds the run

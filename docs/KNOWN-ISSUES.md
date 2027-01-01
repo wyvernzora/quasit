@@ -302,9 +302,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   levels. With 257 to 998, admission stores the run's revisions and answers, and core refuses the input
   at launch with "Expected JSON data". From 999 levels on the refusal says that the run or its input
   cannot be recorded in so many bytes, though its size is not the cause, and a few thousand levels
-  exhaust the stack as the input is copied, so admission fails with a `RangeError`. A test plan can do
-  that too. A fix would check the nesting by core's own rule before
-  `packages/server/src/durable/admission/admit.ts` copies anything.
+  exhaust the stack as the input is copied, so admission fails with a `RangeError`. A fix would check
+  the nesting by core's own rule before `packages/server/src/durable/admission/admit.ts` copies
+  anything.
 - **An input with a number that is not finite is admitted with `null` in its place.** A number beyond a
   double's range, as `1e400` in a request's JSON, is read as `Infinity`. Core refuses such an input, but
   admission only measures the input's JSON text, where the number stands as `null`
@@ -379,12 +379,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   back or the process ends. It begins nothing once it has seen the close, and a mark that was made stays.
   The server does not use this code yet. A fix would give the wait for a check an end of its own, after
   which the attempt ends without an outcome.
-- **A test run of a durable run can answer for a tool that the server does not have.** A name beside the
-  server's own tools, such as `kv/gett`, is recorded as a source that is unavailable
-  (`packages/server/src/durable/admission/terms.ts`). A run that binds no real tool of that namespace
-  then takes it for a lost source, and its test plan can answer it. Any other run fails for the missing
-  tool. It bites a misspelt binding, which a test run does not show and a real one fails on. The server
-  does not use this code yet. A fix would refuse such a name at admission.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
   (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
@@ -397,17 +391,36 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   early. It is never late. The server does not use this code yet. A fix would take both samples again
   when the monotonic clock shows that much passed between them.
 - **The model grants of a test run rest on what their first user must provide.** `readModelGrants`
-  (`packages/server/src/durable/admission/model-grants.ts`) takes a value parsed from JSON under the
-  request's size limit and limits of the run that it trusts, and the reserver takes only grants that
-  the reader answered. A value built in the same process can still upset it: a `toJSON` that changes
-  the run's limits, shared references that its JSON text writes out many times over, or a grant handed
-  to the reserver with a ceiling that is no safe count. The names of a real request are not bounded
-  before their key is made, so a very long one throws a `RangeError`. The tokens of a grant can be
-  passed by what all requests under way use, since they are known only afterwards, and a request whose
-  usage is never told takes none off. A refusal says "must be plain data" also of a value that is
-  nested too deeply to be copied. Nothing uses this code yet. A fix would bound a request's names
-  where the reserver is wired, tell the usage of failed requests too, and put the limits of a grant
-  into the API document.
+  (`packages/server/src/durable/admission/model-grants.ts`) trusts the limits of the run, and the
+  reserver takes only grants that the reader answered. Admission copies the grants as plain JSON first.
+  A direct caller that does not can upset the reader with a `toJSON` that changes the run's limits or
+  with shared references that its JSON text writes out many times over, and a grant handed to the
+  reserver with a ceiling that is no safe count upsets that. The server has no such caller. The names of
+  a real request are not bounded before their key is made, so a very long one throws a `RangeError`. The
+  tokens of a grant can be passed by what all requests under way use, since they are known only
+  afterwards. A request whose usage is never told spends its whole grant, but not before it is settled.
+  Admission reads the grants of a test run, but no request is taken off one yet. A fix would bound a
+  request's names where the reserver is wired, and put the limits of a grant into the API document.
+- **No run reaches the reader of a source's tool in a test.** `readOutside` in
+  `packages/server/src/durable/discovery/isolated.ts` would run a tool of a source that only reads.
+  `packages/server/src/durable/discovery/list.ts` lists no source for a private run, so core fails such
+  a run before its root, or binds a stand-in that never asks. The code and its tests in
+  `packages/server/test/durable/discovery/isolated.test.ts` cover a path that nothing takes. A fix would
+  remove both, or list the sources that have such a reader.
+- **Some saved cases mean something else in a test run of a durable run than in the served engine.** A
+  case whose plan has a pattern such as `kv/*` is refused there. And a recorded answer stands only for
+  the very input, so one that was saved with its keys in another order, or with `0` for `-0`, is not
+  found (`packages/server/src/durable/admission/test-rules.ts`). A call of a tool then gets the fixed
+  answer of the plan for that tool, or runs on the private state of the test if the plan lets it, and is
+  refused only where the plan has neither. A call of another task runs that task. So a test can pass or
+  fail for another reason than its case says. The server starts no such run yet, and this has to be
+  settled before it does. Admission can write a pattern out as the tools it stands for, but it cannot
+  know which order of keys or which zero a task will send. So a fix has to choose first: compare inputs
+  by value as the served engine does, or exactly, with cases that are saved with their order and signs.
+- **A call of a test run with a lost lease and an input that its tool refuses says `lease_lost`.** In a
+  real run the tool looks first at an input that fits its schema and says `tool`, such as for a NUL in a
+  key (`refuseLost` in `packages/server/src/durable/private/operations.ts`). Both change nothing. A fix
+  would look at the input first.
 - **A page of durable runs leaves its filters and a run's epoch to whoever first uses it.**
   `readRunPage` (`packages/server/src/durable/history/metadata.ts`) passes the attributes and statuses
   it is asked for to the durable library unchecked. The lists and the statistics over it refuse text
@@ -2174,26 +2187,23 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   constraint trigger that sleeps, and killed the host then: the next host ended the run as interrupted
   by an unanswered call, the write was there once, and one call had been dispatched. A fix would add
   that as a test.
-- **Six guards of a local change of a durable run have no test that reliably fails for them.** In
+- **Five guards of a local change of a durable run have no test that reliably fails for them.** In
   `packages/server/src/durable/discovery/dispatch.ts` the last look before the commit (`refuse`) can
-  be emptied, the refusal of a writer in a test run can be passed by at the call itself, where
-  `callOwn` asks `usableEffect` (taken out of `usableEffect` itself a test of the policy fails), and
-  the stop of the run on an `OwnerLostError` can be removed; in
-  `packages/server/src/durable/changes/tools.ts` the lock of the held leases before the entry can go,
-  and a claim can lock the held keys alone and leave the keys it asks for to `claimLeases`; and in
-  `packages/server/src/durable/changes/owner.ts` the condition `status = 'PENDING'`. Every test passes
-  with each of the first five. With the last, "one of two claims of a key wins it, and two that lock
-  each other's keys both end" in `packages/server/test/durable/changes/leases.test.ts` fails by a
-  deadlock (`40P01`) in some runs and passes in others. Admission and the take-up refuse a writer in a
-  test run as well, `stayOwner` stops a run that lost its owner first, and the library clears the
-  owner's token when a run ends, so three of the six are second safeguards. Without the lock of the
-  held leases a cancellation can wait for a lease. With the held keys locked alone, two claims that
-  each hold what the other asks for wait for each other until the database ends one of them as a
-  deadlock, and only a barrier between the two locks would make a test show that in every run. A fix
-  would add a case for each, first the one for `refuse`, which alone has no other layer behind it: a
-  policy revoked or a time ended while the change waits and before the abort arrives, a call of a
-  writer in a test run with changes given, a change of an entry while another holds one of the run's
-  leases, and two claims that cross, held at the first lock.
+  be emptied, and the stop of the run on an `OwnerLostError` can be removed; in
+  `packages/server/src/durable/changes/tools.ts` the lock of the held leases before the entry can
+  go, and a claim can lock the held keys alone and leave the keys it asks for to `claimLeases`; and
+  in `packages/server/src/durable/changes/owner.ts` the condition `status = 'PENDING'`. Every test
+  passes with each of the first four. With the last, "one of two claims of a key wins it, and two
+  that lock each other's keys both end" in `packages/server/test/durable/changes/leases.test.ts`
+  fails by a deadlock (`40P01`) in some runs and passes in others. `stayOwner` stops a run that lost
+  its owner first, and the library clears the owner's token when a run ends, so two of the five are
+  second safeguards. Without the lock of the held leases a cancellation can wait for a lease. With
+  the held keys locked alone, two claims that each hold what the other asks for wait for each other
+  until the database ends one of them as a deadlock, and only a barrier between the two locks would
+  make a test show that in every run. A fix would add a case for each, first the one for `refuse`,
+  which alone has no other layer behind it: a policy revoked or a time ended while the change waits
+  and before the abort arrives, a change of an entry while another holds one of the run's leases,
+  and two claims that cross, held at the first lock.
 - **The tests of local writes across a killed host have a process harness of their own.**
   `packages/server/test/support/durable/local-writes-process.ts` and parts of `local-writes-host.ts`
   repeat what `process.ts` and `hosted.ts` beside them do: they start the process, route its requests,
