@@ -1,18 +1,13 @@
 import { expect, it } from "vitest";
 
-import type { ChangeOwner, PollOwner, Reservation } from "../../../dist/durable/changes/owner.js";
+import type { ChangeOwner, Reservation } from "../../../dist/durable/changes/owner.js";
 import { OwnerLostError } from "../../../dist/durable/changes/owner.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import { patience } from "../../support/durable/hosted.ts";
 import { changesOf, ownedRun, waitingWith } from "../../support/durable/local-changes.ts";
-import { type Send, reserve, revoke, written } from "../../support/durable/local-writes.ts";
+import { reserve, revoke, written } from "../../support/durable/local-writes.ts";
 import { holdLock } from "../../support/durable/lock.ts";
-import { gate } from "../../support/durable/library.ts";
-
-const decisionOf = (id: string) => ({
-  ...{ id, generation: "7", reservation: "reserved", origin: "timer" as const, timer: "hourly" },
-  ...{ action: "poll", binding: "bound", cursor: "at 3" },
-});
+import { cancel, decisionOf, holdingCommits, pollOf } from "../../support/durable/owners.ts";
 
 /** The decision of a poll that no timer began. */
 const requested = (id: string): Reservation["decision"] => ({
@@ -20,11 +15,8 @@ const requested = (id: string): Reservation["decision"] => ({
   ...{ action: "poll", binding: "bound", cursor: "at 3" },
 });
 
-const pollOf = (decision: Reservation["decision"]): PollOwner => ({ kind: "poll", ...decision });
-
 /** What the library does as it hands the run to another execution, or takes it from every one. */
 const takeOver = "UPDATE dbos.workflow_status SET owner_xid = $2 WHERE workflow_uuid = $1";
-const cancel = "UPDATE dbos.workflow_status SET owner_xid = NULL, status = 'CANCELLED' WHERE workflow_uuid = $1";
 
 it("a run and a poll of one ID each change something only as what they are, and as the present one", async () => {
   const world = await ownedRun();
@@ -112,18 +104,6 @@ it("a change that waits for the owner's row itself is not made once that has ano
   await refused;
   expect(await written(database)).toEqual([]);
 });
-
-/** Holds each commit until it is opened. */
-function holdingCommits() {
-  const held = gate();
-  const send: Send = async (text, query) => {
-    if (text === "COMMIT") {
-      await held.pass();
-    }
-    return query();
-  };
-  return { ...held, send };
-}
 
 it("a takeover that comes as a change is about to commit waits for it, and leaves it as it is", async () => {
   const world = await ownedRun();
