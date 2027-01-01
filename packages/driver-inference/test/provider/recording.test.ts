@@ -15,7 +15,8 @@ import { SUBMIT } from "../../src/index.js";
 import type { Observation } from "../../src/provider/observation.js";
 import type { Recorder } from "../../src/provider/recording.js";
 import type * as Send from "../../src/provider/send.js";
-import { answer, engineFor, meter, query, read, reader, submit, withLookup } from "../support/engine.js";
+import { answer, meter, query, read, reader, submit, withLookup } from "../support/classifier.js";
+import { evaluatorFor } from "../support/evaluation.js";
 import { setup } from "../support/fixture.js";
 import { AnswerStore, mismatch } from "../support/recording.js";
 import { scriptUsage } from "../support/script-usage.js";
@@ -65,9 +66,9 @@ async function start(
   provider.setResponses(responses);
   const reserve = vi.fn();
   const execute = vi.fn(() => Promise.resolve(data));
-  const engine = engineFor(meter(runtime, reserve), [withLookup], [{ contract: reader, execute }]);
+  const { evaluate } = evaluatorFor(meter(runtime, reserve), [withLookup], [{ contract: reader, execute }]);
   const events: DriverEvent[] = [];
-  const result = engine.invoke("classify", query, { onEvent: event => events.push(event) });
+  const result = evaluate("classify", query, { onEvent: event => events.push(event) });
   result.catch(() => undefined);
   const counts = () => ({
     streams: provider.state.callCount,
@@ -96,13 +97,13 @@ test("gives Pi nothing before the answer is accepted, and replays to the same ne
   expect(first.counts()).toStrictEqual({ streams: 1, reservations: 1, usage: 1, delivered: 0, tools: 0 });
   expect(first.events.map(event => event.type)).toStrictEqual(["usage"]);
   accepted.resolve(undefined);
-  await expect(first.result).resolves.toMatchObject({ output: answer });
+  await expect(first.result).resolves.toEqual(answer);
   expect(first.counts()).toStrictEqual({ streams: 2, reservations: 2, usage: 2, delivered: 2, tools: 1 });
 
   const { requests } = store;
   expect(requests.map(request => request.attempt)).toStrictEqual([0, 1]);
   const second = await start(store.recorder(), []);
-  await expect(second.result).resolves.toMatchObject({ output: answer });
+  await expect(second.result).resolves.toEqual(answer);
   expect(store.requests).toStrictEqual(requests);
   expect(second.counts()).toStrictEqual({ streams: 0, reservations: 0, usage: 0, delivered: 2, tools: 1 });
 });
@@ -157,7 +158,7 @@ test("records retries, summaries and repairs as attempts of their own, each coun
   ];
   const long = { data: "x".repeat(160_000) };
   const first = await start(store.recorder(), responses, long);
-  await expect(first.result).resolves.toMatchObject({ output: answer });
+  await expect(first.result).resolves.toEqual(answer);
   // Two of them end as an error of the provider.
   const reported = first.events.flatMap(event => (event.type === "usage" ? [event.usage] : []));
   expect(reported).toStrictEqual(responses.map(() => ({ ...usage, complete: true })));
@@ -174,7 +175,7 @@ test("records retries, summaries and repairs as attempts of their own, each coun
   expect(first.reasons()).toStrictEqual(["provider", "compaction", "provider", "validation"]);
 
   const second = await start(store.recorder(), [], long);
-  await expect(second.result).resolves.toMatchObject({ output: answer });
+  await expect(second.result).resolves.toEqual(answer);
   expect(store.requests).toStrictEqual(requests);
   expect(second.counts()).toStrictEqual({ streams: 0, reservations: 0, usage: 0, delivered: 6, tools: 1 });
   expect(second.reasons()).toStrictEqual(first.reasons());
@@ -195,14 +196,14 @@ test("a replay compacts where the first run did, though its answers were saved l
   const long = { data: "x".repeat(160_000) };
   const large = { ...usage, input: 40_000, totalTokens: 40_012 };
   const first = await start(store.recorder(), responses, long, [usage, usage, large, usage, usage]);
-  await expect(first.result).resolves.toMatchObject({ output: answer });
+  await expect(first.result).resolves.toEqual(answer);
   const { requests } = store;
   expect(requests.map(({ summary }) => summary)).toStrictEqual([false, true, false, true, false]);
   const second = await start(store.recorder(), [], long);
   await second.result.catch(() => undefined);
   expect(store.requests.map(({ summary }) => summary)).toStrictEqual([false, true, false, true, false]);
   expect(store.requests).toStrictEqual(requests);
-  await expect(second.result).resolves.toMatchObject({ output: answer });
+  await expect(second.result).resolves.toEqual(answer);
   expect(second.counts()).toMatchObject({ streams: 0, reservations: 0, usage: 0 });
 });
 
@@ -241,7 +242,7 @@ test.each<[string, AssistantMessage[], Partial<Usage>[], boolean[]]>([
     return response;
   });
   const first = await start(store.recorder(), slow, long, usages);
-  await expect(first.result).resolves.toMatchObject({ output: answer });
+  await expect(first.result).resolves.toEqual(answer);
   const { requests } = store;
   expect(requests.map(({ summary }) => summary)).toStrictEqual(summaries);
   for (let replay = 0; replay < replays; replay++) {
@@ -249,7 +250,7 @@ test.each<[string, AssistantMessage[], Partial<Usage>[], boolean[]]>([
     await again.result.catch(() => undefined);
     expect(store.requests.map(({ summary }) => summary)).toStrictEqual(summaries);
     expect(store.requests).toStrictEqual(requests);
-    await expect(again.result).resolves.toMatchObject({ output: answer });
+    await expect(again.result).resolves.toEqual(answer);
     expect(again.counts()).toMatchObject({ streams: 0, reservations: 0, usage: 0 });
   }
 });

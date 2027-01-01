@@ -1,4 +1,4 @@
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import {
   fauxAssistantMessage as message,
   fauxToolCall as call,
@@ -6,10 +6,11 @@ import {
   type Context,
 } from "@earendil-works/pi-ai";
 
-import { codes, createEngine, inMemoryCatalog, type HostTool } from "@quasit/core";
+import { codes, type HostTool } from "@quasit/core";
 
+import { evaluatorFor } from "../support/evaluation.js";
 import { setup } from "../support/fixture.js";
-import { answer, classifier, query, submit } from "../support/engine.js";
+import { answer, classifier, query, submit } from "../support/classifier.js";
 
 // Extra properties are allowed, so a call that sends the pinned key passes the driver and reaches the engine.
 const storage = {
@@ -23,13 +24,8 @@ const note = { alias: "get_note", target: contract.name, with: { namespace: "not
 test("the model sees a pinned tool without its pinned key and gets a refused call back as an error", async () => {
   const { provider, runtime } = await setup();
   const execute = vi.fn<HostTool["execute"]>(() => Promise.resolve({ value: 1 }));
-  const engine = createEngine({
-    tasks: inMemoryCatalog([{ ...classifier, manifest: { ...classifier.manifest, tools: [note] } }]),
-    drivers: { inference: runtime },
-    tools: [{ contract, execute }],
-    policy: () => true,
-  });
-  onTestFinished(() => engine.close());
+  const task = { ...classifier, manifest: { ...classifier.manifest, tools: [note] } };
+  const { evaluate } = evaluatorFor(runtime, [task], [{ contract, execute }], { policy: () => true });
   const contexts: Context[] = [];
   const respond = (reply: ReturnType<typeof message>) => (context: Context) => {
     contexts.push(context);
@@ -40,7 +36,7 @@ test("the model sees a pinned tool without its pinned key and gets a refused cal
     respond(message(call(note.alias, { key: "b", namespace: "other" }))),
     respond(submit()),
   ]);
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("classify", query)).resolves.toEqual(answer);
   const declared = getCurrentTools(contexts[0]?.messages ?? []).find(item => item.name === note.alias);
   expect(declared).toStrictEqual({
     name: note.alias,

@@ -11,7 +11,8 @@ import { codes, type HostTool } from "@quasit/core";
 import type { Tool } from "../../src/driver/contract.js";
 import { SUBMIT } from "../../src/index.js";
 import { config, setup, tool } from "../support/fixture.js";
-import { answer, engineFor, lookup, query, reader, submit, withLookup } from "../support/engine.js";
+import { answer, lookup, query, reader, submit, withLookup } from "../support/classifier.js";
+import { evaluatorFor } from "../support/evaluation.js";
 
 const inputSchema = {
   type: "object",
@@ -25,7 +26,7 @@ const contract = { ...reader, input: inputSchema };
 test("an inference task calls a foreign tool and gets validation feedback for bad arguments", async () => {
   const { provider, runtime } = await setup();
   const execute = vi.fn<HostTool["execute"]>(() => Promise.resolve({ policy: "verified-order" }));
-  const engine = engineFor(runtime, [withLookup], [{ contract, schemaTier: "foreign", execute }]);
+  const { evaluate } = evaluatorFor(runtime, [withLookup], [{ contract, schemaTier: "foreign", execute }]);
   const contexts: Context[] = [];
   provider.setResponses([
     ctx => {
@@ -38,7 +39,7 @@ test("an inference task calls a foreign tool and gets validation feedback for ba
     },
     submit(),
   ]);
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("classify", query)).resolves.toEqual(answer);
   expect(execute).toHaveBeenCalledExactlyOnceWith({ target: 7 }, expect.any(AbortSignal));
   // Pi receives the schema verbatim and without constrained sampling, so no provider converts it to strict mode.
   const declared = getCurrentTools(contexts[0]?.messages ?? []).find(item => item.name === lookup.alias);
@@ -50,8 +51,8 @@ test("an inference task calls a foreign tool and gets validation feedback for ba
 test("an inference task bound to an undeclared foreign schema fails before inference", async () => {
   const { provider, runtime } = await setup();
   const execute = vi.fn<HostTool["execute"]>(() => Promise.resolve({}));
-  const engine = engineFor(runtime, [withLookup], [{ contract, execute }]);
-  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: codes.invalid });
+  const { evaluate } = evaluatorFor(runtime, [withLookup], [{ contract, execute }]);
+  await expect(evaluate("classify", query)).rejects.toMatchObject({ code: codes.invalid });
   expect(provider.state.callCount).toBe(0);
   expect(runtime.stats()).toMatchObject({ opened: 0 });
 });

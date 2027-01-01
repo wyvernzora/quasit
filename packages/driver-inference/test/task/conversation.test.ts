@@ -7,7 +7,7 @@ import type { InferenceDriverOptions } from "../../src/driver/contract.js";
 import { SUBMIT } from "../../src/index.js";
 import { reminder } from "../../src/turn/submission.js";
 import { setup } from "../support/fixture.js";
-import { answer, classifier, reader, submit, query, withLookup } from "../support/engine.js";
+import { answer, classifier, reader, submit, query, withLookup } from "../support/classifier.js";
 
 async function fixture(captureConversation: boolean, limits: InferenceDriverOptions["limits"] = {}) {
   const { provider, runtime } = await setup({ limits });

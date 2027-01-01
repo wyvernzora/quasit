@@ -5,7 +5,8 @@ import { codes, type DriverEvent } from "@quasit/core";
 import { SUBMIT } from "../src/index.js";
 import { createScriptedDriver } from "../src/scripted.js";
 
-import { answer, engineFor, lookup, reader, query, withLookup } from "./support/engine.js";
+import { answer, lookup, reader, query, withLookup } from "./support/classifier.js";
+import { evaluatorFor } from "./support/evaluation.js";
 
 test("each concurrent and subsequent task sees its own tool call, validation retry and usage", async () => {
   const steps = [
@@ -16,12 +17,12 @@ test("each concurrent and subsequent task sees its own tool call, validation ret
   const runtime = await createScriptedDriver(steps);
   steps.length = 0;
   const execute = vi.fn(() => Promise.resolve({}));
-  const engine = engineFor(runtime, [withLookup], [{ contract: reader, execute }]);
+  const { evaluate } = evaluatorFor(runtime, [withLookup], [{ contract: reader, execute }]);
 
   async function classify() {
     const events: DriverEvent[] = [];
-    const result = await engine.invoke("classify", query, { onEvent: event => events.push(event) });
-    expect(result.output).toEqual(answer);
+    const output = await evaluate("classify", query, { onEvent: event => events.push(event) });
+    expect(output).toEqual(answer);
     expect(events.filter(event => event.type === "retry").map(event => event.reason)).toEqual(["validation"]);
     const attempts = events.filter(event => event.type === "usage");
     expect(attempts).toHaveLength(3);
@@ -42,9 +43,9 @@ test("each concurrent and subsequent task sees its own tool call, validation ret
 
 test("exhaustion ends the session after a rejected submission", async () => {
   const runtime = await createScriptedDriver([{ name: SUBMIT, arguments: {} }]);
-  const engine = engineFor(runtime);
+  const { evaluate } = evaluatorFor(runtime);
   const events: DriverEvent[] = [];
-  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
+  await expect(evaluate("classify", query, { onEvent: event => events.push(event) })).rejects.toMatchObject({
     code: codes.provider,
   });
   expect(events.filter(event => event.type === "usage")).toHaveLength(2);

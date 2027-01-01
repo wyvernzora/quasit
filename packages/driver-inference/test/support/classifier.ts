@@ -1,7 +1,6 @@
-import { onTestFinished } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { type TaskDriver, type TaskRevision, type HostTool, createEngine, inMemoryCatalog } from "@quasit/core";
+import type { TaskDriver, ToolPolicy } from "@quasit/core";
 
 import { SUBMIT } from "../../src/index.js";
 
@@ -41,17 +40,9 @@ export const answer = { category: "order" };
 export const submit = () => message(call(SUBMIT, answer));
 export const read = () => message(call(lookup.alias, { count: 1 }));
 
-export function engineFor(inference: TaskDriver, tasks: TaskRevision[] = [classifier], tools: HostTool[] = []) {
-  const engine = createEngine({
-    tasks: inMemoryCatalog(tasks),
-    drivers: { inference },
-    tools,
-    policy: (caller, binding) =>
-      caller.manifest.name === "classify" && binding.alias === lookup.alias && binding.target === reader.name,
-  });
-  onTestFinished(() => engine.close());
-  return engine;
-}
+/** Allows the classifier its one tool and nothing else. */
+export const grantsLookup: ToolPolicy = (caller, binding) =>
+  caller.manifest.name === "classify" && binding.alias === lookup.alias && binding.target === reader.name;
 
 export function meter(runtime: TaskDriver, reserve: () => void): TaskDriver {
   return {

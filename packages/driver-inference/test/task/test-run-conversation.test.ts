@@ -4,7 +4,7 @@ import { fauxAssistantMessage as message, fauxToolCall as call } from "@earendil
 import { createEngine, inMemoryCatalog, inMemoryRunStore, type TestPlan } from "@quasit/core";
 
 import { setup } from "../support/fixture.js";
-import { answer, classifier, payload, query, submit } from "../support/engine.js";
+import { answer, classifier, payload, query, submit } from "../support/classifier.js";
 
 /** An inference task that hands its input to the classifier, a nested inference task, and submits its answer. */
 const triage = {

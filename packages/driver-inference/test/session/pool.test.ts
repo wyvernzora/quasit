@@ -4,19 +4,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { type Context, fauxAssistantMessage } from "@earendil-works/pi-ai";
 
-import {
-  codes,
-  createEngine,
-  createRunInspector,
-  inMemoryCatalog,
-  inMemoryRunStore,
-  type TaskDriver,
-} from "@quasit/core";
+import { codes, type TaskDriver } from "@quasit/core";
 
 import { createHost } from "../../src/driver/host.js";
-import type { Backend, Conversation, SessionRuntime } from "../../src/driver/runtime.js";
+import type { Backend, Conversation } from "../../src/driver/runtime.js";
 import { config, setup, tool } from "../support/fixture.js";
-import { answer, classifier, engineFor, query, read, reader, submit, withLookup } from "../support/engine.js";
+import { answer, classifier, query, read, reader, submit, withLookup } from "../support/classifier.js";
+import { outline } from "../../../core/test/support/journal.js";
+import { callOf } from "../../../core/test/support/recording/observations.js";
+import { evaluatorFor } from "../support/evaluation.js";
 
 const child = { ...classifier, manifest: { ...classifier.manifest, ...reader, output: classifier.manifest.output } };
 const timed = (name: string, timeoutMs: number) => ({
@@ -35,21 +31,9 @@ const settledNow = (work: Promise<unknown>) =>
   ]);
 const message = (context: Context) => /m\d/.exec(JSON.stringify(context.messages))?.[0];
 
-function recorded(runtime: SessionRuntime) {
-  const store = inMemoryRunStore();
-  const engine = createEngine({
-    tasks: inMemoryCatalog([classifier]),
-    drivers: { inference: runtime },
-    history: { store, canRead: () => true },
-    policy: () => true,
-  });
-  onTestFinished(() => engine.close());
-  return { engine, inspector: createRunInspector(engine.runs) };
-}
-
 test("five tasks share a pool of two and never hold more than two sessions", async () => {
   const { provider, runtime } = await setup({ maxSessions: 2 });
-  const engine = engineFor(runtime);
+  const { evaluate } = evaluatorFor(runtime);
   let peak = 0;
   const respond = async () => {
     peak = Math.max(peak, runtime.stats().active);
@@ -57,8 +41,8 @@ test("five tasks share a pool of two and never hold more than two sessions", asy
     return submit();
   };
   provider.setResponses(Array.from({ length: 5 }, () => respond));
-  const runs = await Promise.all(Array.from({ length: 5 }, () => engine.invoke("classify", query)));
-  expect(runs.map(run => run.output)).toEqual(Array.from({ length: 5 }, () => answer));
+  const runs = await Promise.all(Array.from({ length: 5 }, () => evaluate("classify", query)));
+  expect(runs).toEqual(Array.from({ length: 5 }, () => answer));
   expect(peak).toBe(2);
   await vi.waitFor(() => {
     expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 5, closed: 5 });
@@ -67,7 +51,7 @@ test("five tasks share a pool of two and never hold more than two sessions", asy
 
 test("runs waiting for a session are served first in, first out", async () => {
   const { provider, runtime } = await setup({ maxSessions: 1 });
-  const engine = engineFor(runtime);
+  const { evaluate } = evaluatorFor(runtime);
   const held = Promise.withResolvers<undefined>();
   const entered = Promise.withResolvers<undefined>();
   const order: unknown[] = [];
@@ -85,10 +69,10 @@ test("runs waiting for a session are served first in, first out", async () => {
     next,
     next,
   ]);
-  const runs = [engine.invoke("classify", { message: "m0" })];
+  const runs = [evaluate("classify", { message: "m0" })];
   await entered.promise;
   for (const n of [1, 2, 3]) {
-    runs.push(engine.invoke("classify", { message: "m" + String(n) }));
+    runs.push(evaluate("classify", { message: "m" + String(n) }));
     await vi.waitFor(() => {
       expect(runtime.stats().waiting).toBe(n);
     });
@@ -100,7 +84,7 @@ test("runs waiting for a session are served first in, first out", async () => {
 
 test("a cancelled waiter leaves the queue without a session and the next waiter is served", async () => {
   const { provider, runtime } = await setup({ maxSessions: 1 });
-  const { engine, inspector } = recorded(runtime);
+  const { start, evaluate } = evaluatorFor(runtime);
   const held = Promise.withResolvers<undefined>();
   const entered = Promise.withResolvers<undefined>();
   provider.setResponses([
@@ -111,11 +95,11 @@ test("a cancelled waiter leaves the queue without a session and the next waiter 
     },
     submit(),
   ]);
-  const first = engine.invoke("classify", query);
+  const first = evaluate("classify", query);
   await entered.promise;
   const controller = new AbortController();
-  const cancelled = await engine.start("classify", query, { signal: controller.signal });
-  const last = engine.invoke("classify", query);
+  const cancelled = start("classify", query, { signal: controller.signal });
+  const last = evaluate("classify", query);
   await vi.waitFor(() => {
     expect(runtime.stats().waiting).toBe(2);
   });
@@ -131,14 +115,14 @@ test("a cancelled waiter leaves the queue without a session and the next waiter 
   );
   await expect(Promise.all([first, last])).resolves.toHaveLength(2);
   await cancelled.settled;
-  expect((await inspector.tree(cancelled.runId))?.status).toBe("cancelled");
+  expect(outline(cancelled.records)).toEqual(["0 open 0", "1 enter 0"]);
   expect(provider.state.callCount).toBe(2);
 });
 
 test("a waiter still queued at its deadline fails with timeout and opens nothing", async () => {
   const { provider, runtime } = await setup({ maxSessions: 1 });
   // Generous, because the second run must open a session and finish within it on a loaded machine.
-  const engine = engineFor(runtime, [classifier, timed("quick", 500)]);
+  const { evaluate } = evaluatorFor(runtime, [classifier, timed("quick", 500)]);
   const held = Promise.withResolvers<undefined>();
   const entered = Promise.withResolvers<undefined>();
   provider.setResponses([
@@ -149,13 +133,13 @@ test("a waiter still queued at its deadline fails with timeout and opens nothing
     },
     submit(),
   ]);
-  const first = engine.invoke("classify", query);
+  const first = evaluate("classify", query);
   await entered.promise;
-  await expect(engine.invoke("quick", query)).rejects.toMatchObject({ code: codes.timeout });
+  await expect(evaluate("quick", query)).rejects.toMatchObject({ code: codes.timeout });
   expect(runtime.stats()).toMatchObject({ active: 1, waiting: 0, opened: 1 });
   held.resolve(undefined);
-  await expect(first).resolves.toMatchObject({ output: answer });
-  await expect(engine.invoke("quick", query)).resolves.toMatchObject({ output: answer });
+  await expect(first).resolves.toEqual(answer);
+  await expect(evaluate("quick", query)).resolves.toEqual(answer);
   await vi.waitFor(() => {
     expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 2 });
   });
@@ -164,13 +148,13 @@ test("a waiter still queued at its deadline fails with timeout and opens nothing
 test("parents that fill the pool while their children wait all fail with timeout at their deadline", async () => {
   const { provider, runtime } = await setup({ maxSessions: 2 });
   const parent = { ...withLookup, manifest: { ...withLookup.manifest, limits: { timeoutMs: 200 } } };
-  const engine = engineFor(runtime, [parent, child]);
+  const { evaluate } = evaluatorFor(runtime, [parent, child]);
   const held = Promise.withResolvers<undefined>();
   const unanswered = () => held.promise.then(() => submit());
   // A slot freed at the first deadline can serve a waiter that still has time left, which only its deadline may end.
   provider.setResponses([read(), read(), unanswered, unanswered, unanswered]);
   const started = performance.now();
-  const runs = Array.from({ length: 3 }, () => engine.invoke("classify", query));
+  const runs = Array.from({ length: 3 }, () => evaluate("classify", query));
   const timedOut = { status: "rejected", reason: { code: codes.timeout } };
   try {
     await expect(Promise.allSettled(runs)).resolves.toMatchObject([timedOut, timedOut, timedOut]);
@@ -183,7 +167,6 @@ test("parents that fill the pool while their children wait all fail with timeout
   await vi.waitFor(() => {
     expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0 });
   });
-  await engine.close();
   await expect(runtime.close()).resolves.toBeUndefined();
 });
 
@@ -248,7 +231,7 @@ test("a run that waited for a session still gets its whole timeout", async () =>
     clock.mockRestore();
   });
   const { provider, runtime } = await setup({ maxSessions: 1 });
-  const engine = engineFor(runtime, [classifier, timed("timed", 2000)]);
+  const { evaluate } = evaluatorFor(runtime, [classifier, timed("timed", 2000)]);
   const held = Promise.withResolvers<undefined>();
   const entered = Promise.withResolvers<undefined>();
   provider.setResponses([
@@ -262,16 +245,16 @@ test("a run that waited for a session still gets its whole timeout", async () =>
       return submit();
     },
   ]);
-  const first = engine.invoke("classify", query);
+  const first = evaluate("classify", query);
   await entered.promise;
   const started = performance.now();
-  const waited = engine.invoke("timed", query);
+  const waited = evaluate("timed", query);
   await vi.waitFor(() => {
     expect(runtime.stats().waiting).toBe(1);
   });
   skew += 1000;
   held.resolve(undefined);
-  await expect(waited).resolves.toMatchObject({ output: answer });
+  await expect(waited).resolves.toEqual(answer);
   expect(performance.now() - started).toBeGreaterThan(2000);
   await first;
 });
@@ -315,19 +298,10 @@ test("a task granted its session as its deadline passes fails with timeout and o
       return runtime.open(artifact, contract, invocation);
     },
   };
-  const store = inMemoryRunStore();
-  const engine = createEngine({
-    tasks: inMemoryCatalog([timed("quick", 100)]),
-    drivers: { inference: driver },
-    history: { store, canRead: () => true },
-    policy: () => true,
-  });
-  onTestFinished(() => engine.close());
-  const { runId, result, settled } = await engine.start("quick", query);
+  const { result, settled, records } = evaluatorFor(driver, [timed("quick", 100)]).start("quick", query);
   await expect(result).rejects.toMatchObject({ code: codes.timeout });
   await settled;
-  const events = (await store.read(runId))?.events ?? [];
-  expect(events.find(event => event.type === "finished")).toMatchObject({ status: "failed", error: codes.timeout });
+  expect(callOf(records, "quick").answer?.body).toMatchObject({ status: "failed", error: codes.timeout });
   expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0, opened: 1 });
 });
 

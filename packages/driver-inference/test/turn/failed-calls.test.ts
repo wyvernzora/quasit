@@ -1,17 +1,13 @@
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fauxAssistantMessage as message, fauxToolCall as call, type Context } from "@earendil-works/pi-ai";
 
 import {
   codes,
-  createEngine,
-  inMemoryCatalog,
-  inMemoryRunStore,
   compileSchema,
   QuasitError,
   ToolError,
   type HostTool,
   type Invocation,
-  type RunEvent,
   type TaskDriver,
   type TaskRevision,
 } from "@quasit/core";
@@ -20,8 +16,11 @@ import { createBudget } from "../../src/turn/budget.js";
 import { defaults } from "../../src/driver/limits.js";
 import type { Turn } from "../../src/driver/runtime.js";
 import { createTools } from "../../src/turn/tools/loadout.js";
+import type { JournalRecord } from "../../../core/test/support/journal.js";
+import { callOf, callsOf, positionsWith } from "../../../core/test/support/recording/observations.js";
+import { evaluatorFor } from "../support/evaluation.js";
 import { config, setup, tool } from "../support/fixture.js";
-import { answer, classifier, output, query, submit } from "../support/engine.js";
+import { answer, classifier, output, query, submit } from "../support/classifier.js";
 
 const object = { type: "object" };
 const reported = "Ticket 7 is closed. Look up an open ticket instead.";
@@ -44,7 +43,10 @@ const fake: TaskDriver = {
     Promise.resolve({
       async run() {
         if (contract.name === "relay") {
-          return invocation.call("deny", {});
+          const reply = invocation.call("deny", {});
+          // An evaluated task has to say that it waits for what it called.
+          invocation.drained?.();
+          return reply;
         }
         if (contract.name === "bad") {
           return { category: "unknown" };
@@ -63,7 +65,7 @@ function host(name: string, execute: HostTool["execute"]): HostTool {
 }
 
 /** The classifier may call `first`, `second` and the three child tasks. */
-async function engineWith(first: HostTool["execute"], limits?: TaskRevision["manifest"]["limits"]) {
+async function evaluatorWith(first: HostTool["execute"], limits?: TaskRevision["manifest"]["limits"]) {
   const { runtime, provider } = await setup();
   const aliases = ["first", "second", "slow", "bad", "relay"];
   const classify: TaskRevision = {
@@ -76,21 +78,10 @@ async function engineWith(first: HostTool["execute"], limits?: TaskRevision["man
   };
   const second = vi.fn(() => Promise.resolve({ ticket: 8 }));
   const deny = () => Promise.reject(new ToolError("relay-marker: private to the relay"));
-  const store = inMemoryRunStore();
-  const engine = createEngine({
-    tasks: inMemoryCatalog([
-      classify,
-      child("slow"),
-      child("bad"),
-      child("relay", [{ alias: "deny", target: "deny" }]),
-    ]),
-    drivers: { inference: runtime, fake },
-    tools: [host("first", first), host("second", second), host("deny", deny)],
-    policy: () => true,
-    history: { store, capture: () => true },
-  });
-  onTestFinished(() => engine.close());
-  return { engine, provider, store, second };
+  const tasks = [classify, child("slow"), child("bad"), child("relay", [{ alias: "deny", target: "deny" }])];
+  const tools = [host("first", first), host("second", second), host("deny", deny)];
+  const { start, evaluate } = evaluatorFor(runtime, tasks, tools, { drivers: { fake }, policy: () => true });
+  return { start, evaluate, provider, second };
 }
 
 /** The tool results the model was given before it answered with `reply`. */
@@ -104,57 +95,39 @@ function reading(results: string[], reply: ReturnType<typeof message>) {
   };
 }
 
-function finishes(events: readonly RunEvent[] = []) {
-  const names = new Map<string, string>();
-  const ended: Record<string, unknown>[] = [];
-  for (const event of events) {
-    if (event.type === "started") {
-      names.set(event.invocationId, event.name);
-    }
-    if (event.type === "finished") {
-      const { status, error, errorText } = event;
-      ended.push({
-        name: names.get(event.invocationId),
-        status,
-        ...(error && { error }),
-        ...(errorText && { errorText }),
-      });
-    }
-  }
-  return ended;
-}
+/** How each call ended, in the order of their issue. */
+const endings = (records: readonly JournalRecord[]) =>
+  callsOf(records).map(({ issue, answer }) => ({ name: issue.step.subject.target, ...answer?.body }));
 
 test("a reported error goes back to the model, which calls another tool and submits", async () => {
-  const { engine, provider, store, second } = await engineWith(() => Promise.reject(new ToolError(reported)));
+  const { start, provider, second } = await evaluatorWith(() => Promise.reject(new ToolError(reported)));
   const results: string[] = [];
   provider.setResponses([
     message(call("first", {})),
     reading(results, message(call("second", {}))),
     reading(results, submit()),
   ]);
-  const { runId, output: result } = await engine.invoke("classify", query);
-  expect(result).toEqual(answer);
+  const { result, records } = start("classify", query);
+  await expect(result).resolves.toEqual(answer);
   expect(results).toEqual(["error: " + reported, JSON.stringify({ ticket: 8 })]);
   expect(second).toHaveBeenCalledOnce();
-  const trace = await store.read(runId);
-  expect(trace?.status).toBe("succeeded");
-  expect(finishes(trace?.events)).toEqual([
+  expect(endings(records)).toMatchObject([
+    { name: "classify", status: "succeeded" },
     { name: "first", status: "failed", error: codes.tool, errorText: reported },
     { name: "second", status: "succeeded" },
-    { name: "classify", status: "succeeded" },
   ]);
 });
 
 test("any other throw gives the model one line with the code and none of its message", async () => {
-  const { engine, provider } = await engineWith(() => Promise.reject(new Error("private-marker")));
+  const { evaluate, provider } = await evaluatorWith(() => Promise.reject(new Error("private-marker")));
   const results: string[] = [];
   provider.setResponses([message(call("first", {})), reading(results, submit())]);
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("classify", query)).resolves.toEqual(answer);
   expect(results).toEqual(["error: " + generic(codes.tool)]);
 });
 
 test("a failed child task gives the model its code alone, and the model can still submit", async () => {
-  const { engine, provider, store } = await engineWith(() => Promise.resolve({}));
+  const { start, provider } = await evaluatorWith(() => Promise.resolve({}));
   const results: string[] = [];
   provider.setResponses([
     message(call("slow", {})),
@@ -162,29 +135,27 @@ test("a failed child task gives the model its code alone, and the model can stil
     reading(results, message(call("relay", {}))),
     reading(results, submit()),
   ]);
-  const { runId } = await engine.invoke("classify", query);
+  const { result, records } = start("classify", query);
+  await expect(result).resolves.toEqual(answer);
   expect(results).toEqual([codes.timeout, codes.invalid, codes.tool].map(code => "error: " + generic(code)));
-  const trace = await store.read(runId);
-  expect(JSON.stringify(trace?.events.filter(e => e.type !== "finished" || e.errorText === undefined))).not.toContain(
-    "relay-marker",
-  );
-  expect(finishes(trace?.events)).toContainEqual({
-    name: "deny",
+  const { answer: denied } = callOf(records, "deny");
+  expect(denied?.body).toMatchObject({
     status: "failed",
     error: codes.tool,
     errorText: "relay-marker: private to the relay",
   });
+  expect(positionsWith(records, "relay-marker")).toEqual([denied?.position]);
 });
 
 test("a call the engine refuses with limit while the task is alive goes back to the model", async () => {
-  const { engine, provider, second } = await engineWith(() => Promise.resolve({}), { maxToolCalls: 1 });
+  const { evaluate, provider, second } = await evaluatorWith(() => Promise.resolve({}), { maxToolCalls: 1 });
   const results: string[] = [];
   provider.setResponses([
     message(call("first", {})),
     reading(results, message(call("second", {}))),
     reading(results, submit()),
   ]);
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("classify", query)).resolves.toEqual(answer);
   expect(results).toEqual(["{}", "error: " + generic(codes.limit)]);
   expect(second).not.toHaveBeenCalled();
 });
@@ -202,10 +173,10 @@ test.each(["timeout", "cancel"])("the task's own end while a tool runs still end
       }),
   );
   // The faux model calls the tool at once. The timeout only has to outlast that first response.
-  const { engine, provider } = await engineWith(hang, end === "timeout" ? { timeoutMs: 1000 } : undefined);
+  const { evaluate, provider } = await evaluatorWith(hang, end === "timeout" ? { timeoutMs: 1000 } : undefined);
   provider.setResponses([message(call("first", {})), submit()]);
   const controller = new AbortController();
-  const running = engine.invoke("classify", query, { signal: controller.signal });
+  const running = evaluate("classify", query, { signal: controller.signal });
   if (end === "cancel") {
     await entered.promise;
     controller.abort();
@@ -218,17 +189,13 @@ test.each(["timeout", "cancel"])("the task's own end while a tool runs still end
 test("a model that calls a failing tool on every turn stops at the driver's turn limit", async () => {
   const { runtime, provider } = await setup({ limits: { maxTurns: 4 } });
   const failing = vi.fn(() => Promise.reject(new ToolError(reported)));
-  const engine = createEngine({
-    tasks: inMemoryCatalog([
-      { ...classifier, manifest: { ...classifier.manifest, tools: [{ alias: "first", target: "first" }] } },
-    ]),
-    drivers: { inference: runtime },
-    tools: [host("first", failing)],
-    policy: () => true,
-  });
-  onTestFinished(() => engine.close());
+  const task = {
+    ...classifier,
+    manifest: { ...classifier.manifest, tools: [{ alias: "first", target: "first" }] },
+  };
+  const { evaluate } = evaluatorFor(runtime, [task], [host("first", failing)], { policy: () => true });
   provider.setResponses(Array.from({ length: 10 }, () => message(call("first", {}))));
-  await expect(engine.invoke("classify", query)).rejects.toMatchObject({ code: codes.limit });
+  await expect(evaluate("classify", query)).rejects.toMatchObject({ code: codes.limit });
   expect(failing).toHaveBeenCalledTimes(4);
   expect(provider.state.callCount).toBe(4);
 });
@@ -269,10 +236,10 @@ test("a direct run reports only a ToolError thrown by the tool itself, never one
 
 test("the model receives the exact full text of a report at the cap, from an engine call or a direct run", async () => {
   const long = "Ticket 7 is closed. ".repeat(60).slice(0, 1024);
-  const { engine, provider } = await engineWith(() => Promise.reject(new ToolError(long)));
+  const { evaluate, provider } = await evaluatorWith(() => Promise.reject(new ToolError(long)));
   const results: string[] = [];
   provider.setResponses([message(call("first", {})), reading(results, submit())]);
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("classify", query)).resolves.toEqual(answer);
   const direct = await setup();
   direct.provider.setResponses([message(call("lookup", {})), reading(results, message("done"))]);
   const lookup = tool(() => {

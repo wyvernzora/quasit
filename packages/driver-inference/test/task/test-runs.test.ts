@@ -4,20 +4,21 @@ import type { Context } from "@earendil-works/pi-ai";
 import type { HostTool, TestPlan } from "@quasit/core";
 
 import { setup } from "../support/fixture.js";
-import { answer, engineFor, query, read, reader, submit, withLookup } from "../support/engine.js";
+import { answer, query, read, reader, submit, withLookup } from "../support/classifier.js";
+import { evaluatorFor } from "../support/evaluation.js";
 
 /** A classifier whose model reads the policy once and then submits, run as a test run with the plan. */
 async function testRun(test: TestPlan) {
   const { provider, runtime } = await setup();
   const execute = vi.fn<HostTool["execute"]>(() => Promise.resolve({ policy: "live" }));
-  const engine = engineFor(runtime, [withLookup], [{ contract: reader, execute }]);
+  const { evaluate } = evaluatorFor(runtime, [withLookup], [{ contract: reader, execute }]);
   const contexts: Context[] = [];
   const respond = (reply: ReturnType<typeof read>) => (context: Context) => {
     contexts.push(context);
     return reply;
   };
   provider.setResponses([respond(read()), respond(submit())]);
-  const { output } = await engine.invoke("classify", query, { test });
+  const output = await evaluate("classify", query, { test });
   return { output, execute, reply: contexts[1]?.messages.at(-1) };
 }
 

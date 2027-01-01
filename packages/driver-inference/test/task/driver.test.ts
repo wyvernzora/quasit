@@ -13,7 +13,6 @@ import { setup } from "../support/fixture.js";
 import {
   answer,
   classifier,
-  engineFor,
   lookup,
   output,
   payload,
@@ -22,13 +21,14 @@ import {
   submit,
   query,
   withLookup,
-} from "../support/engine.js";
+} from "../support/classifier.js";
+import { evaluatorFor } from "../support/evaluation.js";
 
 test("only the granted alias reaches policy and only a clean submission finishes classification", async () => {
   const { provider, runtime } = await setup({ limits: { maxCorrections: 3 } });
   const execute = vi.fn(() => Promise.resolve({ policy: "verified-order" }));
   const route = vi.fn(() => Promise.resolve({}));
-  const engine = engineFor(
+  const { evaluate } = evaluatorFor(
     runtime,
     [withLookup],
     [
@@ -57,9 +57,7 @@ test("only the granted alias reaches policy and only a clean submission finishes
     },
   ]);
   const events: DriverEvent[] = [];
-  await expect(engine.invoke("classify", query, { onEvent: event => events.push(event) })).resolves.toMatchObject({
-    output: answer,
-  });
+  await expect(evaluate("classify", query, { onEvent: event => events.push(event) })).resolves.toEqual(answer);
   expect(route).not.toHaveBeenCalled();
   expect(execute).toHaveBeenCalledExactlyOnceWith({ count: 1 }, expect.any(AbortSignal));
   const messages = contexts[0]?.messages ?? [];
@@ -83,17 +81,17 @@ test("only the granted alias reaches policy and only a clean submission finishes
       .map(event => event.text)
       .join(""),
   ).toContain("general");
-  await expect(engine.invoke("classify", { message: "Next" })).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("classify", { message: "Next" })).resolves.toEqual(answer);
   expect(JSON.stringify(contexts[2]?.messages)).not.toMatch(/Find order|verified-order/);
   expect(runtime.stats()).toMatchObject({ active: 0, opened: 2, closed: 2 });
-  await engine.close();
+  await runtime.close();
   await expect(runtime.createSession(payload)).rejects.toMatchObject({ code: codes.closed });
 });
 
 test("invalid input and unreviewed model or tool settings fail before inference", async () => {
   const { provider, runtime } = await setup();
-  const engine = engineFor(runtime);
-  await expect(engine.invoke("classify", { message: 1 })).rejects.toMatchObject({ code: codes.invalid });
+  const { evaluate } = evaluatorFor(runtime);
+  await expect(evaluate("classify", { message: 1 })).rejects.toMatchObject({ code: codes.invalid });
   for (const [settings, code] of [
     [{ ...payload, instructions: " " }, codes.invalid],
     [{ ...payload, tools: "route" }, codes.invalid],
@@ -101,7 +99,7 @@ test("invalid input and unreviewed model or tool settings fail before inference"
     [{ ...payload, reasoningEffort: "high" }, codes.unavailable],
   ] as const) {
     const task = { ...classifier, artifact: { version: 1, payload: settings } };
-    await expect(engineFor(runtime, [task]).invoke("classify", query)).rejects.toMatchObject({ code });
+    await expect(evaluatorFor(runtime, [task]).evaluate("classify", query)).rejects.toMatchObject({ code });
   }
   expect(provider.state.callCount).toBe(0);
   expect(runtime.stats()).toMatchObject({ active: 0, opened: 0 });
@@ -110,6 +108,6 @@ test("invalid input and unreviewed model or tool settings fail before inference"
 test("a missing submission exhausts corrections without accepting valid-looking JSON", async () => {
   const { provider, runtime } = await setup({ limits: { maxCorrections: 0 } });
   provider.setResponses([message(JSON.stringify(answer))]);
-  await expect(engineFor(runtime).invoke("classify", query)).rejects.toMatchObject({ code: codes.structured });
+  await expect(evaluatorFor(runtime).evaluate("classify", query)).rejects.toMatchObject({ code: codes.structured });
   expect(runtime.stats()).toMatchObject({ active: 0, closed: 1 });
 });

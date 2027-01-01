@@ -10,7 +10,8 @@ import { codes } from "@quasit/core";
 
 import { openInferenceDriver } from "../../src/driver/create.js";
 import { runtimeFor } from "../../src/pi/backend.js";
-import { answer, classifier, engineFor, query, submit } from "../support/engine.js";
+import { answer, classifier, query, submit } from "../support/classifier.js";
+import { evaluatorFor } from "../support/evaluation.js";
 
 test("without models the driver opens with no credentials and offers Pi's whole catalog", async () => {
   const runtime = await openInferenceDriver({});
@@ -33,10 +34,10 @@ test("without models an unknown model fails only its own run", async () => {
     artifact: { version: 1, payload: { model: "missing/model", instructions: "Classify the ticket topic." } },
     manifest: { ...classifier.manifest, name: "unknown" },
   };
-  const engine = engineFor(runtime, [unknown, classifier]);
+  const { evaluate } = evaluatorFor(runtime, [unknown, classifier]);
   provider.setResponses([submit()]);
-  await expect(engine.invoke("unknown", query)).rejects.toMatchObject({ code: codes.unavailable });
-  await expect(engine.invoke("classify", query)).resolves.toMatchObject({ output: answer });
+  await expect(evaluate("unknown", query)).rejects.toMatchObject({ code: codes.unavailable });
+  await expect(evaluate("classify", query)).resolves.toEqual(answer);
   expect(provider.state.callCount).toBe(1);
 });
 

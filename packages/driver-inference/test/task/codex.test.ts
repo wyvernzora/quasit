@@ -5,7 +5,8 @@ import type { TokenUsage } from "@quasit/core";
 import { openInferenceDriver } from "../../src/driver/create.js";
 import { SUBMIT } from "../../src/index.js";
 import { config, credentials } from "../support/codex/runtime.js";
-import { answer, classifier, engineFor, meter, output, payload, query } from "../support/engine.js";
+import { answer, classifier, meter, output, payload, query } from "../support/classifier.js";
+import { evaluatorFor } from "../support/evaluation.js";
 
 function submission() {
   const item = {
@@ -24,7 +25,7 @@ function submission() {
   });
 }
 
-test("Codex under the engine dispatches once over SSE while direct jobs retain WebSocket fallback", async () => {
+test("Codex dispatches a task once over SSE while direct jobs retain WebSocket fallback", async () => {
   const store = credentials();
   store.save("initial");
   const steps: string[] = [];
@@ -54,16 +55,16 @@ test("Codex under the engine dispatches once over SSE while direct jobs retain W
   const runtime = await openInferenceDriver({ models: [config.model], authPath: store.authPath });
   const inference = meter(runtime, () => steps.push("reserve"));
   const task = { ...classifier, artifact: { version: 1, payload: { ...payload, ...config } } };
-  const engine = engineFor(inference, [task]);
+  const { evaluate } = evaluatorFor(inference, [task]);
   const usage: TokenUsage[] = [];
-  const result = await engine.invoke("classify", query, {
+  const result = await evaluate("classify", query, {
     onEvent(event) {
       if (event.type === "usage") {
         usage.push(event.usage);
       }
     },
   });
-  expect(result).toMatchObject({ output: answer });
+  expect(result).toEqual(answer);
   // The SSE fixture omits usage. Pi fills in all five counters with zero.
   expect(usage).toStrictEqual([{ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, complete: true }]);
   expect(steps).toEqual(["reserve", "SSE"]);
