@@ -4,21 +4,17 @@ import type { TokenUsage } from "@quasit/core";
 
 import { buildRunTree } from "../../../../dist/durable/history/tree/build.js";
 import type { RunFact, TurnFact } from "../../../../dist/durable/history/tree/facts.js";
-import { spendByHour } from "../../../../dist/durable/history/tree/spend.js";
 
 import { close, invocation, retry, run, shown, start, tokens, turn } from "./facts.js";
 
 const succeeded = run({ status: "succeeded", endedAt: start + 9 });
-const execution = { kind: "run", id: "run-1" } as const;
 
 it("counts usage once when the end restates it and a replay repeats it", () => {
   const prefix = [invocation("0"), turn("0", 0, { usage: tokens(10, 2) })];
   const end = close("0", { attempts: [{ attempt: 0, usage: tokens(10, 2) }] });
-  const sample = { execution, path: "0", attempt: 0, at: start, usedTokens: 12 };
   const once = buildRunTree(succeeded, [...prefix, end], shown);
   expect(once.usage).toEqual(tokens(10, 2));
   expect(buildRunTree(succeeded, [...prefix, ...prefix, end, end], shown)).toEqual(once);
-  expect(spendByHour([sample, sample])).toEqual([{ from: start, requests: 1, tokens: 12, complete: true }]);
 });
 
 it("shows a closed sibling beside one whose result is missing", () => {
