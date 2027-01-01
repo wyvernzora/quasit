@@ -90,21 +90,28 @@ test("a tool whose types are over the budget is typed as unknown and named, and 
   expect(codes(await check([big, tool("small", empty)], body.replace("small({})", "small(1)")))).toEqual(["TS2345"]);
 });
 
-test.each([["a 2020-12 tuple", { prefixItems: [{ type: "string" }, { type: "integer" }], items: false }]])(
-  "%s types the elements at or past minItems as optional",
-  async (_, elements) => {
-    const call = (value: string) =>
-      `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
-    const typed = (minItems?: number) =>
-      tool("t", closed({ pair: { type: "array", ...elements, ...(minItems !== undefined && { minItems }) } }));
-    for (const value of ["[]", '["x"]', '["x", 1]']) {
-      expect((await check([typed()], call(value))).problems).toEqual([]);
-    }
-    expect(codes(await check([typed()], call('["x", 1, 2]')))).toEqual(["TS2322"]);
-    expect(codes(await check([typed(1)], call("[]")))).toEqual(["TS2322"]);
-    expect((await check([typed(1)], call('["x"]'))).problems).toEqual([]);
-  },
-);
+test("a 2020-12 tuple types the elements at or past minItems as optional", async () => {
+  const call = (value: string) =>
+    `async (_: Input, { tools }: Context): Promise<Output> => tools.t({ pair: ${value} })`;
+  const typed = (minItems?: number) =>
+    tool(
+      "t",
+      closed({
+        pair: {
+          type: "array",
+          prefixItems: [{ type: "string" }, { type: "integer" }],
+          items: false,
+          ...(minItems !== undefined && { minItems }),
+        },
+      }),
+    );
+  for (const value of ["[]", '["x"]', '["x", 1]']) {
+    expect((await check([typed()], call(value))).problems).toEqual([]);
+  }
+  expect(codes(await check([typed()], call('["x", 1, 2]')))).toEqual(["TS2322"]);
+  expect(codes(await check([typed(1)], call("[]")))).toEqual(["TS2322"]);
+  expect((await check([typed(1)], call('["x"]'))).problems).toEqual([]);
+});
 
 test.each([
   ["a 2020-12 tuple", { $schema: "https://json-schema.org/draft/2020-12/schema" }, "prefixItems"],

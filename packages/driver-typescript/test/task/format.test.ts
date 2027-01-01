@@ -74,15 +74,12 @@ limits:
     expect(source).not.toContain("interface");
   });
 
-  it.each(["const run = (input: object) => input; export { run as default }"])(
-    "accepts a local function as the default export: %s",
-    async source => {
-      const { catalog, put } = await workspace();
-      await put("a/task.yaml", metadata);
-      await put("a/task.ts", source);
-      expect((await catalog.snapshot()).tasks.get("a")?.artifact.payload.source).toContain("run");
-    },
-  );
+  it("accepts a local function that is exported as the default", async () => {
+    const { catalog, put } = await workspace();
+    await put("a/task.yaml", metadata);
+    await put("a/task.ts", "const run = (input: object) => input; export { run as default }");
+    expect((await catalog.snapshot()).tasks.get("a")?.artifact.payload.source).toContain("run");
+  });
 
   it("pins edits to either source, even when the compiler erases a type-only change", async () => {
     const { catalog, put, tasks } = await workspace();

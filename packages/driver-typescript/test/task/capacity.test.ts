@@ -38,6 +38,15 @@ test("a driver maxCalls below the invocation's budget is the cap that applies", 
   expect(execute).toHaveBeenCalledTimes(3);
 });
 
+test("a driver maxToolBytes below the invocation's byte budget is the total that applies", async () => {
+  const body = `const large = { x: "x".repeat(${String(mib - 16)}) };
+    for (let i = 0; i < 3; i++) await tools.read(large);
+    return {};`;
+  const { evaluate, execute } = defaults(body, {}, {}, createTypeScriptDriver({ maxToolBytes: 2 * mib }));
+  await expect(evaluate("root", {})).rejects.toMatchObject(nativeLimit);
+  expect(execute).toHaveBeenCalledTimes(2);
+});
+
 test("the task can catch the engine's refusal of the first call past the budget, but not of the next", async () => {
   const { evaluate, execute } = defaults(
     `for (let i = 0; i < 5; i++) await tools.read({});
@@ -50,17 +59,20 @@ test("the task can catch the engine's refusal of the first call past the budget,
   expect(execute).toHaveBeenCalledTimes(10);
 });
 
-test.each(["replies"])("under the default limits a task's tool %s can total more than 4 MiB", async direction => {
-  const { evaluate, execute } = defaults(
-    `const large = { x: "x".repeat(${String(mib - 16)}) };
+test.each(["arguments", "replies"])(
+  "under the default limits a task's tool %s can total more than 4 MiB",
+  async direction => {
+    const { evaluate, execute } = defaults(
+      `const large = { x: "x".repeat(${String(mib - 16)}) };
     for (let i = 0; i < 5; i++) await tools.read(input.arguments ? large : {});
     return {};`,
-    {},
-    direction === "replies" ? { x: "x".repeat(mib - 16) } : {},
-  );
-  await expect(evaluate("root", { arguments: direction === "arguments" })).resolves.toEqual({});
-  expect(execute).toHaveBeenCalledTimes(5);
-});
+      {},
+      direction === "replies" ? { x: "x".repeat(mib - 16) } : {},
+    );
+    await expect(evaluate("root", { arguments: direction === "arguments" })).resolves.toEqual({});
+    expect(execute).toHaveBeenCalledTimes(5);
+  },
+);
 
 test("arguments of calls the engine refuses still count toward the byte budget in the sandbox", async () => {
   const { evaluate, execute } = defaults(
