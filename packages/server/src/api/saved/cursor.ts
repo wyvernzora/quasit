@@ -5,6 +5,7 @@ import type { CursorChoiceCompleted } from "@quasit/api/internal";
 import { decideCursor } from "../../saved/polls/choice/choose.js";
 import { acceptCursorChoice } from "../../saved/polls/choice/command.js";
 import type { CursorOutcome, CursorResult } from "../../saved/polls/choice/outcome.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
@@ -38,13 +39,13 @@ export function toldChoice(c: Context, outcome: CursorOutcome) {
 
 const cursorPath = pathOf("chooseCursor");
 
-export function cursorRoutes(app: Hono, services: SavedServices): [string, string][] {
-  const { operating, principal, reader, starting } = services;
+export function cursorRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
+  const { operating, reader, starting } = services;
   const { decide, receiptKey } = operating;
   const path = "/v2/workflows/:workflowId/cursor";
   app.post(path, allowed(services, services.mayRead), allowed(services, operating.mayOperate), async c => {
     const workflowId = String(cursorPath(c).workflowId);
-    const command = await acceptCursorChoice(reader, bodyInput(c), { principal, workflowId });
+    const command = await acceptCursorChoice(reader, bodyInput(c), { principal: c.var.principal, workflowId });
     const choosing = { decide, receiptKey, starting, mayChoose: mayChoose(services) };
     return toldChoice(c, await decideCursor(choosing, command));
   });

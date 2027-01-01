@@ -10,8 +10,9 @@ import { pendingWork } from "../server/pending-work.js";
 import type { Pull } from "../pull/answer.js";
 
 import { apiApp, type ApiRoutes, type CommitSource } from "./app.js";
-import { apiGuard } from "./guard.js";
+import { apiGuard, type Asking } from "./guard.js";
 import { pageDirectory, pageRoute } from "./page-route.js";
+import type { SavedApi } from "./saved/app.js";
 
 /** The API is unauthenticated and starts runs, so it listens on the loopback interface only, whatever the host asks. */
 const loopback = "127.0.0.1";
@@ -47,17 +48,20 @@ export function apiListener(
 }
 
 /** Serve the operations on saved tasks and the page in the same way, once `api` is there and the listener is opened. */
-export function savedListener(port: number | undefined, api: Promise<Pick<Hono, "fetch">>) {
+export function savedListener(port: number | undefined, api: Promise<SavedApi>) {
   return loopbackListener(port, ready => {
-    const app = new Hono();
+    const app = new Hono<Asking>();
     app.use(apiGuard(ready));
     pageRoute(app, pageDirectory());
-    app.all("*", async c => (await api).fetch(c.req.raw));
+    app.all("*", async c => (await api).fetch(c.req.raw, c.var.principal));
     return app;
   });
 }
 
-function loopbackListener(port: number | undefined, appOf: (ready: () => boolean) => Hono): Omit<ApiListener, "drain"> {
+function loopbackListener(
+  port: number | undefined,
+  appOf: (ready: () => boolean) => Pick<Hono, "fetch">,
+): Omit<ApiListener, "drain"> {
   let ready = false;
   const server = nodeServer(appOf(() => ready));
   return {
@@ -88,7 +92,7 @@ function loopbackListener(port: number | undefined, appOf: (ready: () => boolean
   };
 }
 
-function nodeServer(app: Hono) {
+function nodeServer(app: Pick<Hono, "fetch">) {
   const listener = getRequestListener(app.fetch, {
     // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
     overrideGlobalObjects: false,

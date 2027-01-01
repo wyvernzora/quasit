@@ -10,7 +10,7 @@ import { readClassifiedStats } from "../../../dist/durable/history/summary/stats
 import type { SavedServices } from "../../../src/api/saved/services.js";
 import { classifiedWorld, type ClassifiedWorld, recordedSources } from "../../support/durable/classified.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { apiWorkspace, noRuns, refusalOf, there } from "../../support/saved/api.js";
+import { answered, apiWorkspace, noRuns, refusalOf, there } from "../../support/saved/api.js";
 import { withPostgres } from "../../support/store/database.js";
 
 /** What reads the runs of this world, and each time that it asked the library for some. */
@@ -144,8 +144,7 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     await world.storeAll({ a: { at }, b: { at: at + 1 }, c: { at: at + 2 } });
     const { appWith } = await apiWorkspace(url(), opening);
     const { runs, listings } = readersOf(world, { pageSize: 1, maxPages: 10 });
-    const headers = { Host: "localhost" };
-    await appWith({ runs }).request(path, { headers });
+    await answered(appWith({ runs }), path);
     expect(listings.length).toBeGreaterThan(1);
     listings.length = 0;
     const leaving = new AbortController();
@@ -159,11 +158,11 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
         return reading;
       };
     const app = appWith({ runs: { ...runs, list: leftAtOnce(runs.list), stats: leftAtOnce(runs.stats) } });
-    await app.request(path, { headers, signal: leaving.signal });
+    await answered(app, path, { signal: leaving.signal });
     // The answer does not wait for the reader.
     await Promise.allSettled(readings);
     expect(listings).toHaveLength(1);
-    const left = await appWith({ runs }).request(path, { headers, signal: AbortSignal.abort() });
+    const left = await answered(appWith({ runs }), path, { signal: AbortSignal.abort() });
     expect(await left.json()).toEqual({ code: "invalid", reason: "aborted" });
   });
 });

@@ -12,6 +12,7 @@ import type { SaveOutcome } from "../../saved/save/outcome.js";
 import type { SaveResult } from "../../saved/save/result.js";
 import { saveDraft } from "../../saved/save/save.js";
 import type { PendingCheck } from "../../store/saved/draft/check.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
@@ -80,11 +81,11 @@ export function told(c: Context, outcome: SaveOutcome) {
   }
 }
 
-export function saveRoutes(app: Hono, services: SavedServices): [string, string] {
+export function saveRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/draft/saves";
-  const { saving, reader, principal, installationId } = services;
+  const { saving, reader, installationId } = services;
   app.post(path, allowed(services, saving.maySave), async c => {
-    const command = await acceptSave(reader, bodyInput(c), { principal, installationId });
+    const command = await acceptSave(reader, bodyInput(c), { principal: c.var.principal, installationId });
     return told(c, await saveDraft(saving, command));
   });
   return [path, "POST"];

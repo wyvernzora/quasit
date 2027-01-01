@@ -92,7 +92,7 @@ withPostgres("the reviews of the saved workspace", (url, databaseName) => {
     const { via, viaOf } = await apiWorkspace(url(), opening);
     const { tasks } = await saved(via, [createTask("one", sound)]);
     const { reviewId } = await opened(via);
-    const other = await viaOf({ principal: "ben" });
+    const other = await viaOf({}, "ben");
     await expect(examineReview(reviewId, {}, { via: other })).rejects.toMatchObject({
       status: 404,
       body: { code: "not_found" },

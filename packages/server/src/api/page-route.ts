@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 import { serveStatic } from "@hono/node-server/serve-static";
-import type { Hono, MiddlewareHandler } from "hono";
+import type { Env, Hono, MiddlewareHandler } from "hono";
 
 /**
  * The directory of the built web page, found through the web package's manifest, or undefined when the page has not
@@ -30,7 +30,7 @@ const policy = "default-src 'self'; style-src 'self' 'unsafe-inline'";
  * Serve the built page at `/ui/`, behind the same checks as the API, and redirect `/` to it. Its files are static and
  * never cached, so a rebuilt page is the one loaded. Without a build, `/ui/` is not found like any other path.
  */
-export function pageRoute(app: Hono, directory: string | undefined) {
+export function pageRoute<E extends Env>(app: Hono<E>, directory: string | undefined) {
   const headers: MiddlewareHandler = async (c, next) => {
     c.header("Content-Security-Policy", policy);
     c.header("X-Content-Type-Options", "nosniff");

@@ -9,6 +9,7 @@ import { acceptDismissal } from "../../runs/notices/dismissal/command.js";
 import type { DismissalOutcome } from "../../runs/notices/dismissal/outcome.js";
 import type { FailureKey } from "../../store/notices/events.js";
 import { type PendingFailure, pendingFailures } from "../../store/notices/pending.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { inTime } from "./deadline.js";
@@ -79,13 +80,13 @@ export function toldDismissal(c: Context, outcome: DismissalOutcome) {
   }
 }
 
-export function noticeRoutes(app: Hono, services: SavedServices): [string, string][] {
-  const { operating, mayReadRun, reader, principal } = services;
+export function noticeRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
+  const { operating, mayReadRun, reader } = services;
   const path = "/v2/notices";
   const dismissPath = "/v2/notices/dismiss";
   app.get(path, allowed(services, services.mayRead), c => listPending(c, services));
   app.post(dismissPath, allowed(services, services.mayRead), allowed(services, operating.mayOperate), async c => {
-    const command = await acceptDismissal(reader, bodyInput(c), principal);
+    const command = await acceptDismissal(reader, bodyInput(c), c.var.principal);
     return toldDismissal(c, await dismissNotice({ ...operating, mayReadRun }, command));
   });
   return [

@@ -26,8 +26,6 @@ export type Right = (session: Queryable, principal: string) => Promise<boolean>;
 
 /** What the routes of saved tasks are made of. Nothing of it comes from a request. */
 export interface SavedServices {
-  /** Who every request is from, since nobody is authenticated. */
-  readonly principal: string;
   readonly installationId: string;
   readonly ready: () => boolean;
   /** Hears of each request that the server itself is to blame for. It never throws. */

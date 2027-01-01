@@ -7,12 +7,13 @@ import { type HeadsAndCheck, headsAndCheck, type PendingCheck } from "../../stor
 import type { WorkspaceHeads } from "../../store/saved/draft/heads.js";
 import { activatedPair, databaseNow } from "../../store/saved/operations/live.js";
 import { lastCheck } from "../../store/saved/validation/feedback.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, wireHeads } from "./answer.js";
 import type { SavedServices } from "./services.js";
 
 /** The window for what the reader of these heads sends next. */
-export async function windowAfter({ saving, principal }: SavedServices, { restoreEpoch }: WorkspaceHeads) {
+export async function windowAfter({ saving }: SavedServices, principal: string, { restoreEpoch }: WorkspaceHeads) {
   const now = await databaseNow(saving.reads);
   return issueSaveWindow(saving.receiptKey, { restoreEpoch, principal, now });
 }
@@ -38,8 +39,8 @@ async function draftCheck(
 }
 
 /** All of it goes by one read of the heads: what they name never changes, and a check says which draft it is of. */
-async function workspaceNow(services: SavedServices): Promise<SavedWorkspace> {
-  const { saving, rules, live, principal } = services;
+async function workspaceNow(services: SavedServices, principal: string): Promise<SavedWorkspace> {
+  const { saving, rules, live } = services;
   const { reads } = saving;
   const now = await headsAndCheck(reads);
   const { heads } = now;
@@ -47,7 +48,7 @@ async function workspaceNow(services: SavedServices): Promise<SavedWorkspace> {
   const { isUnread, problems } = live.state();
   return {
     heads: wireHeads(heads),
-    requestWindow: await windowAfter(services, heads),
+    requestWindow: await windowAfter(services, principal, heads),
     liveSnapshotId: snapshotId,
     settingsId,
     capabilities: {
@@ -59,8 +60,10 @@ async function workspaceNow(services: SavedServices): Promise<SavedWorkspace> {
   };
 }
 
-export function workspaceRoutes(app: Hono, services: SavedServices): [string, string] {
+export function workspaceRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/workspace";
-  app.get(path, allowed(services, services.mayRead), async c => answer(c, await workspaceNow(services)));
+  app.get(path, allowed(services, services.mayRead), async c =>
+    answer(c, await workspaceNow(services, c.var.principal)),
+  );
   return [path, "GET, HEAD"];
 }

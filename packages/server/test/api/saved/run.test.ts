@@ -13,7 +13,7 @@ import { type CraftedStep, saveSteps } from "../../support/durable/crafted.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { at, conversation, payload, telling, unanswered, used } from "../../support/durable/telling.js";
 import { treesOf } from "../../support/durable/tree-reading.js";
-import { apiOn, apiWorkspace, noRuns, refusalOf } from "../../support/saved/api.js";
+import { answered, apiOn, apiWorkspace, noRuns, refusalOf } from "../../support/saved/api.js";
 import { carryingOut, queued, runningWorkspace, startOf } from "../../support/saved/run-host.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -131,7 +131,7 @@ withPostgres("one run of saved tasks", (url, databaseName) => {
     const selection = vi.fn(noRuns.selection);
     const app = appWith({ runs: { ...noRuns, read, selection } });
     const answerTo = async (signal = new AbortController().signal) =>
-      (await app.request("/v2/runs/one", { headers: { Host: "localhost" }, signal })).json();
+      (await answered(app, "/v2/runs/one", { signal })).json();
     const locking = await pool.connect();
     onTestFinished(() => {
       locking.release(true);
@@ -189,9 +189,9 @@ withPostgres("one run of saved tasks", (url, databaseName) => {
       leaving.abort();
       return Promise.resolve(true);
     };
-    const headers = { Host: "localhost", "Content-Type": "application/json" };
+    const headers = { "Content-Type": "application/json" };
     const request = { method: "POST", headers, body: "{}", signal: leaving.signal };
-    await appWith({ runs, mayReadRun }).request("/v2/runs/active/cancel", request);
+    await answered(appWith({ runs, mayReadRun }), "/v2/runs/active/cancel", request);
     expect(await stored()).toEqual([{ run_id: "active" }]);
   });
 });

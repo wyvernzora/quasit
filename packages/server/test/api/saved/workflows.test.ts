@@ -14,7 +14,7 @@ import type { Queryable } from "../../../src/store/queryable.js";
 import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { completed as completedSave, createTask } from "../../support/durable/saves.js";
-import { apiOfStarts, apiOn, refusalOf, there, watchedLogs } from "../../support/saved/api.js";
+import { answered, apiOfStarts, apiOn, refusalOf, there, watchedLogs } from "../../support/saved/api.js";
 import { scheduledRun } from "../../support/saved/occupying.js";
 import { completed, mail } from "../../support/saved/operations.js";
 import { polledInstallation, runIdOf } from "../../support/saved/polling.js";
@@ -106,7 +106,7 @@ withPostgres("the state of saved workflows", (url, databaseName) => {
       return requesting.gates.prepare(gates);
     };
     const app = appWith({ starting: { ...requesting, gates: { ...requesting.gates, prepare } } });
-    await app.request("/v2/workflows/state", { headers: { Host: "localhost" }, signal: leaving.signal });
+    await answered(app, "/v2/workflows/state", { signal: leaving.signal });
     // What was begun goes on for a while after the answer.
     await setTimeout(100);
     expect(asked.size).toBe(1);

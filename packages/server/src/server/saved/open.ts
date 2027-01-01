@@ -1,6 +1,7 @@
 import { codes, QuasitError } from "@quasit/core";
 
-import { savedApi } from "../../api/saved/app.js";
+import { localPrincipal } from "../../api/guard.js";
+import { type SavedApi, savedApi } from "../../api/saved/app.js";
 import { inTransaction, type Transaction } from "../../durable/admission/transaction.js";
 import type { CloseResult } from "../../durable/closing.js";
 import type { GuardedInstallation } from "../../durable/discovery/sending/drivers.js";
@@ -9,12 +10,12 @@ import type { RunsState } from "../../durable/runs.js";
 import { closeOf } from "./close.js";
 import { checkedConfig, type SavedServerConfig } from "./config.js";
 import { openChecks, type Opening, openRuns, openStored, openUnattended, part, Standing } from "./parts.js";
-import { admittingOf, principal, servicesOf } from "./services.js";
+import { admittingOf, servicesOf } from "./services.js";
 import { keepUp } from "./upkeep.js";
 
 export interface SavedServer {
   /** The operations on saved tasks, which answer `unavailable` once the server closes. */
-  readonly api: ReturnType<typeof savedApi>;
+  readonly api: SavedApi;
   /** Whether runs are carried out, or why not. Without them nothing can be started. */
   readonly runs: RunsState;
   /** Resolves if the lock is lost, once the close that this brings about has begun. Another server can have it then. */
@@ -71,7 +72,7 @@ async function openParts(opening: Opening) {
     ...{ live: followedLive, isReady: () => standing.isReady(), transact: asked },
     notices: { blockers: failure => opened.telling?.blockers(failure) },
   });
-  const rechecking = { decide, reads, rules, checks: checks.selections, actor: principal };
+  const rechecking = { decide, reads, rules, checks: checks.selections, actor: localPrincipal };
   const { firstChecked } = await part(opening, "upkeep", "The live tasks could not be looked after", () =>
     keepUp({ live, reads, inference, contracts, log }, rechecking),
   );

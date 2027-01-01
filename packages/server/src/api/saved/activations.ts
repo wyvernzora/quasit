@@ -7,6 +7,7 @@ import { publish } from "../../saved/publish/gated.js";
 import type { PublicationResult } from "../../saved/publish/result.js";
 import type { PublicationOutcome } from "../../saved/publish/select.js";
 import { type ActivationRow, earlierActivations } from "../../store/saved/operations/activations.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures, reviewConflicts } from "./failures.js";
@@ -53,8 +54,8 @@ export function told(c: Context, outcome: PublicationOutcome) {
   }
 }
 
-export function activationRoutes(app: Hono, services: SavedServices): [string, string] {
-  const { reader, principal, reviewing, live } = services;
+export function activationRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
+  const { reader, reviewing, live } = services;
   const path = "/v2/activations";
   app.get(path, allowed(services, services.mayRead), async c => {
     const { after } = queryParameters(c) as { readonly after?: string };
@@ -67,7 +68,7 @@ export function activationRoutes(app: Hono, services: SavedServices): [string, s
     return answer(c, { activations: page.map(wireActivation), ...(next && { next }) });
   });
   app.post(path, allowed(services, reviewing.mayPublish), async c => {
-    const command = await acceptPublication(reader, bodyInput(c), principal);
+    const command = await acceptPublication(reader, bodyInput(c), c.var.principal);
     return told(c, await publish({ ...reviewing, gates: live.gates }, command));
   });
   return [path, "GET, HEAD, POST"];

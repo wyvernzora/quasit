@@ -49,8 +49,7 @@ const testLimits = { ...argumentLimits, maxConcurrent: traceLimits.maxConcurrent
 export const sealedSessions =
   traceLimits.maxConcurrent + argumentLimits.maxConcurrent + 2 * testLimits.maxConcurrent + 1 + 1;
 
-/** The one local user, who may do all, since nobody is authenticated. */
-export const principal = "local";
+/** Whoever is let in may do all. */
 export const allowed = () => Promise.resolve(true);
 
 export interface ServedParts {
@@ -136,7 +135,7 @@ export function servicesOf(parts: ServedParts): SavedServices {
   const stored = { decide, reads, receiptKey };
   const tests = testSources(parts);
   return {
-    ...{ principal, installationId: parts.installationId, ready: parts.isReady, log, reader: new BodyReader() },
+    ...{ installationId: parts.installationId, ready: parts.isReady, log, reader: new BodyReader() },
     ...{ mayRead: allowed, mayStart: allowed, mayStop: allowed, rules, live, checks: checks.selections },
     ...{ readView: read => sealed.readView(read), polls: noPolls, notices: parts.notices },
     mayReadRun: (session, _, runId) => isKept(session, runId),

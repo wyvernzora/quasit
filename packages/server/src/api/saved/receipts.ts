@@ -14,6 +14,7 @@ import { settledOutcome as settledStart } from "../../saved/start/request.js";
 import { headsAndCheck } from "../../store/saved/draft/check.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { type FoundCommand, lookUpCommand, type SentCommand } from "../../store/saved/receipts/store.js";
+import type { Asking } from "../guard.js";
 
 import { told as toldPublication } from "./activations.js";
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
@@ -115,12 +116,12 @@ const mayLookUp =
     return false;
   };
 
-async function tellRecorded(c: Context, services: SavedServices, sent: SentCommand, recorded: Recorded) {
+async function tellRecorded(c: Context<Asking>, services: SavedServices, sent: SentCommand, recorded: Recorded) {
   const operation = operations.get(recorded.operation);
   if (!operation) {
     throw new QuasitError(codes.internal, "A receipt is of an operation that the lookup does not know");
   }
-  const isAllowed = () => operation.right(services)(services.saving.reads, services.principal);
+  const isAllowed = () => operation.right(services)(services.saving.reads, c.var.principal);
   if (!(await isAllowed())) {
     return refuse(c, failures.unauthorized);
   }
@@ -130,13 +131,13 @@ async function tellRecorded(c: Context, services: SavedServices, sent: SentComma
 
 const lookup = bodyOf<LookupReceipt>("LookupReceipt");
 
-export function receiptRoutes(app: Hono, services: SavedServices): [string, string] {
+export function receiptRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/receipts/lookup";
-  const { reader, principal, saving } = services;
+  const { reader, saving } = services;
   app.post(path, allowed(services, mayLookUp(services)), async c => {
     const { requestId } = await lookup(reader, c);
     const { restoreEpoch } = await readHeads(saving.reads);
-    const sent = { restoreEpoch, requestId, principal };
+    const sent = { restoreEpoch, requestId, principal: c.var.principal };
     const found = await lookUpCommand(saving.reads, saving.receiptKey, sent);
     switch (found.status) {
       case "unseen":

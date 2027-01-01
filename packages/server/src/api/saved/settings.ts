@@ -8,6 +8,7 @@ import type { OperationOutcome } from "../../saved/activate/outcome.js";
 import { decodeSettings } from "../../saved/activate/settings/form.js";
 import { readHeadsWithSecrets } from "../../store/saved/draft/heads.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures, uncheckedFailure } from "./failures.js";
@@ -18,7 +19,7 @@ import { wireChange, wireSettings } from "./wire/settings.js";
 import { windowAfter } from "./workspace.js";
 
 /** All of it goes by one read of the heads: what they name never changes. How far it is in use is as of the answer. */
-async function settingsNow(services: SavedServices): Promise<LiveSettings> {
+async function settingsNow(services: SavedServices, principal: string): Promise<LiveSettings> {
   const { reads } = services.operating;
   const { heads, held } = await readHeadsWithSecrets(reads);
   const { settingsId } = await activatedPair(reads, heads.liveId);
@@ -27,7 +28,7 @@ async function settingsNow(services: SavedServices): Promise<LiveSettings> {
   return {
     heads: wireHeads(heads),
     ownerGeneration: String(heads.ownerGeneration),
-    requestWindow: await windowAfter(services, heads),
+    requestWindow: await windowAfter(services, principal, heads),
     settingsId,
     ...wireSettings(settings),
     secrets: [...held],
@@ -68,13 +69,15 @@ export function told(c: Context, outcome: OperationOutcome) {
   }
 }
 
-export function settingsRoutes(app: Hono, services: SavedServices): [string, string][] {
-  const { operating, live, reader, principal, installationId } = services;
+export function settingsRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
+  const { operating, live, reader, installationId } = services;
   const settingsPath = "/v2/settings";
   const changesPath = "/v2/settings/changes";
-  app.get(settingsPath, allowed(services, operating.mayOperate), async c => answer(c, await settingsNow(services)));
+  app.get(settingsPath, allowed(services, operating.mayOperate), async c =>
+    answer(c, await settingsNow(services, c.var.principal)),
+  );
   app.post(changesPath, allowed(services, operating.mayOperate), async c => {
-    const command = await acceptOperation(reader, bodyInput(c), { principal, installationId });
+    const command = await acceptOperation(reader, bodyInput(c), { principal: c.var.principal, installationId });
     return told(c, await operate({ ...operating, gates: live.gates }, command));
   });
   return [

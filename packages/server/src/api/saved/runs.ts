@@ -7,6 +7,7 @@ import { acceptStart } from "../../saved/start/command/accept.js";
 import type { StartOutcome } from "../../saved/start/outcome.js";
 import { requestStart } from "../../saved/start/request.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { inTime } from "./deadline.js";
@@ -66,14 +67,14 @@ async function runPage(
   return { runs: runs.map(wireRun), ...(next && { next: writeCursor([next.createdAt, next.id]) }) };
 }
 
-export function runRoutes(app: Hono, services: SavedServices): [string, string] {
+export function runRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/runs";
-  const { reader, principal, installationId, starting, saving } = services;
+  const { reader, installationId, starting, saving } = services;
   app.get(path, allowed(services, services.mayRead), async c =>
     answer(c, await runPage(services.runs, listParameters(c) as ListSavedRunsParams, c.req.raw.signal)),
   );
   app.post(path, allowed(services, services.mayStart), async c => {
-    const command = await acceptStart(reader, bodyInput(c), { principal, installationId });
+    const command = await acceptStart(reader, bodyInput(c), { principal: c.var.principal, installationId });
     const outcome = await requestStart(starting, command);
     return toldStart(c, outcome, wireHeads(await readHeads(saving.reads)));
   });

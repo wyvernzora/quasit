@@ -8,7 +8,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import type { Sender } from "@quasit/api";
 import type { SavedTask, WorkspaceHeads } from "@quasit/api/internal";
 
-import { savedApi } from "../../../dist/api/saved/app.js";
+import { type SavedApi, savedApi } from "../../../dist/api/saved/app.js";
 import { inView } from "../../../dist/durable/history/read-pool.js";
 import { BodyReader } from "../../../dist/saved/input/reader.js";
 import type { SavedServices } from "../../../src/api/saved/services.js";
@@ -70,11 +70,9 @@ export function watchedLogs() {
   };
 }
 
-type App = ReturnType<typeof savedApi>;
-
-/** Sends over a socket of the loopback interface, and holds each answer to the document. */
-export async function listening(app: App) {
-  const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+/** Sends over a socket of the loopback interface as `who`, and holds each answer to the document. */
+export async function listening(app: SavedApi, who = principal) {
+  const listener = getRequestListener(request => app.fetch(request, who), { overrideGlobalObjects: false });
   const server = createServer((request, response) => void listener(request, response));
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -172,7 +170,7 @@ async function served(
   const { decide, reads, receiptKey } = given.saving;
   const allowing = () => Promise.resolve(true);
   const services: SavedServices = {
-    ...{ principal, ready: () => true, reader: new BodyReader(), log: () => undefined },
+    ...{ ready: () => true, reader: new BodyReader(), log: () => undefined },
     ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns, polls: noPolls },
     notices: { blockers: () => undefined },
     tools: unreadable,
@@ -186,7 +184,7 @@ async function served(
   const appWith = (others: Partial<SavedServices> = {}) => savedApi({ ...services, ...others });
   return {
     ...{ services, appWith, via: await listening(appWith()) },
-    viaOf: (others?: Partial<SavedServices>) => listening(appWith(others)),
+    viaOf: (others?: Partial<SavedServices>, who?: string) => listening(appWith(others), who),
   };
 }
 
@@ -233,12 +231,16 @@ export async function apiOn<
   return { ...workspace, ...operations };
 }
 
+/** What the app answers somebody who asks for a path. */
+export const answered = async (app: SavedApi, path: string, request: RequestInit = {}) =>
+  app.fetch(new Request(`http://localhost${path}`, request), principal);
+
 /** Post a body of which each part is given only when it is asked for, and say how often one was. */
-export async function posted(app: App, path: string, parts: readonly string[], headers: Record<string, string> = {}) {
+export async function posted(app: SavedApi, path: string, parts: readonly string[], type = "application/json") {
   const { stream, seen } = producer(parts);
-  const response = await app.request(path, {
+  const response = await answered(app, path, {
     ...{ method: "POST", body: stream, duplex: "half" },
-    headers: { Host: "localhost", "Content-Type": "application/json", ...headers },
+    headers: { "Content-Type": type },
   });
   return { status: response.status, body: await response.json(), pulls: seen.pulls };
 }

@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import type { TaskChange, TaskChangePage } from "@quasit/api/internal";
 
 import { type TaskChangeRow, taskChanges } from "../../store/saved/operations/activations.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse } from "./answer.js";
 import { failures } from "./failures.js";
@@ -19,7 +20,7 @@ const wireChange = ({ versionId, name, ...change }: TaskChangeRow): TaskChange =
   version: versionId === null || name === null ? null : { versionId, name },
 });
 
-export function taskChangeRoutes(app: Hono, services: SavedServices): [string, string] {
+export function taskChangeRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/tasks/:taskId/history";
   app.get(path, allowed(services, services.mayRead), async c => {
     const { taskId } = pathParameters(c) as { readonly taskId: string };

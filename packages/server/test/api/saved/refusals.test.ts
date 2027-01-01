@@ -7,7 +7,7 @@ import { failures } from "../../../src/api/saved/failures.js";
 import { refuse } from "../../../src/api/saved/answer.js";
 import type { SavedServices } from "../../../src/api/saved/services.js";
 import { apiServer } from "../../support/api-workspace.js";
-import { apiWorkspace, posted, watchedLogs } from "../../support/saved/api.js";
+import { answered, apiWorkspace, posted, watchedLogs } from "../../support/saved/api.js";
 import { operationText } from "../../support/saved/operating.js";
 import { token } from "../../support/saved/operations.js";
 import { requestText } from "../../support/saved/saving.js";
@@ -209,28 +209,24 @@ test("the server of today has none of the operations", async () => {
 withPostgres("the operations on the saved workspace", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  it("refuses a caller, a media type and a missing right before it reads the body", async () => {
+  it("refuses a media type and a missing right before it reads the body", async () => {
     const { appWith, services } = await apiWorkspace(url(), opening);
     expect([...new Set(rights.map(([method, path]) => `${method} ${path}`))].sort()).toEqual(
       [...gets.map(path => "GET " + path), ...posts.map(path => "POST " + path)].sort(),
     );
     for (const path of posts) {
       const text = [JSON.stringify(bodies[path])];
-      expect([
-        await posted(appWith(), path, text, { Host: "elsewhere.example.test" }),
-        await posted(appWith(), path, text, { "Content-Type": "text/plain" }),
-      ]).toEqual([
-        { status: 403, body: { code: "forbidden" }, pulls: 0 },
-        { status: 415, body: { code: "unsupported_media_type" }, pulls: 0 },
-      ]);
+      expect(await posted(appWith(), path, text, "text/plain")).toEqual({
+        ...{ status: 415, body: { code: "unsupported_media_type" }, pulls: 0 },
+      });
     }
     for (const [method, path, without] of rights) {
       const app = appWith(without(services));
-      const answered =
+      const told =
         method === "GET"
-          ? { status: (await app.request(path, { headers: { Host: "localhost" } })).status, pulls: 0 }
+          ? { status: (await answered(app, path)).status, pulls: 0 }
           : await posted(app, path, [JSON.stringify(bodies[path])]);
-      expect([method, path, without.name, answered]).toMatchObject([
+      expect([method, path, without.name, told]).toMatchObject([
         ...[method, path, without.name],
         { status: 403, pulls: 0 },
       ]);
@@ -269,7 +265,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       received.push((await posted(app, path, [JSON.stringify(bodies[path])])).body as SavedFailure);
     }
     for (const path of gets) {
-      received.push((await (await app.request(path, { headers: { Host: "localhost" } })).json()) as SavedFailure);
+      received.push((await (await answered(app, path)).json()) as SavedFailure);
     }
     const written = endLogs();
     expect(new Set(received.map(body => JSON.stringify(body)))).toEqual(

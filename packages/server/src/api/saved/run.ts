@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import type { CancelAnswer } from "@quasit/api/internal";
 
 import type { Asked } from "../../durable/cancellation/request.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse } from "./answer.js";
 import { inTime } from "./deadline.js";
@@ -18,8 +19,8 @@ const pathParameters = pathOf("readSavedRun");
 const stoppedPath = pathOf("cancelSavedRun");
 const emptyBody = bodyOf("EmptyRequest");
 
-async function tellRun(c: Context, { runs, mayReadRun, principal, saving }: SavedServices) {
-  const mayRead = (runId: string) => mayReadRun(saving.reads, principal, runId);
+async function tellRun(c: Context<Asking>, { runs, mayReadRun, saving }: SavedServices) {
+  const mayRead = (runId: string) => mayReadRun(saving.reads, c.var.principal, runId);
   const { runId: id } = pathParameters(c) as { readonly runId: string };
   const told = await inTime(c.req.raw.signal, async signal => {
     const read = await runs.read({ id }, { mayRead, disclosure, signal });
@@ -49,7 +50,8 @@ function toldStop(c: Context, asked: Asked) {
   }
 }
 
-async function stopRun(c: Context, { runs, reader, mayReadRun, principal, saving }: SavedServices) {
+async function stopRun(c: Context<Asking>, { runs, reader, mayReadRun, saving }: SavedServices) {
+  const { principal } = c.var;
   const { runId } = stoppedPath(c) as { readonly runId: string };
   await emptyBody(reader, c);
   const asked = await inTime(undefined, async signal =>
@@ -60,7 +62,7 @@ async function stopRun(c: Context, { runs, reader, mayReadRun, principal, saving
   return toldStop(c, asked);
 }
 
-export function oneRunRoutes(app: Hono, services: SavedServices): [string, string][] {
+export function oneRunRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
   const path = "/v2/runs/:runId";
   app.get(path, allowed(services, services.mayRead), c => tellRun(c, services));
   const stop = "/v2/runs/:runId/cancel";

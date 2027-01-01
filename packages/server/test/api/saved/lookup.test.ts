@@ -58,13 +58,13 @@ withPostgres("the lookup of a command", (url, databaseName) => {
     const never = () => Promise.resolve(false);
     const onlySaves = { mayStart: never };
     const onlyStarts = { saving: { ...services.saving, maySave: never } };
-    const refused = async (requestId: string, others = {}) =>
-      refusalOf(lookupReceipt({ requestId }, { via: await viaOf(others) }));
+    const refused = async (requestId: string, others = {}, who = principal) =>
+      refusalOf(lookupReceipt({ requestId }, { via: await viaOf(others, who) }));
     expect(await refused(saved.requestId, onlyStarts)).toEqual({ status: 403, code: "forbidden" });
     expect(await refused(started.requestId, onlySaves)).toEqual({ status: 403, code: "forbidden" });
     const unknown = { status: 400, code: "invalid", reason: "malformed", pointer: "/requestId" };
     expect(await refused("made.up")).toEqual(unknown);
-    expect(await refused(saved.requestId, { principal: "another@example.test" })).toEqual(unknown);
+    expect(await refused(saved.requestId, {}, "another@example.test")).toEqual(unknown);
     await pool.query("UPDATE quasit_workspace SET restore_epoch = restore_epoch + 1");
     expect(await refused(saved.requestId)).toEqual(unknown);
   });

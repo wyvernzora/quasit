@@ -12,6 +12,7 @@ import { acceptReview } from "../../saved/review/command.js";
 import { type Examination, examineReview } from "../../saved/review/examine.js";
 import { openReview } from "../../saved/review/open.js";
 import type { OpeningOutcome } from "../../saved/review/opened.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures, reviewConflicts, uncheckedFailure } from "./failures.js";
@@ -84,23 +85,23 @@ const acknowledgedPath = pathOf("acknowledgeReview");
 
 const reviewIdIn = ({ reviewId }: ReturnType<typeof examinedPath>) => String(reviewId);
 
-export function reviewRoutes(app: Hono, services: SavedServices): [string, string][] {
-  const { reviewing, reader, principal } = services;
+export function reviewRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
+  const { reviewing, reader } = services;
   const { mayPublish, rules } = reviewing;
   // What an examination shows of the candidate is only for who may have it checked.
   const mayExamine: Right = async (...asked) => (await mayPublish(...asked)) && (await rules.mayCheck(...asked));
   const paths = ["/v2/reviews", "/v2/reviews/:reviewId/examine", "/v2/reviews/:reviewId/acknowledgements"] as const;
   app.post(paths[0], allowed(services, mayPublish), async c => {
-    const command = await acceptReview(reader, bodyInput(c), principal);
+    const command = await acceptReview(reader, bodyInput(c), c.var.principal);
     return toldOpening(c, await openReview(reviewing, command));
   });
   app.post(paths[1], allowed(services, mayExamine), async c => {
-    const reference = { reviewId: reviewIdIn(examinedPath(c)), actor: principal };
+    const reference = { reviewId: reviewIdIn(examinedPath(c)), actor: c.var.principal };
     await emptyBody(reader, c);
     return toldExamination(c, await examineReview(reviewing, reference, c.req.raw.signal));
   });
   app.post(paths[2], allowed(services, mayPublish), async c => {
-    const reference = { reviewId: reviewIdIn(acknowledgedPath(c)), actor: principal };
+    const reference = { reviewId: reviewIdIn(acknowledgedPath(c)), actor: c.var.principal };
     const { itemIds } = await acknowledgementBody(reader, c);
     return toldAcknowledgement(c, await acknowledge(reviewing, reference, itemIds));
   });

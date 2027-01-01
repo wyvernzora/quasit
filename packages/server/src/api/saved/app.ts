@@ -1,7 +1,7 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 
 import { fail } from "../failure.js";
-import { apiGuard } from "../guard.js";
+import { apiGuard, type Asking } from "../guard.js";
 import { refuseOtherMethods } from "../methods.js";
 
 import { activationRoutes } from "./activations.js";
@@ -28,13 +28,22 @@ import { workflowRoutes } from "./workflows.js";
 import { toolRoutes } from "./tools.js";
 import { workspaceRoutes } from "./workspace.js";
 
+/** Answers a request of this principal, whom the caller has made sure of. */
+export interface SavedApi {
+  readonly fetch: (request: Request, principal: string) => Response | Promise<Response>;
+}
+
+/** The context of a request, with what the app is given beside it. */
+type Given = Context<{ Bindings: { readonly principal: string } }>;
+
 /**
- * The operations on saved tasks that the document marks as internal, behind the same checks as those that are served.
- * An answer quotes nothing of what was thrown, and neither does the log.
+ * The operations on saved tasks that the document marks as internal, behind the same checks as those that are served,
+ * but for who asks. An answer quotes nothing of what was thrown, and neither does the log.
  */
-export function savedApi(services: SavedServices) {
-  const app = new Hono();
-  app.use(apiGuard(services.ready), toldFaults(services.log));
+export function savedApi(services: SavedServices): SavedApi {
+  const app = new Hono<Asking>();
+  const given = (c: Given) => c.env;
+  app.use(apiGuard(services.ready, given), toldFaults(services.log));
   const paths = [
     ...[
       ...[workspaceRoutes, selectionRoutes, activationRoutes, saveRoutes],
@@ -54,5 +63,5 @@ export function savedApi(services: SavedServices) {
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));
   app.onError((error, c) => refuse(c, failureOf(error)));
-  return app;
+  return { fetch: (request, principal) => app.fetch(request, { principal }) };
 }

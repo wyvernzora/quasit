@@ -17,6 +17,7 @@ import { isExact } from "../../saved/commands/parse.js";
 import { headsAndCheck } from "../../store/saved/draft/check.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { readFeedback } from "../../store/saved/validation/feedback.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
@@ -44,7 +45,7 @@ async function draftCheckNow(services: SavedServices): Promise<DraftCheck> {
   };
 }
 
-export function draftCheckRoutes(app: Hono, services: SavedServices): [string, string] {
+export function draftCheckRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/draft/check";
   app.get(path, allowed(services, services.mayRead), async c => answer(c, await draftCheckNow(services)));
   return [path, "GET, HEAD"];
@@ -72,9 +73,9 @@ function checkedAnswer(
 }
 
 /** Has a selection checked, and tells what it was of whatever came of it. */
-async function checked(c: Context, services: SavedServices, selected: Omit<CheckSelection, "actor">) {
-  const { principal: actor, saving, checks } = services;
-  const result = await checks.check({ actor, ...selected }, c.req.raw.signal);
+async function checked(c: Context<Asking>, services: SavedServices, selected: Omit<CheckSelection, "actor">) {
+  const { saving, checks } = services;
+  const result = await checks.check({ actor: c.var.principal, ...selected }, c.req.raw.signal);
   const heads = wireHeads(await readHeads(saving.reads));
   const told = { heads, snapshotId: selected.snapshotId, scope: wireScope(selected.scope) };
   switch (result.state) {
@@ -98,7 +99,7 @@ async function checked(c: Context, services: SavedServices, selected: Omit<Check
 
 const draftRequest = bodyOf<CheckDraftRequest>("CheckDraftRequest");
 
-export function checkDraftRoutes(app: Hono, services: SavedServices): [string, string] {
+export function checkDraftRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/checks/draft";
   app.post(path, allowed(services, services.rules.mayCheck), async c => {
     const { snapshotId } = await draftRequest(services.reader, c);
@@ -109,7 +110,7 @@ export function checkDraftRoutes(app: Hono, services: SavedServices): [string, s
 
 const testRequest = bodyOf<TestCheckRequest & AskedTest>("TestCheckRequest", namesNothingTwice);
 
-export function checkTestRoutes(app: Hono, services: SavedServices): [string, string] {
+export function checkTestRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/checks/test";
   app.post(path, allowed(services, services.rules.mayCheck), async c => {
     const { snapshotId, root, may, given } = await testRequest(services.reader, c);

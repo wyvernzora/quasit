@@ -4,6 +4,7 @@ import type { ReadSavedRunStatsParams, SpentTokens } from "@quasit/api/internal"
 import { codes, QuasitError } from "@quasit/core";
 
 import { toldHours } from "../../engine/token-counts.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse } from "./answer.js";
 import { inTime } from "./deadline.js";
@@ -14,7 +15,7 @@ import type { SavedServices } from "./services.js";
 const statsParameters = queryOf("readSavedRunStats");
 
 /** They come before the route of one run, which would answer them otherwise. No run has such an ID. */
-export function figureRoutes(app: Hono, services: SavedServices): [string, string][] {
+export function figureRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
   const stats = "/v2/runs/stats";
   app.get(stats, allowed(services, services.mayRead), async c => {
     const asked = statsParameters(c) as ReadSavedRunStatsParams;

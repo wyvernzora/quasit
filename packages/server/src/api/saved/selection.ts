@@ -4,6 +4,7 @@ import type { ReadSelection, SelectionList, SelectionRead } from "@quasit/api/in
 
 import type { MemberList } from "../../saved/selection/list.js";
 import { readSelection, type SelectedMembers } from "../../saved/selection/read.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
@@ -29,7 +30,7 @@ const wireList = ({ tasks, cases, next }: MemberList, snapshotId: string): Selec
   ...(next && { next: { snapshotId, kind: next.kind, id: next.id } }),
 });
 
-export function selectionRoutes(app: Hono, services: SavedServices): [string, string] {
+export function selectionRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/workspace/read";
   app.post(path, allowed(services, services.mayRead), async c => {
     const read = await readSelection(services.saving.reads, await body(services.reader, c));
@@ -44,7 +45,7 @@ export function selectionRoutes(app: Hono, services: SavedServices): [string, st
         const { heads, snapshotId, list, tasks, cases, absentNames } = read;
         return answer(c, {
           heads: wireHeads(heads),
-          requestWindow: await windowAfter(services, heads),
+          requestWindow: await windowAfter(services, c.var.principal, heads),
           snapshotId,
           ...(list && { list: wireList(list, snapshotId) }),
           tasks: tasks.map(wireTask),

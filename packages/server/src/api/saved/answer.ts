@@ -5,6 +5,7 @@ import type { SavedFailure, WorkspaceHeads as WireHeads } from "@quasit/api/inte
 
 import { signedZero } from "../../durable/encode-json.js";
 import type { WorkspaceHeads } from "../../store/saved/draft/heads.js";
+import type { Asking } from "../guard.js";
 
 import { failures } from "./failures.js";
 import type { Right, SavedServices } from "./services.js";
@@ -43,9 +44,9 @@ export const wireHeads = (heads: WorkspaceHeads): WireHeads => ({
 });
 
 /** Lets a request through whose sender has the right, before its body is read and again before it is answered. */
-export function allowed({ principal, saving }: SavedServices, right: Right): MiddlewareHandler {
-  const isAllowed = () => right(saving.reads, principal);
+export function allowed({ saving }: SavedServices, right: Right): MiddlewareHandler<Asking> {
   return async (c, next) => {
+    const isAllowed = () => right(saving.reads, c.var.principal);
     if (!(await isAllowed())) {
       return refuse(c, failures.unauthorized);
     }

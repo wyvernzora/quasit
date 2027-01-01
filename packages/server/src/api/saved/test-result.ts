@@ -1,5 +1,7 @@
 import type { Context, Hono } from "hono";
 
+import type { Asking } from "../guard.js";
+
 import { allowed, answer, refuse } from "./answer.js";
 import { inTime } from "./deadline.js";
 import { failures } from "./failures.js";
@@ -9,9 +11,9 @@ import { wireTestResult } from "./wire/test-result.js";
 
 const pathParameters = pathOf("readTestResult");
 
-async function tellResult(c: Context, { runs, mayReadRun, principal, saving }: SavedServices) {
+async function tellResult(c: Context<Asking>, { runs, mayReadRun, saving }: SavedServices) {
   const { runId } = pathParameters(c) as { readonly runId: string };
-  const mayRead = () => mayReadRun(saving.reads, principal, runId);
+  const mayRead = () => mayReadRun(saving.reads, c.var.principal, runId);
   const told = await inTime(c.req.raw.signal, async signal => {
     if (!(await mayRead())) {
       return { failure: "denied" } as const;
@@ -25,7 +27,7 @@ async function tellResult(c: Context, { runs, mayReadRun, principal, saving }: S
   return "failure" in told ? refuse(c, failures[`run_${told.failure}`]) : answer(c, wireTestResult(told));
 }
 
-export function testResultRoutes(app: Hono, services: SavedServices): [string, string] {
+export function testResultRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/runs/:runId/test-result";
   app.get(path, allowed(services, services.mayRead), c => tellResult(c, services));
   return [path, "GET, HEAD"];

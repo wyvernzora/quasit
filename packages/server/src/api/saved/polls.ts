@@ -6,6 +6,7 @@ import { acceptPoll } from "../../saved/polls/command/accept.js";
 import { requestPoll } from "../../saved/polls/command/request.js";
 import { type PollStatus, readPoll } from "../../store/polls/attempt.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
+import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { inTime } from "./deadline.js";
@@ -51,10 +52,10 @@ export const begunPoll = async (services: SavedServices, requestId: string, poll
 
 const workflowPath = pathOf("pollWorkflow");
 
-async function beginPoll(c: Context, services: SavedServices) {
-  const { reader, principal, starting, polls } = services;
+async function beginPoll(c: Context<Asking>, services: SavedServices) {
+  const { reader, starting, polls } = services;
   const { workflowId } = workflowPath(c) as { readonly workflowId: string };
-  const command = await acceptPoll(reader, bodyInput(c), { principal, workflowId });
+  const command = await acceptPoll(reader, bodyInput(c), { principal: c.var.principal, workflowId });
   const outcome = await requestPoll({ ...starting, polls }, command);
   switch (outcome.state) {
     case "recorded":
@@ -68,7 +69,7 @@ async function beginPoll(c: Context, services: SavedServices) {
   }
 }
 
-export function pollRoutes(app: Hono, services: SavedServices): [string, string][] {
+export function pollRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
   const path = "/v2/polls/:decisionId";
   app.get(path, allowed(services, services.mayRead), c => tellPoll(c, services));
   const stop = "/v2/polls/:decisionId/stop";
