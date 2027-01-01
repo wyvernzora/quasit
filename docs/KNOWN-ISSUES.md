@@ -855,10 +855,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A saved run that waits for its turn to be read hears of a cancellation only after the read.**
   `readSaved` in `packages/server/src/saved/host/reading.ts` looks at each turn only for a close.
   Nothing of the run is sent. A fix would look for the request to cancel too.
-- **An installation for durable runs cannot ask a source for its tools outside of a run.** Its drivers
-  refuse a request that no call asked for (`packages/server/src/durable/discovery/sending/scope.ts`).
-  The source of a poll has an owner of its own and may ask. The listing of contracts for a check still
-  needs a scope or an installation of its own. Nothing uses it for that yet.
+- **A look at the tools can join an asking that hangs.** `sharedAsking` in
+  `packages/server/src/server/saved/offered.ts` shares one asking of a connection until it ends, for at
+  most 10 seconds. If its server recovers meanwhile, or anything of the connection is changed but its
+  address and its account, those who look until then still get what was listed last or `unknown`. So a
+  connection that was just put right can look broken for some seconds. The next look asks anew. A fix
+  would begin a new asking once the connection was replaced.
+- **A look at the tools can make an open review stale.** The context of a check names what each
+  connection said last that it has, used by the reviewed tasks or not (`contextsOf` in
+  `packages/server/src/server/saved/context.ts`). `GET /v2/tools` learns it too, as the check of a draft
+  does. So a review that was made while a connection could not be asked is refused as `stale` once
+  somebody looks after its server is back. Nothing is published wrongly, and the next review passes. A
+  fix would name only the connections that the reviewed tasks use.
+- **A tool whose schema cannot be compiled is offered like any other.** `GET /v2/tools` tells what a
+  server lists (`packages/server/src/server/saved/offered.ts`) and compiles nothing. A task that is
+  granted such a tool is then refused by its check, which does not tell what is wrong with the schema.
+  It takes a schema that the server does not support, which can be valid: another keyword, or more than
+  32 KiB. A fix would compile what is listed and tell it beside the tool.
 - **A scheduled slot can be refused for something that was just put right.** `slotOf`
   (`packages/server/src/saved/start/slot.ts`) trusts a refusal for as long as the same activation is
   live. A secret that is set, or an accepted new check of live code, lifts a refusal without a new
