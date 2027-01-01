@@ -729,19 +729,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   history (`packages/server/src/durable/history/argument.ts`) answers `invalid_shape`. The string still
   has to open as the sealed argument of that run. A fix would read the stored value before the run
   begins.
-- **After a release that prepares tasks otherwise, live runs are refused until the live code is checked
-  again.** `recheckLive` (`packages/server/src/saved/recheck/accept.ts`) checks the unchanged live
-  snapshot and accepts that check for its publication, and runs can then rest on it. Nothing calls it
-  yet, so until then `runTerms` refuses every live run that reaches a task prepared otherwise, as
-  `not_checked`. A fix would call it when the server starts, and again after a failure that passes.
 - **One task that a new check refuses keeps the runs of all others refused that were prepared
   otherwise.** `recheckLive` accepts a check of all live code or none. What a connection is the reason
-  for ends once that is put back, set right or answers again, as `broken_link`, `incompatible` or
-  `unacknowledged_edge` can. Anything else needs an author and other code: a review of the same code is
-  refused as `nothing_changed`, and could not be finished with a finding. Until then a run that reaches
-  a task prepared otherwise is refused, also one that does not reach the task at fault, unless a check
-  that was accepted earlier is of all that it reaches. A fix would accept what was found right task by
-  task.
+  for, as of `broken_link`, `incompatible` or `unacknowledged_edge`, ends by itself once one that did
+  not answer does, and with the next change of what is live once that is put back or set right. Anything
+  else needs an author and other code: a review of the same code is refused as `nothing_changed`, and
+  could not be finished with a finding. Until then a run that reaches a task prepared otherwise is
+  refused, also one that does not reach the task at fault, unless a check that was accepted earlier is
+  of all that it reaches. A fix would accept what was found right task by task.
 - **A new check of live code does not judge its workflows.** `recheckLive` compares products and
   bindings, but not whether the input of a workflow still fits the contract that its task has after the
   release. Such a workflow is told only when it is changed, when code is published or when a run of it
@@ -1244,12 +1239,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   no edit gave the name. Renaming or removing the task ends it, and a request can do that together with
   its other edits. With several such tasks one request has to do it for all of them, and nothing says
   that there are more. Nothing serves a save yet. A fix would name the task, or refuse the connection.
-- **A fault behind the API of saved tasks leaves no line in a log.** `savedApi` in
-  `packages/server/src/api/saved/app.ts` answers an unexpected error as `internal` without what was
-  thrown, and tells nobody of it. Any fault of a statement, a missing table too, is answered as
-  `unavailable` and is as silent (`guarded` in `packages/server/src/store/failure.ts`). Whoever runs the
-  server then cannot learn what failed. The server does not mount it yet. A fix would hand the error
-  behind either answer to a log of the server before it is mounted.
 - **The codes of what is wrong with a review or a change of the settings are an open string.**
   `Rejection.code` in `packages/api/openapi.yaml` lists them in its description, kept by hand from what
   `packages/server/src/saved/` answers. A code that is added there and not here is not noticed, and a
@@ -1970,10 +1959,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/polls/last.ts` orders polls by when they were reserved. One that was
   reserved while the clock was ahead is told as the last one until the time of that clock has come. The
   polls themselves go on. A fix would count the polls of a workflow.
-- **The state of workflows is read also for a caller who has left.** Its one read waits for one of the
-  two sessions of its pool and holds it for some tens of milliseconds before it looks whether somebody
-  still waits (`workflowsNow` in `packages/server/src/saved/state/workflows.ts`). Many requests that
-  were given up can so hold up those after them. A fix would look before the read.
+- **Nothing limits how many reads of the state of workflows there are at once.** Each holds a session of
+  the pool that the trees of runs, the results of tests and the notices use too (`workflowsNow` in
+  `packages/server/src/saved/state/workflows.ts`, `sealedSessions` in
+  `packages/server/src/server/saved/services.ts`). One that waited for a session also reads for a caller
+  who has left, before it looks whether somebody still waits. With a fast database that is of no note: a
+  tree beside 300 of them took 0.4 seconds. If 12 or more hang on a locked table, other reads wait
+  behind them and can answer `503` after 5 seconds. A fix would give them a place, and look before the
+  read.
 - **One answer about all workflows can tell of a change for some of them only.** What a change of the
   settings keeps shut until it is in effect is looked at anew for each workflow, one after another
   (`workflowsNow` in `packages/server/src/saved/state/workflows.ts`). If it opens or shuts meanwhile, of
@@ -2014,6 +2007,72 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   poll to its cursor and its activation in `packages/server/src/store/polls/schema.ts`, without the
   unique index on the running poll of a workflow, without the unique key of the receipt and without the
   check `has_end`. A fix would insert a row against each one.
+- **A tool server that is away after a release can cost a schedule its time.** The schedules open once
+  the check of the live code has answered, or after about half a minute of failures (`firstChecked` in
+  `packages/server/src/server/saved/upkeep.ts`). If a connection is down for longer after a release
+  that prepares tasks otherwise, the slots that come due meanwhile are refused for good as
+  `not_checked`. The same goes for a first check that takes longer than that. The check is made again
+  once the connection answers, and later slots start as they should. A server that died during its own
+  first check does the same: what it had claimed is held for up to two minutes, and in two tries the
+  schedules opened after 36 seconds and the code was good after 98. A fix would leave a slot waiting
+  while its task is only unchecked.
+- **A tool server that fails only the question of the check is asked once a minute without end.** The
+  server asks a connection for its tools and the check asks again. A server that answers the first and
+  fails the second leaves the live code unchecked, so both are repeated each minute
+  (`packages/server/src/server/saved/upkeep.ts`). Each try stores its evidence, which is kept for
+  about a day. A fix would let the check use the answer that the server has.
+- **A tool that was missing when the live code was checked can keep runs refused.** A check that
+  misses a tool at a connection that answers is an answer, so the server does not repeat it
+  (`packages/server/src/server/saved/upkeep.ts`). If the connection then fails and comes back with the
+  tool, nothing wakes the upkeep, and the runs stay refused until the next change of what is live or
+  the next start. It takes a release that prepares tasks otherwise and a tool that is away just then.
+  A fix would look again when a listing differs.
+- **A check that is busy and settings that keep changing hold the schedules back.** Each change of
+  what is live begins the looks of the upkeep anew (`wake` in
+  `packages/server/src/server/saved/upkeep.ts`), and the schedules open only after the first answer or
+  the fourth look. A change every few seconds after the start, while the checks are busy, keeps them
+  closed for as long. A fix would count the half minute from the start.
+- **The first check after a connection was added can be out of date at once.** The check goes by what
+  the server knows of the tools of a connection (`packages/server/src/server/saved/context.ts`), and
+  it learns them only after the change that adds it. A publication by a check from before is refused
+  with `409`. The next check is right. A fix would ask the connection before the change is told as
+  done.
+- **A change of the settings right after a connection was added can answer `503`.** The server asks
+  the new connection for its tools once the change that adds it has committed. If the answer arrives
+  between the check of the next change and its commit, the context of that check is another one
+  (`packages/server/src/server/saved/contracts.ts`), and the change is refused as `unavailable` with a
+  line in the log. With a tool server that takes 300 ms the first of three changes failed. Another try
+  succeeds, and nothing is stored wrongly. A fix would check such a change again by itself.
+- **Runs can be launched after the lock is lost while the server opens.** The durable library is
+  launched before the opening asks for the lock for the last time
+  (`packages/server/src/server/saved/open.ts`). If the lock goes in that time, the records of the
+  launch are written beside those of the next server. No run goes on twice, since each asks for its
+  owner first. The server before this one does the same. A fix would launch the library only under the
+  lock.
+- **A close of the server of saved tasks can wait for the database without limit.** The library
+  deletes an old run with sessions of its own, which have no limit for a statement, and the end of
+  those sessions has none either (`packages/server/src/server/saved/database.ts`). While another
+  transaction holds the rows, such as one that an operator left open, the close does not end, though
+  the runs have ended by the grace. A fix would give the statements of the library a limit.
+- **A deletion of old runs that a close interrupts is finished by the next server.** A close waits for
+  the step that is under way and begins no other (`packages/server/src/saved/expiry/expiring.ts`).
+  Runs that are marked for deletion then stay until the next start. The lists and figures of runs tell
+  of them until they are gone, while a read of one says that it does not exist. A fix would leave
+  marked runs out of the lists.
+- **Ten slow reads of the API hold up the preparation of runs.** What the API reads and what a run is
+  prepared with share one pool of ten sessions (`reads` in
+  `packages/server/src/server/saved/database.ts`). A list or a figure of runs has no limit in the
+  database, so ten of them over a large history make a run wait before it begins. Its time has not
+  begun by then. A fix would give the preparation a pool of its own.
+- **The tree of a run reads its listing outside of its place.** The places of the reader bound how
+  many runs are decoded at once, but the row of the library is read before one is taken
+  (`packages/server/src/durable/history/tree/read.ts`). Many requests at once wait for sessions there
+  and not for a place. A fix would take the place first.
+- **The generations of the policy and of the permissions are raised by hand.** A check is accepted for
+  the generation that the release names (`ofRelease` in
+  `packages/server/src/server/saved/context.ts`). A release that changes what a policy allows and
+  leaves the number as it was goes on with the old checks. A fix would derive the number from what it
+  stands for.
 
 ## Console
 
