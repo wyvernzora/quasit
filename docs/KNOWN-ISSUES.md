@@ -436,9 +436,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   which is how core reads that name, so nothing reaches another target than its own; but core's tool
   registry refuses such a connection once a run lists its tools. And a kept link whose target has a
   member beyond its kind, ID and tool refuses the whole set, since a projected name is compared with
-  all of the target (`packages/server/src/saved/link/project.ts`). Nothing uses this code yet. A fix
-  would hold a connection's name to the registry's rule where it is saved, and compare the three
-  members only.
+  all of the target (`packages/server/src/saved/link/project.ts`). The check of a saved selection
+  reports such a name, and nothing serves that check yet. A fix would hold a connection's name to the
+  registry's rule where it is saved, and compare the three members only.
 - **The members of a saved snapshot can change after it was checked.** The tables of saved tasks
   (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added, replaced
   or removed later, also of one that is validated and live. The validation then vouches for a set that
@@ -1001,6 +1001,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   parsed. Such bytes have to be stored beside their own digest, which only who can write the table can
   do, and nothing serves the preparation yet. A fix would bound the values while the text is tokenized
   and before it is parsed, as `packages/server/src/saved/input/token-check.ts` does for options.
+- **A large workspace of saved tasks cannot be checked, not even a small test in it.** A check answers
+  `unavailable` for a snapshot of more than 10,000 tasks and cases or of more than 64 MiB of versions
+  (`packages/server/src/saved/check/read/`). The second is asked of every version of the snapshot,
+  since what each task calls is read from all of them, so a test of one small task is refused too. A
+  check of every task also runs out of its 30 seconds at some thousands of tasks: 4,000 with two calls
+  each did, where 1,000 with eight each took 16 seconds. And where the findings are together over 8
+  MiB, none of them is told. Nothing serves the check yet. A fix would read the calls from the root of
+  a test on, and check a whole workspace in parts.
+- **A large version of a saved task holds the server while it is decoded.** `storedCalls` and the
+  reader of a selection (`packages/server/src/saved/check/read/selection.ts`) decode whole versions on
+  the server's one thread: 230 ms for one of 31 MB, each. They give the thread back between versions,
+  not within one. The test of the longest pause allows 500 ms and passes without those turns. Nothing
+  serves the check yet. A fix would decode the links alone, or in the process that checks.
+- **One source that breaks the compiler leaves a whole selection unchecked.** A type without an end or
+  one that takes all memory ends the compiler's thread, and the check is `unavailable` with `timeout`
+  or `out_of_memory` (`packages/server/src/saved/check/job.ts`). Nothing tells which task it was, so
+  every review of that workspace fails until somebody finds it. Nothing serves the check yet. This has
+  to be looked at again before a publication waits for a review. A fix would name the task that was
+  being compiled.
+- **The reads of a check of a saved selection have no time limit together.** Each statement has the
+  one of its pool. A database that is slow but not stopped can hold a check past the 45 seconds that
+  the limits of the interfaces and of the process add up to, and past the claim of its attempt, which
+  then counts for nothing. Nothing is stored wrongly. Nothing serves the check yet. A fix would give
+  the reads what is left of one time limit.
+- **A source can turn its own type check off.** With `// @ts-nocheck` a saved task is not held to the
+  types of what it calls, so a later change of a task that it calls passes the check although the
+  caller no longer fits (`packages/server/src/saved/check/content/types.ts`). Its default export is
+  still held to its contract. The check that is served today does the same, and the README says so. A
+  fix would report the directive as a finding, under a new version of the checkers.
+- **A test of a saved task passes beside a built-in tool that has the task's name.** A test looks for
+  ambiguity among the names that it uses, and a built-in tool that nothing calls is not among them
+  (`packages/server/src/saved/check/content/names.ts`). A save refuses the name, so the built-in tool
+  has to come later, with a new release. A review reports it. A fix would count the root's own name.
+- **A finding can quote a name that is also a word of the language.** What an author wrote is taken out
+  of the compiler's messages but for the words of TypeScript's own syntax
+  (`packages/driver-typescript/src/excerpts.ts`), so `Cannot find name 'override'` keeps a variable of
+  that name. Nothing but such a word can be read this way. A fix would blank them in the findings of a
+  saved check.
+- **A check of a saved selection trusts the code that starts it in two places.** `CheckGrant`
+  (`packages/server/src/saved/check/grant.ts`) keeps the caller's subject and does not copy it, and its
+  constructor is private only to TypeScript. `reportIn` (`answer.ts` beside it) binds a report to its
+  attempt and its members and not to its scope, so the answer to a test would pass for a review of the
+  same attempt; each attempt has an ID of its own. And a grant whose calls were never read ends as
+  `malformed_answer`, which also replaces a sound process. Each takes a mistake in the server's code.
+  A fix would copy the subject, put the scope in the answer and refuse such a grant by name.
 - **A failure of the database during the preparation of a saved task costs an attempt.** If reading
   the version, storing its outcome, counting a failure or releasing the claim fails,
   `PreparationCoordinator` (`packages/server/src/saved/prepare/attempt/coordinator.ts`) passes the
@@ -1765,6 +1810,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   not known, or a task that is not text, kept on the run (`run.ts`). The code is right in each.
   Nothing serves these summaries yet. A fix would add those rows to the tables of the three test
   files.
+- **The tests of the check of saved selections leave four lines of it unheld.** Each of these passes
+  every test under `packages/server/test/saved/check/`: the comparison of two expected interfaces also
+  made where the tool was seen (`content/expected.ts`); `grant.subject` in place of `subjectOf` in
+  `storedCalls`, so that a plain object causes a read (`read/selection.ts`); a product read before the
+  authorization, since the test knows only some ways to write that query (`stored.test.ts`); and the
+  turns that the reader gives the server taken out. In `content/cases.ts` a mock without a known
+  interface counts as an answer, which changes no verdict, since its binding is `incompatible`. The
+  code is right in the others. A fix would add a test for each, and count the bytes that are read.
 - **The tests of lease acquisitions leave three things open.** With `FOR UPDATE` made `FOR SHARE`
   where a check or a release locks its rows (`packages/server/src/store/leases/acquisition.ts`), every
   test in `packages/server/test/store/leases/acquisition.test.ts` passes, although two releases of one
