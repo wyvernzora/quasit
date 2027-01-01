@@ -1,4 +1,3 @@
-import type { RunSummary } from "@quasit/api";
 import type { SavedRun } from "@quasit/api/internal";
 
 import { formatDuration } from "../format/durations.js";
@@ -41,20 +40,18 @@ export function startedBy({ origin, workflow, test }: SavedRun): Words {
   }
 }
 
-/** The same, as the run page's sub-line words it, before the run it reports when it names one. */
-export function startedByLine(run: RunSummary): { readonly text: string; readonly run?: string } {
-  if (run.origin === "trigger") {
-    return { text: "started by " + (run.workflow?.name ?? "a workflow") };
+/** The same, as the run page's sub-line words it. */
+export function startedByLine({ origin, workflow, test }: SavedRun) {
+  switch (origin) {
+    case "trigger":
+      return "started by " + (workflow?.name ?? "a workflow");
+    case "failure":
+      return "told about a failure";
+    case "request":
+      return test ? "a test" : "started by hand" + (workflow ? ", " + workflow.name : "");
+    default:
+      return "not known who started it";
   }
-  if (run.origin === "failure") {
-    return run.failedRun === undefined
-      ? { text: "told about a failure" }
-      : { text: "told about the failure of ", run: run.failedRun };
-  }
-  if (run.test) {
-    return { text: "a test" };
-  }
-  return { text: "started by hand" + (run.workflow ? ", " + run.workflow.name : "") };
 }
 
 /** How long a run has had its turn, "… so far" while it goes on, or a dash for one that got none or ended unseen. */
@@ -88,14 +85,4 @@ export function startText({ createdAt, dequeuedAt }: SavedRun, now: number) {
   }
   const queued = startedText(createdAt, now);
   return "Queued " + queued.charAt(0).toLowerCase() + queued.slice(1);
-}
-
-/** The version a run ran: a draft, for a test run under an overlay, a commit, or neither. */
-export type Version = { readonly draft: true } | { readonly commit: string } | undefined;
-
-export function versionOf(run: RunSummary): Version {
-  if (run.overlayDigest !== undefined) {
-    return { draft: true };
-  }
-  return run.commit === undefined ? undefined : { commit: shortCommit(run.commit) };
 }

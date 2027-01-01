@@ -28,16 +28,6 @@ export const callName = (call: Call) => (call.task ? shortName(call.name) : call
 /** The connection a tool call went to: its name's first segment. */
 export const connectionOf = (call: Call) => call.name.split("/")[0] ?? call.name;
 
-/** What the selected call's panel says of a write: that it completed, or that it did not. */
-export function writeNote(call: Call) {
-  if (!writes(call)) {
-    return undefined;
-  }
-  return call.status === "succeeded"
-    ? "This call wrote to " + connectionOf(call) + ", and it completed."
-    : "This call writes to " + connectionOf(call) + ". It did not complete.";
-}
-
 const every = (calls: readonly Call[]): Call[] => calls.flatMap(call => [call, ...every(call.children)]);
 
 /** Names in words: "a", "a and b", "a, b and c". */

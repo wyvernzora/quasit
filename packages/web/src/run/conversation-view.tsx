@@ -10,6 +10,19 @@ const verdicts = {
   unanswered: "submission without a reply",
 };
 
+/** What the model was told of a call. Nothing for the accepted answer, after which it is told nothing. */
+function ReplyView({ part: { reply, verdict } }: { part: Extract<Part, { kind: "call" }> }) {
+  if (!reply) {
+    return verdict !== "accepted" && <p className="text-[12.5px] text-muted-foreground">No reply recorded</p>;
+  }
+  return (
+    <div className={reply.isError ? "reply error-reply" : "reply"}>
+      <strong>{verdict === "rejected" ? "Feedback to the model" : reply.isError ? "Error" : "Result"}</strong>
+      <pre>{reply.text}</pre>
+    </div>
+  );
+}
+
 /** One part of a model's reply: its text, or a tool call paired with the reply it got. */
 function PartView({ part }: { part: Part }) {
   if (part.kind === "text") {
@@ -23,16 +36,7 @@ function PartView({ part }: { part: Part }) {
         <span className="code-name">{part.name}</span> {part.malformed && <span className="mark">malformed</span>}
       </p>
       <pre>{jsonText(part.arguments)}</pre>
-      {part.reply ? (
-        <div className={part.reply.isError ? "reply error-reply" : "reply"}>
-          <strong>
-            {part.verdict === "rejected" ? "Feedback to the model" : part.reply.isError ? "Error" : "Result"}
-          </strong>
-          <pre>{part.reply.text}</pre>
-        </div>
-      ) : (
-        <p className="text-[12.5px] text-muted-foreground">No reply recorded</p>
-      )}
+      <ReplyView part={part} />
     </div>
   );
 }
@@ -65,11 +69,17 @@ function EntryView({ entry }: { entry: Entry }) {
   );
 }
 
+interface Props {
+  readonly messages: readonly ConversationMessage[];
+  /** Whether the call succeeded, so that its last submission was accepted. */
+  readonly isAnswered: boolean;
+}
+
 /** An inference call's conversation in order, each tool call with its reply, each submission with its fate. */
-export function ConversationView({ messages }: { messages: readonly ConversationMessage[] }) {
+export function ConversationView({ messages, isAnswered }: Props) {
   return (
     <ol className="conversation">
-      {conversation(messages).map((entry, index) => (
+      {conversation(messages, isAnswered).map((entry, index) => (
         <li key={index}>
           <EntryView entry={entry} />
         </li>

@@ -1,37 +1,29 @@
-import { useEffect } from "react";
+import type { RunSelection, SavedTask } from "@quasit/api/internal";
 
-import type { RunSummary } from "@quasit/api";
-
-import { callName } from "../trace/call-facts.js";
 import { CodeBlock, Part } from "../code/blocks.js";
-import { shortCommit } from "../runs/words.js";
+import { ReadFailure } from "../controls/read-failure.js";
+import { callName } from "../trace/call-facts.js";
 import type { Call } from "../trace/call-tree.js";
 
-import { type SourceFiles, sourceFor, type SourceLoad, type Sources } from "./source.js";
 import { toolLabel, toolSignature } from "./call-code.js";
+import { unprovenText } from "./selection.js";
+import { sourceOf } from "./sources.js";
 
 interface Props {
-  readonly run: RunSummary;
+  readonly runId: string;
+  readonly selection: RunSelection;
   readonly call: Call;
-  readonly sources: Sources;
-  readonly load: (task: string) => void;
 }
 
-type SourceFile = SourceFiles["files"][number];
-
-const notKept = <p className="text-muted-foreground">The code of this run was not kept.</p>;
+/** By the name that the task had then, which is all that a call tells of it. No two tasks of a run have the same. */
+const taskIdOf = (selection: RunSelection, { name }: Call) =>
+  selection.state === "proven" ? selection.tasks.find(task => task.name === name)?.taskId : undefined;
 
 /**
- * The code a call ran: for a task its implementation at the run's commit, read once per task while the run is open,
- * and for a tool its signature from what the trace recorded. A run whose code history does not hold says so.
+ * The code a call ran: for a task its source as the run was carried out with it, read once per task while the run is
+ * open, and for a tool its signature from what the call recorded.
  */
-export function CodeThatRan({ run, call, sources, load }: Props) {
-  const kept = run.commit !== undefined && run.overlayDigest === undefined;
-  useEffect(() => {
-    if (call.task && kept) {
-      load(call.name);
-    }
-  }, [call.task, call.name, kept]);
+export function CodeThatRan({ runId, selection, call }: Props) {
   if (!call.task) {
     return (
       <Part title={<Title text={call.name + ": " + toolLabel(call)} />}>
@@ -39,27 +31,33 @@ export function CodeThatRan({ run, call, sources, load }: Props) {
       </Part>
     );
   }
-  const loaded = kept ? sourceFor(sources, call.name) : undefined;
-  const file = loaded && "files" in loaded ? loaded.files.find(each => each.name !== "task.yaml") : undefined;
-  const atCommit = run.commit === undefined ? "" : " at " + shortCommit(run.commit);
+  const taskId = taskIdOf(selection, call);
   return (
-    <Part title={<Title text={callName(call) + (file ? "/" + file.name + atCommit : "")} />}>
-      {ranCode(kept, loaded, file)}
+    <Part title={<Title text={callName(call)} />}>
+      {taskId === undefined ? (
+        <p className="text-muted-foreground">{untoldCode(selection)}</p>
+      ) : (
+        <SourceThatRan source={sourceOf(runId, taskId)} />
+      )}
     </Part>
   );
 }
 
-function ranCode(kept: boolean, loaded: SourceLoad | undefined, file: SourceFile | undefined) {
-  if (!kept || (loaded && "error" in loaded && loaded.error.startsWith("not_found"))) {
-    return notKept;
+const untoldCode = (selection: RunSelection) =>
+  selection.state === "proven" ? "It is not told which code this was." : unprovenText(selection) + ".";
+
+const pathOf = ({ driver }: SavedTask) => (driver === "typescript" ? "task.ts" : "task.md");
+
+function SourceThatRan({ source }: { readonly source: ReturnType<typeof sourceOf> }) {
+  const { value: task, error } = source.useSnapshot();
+  if (error !== undefined) {
+    return <ReadFailure what="The code" error={error} onRetry={source.read} />;
   }
-  if (loaded && "error" in loaded) {
-    return <p className="text-bad">The code could not be read: {loaded.error}</p>;
-  }
-  if (file) {
-    return <CodeBlock lines={file.text.split("\n")} path={file.name} />;
-  }
-  return <p className="text-muted-foreground">Reading the code…</p>;
+  return task ? (
+    <CodeBlock lines={task.source.split("\n")} path={pathOf(task)} />
+  ) : (
+    <p className="text-muted-foreground">Reading the code…</p>
+  );
 }
 
 function Title({ text }: { readonly text: string }) {

@@ -370,7 +370,7 @@ A failed run's row shows its short ID and the task's last segment, how it failed
 its short ID. How it failed is read from the run's trace once per run while the page is loaded, at
 most five at a time and only for the rows shown: the first call to fail and its error, or the error
 the run ended with before its first call, as the run page words them, then "A write had already
-completed." when the run page would show its write banner. Until then the row reads "Reading the
+completed." when one of its writes had. Until then the row reads "Reading the
 run…", and after a failed read "The run could not be read." A problem's row names what its path is
 about: a connection, opened at `#connections/<name>`; a workflow by its name in the same settings
 answer, opened on its Configuration tab; the task told about failures, which opens Settings; the
@@ -400,8 +400,9 @@ among the choices while it is the one chosen.
 **Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
 first eight characters linking to its page with the full ID as the tooltip, the task's last segment
 linking to its page, who started it, when it got its turn ("Today 09:13:58", "Yesterday …",
-"24 Dec 07:00:00", or "Queued today …" for one that has not, or never did), and how long it took from
-then ("… so far" while it goes on, a dash for a run that got no turn or whose end has no time). Who
+"24 Dec 07:00:00", or "Queued today …" for one that has not, or never did, or was cancelled, of which
+it is not kept), and how long it took from then ("… so far" while it goes on, a dash for a run of
+which its turn or its end has no time). Who
 started it is the workflow by name, linking to the workflows; **Test**; **By hand**, with the workflow
 when one is named; **Told about a failure** for the server's failure task; or **Not known**. A failed
 run's row is tinted. With no run to show the table reads **No runs match these filters**.
@@ -417,42 +418,44 @@ find them. If more new runs came than these requests look at, the last ones go o
 the screen, ends a request that is under way. The list stays mounted under a run's page, so it keeps
 its filters.
 
-A run's page is `#runs/<runId>`, with the selected call as `#runs/<runId>/<invocationId>`, so a
-reload and the browser's back and forward keep it; without a call the root is selected. A run still
-running is read again every 2 seconds. The header shows the short ID and the status, and under it
-the task, who started it ("started by <workflow>", "started by hand", "a test", "told about the
-failure of <run>"), when, how long it took, and the commit or "a draft". A run that ended with an
-error before its first call says so under the header with the error's code, the only part of it
-the trace keeps. **Open task** opens the
-task's page. **Start a test from this run** opens the task's Code tab with the run in its test
-panel, as [the panel](#tasks) takes one, and a toast says that nothing has run; it is disabled, its tooltip
-saying why, while the [working state](#the-working-states-tasks) has no such task or the task does
-not load. **Run again** posts the root's input to `POST /runs` for the same task and opens the
-new run if the run's page is still in view when the answer comes; it is enabled only for a run a
-person started by hand, not a test, whose input the trace recorded whole, and disabled while its
-request is in flight, also after leaving the run's page and opening it again, so one press starts one run. With no answer from the
-server it says that a run may have started, to look for in Runs, and is enabled again. When the run failed after a write had completed, a banner says so and names each
-tool that wrote, since the failure did not undo it.
+A run's page is `#runs/<runId>`, with the selected call as `#runs/<runId>/<path>` by its path in the
+run, so a reload and the browser's back and forward keep it; without a call the first is selected. A
+run that is not over is read again every 2 seconds, and so is one whose tasks could not be read in
+time. For a run that is not there, or not any more, the page says so and stops asking. The header
+shows the short ID and the status, and under it the task, who started it ("started by <workflow>",
+"started by hand", "a test", "told about a failure"), when, and how long it took. Under the header
+is what the status does not tell: that the run was stopped at its time limit, why it did nothing,
+that it ended or was stopped before its first call, or that it is not known what became of one of
+its calls. A test run says there that the test can have answered its calls in place of the tools, as
+the API does not tell that of each call. **Open task** opens the task's page.
+
+**Run again** starts the task of the run through `POST /v2/runs` with the input of the run's
+first call, and opens the new run if the run's page is still in view when the answer comes. It runs
+the task as it is live now, which a note under the calls says. It is enabled only for a run a person
+started by hand, not a test, of which the input is told. It is a [command](#saved-tasks): it is
+disabled while its request is in flight, also after the page was left and opened again. If nobody can
+tell whether it was carried out the page says that, with **Ask again** and **Leave it**.
 
 **Calls, in the order they ran** is a tree of the calls nested by caller: each row shows the status,
 what the call targets (a model, a task, a built-in tool or a connection's tool), the name (a task by
-its last segment, a tool by its full name), a **write** chip for a write, the status word, how long it
-took, the output in brief or how it failed, and a bar of when it ran in the run. A call to a built-in
-or connection tool is a write unless its start declares it read-only; a call a test answered from a
-pin or a mock wrote nothing. The tree is one tab stop: Up, Down, Home and End move and select. Under
-it a note says why a run that a workflow or the server started cannot be run again.
+its last segment, a tool by its full name), a chip if it is not known whether the call changed
+something, the status word, how long it took, the output in brief or how it failed, and a bar of when
+it ran in the run. When a tool answered is not recorded, so its row has no duration. The tree is one
+tab stop: Up, Down, Home and End move and select. Under it a line says why the calls are not all that
+the run did, if they are not, and a note says why a run that a workflow or the server started cannot
+be run again.
 
-The selected call's panel shows its name and status, how it failed, and for a write whether it
-completed; its **Input** and **Output** as JSON, with each value the capture policy hid marked **redacted** in its
-place, a recorded `null` as `null`, "Nothing was recorded." for a value not recorded, and a value
-nested more than 100 levels deep cut there and marked; **Timing**, when it started into the run and how long
-it took, with each time the model was asked again and why; for an inference call the **Tokens** it
-reported (new input, cached input read and written, reasoning, the answer without its reasoning, and
-the total), marked incomplete when the call reported only part of them; and **Code that ran**: for a task its implementation at the run's commit from
-`GET /runs/<runId>/source/<task>`, or a line saying the code of this run was not kept, and for a tool
-its kind, whether it reads or writes, and the shapes of the input and output it recorded. After these
-come, when there is one, the time it waited for a slot, its mode in a test run, its conversation, and
-a warning that the end of the trace may be missing when the run store reports a partial write.
+The selected call's panel shows its name and status, how it failed, and whether its effect is not
+known; its **Input** and **Output** as JSON, a recorded `null` as `null`, with a line saying why one is
+not there, and a value nested more than 100 levels deep cut there and marked; **Timing**, when it
+started into the run and how long it took, with each time the model was asked again and why; for an
+inference call the **Tokens** it reported (new input, cached input read and written, reasoning, the
+answer without its reasoning, and the total), marked incomplete when the call reported only part of
+them; and **Code that ran**: for a task its source as the run was carried out with it, from
+`GET /v2/runs/<runId>/source/<taskId>`, and for a tool its kind and the shapes of the input and output
+it recorded. After these come the conversation of an inference call, or why there is none to show,
+and a line if something of the call is missing. A turn that the model was asked for again is in the
+conversation once, with its last answer.
 
 ## Workflows
 

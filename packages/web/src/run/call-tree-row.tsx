@@ -1,4 +1,4 @@
-import { callKind, callName, outcomeLine, writes } from "../trace/call-facts.js";
+import { callKind, callName, outcomeLine } from "../trace/call-facts.js";
 import { callTime, timingBar } from "../trace/timing.js";
 import { cn } from "../components/ui/utils.js";
 import { Icon } from "../controls/icon.js";
@@ -12,19 +12,18 @@ interface Props {
   /** How long the run spans in the timing track, in ms. */
   readonly span: number;
   readonly now: number;
+  /** It is then also the one row of the tree that takes the focus from Tab. */
   readonly selected: boolean;
-  /** Whether the row takes focus from Tab, as the one row of the tree that does. */
-  readonly tabStop: boolean;
   readonly onSelect: () => void;
   readonly place: (element: HTMLButtonElement | null) => void;
 }
 
-/** The amber "write" chip of a call that writes. */
-export function WriteChip() {
+/** The amber chip of a call that may have changed something, though no result says so. */
+function UncertainChip() {
   return (
     <span className="inline-flex items-center gap-[5px] rounded-sm border border-current px-1.5 text-[12.5px] font-semibold whitespace-nowrap text-warn">
       <Icon name="write" className="size-3" />
-      write
+      effect not known
     </span>
   );
 }
@@ -37,7 +36,7 @@ function headLine(call: Call, look: ReturnType<typeof statusLook>, now: number) 
       <span className="font-mono text-[12.5px] font-semibold" title={call.name}>
         {callName(call)}
       </span>
-      {writes(call) && <WriteChip />}
+      {call.uncertainEffect && <UncertainChip />}
       <span className={cn("text-[12.5px] font-semibold", look.tone)}>{look.word}</span>
       <span className="flex-1" />
       <span className="text-[12.5px] text-muted-foreground">{callTime(call, now)}</span>
@@ -60,10 +59,11 @@ function outcomeWithBar(call: Call, bar: ReturnType<typeof timingBar>) {
 }
 
 /**
- * One call of the tree as the design draws it: its status, what it targets and its name, a write chip, the status
- * word and how long it took; under it its output in brief or how it failed, and a bar of when it ran in the run.
+ * One call of the tree as the design draws it: its status, what it targets and its name, whether its effect is not
+ * known, the status word and how long it took; under it its output in brief or how it failed, and a bar of when it ran
+ * in the run.
  */
-export function CallTreeRow({ call, depth, root, now, span, selected, tabStop, onSelect, place }: Props) {
+export function CallTreeRow({ call, depth, root, now, span, selected, onSelect, place }: Props) {
   const look = statusLook(call.status);
   const bar = timingBar(call, root, now, span);
   return (
@@ -73,7 +73,7 @@ export function CallTreeRow({ call, depth, root, now, span, selected, tabStop, o
       role="treeitem"
       aria-level={depth + 1}
       aria-selected={selected}
-      tabIndex={tabStop ? 0 : -1}
+      tabIndex={selected ? 0 : -1}
       onClick={onSelect}
       style={{ paddingLeft: 8 + depth * 18 }}
       className={cn(

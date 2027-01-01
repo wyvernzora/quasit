@@ -40,12 +40,13 @@ export type Entry =
 /**
  * A recorded conversation in trace order, with each tool reply paired to the call it answers. A reply that matches no
  * call stays an entry of its own. Every user prompt after the first was sent again because the model answered without
- * submitting. A submission after a rejected one, or after such a prompt, is a correction.
+ * submitting. A submission after a rejected one, or after such a prompt, is a correction. A saved run keeps no reply to
+ * the answer that was accepted, so one without a reply was if the call succeeded: `isAnswered`.
  */
-export function conversation(messages: readonly ConversationMessage[]): Entry[] {
+export function conversation(messages: readonly ConversationMessage[], isAnswered = false): Entry[] {
   const { replies, stray } = pairReplies(messages);
   const entries: Entry[] = [];
-  const flow: Flow = { prompts: 0, owed: false };
+  const flow: Flow = { prompts: 0, owed: false, unreplied: isAnswered ? "accepted" : "unanswered" };
   messages.forEach((message, m) => {
     if (message.role === "system" || message.role === "user") {
       entries.push(promptEntry(message, flow));
@@ -59,10 +60,12 @@ export function conversation(messages: readonly ConversationMessage[]): Entry[] 
   return entries;
 }
 
-/** How many prompts came so far, and whether the next submission corrects one. */
+/** How many prompts came so far, whether the next submission corrects one, and how to read one without a reply. */
 interface Flow {
   prompts: number;
   owed: boolean;
+  /** What became of a submission without a reply. */
+  readonly unreplied: Verdict;
 }
 
 function promptEntry(message: PromptMessage, flow: Flow): Entry {
@@ -76,7 +79,7 @@ function replyPart(part: AssistantPart, reply: ToolReply | undefined, flow: Flow
     return { kind: "text", text: part.text };
   }
   const submits = part.name === submitTool;
-  const verdict = !submits ? undefined : !reply ? "unanswered" : reply.isError ? "rejected" : "accepted";
+  const verdict = !submits ? undefined : !reply ? flow.unreplied : reply.isError ? "rejected" : "accepted";
   const correction = submits && flow.owed;
   if (submits) {
     flow.owed = verdict === "rejected";

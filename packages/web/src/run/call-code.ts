@@ -79,13 +79,12 @@ function recorded(payload: Payload | undefined) {
 }
 
 /**
- * A tool call's three-line signature, from what the trace has: what the tool is, that it reads when it declared so and
- * writes otherwise, and the shapes of the input and output the call recorded, with what the capture policy hid named
- * so, and a dash for one it has none of.
+ * A tool call's three-line signature: what the tool is, and the shapes of the input and output the call recorded, with
+ * what the capture policy hid named so, and a dash for one it has none of.
  */
 export function toolSignature(call: Call) {
   return [
-    "// " + toolLabel(call) + ", " + (call.readOnly ? "reads" : "writes"),
+    "// " + toolLabel(call),
     "input:  " + recorded(call.input),
     "output: " + recorded(call.status === "succeeded" ? call.output : undefined),
   ];

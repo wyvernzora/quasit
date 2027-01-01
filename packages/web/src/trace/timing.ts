@@ -2,7 +2,7 @@ import { formatDuration } from "../format/durations.js";
 
 import type { Call } from "./call-tree.js";
 
-/** How long a call took, or has taken so far while it runs; undefined for one that never finished. */
+/** How long a call took, or has taken so far while it runs; undefined where that is not recorded. */
 export function callMs(call: Call, now: number) {
   if (call.durationMs !== undefined) {
     return call.durationMs;
@@ -10,7 +10,7 @@ export function callMs(call: Call, now: number) {
   return call.status === "running" ? Math.max(0, now - call.startedAt) : undefined;
 }
 
-/** A call's duration as the tree shows it, or nothing for one that never finished. */
+/** A call's duration as the tree shows it, or nothing for one of which it is not recorded. */
 export function callTime(call: Call, now: number) {
   const ms = callMs(call, now);
   return ms === undefined ? "" : formatDuration(ms);
@@ -39,5 +39,8 @@ export function timingBar(call: Call, root: Call, now: number, span: number) {
 export function timingText(call: Call, root: Call, now: number) {
   const start = "Started " + formatDuration(Math.max(0, call.startedAt - root.startedAt)) + " into the run";
   const ms = callMs(call, now);
-  return ms === undefined ? start + " and did not finish." : start + ", took " + formatDuration(ms) + ".";
+  if (ms !== undefined) {
+    return start + ", took " + formatDuration(ms) + (call.status === "running" ? " so far." : ".");
+  }
+  return start + (call.status === "unfinished" ? ", with no known end." : ". How long it took is not recorded.");
 }

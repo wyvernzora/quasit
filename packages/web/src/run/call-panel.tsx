@@ -1,35 +1,38 @@
-import type { RunSummary } from "@quasit/api";
+import type { RunSelection } from "@quasit/api/internal";
 
-import { callName, failureText, writeNote } from "../trace/call-facts.js";
+import { callName, failureText } from "../trace/call-facts.js";
 import { JsonBlock, Part } from "../code/blocks.js";
 import { Icon } from "../controls/icon.js";
 import { Panel } from "../controls/panel.js";
 import { RunStatus } from "../runs/status-mark.js";
 import type { Call } from "../trace/call-tree.js";
 
-import type { Sources } from "./source.js";
 import { CodeThatRan } from "./code-that-ran.js";
 import { CallExtras } from "./call-extras.js";
 import { timingPart, tokensPart } from "./call-figures.js";
 
 interface Props {
-  readonly run: RunSummary;
+  readonly runId: string;
+  readonly selection: RunSelection;
   readonly call: Call;
   readonly root: Call;
-  readonly incompleteTail: boolean;
-  readonly sources: Sources;
-  readonly load: (task: string) => void;
 }
 
+const noInput = (call: Call) =>
+  call.incomplete ? "The input is not told." : "No input: the call was refused before it had one.";
+
 /** Why a call has no output, in the design's words. */
-function noOutput(call: Call) {
-  if (call.status === "succeeded") {
-    return undefined;
+function noOutput({ status }: Call) {
+  switch (status) {
+    case "succeeded":
+      return "The output is not told.";
+    case "running":
+      return "Still running.";
+    case "unfinished":
+      return "No output is told, and it is not known how the call ended.";
+    default:
+      return "No output: the call " + (status === "failed" ? "failed" : "did not finish") + ".";
   }
-  if (call.status === "running") {
-    return "Still running.";
-  }
-  return "No output: the call " + (call.status === "failed" ? "failed" : "did not finish") + ".";
 }
 
 function failureLine(failure: string) {
@@ -41,23 +44,19 @@ function failureLine(failure: string) {
   );
 }
 
-function writeLine(wrote: string) {
-  return (
-    <div className="flex items-center gap-2 font-semibold text-warn">
-      <Icon name="write" />
-      {wrote}
-    </div>
-  );
-}
+const uncertainLine = (
+  <div className="flex items-center gap-2 font-semibold text-warn">
+    <Icon name="write" />
+    It is not known whether this call changed something outside of the run.
+  </div>
+);
 
 /**
- * The selected call as the design's panel shows it: its name and status, how it failed and what it wrote, its input
- * and output, when it ran, the tokens an inference call reported and the code it ran, then what else the trace holds.
+ * The selected call as the design's panel shows it: its name and status, how it failed, its input and output, when it
+ * ran, the tokens an inference call reported and the code it ran, then what else is told of it.
  */
-export function CallPanel({ run, call, root, incompleteTail, sources, load }: Props) {
+export function CallPanel({ runId, selection, call, root }: Props) {
   const failure = failureText(call);
-  const wrote = writeNote(call);
-  const none = noOutput(call);
   return (
     <Panel role="region" aria-labelledby="call-title" className="gap-3">
       <div className="flex flex-wrap items-center gap-2.5">
@@ -67,19 +66,19 @@ export function CallPanel({ run, call, root, incompleteTail, sources, load }: Pr
         <RunStatus status={call.status} />
       </div>
       {failure && failureLine(failure)}
-      {wrote && writeLine(wrote)}
+      {call.uncertainEffect && uncertainLine}
       <div className="grid grid-cols-2 gap-3">
         <Part title="Input">
-          <JsonBlock payload={call.input} />
+          <JsonBlock payload={call.input} none={call.input ? undefined : noInput(call)} />
         </Part>
         <Part title="Output">
-          <JsonBlock payload={call.output} none={none} />
+          <JsonBlock payload={call.output} none={call.output ? undefined : noOutput(call)} />
         </Part>
       </div>
       {timingPart(call, root)}
-      {call.usage && tokensPart(call.usage)}
-      <CodeThatRan {...{ run, call, sources, load }} />
-      <CallExtras call={call} test={run.test === true} incompleteTail={incompleteTail} />
+      {call.driver === "inference" && call.usage && tokensPart(call.usage)}
+      <CodeThatRan {...{ runId, selection, call }} />
+      <CallExtras call={call} />
     </Panel>
   );
 }

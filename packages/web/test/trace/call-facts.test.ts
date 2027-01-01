@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { brief, failureText, outcomeLine, writeBanner, writeNote, writes } from "../../src/trace/call-facts.js";
+import { brief, failureText, outcomeLine, writeBanner, writes } from "../../src/trace/call-facts.js";
 import type { Call } from "../../src/trace/call-tree.js";
 
 const call = (name: string, extra: Partial<Call> = {}): Call => ({
@@ -17,17 +17,6 @@ test("a tool call writes unless it declared it only reads, or a test answered or
   expect(writes(call("zendesk/request", { mode: "mocked" }))).toBe(false);
   expect(writes(call("zendesk/request", { mode: "refused" }))).toBe(false);
   expect(writes(call("helpdesk/route-ticket", { driver: "typescript", task: true }))).toBe(false);
-});
-
-test("a write's note says it completed or did not, and other calls have none", () => {
-  expect(writeNote(call("zendesk/request"))).toBe("This call wrote to zendesk, and it completed.");
-  expect(writeNote(call("zendesk/request", { status: "failed" }))).toBe(
-    "This call writes to zendesk. It did not complete.",
-  );
-  expect(writeNote(call("zendesk/request", { status: "unfinished" }))).toBe(
-    "This call writes to zendesk. It did not complete.",
-  );
-  expect(writeNote(call("kv/get", { readOnly: true }))).toBeUndefined();
 });
 
 test("a failed run's banner names each tool that wrote once, joined in words", () => {

@@ -3,20 +3,34 @@ import { expect, test } from "vitest";
 import type { ConversationMessage } from "@quasit/api";
 
 import { conversation } from "../../src/run/conversation.js";
-import { findCall } from "../../src/trace/failure.js";
-import { type Call, callTree } from "../../src/trace/call-tree.js";
-import { corrected } from "../support/traces.js";
 
-const classify = (events: Parameters<typeof callTree>[0], status: string): Call => {
-  const found = findCall(callTree(events, status), "classify");
-  if (!found) {
-    throw new Error("Missing the classifier");
-  }
-  return found;
-};
+const submitted = (id: string, category: string): ConversationMessage => ({
+  role: "assistant",
+  content: [{ type: "toolCall", id, name: "submit_response", arguments: { category } }],
+  stopReason: "toolUse",
+});
+
+/** A model that looks something up, and whose first answer is rejected and then corrected. */
+const corrected: readonly ConversationMessage[] = [
+  { role: "system", text: "Classify the message. Call submit_response alone." },
+  { role: "user", text: '{"message":"Where is my parcel?"}' },
+  {
+    role: "assistant",
+    content: [
+      { type: "text", text: "Let me read the policy." },
+      { type: "toolCall", id: "t1", name: "look_up_policy", arguments: {} },
+    ],
+    stopReason: "toolUse",
+  },
+  { role: "tool", callId: "t1", name: "look_up_policy", text: '{"policy":"order"}', isError: false },
+  submitted("t2", "invalid"),
+  { role: "tool", callId: "t2", name: "submit_response", text: "/category is not allowed", isError: true },
+  submitted("t3", "order"),
+  { role: "tool", callId: "t3", name: "submit_response", text: "Accepted", isError: false },
+];
 
 test("the turns keep their order and roles, and each tool call is paired with its reply", () => {
-  const entries = conversation(classify(corrected, "succeeded").messages);
+  const entries = conversation(corrected);
   expect(entries.map(entry => (entry.kind === "prompt" ? entry.role : entry.kind))).toEqual([
     "system",
     "user",
@@ -35,12 +49,12 @@ test("the turns keep their order and roles, and each tool call is paired with it
 });
 
 test("a rejected submission carries its feedback, and the correction after it is the accepted answer", () => {
-  const [, , , rejected, accepted] = conversation(classify(corrected, "succeeded").messages);
+  const [, , , rejected, accepted] = conversation(corrected);
   expect(rejected).toMatchObject({
     parts: [{ verdict: "rejected", correction: false, arguments: { category: "invalid" } }],
   });
-  expect(rejected?.kind === "reply" && rejected.parts[0]?.kind === "call" && rejected.parts[0].reply?.text).toMatch(
-    /^\/category must be equal to one of the allowed values/,
+  expect(rejected?.kind === "reply" && rejected.parts[0]?.kind === "call" && rejected.parts[0].reply?.text).toBe(
+    "/category is not allowed",
   );
   expect(accepted).toMatchObject({
     parts: [{ verdict: "accepted", correction: true, arguments: { category: "order" }, reply: { text: "Accepted" } }],
@@ -65,6 +79,8 @@ test("a prompt sent again makes the next submission a correction, and a reply th
   expect(entries[1]).toMatchObject({ kind: "prompt", again: false });
   expect(entries[4]).toMatchObject({ parts: [{ verdict: "unanswered", correction: true, reply: undefined }] });
   expect(entries[5]).toMatchObject({ kind: "other", message: { callId: "b" } });
+  // Nothing answers the submission that ended the call.
+  expect(conversation(messages, true)[4]).toMatchObject({ parts: [{ verdict: "accepted", reply: undefined }] });
 });
 
 test("a reply pairs with the nearest earlier call of its ID that has none, so a reused ID keeps both replies", () => {

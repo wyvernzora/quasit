@@ -11,7 +11,9 @@ interface Props {
   readonly calls: readonly Call[];
   readonly selected: string | undefined;
   readonly onSelect: (id: string) => void;
-  /** The note under the tree on why the run cannot be run again, when it cannot. */
+  /** Why the tree is not all that the run did. */
+  readonly gaps: readonly string[];
+  /** The note under the tree on what running the run again runs, or why it cannot be. */
   readonly note: string | undefined;
 }
 
@@ -29,6 +31,19 @@ function panelHeading() {
       <PanelTitle id="calls-title">Calls, in the order they ran</PanelTitle>
       <Help>Nested by caller. Bars show when each ran.</Help>
     </div>
+  );
+}
+
+function underTree({ gaps, note }: Pick<Props, "gaps" | "note">) {
+  return (
+    <>
+      {gaps.map(gap => (
+        <p key={gap} className="text-bad">
+          {gap}
+        </p>
+      ))}
+      {note && <Help className="border-t border-hairline pt-2">{note}</Help>}
+    </>
   );
 }
 
@@ -55,7 +70,7 @@ function moveInTree(event: KeyboardEvent, { rows, elements, onSelect }: Tree) {
  * The selected row is the tree's one stop for Tab; Up and Down move to the row before or after it and Home and End to
  * the first and the last, each moving the focus and selecting the call there.
  */
-export function CallsPanel({ calls, selected, onSelect, note }: Props) {
+export function CallsPanel({ calls, selected, onSelect, gaps, note }: Props) {
   const rows = flatCalls(calls);
   const elements = useRef<(HTMLButtonElement | null)[]>([]);
   const root = calls[0];
@@ -65,7 +80,7 @@ export function CallsPanel({ calls, selected, onSelect, note }: Props) {
   return (
     <Panel role="region" aria-labelledby="calls-title" className="gap-1.5">
       {panelHeading()}
-      {rows.length === 0 && <p className="text-muted-foreground">The run recorded no call.</p>}
+      {rows.length === 0 && <p className="text-muted-foreground">No call of this run is told.</p>}
       <div
         role="tree"
         aria-labelledby="calls-title"
@@ -80,7 +95,6 @@ export function CallsPanel({ calls, selected, onSelect, note }: Props) {
               key={call.id}
               {...{ call, depth, root, now, span }}
               selected={index === selectedIndex}
-              tabStop={index === selectedIndex}
               onSelect={() => {
                 onSelect(call.id);
               }}
@@ -90,7 +104,7 @@ export function CallsPanel({ calls, selected, onSelect, note }: Props) {
             />
           ))}
       </div>
-      {note && <Help className="border-t border-hairline pt-2">{note}</Help>}
+      {underTree({ gaps, note })}
     </Panel>
   );
 }

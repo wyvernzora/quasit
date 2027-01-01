@@ -1,52 +1,65 @@
 import { useState } from "react";
 
-import type { RunAnswer } from "../api/client.js";
-import { readRun } from "../api/runs.js";
-import { writeBanner } from "../trace/call-facts.js";
-import { findCall, runError } from "../trace/failure.js";
-import { usePoll } from "../reads/hooks.js";
+import type { ToldRun } from "@quasit/api/internal";
+
 import { Page, PageHeader } from "../controls/page-header.js";
+import { usePoll } from "../reads/hooks.js";
 import { runHash } from "../routes/hashes.js";
+import { isOngoing } from "../runs/status.js";
 import { shortRun } from "../runs/words.js";
-import { type Call, callTree } from "../trace/call-tree.js";
+import { findCall } from "../trace/failure.js";
+import { callsOf } from "../trace/saved-calls.js";
 
 import { runAgain } from "./again.js";
-import { RunPageHeader } from "./header.js";
-import { CallsPanel } from "./calls-panel.js";
 import { CallPanel } from "./call-panel.js";
-import type { Sources } from "./source.js";
-import { useSources } from "./use-sources.js";
-import { endedBeforeFirstCall, writeBannerBox } from "./notices.js";
+import { CallsPanel } from "./calls-panel.js";
+import { RunPageHeader } from "./header.js";
+import { gapTexts, Standing } from "./notices.js";
+import { readRun } from "./read.js";
+import { isUnread } from "./selection.js";
 
 interface Props {
   readonly runId: string;
-  /** The call the address selects, or none for the run's root. */
+  /** The call the address selects by its path, or none for the run's root. */
   readonly invocationId: string | undefined;
 }
 
 /** Interval of a running run's refresh, as a run's page has always refreshed. */
 export const runRefreshMs = 2000;
 
+const canChange = (told: ToldRun | "gone") =>
+  told !== "gone" && (isOngoing(told.run.status) || isUnread(told.selection));
+
 /**
- * One run's page: its header, the banner over a failed run that a write completed in, the tree of its calls and the
- * selected call. A running run is read again every two seconds; the selection is part of the address, so it holds.
- * Reading starts nothing.
+ * One run's page, read again every two seconds while the run is there and not over. The selection is part of the
+ * address, so it holds. Reading starts nothing.
  */
 export function RunPage({ runId, invocationId }: Props) {
-  const [running, setRunning] = useState(true);
-  const trace = usePoll(() => readRun(runId), runRefreshMs, running, runId);
-  const { sources, load } = useSources(runId);
-  const status = trace.data?.run.status;
-  if (status !== undefined && (status === "running") !== running) {
-    setRunning(status === "running");
+  const [isFollowed, setFollowed] = useState(true);
+  const { data: told, error } = usePoll(() => readRun(runId), runRefreshMs, isFollowed, runId);
+  if (told && canChange(told) !== isFollowed) {
+    setFollowed(!isFollowed);
   }
-  if (!trace.data) {
-    return readingPage(runId, trace.error);
-  }
-  return runView({ runId, invocationId, answer: trace.data, error: trace.error, sources, load });
+  return <ReadRunPage {...{ runId, invocationId, told, error }} />;
 }
 
-function readingPage(runId: string, error: string | undefined) {
+interface ReadProps extends Props {
+  /** The run as it was read, if it was. */
+  readonly told: ToldRun | "gone" | undefined;
+  /** Why the run could not be read, or not again. */
+  readonly error: string | undefined;
+}
+
+/** The page as far as the run was read. */
+export function ReadRunPage({ runId, told, ...given }: ReadProps) {
+  if (told === "gone") {
+    return <UntoldRunPage runId={runId} error="There is no run with this ID, or not any more." />;
+  }
+  return told ? <ToldRunPage told={told} {...given} /> : <UntoldRunPage runId={runId} error={given.error} />;
+}
+
+/** The page of a run of which nothing is known, or not yet. */
+function UntoldRunPage({ runId, error }: Pick<ReadProps, "runId" | "error">) {
   return (
     <Page label={"Run " + shortRun(runId)}>
       <PageHeader
@@ -58,43 +71,33 @@ function readingPage(runId: string, error: string | undefined) {
   );
 }
 
-interface Shown {
-  readonly runId: string;
-  readonly invocationId: string | undefined;
-  readonly answer: RunAnswer;
-  readonly error: string | undefined;
-  readonly sources: Sources;
-  readonly load: (task: string) => void;
+interface ShownProps extends Pick<ReadProps, "invocationId" | "error"> {
+  readonly told: ToldRun;
 }
 
-function runView({ runId, invocationId, answer, error: readError, sources, load }: Shown) {
-  const { run, events, incompleteTail } = answer;
-  const calls = callTree(events, run.status);
+/** A run as it was read: its header, how it stands, the tree of its calls and the selected call. */
+function ToldRunPage({ told, invocationId, error }: ShownProps) {
+  const { run, selection } = told;
+  const calls = callsOf(told.tree);
   const root = calls[0];
-  const call = selectedCall(calls, invocationId);
-  const banner = writeBanner(calls, run.status);
-  const error = runError(events, calls);
+  const call = (invocationId === undefined ? undefined : findCall(calls, invocationId)) ?? root;
   return (
-    <Page label={"Run " + shortRun(runId)}>
-      <RunPageHeader run={run} input={root?.input} />
-      {readError && <p className="text-bad">{readError}</p>}
-      {error !== undefined && endedBeforeFirstCall(error)}
-      {banner && writeBannerBox(banner)}
+    <Page label={"Run " + shortRun(run.runId)}>
+      <RunPageHeader told={told} calls={calls} />
+      {error && <p className="text-bad">{error}</p>}
+      <Standing told={told} />
       <div className="grid grid-cols-[minmax(400px,1fr)_minmax(0,1.2fr)] items-start gap-3.5">
         <CallsPanel
           calls={calls}
           selected={call?.id}
-          note={runAgain(run, root?.input).note}
+          gaps={gapTexts(told)}
+          note={runAgain(told, calls).note}
           onSelect={id => {
-            location.hash = runHash(runId, id);
+            location.hash = runHash(run.runId, id);
           }}
         />
-        {call && root && <CallPanel {...{ run, call, root, sources, load }} incompleteTail={incompleteTail === true} />}
+        {call && root && <CallPanel runId={run.runId} {...{ selection, call, root }} />}
       </div>
     </Page>
   );
-}
-
-function selectedCall(calls: readonly Call[], invocationId: string | undefined) {
-  return (invocationId === undefined ? undefined : findCall(calls, invocationId)) ?? calls[0];
 }

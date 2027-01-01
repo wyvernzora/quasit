@@ -1,40 +1,41 @@
 import { expect, test } from "vitest";
 
-import type { RunSummary } from "@quasit/api";
+import type { SavedRun, ToldRun } from "@quasit/api/internal";
 
 import { runAgain } from "../../src/run/again.js";
+import { callsOf } from "../../src/trace/saved-calls.js";
+import { calledAs, toldRun } from "../support/told-runs.js";
 
-const run = (extra: Partial<RunSummary>): RunSummary => ({
-  ...{ runId: "r", task: "a/b", startedAt: 0, status: "failed", origin: "request" },
-  ...extra,
-});
-const input = { value: { ticket: { id: 1 } } };
+const again = (told: ToldRun) => runAgain(told, callsOf(told.tree));
 
-test("only a run a person started by hand can run again, and the others say who started them", () => {
-  expect(runAgain(run({}), input)).toEqual({ enabled: true });
-  expect(runAgain(run({ test: true }), input)).toEqual({ enabled: false });
-  const note = (extra: Partial<RunSummary>) => runAgain(run(extra), input).note;
-  expect(note({ origin: "trigger", workflow: { id: "w", name: "triage-new-tickets" } })).toBe(
-    "Run again is only for runs a person started. This one was started by triage-new-tickets.",
+test("run again sends the input of the run's root under its task, and says that the live version runs", () => {
+  const unknownCaller = calledAs("0/3/0", { input: { other: 1 } });
+  const root = calledAs("0", { input: { ticket: 1 } });
+  const { repeat, note } = again(toldRun({}, { tree: { calls: [unknownCaller, root] } }));
+  expect(repeat).toEqual({ taskId: "t1", input: { ticket: 1 } });
+  expect(note).toBe(
+    "Run again runs the task as it is live now, which can be another version than the one that ran here.",
   );
-  expect(note({ origin: "failure", failedRun: "0f3a9c21-7b44" })).toBe(
-    "Run again is only for runs a person started. This one was started by 0f3a9c21.",
-  );
-  expect(note({ origin: "failure" })).toBe(
-    "Run again is only for runs a person started. This one was started by Quasit.",
-  );
-  expect(runAgain(run({ origin: "trigger" }), input).title).toBe("Only a run a person started can be run again.");
 });
 
-test("a run whose input was not recorded whole cannot run again, since running again sends it", () => {
-  const refused = { enabled: false, title: "This run's input was not kept whole, so it cannot be run again." };
-  expect(runAgain(run({}), undefined)).toEqual(refused);
-  expect(runAgain(run({}), { redacted: true })).toEqual(refused);
-  expect(runAgain(run({}), { value: { a: 1 }, redactedPaths: [["a"]] })).toEqual(refused);
-  expect(runAgain(run({}), { value: { a: 1 }, redactedPaths: [] })).toEqual({ enabled: true });
+test("a run that no person started says who did, and cannot be run again", () => {
+  const rows: readonly (readonly [Partial<SavedRun>, string])[] = [
+    [{ origin: "trigger", workflow: { id: "w", name: "triage" } }, "This one was started by triage."],
+    [{ origin: "failure" }, "This one was started by Quasit."],
+    [{ origin: "trigger" }, "It is not known who started this one."],
+  ];
+  const told = rows.map(([run]) => again(toldRun(run)));
+  expect(told.map(({ note }) => note)).toEqual(
+    rows.map(([, who]) => "Run again is only for runs a person started. " + who),
+  );
+  expect(told.filter(({ repeat }) => repeat)).toEqual([]);
 });
 
-test("a run being started again cannot be started again until that request settles", () => {
-  expect(runAgain(run({}), input, true)).toEqual({ enabled: false, title: "Starting it again…" });
-  expect(runAgain(run({}), input, false)).toEqual({ enabled: true });
+test("a run of which the input or the task is not told says why it cannot be run again", () => {
+  const withoutInput = toldRun({}, { tree: { calls: [calledAs("0")] } });
+  expect(again(withoutInput)).toEqual({ title: "The input of this run is not told, so it cannot be run again." });
+  const damaged = toldRun({}, { selection: { state: "unproven", reason: "damaged" } });
+  expect(again(damaged)).toEqual({
+    title: "What was kept of what this run was started with is damaged, so it cannot be run again.",
+  });
 });
