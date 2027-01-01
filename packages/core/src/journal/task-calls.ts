@@ -15,11 +15,11 @@ import { describeTool } from "../tools/describe.js";
 import { byteCharge } from "./byte-charge.js";
 import { CallQueue, type PendingCall } from "./call-queue.js";
 import { calledTask, taskFailure, unstarted } from "./called-task.js";
-import { type Entered, openCall, type OpenedCall, type Sent } from "./open-call.js";
+import { openCall, type OpenedCall, type Sent } from "./open-call.js";
 import { deliver, describeFailure, failedOutcome, failureOf } from "./outcome.js";
 import type { CallOutcome } from "./port.js";
 import { stopOf, unlessAborted } from "./replay.js";
-import type { TimeBounds } from "./time.js";
+import { restoreTime, type TimeBounds } from "./time.js";
 import type { Turns } from "./turns.js";
 
 /** What every task of an evaluation shares. */
@@ -84,17 +84,6 @@ export function runTask(
   const calls = { ...taskCalls(evaluation, caller, queue), startedAt: opened.at, enter };
   turns.resume(path);
   return executeTask({ resolved: target, input, calls, ...(leaveDriver && { leaveDriver }) }, context, budget);
-}
-
-/**
- * Go on with the time of a task that an earlier attempt entered. The run can be over before what was recorded. A task
- * that had no time as it was entered never started, and does not now, whatever is still to be gone through.
- */
-function restoreTime({ deadline }: RunBudget, { at, deadlineAt }: Entered) {
-  if (at >= deadlineAt) {
-    deadline.tighten(0);
-  }
-  deadline.restore(deadlineAt);
 }
 
 /** A driver that waits for a reply gets none any more once its task is stopped, and goes on to its end. */
