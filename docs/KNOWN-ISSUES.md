@@ -1945,6 +1945,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   be greater than 4". The run ended correctly. The test passed three times alone on the same tree. A
   fix would wait for the first saved call of every run before the limit starts to matter, or would
   raise the limit.
+- **Two tests of calls made side by side need the tasks to start in turn.** In
+  `packages/server/test/durable/changes/calls.test.ts` the root starts three tasks at once, and the
+  tests expect their writes to be issued in the order in which the tasks were started. Each task has a
+  sandbox of its own, and the sandboxes can begin in any order. On a host with a load of about 175 the
+  first task began last, so another write met the limit and the values differed, and both tests failed.
+  Each call was made in the order in which it was issued, as it should be. A fix would let the tasks
+  begin one after another, or hold the values to the order that was recorded.
 - **Some rules of the due time of a schedule have no test.** In
   `packages/server/test/triggers/occurrences.test.ts` no case gives `isCurrentTimer` an enabled
   generation lower than the fired one, so a comparison with `<=` passes every test. No case calls
