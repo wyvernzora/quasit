@@ -33,7 +33,7 @@ export default async (_: object, { tools }: Context) => ({ said: await tools.ask
 export const prompt = "Answer kindly.\n";
 
 const plain = { type: "object" };
-const edits = [
+const plainEdits = [
   createTask("root", source, [
     { alias: "ask", select: "prompted" },
     { alias: "clock", select: "time/now" },
@@ -60,8 +60,12 @@ const selectedTask = ({ subject }: CheckEvidence, name: string, bindings: Select
   return { id: taskId, version, name, driver, authored: digest, abi, product, bindings };
 };
 
-/** An installation with a root, a prompt that it calls and a task that it does not, checked by the real checker. */
-export async function admittingWorkspace(url: string, opening: ReturnType<typeof decisions>) {
+/** An installation with a root, a prompt that it calls and a task that it does not, or these, checked by the real checker. */
+export async function admittingWorkspace(
+  url: string,
+  opening: ReturnType<typeof decisions>,
+  edits: readonly unknown[] = plainEdits,
+) {
   const clock = { id: id("b1"), name: "time/now" };
   const workspace = await openedWorkspace(url, opening, {
     ...answering(),
@@ -114,7 +118,8 @@ export async function admittingWorkspace(url: string, opening: ReturnType<typeof
             alias: "send",
             target: { kind: "connection", id: id("c1"), tool: "send" },
             name: "mail/send",
-            allowed: false,
+            // A test did not ask to call it.
+            allowed: basis.kind === "live",
           },
         ]),
         selectedTask(evidence, "prompted", []),
@@ -195,6 +200,7 @@ export async function admittingWorkspace(url: string, opening: ReturnType<typeof
 
   return {
     pool,
+    saving,
     publish: workspace.publish,
     rowsOf: workspace.rowsOf,
     server,

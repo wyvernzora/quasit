@@ -750,6 +750,29 @@ The body of a run is given its argument, and must not ask the library for it, wh
 with anything but one string has no body: it ends as `record_invalid`, without a step.
 `provenRun` then reads the saved versions as for the reader.
 
+### What a run may use
+
+`runTerms` in `src/saved/admit/` works out what a run of saved tasks may use, before it is admitted. Nothing calls it
+yet. It reads nothing and goes by IDs alone: it is given the tasks of the snapshot under the settings, the tasks of the
+evidence that the run rests on, and the counts that `authorityRows` reads by `authorityKeys`. Its terms have the tasks
+that the root leads to, with their products and bindings; the connections that the run may call, each with where it
+leads, its header and its account, but neither its name nor that of its secret; the counts of that access; the models
+that may be paid for; and the limits. Otherwise it is `refused`, by IDs. What the tasks, the settings or the secrets
+lack is answered first and alone. Only then come the products that are not those of the check (`not_checked`), which
+the proof of the run would refuse, what the policy refuses, what a test asked for and the counts.
+
+A live run asks for all that it leads to, is refused if any of that may not be used, and pays for the models that its
+products name. A test says what it calls itself, and pays only for what it was granted. Any other tool has
+`allowed: false` in its terms and needs no account and no grant, as the run never calls it. That never means that the
+settings or the policy refuse the tool, since then there are no terms. So the terms of a test do not say whether a live
+run could use what the test left out.
+
+The settings say which grant of a tool counts: that of all tools where they say `all`, else that of the tool. The other
+one never stands in for it. An access that was taken away and given again has another count, though the settings read
+the same. So under its lock the admission compares that the selection is still the one that was read, that the count
+of each connection and of each grant is as it was and not revoked, and that each secret in use still has a value: one
+that is set or deleted by its own route moves no count.
+
 ## Changes of the settings of saved tasks
 
 The settings of saved tasks are the workflows, the connections and the rules for every run. They are stored as one

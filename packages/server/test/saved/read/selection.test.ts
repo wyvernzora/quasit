@@ -297,10 +297,14 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     await expect(provenRun(workspace.db, wrongTool)).rejects.toMatchObject({ selector: "tasks" });
     const nameless = withRoot(selectors, { bindings: [ask, clock, { ...send, name: "" }] });
     await expect(provenRun(workspace.db, nameless)).rejects.toMatchObject({ selector: "tasks" });
+    const forbidden = withRoot(selectors, { bindings: [ask, clock, { ...send, allowed: false }] });
+    await expect(provenRun(workspace.db, forbidden)).rejects.toMatchObject({ selector: "tasks" });
     const toolTooFew = withRoot(selectors, { bindings: [ask, clock] });
     await expect(provenRun(workspace.db, toolTooFew)).rejects.toMatchObject({ selector: "tasks" });
     const settled = { ...selectors, settings: { ...selectors.settings, more: 1 } };
     await expect(provenRun(workspace.db, settled)).rejects.toMatchObject({ selector: "settings" });
+    const otherBytes = { ...selectors, settings: { ...selectors.settings, digest: changedSettings.digest } };
+    await expect(provenRun(workspace.db, otherBytes)).rejects.toMatchObject({ selector: "settings" });
     const basis = { ...selectors.basis, more: 1 };
     await expect(provenRun(workspace.db, { ...selectors, basis })).rejects.toMatchObject({ selector: "basis" });
     const rootless = { ...selectors, root: "t1" as ObjectId, tasks: [] };

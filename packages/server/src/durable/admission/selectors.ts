@@ -12,7 +12,10 @@ export interface SelectedBinding {
   readonly target: Target;
   /** What the target was called then, by which the run binds it. */
   readonly name: string;
-  /** What the policy answered then. */
+  /**
+   * Whether the run may call it. No run is admitted with a tool that the settings or the policy refuse, so this is false
+   * only for what a test did not ask to call.
+   */
   readonly allowed: boolean;
 }
 

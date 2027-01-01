@@ -79,8 +79,8 @@ const bindingsOf = ({ tools }: WrittenTask, names: Names, admitted: readonly Sel
       return [];
     }
     const name = nameOf(target, names, admitted[index]?.name);
-    // Only the admission knows what the policy answered.
-    return [{ alias, target, name, allowed: admitted[index]?.allowed ?? false }];
+    // Only the admission knows what a test asked to call. A live run is admitted with nothing that it may not.
+    return [{ alias, target, name, allowed: names.isLive || (admitted[index]?.allowed ?? false) }];
   });
 
 function tasksOf(selectors: RunSelectors, { evidence, written }: StoredSelection): SelectedTask[] {
@@ -103,7 +103,7 @@ function tasksOf(selectors: RunSelectors, { evidence, written }: StoredSelection
 
 /**
  * The selectors that the stored selection has for a run of this root and case, to compare with `admitted`. What nothing
- * stored can tell is taken from there: the epoch, the origin, the activation, the answers of the policy, and some names.
+ * stored can tell is taken from there: the epoch, the origin, the activation, what a test may call, and some names.
  */
 export function recomputedSelectors(admitted: RunSelectors, stored: StoredSelection): RunSelectors {
   const { members, evidence } = stored;

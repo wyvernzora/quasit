@@ -46,8 +46,11 @@ function authoritiesOf({ settings, held }: Situation): Map<string, Authority> {
   return new Map(authorities.map(authority => [`${authority.kind} ${authority.subjectId}`, authority]));
 }
 
+/** The subject of the grant of one tool, or with null of all of them. */
+export const grantSubject = (connectionId: string, tool: string | null) => JSON.stringify([connectionId, tool]);
+
 const grantOf = (connectionId: string, tool: string | null): Authority => ({
-  ...{ kind: "grant", subjectId: JSON.stringify([connectionId, tool]), access: "", revoked: false },
+  ...{ kind: "grant", subjectId: grantSubject(connectionId, tool), access: "", revoked: false },
 });
 
 /**

@@ -2,6 +2,7 @@ import { type Situation, situationOf } from "../../../src/saved/activate/effect/
 import type { LiveTask, LiveTasks } from "../../../src/saved/activate/effect/live-tasks.js";
 import type { SavedSettings } from "../../../src/saved/activate/settings/form.js";
 import { storedTask } from "../../../src/saved/check/stored-task.js";
+import type { Named } from "../../../src/saved/link/members.js";
 import { decodeProduct } from "../../../src/saved/prepare/product.js";
 
 import { type GivenTask, selection } from "./selections.js";
@@ -28,4 +29,5 @@ export const situation = (
   settings: SavedSettings,
   tasks: Readonly<Record<string, GivenTask>>,
   held: readonly string[] = [],
-): Situation => situationOf(settings, liveTasksOf(tasks), [], held);
+  builtins: readonly Named[] = [],
+): Situation => situationOf(settings, liveTasksOf(tasks), builtins, held);
