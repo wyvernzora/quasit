@@ -10,7 +10,10 @@ import { RunRefusal } from "../read/refusal.js";
 
 import { type ProvenTest, type Verdict, verdictOf } from "./verdict.js";
 
-/** What the tests of saved cases are read with. Each read has to end by a limit of its own. */
+/**
+ * What the tests of saved cases are read with. Each read has to end by a limit of its own. One that finds no free place
+ * is refused, so the review has the readers of its sources to itself and does not wait for who looks at runs.
+ */
 export interface TestSources extends ArgumentSources {
   readonly db: Queryable;
   readonly readTrace: ReturnType<typeof runTraceReader>;

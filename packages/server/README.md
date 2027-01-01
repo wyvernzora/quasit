@@ -1244,6 +1244,19 @@ A rollback goes the same way. It makes the code of an earlier activation live be
 Of two commands that go by what is live now one is carried out, be it a publication, a rollback or a change of the
 settings. The other one is a `conflict`.
 
+### The result of a case
+
+`caseResultsFrom` in `src/saved/tested/` gives a review the [verdict](#what-a-test-of-a-saved-case-shows) on the last
+test of each case that it asks for. Only an exact replay counts, which may really do nothing, of the version that the
+candidate has. The last one is that with the latest `admitted_at`, and of several the one with the highest run ID. If it
+did not pass, has not ended or goes, no earlier one stands in for it. A test without a verdict is one without a result.
+
+The test may have been of another snapshot. It counts if the case, and every task that the run reached, has the same
+version, digest, name, driver and product in the candidate. The context of its check is in the evidence whose checksum
+is sealed in the run. Without the digests of what the test may do and is given, its `contextId` is that of a review in
+the same context, and has to be the one of this review. So a change of the settings, of a connection or of a grant
+asks for a new test. A finished review keeps the ID of the run, also once the run is deleted.
+
 ### What the last decision compares
 
 It locks the workspace, asks whether the actor may publish, and asks for the receipt. Only without one it reads the

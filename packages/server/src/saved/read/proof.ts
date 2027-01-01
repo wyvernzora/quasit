@@ -55,8 +55,11 @@ async function admittingCheck(db: Queryable, { basis, snapshot, settings, valida
   return check;
 }
 
-/** That it has expired says nothing against a run that it admitted, so nobody asks here whether it still holds. */
-async function evidenceFor(db: Queryable, selectors: RunSelectors) {
+/**
+ * The evidence whose checksum is among the selectors. That it has expired says nothing against a run that it admitted,
+ * so nobody asks here whether it still holds.
+ */
+export async function evidenceFor(db: Queryable, selectors: RunSelectors) {
   const check = await admittingCheck(db, selectors);
   const { basis, root, snapshot, validation } = selectors;
   const scope =

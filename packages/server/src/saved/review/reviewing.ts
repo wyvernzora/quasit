@@ -14,7 +14,7 @@ export interface CaseResult {
   readonly snapshotId: string;
   readonly contextId: string;
   readonly outcome: "passed" | "failed" | "unsupported" | "incomplete";
-  /** Opaque. Whoever stores it keeps it for as long as a review names it. */
+  /** Opaque. A finished review keeps it, also once the result itself is deleted. */
   readonly resultId: string;
 }
 

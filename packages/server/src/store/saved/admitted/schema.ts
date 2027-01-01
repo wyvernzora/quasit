@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS quasit_run_admission (
   FOREIGN KEY (snapshot_id, root_task_id) REFERENCES quasit_snapshot_task,
   FOREIGN KEY (snapshot_id, case_id) REFERENCES quasit_snapshot_case
 );
+CREATE INDEX IF NOT EXISTS quasit_run_admission_case
+  ON quasit_run_admission (case_id, admitted_at, run_id COLLATE "C") WHERE case_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS quasit_run_admission_activation ON quasit_run_admission (activation_id);
 CREATE INDEX IF NOT EXISTS quasit_run_admission_root ON quasit_run_admission (snapshot_id, root_task_id);
 CREATE INDEX IF NOT EXISTS quasit_run_admission_settings ON quasit_run_admission (settings_id);
