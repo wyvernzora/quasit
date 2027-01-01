@@ -60,11 +60,10 @@ export async function storedCalls(
 async function sizesOf(db: Queryable, tasks: readonly SubjectTask[], cases: CheckSubject["cases"]) {
   const versions = tasks.map(({ version }) => version);
   const caseVersions = cases.map(({ version }) => version);
-  const [authored, outcomes, written] = await Promise.all([
-    versionSizes(db, "quasit_task_version", versions),
-    outcomeSizes(db, tasks),
-    versionSizes(db, "quasit_case_version", caseVersions),
-  ]);
+  // One after the other, so that none goes on once another has failed and the caller has gone.
+  const authored = await versionSizes(db, "quasit_task_version", versions);
+  const outcomes = await outcomeSizes(db, tasks);
+  const written = await versionSizes(db, "quasit_case_version", caseVersions);
   if (authored.length < versions.length || written.length < cases.length) {
     throw new CheckRefusal("damaged_record");
   }

@@ -125,6 +125,15 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
     const { id } = await workspace.admit(await workspace.testSelectors());
     const asked = { actor: "ann", runId: id, taskId: workspace.root };
     const down = () => Promise.reject(new Error("a private text"));
+    const sent: string[] = [];
+    const firstSizes = "SELECT id AS version, octet_length(authored) AS bytes FROM quasit_task_version";
+    const query = (text: string, values?: unknown[]) => {
+      sent.push(text);
+      return text.startsWith(firstSizes) ? down() : workspace.db.query(text, values);
+    };
+    expect(await workspace.reader({ db: { query } }).source(asked)).toEqual({ state: "unavailable" });
+    // Nothing else was asked that could outlast the place of the read.
+    expect(sent.at(-1)).toContain(firstSizes);
     for (const broken of [{ admissionOf: down }, { mayRead: down }, { open: down }, { db: { query: down } }]) {
       expect(await workspace.reader(broken).source(asked)).toEqual({ state: "unavailable" });
     }
