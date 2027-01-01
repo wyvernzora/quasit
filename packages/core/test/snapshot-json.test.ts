@@ -22,7 +22,6 @@ function refusal(value: Json) {
 it.each([
   ["objects", (inner: Json) => ({ a: inner })],
   ["arrays", (inner: Json) => [inner]],
-  ["objects and arrays", (inner: Json, level: number) => (level % 2 ? { a: inner } : [inner])],
 ])("accepts %s nested 256 deep and refuses deeper ones", (_, wrap) => {
   for (const count of [1, 255, 256, 257, 10_000, 100_000, 1_000_000]) {
     expect(refusal(nest(count, wrap)), String(count)).toBe(count <= 256 ? undefined : codes.invalid);

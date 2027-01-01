@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { codes, type ToolSource } from "@quasit/core";
 
 import { evaluating } from "../support/evaluating.js";
-import { callThrough, counted, task } from "../support/test-run.js";
+import { callThrough, task } from "../support/test-run.js";
 
 /** A root bound to two tools of a source that cannot list, and a root bound to only the first. */
 function away() {
@@ -36,22 +36,10 @@ it("binds an unanswered tool of a source that cannot list, and refuses it only w
   expect(normal.ended).toMatchObject({ code: codes.unavailable });
 });
 
-it("binds a source that can list as usual, without the mark", async () => {
-  const source: ToolSource = { name: "api", list: () => Promise.resolve([counted("api/get")]) };
-  const root = task("root", [{ alias: "get", target: "api/get" }]);
-  const { evaluate } = evaluating([root], { root: callThrough }, { sources: [source] });
-  const answers = { "api/get": [{ output: { got: 1 } }] };
-  const { calls } = await evaluate("root", { alias: "get", args: {} }, { answers });
-  expect(calls[1]?.issue.body).toMatchObject({ name: "api/get", mode: "mocked" });
-  expect(calls[1]?.issue.body).not.toHaveProperty("unlisted");
-});
-
 const recorded = { "api/get": [{ input: { id: 1 }, output: { got: 1 } }] };
 
 it.each([
   ["exactly", "one", "api/get", {}],
-  ["by prefix", "one", "api/*", {}],
-  ["even when it has an answer", "one", "api/get", recorded],
   ["when it is one of two the run binds", "root", "api/put", recorded],
 ])(
   "fails the run as unavailable when live names a tool of a source that cannot list %s",

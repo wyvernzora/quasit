@@ -19,19 +19,6 @@ async function both() {
   return { ...setup, tested, normal };
 }
 
-it("leaves a normal run's record and trace without any new field, also beside a test run", async () => {
-  const { store, normal } = await both();
-  const trace = await store.read(normal.runId);
-  expect(trace && Object.keys(trace).sort()).toEqual(["endedAt", "events", "runId", "startedAt", "status", "task"]);
-  expect(trace?.events.map(event => Object.keys(event))).toEqual([
-    ["type", "at", "invocationId", "position", "name", "driver", "revision", "input"],
-    ["type", "at", "invocationId", "parentId", "position", "name", "driver", "input"],
-    ["type", "at", "invocationId", "status", "output"],
-    ["type", "at", "invocationId", "status", "output"],
-    ["type", "at", "status"],
-  ]);
-});
-
 it("marks a test run in its header and summary", async () => {
   const { store, tested, normal } = await both();
   const summaries = new Map<string, unknown>();

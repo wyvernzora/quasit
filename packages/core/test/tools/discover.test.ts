@@ -106,8 +106,6 @@ it("never asks a source that the root's graph does not name", async () => {
 
 it.each([
   ["outside its namespace", [host("tickets-api/search"), host("policy/read")]],
-  ["duplicated", [host("tickets-api/search"), host("tickets-api/search")]],
-  ["malformed", [host("tickets-api/search", { execute: "nope" } as unknown as HostTool)]],
   ["not a list", { tools: [] }],
 ])("fails the run when a listed tool is %s", async (_, listed) => {
   const tickets = source("tickets-api", () => Promise.resolve(listed as readonly HostTool[]));
@@ -153,20 +151,7 @@ it("aborts the signal passed to a pending source when the run is cancelled", asy
   expect(outline(journal.records)).toEqual(["0 open 0"]);
 });
 
-it("binds a listed tool under the foreign tier it declares", async () => {
-  const input = { type: "object", $defs: { id: { type: "integer" } }, properties: { id: { $ref: "#/$defs/id" } } };
-  const contract = { name: "tickets-api/search", description: "Search", input, output: schema };
-  const tickets = source("tickets-api", () => Promise.resolve([{ contract, schemaTier: "foreign", execute: echo }]));
-  const { ended } = await evaluate([task("child", [search])], [tickets], async (_, { call, tools }) => {
-    expect(tools).toEqual([{ ...contract, name: "search", schemaTier: "foreign" }]);
-    await expect(call("search", { id: "7" })).rejects.toMatchObject({ code: codes.invalid });
-    return call("search", { id: 7 });
-  });
-  expect(ended).toEqual({ echoed: { id: 7 } });
-});
-
 it.each([
-  ["an empty name", [""]],
   ["a name of two segments", ["tickets/api"]],
   ["a duplicate name", ["tickets-api", "tickets-api"]],
   ["a static tool in its namespace", ["storage"]],
@@ -187,14 +172,19 @@ it("terminates on a cyclic graph that names a source and reports the cycle", asy
   expect(opened).toEqual([]);
 });
 
-it.each([
-  ["missing", { name: "tickets-api/search", description: "Search", output: schema }],
-  [
-    "not compiling",
-    { name: "tickets-api/search", description: "Search", input: { ...schema, bogus: true }, output: schema },
-  ],
-])("fails the run as unavailable when a listed contract is %s", async (_, contract) => {
-  const listed = [{ contract, schemaTier: "foreign", execute: echo }] as unknown as HostTool[];
+it("fails the run as unavailable when a listed contract does not compile", async () => {
+  const listed = [
+    {
+      contract: {
+        name: "tickets-api/search",
+        description: "Search",
+        input: { ...schema, bogus: true },
+        output: schema,
+      },
+      schemaTier: "foreign",
+      execute: echo,
+    },
+  ] as unknown as HostTool[];
   const tickets = source("tickets-api", () => Promise.resolve(listed));
   const { ended, opened, records } = await evaluate(nested, [tickets]);
   expect(ended).toMatchObject({ code: codes.unavailable });

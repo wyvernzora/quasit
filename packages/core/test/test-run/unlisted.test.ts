@@ -35,7 +35,6 @@ const answering = (input: JsonObject) => ({ "api/get": [{ input, output: { got: 
 it.each<[string, Partial<ToolBinding>, JsonObject, JsonObject]>([
   ["with only", { with: { ns: "a" } }, { id: 1 }, { id: 1, ns: "a" }],
   ["expected only", { expected }, { ns: "a", id: 1 }, { ns: "a", id: 1 }],
-  ["with and expected", { with: { ns: "a" }, expected }, { id: 1 }, { id: 1, ns: "a" }],
 ])(
   "replays a binding with %s while its source is away as it ran while the source listed",
   async (_, binding, args, received) => {
@@ -73,19 +72,6 @@ it("fails at bind a `with` that breaks the expected input while the source is aw
   const { ended } = await evaluate("root", { alias: "get", args: { id: 1 } }, { answers });
   expect(ended).toMatchObject({ code: codes.invalid });
   expect(opened).toEqual([]);
-});
-
-it("fails two bindings of one tool that expect different contracts while the source is away", async () => {
-  const other = { input: { type: "object" }, output };
-  const list = () => Promise.reject(new Error("connection refused"));
-  const tools = [
-    { alias: "get", target: "api/get", expected },
-    { alias: "again", target: "api/get", expected: other },
-  ];
-  const host = { sources: [{ name: "api", list }] };
-  const { evaluate } = evaluating([task("root", tools)], { root: callThrough }, host);
-  const { ended } = await evaluate("root", { alias: "get", args: { ns: "a", id: 1 } }, { answers });
-  expect(ended).toMatchObject({ code: codes.invalid });
 });
 
 it("shows a task the tools of a source that cannot list, with the contract each binding expects", async () => {

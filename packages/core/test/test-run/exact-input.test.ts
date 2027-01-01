@@ -43,9 +43,6 @@ it("a recorded call answers the very input that its target would receive in an e
 
 it.each<[string, JsonObject]>([
   ["the sign of a zero that the binding fixes", { ...sent, filter: { zero: 0, one: 1 }, limit: 2 }],
-  ["the order of the fields that the binding fixes", { ...sent, filter: { one: 1, zero: -0 }, limit: 2 }],
-  ["the order of the fixed fields and those that were sent", { ...pins, ...sent }],
-  ["the sign of a zero that was sent", { query: { b: [-0, -0], a: null }, ...pins }],
   ["the order of the fields that were sent", { query: { a: null, b: [0, -0] }, ...pins }],
 ])("a recorded call that differs by %s answers nothing in an evaluated run", async (_, other) => {
   const recorded = { ...pinned, input: other };

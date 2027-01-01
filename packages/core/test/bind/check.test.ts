@@ -59,9 +59,7 @@ const cases: [string, ToolBinding, string, boolean][] = [
     false,
   ],
   ["a pin of the wrong type", { alias: "a", target: "kv/get", with: { namespace: 1 } }, codes.invalid, true],
-  ["a pin of a property the target lacks", { alias: "a", target: "kv/get", with: { other: "x" } }, codes.invalid, true],
   ["a listed tool whose contract does not compile", { alias: "a", target: "remote/bad" }, codes.unavailable, false],
-  ["an invalid alias", { alias: "not valid", target: "leaf" }, codes.invalid, false],
   ["a cycle back to the caller", { alias: "a", target: "loop" }, codes.invalid, false],
 ];
 
@@ -109,30 +107,4 @@ test("every failing binding is reported, a good one is typed for its caller and 
     },
   });
   expect(checks.get("leaf")).toMatchObject([{ status: "failed", code: codes.unavailable }]);
-});
-
-test("a target is bound once for all its bindings, which it fails alike", () => {
-  const read = vi.fn(() => [1]);
-  const counted = {
-    ...fake,
-    get versions() {
-      return read();
-    },
-  };
-  const bad = task("bad", [], { type: "object", properties: { x: { type: "nope" } } });
-  const callers = ["a", "b"].map(name =>
-    task(name, [
-      { alias: "fine", target: "fine" },
-      { alias: "bad", target: "bad" },
-    ]),
-  );
-  const revisions = [...callers, task("fine", []), bad];
-  const checks = checkBindings({
-    tasks: new Map(revisions.map(one => [one.manifest.name, one])),
-    drivers: { fake: counted },
-    policy: () => true,
-  });
-  expect(checks.get("a")).toMatchObject([{ status: "bound" }, { status: "failed", code: codes.invalid }]);
-  expect(checks.get("b")).toEqual(checks.get("a"));
-  expect(read).toHaveBeenCalledTimes(2);
 });

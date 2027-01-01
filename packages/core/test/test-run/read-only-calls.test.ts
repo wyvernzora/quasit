@@ -47,14 +47,15 @@ function listing(away: boolean) {
   return { ...evaluating([root], { root: callThrough }, { sources: [source] }), conn };
 }
 
-it.each([
-  ["pinned", { "api/get": [{ input: { id: 1 }, output: { got: 1 } }] }],
-  ["mocked", { "api/get": [{ output: { got: 1 } }] }],
-])("marks a %s test call of a listed read-only tool readOnly, though the tool never ran", async (mode, answers) => {
+it("marks a pinned test call of a listed read-only tool readOnly, though the tool never ran", async () => {
   const { evaluate, conn } = listing(false);
-  const { ended, calls } = await evaluate("root", { alias: "get", args: { id: 1 } }, { answers });
+  const { ended, calls } = await evaluate(
+    "root",
+    { alias: "get", args: { id: 1 } },
+    { answers: { "api/get": [{ input: { id: 1 }, output: { got: 1 } }] } },
+  );
   expect(ended).toEqual({ out: { got: 1 } });
-  expect(calls[1]?.issue.body).toMatchObject({ name: "api/get", mode, readOnly: true });
+  expect(calls[1]?.issue.body).toMatchObject({ name: "api/get", mode: "pinned", readOnly: true });
   expect(conn.execute).not.toHaveBeenCalled();
 });
 

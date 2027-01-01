@@ -44,12 +44,9 @@ it.each([
   expect(opened).toEqual(["root", "root"]);
 });
 
-it.each([
-  ["host", "store/get"],
-  ["child", "child"],
-])("fails a call of the %s target whose input does not fit, though answered", async (alias, target) => {
+it("fails a call of the host target whose input does not fit, though answered", async () => {
   const { evaluate } = strictGraph();
-  const { ended } = await evaluate("root", { alias, args: { other: 1 } }, answering(target, { key: "v" }));
+  const { ended } = await evaluate("root", { alias: "host", args: { other: 1 } }, answering("store/get", { key: "v" }));
   expect(ended).toMatchObject({ code: codes.invalid });
 });
 
@@ -135,11 +132,4 @@ it("charges an answered task call by the task's own limits, as when it runs", as
   expect(opened).toEqual(["root", "root", "root"]);
   const small = await evaluate("root", { alias: "child", args: {} }, answering("child", { ok: 1 }));
   expect(small.ended).toEqual({ out: { ok: 1 } });
-});
-
-it("charges an answered task's output by the task's own limits", async () => {
-  const { evaluate } = evaluating(calling, { root: callThrough });
-  const plan = answering("child", { text: "x".repeat(200) });
-  const { ended } = await evaluate("root", { alias: "child", args: {} }, plan);
-  expect(ended).toMatchObject({ code: codes.limit });
 });

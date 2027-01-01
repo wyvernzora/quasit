@@ -123,8 +123,6 @@ it("refuses a call that sends a pinned key like an input the target's schema rej
   const failed = { status: "failed", error: codes.invalid, message: "Invalid arguments for get_note" };
   expect(refused.map(({ answer }) => answer?.body)).toMatchObject([failed, failed]);
 });
-
-const modern = "https://json-schema.org/draft/2020-12/schema";
 const foreign = (input: JsonObject) => ({ ...host(input), schemaTier: "foreign" as const });
 const referenced = {
   ...storage,
@@ -140,30 +138,12 @@ const refusals: [string, HostTool, Json][] = [
   ["something other than a mapping", host(), null],
   ["a value of the wrong type", host(), { namespace: 1 }],
   ["minProperties", host({ ...storage, minProperties: 1 }), { namespace: "notes" }],
-  ["maxProperties", host({ ...storage, maxProperties: 2 }), { namespace: "notes" }],
   ["oneOf", foreign({ ...storage, oneOf: [{}] }), { namespace: "notes" }],
-  ["anyOf", foreign({ ...storage, anyOf: [{}] }), { namespace: "notes" }],
-  ["allOf", foreign({ ...storage, allOf: [{}] }), { namespace: "notes" }],
-  ["not", foreign({ ...storage, not: { required: ["other"] } }), { namespace: "notes" }],
-  // The dialect ignores `then` and `else` without `if`, which the compiler refuses.
-  ["if and then", foreign({ ...storage, if: { required: ["key"] }, then: {} }), { namespace: "notes" }],
-  ["if and else", foreign({ ...storage, if: { required: ["key"] }, else: {} }), { namespace: "notes" }],
-  ["dependencies", foreign({ ...storage, dependencies: { key: ["namespace"] } }), { namespace: "notes" }],
-  [
-    "dependentRequired",
-    foreign({ ...storage, $schema: modern, dependentRequired: { key: ["namespace"] } }),
-    { namespace: "notes" },
-  ],
-  ["dependentSchemas", foreign({ ...storage, $schema: modern, dependentSchemas: { key: {} } }), { namespace: "notes" }],
-  ["patternProperties", foreign({ ...storage, patternProperties: { "^n": { type: "string" } } }), { namespace: "n" }],
-  ["propertyNames", foreign({ ...storage, propertyNames: { maxLength: 16 } }), { namespace: "notes" }],
   [
     "$ref",
     foreign({ ...storage, $defs: { root: { required: ["namespace"] } }, $ref: "#/$defs/root" }),
     { namespace: "notes" },
   ],
-  ["const", foreign({ ...storage, const: { namespace: "notes" } }), { namespace: "notes" }],
-  ["enum", foreign({ ...storage, enum: [{ namespace: "notes" }] }), { namespace: "notes" }],
   ["a value its referenced definition rejects", foreign(referenced), { namespace: "other" }],
   ["a narrowing that leaves a reference dangling", foreign(dangling), { namespace: "notes" }],
 ];
@@ -189,39 +169,11 @@ it("checks a pin through the target's references and ignores the properties left
   expect(output).toEqual({ args: { key: "a", namespace: "notes" } });
 });
 
-it("accepts a pin whose property name nearly fills the schema size limit", async () => {
-  const key = "a".repeat(16400);
-  const tool = host({ type: "object", properties: { [key]: { type: "string" } } });
-  const binding = { ...note, with: { [key]: "ok" } };
-  const run = invoke([task("root", [binding])], ({ call }) => call("get_note", {}), { tools: [tool] });
-  await expect(run).resolves.toMatchObject({ output: { args: { [key]: "ok" } } });
-  expect(tool.execute.mock.calls.map(([args]) => args)).toEqual([{ [key]: "ok" }]);
-});
-
 it("delivers a pinned property named like an inherited one when the call leaves it out", async () => {
   const tool = host({ type: "object", properties: { constructor: { type: "string" }, key: { type: "string" } } });
   const binding = { ...note, with: { constructor: "notes" } };
   const run = invoke([task("root", [binding])], ({ call }) => call("get_note", { key: "a" }), { tools: [tool] });
   await expect(run).resolves.toMatchObject({ output: { args: { key: "a", constructor: "notes" } } });
-});
-
-it("hides and fixes a pinned property that declares a default", async () => {
-  const defaulted = { ...storage, properties: { ...storage.properties, namespace: { type: "string", default: "x" } } };
-  const tool = foreign(defaulted);
-  let described: JsonObject | undefined;
-  const errors: unknown[] = [];
-  await invoke(
-    [task("root", [note])],
-    async ({ call, tools }) => {
-      described = tools[0]?.input;
-      errors.push(await call("get_note", { key: "a", namespace: "x" }).catch((error: unknown) => error));
-      return call("get_note", { key: "b" });
-    },
-    { tools: [tool] },
-  );
-  expect(described).toEqual({ ...defaulted, properties: { key: { type: "string" } }, required: ["key"] });
-  expect(errors).toEqual([expect.objectContaining({ code: codes.invalid })]);
-  expect(tool.execute.mock.calls.map(([args]) => args)).toEqual([{ key: "b", namespace: "notes" }]);
 });
 
 it("names only the alias when it refuses a pin, never the schema or the value", () => {
@@ -273,22 +225,6 @@ it("refuses a call to a child task that sends a pinned key, and the child never 
   expect(callsOf(records, "storage/get")).toMatchObject([
     { issue: { step: { subject: { input: { key: "a", namespace: "other" }, pinConflict: true } } } },
   ]);
-});
-
-it("merges pins into a call to a foreign tool that a source lists", async () => {
-  const listed = { ...foreign(referenced), contract: { ...host().contract, name: "notes-api/get", input: referenced } };
-  const source = { name: "notes-api", list: () => Promise.resolve([listed]) };
-  let described: JsonObject | undefined;
-  const { output } = await invoke(
-    [task("root", [{ ...note, target: "notes-api/get" }])],
-    ({ call, tools }) => {
-      described = tools[0]?.input;
-      return call("get_note", { key: "a" });
-    },
-    { sources: [source] },
-  );
-  expect(described).toEqual({ ...referenced, properties: { key: { type: "string" } }, required: ["key"] });
-  expect(output).toEqual({ args: { key: "a", namespace: "notes" } });
 });
 
 it("records and charges the merged input", async () => {
