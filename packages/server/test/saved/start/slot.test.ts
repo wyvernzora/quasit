@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
 
+import { Cron } from "croner";
 import { expect, it } from "vitest";
 
 import type { Json } from "@quasit/core";
 
 import { prepareStart } from "../../../dist/saved/start/prepare.js";
 import { slotOf } from "../../../dist/saved/start/slot.js";
+import { decideSlot } from "../../../src/store/schedules/decide.js";
+import { scheduledRunId } from "../../../src/store/schedules/slot.js";
 import type { Admitting, Preparing } from "../../../src/saved/start/start.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { startingWorkspace } from "../../support/saved/starting.js";
@@ -56,5 +59,52 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
 
     await setWorkflow({ producer, overlap: true });
     expect([await offered(ready), await offered(unfit)]).toEqual([closed, closed]);
+  });
+
+  it("is started for a slot of a schedule with all that is stored of it, or with none of it", async () => {
+    const workspace = await startingWorkspace(url(), opening);
+    const { pool, requesting, runs, taskOf, workflowId } = workspace;
+    await pool.query("UPDATE quasit_workflow_guard SET effective_at = 0");
+    const at = Math.floor(Date.now() / 1000) * 1000;
+    const slot = { workflowId, timerGeneration: 1n, at };
+    const runId = scheduledRunId(slot);
+    const live = {
+      ...{ schedule: new Cron("* * * * * *"), overlap: false },
+      facts: { name: "daily", target: { id: taskOf("greet"), name: "greet" } },
+    };
+    const decideWith = async (id: string) => {
+      const prepared = await prepareStart(requesting, id, { kind: "schedule", workflowId, at });
+      return requesting.transact(transaction =>
+        decideSlot(transaction.db, slot, {
+          present: () => Promise.resolve(live),
+          ...slotOf(transaction, requesting, prepared, waitUntil),
+        }),
+      );
+    };
+    const stored = async () => {
+      const { rows } = await pool.query(`SELECT 'start' AS what, run_id AS id FROM quasit_schedule_start
+        UNION ALL SELECT 'occupancy', execution_id FROM quasit_workflow_occupancy
+        UNION ALL SELECT 'decision', disposition FROM quasit_schedule_decision`);
+      return rows as unknown[];
+    };
+
+    // A run under another ID than that of the slot, and then one whose ID the library has already.
+    await expect(decideWith(randomUUID())).rejects.toMatchObject({ code: "unavailable" });
+    expect([await runs(), await stored()]).toEqual([[], []]);
+    await pool.query("INSERT INTO dbos.workflow_status (workflow_uuid) VALUES ($1)", [runId]);
+    await expect(decideWith(runId)).rejects.toThrow();
+    expect([await runs(), await stored()]).toEqual([[], []]);
+    await pool.query("DELETE FROM dbos.workflow_status WHERE workflow_uuid = $1", [runId]);
+
+    const decided = { state: "decided", decision: { ...slot, disposition: "admitted", runId } };
+    expect(await decideWith(runId)).toEqual(decided);
+    expect(await runs()).toMatchObject([{ id: runId, workflowId, queue: "runs", status: "ENQUEUED", phase: "queued" }]);
+    expect(await stored()).toEqual([
+      ...[{ what: "start", id: runId }],
+      ...[{ what: "occupancy", id: runId }],
+      ...[{ what: "decision", id: "admitted" }],
+    ]);
+    expect(await decideWith(runId)).toEqual(decided);
+    expect(await runs()).toHaveLength(1);
   });
 });
