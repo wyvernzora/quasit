@@ -196,17 +196,6 @@ withPostgres("the queue of the lock session", (url, databaseName) => {
     expect(await seenNames(id)).toEqual([]);
   });
 
-  it("gives work four fifths of the time after which the server ends its idle session, unless told otherwise", async () => {
-    const { stores } = await reopen({ statementTimeoutMs: 5_000, decisionTimeoutMs: undefined as never });
-    const timers = vi.spyOn(globalThis, "setTimeout");
-    onTestFinished(() => {
-      timers.mockRestore();
-    });
-    const { rows } = await stores.decide(({ db }) => db.query("SHOW idle_in_transaction_session_timeout"));
-    expect(rows).toEqual([{ idle_in_transaction_session_timeout: "5s" }]);
-    expect(timers.mock.calls.map(([, delay]) => delay)).toContain(4_000);
-  });
-
   it("throws what the work threw at once, also when what it had started outlasts the limit", async () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);

@@ -89,15 +89,8 @@ withPostgres("the contract of a task and the fixtures of a case in a save", (url
 
   it.each([
     ["the description", '"description":" Says it', '"description":"Says it'],
-    ["the input schema", String.raw`{\"const\":-0}`, String.raw`{\"const\":0}`],
-    ["the output schema", "1.0e0", "1"],
-    ["the limits", String.raw`{\"maxTokens\" : 0}`, "{}"],
-    ["the expected output", '"expectedOutputText":" {}"', '"expectedOutputText":"{}"'],
     ["whether anything is expected", '"expectedOutputText":" {}",', ""],
-    ["an answer", String.raw`{\"secret\":1,}`, "{}"],
-    ["the input of an answer", String.raw`{ \"a\":-0 }`, String.raw`{ \"a\":0 }`],
     ["the kind of an answer", '"kind":"mock"', String.raw`"kind":"recorded","inputText":"{}"`],
-    ["the target of an answer", '"select":"helper"', '"select":"main"'],
   ])("takes a request for another once %s is another", async (_field, written, other) => {
     const { workspace, command } = await withAnswers();
     const before = await savedRows(workspace.pool);

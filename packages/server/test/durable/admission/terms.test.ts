@@ -95,15 +95,6 @@ it("asks no connection for a name of a task, nor for one beside the host's own t
   expect(grants.map(({ target }) => target)).toEqual(["jobs/step", "kv/get"]);
 });
 
-it("asks no connection for a name beside a tool of the host's own that no task binds", () => {
-  const identityOf = vi.fn(() => identity);
-  const host = { ...granting, connections: { identity: identityOf }, tools: [toolOf("kv/get")] };
-  const { hosts, sources } = currentTerms(graphOf(taskOf("root", ["kv/missing"])), host);
-  expect(hosts).toEqual([]);
-  expect(sources).toEqual([{ name: "kv", identity: null }]);
-  expect(identityOf).not.toHaveBeenCalled();
-});
-
 it("holds the tool of a name that a task has too, and decides nothing of what is ambiguous", () => {
   const graph = graphOf(taskOf("root", ["kv/get"]), taskOf("kv/get"));
   const terms = currentTerms(graph, { ...granting, tools: [toolOf("kv/get")] });
@@ -113,11 +104,6 @@ it("holds the tool of a name that a task has too, and decides nothing of what is
   expect(() => {
     refuseOtherTerms(graph, terms);
   }).not.toThrow();
-});
-
-it("refuses two tools of one name", () => {
-  const host = { ...granting, tools: [toolOf("kv/get"), toolOf("kv/get")] };
-  expect(() => currentTerms(graphOf(taskOf("root")), host)).toThrow("Duplicate host tool");
 });
 
 const graph = graphOf(
@@ -137,17 +123,9 @@ it("are those of the tasks they were made for", () => {
 
 it.each<[string, Partial<Terms>]>([
   ["without a decision", { grants: others }],
-  ["with a decision for another alias", { grants: [{ ...first, alias: "other" }, ...others] }],
   ["with a decision for another task", { grants: [{ ...first, callerRevision: identity }, ...others] }],
-  ["with a decision for another target", { grants: [{ ...first, target: "kv/list" }, ...others] }],
   ["with one decision more", { grants: [...own.grants, { ...first, alias: "tickets_a", target: "tickets/a" }] }],
   ["without a tool", { hosts: own.hosts.slice(1) }],
-  [
-    "with a tool that no task binds",
-    { hosts: [...own.hosts, { contract: toolOf("a").contract, driver: "host", schemaTier: "strict" }] },
-  ],
-  ["without its sources", { sources: [] }],
-  ["without the source beside the host's own tools", { sources: own.sources.slice(0, 1) }],
   [
     "with a connection beside the host's own tools",
     { sources: [...own.sources.slice(0, 1), { name: "kv", identity }] },

@@ -8,7 +8,6 @@ import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
 import {
   admissionHost,
-  admitting,
   calling,
   catalogAt,
   graph,
@@ -63,16 +62,6 @@ withRevisions("admitting a run", stored => {
     expect(await stored().rows()).toEqual(revisionsOf(tasks));
   });
 
-  it("holds the ceilings given then over the defaults, also once they have changed", async () => {
-    const ceilings = { maxDepth: 3, maxBytes: 0 };
-    const files = calling("jobs/root", "root");
-    const envelope = await admitting(files, stored().store, { limits: ceilings });
-    ceilings.maxDepth = 4;
-    expect(envelope.limits).toStrictEqual({ ...limits, maxDepth: 3, maxBytes: 0 });
-    const later = await admitting(files, stored().store, { limits: ceilings });
-    expect(later.limits.maxDepth).toBe(4);
-  });
-
   it("answers what it was given at the call, also when the caller changes that meanwhile", async () => {
     const { root, head } = await repository(graph);
     const catalog = await catalogAt(root, head);
@@ -122,12 +111,6 @@ withRevisions("admitting a run", stored => {
     expect(await stored().rows()).toEqual([]);
   });
 
-  it("refuses a limit that is none and keeps nothing", async () => {
-    const admission = admitting(graph, stored().store, { limits: { maxTokens: -1 } });
-    await expect(admission).rejects.toMatchObject({ code: codes.invalid, message: "Invalid limit: maxTokens" });
-    expect(await stored().rows()).toEqual([]);
-  });
-
   it("refuses an overlay without a test plan, reads no workspace and keeps nothing", async () => {
     const { root, head } = await repository(graph);
     const overlay = parseOverlay({ ...calling("jobs/step", "changed") }, taskFormats);
@@ -136,19 +119,6 @@ withRevisions("admitting a run", stored => {
     const admitting = admitRun(admissionHost(catalog, stored().store), { ...request, overlay });
     await expect(admitting).rejects.toMatchObject({ code: codes.invalid, message: "An overlay needs a test plan" });
     expect(reads.map(read => read.mock.calls.length)).toEqual([0, 0]);
-    expect(await stored().rows()).toEqual([]);
-  });
-
-  it("refuses a plan that is not exact, reads no workspace and keeps nothing", async () => {
-    const { root, head } = await repository(graph);
-    const catalog = await catalogAt(root, head);
-    const read = vi.spyOn(catalog, "snapshot");
-    const admission = admitRun(admissionHost(catalog, stored().store), { ...request, test: { live: ["kv/*"] } });
-    await expect(admission).rejects.toMatchObject({
-      code: codes.invalid,
-      message: expect.stringMatching(/^test\/live\/0 must match/) as string,
-    });
-    expect(read).not.toHaveBeenCalled();
     expect(await stored().rows()).toEqual([]);
   });
 

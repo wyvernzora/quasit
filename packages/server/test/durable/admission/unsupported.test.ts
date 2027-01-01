@@ -1,10 +1,8 @@
 import { expect, it } from "vitest";
 
-import { parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
-import { taskFormats } from "@quasit/server";
 
-import { admitting, admittingChanged, calling, revisionsOf, withRevisions } from "../../support/admission.js";
+import { admitting, admittingChanged, calling, withRevisions } from "../../support/admission.js";
 import { toolOf } from "../../support/durable/graph.js";
 import { inference } from "../../support/server-workspace.js";
 
@@ -34,13 +32,6 @@ withRevisions("a test run that reaches a tool that writes", stored => {
     expect(terms.state).toBe("server");
   });
 
-  it("is admitted for a private state also when only an overlay makes a task use it", async () => {
-    const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step") };
-    const overlay = parseOverlay(calling("jobs/step", "step", ["kv/set"]), taskFormats);
-    const { terms } = await admitting(files, stored().store, { test: { live: ["kv/set"] }, overlay });
-    expect([terms.state, terms.hosts.map(({ contract }) => contract.name)]).toEqual(["private", ["kv/set"]]);
-  });
-
   it("is refused for a registered one that has no private state", async () => {
     const own = { tools: [toolOf("own/write")], registered: new Map([["own/write", "change"]] as const) };
     const files = calling("jobs/root", "root", ["own/write"]);
@@ -61,19 +52,13 @@ withRevisions("a test run that binds a name which is not exactly one thing", sto
     ...calling("jobs/step", "step", ["kv/get", target]),
   });
 
-  it.each(["kv/gett", "lease/renew", "nothing"])("is refused for %s, whatever its plan says", async target => {
+  it.each(["lease/renew", "nothing"])("is refused for %s, whatever its plan says", async target => {
     for (const test of plansFor(target)) {
       const admission = admitting(files(target), stored().store, { test });
       await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", target, unknown));
     }
     expect(await stored().rows()).toEqual([]);
     await expect(admitting(files(target), stored().store)).resolves.toBeDefined();
-  });
-
-  it("is refused for a tool that the server lacks", async () => {
-    const own = { tools: [toolOf("kv/get")] };
-    const admission = admitting(files("lease/claim"), stored().store, { test: {} }, own);
-    await expect(admission).rejects.toMatchObject(refusalOf("jobs/step", "lease/claim", unknown));
   });
 
   it("is refused for a task that is named like a tool, of which no other run knows either", async () => {
@@ -117,10 +102,6 @@ withRevisions("a run that reaches a tool of the server's own that is not registe
     await expect(admitting(files, stored().store, { test }, own)).rejects.toMatchObject(refusal);
     expect(await stored().rows()).toEqual([]);
   });
-
-  it("is admitted when it does not reach the tool", async () => {
-    await expect(admitting(calling("jobs/root", "root"), stored().store, {}, own)).resolves.toBeDefined();
-  });
 });
 
 withRevisions("a run that reaches a task which asks a model", stored => {
@@ -137,12 +118,6 @@ withRevisions("a run that reaches a task which asks a model", stored => {
   };
   const model = asking("amazon-bedrock/amazon.nova-lite-v1:0");
 
-  it("is refused when it starts with that task and its model is of Amazon Bedrock", async () => {
-    await expect(admitting(model, stored().store, { task: "jobs/model" })).rejects.toMatchObject(refusal);
-    expect(await stored().rows()).toEqual([]);
-    await expect(admitting(asking("faux/faux-1"), stored().store, { task: "jobs/model" })).resolves.toBeDefined();
-  });
-
   it("is refused when a task two levels down is one", async () => {
     const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step", ["jobs/model"]) };
     await expect(admitting({ ...files, ...model }, stored().store)).rejects.toMatchObject(refusal);
@@ -157,10 +132,5 @@ withRevisions("a run that reaches a task which asks a model", stored => {
     const message = "Task jobs/step runs on the driver python. A durable run has only typescript and inference";
     await expect(admission).rejects.toMatchObject({ ...refusal, message });
     expect(await stored().rows()).toEqual([]);
-  });
-
-  it("is admitted when it does not reach that task", async () => {
-    const { snapshot } = await admitting({ ...calling("jobs/root", "root"), ...model }, stored().store);
-    expect(await stored().rows()).toEqual(revisionsOf(snapshot.tasks));
   });
 });

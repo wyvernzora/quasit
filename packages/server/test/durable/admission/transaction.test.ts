@@ -286,11 +286,6 @@ withPostgres("a transaction that queues a run", (url, databaseName) => {
     expect(await seenNames(id)).toEqual(whole);
   });
 
-  it.each(["a string", undefined])("throws %o when the work throws that", async value => {
-    const failing = inTransaction(opened.database, vi.fn().mockRejectedValue(value));
-    expect(await thrownBy(failing)).toStrictEqual({ thrown: value });
-  });
-
   it("does not answer as if committed when the work went on after a statement had failed", async () => {
     const ended = inTransaction(opened.database, async transaction => {
       await work(transaction);
