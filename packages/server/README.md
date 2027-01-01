@@ -1356,6 +1356,19 @@ person to see. Nothing serves it yet, and it is no ground to go on with a run or
 - It uses the sessions of `openSealedReads`, which should be at least as many as the places of all readers on
   them.
 
+### Deletion
+
+`deleteWorkflows` in `src/durable/maintenance/` has the library delete the workflows that it is given, and not
+their children, and answers which of them the database then proves `gone`. Nothing calls it yet. A release of the
+library that changes its schema needs `look.ts` to be brought up to date first, since until then nothing is
+proven gone. The deletion waits up to 10 seconds for a [local change](#local-changes) of another run that is under
+way, and then fails as `unavailable` for every workflow of the batch. After any failure it has to be repeated.
+
+It deletes a workflow that still runs as well. So the caller gives it only workflows that have ended, of which no
+execution is left and whose IDs are never used again. Otherwise a row can be written after it has looked. A
+child is never deleted before its parent has ended, since a parent that asks for the outcome of a child that was
+deleted can wait for ever, as it does after a restart.
+
 ### Held runs
 
 A launch puts the runs of its epoch that were pending back on the queue, and each run that it then
