@@ -4,7 +4,7 @@ import { keyValueTools } from "../../engine/tools/key-value.js";
 import type { LeaseAcquisition } from "../../store/leases/acquisition.js";
 import type { Graph } from "../admission/graph.js";
 import { localChanges } from "../changes/make.js";
-import { runOwner } from "../changes/owner.js";
+import type { ChangeOwner } from "../changes/owner.js";
 import { liveCalls } from "../discovery/dispatch.js";
 import { discover } from "../discovery/list.js";
 import type { Reach } from "../discovery/reach.js";
@@ -26,8 +26,8 @@ export interface Outside {
 }
 
 /**
- * That of a run that acts on what the server has. Its whole tree shares the leases that it was started with and those
- * that this execution of it wins.
+ * That of a run, or of a poll, that acts on what the server has. Its whole tree shares the leases that it was started
+ * with and those that this execution of it wins. `owner` is asked at each call, in the step of a run that makes it.
  */
 export function liveOutside({
   connections,
@@ -36,8 +36,12 @@ export function liveOutside({
   changes: host,
 }: Pick<PreparingHost, "connections" | "keyValues" | "policy" | "changes">) {
   const tools = keyValueTools(keyValues).filter(({ readOnly }) => readOnly);
-  return (id: string, terms: Terms, reading: Reading, given: readonly LeaseAcquisition[] = []): Outside => {
-    const owner = () => runOwner(id);
+  return (
+    owner: () => ChangeOwner,
+    terms: Terms,
+    reading: Reading,
+    given: readonly LeaseAcquisition[] = [],
+  ): Outside => {
     const changes = localChanges(host, owner, given);
     const reach = { connections, host, owner, leases: changes.held, reading };
     return {

@@ -9,6 +9,7 @@ import { type Graph, reachedTasks, refuseUnregistered } from "../admission/graph
 import { refuseOtherTerms } from "../admission/terms.js";
 import { refuseUntestable } from "../admission/test-bindings.js";
 import { refuseOtherGrants, refuseOtherRules } from "../admission/test-rules.js";
+import { runOwner } from "../changes/owner.js";
 import { isolatedCalls } from "../discovery/isolated.js";
 import type { RunConnections } from "../discovery/reach.js";
 import type { Evaluating } from "../evaluation.js";
@@ -50,8 +51,9 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
     const load = async (reading: Reading) => {
       const tasks = await storedTasks(id, envelope, host.revisions, reading);
       const graph = await graphOf(envelope, tasks);
-      const outside = test ? isolatedOutside(host, test, terms) : live(id, terms, reading);
-      const run = { id, limits, test, tasks: graph.tasks, leases: outside.leases, reading };
+      const owner = () => runOwner(id);
+      const outside = test ? isolatedOutside(host, test, terms) : live(owner, terms, reading);
+      const run = { owner, limits, test, tasks: graph.tasks, leases: outside.leases, reading };
       const driversOf = driversFor(host, run);
       return loadedRun({ tasks, graph, terms, limits, policy, outside, driversOf });
     };

@@ -4,7 +4,6 @@ import type { Queryable } from "../../store/queryable.js";
 import { allowanceFor } from "../admission/model-grants.js";
 import type { Tasks } from "../admission/graph.js";
 import type { ChangeHost } from "../changes/make.js";
-import { runOwner } from "../changes/owner.js";
 import type { EnvelopeBody, TestRules } from "../frames/kinds.js";
 import { type AskingModels, recordedInference } from "../models/recorder.js";
 
@@ -24,8 +23,7 @@ export interface DrivingHost {
 }
 
 /** A run whose tasks were loaded, in the present execution of it. */
-interface DrivenRun extends Pick<AskingModels, "leases" | "reading">, Pick<EnvelopeBody, "limits"> {
-  readonly id: string;
+interface DrivenRun extends Pick<AskingModels, "owner" | "leases" | "reading">, Pick<EnvelopeBody, "limits"> {
   readonly test: Pick<TestRules, "modelGrants"> | undefined;
   readonly tasks: Tasks;
 }
@@ -33,8 +31,8 @@ interface DrivenRun extends Pick<AskingModels, "leases" | "reading">, Pick<Envel
 /** The drivers for each attempt at the run. */
 export function driversFor(host: DrivingHost, run: DrivenRun) {
   const { sender, db, changes } = host;
-  const { id, tasks, leases, reading } = run;
-  const spending = { host: { ...changes, db }, owner: () => runOwner(id), leases, reading };
+  const { owner, tasks, leases, reading } = run;
+  const spending = { host: { ...changes, db }, owner, leases, reading };
   const asking = { ...spending, sender, tasks, allowanceOf: allowanceOf(run) };
   return (attempt: Stoppable): Readonly<Record<string, TaskDriver>> => ({
     typescript: host.driver,
