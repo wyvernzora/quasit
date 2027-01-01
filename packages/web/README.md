@@ -189,9 +189,10 @@ and once the review's **Revert all** is, to its title.
 
 `src/saved/` is what screens build on that go by the
 [API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. The [connections](#connections) and the [workflows](#workflows) do. Each store there has `snapshot`,
-`subscribe` and, for a component, `useSnapshot`, and holds the `value` read last and the `error` of a later
-read that failed. While the workspace was never read, each has the error of that.
+files. The [runs](#runs), the [connections](#connections) and the [workflows](#workflows) do. Each
+store there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds the `value`
+read last and the `error` of a later read that failed. While the workspace was never read, each has
+the error of that.
 
 | Module         | Gives                                                                               |
 | -------------- | ----------------------------------------------------------------------------------- |
@@ -384,44 +385,37 @@ keeps no such mark, so each browser has its own.
 
 ## Runs
 
-The runs screen, `#runs`, only reads: opening a run never runs anything. It has three parts.
+The runs screen, `#runs`, only reads: opening a run never runs anything. It goes by the
+[API of saved tasks](#saved-tasks). The figures and the chart of a period do not yet, so they are not
+on it.
 
-**Runs in** a period, chosen from **Last hour**, **24 hours** (the default), **7 days** and **30 days**,
-reads [`GET /runs/stats`](../server/README.md#http-api) for the period, narrowed as the table is
-except by status. Four tiles show the runs, with how the count compares with the period before
-("Up 3% on …", "Down …", "Same as …", or "None in …" when the period before had none); the failed
-runs as a share ("Under 0.1% of runs", or "No failures"); the runs running now, with how long the
-oldest has run, or "Nothing running"; and the median duration with the slowest 5%. **Show failed**
-and **Show running** set the Status filter and clear the Workflow filter. Under the tiles a chart has
-one bar per slice the server answers, as tall as its runs against the busiest slice, the failed
-part striped and stacked on top and at least 8 pixels high when there is one. The slices count
-only runs and failures, so the runs that did not fail are one part: green, **Succeeded**, when the
-period's counts by status show that they all succeeded, else grey, **Not failed**, and the line
-under the chart then says how many succeeded and how many are other; each bar's tooltip
-names its slice, and the axis labels every third time of the last hour, every third hour of 24
-hours, every day of 7 days and every fifth date of 30 days, all in the browser's time zone. With no
-run at all the panel says that counts appear once something runs.
-
-The filters, **Workflow** (each workflow of the settings document by name), **Task**, **Status** and
-**Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent to `GET /runs` as
-`workflow`, `task`, `status`, `test` and `origin`; By hand is `origin=request` with `test=false`. The
-address `#runs?workflow=<id>` sets the Workflow filter alone, and `#runs?status=<status>` the Status
-filter, one or both; changing a filter leaves that address.
+The filters, **Workflow** (each workflow of the live settings by name), **Task** (each live task),
+**Status** and **Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent to
+`GET /v2/runs` as `workflow`, `task`, `status`, `test` and `origin`; By hand is `origin=request` with
+`test=false`. A run is found by the name that its task had when the run was queued. The address
+`#runs?workflow=<id>` sets the Workflow filter alone, and `#runs?status=<status>` the Status filter,
+one or both; changing a filter leaves that address. A name or an ID that is not live any more stays
+among the choices while it is the one chosen.
 
 **Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
 first eight characters linking to its page with the full ID as the tooltip, the task's last segment
-linking to its page, who started it, when ("Today 09:13:58", "Yesterday …", "24 Dec 07:00:00"), how
-long it took ("… so far" while it runs, a dash for a run that ended without recording when), and the
-version it ran: the commit's first seven characters, **Draft** for a test run under an overlay, or a
-dash. Who started it is the workflow by name, linking to the workflows; **Test**; **By hand**, with
-the workflow when one is named; or for the server's failure task **Failure of** the run it reports,
-linking to that run, or **Told about a failure**. A failed run's row is tinted. With no run to show
-the table reads **No runs match these filters**. The list shows the newest 50 runs, and
-**Show older runs**, while the server has older ones, 50 more, up to 500; past those a line says to
-narrow the filters to see older runs. Every read of the list is one `GET /runs` with a `limit` of as
-many rows as it shows, so the list is always one answer of the server, and changing a filter shows
-50 again. The figures and the list are read again every 3 seconds while the screen is shown. An
-answer read for other filters, or for another number of rows, is dropped. The list stays mounted under a run's page, so it keeps its filters and period.
+linking to its page, who started it, when it got its turn ("Today 09:13:58", "Yesterday …",
+"24 Dec 07:00:00", or "Queued today …" for one that has not, or never did), and how long it took from
+then ("… so far" while it goes on, a dash for a run that got no turn or whose end has no time). Who
+started it is the workflow by name, linking to the workflows; **Test**; **By hand**, with the workflow
+when one is named; **Told about a failure** for the server's failure task; or **Not known**. A failed
+run's row is tinted. With no run to show the table reads **No runs match these filters**.
+
+One request looks at a bounded number of runs, and can find few or none though others follow. The
+list shows what each request found at once, and goes on by itself until it has 50 runs, or for 3
+requests. After that, while there can be older runs, it says that those were not looked at, and
+**Show older runs** looks for 50 more in the same way, up to 500; past those a line says to narrow
+the filters to see older runs. While the screen is shown the list is read again 3 seconds after each
+read has ended, from its newest run: as many runs as it shows, with no more requests than it took to
+find them. If more new runs came than these requests look at, the last ones go off the list, and
+**Show older runs** finds them again. Changing a filter begins a new list, and that, like leaving
+the screen, ends a request that is under way. The list stays mounted under a run's page, so it keeps
+its filters.
 
 A run's page is `#runs/<runId>`, with the selected call as `#runs/<runId>/<invocationId>`, so a
 reload and the browser's back and forward keep it; without a call the root is selected. A run still

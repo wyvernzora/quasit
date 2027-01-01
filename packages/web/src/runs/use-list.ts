@@ -1,44 +1,33 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import type { ListRuns200 } from "@quasit/api";
-
-import { listRuns } from "../api/runs.js";
-import { usePoll } from "../reads/hooks.js";
-
-import { anyRun, listQuery, moreRows, pageSize, queryKey, type RunFilters } from "./query.js";
+import { anyRun, listQuery, queryKey, type RunFilters } from "./query.js";
+import { type Listed, RunReader } from "./reader.js";
 
 /** Interval of the list's refresh while it is shown, as the runs list has always refreshed. */
 export const listRefreshMs = 3000;
 
-/** The newest answer, else the last one while it is for the same filters. */
-function useShownPage(newest: ListRuns200 | undefined, base: string) {
-  const [last, setLast] = useState<{ readonly base: string; readonly page: ListRuns200 }>();
-  if (newest && last?.page !== newest) {
-    setLast({ base, page: newest });
-  }
-  return newest ?? (last?.base === base ? last.page : undefined);
-}
-
 /**
- * The runs the filters let through, newest first: the newest 50, read again every `ms` while `active`, or once with
- * `ms` 0. `more` shows 50 more, each read being one request for every row shown, so the list is always one answer of
- * the server. Changing the filters shows 50 again. While a larger answer is read, the last answer for the same filters
- * stays in view; an answer for other filters or another number of rows is dropped.
+ * The runs the filters let through, newest first: what a first look finds, as soon as it finds it, and read again `ms`
+ * after each read while `active`, or once with `ms` 0. `more` looks at older runs, while `next` says that there can be
+ * some. Other filters begin a list of their own, and end the reads for the one before.
  */
 export function useRunList(filters: RunFilters, active: boolean, ms = listRefreshMs) {
-  const base = queryKey(listQuery(filters));
-  const [rows, setRows] = useState({ base, limit: pageSize });
-  if (rows.base !== base) {
-    setRows({ base, limit: pageSize });
-  }
-  const limit = rows.base === base ? rows.limit : pageSize;
-  const query = listQuery(filters, limit);
-  const newest = usePoll(() => listRuns(query), ms, active, queryKey(query));
-  const page = useShownPage(newest.data, base);
+  const key = queryKey(listQuery(filters));
+  const [listed, setListed] = useState<Listed & { readonly key: string }>({ key });
+  const reader = useMemo(
+    () =>
+      new RunReader(listQuery(filters), now => {
+        setListed({ key, ...now });
+      }),
+    [key],
+  );
+  const isFollowed = active || ms === 0;
+  useEffect(() => (isFollowed ? reader.follow(ms) : undefined), [reader, isFollowed, ms]);
+  const { found, error, isLooking }: Listed = listed.key === key ? listed : {};
   const more = () => {
-    setRows({ base, limit: moreRows(limit) });
+    reader.readBack();
   };
-  return { runs: page?.runs, error: newest.error, next: page?.next, more };
+  return { runs: found?.runs, error, next: found?.next, isLooking, more };
 }
 
 export type RunList = ReturnType<typeof useRunList>;

@@ -1,7 +1,9 @@
 import type { RunSummary } from "@quasit/api";
+import type { SavedRun } from "@quasit/api/internal";
 
-import { runHash } from "../routes/hashes.js";
 import { formatDuration } from "../format/durations.js";
+
+import { isOngoing } from "./status.js";
 
 /** A run's ID as the console shows it: the first eight characters of the UUID. */
 export const shortRun = (runId: string) => runId.slice(0, 8);
@@ -19,23 +21,24 @@ export interface Words {
   readonly href?: string;
 }
 
+/** What stands for a name or a cause that the server does not tell. */
+export const notKnown = "Not known";
+
 /**
  * Who started a run, as the run table says it: the workflow by the name it had then, a test, a person by hand (and the
- * workflow when one was named), or the server reporting a failure, with the run it reports when it names one.
+ * workflow when one was named), or the server reporting a failure.
  */
-export function startedBy(run: RunSummary): Words {
-  if (run.origin === "trigger") {
-    return { text: run.workflow?.name ?? "A workflow", href: "#workflows" };
+export function startedBy({ origin, workflow, test }: SavedRun): Words {
+  switch (origin) {
+    case "trigger":
+      return { text: workflow?.name ?? "A workflow", href: "#workflows" };
+    case "failure":
+      return { text: "Told about a failure" };
+    case "request":
+      return { text: test ? "Test" : "By hand" + (workflow ? ", " + workflow.name : "") };
+    default:
+      return { text: notKnown };
   }
-  if (run.origin === "failure") {
-    return run.failedRun === undefined
-      ? { text: "Told about a failure" }
-      : { text: "Failure of " + shortRun(run.failedRun), href: runHash(run.failedRun) };
-  }
-  if (run.test) {
-    return { text: "Test" };
-  }
-  return { text: "By hand" + (run.workflow ? ", " + run.workflow.name : "") };
 }
 
 /** The same, as the run page's sub-line words it, before the run it reports when it names one. */
@@ -54,15 +57,15 @@ export function startedByLine(run: RunSummary): { readonly text: string; readonl
   return { text: "started by hand" + (run.workflow ? ", " + run.workflow.name : "") };
 }
 
-/** How long a run took, "… so far" while it runs, or a dash for one that stopped without recording when. */
-export function tookText(run: RunSummary, now: number) {
-  if (run.endedAt !== undefined) {
-    return formatDuration(run.endedAt - run.startedAt);
+/** How long a run has had its turn, "… so far" while it goes on, or a dash for one that got none or ended unseen. */
+export function tookText({ status, dequeuedAt, completedAt }: SavedRun, now: number) {
+  if (dequeuedAt === undefined) {
+    return "—";
   }
-  if (run.status === "running") {
-    return formatDuration(Math.max(0, now - run.startedAt)) + " so far";
+  if (completedAt !== undefined) {
+    return formatDuration(Math.max(0, completedAt - dequeuedAt));
   }
-  return "—";
+  return isOngoing(status) ? formatDuration(Math.max(0, now - dequeuedAt)) + " so far" : "—";
 }
 
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -76,6 +79,15 @@ export function startedText(at: number, now: number) {
   const days = Math.round((day(now) - day(at)) / 86_400_000);
   const when = days === 0 ? "Today" : days === 1 ? "Yesterday" : date.format(at);
   return when + " " + clock.format(at);
+}
+
+/** When a run got its turn, or when it was queued for one that has not, or never did. */
+export function startText({ createdAt, dequeuedAt }: SavedRun, now: number) {
+  if (dequeuedAt !== undefined) {
+    return startedText(dequeuedAt, now);
+  }
+  const queued = startedText(createdAt, now);
+  return "Queued " + queued.charAt(0).toLowerCase() + queued.slice(1);
 }
 
 /** The version a run ran: a draft, for a test run under an overlay, a commit, or neither. */

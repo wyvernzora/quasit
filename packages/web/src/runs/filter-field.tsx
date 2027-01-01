@@ -9,7 +9,10 @@ interface FieldProps {
   readonly onChange: (value: string) => void;
 }
 
+/** A choice. One that is not offered any more, such as a task that has another name now, is among its options too. */
 export function Field({ label, name, value, options, onChange }: FieldProps) {
+  const isOffered = options.some(([option]) => option === value);
+  const shown = isOffered ? options : [...options, [value, value] as const];
   return (
     <label className="flex items-center gap-[7px] font-semibold">
       {label}
@@ -21,7 +24,7 @@ export function Field({ label, name, value, options, onChange }: FieldProps) {
           onChange(event.target.value);
         }}
       >
-        {options.map(([option, text]) => (
+        {shown.map(([option, text]) => (
           <option key={option} value={option}>
             {text}
           </option>

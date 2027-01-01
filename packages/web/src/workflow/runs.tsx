@@ -63,13 +63,7 @@ export function WorkflowRuns({ workflow, stats: { data: stats, error, reload }, 
           />
         )}
       </Panel>
-      <RunListSection
-        runs={list.runs}
-        error={list.error}
-        more={list.next !== undefined}
-        onMore={list.more}
-        none={none}
-      />
+      <RunListSection list={list} none={none} />
     </>
   );
 }

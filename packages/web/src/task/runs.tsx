@@ -15,7 +15,7 @@ export function TaskRuns({ filters, onChange, list, workflows }: Props) {
   return (
     <>
       <RunFilterBar filters={filters} onChange={onChange} workflows={workflows} />
-      <RunListSection runs={list.runs} error={list.error} more={list.next !== undefined} onMore={list.more} />
+      <RunListSection list={list} />
     </>
   );
 }
