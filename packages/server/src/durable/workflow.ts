@@ -11,14 +11,17 @@ import { SafeFailure, safeFailure } from "./safe-failure.js";
 
 /**
  * What a run does with its input. It may call the library's steps, and is called again when the run is recovered.
- * `closing` aborts when the runs begin to close. A run that a close is to leave pending ends in the attempt's `park`,
- * and any other settles. It does either only once nothing that it began can still act.
+ * `closing` aborts when the runs begin to close, and a run whose steps this process has not begun to save is to stop
+ * then. Any other goes on until the attempt's `cutoff`. A run that a close is to leave pending ends in the attempt's
+ * `park`, and any other settles. It does either only once nothing that it began can still act.
  */
 export type RunBody = (id: string, input: string, closing: AbortSignal, attempt: BodyAttempt) => Promise<string>;
 
 /** What a body tells of its attempt, which counts as under way until it has ended and all it counted is stored. */
 export interface BodyAttempt {
   readonly park: Park;
+  /** Aborts at the cutoff of a close, a moment before its grace is over, and never before `closing`. */
+  readonly cutoff: AbortSignal;
   readonly storing: Storing;
   /** Resolves once all that it counted is stored. Nothing may be counted after the first call. */
   readonly allStored: () => Promise<void>;
@@ -49,7 +52,10 @@ type ExecutionEnd = ReturnType<typeof executionEnd>;
 /** Never settles, so that the run is still pending when the process ends and the next launch takes it up. */
 const stayPending = () => new Promise<never>(() => undefined);
 
-/** Give the workflow its body, before a launch, and return what lets runs begin and what lets no more begin. */
+/**
+ * Give the workflow its body, before a launch, and return what lets runs begin, what lets no more begin and what cuts
+ * off those that go on.
+ */
 export function hostRuns(body: RunBody) {
   const hosting = attemptsWith(body);
   execute = hosting.execute;
@@ -60,7 +66,7 @@ export function hostRuns(body: RunBody) {
 export function attemptsWith(body: RunBody) {
   const { promise: ready, resolve } = Promise.withResolvers<undefined>();
   const closing = new AbortController();
-  const { signal } = closing;
+  const cutoff = new AbortController();
   const underWay = workUnderWay();
   const attempts = runAttempts();
   const attempt = async (id: string, given: readonly unknown[], ended: ExecutionEnd) => {
@@ -73,9 +79,13 @@ export function attemptsWith(body: RunBody) {
       return stayPending();
     };
     try {
-      await refuseCancelledAtFirst(id, signal);
+      await refuseCancelledAtFirst(id, closing.signal);
       // A close may have begun while that was asked.
-      return await (signal.aborted ? park() : body(id, onlyString(given), signal, { park, storing, allStored, fence }));
+      if (closing.signal.aborted) {
+        return await park();
+      }
+      const attempted = { park, cutoff: cutoff.signal, storing, allStored, fence };
+      return await body(id, onlyString(given), closing.signal, attempted);
     } finally {
       // Not awaited, since the library stores the outcome only once it has it.
       void allStored().then(ended).then(end);
@@ -90,14 +100,14 @@ export function attemptsWith(body: RunBody) {
      */
     execute: async (id: string, given: readonly unknown[], ended: ExecutionEnd) => {
       await ready;
-      return signal.aborted ? stayPending() : attempt(id, given, ended);
+      return closing.signal.aborted ? stayPending() : attempt(id, given, ended);
     },
     letRunsBegin: () => {
       resolve(undefined);
     },
-    letNoMoreBegin: () => {
-      closing.abort();
-    },
+    letNoMoreBegin: closing.abort.bind(closing),
+    /** What goes on is to stop, and nothing that this causes is recorded. */
+    cutOff: cutoff.abort.bind(cutoff),
   };
 }
 

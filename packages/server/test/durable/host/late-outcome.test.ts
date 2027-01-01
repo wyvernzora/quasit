@@ -4,6 +4,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import type { HostTool, JsonObject } from "@quasit/core";
 
 import { runsTime } from "../../support/durable/clock.ts";
+import { longGraceMs, promptly } from "../../support/durable/closing.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import { admitted, hostedDatabase, outline, patience, scriptOf, statusOf } from "../../support/durable/hosted.ts";
 import { scripted } from "../../support/durable/scripted.ts";
@@ -92,7 +93,7 @@ durableTest("a run whose tool never answers ends with its time, whatever its tas
   expect((await outline(durable.database, id)).slice(4)).toEqual(["4 4:4:0/0:result", "5 4:4:0:close"]);
 });
 
-durableTest("a run whose time ends as it closes is left to the next launch", async ({ durable }) => {
+durableTest("a run whose time ends in the grace of a close ends as that", async ({ durable }) => {
   let end: () => void = () => undefined;
   const execute = vi.fn<HostTool["execute"]>(
     () =>
@@ -104,12 +105,12 @@ durableTest("a run whose time ends as it closes is left to the next launch", asy
   );
   const id = await started(durable, `${call} return {};`, execute);
   await expect.poll(() => execute.mock.calls, patience).toHaveLength(1);
-  const closed = durable.runs().close(1_000);
+  const closed = durable.runs().close(longGraceMs);
   runsTime.skip(wholeMs);
   end();
-  await closed;
-  expect(await statusOf(durable.database, id)).toBe("PENDING");
+  expect(await promptly(closed)).toEqual({ status: "stopped" });
+  expect(await statusOf(durable.database, id)).toBe("ERROR");
   await durable.launch();
-  await durable.runs().cancel(id);
   durable.runs().ready();
+  await expect(durable.runs().result(id)).rejects.toThrow("timeout");
 });

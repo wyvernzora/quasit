@@ -1,6 +1,6 @@
 import { expect, onTestFinished, vi } from "vitest";
 
-import { inMemoryKeyValueStore } from "@quasit/core";
+import { type HostTool, inMemoryKeyValueStore } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { openDurableHost } from "../../../dist/durable/host/open.js";
@@ -16,7 +16,7 @@ import { durableTest } from "../../support/durable/test.ts";
 import { databaseUrl, openPool } from "../../support/store/database.js";
 import { repository } from "../../support/ref-workspace.js";
 
-durableTest("a second close of the host ends the wait of the first for a tool that goes on", async ({ durable }) => {
+durableTest("a second close of the host cuts off at once what the first one lets go on", async ({ durable }) => {
   // The process has one library, which the host launches in place of the worker.
   await promptly(durable.runs().close(longGraceMs));
   const stored = await hostedDatabase();
@@ -24,7 +24,7 @@ durableTest("a second close of the host ends the wait of the first for a tool th
   const db = openPool(url);
   onTestFinished(() => db.end());
   const letGo = Promise.withResolvers<undefined>();
-  const execute = vi.fn(() => letGo.promise.then(() => ({})));
+  const execute = vi.fn<HostTool["execute"]>(() => letGo.promise.then(() => ({})));
   const { connections } = scripted({ desk: [toolOf("desk/first", { execute })] });
   const closeSandboxes = vi.fn();
   const sandboxes = () => {
@@ -48,7 +48,10 @@ durableTest("a second close of the host ends the wait of the first for a tool th
   const first = runs.close(longGraceMs);
   await new Promise(setImmediate);
   expect(shutDown).not.toHaveBeenCalled();
+  const isStopped = () => execute.mock.calls[0]?.[1].aborted;
+  expect(isStopped()).toBe(false);
   const second = runs.close(0);
+  expect(isStopped()).toBe(true);
   expect(second).toBe(first);
   expect(await promptly(second)).toEqual({ status: "abandoned", count: 1 });
   expect(shutDown).toHaveBeenCalledOnce();

@@ -25,8 +25,6 @@ export interface Dispatching extends Guards {
   /** Those that change what the host stores. Without them no call does. */
   readonly changes?: LocalChanges | undefined;
   readonly reach: Reach;
-  /** Aborts when the runs close. */
-  readonly closing: AbortSignal;
   /** Gets each call to a source, which settles once it holds no connection any more, however late. */
   readonly late: Set<Promise<unknown>>;
   /** Gets the path of each call as its request is handed over to be sent. */
@@ -135,9 +133,9 @@ async function callSource(dispatching: Dispatching, call: Call) {
   return result.catch((error: unknown) => stopIfLost(dispatching, call, error));
 }
 
-function sendingOf({ reach, policy, closing, clock, fence }: Dispatching, call: Call, pin: SourcePin): Sending {
+function sendingOf({ reach, policy, clock, fence }: Dispatching, call: Call, pin: SourcePin): Sending {
   const { caller, binding, recorded, signal, refuseStopped } = call;
-  const stops = { signal, closing, clock, refuseStopped, fence };
+  const stops = { signal, clock, refuseStopped, fence };
   return { ...reaching(reach, pin), edge: { caller, binding }, recorded, stops, policy };
 }
 

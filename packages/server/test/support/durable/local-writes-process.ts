@@ -47,7 +47,7 @@ export async function localWritesProcess(database: string, options: Opening = {}
     start: ({ id, sealed }: Admitted) => ask({ command: "start", run: id, input: sealed }),
     result: (run: string) => ask({ command: "result", run }),
     cancel: (run: string) => ask({ command: "cancel", run }),
-    close: () => ask({ command: "close" }),
+    close: (graceMs = 10_000) => ask({ command: "close", graceMs }),
     output: () => written.join(""),
   };
 }

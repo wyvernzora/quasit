@@ -77,15 +77,14 @@ const points: Point[] = ["list", "slot", "handoff"];
 
 async function stoppable() {
   const signal = new AbortController();
-  const closing = new AbortController();
   const refuseStopped = vi.fn();
   const policy = vi.fn(() => true);
   const gate = fenced();
-  const conditions = goingOn({ signal: signal.signal, closing: closing.signal, refuseStopped, fence: gate.fence });
+  const conditions = goingOn({ signal: signal.signal, refuseStopped, fence: gate.fence });
   const world = await deskWorld(checkingWith({ stops: conditions }));
   return {
     ...world,
-    stopping: { signal, closing, refuseStopped, policy, gate },
+    stopping: { signal, refuseStopped, policy, gate },
     sending: { ...world.sending, policy },
   };
 }
@@ -99,12 +98,6 @@ const stops = {
       signal.abort(new Error("stopped"));
     },
     error: { message: "stopped" },
-  },
-  "the runs close": {
-    stop: ({ closing }: Stopping) => {
-      closing.abort(new Error("closing"));
-    },
-    error: { message: "closing" },
   },
   "the gate of its run closes": {
     stop: ({ gate }: Stopping) => {
@@ -215,7 +208,7 @@ it.each(points)("a call held at its %s as its credential changes is sent once, w
   expect(held(world)).toBe(0);
 });
 
-it.each(["its signal aborts", "the runs close", "the run's time is over"] as const)(
+it.each(["its signal aborts", "the run's time is over"] as const)(
   "a call that waits for its replaced connection to be let go of ends at once as %s",
   async what => {
     const world = await stoppable();

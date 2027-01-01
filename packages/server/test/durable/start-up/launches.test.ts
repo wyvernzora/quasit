@@ -6,7 +6,8 @@ import { asAdmin, randomName } from "../../support/store/database.js";
 import { onProbation, probationMs, probationWindowMs } from "../../../dist/durable/start-up/launches.js";
 import { durableProcess } from "../../support/durable/child.ts";
 import { fakeClock } from "../../support/durable/clock.ts";
-import { storedRun } from "../../support/durable/recorded.ts";
+import { longGraceMs } from "../../support/durable/closing.ts";
+import { executed, hold, marks, storedRun } from "../../support/durable/recorded.ts";
 
 it("a launch is on probation for 5 minutes, and two that fail within 15 hold the runs", () => {
   expect([probationMs, probationWindowMs]).toEqual([300_000, 900_000]);
@@ -42,6 +43,39 @@ it("a close calls off the probation", async () => {
   expect(await server.ask("armed")).toBe(1);
   await server.ask("closeRuns", "0");
   expect(await server.ask("armed")).toBe(0);
+});
+
+it("a close deletes the mark as it begins, so that a kill within its grace is no failed launch", async () => {
+  const database = randomName("quasit_test");
+  const server = durableProcess();
+  await server.ask("open", database);
+  await server.ask("ready");
+  await hold(database, "one");
+  await server.ask("start", "one");
+  await expect.poll(() => executed(database, "one"), { timeout: 10_000 }).toEqual(["first", "second"]);
+  const closed = server.ask("closeRuns", String(longGraceMs)).then(
+    () => "closed",
+    () => "killed",
+  );
+  await expect.poll(() => marks(database), { timeout: 10_000 }).toBe(0);
+  await server.kill();
+  expect(await closed).toBe("killed");
+});
+
+it("a close whose first deletion of the mark fails tries once more at its end", async () => {
+  const database = randomName("quasit_test");
+  const server = durableProcess();
+  await server.ask("open", database);
+  await asAdmin(
+    `CREATE SEQUENCE deletions;
+     CREATE FUNCTION refuse_for_test() RETURNS trigger LANGUAGE plpgsql AS
+       $$ BEGIN IF nextval('deletions') = 1 THEN RAISE EXCEPTION 'Away'; END IF; RETURN OLD; END $$;
+     CREATE TRIGGER refuse_for_test BEFORE DELETE ON quasit_durable_launches
+       FOR EACH ROW EXECUTE FUNCTION refuse_for_test()`,
+    database,
+  );
+  expect(await server.ask("closeRuns", "0")).toEqual({ status: "stopped" });
+  expect(await marks(database)).toBe(0);
 });
 
 it("a close that cannot delete the mark says so, with the library shut down and the process free to launch", async () => {

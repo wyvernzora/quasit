@@ -252,8 +252,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   sources fails by its timeout and the run's own end is not stored before a close cuts it off, the run
   stays pending, and the next launch finds a failed first step and ends the run as `internal`, not as
   `timeout` (`packages/server/src/durable/journal/saved-steps.ts`). Nothing is called. After such a
-  cutoff the timer of the library's own retry can also keep the process alive a little longer. A fix
-  would save the failure of discovery as a sealed record.
+  cutoff the timer of the library's own retry can also keep the process alive a little longer. The same
+  comes of a discovery that is done while its sealing fails after the cutoff, which takes a fault of the
+  encryption (`recordFrame` in `packages/server/src/durable/journal/record.ts`). A fix would save the
+  failure of discovery as a sealed record.
 - **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
   waits until the database answers (`packages/server/src/durable/patient-read.ts`), as does one that
   cannot read whether it was marked as interrupted, or save that it was. With as many such runs as the
@@ -1455,10 +1457,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   another signal. A statement that was ended this way keeps its place in the database's queue for the
   lock, as the entry on a local change that was stopped says. A fix would end the check at the deadline
   by itself.
-- **A durable call that waits for its connection does not notice that its run was taken over.** The
-  wait in `packages/server/src/durable/discovery/sending/hold.ts` looks at the stop, the close and
-  the time, and not at the owner. `recheck` refuses the call once the connection is there, so nothing
-  is sent; the call only waits longer, up to its deadline. A fix would ask for the owner in the wait.
+- **A durable call that waits for its connection does not notice that its run was taken over.** The wait
+  in `packages/server/src/durable/discovery/sending/hold.ts` looks at the stop and the time, and not at
+  the owner. `recheck` refuses the call once the connection is there, so nothing is sent; the call only
+  waits longer, up to its deadline. A fix would ask for the owner in the wait.
 - **A poll whose time ran out while its connection was cleaned up ends as superseded.**
   `carryOutOnce` in `packages/server/src/durable/discovery/sending/once.ts` calls its watch for a
   stop off without reading the clock again. With 37 ms left and the process blocked for 50 ms, a
@@ -2069,9 +2071,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/durable/host/shutdown.test.ts`, do not launch it when an assertion fails in
   between. The later tests then fail with "The durable runs are closed", so only the first failure says
   what is wrong. A fix would launch again as each such test finishes.
-- **That a change of the system clock does not move the end of a close has no test.** With `Date.now()` in
-  place of `performance.now()` in `earliestCutoff` (`packages/server/src/durable/closing.ts`) every test
-  passes. A fix would set the system clock while a close waits.
 - **That an attempt at a durable run waits a turn before it counts its steps has no test.** With a
   microtask in place of the turn in `allStored` (`packages/server/src/durable/workflow.ts`) the tests of
   a close pass, and no input is known that shows the difference. A fix would hold a step that gets its
@@ -2211,6 +2210,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   refused lock of the database, not through its assertion, and leaves a rejection unhandled when it
   does. The code is right in each. A fix would add two releases at once, create the test database with
   another collation, and await the waiting statement.
+- **A test of runs that wait for their owner can fail on a single core.** "runs that call a tool until
+  their time is over all end as that, on a healthy database" in
+  `packages/server/test/durable/host/unanswered-owner.test.ts` failed so when it was pinned to one. A
+  fix would count turns in place of time.
 - **A connection that the database ends once failed a run in which every test passed.** Vitest caught an
   uncaught "terminating connection due to administrator command" on 2027-01-01 while
   `packages/server/test/durable/discovery/sending/recheck.test.ts` ran, and failed the whole run on CI.

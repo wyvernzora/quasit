@@ -4,29 +4,35 @@ import { openFrame } from "../../../dist/durable/frames/seal.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import { builtRing } from "../../support/durable/built-ring.ts";
 import { runsTime } from "../../support/durable/clock.ts";
-import { longGraceMs, promptly } from "../../support/durable/closing.ts";
+import { cutOff } from "../../support/durable/closing.ts";
 import type { Steps } from "../../support/durable/crafted.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { outline, patience, statusOf } from "../../support/durable/hosted.ts";
 import { beforeStoring, gate } from "../../support/durable/library.ts";
 import { interruptions } from "../../support/durable/recorded.ts";
 import { scripted } from "../../support/durable/scripted.ts";
-import { startSourced } from "../../support/durable/sourced.ts";
+import { outputOfRun, startSourced } from "../../support/durable/sourced.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import type { Handler } from "../../support/durable/world.ts";
 
 import { countLoads, type History, nothing, takenUp } from "./attempted.ts";
 
-durableTest(
-  "a run whose root ran out of time as the runs closed ends as that at the next launch",
-  async ({ durable }) => {
-    const { database } = durable;
-    onTestFinished(runsTime.reset);
-    const root: Handler = invocation => {
+durableTest.for<[string, Handler, unknown]>([
+  ["has answered", () => Promise.resolve({ answered: true }), { answered: true }],
+  [
+    "ran out of time",
+    invocation => {
       runsTime.block(600_000);
       invocation.emit({ type: "progress", text: "on" });
       return Promise.resolve({});
-    };
+    },
+    "timeout",
+  ],
+])(
+  "a run that a close cuts off once its root %s ends as that at the next launch",
+  async ([, root, end], { durable }) => {
+    const { database } = durable;
+    onTestFinished(runsTime.reset);
     const held = gate();
     const { connections } = scripted({});
     const server = { connections, tools: [], policy: () => true, checkOwner: () => Promise.resolve() };
@@ -34,14 +40,15 @@ durableTest(
     await expect.poll(held.come, patience).toBe(1);
     await expect.poll(async () => (await outline(database, id)).at(-1), patience).toBe("3 4:4:0:close");
     const steps = await outline(database, id);
-    const closed = durable.runs().close(longGraceMs);
+    const { closed } = await cutOff(durable.runs());
     held.open();
-    expect(await promptly(closed)).toEqual({ status: "stopped" });
+    expect(await closed).toEqual({ status: "stopped" });
     expect(await statusOf(database, id)).toBe("PENDING");
     const loads = countLoads(id);
     await durable.launch();
     durable.runs().ready();
-    await expect(durable.runs().result(id)).rejects.toThrow("timeout");
+    const ended = outputOfRun(durable, id).catch((error: unknown) => (error as Error).message);
+    expect(await ended).toEqual(end);
     expect(loads()).toBe(0);
     expect(held.come()).toBe(1);
     expect(await outline(database, id)).toEqual(steps);
@@ -50,7 +57,7 @@ durableTest(
 );
 
 durableTest(
-  "a run closed before the end of its root was saved, after a child ran out of time, is interrupted",
+  "a run cut off before the end of its root was saved, after a child ran out of time, is interrupted",
   async ({ durable }) => {
     const { database } = durable;
     onTestFinished(runsTime.reset);
@@ -80,9 +87,9 @@ durableTest(
     });
     const id = await startSourced(durable, server, tasks, { handlers: { root, child } });
     await expect.poll(held.come, patience).toBe(1);
-    const closed = durable.runs().close(longGraceMs);
+    const { closed } = await cutOff(durable.runs());
     held.open();
-    await promptly(closed);
+    expect(await closed).toEqual({ status: "stopped" });
     const steps = await outline(database, id);
     const loads = countLoads(id);
     await durable.launch();

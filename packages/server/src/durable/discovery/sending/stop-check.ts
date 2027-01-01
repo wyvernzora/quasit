@@ -5,10 +5,8 @@ import { refuseOver, type RunClock } from "../../host/clock.js";
 
 /** What can stop a call, all of which can be read without a wait. */
 export interface StopConditions {
-  /** Aborts when nobody waits for the call any more. */
+  /** Aborts when nobody waits for the call any more, as at the cutoff of a close. */
   readonly signal: AbortSignal;
-  /** Aborts when the runs close. */
-  readonly closing: AbortSignal;
   /** What is left of the run's time. */
   readonly clock: RunClock;
   /** Throws once the task that calls was stopped or its own time is over, also before `signal` tells. */
@@ -18,9 +16,8 @@ export interface StopConditions {
 }
 
 /** Refuse a call that has to begin nothing more. It waits for nothing, so it holds for what follows it at once. */
-export function refuseStoppedCall({ signal, closing, clock, refuseStopped, fence }: StopConditions) {
+export function refuseStoppedCall({ signal, clock, refuseStopped, fence }: StopConditions) {
   signal.throwIfAborted();
-  closing.throwIfAborted();
   fence.refuse();
   refuseOver(clock);
   refuseStopped();
@@ -38,7 +35,7 @@ export function onStop(stops: StopConditions, work: (refusal: unknown) => void) 
       work(error);
     }
   };
-  const listeners = [stops.signal, stops.closing, stops.fence.decided].map(signal => addAbortListener(signal, look));
+  const listeners = [stops.signal, stops.fence.decided].map(signal => addAbortListener(signal, look));
   const callOff = stops.clock.onEnd(look);
   return () => {
     callOff();

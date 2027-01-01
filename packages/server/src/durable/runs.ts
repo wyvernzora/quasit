@@ -50,9 +50,11 @@ export interface DurableRuns {
   isUnderWay(id: string): boolean;
   /**
    * Refuse everything else, take no more runs off the queue and wait up to `graceMs` until none that has begun can
-   * still act or is being stored, its end included. One that has not ended stays pending for the next launch. A later
-   * call can only shorten the wait, and returns the first one's promise, which says how many were still going at its
-   * end. While held, that is calls.
+   * still act or is being stored, its end included. A run whose steps this process has begun to save goes on
+   * meanwhile, and is cut off a moment before the end of the wait. Any other, also one taken up again, stops at once.
+   * One that has not ended stays pending for the next launch. A later call can only
+   * shorten the wait, and returns the first one's promise, which says how many were still going at its end. While held,
+   * that is calls.
    * Until what is still going after that has stopped too, the process cannot open durable runs again.
    */
   close(graceMs: number): Promise<CloseResult>;

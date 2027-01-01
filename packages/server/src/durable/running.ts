@@ -47,19 +47,24 @@ function hostedRuns({ settings, launch, log, release }: Launching, hosting: Retu
   const endProbation = onProbation(settings.clock, clear);
   // Before any run may begin.
   const stopDeciding = decideRequests(hosting.attempts, log);
-  const closing = closeOnce(async cutoff => {
+  const closing = closeOnce(async ({ cutoff, end }) => {
     hosting.letNoMoreBegin();
     endProbation();
+    // Now, since a supervisor can kill the process within the grace, which says nothing against the launch.
+    const cleared = clear();
+    cleared.catch(() => undefined);
     stopReceivers().catch(() => undefined);
+    await Promise.race([hosting.underWay.stopped(), cutoff]);
+    // Not before, since a run that goes on can be asked to be cancelled.
     const decided = stopDeciding();
     const tearDown = async () => {
       await decided;
       await shutDownLibrary();
     };
-    const result = await endWork({ underWay: hosting.underWay, cutoff, tearDown, release });
-    await clear();
+    const result = await endWork({ underWay: hosting.underWay, end, tearDown, release });
+    await cleared.catch(clear);
     return result;
-  });
+  }, hosting.cutOff);
   return {
     ...launchedRuns(settings, closing.refuseClosed),
     ready() {

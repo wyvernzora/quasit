@@ -9,10 +9,18 @@ import type { HostTool } from "@quasit/core";
 import { engineEpoch, runQueue } from "../../dist/durable/library.js";
 import { runWorkflowName } from "../../dist/durable/workflow.js";
 import { runsTime } from "../support/durable/clock.ts";
-import { longGraceMs, promptly, shutDowns, unhandledRejections } from "../support/durable/closing.ts";
+import {
+  cutOff,
+  longGraceMs,
+  promptly,
+  shortGraceMs,
+  shutDowns,
+  unhandledRejections,
+} from "../support/durable/closing.ts";
 import { marking } from "../support/durable/evaluated.ts";
 import { taskOf, toolOf } from "../support/durable/graph.ts";
 import { statusOf } from "../support/durable/hosted.ts";
+import { beforeStoring, gate } from "../support/durable/library.ts";
 import { interruptions, storedRun, storedSteps } from "../support/durable/recorded.ts";
 import { type Scripted, scripted } from "../support/durable/scripted.ts";
 import { outputOfRun, startSourced } from "../support/durable/sourced.ts";
@@ -45,7 +53,7 @@ async function closedInCall(durable: DurableWorker) {
   const world = scripted({ a: [toolOf("a/one", { execute })] });
   const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
   await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(4);
-  await promptly(durable.runs().close(longGraceMs));
+  await promptly(durable.runs().close(shortGraceMs));
   return id;
 }
 
@@ -117,7 +125,53 @@ durableTest("a close waits for a source that is still listing, and stores nothin
   expect(await outputOfRun(durable, id)).toEqual({ a_one: { from: "a/one", input: {} } });
 });
 
-durableTest("a close waits for the late source of a failed run, which the next launch ends", async ({ durable }) => {
+durableTest("a run whose discovery is being stored as a close begins goes on in the grace", async ({ durable }) => {
+  const discovery = gate();
+  beforeStoring("recordOperationResult", step => (step === 0 ? discovery.pass() : Promise.resolve()));
+  const world = scripted({ a: [toolOf("a/one")] });
+  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
+  await expect.poll(discovery.come, patience).toBe(1);
+  const closed = durable.runs().close(longGraceMs);
+  discovery.open();
+  expect(await promptly(closed)).toEqual({ status: "stopped" });
+  expect(await statusOf(durable.database, id)).toBe("SUCCESS");
+  await relaunch(durable);
+});
+
+/** Keep what is sealed next from being so until the gate opens. */
+function holdSealing() {
+  const sealing = gate();
+  const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+  const spy = vi.spyOn(crypto.subtle, "encrypt").mockImplementationOnce(async (...given) => {
+    await sealing.pass();
+    return encrypt(...given);
+  });
+  onTestFinished(() => {
+    spy.mockRestore();
+  });
+  return sealing;
+}
+
+durableTest(
+  "a run whose discovery is sealed only after the cutoff begins anew at the next launch",
+  async ({ durable }) => {
+    const { world, late } = lateSource();
+    const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
+    await expect.poll(() => world.requests, patience).toHaveLength(1);
+    const sealing = holdSealing();
+    late.resolve([toolOf("a/one")]);
+    await expect.poll(sealing.come, patience).toBe(1);
+    const { closed } = await cutOff(durable.runs());
+    sealing.open();
+    expect(await closed).toEqual({ status: "stopped" });
+    expect(await storedSteps(durable.database, id)).toEqual([]);
+    expect(await statusOf(durable.database, id)).toBe("PENDING");
+    await relaunch(durable);
+    expect(await outputOfRun(durable, id)).toEqual({ a_one: { from: "a/one", input: {} } });
+  },
+);
+
+durableTest("a close waits for the late source of a failed run, which then ends", async ({ durable }) => {
   const { world, late } = lateSource();
   const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
   await expect.poll(() => world.requests, patience).toHaveLength(1);
@@ -126,7 +180,6 @@ durableTest("a close waits for the late source of a failed run, which the next l
   // The listing, and the root's open and close.
   await expect.poll(() => storedSteps(durable.database, id), patience).toHaveLength(3);
   const saved = await storedSteps(durable.database, id);
-  const thrown = events.length;
   const shutDown = shutDowns();
   const closed = durable.runs().close(longGraceMs);
   await setImmediate();
@@ -134,8 +187,7 @@ durableTest("a close waits for the late source of a failed run, which the next l
   late.resolve([]);
   await promptly(closed);
   expect(world.leases).toEqual({ acquired: 1, released: 1 });
-  expect(events.slice(thrown)).toEqual([]);
-  expect(await statusOf(durable.database, id)).toBe("PENDING");
+  expect(await statusOf(durable.database, id)).toBe("ERROR");
   await relaunch(durable);
   await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
   expect(await storedSteps(durable.database, id)).toEqual(saved);
@@ -178,8 +230,7 @@ durableTest("a close from inside a run takes nothing off the queue while it wait
   expect(await storedRun(durable.database, "queued")).toMatchObject({ status: "ENQUEUED", recovery_attempts: "0" });
   await relaunch(durable);
   await durable.runs().result("queued");
-  // Else the run that was closed goes on in the next file, which shares the library and the database.
-  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+  expect(await outputOfRun(durable, id)).toEqual({ a_one: {} });
 });
 
 durableTest("a close shuts the library down also when its queue cannot be stopped before", async ({ durable }) => {

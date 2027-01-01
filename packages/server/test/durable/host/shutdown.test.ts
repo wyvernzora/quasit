@@ -1,9 +1,10 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
-import { expect, it, vi } from "vitest";
+import { dbRetryConfig } from "@dbos-inc/dbos-sdk/internal/utils";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import type { HostTool } from "@quasit/core";
 
-import { longGraceMs, promptly, shutDowns } from "../../support/durable/closing.ts";
+import { cutOff, longGraceMs, promptly, shortGraceMs, shutDowns } from "../../support/durable/closing.ts";
 import { deafTool } from "../../support/durable/deaf-tool.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
@@ -21,7 +22,6 @@ import {
   statusOf,
 } from "../../support/durable/hosted.ts";
 import { holdLock } from "../../support/durable/lock.ts";
-import { interruptions } from "../../support/durable/recorded.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
@@ -29,7 +29,7 @@ import type { DurableWorker } from "../../support/durable/worker.ts";
 import { asAdmin } from "../../support/store/admin.ts";
 import { repository } from "../../support/ref-workspace.js";
 
-/** Tells what its one call ended with, also a call that a close would have ended. */
+/** Tells what its one call ended with, also a call that was stopped. */
 const files = scriptOf(
   "jobs/root",
   `return { first: await tools.first({}).then(() => "answered", () => "refused") };`,
@@ -93,35 +93,20 @@ async function refuseStep(database: string, step: number) {
     database,
   );
   const isRefused = async () => (await asAdmin("SELECT is_called FROM refusals", database)).rows[0] as unknown;
-  const accept = () => asAdmin("DROP TRIGGER refuse_for_test ON dbos.operation_outputs", database);
+  const accept = async () => {
+    await asAdmin("DROP FUNCTION IF EXISTS refuse_for_test CASCADE; DROP SEQUENCE IF EXISTS refusals", database);
+  };
   return { isRefused, accept };
 }
 
-it.each([
-  { what: "the entry of the root", number: 2, step: "2 4:4:0:enter", made: [] },
-  { what: "the result of a call that has ended", number: 4, step: "4 4:4:0/0:result", made: ["first"] },
-])("a close waits until $what is stored, also when that is tried again", async ({ number, step, made }) => {
-  const stored = await hostedDatabase();
-  const { database } = stored;
-  const desk = await deskOf({ first: "1" });
-  const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
-  const server = await hostedProcess(database, { connections });
-  const { isRefused, accept } = await refuseStep(database, number);
-  await startRun(server, run);
-  await expect.poll(isRefused, patience).toEqual({ is_called: true });
-  const closed = server.ask("closeRuns", graceMs);
-  await accept();
-  expect(await promptly(closed)).toEqual({ status: "stopped" });
-  expect(await outline(database, run.id)).toContain(step);
-  expect(await statusOf(database, run.id)).toBe("PENDING");
-  await server.ask("launch");
-  await server.ask("ready");
-  await expect(server.ask("result", run.id)).rejects.toThrow("run_interrupted");
-  const stopped = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
-  expect(await interruptions(database, run.id)).toEqual([stopped]);
-  expect(calls(desk)).toEqual(made);
-});
+/** Let the library try again at once what the database refused, until the function returned is called. */
+function retryingSoon() {
+  const given = { ...dbRetryConfig };
+  Object.assign(dbRetryConfig, { initialBackoffSec: 0.05, maxBackoffSec: 0.05 });
+  return () => {
+    Object.assign(dbRetryConfig, given);
+  };
+}
 
 /** A run of a task that calls this one tool, once the call has reached it. */
 async function runCalling(durable: DurableWorker, stored: Hosted, { connections }: Scripted, target: string) {
@@ -132,61 +117,41 @@ async function runCalling(durable: DurableWorker, stored: Hosted, { connections 
   return run.id;
 }
 
-durableTest("a close ends once its only work has stopped, and the run is left as it was", async ({ durable }) => {
-  const order: string[] = [];
-  const execute = vi.fn<HostTool["execute"]>(
-    (_, signal) =>
-      new Promise((_resolve, reject) => {
-        signal.addEventListener("abort", () => {
-          order.push("stopped");
-          reject(new Error("stopped"));
-        });
-      }),
-  );
-  const world = scripted({ desk: [toolOf("desk/first", { execute })] });
-  const id = await runCalling(durable, await hostedDatabase(), world, "desk/first");
-  await expect.poll(() => execute.mock.calls, patience).toHaveLength(1);
-  const before = await outline(durable.database, id);
-  shutDowns().mockImplementationOnce(options => {
-    order.push(`shut down with ${String(world.leases.acquired - world.leases.released)} leases`);
-    return DBOS.shutdown(options);
-  });
-  expect(await promptly(durable.runs().close(longGraceMs))).toEqual({ status: "stopped" });
-  expect(order).toEqual(["stopped", "shut down with 0 leases"]);
-  expect(await outline(durable.database, id)).toEqual(before);
-  expect(await statusOf(durable.database, id)).toBe("PENDING");
+durableTest(
+  "a close ends once the only work it cut off has stopped, and the run is left as it was",
+  async ({ durable }) => {
+    const order: string[] = [];
+    const execute = vi.fn<HostTool["execute"]>(
+      (_, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            order.push("stopped");
+            reject(new Error("stopped"));
+          });
+        }),
+    );
+    const world = scripted({ desk: [toolOf("desk/first", { execute })] });
+    const id = await runCalling(durable, await hostedDatabase(), world, "desk/first");
+    await expect.poll(() => execute.mock.calls, patience).toHaveLength(1);
+    const before = await outline(durable.database, id);
+    shutDowns().mockImplementationOnce(options => {
+      order.push(`shut down with ${String(world.leases.acquired - world.leases.released)} leases`);
+      return DBOS.shutdown(options);
+    });
+    expect(await promptly(durable.runs().close(shortGraceMs))).toEqual({ status: "stopped" });
+    expect(order).toEqual(["stopped", "shut down with 0 leases"]);
+    expect(await outline(durable.database, id)).toEqual(before);
+    expect(await statusOf(durable.database, id)).toBe("PENDING");
 
-  await durable.launch();
-  durable.runs().ready();
-  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
-  expect(execute).toHaveBeenCalledOnce();
-});
-
-durableTest("a tool that ignores the close holds it, also once another run has stopped", async ({ durable }) => {
-  const stored = await hostedDatabase();
-  const prompt = deafTool("desk/prompt");
-  const deaf = deafTool("desk/deaf");
-  const world = scripted({ desk: [prompt.tool, deaf.tool] });
-  await runCalling(durable, stored, world, "desk/prompt");
-  await runCalling(durable, stored, world, "desk/deaf");
-  await expect.poll(() => [prompt, deaf].map(({ waiting }) => waiting.length), patience).toEqual([1, 1]);
-  const shutDown = shutDowns();
-  const closed = durable.runs().close(longGraceMs);
-  expect([prompt.aborted, deaf.aborted]).toEqual([["desk/prompt"], ["desk/deaf"]]);
-  prompt.waiting[0]?.resolve(undefined);
-  await expect.poll(() => world.leases, patience).toEqual({ acquired: 4, released: 3 });
-  // By then all that waited for no more than this tool has gone on.
-  await new Promise(setImmediate);
-  expect(shutDown).not.toHaveBeenCalled();
-  deaf.waiting[0]?.resolve(undefined);
-  await promptly(closed);
-  expect(world.leases).toEqual({ acquired: 4, released: 4 });
-  await durable.launch();
-  durable.runs().ready();
-});
+    await durable.launch();
+    durable.runs().ready();
+    await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+    expect(execute).toHaveBeenCalledOnce();
+  },
+);
 
 durableTest(
-  "a close keeps the results of calls that end just before it, however many there are",
+  "runs whose calls end just before a close end in its grace, however many there are",
   async ({ durable }) => {
     const stored = await hostedDatabase();
     const { tool, waiting } = deafTool();
@@ -200,14 +165,11 @@ durableTest(
     await new Promise(setImmediate);
     expect(await promptly(durable.runs().close(longGraceMs))).toEqual({ status: "stopped" });
     for (const id of ids) {
-      expect(await outline(durable.database, id)).toContain("4 4:4:0/0:result");
-    }
-    await durable.launch();
-    durable.runs().ready();
-    for (const id of ids) {
-      await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+      expect(await statusOf(durable.database, id)).toBe("SUCCESS");
     }
     expect(waiting).toHaveLength(10);
+    await durable.launch();
+    durable.runs().ready();
   },
 );
 
@@ -231,36 +193,70 @@ durableTest("the process launches again only once what a close cut off has stopp
   expect(waiting).toHaveLength(1);
 });
 
-durableTest(
-  "a tool that goes on after a close keeps its connection, and neither its answer nor its run is taken up",
-  async ({ durable }) => {
-    const stored = await hostedDatabase();
-    const { tool, waiting, aborted } = deafTool();
-    const world = scripted({ desk: [tool] });
-    const { connections, leases } = world;
-    const run = await admitted(stored, await repository(files), { identity: connections.identity });
-    await startHere(durable, run, { revisions: stored.revisions, connections });
-    await expect.poll(() => waiting, patience).toHaveLength(1);
-    const before = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
-    expect(await outline(durable.database, run.id)).toEqual(before);
+durableTest("a close waits until the result of a call that it cuts off is stored", async ({ durable }) => {
+  onTestFinished(retryingSoon());
+  const { database } = durable;
+  const { tool, waiting } = deafTool();
+  const id = await runCalling(durable, await hostedDatabase(), scripted({ desk: [tool] }), "desk/first");
+  await expect.poll(() => waiting, patience).toHaveLength(1);
+  const before = await outline(database, id);
+  const { isRefused, accept } = await refuseStep(database, 4);
+  onTestFinished(accept);
+  waiting[0]?.resolve(undefined);
+  await expect.poll(isRefused, patience).toEqual({ is_called: true });
+  const shutDown = shutDowns();
+  const { closed } = await cutOff(durable.runs());
+  expect(shutDown).not.toHaveBeenCalled();
+  await accept();
+  expect(await closed).toEqual({ status: "stopped" });
+  const after = [...before, "4 4:4:0/0:result"];
+  expect(await outline(database, id)).toEqual(after);
+  expect(await statusOf(database, id)).toBe("PENDING");
 
-    const closed = durable.runs().close(2_000);
-    await expect.poll(() => aborted, patience).toEqual(["desk/first"]);
-    // By then all that an abort ends without waiting for the tool has ended.
+  await durable.launch();
+  durable.runs().ready();
+  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+  expect(await outline(database, id)).toEqual(after);
+});
+
+durableTest(
+  "tools that go on after a close keep their connections and the close, and neither answers nor runs are taken up",
+  async ({ durable }) => {
+    const { database } = durable;
+    const stored = await hostedDatabase();
+    const prompt = deafTool("desk/prompt");
+    const deaf = deafTool("desk/deaf");
+    const world = scripted({ desk: [prompt.tool, deaf.tool] });
+    const ids = [
+      await runCalling(durable, stored, world, "desk/prompt"),
+      await runCalling(durable, stored, world, "desk/deaf"),
+    ];
+    const begun = () => [prompt, deaf].map(({ waiting }) => waiting.length);
+    await expect.poll(begun, patience).toEqual([1, 1]);
+    const outlines = () => Promise.all(ids.map(id => outline(database, id)));
+    const steps = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+    expect(await outlines()).toEqual([steps, steps]);
+
+    const shutDown = shutDowns();
+    const { closed } = await cutOff(durable.runs());
+    expect([prompt.aborted, deaf.aborted]).toEqual([["desk/prompt"], ["desk/deaf"]]);
+    expect(world.leases).toEqual({ acquired: 4, released: 2 });
+    prompt.waiting[0]?.resolve(undefined);
+    await expect.poll(() => world.leases, patience).toEqual({ acquired: 4, released: 3 });
+    // By then all that waited for no more than this tool has gone on.
     await new Promise(setImmediate);
-    expect(leases).toEqual({ acquired: 2, released: 1 });
-    waiting[0]?.resolve(undefined);
-    await expect.poll(() => leases, patience).toEqual({ acquired: 2, released: 2 });
-    await closed;
-    expect(await outline(durable.database, run.id)).toEqual(before);
-    expect(await statusOf(durable.database, run.id)).toBe("PENDING");
+    expect(shutDown).not.toHaveBeenCalled();
+    deaf.waiting[0]?.resolve(undefined);
+    expect(await closed).toEqual({ status: "stopped" });
+    expect(await Promise.all(ids.map(id => statusOf(database, id)))).toEqual(["PENDING", "PENDING"]);
 
     await durable.launch();
     durable.runs().ready();
-    await expect.poll(() => statusOf(durable.database, run.id), patience).toBe("ERROR");
-    await expect(durable.runs().result(run.id)).rejects.toThrow("run_interrupted");
-    expect(waiting).toHaveLength(1);
-    expect(leases).toEqual({ acquired: 2, released: 2 });
-    expect(await outline(durable.database, run.id)).toEqual(before);
+    for (const id of ids) {
+      await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
+    }
+    expect(begun()).toEqual([1, 1]);
+    expect(world.leases).toEqual({ acquired: 4, released: 4 });
+    expect(await outlines()).toEqual([steps, steps]);
   },
 );

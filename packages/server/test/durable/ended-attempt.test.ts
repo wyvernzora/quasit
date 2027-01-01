@@ -1,9 +1,12 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { expect, it } from "vitest";
 
 import { journalProtocol } from "@quasit/core";
 
 import { randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
+import { longGraceMs } from "../support/durable/closing.ts";
 import { envelopeOf } from "../support/durable/evaluated.ts";
 import { executed, hold, release, storedRun, storedSteps } from "../support/durable/recorded.ts";
 
@@ -65,19 +68,24 @@ it("a record from an attempt that the library stopped is refused, also while a t
   expect(await storedRun(database, "one")).toMatchObject({ status: "CANCELLED" });
 });
 
-it("a result recorded after a close began is stored until all of the run has stopped", async () => {
+it("a result recorded before the cutoff of a close is stored, and none after it, while the run has not stopped", async () => {
   const database = randomName("quasit_test");
   const server = await serverRunning(database, "waiting", ["one"]);
   await expect.poll(() => storedSteps(database, "one"), patience).toHaveLength(3);
-  const closed = server.ask("closeRuns", "5000");
+  const closed = server.ask("closeRuns", String(longGraceMs));
   await expect(server.ask("record", "", open)).resolves.toBeUndefined();
   await expect(server.ask("record", "", result)).resolves.toBeUndefined();
   const saved = await storedSteps(database, "one");
   expect(saved).toHaveLength(5);
-  await release(database, "one");
-  await expect.poll(() => server.ask("events"), patience).toEqual(["disposed waiting"]);
+  void server.ask("closeRuns", "2000");
+  // The cutoff comes after half of that. The server has set its timer before it answers this.
+  await server.ask("events");
+  await sleep(1_100);
   await expect(server.ask("record", "", open)).rejects.toThrow(ended);
-  await closed;
+  expect(await server.ask("events")).toEqual([]);
+  await release(database, "one");
+  expect(await closed).toEqual({ status: "stopped" });
+  expect(await server.ask("events")).toEqual(["disposed waiting"]);
   expect(await storedSteps(database, "one")).toEqual(saved);
   await server.kill();
 

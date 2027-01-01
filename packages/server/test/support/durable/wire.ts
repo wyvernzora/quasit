@@ -118,7 +118,7 @@ export function wiredRun(
   const stop = vi.fn<(reason: unknown) => void>();
   const late = new Set<Promise<unknown>>();
   const { fence, decide } = fenced(world.owner.id);
-  const attempt = { clock: timeLeft(600_000), closing: never, late, checkOwner: () => Promise.resolve(), fence };
+  const attempt = { clock: timeLeft(600_000), late, checkOwner: () => Promise.resolve(), fence };
   const discovered = () =>
     discover(
       {

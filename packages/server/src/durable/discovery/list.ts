@@ -38,7 +38,7 @@ export interface Discovering {
   readonly park: Park;
   /** What each action of the run has to pass. */
   readonly fence: Fence;
-  /** Aborts when something else than the close ends the attempt, by whose reason the discovery then rejects. */
+  /** Aborts when something else than the beginning of a close ends the attempt, by whose reason this then rejects. */
   readonly stopping: AbortSignal;
 }
 
@@ -124,7 +124,7 @@ function timeFor({ clock, fence }: Pick<Discovering, "clock" | "fence">, ending:
     expiry.abort();
   };
   const signal = AbortSignal.any([ending, expiry.signal]);
-  return { stops: { signal, closing: ending, clock: time, refuseStopped: () => undefined, fence }, end };
+  return { stops: { signal, clock: time, refuseStopped: () => undefined, fence }, end };
 }
 
 type Tools = ReadonlyMap<string, HostTool>;

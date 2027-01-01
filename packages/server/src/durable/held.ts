@@ -20,7 +20,7 @@ export function heldRuns({ database, epoch, hold, release }: Holding): DurableRu
   const underWay = workUnderWay();
   // Closing is no sign that the runs are safe to launch, so the marks of the failed launches stay.
   const tearDown = () => database.close();
-  const { refuseClosed, close } = closeOnce(cutoff => endWork({ underWay, cutoff, tearDown, release }));
+  const { refuseClosed, close } = closeOnce(({ end }) => endWork({ underWay, end, tearDown, release }));
   const accept = async <Answer>(call: () => Promise<Answer>) => {
     refuseClosed();
     const end = underWay.begin();

@@ -10,7 +10,7 @@ import type { RunClock } from "./clock.js";
 
 /** What holds for one attempt at a run. */
 export interface Conditions {
-  /** Aborts when the runs close. */
+  /** Aborts when the runs begin to close. */
   readonly closing: AbortSignal;
   /** What is left of the run's time. */
   readonly clock: RunClock;
@@ -25,13 +25,14 @@ export interface Conditions {
   readonly park: Park;
   /** What each action of the attempt has to pass. */
   readonly fence: Fence;
-  /** Aborts when it is decided what comes of a request to cancel the run, or when the library stops a step of it. */
+  /**
+   * Aborts when it is decided what comes of a request to cancel the run, when the library stops a step of it, or at the
+   * cutoff of a close.
+   */
   readonly stopping: AbortSignal;
 }
 
 export interface Attempting {
-  /** Aborts when the runs close. */
-  readonly closing: AbortSignal;
   /** As `stop`, with the reason of this, for what stops the run from outside of its tasks. */
   readonly stopping: AbortSignal;
   /** Refuses every later record of this attempt. */
@@ -69,7 +70,7 @@ const hasCode = (error: unknown, code: QuasitError["code"]) => error instanceof 
  */
 export async function settle(
   evaluate: (signal: AbortSignal, stop: Stop) => Pick<EvaluationHandle, "result" | "settled">,
-  { closing, stopping, revoke }: Attempting,
+  { stopping, revoke }: Attempting,
 ): Promise<JsonObject> {
   const control = new AbortController();
   const stop = (error: unknown) => {
@@ -86,7 +87,7 @@ export async function settle(
   const listener = addAbortListener(stopping, () => {
     stop(stopping.reason);
   });
-  const { result, settled } = evaluate(AbortSignal.any([closing, control.signal]), stop);
+  const { result, settled } = evaluate(control.signal, stop);
   // Until all has stopped nothing waits for the result, which would end the process if it failed meanwhile.
   const failed = result.then(
     () => undefined,
@@ -100,8 +101,5 @@ export async function settle(
     throw failure.error;
   }
   control.signal.throwIfAborted();
-  const output = await result;
-  // Core hears of a close no more once the root is closed, and the run is left as any other that the close met.
-  closing.throwIfAborted();
-  return output;
+  return result;
 }

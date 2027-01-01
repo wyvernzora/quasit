@@ -11,8 +11,7 @@ import { savedStepOf, stepNames } from "../step-name.js";
 import type { Storing } from "../workflow.js";
 
 import { ceilingsFor } from "./ceilings.js";
-import { recordFrame } from "./record.js";
-import type { StepStops } from "./step-stops.js";
+import { recordFrame, type RecordStops } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
 const stepEpoch = 4;
@@ -45,7 +44,8 @@ export interface RunRecording {
   /** The paths of the calls whose request was handed over to be sent. */
   readonly handedOff: ReadonlySet<string>;
   /** Gets the library's own reason when it stops a step that is under way. */
-  readonly stop: StepStops["stop"];
+  readonly stop: RecordStops["stop"];
+  readonly cutoff: RecordStops["cutoff"];
   /** Whole milliseconds since the epoch, by which each step is timed. */
   readonly now: () => number;
 }
@@ -55,7 +55,7 @@ export interface RunRecording {
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
 export async function openJournal(recording: RunRecording) {
-  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, stop, now } = recording;
+  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, stop, cutoff, now } = recording;
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -64,7 +64,7 @@ export async function openJournal(recording: RunRecording) {
   const sealing = { keys, lineage: id, maxBytes: ceilings.frame };
   const discoveredAt = now();
   const { guard, revoke, revoked } = whileOwned(id);
-  const recordNew = refusingRepeats(steps, { sealing, storing, stops: { stop, revoked } });
+  const recordNew = refusingRepeats(steps, { sealing, storing, stops: { stop, revoked, cutoff } });
   const discoveryHead = { kind: "discovery", path: "0", operation: { position: 0, name: discoveryName } } as const;
   const discovery = await recordNew(discoveryHead, async () => ({ at: discoveredAt, listing: await discover() }));
   const journal: Journal = {
@@ -140,7 +140,7 @@ function savedByCore(steps: ReadonlyMap<number, string>) {
 
 interface Recording extends Pick<RunRecording, "storing"> {
   readonly sealing: FrameSealing;
-  readonly stops: StepStops;
+  readonly stops: RecordStops;
 }
 
 /**

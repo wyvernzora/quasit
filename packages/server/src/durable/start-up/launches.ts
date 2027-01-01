@@ -32,7 +32,7 @@ export const systemClock: Clock = {
   },
 };
 
-/** A row is a launch that has been neither closed nor up for the probation, so each is of a launch since the last good one. */
+/** A row is a launch that neither began to close nor was up for the probation, so each is of one since the last good one. */
 const launchesTable = `
 CREATE TABLE IF NOT EXISTS quasit_durable_launches (
   launch bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

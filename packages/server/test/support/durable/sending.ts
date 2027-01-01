@@ -31,7 +31,6 @@ export const edge = { caller: taskOf("root"), binding: { alias: "send", target: 
 /** What stops nothing, unless it is given. */
 export const goingOn = (given: Partial<StopConditions> = {}): StopConditions => ({
   signal: new AbortController().signal,
-  closing: new AbortController().signal,
   clock: timeLeft(600_000),
   refuseStopped: () => undefined,
   fence: fenced().fence,

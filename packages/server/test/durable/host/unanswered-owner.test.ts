@@ -8,7 +8,7 @@ import type { JsonObject } from "@quasit/core";
 import { asAdmin } from "../../support/store/admin.ts";
 import { asking } from "../../support/durable/asking.ts";
 import { runsTime } from "../../support/durable/clock.ts";
-import { longGraceMs, promptly, unhandledRejections } from "../../support/durable/closing.ts";
+import { longGraceMs, promptly, shortGraceMs, unhandledRejections } from "../../support/durable/closing.ts";
 import { marking, outputOf } from "../../support/durable/evaluated.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
@@ -234,15 +234,22 @@ durableTest.for([
 
 durableTest.for(
   [
-    { when: "once the sources have answered", nth: 5, lists: 1, steps: [] },
-    { when: "once the source of a call has listed", nth: 7, lists: 2, steps: ["0 4", ...called] },
+    { when: "once the sources have answered", nth: 5, lists: 1, steps: [], graceMs: longGraceMs },
+    // The run goes on until the cutoff, which this soon follows.
+    {
+      when: "once the source of a call has listed",
+      nth: 7,
+      lists: 2,
+      steps: ["0 4", ...called],
+      graceMs: shortGraceMs,
+    },
   ].flatMap(spot => lates.map(late => ({ ...spot, late }))),
 )("a close does not wait for the owner $when, and leaves the run, with $late after it", async (given, { durable }) => {
-  const { nth, lists, steps, late } = given;
+  const { nth, lists, steps, late, graceMs } = given;
   const { id, world, owner } = await waiting(durable, nth);
   const owned = await storedRun(durable.database, id);
   const unhandled = unhandledRejections();
-  await promptly(durable.runs().close(longGraceMs));
+  expect(await promptly(durable.runs().close(graceMs))).toEqual({ status: "stopped" });
   expect(world.leases).toEqual({ acquired: lists, released: lists });
   if (late === "an answer") {
     // The one the database would have given, since it cannot be asked once the runs are closed.

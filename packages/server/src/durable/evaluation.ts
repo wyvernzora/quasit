@@ -68,8 +68,8 @@ const noSteps: ReadonlyMap<number, string> = new Map();
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
 export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
-  return async (id, sealed, closing, { park, storing, allStored, fence }) => {
-    const reading = { schedule, log, closing };
+  return async (id, sealed, closing, { park, cutoff, storing, allStored, fence }) => {
+    const { reading, begin } = readingUntil({ schedule, log, closing }, cutoff);
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
     const enteredAt = momentNow(time);
     let lineOf: typeof failureLine = preparationLine;
@@ -90,16 +90,16 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       await refuseStopped(id, reading);
       const asked = (ended: AbortSignal) => refuseAsked(id, { db, fence }, { ...reading, closing: ended });
       await checkInTime(asked, { clock, signal: closing });
-      const conditions = conditionsOf(id, { db, reading }, { closing, clock, park, fence });
-      const attempt = { ...conditions, id, keys, keyId, steps: noSteps, storing };
+      const conditions = conditionsOf(id, { db, reading }, { closing, cutoff, clock, park, fence });
+      const attempt = { ...conditions, id, keys, keyId, steps: noSteps, storing, begin };
       return await evaluateToEnd({ ...loaded, ...clock }, attempt, () => allStored().then(endBySteps));
     } catch (error) {
+      // Whatever it is, the close may have made it.
+      if (reading.closing.aborted) {
+        await park();
+      }
       if (stopsRun(error)) {
         throw error;
-      }
-      // Whatever it is, the close may have made it.
-      if (closing.aborted) {
-        await park();
       }
       const line = lineOf(id, error);
       if (line) {
@@ -108,6 +108,15 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       throw safeFailure(error);
     }
   };
+}
+
+/** How a run reads, until what leaves it to the next launch. That is the cutoff once the run begins to save its steps. */
+function readingUntil(given: Reading, cutoff: AbortSignal) {
+  const reading = { ...given };
+  const begin = () => {
+    reading.closing = cutoff;
+  };
+  return { reading, begin };
 }
 
 /** What the run comes to, or what its saved steps make of it if it was stopped since the answer to a call was lost. */
@@ -127,10 +136,10 @@ async function evaluateToEnd(run: Run, attempt: Attempt, endBySteps: () => Promi
 function conditionsOf(
   id: string,
   { db, reading }: Pick<Evaluating, "db"> & { readonly reading: Reading },
-  given: Pick<Conditions, "closing" | "clock" | "park" | "fence">,
+  given: Pick<Attempt, "closing" | "cutoff" | "clock" | "park" | "fence">,
 ) {
   const library = new AbortController();
-  const stopping = AbortSignal.any([given.fence.decided, library.signal]);
+  const stopping = AbortSignal.any([given.fence.decided, library.signal, given.cutoff]);
   const mayAct = async (ended: AbortSignal) => {
     await refuseRequested(db, id);
     ended.throwIfAborted();
@@ -165,10 +174,14 @@ interface Attempt extends Conditions {
   readonly steps: ReadonlyMap<number, string>;
   readonly storing: Storing;
   readonly stopStep: (reason: unknown) => void;
+  /** Aborts at the cutoff of a close, a moment before its grace is over. */
+  readonly cutoff: AbortSignal;
+  /** Called once the run is to save its first step, after which the beginning of a close is no matter of it. */
+  readonly begin: () => void;
 }
 
 async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, endsAt }: Run, attempt: Attempt) {
-  const { id, keys, keyId, steps, storing, closing, stopping, stopStep, clock } = attempt;
+  const { id, keys, keyId, steps, storing, stopping, stopStep, cutoff, begin, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
     refuseOver(clock);
@@ -179,8 +192,12 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
   const operations = privateOperations(now);
   const handedOff = new Set<string>();
-  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, stop: stopStep, now };
-  const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
+  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, stop: stopStep, cutoff, now };
+  const { journal, discovery, revoke } = await openJournal({
+    ...recording,
+    // It never settles once a close has begun, so the run then either begins anew at the next launch or goes on.
+    discover: () => discover(attempt).finally(begin),
+  });
   const output = await settle(
     (signal, stop) =>
       evaluateRun(
@@ -188,7 +205,7 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
         { ...run, signal, deadlineAt, clock: { now, endsAt } },
         journal,
       ),
-    { closing, stopping, revoke },
+    { stopping, revoke },
   );
   const body = { at: Date.now(), status: "succeeded" as const, output };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });

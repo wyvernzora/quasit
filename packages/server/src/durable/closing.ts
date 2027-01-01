@@ -31,30 +31,44 @@ export function workUnderWay() {
   };
 }
 
-interface Ending {
-  readonly underWay: ReturnType<typeof workUnderWay>;
-  /** Resolves once the work is waited for no longer. */
+/** What a close waits for, beside its work. */
+export interface Waiting {
+  /** Resolves once the work that still goes on was cut off, a moment before `end`. */
   readonly cutoff: Promise<void>;
+  /** Resolves once the work is waited for no longer. */
+  readonly end: Promise<void>;
+}
+
+interface Ending extends Pick<Waiting, "end"> {
+  readonly underWay: ReturnType<typeof workUnderWay>;
   readonly tearDown: () => Promise<void>;
   /** Called once the process may open durable runs again: all is torn down and nothing is under way. */
   readonly release: () => void;
 }
 
-/** Wait for the work to stop, or for the cutoff, and tear down what it runs on. */
-export async function endWork({ underWay, cutoff, tearDown, release }: Ending): Promise<CloseResult> {
+/** Wait for the work to stop, or for the end of the wait, and tear down what it runs on. */
+export async function endWork({ underWay, end, tearDown, release }: Ending): Promise<CloseResult> {
   const stopped = underWay.stopped();
-  await Promise.race([stopped, cutoff]);
+  await Promise.race([stopped, end]);
   const count = underWay.count();
   await tearDown();
-  // What goes on after the cutoff still acts on the process's one library.
+  // What goes on after that still acts on the process's one library.
   void stopped.then(release);
   return count === 0 ? { status: "stopped" } : { status: "abandoned", count };
 }
 
-/** Do `close` once, however often it is asked for, and refuse the rest from when it begins. */
-export function closeOnce(close: (cutoff: Promise<void>) => Promise<CloseResult>) {
+/**
+ * Do `close` once, however often it is asked for, and refuse the rest from when it begins. `cutOff` is called at the
+ * cutoff, in the same turn: for a grace of 0 what the caller goes on with finds the work cut off.
+ */
+export function closeOnce(close: (waiting: Waiting) => Promise<CloseResult>, cutOff: () => void = () => undefined) {
   let closing: Promise<CloseResult> | undefined;
-  const cutoff = earliestCutoff();
+  const cutoff = earliestInstant(cutOff);
+  const end = earliestInstant();
+  const callOff = () => {
+    cutoff.callOff();
+    end.callOff();
+  };
   return {
     // The library is the process's, so a later launch would answer for this one.
     refuseClosed: () => {
@@ -63,17 +77,26 @@ export function closeOnce(close: (cutoff: Promise<void>) => Promise<CloseResult>
       }
     },
     close: (graceMs: number) => {
-      cutoff.allow(graceMs);
+      const calledAt = monotonicNow();
       if (!closing) {
         const { promise, resolve } = Promise.withResolvers<CloseResult>();
         // First, since what hears of the close can ask for it again.
         closing = promise;
-        resolve(close(cutoff.reached).finally(cutoff.callOff));
+        resolve(close({ cutoff: cutoff.reached, end: end.reached }).finally(callOff));
       }
+      const waitMs = timedGraceMs(graceMs);
+      cutoff.allow(calledAt + waitMs - Math.min(endingMs, waitMs / 2));
+      end.allow(calledAt + waitMs);
       return closing;
     },
   };
 }
+
+/**
+ * How much of a grace is left to what is cut off, to close its sockets and to hear of a commit that was sent. It is half
+ * of a grace that is less than twice as long.
+ */
+const endingMs = 2_000;
 
 /** The longest wait of a timer, which fires at once if given more. */
 const longestGraceMs = 2 ** 31 - 1;
@@ -81,8 +104,11 @@ const longestGraceMs = 2 ** 31 - 1;
 /** What is out of a timer's range, NaN included, is brought into it. */
 const timedGraceMs = (graceMs: number) => Math.min(Math.max(graceMs || 0, 0), longestGraceMs);
 
-/** The end of the shortest of the graces given, each counted from when it was. */
-function earliestCutoff() {
+/** Not the system clock, which can be set while a close waits. */
+const monotonicNow = () => performance.now();
+
+/** The earliest of the instants given, at which `onReached` is called. */
+function earliestInstant(onReached: () => void = () => undefined) {
   const { promise: reached, resolve } = Promise.withResolvers<undefined>();
   let at = Infinity;
   let timer: NodeJS.Timeout | undefined;
@@ -90,19 +116,21 @@ function earliestCutoff() {
     clearTimeout(timer);
     at = -Infinity;
   };
-  const allow = (graceMs: number) => {
-    const waitMs = timedGraceMs(graceMs);
-    // Not the system clock, which can be set meanwhile.
-    const end = performance.now() + waitMs;
-    if (end >= at) {
+  const reach = () => {
+    onReached();
+    resolve(undefined);
+  };
+  const allow = (instant: number) => {
+    if (instant >= at) {
       return;
     }
     clearTimeout(timer);
-    at = end;
-    if (waitMs === 0) {
-      resolve(undefined);
+    at = instant;
+    const waitMs = instant - monotonicNow();
+    if (waitMs <= 0) {
+      reach();
     } else {
-      timer = setTimeout(resolve, waitMs, undefined);
+      timer = setTimeout(reach, waitMs);
     }
   };
   return { reached, allow, callOff };

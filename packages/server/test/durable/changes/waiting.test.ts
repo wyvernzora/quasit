@@ -12,6 +12,7 @@ import {
   scriptOf,
   statusOf,
 } from "../../support/durable/hosted.ts";
+import { shortGraceMs } from "../../support/durable/closing.ts";
 import { waitingWith } from "../../support/durable/local-changes.ts";
 import { createWriteTables, dispatched, revoke, written } from "../../support/durable/local-writes.ts";
 import type { Opening } from "../../support/durable/local-writes-host.ts";
@@ -93,9 +94,9 @@ it("a write that waits as its binding is revoked is refused, and its run goes on
   expect(await written(database)).toEqual(["notes two 2"]);
 });
 
-it("a close waits for no lock that a write waits for, and leaves the run pending without that write", async () => {
+it("a close cuts a run off whose write waits for a lock, and leaves it pending without that write", async () => {
   const { database, id, host, unlock } = await queued();
-  await expect(host.close()).resolves.toEqual({ status: "stopped" });
+  await expect(host.close(shortGraceMs)).resolves.toEqual({ status: "stopped" });
   expect(await statusOf(database, id)).toBe("PENDING");
   await settledAfter(database, unlock);
   expect(await written(database)).toEqual([]);

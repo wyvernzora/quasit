@@ -2,7 +2,7 @@ import { expect, vi } from "vitest";
 
 import type { HostTool } from "@quasit/core";
 
-import { longGraceMs, promptly, shutDowns } from "../../support/durable/closing.ts";
+import { cutOff, shutDowns } from "../../support/durable/closing.ts";
 import { savedBody } from "../../support/durable/forged.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { outline, patience, statusOf } from "../../support/durable/hosted.ts";
@@ -67,15 +67,14 @@ durableTest("a root hears its child's end while that is disposed, and calls only
   expect(close).toMatchObject({ status: "failed", error: "timeout" });
 });
 
-durableTest("a close waits for the disposal of a child that was left, and leaves its run", async ({ durable }) => {
+durableTest("a close that cut a run off waits for the disposal of a child that was left", async ({ durable }) => {
   const { id, held, read } = await heldChild(durable);
   const shutDown = shutDowns();
-  const closed = durable.runs().close(longGraceMs);
-  // Long enough for a close that waits for nothing to end.
+  const { closed } = await cutOff(durable.runs());
   expect(await outline(durable.database, id)).toEqual(whileHeld);
   expect(shutDown).not.toHaveBeenCalled();
   held.open();
-  expect(await promptly(closed)).toEqual({ status: "stopped" });
+  expect(await closed).toEqual({ status: "stopped" });
   expect(await statusOf(durable.database, id)).toBe("PENDING");
   expect(await outline(durable.database, id)).toEqual(whileHeld);
   expect(read).not.toHaveBeenCalled();

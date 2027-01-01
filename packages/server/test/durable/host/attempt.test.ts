@@ -24,7 +24,6 @@ function evaluation(stopping = new AbortController()) {
   const seen: string[] = [];
   const result = Promise.withResolvers<JsonObject>();
   const settled = Promise.withResolvers<undefined>();
-  const closing = new AbortController();
   let stop: Stop = () => undefined;
   const evaluate = (signal: AbortSignal, given: Stop) => {
     stop = given;
@@ -37,7 +36,7 @@ function evaluation(stopping = new AbortController()) {
   const revoke = () => {
     seen.push("revoked");
   };
-  const output = settle(evaluate, { closing: closing.signal, stopping: stopping.signal, revoke });
+  const output = settle(evaluate, { stopping: stopping.signal, revoke });
   output.then(
     () => seen.push("ended"),
     () => seen.push("failed"),
@@ -46,7 +45,6 @@ function evaluation(stopping = new AbortController()) {
     seen,
     result,
     settled,
-    closing,
     output,
     stop: (error: unknown) => {
       stop(error);
@@ -85,15 +83,6 @@ it("an attempt ends as its evaluation does, once all of it has stopped, and then
   settled.resolve(undefined);
   await expect(output).resolves.toEqual({ answer: 1 });
   expect(seen).toEqual(["revoked", "ended"]);
-});
-
-it("a close aborts an attempt, which can still record until all of it has stopped", async () => {
-  const { seen, settled, closing, output } = evaluation();
-  closing.abort();
-  await turn();
-  expect(seen).toEqual(["aborted"]);
-  settled.resolve(undefined);
-  await expect(output).rejects.toMatchObject({ code: codes.cancelled });
 });
 
 it("what stops a run from outside ends its attempt as a tool's stop does, and is listened to until then", async () => {

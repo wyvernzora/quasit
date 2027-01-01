@@ -30,7 +30,7 @@ export type HostRequest =
   | { id: number; command: "start"; run: string; input: string }
   | { id: number; command: "result"; run: string }
   | { id: number; command: "cancel"; run: string }
-  | { id: number; command: "close" };
+  | { id: number; command: "close"; graceMs: number };
 
 let runs: DurableRuns | undefined;
 
@@ -94,7 +94,7 @@ function carryOut(request: HostRequest) {
     return open(request.database, request.options);
   }
   if (request.command === "close") {
-    return runs?.close(10_000);
+    return runs?.close(request.graceMs);
   }
   if (request.command === "cancel") {
     return runs?.cancel(request.run);

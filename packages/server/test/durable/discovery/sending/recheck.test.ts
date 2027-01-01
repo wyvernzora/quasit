@@ -273,11 +273,9 @@ it("a call that is stopped while the database is asked is refused for that", asy
   onTestFinished(runsTime.reset);
   const world = await ownedRun();
   const stopping = new AbortController();
-  const closing = new AbortController();
   let isTaskOver = false;
   const stops = goingOn({
     signal: stopping.signal,
-    closing: closing.signal,
     refuseStopped: () => {
       if (isTaskOver) {
         ended("task over");
@@ -303,17 +301,10 @@ it("a call that is stopped while the database is asked is refused for that", asy
   isTaskOver = false;
   await expect(
     during(() => {
-      closing.abort(new Error("closing"));
-    }),
-  ).rejects.toThrow("closing");
-  const { signal } = new AbortController();
-  Object.assign(stops, { closing: signal });
-  await expect(
-    during(() => {
       stopping.abort(new Error("stopped"));
     }),
   ).rejects.toThrow("stopped");
-  Object.assign(stops, { signal });
+  Object.assign(stops, { signal: new AbortController().signal });
   await expect(
     during(() => {
       runsTime.block(600_000);

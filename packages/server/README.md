@@ -1223,19 +1223,18 @@ is none. A process has the library open once at a time.
   cancels a run whose timeout has passed whatever its epoch. The queue's settings are stored once,
   for every epoch, and each launch writes its own: two processes running at once would both follow
   those of the later launch.
-- `close` refuses starts, results, lists and cancellations, takes nothing more off the queue, tells the
-  runs that have begun to stop and cancels none. It waits until none of them can still act, each step that
-  they were storing is stored and so is the end of each that returned or threw, but no longer than the
-  grace it is given, and then shuts the library down. A run that stops for the close stays pending for the
-  next launch, and so does one that is still going after the grace, unless its timeout passes during the
-  wait. The close does not wait for a run that has not begun, such as one taken off the queue before
-  `ready()` or just as the close began. The grace counts from the call and is best finite: a longer one is
-  cut to the longest timer, about 24.8 days. It bounds neither the library's look at the queue that is
-  under way nor the end of the library's queries, which a slow database delays.
-- `close` can be called again, and every call answers with the same promise. A later grace counts only if
-  it ends the wait earlier, so `close(0)` ends it at once. The answer is `{ status: "stopped" }`, or
-  `{ status: "abandoned", count }` with the number of attempts at runs that it still waited for when the
-  wait ended. What fails while the library is shut down rejects instead.
+- `close` refuses starts, results, lists and cancellations, takes nothing more off the queue and cancels no run. A run
+  whose steps this process has begun to save goes on as at any other time. Any other stops at once and stays pending
+  for the next launch, also one taken up again. `close` waits until no run can still act and all that they saved is
+  stored, but no longer than its grace, and then shuts the library down. The grace counts from the call and is cut to
+  the longest timer, about 24.8 days. It bounds neither the library's look at the queue nor its last queries.
+- The cutoff comes 2 seconds before the end of the grace, or after half of one shorter than 4 seconds. What still
+  goes on is told to stop then, and its run stays pending, unless its timeout passes meanwhile. What was settled
+  before the cutoff may still be stored, and nothing that the cutoff causes is recorded.
+- Every call of `close` answers with the same promise. A later grace counts only if it ends the wait earlier, so
+  `close(0)` cuts off and ends the wait at once. The result is `{ status: "stopped" }`, or
+  `{ status: "abandoned", count }` with the number of attempts still going as the wait ended. It rejects if the
+  library fails to shut down.
 - A body counts as stopped once it returns, throws or calls the `park` of its last argument, which never
   settles and so leaves the run pending. A body does any of these only once nothing that it began can still act.
   Its run counts until its steps are stored and, if the body returned or threw, until the library has
@@ -1312,7 +1311,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   `{"level":"warn","msg":"run interrupted","code":"run_interrupted",...}` with the `runId`, the `reason`, the
   `position` of the first step that shows it, 0 for the discovery, and the `count` of them. A run that is
   cancelled or that another execution took over before it has the mark gets none from this attempt. After a
-  close no statement is sent, but one that was sent before can still save the mark. The run then stays pending
+  close has begun no statement is sent for a run that was taken up again, and after its cutoff none at all, but one
+  that was sent before can still save the mark. The run then stays pending
   with it, as does one that closes between the mark and its end. The mark is looked for before the saved steps
   are read, so the next launch ends such a run by it, does not look for a reason again and writes no second
   mark. The line of a run that waits for that says `run waiting to read whether it was interrupted` with the
@@ -1362,8 +1362,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   execution's says so after its time as well. An attempt that was stopped for another reason ends for that
   one. The run itself ends only once its tasks and tools have stopped, also when its root was closed long
   before.
-- A run whose root was closed as the runs began to close, but had not stopped yet, is left pending as any other
-  run under way. The next launch ends it as its root had ended.
+- A run whose root was closed but had not stopped yet at the cutoff of a [close](#durable-runs) is left pending as any
+  other that is cut off. The next launch ends it as its root had ended.
 - A task records when it has its turn, and until when it may run, also if it is stopped before its
   driver is opened. It records neither if it was refused, if its input breaks its contract, if a test
   run answered it, if it was cancelled before its turn, or if it could not start, because its limit is
@@ -1386,10 +1386,13 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   leaves the run to the execution that does. A check that the database fails is made again as the read of the
   stored tasks is, and the line of a run that waits for it says `run waiting for the check of its owner` with
   the code `owner_check_unavailable`. Any other failure of a check ends the run as `internal`.
-- A close aborts the signals of the run's tasks and tools, and no new call begins. A call that this cuts
-  off has no result, so the next launch ends the run as interrupted. Until then the run stays pending. The
-  close waits for the run's tasks and tools, for a source that is still listing, for a mark or a read that
-  is under way and for a record that is being written, such as the result of a call that had ended. It
+- A [close](#durable-runs) stops a run at once that waits for one of these reads or checks or asks its sources.
+  After that, tasks start, calls are made and what they come to is recorded until the cutoff, under the same rules as
+  ever: the run's owner, a request to cancel it, its leases, budget and time. None of these is renewed.
+- The cutoff refuses every later record and then aborts the signals of the run's tasks and tools, and no new call
+  begins. A call that this cuts off has no result, so the next launch ends the run as interrupted. Until then the run
+  stays pending. The close waits for the run's tasks and tools, for a source that is still listing, for a mark or a read
+  that is under way and for a record that is being written, such as the result of a call that had ended. It
   does not wait for a record that is held back until others are stored, nor for the answer to a check of
   the [owner](#sources-of-tools) that the run itself no longer waits for.
 - A run that is stopped for good begins no tool and no list of a source after the attempt learns of it, and what
@@ -1565,8 +1568,9 @@ check of its owner`. A check that fails for any other reason ends the run as `in
   log, unless the run had failed or was lost before it, and one that fails while the sources are asked is
   recorded as that step's failure.
 - **A check ends with the call that it is for**, or with the discovery: when its task returned, was stopped or has no
-  time left, when the run's time is over, when the run is cancelled or lost, and when the runs close. Until then it
-  waits for an answer, and after that it asks nothing more. A close leaves the run pending. At the end of the run's
+  time left, when the run's time is over, when the run is cancelled or lost, and when a close stops the discovery or
+  cuts off the call. Until then it waits for an answer, and after that it asks nothing more. A close leaves the run
+  pending. At the end of the run's
   time the run ends as `timeout`, as one does whose check is
   answered or fails after its time, except that a run found cancelled or taken over is left as it is whenever
   that is told. A late answer changes nothing. If another execution has taken the run over meanwhile, the
@@ -1611,8 +1615,8 @@ other connections than those that `guardedHolder` makes with these drivers.
 request begins. It is given what carries the call out, which gets the source and two functions, and goes in this order:
 
 1. **It holds the connection** once every dependency of it is ready, and only if it is the one of the run's terms.
-   While one is not, a run waits without holding anything. An abort or the end of its time ends that wait at once, and
-   the close of the runs within 50 ms.
+   While one is not, a run waits without holding anything. An abort, the cutoff of a close and the end of its time each
+   end that wait at once.
 2. **What carries the call out** lists the tools and waits for whatever else it needs.
 3. **`recheck`** refuses a tool that is not the recorded one. Then one transaction locks, in the order of a
    [local write](#local-writes), the leases of the owner, what grants the binding and the owner's row, and requires
@@ -1622,7 +1626,7 @@ request begins. It is given what carries the call out, which gets the source and
    anything is sent.
 4. **`start`** looks at all that can be told without a wait, and begins the request in the same turn: the policy,
    that `recheck` passed less than a second ago and its leases last still by the database's clock, whether the call or its task was stopped,
-   somebody asked for the run to be cancelled, the runs close or a time is over, and that the connection was not replaced or closed since step 1, not even by a
+   somebody asked for the run to be cancelled, a close cut it off or a time is over, and that the connection was not replaced or closed since step 1, not even by a
    change that was rolled back.
 
 - **A connection that was replaced** before the request began does not end the call of a run, neither when `start`
@@ -1683,7 +1687,7 @@ has the run afterwards.
   reservation alone, never by a request for a run of the same ID.
 - **A commit that is not confirmed** can have been made or not. The run ends as `internal`, and the call has no
   result. Nothing is tried again. A commit that nobody waits for any more has a second to be confirmed.
-- **When the runs close or time runs out** while a change waits, its session is ended and the change is never
+- **When a close cuts the run off or time runs out** while a change waits, its session is ended and the change is never
   committed. The database can go on waiting on behalf of the ended session until it gets the lock, and
   keeps the rows that the session had locked until then.
 - **A change whose commit was sent before the time ran out** can still be committed and confirmed, and its call
@@ -1757,13 +1761,14 @@ ID of an ended run again.
 
 The library holds up to 10 database sessions, or as many as the option `sessions` says. Local changes
 hold one more, which is closed after 10 seconds without use, and so does clearing the mark of a launch
-that has been up for 5 minutes, for a moment.
+that begins to close or has been up for 5 minutes, for a moment.
 
 ### Requests to cancel
 
 `cancel` of the runs asks the library, which cannot tell whether the operator or the run's own end came
 first. `src/durable/cancellation/` decides that in the database. The process that executes the runs decides the
-requests from before any run begins until it closes. Nothing makes a request yet.
+requests from before any run begins until a close cuts off what goes on, or until nothing does. Nothing makes a request
+yet.
 
 - `askToCancel` commits who asked and when, in `quasit_run_cancellation`, for a run of this application
   that has not ended, whatever its epoch. Any process may ask. The first request stays, whoever asks
@@ -1916,7 +1921,7 @@ concerned.
 
 - `requested`: the option `hold` is set.
 - `failed_launches`: the last two launches failed, and the second began no more than 15 minutes after
-  the first. A launch has failed unless the runs were closed or it stayed up for 5 minutes, either of
+  the first. A launch has failed unless the runs began to close or it stayed up for 5 minutes, either of
   which also clears the failures before it. A launch that cannot clear its mark at 5 minutes tries
   again 5 minutes after each failure. A process that was killed for another reason counts, as does a
   launch that an error ended or one still in its first 5 minutes in another process. The 15 minutes
@@ -1959,8 +1964,9 @@ Only one process at a time may open the durable runs of a database. Nothing enfo
 open at once can both launch where one would have held.
 
 The launches are kept in the table `quasit_durable_launches`, beside the library's own and apart from
-them: a row is committed before each launch and deleted once the launch has been closed or has stayed
-up long enough. If the row cannot be deleted at a close, `close` rejects, though the runs are closed.
+them: a row is committed before each launch and deleted once the launch begins to close or has stayed
+up long enough. A close whose deletion failed tries again at its end. If that fails too, `close` rejects,
+though the runs are closed.
 
 ## Health check
 
@@ -3816,18 +3822,19 @@ read from the configuration, and no run that it serves goes through them.
   of one lineage with the same subject have the same digest. The digest's key is derived from the key
   that sealed the run's envelope, so the names of a run's root can be checked after another key
   became the current one, as long as the ring still has the first.
-- **Journal.** `openJournal` answers core's `Journal` for the run that calls it, over the library's
-  steps. The run's first step, 0, is its [discovery](#sources-of-tools), what the sources of its tools
-  list, which is recorded also when it has none. Core's position `n` is step `n + 1`. The journal can be
-  given the names of saved steps, and refuses those that do not begin with the discovery, or that have a name
-  of another form, with core's `ReplayError`. An evaluated run gives it none, since it has saved none.
-  It times each step by the clock that the run's own time is counted by, which a change of the system clock
-  does not move while the attempt goes on. A record is refused outside its own run, where the library
-  would do its work and keep nothing. So is one from an attempt at the run that has ended, or that the
-  library stopped, since another attempt may own the run by then. What is recorded after a close began
-  is stored until all of the run has stopped. If the library ever asks for a step that was among the saved
-  names, or for the result of a call whose open was, the call is not made and nothing is stored. The run
-  then ends as one that is not repeatable.
+- **Journal.** `openJournal` answers core's `Journal` for the run that calls it, over the library's steps. The run's
+  first step, 0, is its [discovery](#sources-of-tools), what the sources of its tools list, which is recorded also
+  when it has none. Core's position `n` is step `n + 1`. The journal can be given the names of saved steps, and
+  refuses those that do not begin with the discovery, or that have a name of another form, with core's `ReplayError`.
+  An evaluated run gives it none, since it has saved none. It times each step by the clock that the run's own time is
+  counted by, which a change of the system clock does not move while the attempt goes on. A record is refused outside
+  its own run, where the library would do its work and keep nothing. So is one from an attempt at the run that has
+  ended, or that the library stopped, since another attempt may own the run by then. What was settled before the
+  cutoff of a [close](#durable-runs) may still be stored, and nothing that the cutoff causes is recorded. A discovery
+  is not handed over to be stored after it, so that the next launch begins that run anew. One handed over before can
+  still be stored, and then the next launch ends the run as interrupted. If the library ever asks for a step that was
+  among the saved names, or for the result of a call whose open was, the call is not made and nothing is stored. The
+  run then ends as one that is not repeatable.
 - **The journal's ceilings.** They follow from `L`, the most bytes that core lets a value of the run
   have, or the bytes of the root's input when that is more, since core records the input before it
   charges it: `ceil(1.5 × L) + 65,536` for a frame and `2 × ceil(1.5 × L) + 65,536` for a step's subject.
