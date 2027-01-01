@@ -1,5 +1,6 @@
 import { codes, QuasitError, ReplayError } from "@quasit/core";
 
+import { RunRefusal } from "../saved/read/refusal.js";
 import type { LogEntry } from "../triggers/run.js";
 
 import { MarkFailed, RunInterrupted } from "./interruption/veto.js";
@@ -31,6 +32,9 @@ export function failureLine(runId: string, error: unknown): LogEntry | undefined
     const code = "interruption_mark_failed";
     return { level: "error", msg: "run not evaluated", code, runId, ...shownBy(error) };
   }
+  if (error instanceof RunRefusal) {
+    return preparationLine(runId, error);
+  }
   if (error instanceof ReplayError) {
     return { level: "error", msg: "run not repeatable", code: "replay_mismatch", runId, reason: error.message };
   }
@@ -40,14 +44,20 @@ export function failureLine(runId: string, error: unknown): LogEntry | undefined
 /** Why the run is interrupted, without the path of the step that shows it. */
 const shownBy = ({ found: { reason, position, count } }: RunInterrupted | MarkFailed) => ({ reason, position, count });
 
-/** The line for a run that could not be put together, whatever the error. Its task never began, so none of it is told. */
+/**
+ * The line for a run that could not be put together, whatever the error. Its task never began, so none of it is told.
+ * That of a run of saved tasks that was refused says what of it is amiss.
+ */
 export const preparationLine = (runId: string, error: unknown): LogEntry => ({
   level: "error",
   msg: "run not evaluated",
   runId,
   phase: "preparation",
   code: safeFailure(error).code,
+  ...(error instanceof RunRefusal && refusedFor(error)),
 });
+
+const refusedFor = ({ damage, selector }: RunRefusal) => ({ damage, ...(selector !== undefined && { selector }) });
 
 function causeOf(error: unknown) {
   if (error instanceof OutsideRunError) {

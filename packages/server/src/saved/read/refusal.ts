@@ -16,16 +16,24 @@ export type RunDamage =
   | "unreadable"
   /** What is sealed in the argument and what is kept beside the run are not the same. */
   | "selector_mismatch"
+  /** It was not admitted as an action of the workflow that its argument names. */
+  | "workflow_mismatch"
   /** What is stored of the saved versions is not what the run was admitted with. */
   | "selection_mismatch"
   /** A saved version or its evidence is gone or cannot be read. */
   | "damaged_record"
+  /** Nothing was kept beside the run when it was queued, or it is gone. */
+  | "not_admitted"
+  /** It was decided that the run goes, whatever is left of it. */
+  | "deletion_planned"
   /** It reaches a task of a driver that this server does not carry out. */
   | "unknown_driver"
   /** It reaches a task that was prepared for what this server cannot open, which another one may. */
   | "unknown_abi"
   /** It may call a tool of the server's own that this server does not have, or has in another form. */
-  | "other_tool";
+  | "other_tool"
+  /** What started it has still to be decided on or taken over, which this server does not do yet. */
+  | "undecided_start";
 
 /** It says nothing of what is stored but the name of a selector. */
 export class RunRefusal extends Error {
