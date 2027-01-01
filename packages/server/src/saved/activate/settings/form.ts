@@ -8,6 +8,7 @@ import { encodeJson } from "../../../durable/encode-json.js";
 import type { PollProducer, ScheduleProducer } from "../../changes/workflow.js";
 import type { Digest } from "../../identity/ids.js";
 import type { Named } from "../../link/members.js";
+import { orderedLimits } from "../../prepare/contract.js";
 import { sortedById } from "../../save/membership.js";
 
 import { settingsSchema } from "./schema.js";
@@ -90,11 +91,6 @@ const digestOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).diges
 
 export const emptySettingsDigest = digestOf(new Uint8Array());
 
-const limitNames = [
-  ...(["timeoutMs", "maxDepth", "maxConcurrency", "maxToolCalls"] as const),
-  ...(["maxModelRequests", "maxTokens", "maxBytes"] as const),
-] satisfies (keyof TaskLimits)[];
-
 const producerText = (producer: SavedProducer): JsonObject =>
   producer.kind === "schedule"
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
@@ -112,8 +108,7 @@ const connectionText = ({ id, name, driver, address, auth, tools }: SavedConnect
 });
 
 function serverText({ limits, captureConversation, maxSessions, failureTaskId }: SavedServer): JsonObject {
-  const given = limitNames.flatMap(name => (limits[name] === undefined ? [] : [[name, limits[name]] as const]));
-  return { limits: Object.fromEntries(given), captureConversation, maxSessions, failureTaskId };
+  return { limits: orderedLimits(limits), captureConversation, maxSessions, failureTaskId };
 }
 
 /** Whether two members of settings are the same, which they are if they are stored in the same text. */

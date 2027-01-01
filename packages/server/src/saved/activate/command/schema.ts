@@ -1,6 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { list, object } from "../../check/answer.js";
+import { limitNames } from "../../prepare/contract.js";
 
 import type { OperationChange, OperationRequest, SetSecret } from "./request.js";
 
@@ -41,10 +42,6 @@ const producer = {
 
 const change = (op: OperationChange["op"], properties: Record<string, Schema>, ...optional: string[]) =>
   object({ op: { type: "string", const: op }, ...properties }, ...optional);
-
-const limitNames = [
-  ...["timeoutMs", "maxDepth", "maxConcurrency", "maxToolCalls", "maxModelRequests", "maxTokens", "maxBytes"],
-];
 
 const changes = [
   change(
