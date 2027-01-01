@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { expect, onTestFinished, vi } from "vitest";
 
+import { signedZero } from "../../../src/durable/encode-json.js";
 import { emptySettingsDigest } from "../../../src/saved/activate/settings/form.js";
 import type { SaveRequest } from "../../../src/saved/commands/request.js";
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
@@ -116,7 +117,7 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
     const window = issueSaveWindow(key, { restoreEpoch, principal, now: (rows[0] as { now: number }).now });
     const requestId = requestIdOf(window, randomUUID());
     const request = { ...heads, restoreEpoch, requestId, versions: [], reads: [], absentNames: [], ...sent };
-    return accept(JSON.stringify(request), { principal, installationId });
+    return accept(JSON.stringify(request, signedZero), { principal, installationId });
   }
 
   const owner = await open();

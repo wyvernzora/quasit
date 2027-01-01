@@ -11,6 +11,7 @@ import type { OpenedReview, OpeningOutcome } from "../../../src/saved/review/ope
 import type { CaseResult, Reviewing } from "../../../src/saved/review/reviewing.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import type { decisions } from "../durable/decisions.js";
+import { completed } from "../durable/saves.js";
 import { openPool } from "../store/database.js";
 
 import { producer } from "./body-streams.js";
@@ -64,9 +65,20 @@ export async function reviewWorkspace(url: string, opening: Pick<ReturnType<type
   const reviewCommand = async (sent: Readonly<Record<string, unknown>> = {}, principal = "ann") =>
     acceptReviewOf(await requestOf({ operation: "publication", caseIds: [], ...sent }, principal), principal);
 
+  /** Save these edits, by someone who saw the whole draft as it is. */
+  async function edit(...edits: readonly unknown[]) {
+    const inDraft = "AS member JOIN quasit_workspace AS head ON head.draft_snapshot = member.snapshot_id";
+    const versions = [
+      ...(await rowsOf(`SELECT task_id AS "taskId", version_id AS "versionId" FROM quasit_snapshot_task ${inDraft}`)),
+      ...(await rowsOf(`SELECT case_id AS "caseId", version_id AS "versionId" FROM quasit_snapshot_case ${inDraft}`)),
+    ];
+    return completed(await workspace.save({ edits, versions })).result;
+  }
+
   return {
     ...workspace,
     reviewing,
+    edit,
     publishers,
     results,
     reviewCommand,
@@ -77,3 +89,7 @@ export async function reviewWorkspace(url: string, opening: Pick<ReturnType<type
 }
 
 export type ReviewWorkspace = Awaited<ReturnType<typeof reviewWorkspace>>;
+
+export const createCase = (taskId: string | undefined, name: string) => ({
+  ...{ op: "createCase", taskId, name, inputText: "{}", fixtures: [] },
+});
