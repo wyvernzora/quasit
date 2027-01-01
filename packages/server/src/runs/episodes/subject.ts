@@ -1,11 +1,7 @@
 import { safeFailure } from "../../durable/safe-failure.js";
-import { type FailureSubject, storeFailure, storeRecovery } from "../../store/notices/events.js";
+import { type FailureEvent, type FailureSubject, storeFailure, storeRecovery } from "../../store/notices/events.js";
 import type { Queryable } from "../../store/queryable.js";
-
-/** What one attempt to start a workflow's run came to, each part of it reported by itself. */
-export type TriggerOutcome =
-  | { readonly kind: "source_failed" | "target_refused"; readonly failure: unknown }
-  | { readonly kind: "source_succeeded" | "target_admitted" | "busy" | "interrupted" | "stopped" };
+import type { EpisodeTransition, PollDecision } from "../../triggers/progress/outcome.js";
 
 /**
  * Store that the subject fails, in the caller's transaction. Returns the event of a new episode, or undefined if the
@@ -16,24 +12,28 @@ export async function recordFailure(session: Queryable, subject: FailureSubject,
 }
 
 /**
- * Store what an outcome says of the workflow's source or of its target, never of both. An attempt that was busy,
- * interrupted or stopped says nothing of either. Returns the event of a new episode, if one began.
+ * Store what was decided of the workflow's source and of its target, in the caller's transaction. Returns the events
+ * of the episodes that began.
+ *
+ * A start by a schedule has no source, so it preserves `sourceFailure`. Its admission clears `targetRefusal`, and its
+ * refusal enters it.
  */
-export async function recordTriggerOutcome(session: Queryable, workflowId: string, outcome: TriggerOutcome) {
-  const source = { kind: "source_failure", id: workflowId } as const;
-  const target = { kind: "target_refusal", id: workflowId } as const;
-  switch (outcome.kind) {
-    case "source_failed":
-      return recordFailure(session, source, outcome.failure);
-    case "target_refused":
-      return recordFailure(session, target, outcome.failure);
-    case "source_succeeded":
-      await storeRecovery(session, source);
-      return undefined;
-    case "target_admitted":
-      await storeRecovery(session, target);
-      return undefined;
-    default:
-      return undefined;
+export async function recordTransitions(
+  session: Queryable,
+  workflowId: string,
+  { sourceFailure, targetRefusal }: Pick<PollDecision, "sourceFailure" | "targetRefusal">,
+): Promise<FailureEvent[]> {
+  const source = await applyTransition(session, { kind: "source_failure", id: workflowId }, sourceFailure);
+  const target = await applyTransition(session, { kind: "target_refusal", id: workflowId }, targetRefusal);
+  return [source, target].filter(event => event !== undefined);
+}
+
+async function applyTransition(session: Queryable, subject: FailureSubject, transition: EpisodeTransition) {
+  if (transition.kind === "enter") {
+    return storeFailure(session, subject, transition.error);
   }
+  if (transition.kind === "clear") {
+    await storeRecovery(session, subject);
+  }
+  return undefined;
 }

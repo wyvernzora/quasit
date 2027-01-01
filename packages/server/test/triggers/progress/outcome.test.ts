@@ -15,7 +15,7 @@ const batch: PollFacts = {
   now,
 };
 const empty: PollFacts = { ...batch, result: { kind: "returned", items: [], cursor: 501 } };
-const timedOut: PollFacts = { ...batch, result: { kind: "failed", error: "deadline" } };
+const timedOut: PollFacts = { ...batch, result: { kind: "failed", error: "timeout" } };
 
 const preserve = { kind: "preserve" } as const;
 
@@ -34,7 +34,7 @@ function untouched(disposition: PollDecision["disposition"], occupancy: PollDeci
 const pending = untouched("pending", "hold");
 const recorded = { kind: "record", at: now } as const;
 
-test("a provisional timeout whose mandatory close fails is interrupted, not failed", () => {
+test("a provisional timeout is pending, and interrupted if its mandatory close fails", () => {
   const provisional: PollFacts = { ...batch, result: { kind: "provisional" }, settled: false };
   const closeFailed = (excluded: boolean, reconciled: boolean): PollFacts => ({
     ...provisional,
@@ -42,6 +42,7 @@ test("a provisional timeout whose mandatory close fails is interrupted, not fail
     result: { kind: "unknown", excluded, reconciled },
   });
   expect(decidePoll(provisional)).toEqual(pending);
+  expect(decidePoll({ ...provisional, settled: true })).toEqual(pending);
   expect(decidePoll(closeFailed(false, false))).toEqual(pending);
   expect(decidePoll(closeFailed(true, false))).toEqual(pending);
   expect(decidePoll(closeFailed(false, true))).toEqual(pending);
@@ -58,15 +59,11 @@ test.each([
   }
 });
 
-test("unresolved checks stay pending after the source settled", () => {
-  expect(decidePoll({ ...batch, result: { kind: "provisional" } })).toEqual(pending);
-});
-
 test("a checked failure is recorded at once and holds the trigger until the source settled", () => {
   const failed: PollDecision = {
     ...untouched("failed", "hold"),
     pollTime: recorded,
-    sourceFailure: { kind: "enter", error: "deadline" },
+    sourceFailure: { kind: "enter", error: "timeout" },
   };
   expect(decidePoll({ ...timedOut, settled: false })).toEqual(failed);
   expect(decidePoll(timedOut)).toEqual({ ...failed, occupancy: "release" });
@@ -124,11 +121,8 @@ const polledEmpty: PollDecision = {
   sourceFailure: { kind: "clear" },
 };
 
-test("an empty poll advances the cursor and leaves a refusal standing", () => {
+test("an empty poll advances the cursor, leaves a refusal standing and waits for a busy target", () => {
   expect(decidePoll(empty)).toEqual(polledEmpty);
-});
-
-test("an empty poll has nothing to refuse, but waits for a busy target", () => {
   expect(decidePoll({ ...empty, availability: { kind: "refused", error: "invalid" } })).toEqual(polledEmpty);
   expect(decidePoll({ ...empty, availability: { kind: "busy" } })).toEqual(untouched("busy", "release"));
 });

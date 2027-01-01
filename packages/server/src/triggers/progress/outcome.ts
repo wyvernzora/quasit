@@ -1,5 +1,7 @@
 import type { Json } from "@quasit/core";
 
+import type { SafeCode } from "../../durable/safe-failure.js";
+
 export type Disposition =
   "failed" | "interrupted" | "cancelled" | "superseded" | "busy" | "empty" | "refused" | "admitted";
 
@@ -9,14 +11,14 @@ export type PollResult =
   /** The source's end cannot be known, as when a mandatory close failed. */
   | { readonly kind: "unknown"; readonly excluded: boolean; readonly reconciled: boolean }
   /** A checked failure, an invalid output or a timeout included. */
-  | { readonly kind: "failed"; readonly error: string }
+  | { readonly kind: "failed"; readonly error: SafeCode }
   | { readonly kind: "returned"; readonly items: readonly Json[]; readonly cursor?: Json };
 
 /** Whether the target can take a batch now. A closed gate is temporary and is waited for until `waitUntil`. */
 export type Availability =
   | { readonly kind: "open" | "busy" }
   | { readonly kind: "closed"; readonly waitUntil: number }
-  | { readonly kind: "refused"; readonly error: string };
+  | { readonly kind: "refused"; readonly error: SafeCode };
 
 export interface PollFacts {
   /** The outcome already committed for this poll, which nothing that comes later revises. */
@@ -32,7 +34,7 @@ export interface PollFacts {
 }
 
 export type EpisodeTransition =
-  { readonly kind: "preserve" | "clear" } | { readonly kind: "enter"; readonly error: string };
+  { readonly kind: "preserve" | "clear" } | { readonly kind: "enter"; readonly error: SafeCode };
 
 export interface PollDecision {
   readonly disposition: Disposition | "pending";
