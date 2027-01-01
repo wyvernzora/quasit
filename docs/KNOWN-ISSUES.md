@@ -540,9 +540,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   own pool also outlasts the stop, and the session is given back once it is served. No decision goes
   wrong: after the unlock the waiting backends go away and the run is as it was. The library ends its
   own idle transactions after 60 seconds, so it takes a lock from elsewhere, such as a transaction that
-  an operator left open. Its run waits as long, within its time. The host of the durable runs starts the
-  passes, but the server does not open it yet. A fix would cancel the backend, or set a `lock_timeout`
-  on the decision.
+  an operator left open. Its run waits as long, within its time. The same holds for a decision that
+  waits for the workflow's row, and for the passes that give a workflow back
+  (`packages/server/src/saved/occupancy/release.ts`). The hosts of the runs start the passes, but the
+  server does not open them yet. A fix would cancel the backend, or set a `lock_timeout` on the
+  decision.
 - **Requests to cancel that keep arriving keep the pass from the ones it has to try again.** `passOnce`
   in `packages/server/src/durable/cancellation/pending.ts` tries the requests that failed before only
   after it has read a page that is not full. While every page is full, about 100 new requests in the
@@ -589,13 +591,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   is recorded twice. Its two callers, the decisions of a poll and of a slot of a schedule, hold the
   lock. `ON CONFLICT DO NOTHING` on the move is no fix by itself, since the poll would be ended though
   no run was queued for it. A fix must leave the poll open when nothing is inserted.
-- **A generation of a run's occupancy that is too large for its column is answered `unavailable`.**
-  The store accepts any safe whole number (`validGenerations` in
+- **A run whose row the library no longer has keeps its workflow.** The passes that give a workflow back
+  (`packages/server/src/saved/occupancy/release.ts`) look only at runs that the library still has. If
+  the row of a run is deleted while the run has its place, no later run enters that workflow. Nothing
+  calls `deleteWorkflows` (`packages/server/src/durable/maintenance/delete.ts`) for a saved run yet.
+  Whoever does must see first that the place of the run is closed.
+- **A server that takes over while the one before still acts gives back workflows too early.**
+  `takeOver` in `packages/server/src/saved/occupancy/take-over.ts` takes it that nothing of an earlier
+  process goes on. It ends the place of each run that has ended, and of each unfinished run of another
+  epoch. The lock of the database keeps a second server out. But one that has lost its lock needs about
+  20 seconds only to notice, and then has to stop. Until then its runs still act, while the next run of
+  the same workflow starts beside them. So two runs of one workflow can act outside at once, and send a
+  letter twice, say. That takes a lost connection and another server that starts at once. `takeOver`
+  also does not write in the session that has the lock, so a launch that loses the lock meanwhile can
+  still give a run its workflow back after the next server ended it. That workflow then stays busy until
+  the next launch, or until that run is cancelled. A fix would end the old process after a time of its
+  own, have the new server wait for as long, and write in the session that has the lock.
+- **A workflow whose place was given back while the clock of the database was ahead stays busy until
+  that time.** `giveBack` in `packages/server/src/saved/occupancy/place.ts` ends a place at the time of
+  the database, and a place that began before now and ends after it still counts (`findBlocker` in
+  `packages/server/src/store/occupancy/statements.ts`). So if a run begins, the clock goes ahead by an
+  hour, the run ends and the clock is set back, no run of the workflow starts for an hour. One that
+  allows overlap is held up only by a place in which a run waited, or stopped after it was cancelled. A
+  fix would count only places without an end for what starts now.
+- **A run that is cancelled while the runs are held keeps its workflow busy until the next launch.**
+  What gives a workflow back once its run has ended (`packages/server/src/saved/occupancy/release.ts`)
+  is part of a launch, and a launch that holds the runs has none of it. Until the next launch, a start
+  that somebody asks for is refused as busy, and a time of its schedule is decided as busy and does not
+  come back. Nothing is carried out before that launch anyway. A fix would look for ended runs while the
+  runs are held too.
+- **A run that was asked to cancel before its entry still loads its tasks.** The entry finds the request
+  and does not enter the run, but lets it go on to where a request is decided. So its tasks are loaded
+  for nothing. If they cannot be loaded, it ends by that failure, and the request is recorded as `lost`.
+  Nothing of a task is carried out either way. A fix would end the run as cancelled at its entry.
+- **The trace of a skipped run says that its end is missing.** A scheduled run that came too late or too
+  early ends as it should and has no steps. `#endOf` in
+  `packages/server/src/durable/history/inspect/trace.ts` answers `missing_end` for it, as for a run with
+  a lost end. Nothing shows a trace to anybody yet. A fix would give the trace what `scheduleSkips` in
+  `packages/server/src/store/schedules/start.ts` reads.
+- **A generation of a run's occupancy that is too large for its column is answered `unavailable`.** The
+  store accepts any safe whole number (`validGenerations` in
   `packages/server/src/store/occupancy/segment.ts`), but the column is a Postgres `integer`. `enter`,
   `drain` and `requeue` with 2^31 fail in the database, which aborts the caller's transaction, and
-  `drain` fails already at 2^31 − 1, since it also looks for the generation after. Nothing is written.
-  A run gets a new generation only when it is taken from an owner that was running it, so none gets
-  there. A fix would refuse a generation above the column's range as `invalid`.
+  `drain` fails already at 2^31 − 1, since it also looks for the generation after. Nothing is written. A
+  run gets a new generation at each launch that queues it again, so none gets there. A fix would refuse
+  a generation above the column's range as `invalid`.
 - **A read of a run's sealed argument can keep its place for as long as the library repeats its
   query.** The reader (`packages/server/src/durable/history/input.ts`) frees a place only once the
   library's call has settled, also when its caller has given up. A statement timeout bounds one query,
@@ -1610,8 +1650,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/schedules/start.ts` compares that claim with the slot, so a server whose
   clock is more than 30 seconds ahead of the other skips as `late` nearly every scheduled run, all but
   one that it claims before its slot. One that is more than 30 seconds behind can skip them as `early`.
-  Nothing calls it yet. A fix would measure the difference at the start of the server and report it, or
-  take the time of the claim from the database.
+  The entry of a saved run into its workflow asks it (`packages/server/src/saved/occupancy/enter.ts`),
+  but no server opens the host of saved runs yet. A fix would measure the difference at the start of the
+  server and report it, or take the time of the claim from the database.
 - **A database clock that was ahead once holds a schedule back until that time has come.** A slot is
   decided only if it is above every slot that was decided (`hindrance` in
   `packages/server/src/store/schedules/decide.ts`). So if the clock of the database was a year ahead
