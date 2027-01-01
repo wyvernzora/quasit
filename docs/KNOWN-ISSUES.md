@@ -1031,8 +1031,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `pendingFailures` in `packages/server/src/store/notices/pending.ts` compares every failure that is
   kept with its decision. With 100,000 failures, of which 10 were pending, one page took 87 ms. What
   tells of failures reads it when one was stored, when something else is live and once a minute, and
-  `GET /v2/notices` for each page. Only the failures of saved runs are ever deleted, with their run. A
-  fix would delete old failures that are decided, or keep an index of those that are pending.
+  `GET /v2/notices` for each page. What is deleted goes 30 days after it was decided, or with its run. A
+  fix would keep an index of those that are pending.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
   `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
@@ -1056,14 +1056,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   meanwhile. A full fix needs a time that the database cannot set back.
 - **A kind of record whose deletion fails each time keeps the kinds after it.** `keepCollecting` in
   `packages/server/src/saved/collection/keep.ts` begins each pass with the evidence of checks, then
-  takes snapshots and then receipts, and ends at the first failure. The log tells of it once. No stored
-  state is known that fails each time. A fix would go on with the next kind.
+  takes snapshots, receipts, failures and polls, and ends at the first failure. The log tells of it
+  once. No stored state is known that fails each time. A fix would go on with the next kind.
 - **Records that come faster than they are deleted keep the kinds after them.** `keepCollecting` in
   `packages/server/src/saved/collection/keep.ts` deletes one kind until nothing of it is left to go,
-  before it begins with the next. One transaction takes 200 pieces of evidence, 3 snapshots or 5,000
-  receipts, and they follow one another without a pause. One record of the kind that becomes due during
-  each transaction is enough, which is 7 to 50 in a second, without a pause. A fix would take one step
-  of each kind in turn.
+  before it begins with the next. One transaction takes 200 pieces of evidence, 3 snapshots, 5,000
+  receipts, or 500 failures or polls, and they follow one another without a pause. One record of the
+  kind that becomes due during each transaction is enough, which is 7 to 50 in a second, without a
+  pause. A fix would take one step of each kind in turn.
 - **What is kept lies before what may go.** Each transaction that deletes evidence reads the expired
   rows from the oldest on, and passes those that a run, a review, an activation or an accepted check of
   live code still names (`packages/server/src/store/saved/collect.ts`). With 99,000 that are kept, it
@@ -1890,12 +1890,24 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   after another, by a queue of its own (`packages/server/src/saved/polls/open.ts`,
   `packages/server/src/saved/host/prepare.ts`), since one reading can take as much memory as the largest
   versions may. Together they can take twice as much. A fix would give both the same queue.
-- **The attempts of polls are never deleted.** Each poll leaves a row in `quasit_poll_attempt`
-  (`packages/server/src/store/polls/schema.ts`), which names the activation that it was made under and
-  so keeps it, and one in `quasit_workflow_occupancy`. The rows of cursors and the predecessors of an
-  activation keep activations as well. Nothing that is served polls through it yet. A fix would delete
-  each decided attempt after a time, and its ended occupancy with it, since an attempt that is asked for
-  again while only its occupancy is left would be reserved and hold nothing.
+- **Cursors and predecessors keep activations.** Each activation names the one before it
+  (`packages/server/src/store/saved/schema.ts`), and a row of `quasit_cursor` names one too
+  (`packages/server/src/store/polls/schema.ts`). So all of them stay, each with its snapshot and its
+  settings. A fix would let the chain end somewhere, which its keys do not allow now, and then delete
+  the activations that nothing else names.
+- **A clock of the database that is ahead deletes polls and decided failures too early.**
+  `keepCollecting` in `packages/server/src/saved/collection/keep.ts` counts their 30 days by that clock.
+  It takes a clock that is ahead by days while a pass runs. What is pending stays, and history is lost.
+  If the last poll of a workflow goes, that workflow is polled at once after the next start. With a
+  clock that is 30 days ahead, what a poll occupied a moment ago goes too, so a slot of a schedule that
+  is decided late can be admitted where it had to be busy. A fix needs a time that the database cannot
+  set wrongly.
+- **A dismissal of a failure that is deleted at that moment can be answered `unavailable`.**
+  `readNotice` in `packages/server/src/store/notices/decided.ts` reads the failure and its decision in
+  two statements. If the failure goes between them, it looks pending and the key refuses the new
+  decision. Nothing is written, and a retry is answered `unknown`. It takes a new dismissal, 30 days
+  after the decision, at that very moment, since one that is sent again is answered from its receipt. A
+  fix would read both in one statement.
 - **A poll whose command is given a second ID is answered `unavailable`.** Once the first poll has
   ended, `reservePoll` (`packages/server/src/store/polls/`) with the same receipt and another ID fails
   on the unique key of `quasit_poll_attempt`. Nothing is written. `requestPoll` finds the receipt first,
