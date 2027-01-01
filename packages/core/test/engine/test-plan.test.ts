@@ -13,22 +13,6 @@ function graph() {
   return { ...testEngine([root], { root: callThrough }, { tools: [host] }), host };
 }
 
-it("reads a test plan that the options inherit, once", async () => {
-  const { engine, host, starts } = graph();
-  let reads = 0;
-  const options = Object.create({
-    get test() {
-      reads++;
-      return {};
-    },
-  }) as InvokeOptions;
-  const error = await failure(engine.invoke("root", { alias: "host", args: { key: "k" } }, options));
-  expect(error.code).toBe(codes.tool);
-  expect(host.execute).not.toHaveBeenCalled();
-  expect(reads).toBe(1);
-  expect((await starts(error.runId))[1]).toMatchObject({ name: "store/get", mode: "refused" });
-});
-
 it.each([
   ["null", null],
   ["false", false],

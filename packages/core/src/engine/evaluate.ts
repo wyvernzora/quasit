@@ -128,7 +128,9 @@ function timeOf({ clock, deadlineAt = Infinity }: EvaluatedRun, replay: Replay, 
 async function findRoot(host: EvaluationHost, run: EvaluatedRun) {
   const { data, bytes } = snapshotJson(run.input);
   const tools = engineTools(host.tools ?? [], host.sources ?? [])({});
-  const modes = run.test === undefined ? undefined : callModes(run.test, "exact");
+  // Read once, since a getter could answer the check and the use differently.
+  const { test } = run;
+  const modes = test === undefined ? undefined : callModes(test, "exact");
   const { tasks } = await host.tasks.snapshot();
   const drivers = new Map(Object.entries(host.drivers));
   const resolve = (name: string) => resolveTask(tasks, drivers, name);

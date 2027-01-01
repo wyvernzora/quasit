@@ -1,8 +1,18 @@
 import { expect, it } from "vitest";
 
-import { codes, type TestPlan } from "@quasit/core";
+import {
+  codes,
+  type EvaluatedRun,
+  evaluateRun,
+  inMemoryCatalog,
+  type Invocation,
+  type JsonObject,
+  type TestPlan,
+} from "@quasit/core";
 
 import { evaluating } from "../support/evaluating.js";
+import { ending, memoryJournal } from "../support/journal.js";
+import { callsOf } from "../support/recording/observations.js";
 import { callThrough, counted, task } from "../support/test-run.js";
 
 it.each([
@@ -26,4 +36,35 @@ it.each([
   expect(records).toEqual([]);
   expect(host.execute).not.toHaveBeenCalled();
   expect(opened).toEqual([]);
+});
+
+it("reads a test plan that the options inherit, once", async () => {
+  const host = counted("store/get");
+  const execution = ({ call, drained }: Invocation) => ({
+    run: (input: JsonObject) => {
+      const reply = call("get", input);
+      drained?.();
+      return reply;
+    },
+    dispose: () => Promise.resolve(),
+  });
+  const fake = {
+    versions: [1],
+    open: (_artifact: unknown, _contract: unknown, invocation: Invocation) => Promise.resolve(execution(invocation)),
+    close: () => Promise.resolve(),
+  };
+  const tasks = inMemoryCatalog([task("root", [{ alias: "get", target: "store/get" }])]);
+  const plans: TestPlan[] = [{}, { live: ["store/get"] }];
+  const inherited = {
+    get test() {
+      return plans.shift();
+    },
+  };
+  const run = Object.assign(Object.create(inherited) as EvaluatedRun, { task: "root", input: {} });
+  const { records, ...journal } = memoryJournal();
+  const { result } = evaluateRun({ tasks, drivers: { fake }, tools: [host], policy: () => true }, run, journal);
+  expect(await ending(result)).toMatchObject({ code: codes.tool });
+  expect(host.execute).not.toHaveBeenCalled();
+  expect(plans).toHaveLength(1);
+  expect(callsOf(records, "store/get")).toMatchObject([{ issue: { body: { mode: "refused" } } }]);
 });
