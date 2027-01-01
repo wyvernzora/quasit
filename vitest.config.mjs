@@ -12,7 +12,9 @@ const durableWorkers = 4;
 const durableDirectory = `${import.meta.dirname}/packages/server/test/durable`;
 // Absolute, since a relative pattern is read from the directory given with `--dir`. Vitest matches with tinyglobby,
 // whose escape keeps a path with pattern characters a path.
-const durableTests = `${escapePath(durableDirectory)}/**/*.test.ts`;
+// Left out are the files whose fake timers would stop the queue of the SDK runtime that durable tests share, for every
+// file after them. They run among the others, each in a process of its own.
+const durableTests = `${escapePath(durableDirectory)}/**/!(clock|limit|transport).test.ts`;
 
 /** Vitest does not hand `--dir` on to projects. */
 const passDirectory = {
