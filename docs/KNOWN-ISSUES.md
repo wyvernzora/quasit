@@ -435,15 +435,29 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   stand-in that never asks. A test of saved tasks calls a tool of a source as a live run does, without
   such a reader. The code and its tests in `packages/server/test/durable/discovery/isolated.test.ts`
   cover a path that nothing takes. A fix would remove both, or list the sources that have such a reader.
-- **A recorded answer of a saved case stands in a test run only for the very same input.** One that was
-  saved with its keys in another order, or with `0` for `-0`, is not found
-  (`packages/server/src/durable/admission/test-rules.ts`), since a task can tell the two apart. The call
-  then gets the fixed answer of the plan for that tool, runs on the private state of the test, or goes
-  out to the real connection if the plan lets that tool be called, and is refused only where the plan
-  has none of these. A call of another task runs that task. So a test can pass, fail or act for another
-  reason than its case says, and nobody is told that a recorded answer was missed. `openSavedHost`
-  carries such tests out, and the server does not open it yet. Before it does, a fix has to refuse a
-  case with two different answers for one input, and tell a missed answer as a case that is incomplete.
+- **A test of a saved case with very many steps can never pass.** `runTraceReader` reads at most 5,000
+  steps or 16 MiB of a run (`packages/server/src/durable/history/inspect/read.ts`), and a test beyond
+  that is `incomplete` with the reason `steps`. A review that asks for such a case cannot be finished
+  with it. A fix would judge the steps in pages.
+- **A case cannot show that a task sends a recorded tool an input that it refuses.** A tool with nothing
+  but recorded answers, that the test may not call, is refused before its contract is asked (`hostRun`
+  in `packages/core/src/call/dispatch.ts`). So the call counts as a missed answer and the test as
+  `incomplete`, though a live run would get the refusal of the contract. A tool without any answer is
+  refused alike, as an uncovered call, and so is an answered call beyond a limit of the task, such as
+  `maxToolCalls`. It takes a task that makes such a call and goes on without it. With a `mock` for the
+  tool the case passes. A fix would look at the input first.
+- **A damaged copy of what a test may do can hide the newest test of a case.** `newestTests` in
+  `packages/server/src/store/saved/admitted/newest-tests.ts` chooses by the clear copy beside the run,
+  and only the chosen one is held to what is sealed. If that copy of the newest test is damaged, a
+  review takes the one before it, or finds the results `unavailable` if the copy is no JSON any more. So
+  it does if `admitted_at`, which is not sealed, was changed. It takes a changed row. A fix would read
+  what is sealed of every test that is newer, and seal the time.
+- **A review reads the results of its cases one after another, at every look.** `caseResultsFrom` in
+  `packages/server/src/saved/tested/case-results.ts` takes about 12 ms for a small run, so a review of
+  thousands of cases takes minutes. Reviews wait for each other, so all others wait as long, and a look
+  goes on when whoever asked has left. A read that takes too long also keeps the only reader until it
+  ends, and the next review can be refused as `busy` meanwhile. A fix would read several at once, or
+  keep the verdict of a run that has ended.
 - **A call of a test run with a lost lease and an input that its tool refuses says `lease_lost`.** In a
   real run the tool looks first at an input that fits its schema and says `tool`, such as for a NUL in a
   key (`refuseLost` in `packages/server/src/durable/private/operations.ts`). Both change nothing. A fix
@@ -807,12 +821,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   answer that the tool could never give is found only when the run uses it, and one for a target that no
   task of the run binds is never found. A fix would check each one against the contract of its target,
   and refuse one without a target.
-- **A saved case can hold two recorded answers for the very same input.** Its save and its check
-  (`packages/server/src/saved/save/findings.ts`, `packages/server/src/saved/check/content/cases.ts`)
-  refuse a second `mock` of a target, but not that. The engine takes the first and says nothing of the
-  other (`packages/core/src/test-run/plan.ts`). An exploratory test is refused with such answers. A fix
-  would apply the same rule where a case is checked. Live code with such a case would then have to be
-  changed before a check after a release could accept it.
 - **Nothing reminds of the version of a saved run's argument when a shared part of its schema changes.**
   `savedRunVersion` (`packages/server/src/durable/frames/seal.ts`) has to be raised with any change of
   the schema of `run`, which takes the limits and the tools from the schemas of other frames. If it is
