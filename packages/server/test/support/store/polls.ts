@@ -7,7 +7,6 @@ import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
 import type { PollOwner } from "../../../src/durable/changes/owner.js";
 import type { PostgresStores } from "../../../src/store/open/postgres.js";
-import { failureEventTables } from "../../../src/store/notices/events.js";
 import { occupancySchema } from "../../../src/store/occupancy/schema.js";
 import { chooseCursor } from "../../../src/store/polls/choose.js";
 import { readCursor } from "../../../src/store/polls/cursor.js";
@@ -75,7 +74,7 @@ interface Deciding {
 export async function polledWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await savedWorkspace(url, opening);
   const { pool } = workspace;
-  await pool.query(`${occupancySchema}; ${failureEventTables}`);
+  await pool.query(occupancySchema);
   await pool.query("INSERT INTO quasit_workflow_guard VALUES ($1, 3, 5, 0, false)", [workflowId]);
   const live: { now: LivePoll | undefined } = { now: polling };
   const present: Present = () => Promise.resolve(live.now);

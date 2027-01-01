@@ -39,17 +39,20 @@ export type SubjectFailure = { readonly id: string } & (
 /** Why a run ended, where no code says it. */
 export type RunFailureReason = "failed" | "interrupted" | "timeout" | "stopped_unknown";
 
-/**
- * That a run or a subject failed. The kind, the subject and the episode are its key. It names no version of anything
- * and holds nothing of an error but its code, so it can be read whatever is in force by then. Its row also has what a
- * notice of it says.
- */
-export interface FailureEvent {
+export interface FailureKey {
   readonly kind: FailureSubject["kind"] | "run";
   /** The ID of the run or of the subject. */
   readonly subject: string;
   /** The digits of a bigint. The first is 1, which is also that of every run, since a run ends once. */
   readonly episode: string;
+}
+
+/**
+ * That a run or a subject failed. The kind, the subject and the episode are its key. It names no version of anything
+ * and holds nothing of an error but its code, so it can be read whatever is in force by then. Its row also has what a
+ * notice of it says.
+ */
+export interface FailureEvent extends FailureKey {
   readonly reason: SafeCode | RunFailureReason;
   /** Epoch milliseconds of the database's clock. */
   readonly occurredAt: number;
