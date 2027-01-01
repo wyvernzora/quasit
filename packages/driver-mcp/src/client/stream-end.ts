@@ -1,5 +1,7 @@
 import type { ProtocolError, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
+import { cancelledMethod } from "../http/cancellation.js";
+
 /** The JSON-RPC error code of a request whose response ended without its result. The SDK uses no such code. */
 const streamEndedCode = -32099;
 
@@ -24,14 +26,24 @@ export function endStreamsOnResponse(
   };
 }
 
-export function failRequestsOnStreamEnd(
+interface Network {
+  readonly answeredJson: (id: unknown) => boolean;
+  readonly cancel: (id: unknown) => void;
+}
+
+/** Fail a request whose stream ends without its result, and end one in the turn in which the SDK cancels it. */
+export function endRequests(
   transport: StreamableHTTPClientTransport,
   awaiting: Set<unknown>,
-  answeredJson: (id: unknown) => boolean,
+  { answeredJson, cancel }: Network,
 ) {
   const send = transport.send.bind(transport);
   // The transport reports a request's stream ending, but the client does not ask, so that request would wait.
   transport.send = (message, options) => {
+    if (!Array.isArray(message) && "method" in message && message.method === cancelledMethod) {
+      // Its cancellation takes several turns to come to the network, and until then the request could still be written.
+      cancel(message.params?.requestId);
+    }
     if (Array.isArray(message) || !("method" in message && "id" in message)) {
       return send(message, options);
     }

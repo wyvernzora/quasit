@@ -4,7 +4,7 @@ import type { Credential, GuardRequest } from "@quasit/connections";
 
 import { mcpFetch } from "../http/fetch.js";
 
-import { endStreamsOnResponse, failRequestsOnStreamEnd } from "./stream-end.js";
+import { endRequests, endStreamsOnResponse } from "./stream-end.js";
 
 /** The engine validates against the listed contract, so the SDK's own output check accepts everything. */
 const engineValidates: jsonSchemaValidator = {
@@ -42,11 +42,11 @@ export function mcpLink(
     { name: "quasit", version: "0.0.0" },
     { capabilities: {}, logger: {}, jsonSchemaValidator: engineValidates },
   );
-  const { fetch, settle, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, guardMessage);
+  const { fetch, settle, cancel, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, guardMessage);
   const transport = new StreamableHTTPClientTransport(endpoint, { fetch, reconnectionOptions: noResumption });
   const awaiting = new Set<unknown>();
   endStreamsOnResponse(transport, awaiting, settle);
-  failRequestsOnStreamEnd(transport, awaiting, answeredJson);
+  endRequests(transport, awaiting, { answeredJson, cancel });
   const ready = connected(client, transport, onClose);
   const close = async () => {
     await client.close().catch(() => undefined);

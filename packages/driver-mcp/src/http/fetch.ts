@@ -32,6 +32,7 @@ interface Message {
  * JSON response, which the SDK has read in full by the time its `send` resolves.
  * `guardMessage` makes the guard of each message from its JSON-RPC method, or from "response" for an answer to the
  * server. A request without a message, such as the one that ends a session, goes by its HTTP method.
+ * `cancel(id)` ends a request at once, as the cancellation does that the SDK sends for it some time later.
  * A cancellation has no guard, since it begins nothing and the host may have stopped the request itself. It is sent
  * once, for a request of this session that was written and has not ended, except `initialize`. Any other is taken
  * from the SDK and not sent.
@@ -71,7 +72,7 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessa
     return message.id === undefined ? headersOnly(send, init.signal) : sendRequest(session, message, send, init.signal);
   };
   const answeredJson = (id: unknown) => answeredAsJson.delete(id);
-  return { fetch: fetcher, settle, pending: () => tracked.size, answeredJson, close: sender.close };
+  return { fetch: fetcher, settle, cancel, pending: () => tracked.size, answeredJson, close: sender.close };
 }
 
 /** What one SDK client has under way. */

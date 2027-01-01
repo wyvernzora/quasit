@@ -135,6 +135,36 @@ it("refuses one of two calls at once and sends the other", async () => {
   expect(methods.filter(method => method === "tools/call")).toHaveLength(1);
 });
 
+it.each(["check", "hand-over"])("writes no call that is stopped in its %s, nor a cancellation of it", async where => {
+  const controller = new AbortController();
+  const stop = (moment: string, { method }: HandedRequest) => {
+    if (moment === where && method === "tools/call") {
+      controller.abort(new Error("stopped"));
+    }
+  };
+  const { methods, url } = await serveRaw([{ name: "write", inputSchema }], ({ id, method }, response) => {
+    if (method === "tools/call") {
+      answer(response, id, done);
+    }
+    return method === "tools/call";
+  });
+  const driver = mcpConnectionWith(
+    request => {
+      stop("hand-over", request);
+    },
+    request => {
+      stop("check", request);
+      return Promise.resolve();
+    },
+  );
+  const { policy, close } = openMcp(url, undefined, driver);
+  const [tool] = await policy.list(signal());
+  await expect(tool?.execute({}, controller.signal)).rejects.toThrow("Call failed for policy/write");
+  await new Promise(resolve => setTimeout(resolve, 50));
+  await close();
+  expect(methods).toEqual(["initialize", "notifications/initialized", "tools/list"]);
+});
+
 it("guards the end of a session by its HTTP method", async () => {
   const { received, origin } = await serve();
   const methods: string[] = [];
