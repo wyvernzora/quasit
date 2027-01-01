@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { codes, inMemoryRunStore, type Invocation, type JsonObject } from "@quasit/core";
 
 import { fixture } from "../support/budget.js";
+import { objects } from "../support/nested.js";
 import { failure } from "../support/run-failure.js";
 
 afterEach(() => {
@@ -274,4 +275,31 @@ it("traces a child call refused for its input size alike, whether a slot is free
   expect(free.plain).toEqual(queued.plain);
   // The input the callee refused is never captured.
   expect(queued.text + free.text).not.toContain("private");
+});
+
+it("charges nothing for a tool's result that nests too deeply, and records the failure", async () => {
+  const store = inMemoryRunStore();
+  const { engine, write } = fixture(
+    async ({ call }, name) => {
+      if (name !== "root") {
+        return { ran: name };
+      }
+      await expect(call("write", {})).rejects.toMatchObject({ code: codes.invalid });
+      return call("child", {});
+    },
+    { maxBytes: 1000 },
+    {},
+    { store },
+  );
+  // Its text alone would take more than the budget.
+  write.mockResolvedValue(objects(257));
+  const { runId, output } = await engine.invoke("root", {});
+  expect(output).toEqual({ ran: "child" });
+  const events = (await store.read(runId))?.events ?? [];
+  expect(events.filter(({ type }) => type === "finished")).toMatchObject([
+    { status: "failed", error: codes.invalid },
+    { status: "succeeded" },
+    { status: "succeeded" },
+  ]);
+  await engine.close();
 });

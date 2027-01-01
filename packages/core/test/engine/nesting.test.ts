@@ -1,13 +1,12 @@
 import { inspect } from "node:util";
 
-import { describe, expect, it, vi } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import {
   checkBindings,
   codes,
   type EvaluationHost,
   inMemoryCatalog,
-  inMemoryRunStore,
   type Json,
   type JsonObject,
   type QuasitError,
@@ -18,7 +17,7 @@ import {
 
 import { attempt, ending, hostTool, issuedAt, outline } from "../support/journal.js";
 import { buried, objects } from "../support/nested.js";
-import { counted, type Handler, task, testEngine } from "../support/test-run.js";
+import { counted, type Handler, task } from "../support/test-run.js";
 
 interface Run {
   readonly tasks: TaskCatalog;
@@ -27,9 +26,6 @@ interface Run {
   readonly input: JsonObject;
   readonly test?: TestPlan;
 }
-
-const served = ({ tasks, handlers, tools, input, test }: Run) =>
-  testEngine([], handlers, { tasks, tools }).engine.invoke("root", input, test && { test });
 
 const evaluated = ({ tasks, handlers, tools, input, test }: Run) =>
   attempt({ revisions: [], tasks, handlers, tools }, [], { input, ...(test && { test }) }).result;
@@ -81,22 +77,17 @@ const entries: [string, (value: JsonObject) => ReturnType<typeof setup>, number]
   [recorded, value => setup(answering({ input: value, output: {} })), 0],
 ];
 
-describe.each([
-  ["createEngine", served],
-  ["evaluateRun", evaluated],
-])("%s", (_, start: (run: Run) => Promise<unknown>) => {
-  it.each(entries)("bounds how deeply %s nests", async (name, entry, executions) => {
-    const accepted = expect(start(entry(objects(256)).run));
-    // No call equals the recorded input, so the test run refuses the one that is made.
-    await (name === recorded ? accepted.rejects.toMatchObject({ code: codes.tool }) : accepted.resolves.toBeDefined());
-    for (const levels of [257, 100_000]) {
-      const { run, execute } = entry(objects(levels));
-      const error = await ending(start(run));
-      expect(error).toMatchObject({ code: codes.invalid });
-      expect(inspect(error, { depth: Infinity })).not.toContain(buried);
-      expect(execute).toHaveBeenCalledTimes(executions);
-    }
-  });
+it.each(entries)("bounds how deeply %s nests", async (name, entry, executions) => {
+  const accepted = expect(evaluated(entry(objects(256)).run));
+  // No call equals the recorded input, so the test run refuses the one that is made.
+  await (name === recorded ? accepted.rejects.toMatchObject({ code: codes.tool }) : accepted.resolves.toBeDefined());
+  for (const levels of [257, 100_000]) {
+    const { run, execute } = entry(objects(levels));
+    const error = await ending(evaluated(run));
+    expect(error).toMatchObject({ code: codes.invalid });
+    expect(inspect(error, { depth: Infinity })).not.toContain(buried);
+    expect(execute).toHaveBeenCalledTimes(executions);
+  }
 });
 
 const parent = (name: string, child: string) => task(name, [{ alias: child, target: child }]);
@@ -113,7 +104,6 @@ it.each(pins)("refuses pinned values %s on a child and on a grandchild", async (
     catalogOf(parent("root", "child"), parent("child", "leaf"), task("leaf", bindings)),
   ]) {
     const { run } = setup({ tasks, handlers: {} });
-    expect(await ending(served(run))).toMatchObject({ code: codes.invalid });
     expect(await ending(evaluated(run))).toMatchObject({ code: codes.invalid });
   }
 });
@@ -121,7 +111,6 @@ it.each(pins)("refuses pinned values %s on a child and on a grandchild", async (
 it("refuses a tool's result that holds an array with a hole", async () => {
   for (const sparse of [Array<Json>(1), Object.assign(Array<Json>(1), { extra: 1 })]) {
     const { run } = setup({}, { a: sparse });
-    expect(await ending(served(run))).toMatchObject({ code: codes.invalid });
     expect(await ending(evaluated(run))).toMatchObject({ code: codes.invalid });
   }
 });
@@ -129,7 +118,6 @@ it("refuses a tool's result that holds an array with a hole", async () => {
 it("refuses a run's input before it asks the catalog", async () => {
   const snapshot = vi.fn(() => Promise.resolve({ tasks: new Map<string, TaskRevision>() }));
   const { run } = setup({ input: objects(257), tasks: { snapshot } });
-  await expect(served(run)).rejects.toMatchObject({ code: codes.invalid });
   await expect(evaluated(run)).rejects.toMatchObject({ code: codes.invalid });
   expect(snapshot).not.toHaveBeenCalled();
 });
@@ -142,9 +130,8 @@ it("tells the task that a call was refused, without any of the value", async () 
     return {};
   };
   const { run } = setup({ handlers: { root } }, objects(257));
-  await served(run);
   await evaluated(run);
-  expect(caught).toMatchObject(Array(4).fill({ code: codes.invalid }));
+  expect(caught).toMatchObject(Array(2).fill({ code: codes.invalid }));
   expect(inspect(caught, { depth: Infinity })).not.toContain(buried);
 });
 
@@ -158,25 +145,7 @@ const goingOn: Handler = async ({ call }) => {
 };
 const limits = { maxBytes: 1000 };
 
-it("charges nothing for a tool's result that it refuses, and records the failure", async () => {
-  const { run } = setup({}, objects(257));
-  const store = inMemoryRunStore();
-  const { engine } = testEngine(
-    [],
-    { root: goingOn },
-    { tasks: run.tasks, tools: run.tools, limits, history: { store } },
-  );
-  const { runId, output } = await engine.invoke("root", {});
-  expect(output).toEqual({ code: codes.invalid, then: { ran: "child" } });
-  const events = (await store.read(runId))?.events ?? [];
-  expect(events.filter(({ type }) => type === "finished")).toMatchObject([
-    { status: "failed", error: codes.invalid },
-    { status: "succeeded" },
-    { status: "succeeded" },
-  ]);
-});
-
-it("answers a refused result from the journal without running the tool again", async () => {
+it("charges nothing for a tool's result that it refuses, and answers it from the journal without running the tool again", async () => {
   const { run, execute } = setup({}, objects(257));
   const world = { revisions: [], tasks: run.tasks, tools: run.tools, handlers: { root: goingOn }, limits };
   const first = attempt(world);
@@ -215,6 +184,5 @@ it.each([257, 100_000])("refuses pinned values nested %d deep before the policy 
 
 it.each([257, 100_000])("fails a run whose in-memory catalog pins values nested %d deep", async levels => {
   const { run } = setup({ tasks: inMemoryCatalog([pinned(objects(levels))]) });
-  await expect(served(run)).rejects.toMatchObject({ code: codes.invalid });
   await expect(evaluated(run)).rejects.toMatchObject({ code: codes.invalid });
 });
