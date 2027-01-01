@@ -144,20 +144,9 @@ const changing = (database: string, change: string, value?: string) => (id: stri
     value === undefined ? [id] : [id, value],
   );
 
-durableTest.for([
-  { what: "neither answered nor failed", change: "output = NULL", end: "record_unreadable" },
-  { what: "both answered and failed", change: "error = output", end: "record_unreadable" },
-  {
-    what: "answered no text",
-    change: `output = '{"json":7,"__dbos_serializer":"superjson"}'`,
-    end: "record_unreadable",
-  },
-  { what: "is in no known format", change: "serialization = 'another'", end: "record_unreadable" },
-  { what: "is of another application", change: "application_name = 'another'", end: "record_unreadable" },
-  { what: "is a child run", change: "child_workflow_id = 'another'", end: "record_unreadable" },
-])("a run with a saved step that $what ends as $end, without a mark", async ({ change, end }, { durable }) => {
-  const run = await takenUp(durable, one, { change: changing(durable.database, change) });
-  expect(run).toMatchObject({ end, marks: [], isUntouched: true, made: nothing });
+durableTest("a run with a saved step that cannot be read ends as that, without a mark", async ({ durable }) => {
+  const run = await takenUp(durable, one, { change: changing(durable.database, "output = NULL") });
+  expect(run).toMatchObject({ end: "record_unreadable", marks: [], isUntouched: true, made: nothing });
   expect(run.log).toContain('"level":"error","msg":"run not evaluated"');
 });
 

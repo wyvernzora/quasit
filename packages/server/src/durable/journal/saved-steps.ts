@@ -8,7 +8,7 @@ import {
 } from "../library.js";
 import { type Reading, readPatiently, refuseStopped } from "../patient-read.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
-import { safeFailure } from "../safe-failure.js";
+import { type SafeCode, safeFailure } from "../safe-failure.js";
 import type { Operation } from "../sealed-record.js";
 
 const waiting = { msg: "run waiting for its saved steps", code: "saved_steps_timeout" };
@@ -16,6 +16,11 @@ const waiting = { msg: "run waiting for its saved steps", code: "saved_steps_tim
 /** A step that the run has saved, with what it answered, still sealed. */
 export interface SavedOperation extends Operation {
   readonly sealed: string;
+}
+
+/** A step that the library stored as failed, of which only the code is told. */
+export interface FailedOperation extends Operation {
+  readonly failure: SafeCode;
 }
 
 /**
@@ -32,24 +37,30 @@ export async function* savedOperations(id: string, reading: Reading): AsyncGener
     if (!row) {
       return;
     }
-    yield await savedOperation(id, row);
+    const operation = await decodedOperation(id, row);
+    if ("failure" in operation) {
+      throw refusalOf(operation);
+    }
+    yield operation;
   }
 }
 
-async function savedOperation(id: string, row: StoredOperation): Promise<SavedOperation> {
-  const { function_id: position, function_name: name, output, error, serialization } = row;
+/** The step that a row of the run holds, from nothing but the row. A row that is not one of this server's is refused. */
+export async function decodedOperation(id: string, row: StoredOperation): Promise<SavedOperation | FailedOperation> {
+  const { function_id: position, function_name, output, error, serialization } = row;
+  const name = function_name ?? "";
   // Of a step that failed the library keeps an error, and of any other an output.
   if (!isOwn(id, row) || (output === null) === (error === null)) {
     throw new RecordRefusal(refusalCodes.unreadable);
   }
   if (error !== null) {
-    throw refusalOf(position, await decoded(readStoredError(error, serialization)));
+    return { position, name, failure: safeFailure(await decoded(readStoredError(error, serialization))).code };
   }
   const sealed = await decoded(readStoredValue(output, serialization));
   if (typeof sealed !== "string") {
     throw new RecordRefusal(refusalCodes.unreadable);
   }
-  return { position, name: name ?? "", sealed };
+  return { position, name, sealed };
 }
 
 /** The server starts no child of a run, and the row of one holds no frame. */
@@ -66,8 +77,7 @@ const decoded = <T>(value: Promise<T>) =>
  * Why a run ends that saved this error in place of a step. The refusal of its record is kept. Any other code is of the
  * step alone and no outcome of the run, not even that its time was over.
  */
-function refusalOf(position: number, error: unknown) {
-  const { code } = safeFailure(error);
-  const refused = Object.values(refusalCodes).find(known => known === code);
+function refusalOf({ position, failure }: FailedOperation) {
+  const refused = Object.values(refusalCodes).find(known => known === failure);
   return refused ? new RecordRefusal(refused) : new Error(`The saved step ${String(position)} is a failure`);
 }

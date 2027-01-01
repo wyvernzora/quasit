@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { decodedOperation } from "../../../dist/durable/journal/saved-steps.js";
 import { readSchedule } from "../../../dist/durable/patient-read.js";
 import { asAdmin, randomName } from "../../support/store/database.js";
 import { durableProcess } from "../../support/durable/child.ts";
@@ -35,6 +36,23 @@ async function output(server: Server, database: string, id: string) {
 
 it("a server tries the read again after 1, 2 and 4 seconds, then about a minute apart", () => {
   expect(readSchedule).toEqual({ soonMs: [1_000, 2_000, 4_000], slowMs: 60_000 });
+});
+
+const stored = {
+  ...{ workflow_uuid: "one", function_id: 2, function_name: "name", error: null, child_workflow_id: null },
+  ...{ output: '{"json":"sealed","__dbos_serializer":"superjson"}', serialization: "js_superjson" },
+  application_name: "quasit",
+};
+
+it.each([
+  ["both answered and failed", { error: stored.output }],
+  ["answered no text", { output: '{"json":7,"__dbos_serializer":"superjson"}' }],
+  ["is in no known format", { serialization: "another" }],
+  ["is of another application", { application_name: "another" }],
+  ["is a child run", { child_workflow_id: "another" }],
+])("a saved step that %s is unreadable", async (_, changed) => {
+  expect(await decodedOperation("one", stored)).toEqual({ position: 2, name: "name", sealed: "sealed" });
+  await expect(decodedOperation("one", { ...stored, ...changed })).rejects.toThrow(/^record_unreadable$/);
 });
 
 /** Wait until this many reads of the saved steps, one after another, have waited for the lock. */

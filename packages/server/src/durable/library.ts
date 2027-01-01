@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { ConfiguredInstance, DBOS, type DBOSConfig, Error as LibraryError } from "@dbos-inc/dbos-sdk";
 import { assertStillOwnsWorkflow } from "@dbos-inc/dbos-sdk/datasource";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
-import { deserializeValue, reviveResError } from "@dbos-inc/dbos-sdk/internal/serialization";
+import { DBOSJSON, deserializeValue, reviveResError } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
 
 import { localChangePool } from "./local-change.js";
@@ -191,13 +191,11 @@ export interface StoredOperation {
 export const storedOperations = (id: string, limit: number, offset: number): Promise<StoredOperation[]> =>
   launchedDatabase().getAllOperationResults(id, limit, offset, true);
 
-/** What a step answered, from the text and the format that the library stored. */
-export const readStoredValue = (text: string | null, format: string | null) =>
-  deserializeValue(text, format, launchedDatabase().serializer);
+/** What a step answered, from the text and the format that the library stored. No launch sets another serializer. */
+export const readStoredValue = (text: string | null, format: string | null) => deserializeValue(text, format, DBOSJSON);
 
 /** As `readStoredValue`, what a step threw. */
-export const readStoredError = (text: string | null, format: string | null) =>
-  reviveResError(text, format, launchedDatabase().serializer);
+export const readStoredError = (text: string | null, format: string | null) => reviveResError(text, format, DBOSJSON);
 
 function launchedDatabase() {
   const database = DBOSExecutor.globalInstance?.systemDatabase;
