@@ -1,4 +1,11 @@
-import { missingEvidence, type Progress, reuseProgress, sameEvidence, type StreamEvidence } from "./stream.js";
+import {
+  missingEvidence,
+  type Progress,
+  type Reuse,
+  reuseProgress,
+  sameEvidence,
+  type StreamEvidence,
+} from "./stream.js";
 
 /** What a poll was reserved under, or what an operator was shown. */
 export interface Observation {
@@ -46,26 +53,32 @@ export function stillCurrent(observed: Observation, now: TriggerProgress) {
   );
 }
 
-function keepRefusal(confirmation: Confirmation & { choice: "keep" }, now: TriggerProgress) {
-  const reuse = reuseProgress(now.progress, now.currentStream);
+type Questioned = Extract<Reuse, { readonly kind: "unproven" | "changed" }>;
+
+function keepRefusal(confirmation: Confirmation & { choice: "keep" }, reuse: Questioned) {
   if (reuse.kind === "unproven") {
     return "unproven";
   }
-  if (reuse.kind === "changed" && reuse.requires === "clear") {
+  if (reuse.requires === "clear") {
     return "clear required";
   }
   if (!confirmation.authorized) {
     return "unauthorized";
   }
-  return reuse.kind === "changed" && !confirmation.attestedCompatible ? "unattested" : undefined;
+  return confirmation.attestedCompatible ? undefined : "unattested";
 }
 
 function refusal(confirmation: Confirmation, now: TriggerProgress) {
   if (!stillCurrent(confirmation.observed, now)) {
     return "stale";
   }
+  const reuse = reuseProgress(now.progress, now.currentStream);
+  if (reuse.kind !== "unproven" && reuse.kind !== "changed") {
+    // The next poll goes on by itself, so there is nothing to choose.
+    return "stale";
+  }
   if (confirmation.choice === "keep") {
-    return keepRefusal(confirmation, now);
+    return keepRefusal(confirmation, reuse);
   }
   // Clearing needs no proof of the stream it leaves, only of the one it binds.
   return missingEvidence(now.currentStream).length > 0 ? "unproven" : undefined;

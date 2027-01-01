@@ -1,6 +1,6 @@
 import type { Json } from "@quasit/core";
 
-const evidenceFields = [
+export const evidenceFields = [
   "workflowId",
   "sourceId",
   "account",
@@ -50,7 +50,10 @@ export function sameEvidence(before: StreamEvidence, after: StreamEvidence) {
   return changedEvidence(before, after).length === 0;
 }
 
-/** Whether a poll of the current stream may use the saved progress. A first use binds progress without a cursor. */
+/**
+ * Whether a poll of the current stream may use the saved progress. Where no cursor was ever returned there is nothing
+ * that a changed source could misread, so that is bound anew. A cursor that is null is one that was returned.
+ */
 export function reuseProgress(saved: Progress | undefined, current: StreamEvidence): Reuse {
   const unproven = new Set([...missingEvidence(current), ...(saved ? missingEvidence(saved.stream) : [])]);
   if (unproven.size > 0) {
@@ -62,6 +65,9 @@ export function reuseProgress(saved: Progress | undefined, current: StreamEviden
   const changed = changedEvidence(saved.stream, current);
   if (changed.length === 0) {
     return { kind: "reuse", progress: saved };
+  }
+  if (saved.cursor === undefined) {
+    return { kind: "bind", progress: { stream: current, revision: saved.revision + 1n } };
   }
   const requires = changed.some(field => streamFields.has(field)) ? "clear" : "choice";
   return { kind: "changed", changed, requires };

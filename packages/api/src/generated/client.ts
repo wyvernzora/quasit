@@ -27,6 +27,14 @@ import type {
 } from './types/checkDraftRequest.js';
 
 import type {
+  CursorChoiceCompleted
+} from './types/cursorChoiceCompleted.js';
+
+import type {
+  CursorChoiceRequest
+} from './types/cursorChoiceRequest.js';
+
+import type {
   DismissalCompleted
 } from './types/dismissalCompleted.js';
 
@@ -1775,5 +1783,29 @@ export const readSavedWorkflowStates = async ( options?: Parameters<typeof send>
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getChooseCursorUrl = (workflowId: SavedId,) => {
+
+
+
+
+  return `/v2/workflows/${workflowId}/cursor`
+}
+
+/**
+ * For a workflow whose `cursor` is `changed`, which is not polled until then. Of the source as it is now, the next poll goes on from the cursor with `keep` and begins anew with `clear`. The choice is about what was `observed`. If anything of that is another by now, the `cursor` is not `changed` or the workflow is gone, the answer is `409` with `stale`. A poll that still goes on does not change the cursor any more. With `422`, `clear_required` is a `keep` of a source that reads something else now, for which the cursor means nothing, and `unattested` is one without `attestedCompatible`. The same request sent again answers the first result, also once the workflow is gone, so send it again after a `503` or a `504`, which do not say whether it was carried out.
+ * @summary Keep or clear the cursor of a source that changed
+ */
+export const chooseCursor = async (workflowId: SavedId,
+    cursorChoiceRequest: CursorChoiceRequest, options?: Parameters<typeof send>[1]): Promise<CursorChoiceCompleted | SavedPendingResponse> => {
+
+  return send<CursorChoiceCompleted | SavedPendingResponse>(getChooseCursorUrl(workflowId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', cursorChoiceRequest, options?.headers)
   }
 );}

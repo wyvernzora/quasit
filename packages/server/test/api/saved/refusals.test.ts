@@ -21,6 +21,12 @@ const gets = unserved.flatMap(([path, item]) => ("get" in item ? [path] : []));
 const save = JSON.parse(requestText({ edits: [{ op: "createTask", name: "one", source: "" }] })) as StartRequest;
 const { installationId, restoreEpoch, requestId } = save;
 
+const stream = {
+  ...{ workflowId: "w1", sourceId: "t1", account: "a", destination: "d" },
+  ...{ sourceClosureDigest: "s", format: "f", contract: "c", settingsDigest: "e" },
+};
+const observed = { live: "a1", actionGeneration: "1", cursorRevision: "1", savedStream: stream, currentStream: stream };
+
 /** A body for each operation that reads one. */
 const bodies: Readonly<Record<string, object>> = {
   "/v2/workspace/read": { taskIds: [], caseIds: [], names: [] },
@@ -40,6 +46,7 @@ const bodies: Readonly<Record<string, object>> = {
   "/v2/reviews/{reviewId}/examine": {},
   "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
   "/v2/notices/dismiss": { requestId, failure: { kind: "run", subject: "r1", episode: "1" }, reason: "known" },
+  "/v2/workflows/{workflowId}/cursor": { requestId, choice: "clear", observed },
   "/v2/settings/changes": JSON.parse(operationText({ changes: [token] })) as object,
 };
 
@@ -94,6 +101,8 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["POST", "/v2/polls/{decisionId}/stop", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
   ["GET", "/v2/workflows/state", noReading],
+  ["POST", "/v2/workflows/{workflowId}/cursor", noOperating],
+  ["POST", "/v2/workflows/{workflowId}/cursor", noReading],
 ];
 
 /** What a caller gets for each reason of a service. */
@@ -165,6 +174,9 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   not_found: [404, "not_found"],
   unfinished: [409, "conflict", "unfinished"],
   unknown_item: [422, "rejected", "unknown_item"],
+  unproven: [422, "rejected", "unproven"],
+  clear_required: [422, "rejected", "clear_required"],
+  unattested: [422, "rejected", "unattested"],
   secret_name: [400, "invalid", "secret_name"],
   secret_value: [400, "invalid", "secret_value"],
 };

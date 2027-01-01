@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Json } from "@quasit/core";
 
 import type { PollOwner } from "../../durable/changes/owner.js";
-import { type Progress, type Reuse, reuseProgress, type StreamEvidence } from "../../triggers/progress/stream.js";
+import { type Progress, type Reuse, reuseProgress } from "../../triggers/progress/stream.js";
 import { validText } from "../failure.js";
 import { postgresOccupancyStore } from "../occupancy/store.js";
 import type { Queryable } from "../queryable.js";
@@ -93,20 +93,9 @@ async function hindrance(session: Queryable, { workflowId, origin }: PollRequest
   return blocker ? refused("busy") : undefined;
 }
 
-/**
- * Whether the stream that is live may be read on from what is saved. Where no cursor was ever returned there is nothing
- * that a changed source could misread, so the row is bound anew. A cursor that is null is one that was returned.
- */
-export function reuseSaved(saved: Progress | undefined, current: StreamEvidence): Reuse {
-  const reuse = reuseProgress(saved, current);
-  return saved && reuse.kind === "changed" && saved.cursor === undefined
-    ? { kind: "bind", progress: { stream: current, revision: saved.revision + 1n } }
-    : reuse;
-}
-
 /** The progress to go on from, which is bound to the stream that is live now if it was not bound before. */
 async function confirmed(session: Queryable, key: SourceKey, live: LivePoll, activationId: string) {
-  const reuse = reuseSaved(await readCursor(session, key), streamOf(live, key.workflowId));
+  const reuse = reuseProgress(await readCursor(session, key), streamOf(live, key.workflowId));
   if (reuse.kind === "bind") {
     await bindCursor(session, key, reuse.progress, activationId);
   }

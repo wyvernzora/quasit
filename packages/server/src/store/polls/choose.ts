@@ -25,10 +25,11 @@ const bindingOf = ({ stream, revision }: Progress): Binding => ({ stream, revisi
 
 /**
  * Bind the cursor of the workflow's source to the stream that is live, and keep it or clear it, as an operator chose
- * who saw both streams and the revision. A choice made about anything else than what is there now is refused and writes
- * nothing. Every other raises the revision, so that no choice made before it and no poll under way goes on from it.
+ * who saw both streams and the revision. A choice made about anything else than what is there now, or about a source
+ * that the next poll reads on without a choice, is refused and writes nothing. Every other raises the revision, so that
+ * no choice made before it and no poll under way goes on from it.
  *
- * Who chose is not stored here. The caller stores it with the answer, in the receipt of the command.
+ * Who chose is not stored. The caller stores the answer, in the receipt of the command.
  */
 export async function chooseCursor(
   session: Queryable,

@@ -6,6 +6,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { settledOutcome as settledDismissal } from "../../runs/notices/dismissal/outcome.js";
 import { settledOutcome as settledChange } from "../../saved/activate/selection.js";
 import { recordedPoll } from "../../saved/polls/command/result.js";
+import { settledOutcome as settledChoice } from "../../saved/polls/choice/outcome.js";
 import { settledOutcome as settledPublication } from "../../saved/publish/select.js";
 import { settledOutcome as settledOpening } from "../../saved/review/open.js";
 import { settledOutcome as settledSave } from "../../saved/save/selection.js";
@@ -16,6 +17,7 @@ import { type FoundCommand, lookUpCommand, type SentCommand } from "../../store/
 
 import { told as toldPublication } from "./activations.js";
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
+import { mayChoose, toldChoice } from "./cursor.js";
 import { failures } from "./failures.js";
 import { toldDismissal } from "./notices.js";
 import { begunPoll } from "./polls.js";
@@ -68,6 +70,12 @@ const poll: Operation = {
     answer(c, await begunPoll(services, requestId, await recordedPoll(services.saving.reads, recorded))),
 };
 
+const cursorChoice: Operation = {
+  right: mayChoose,
+  tell: async (c, { saving: { reads } }, { requestId }, recorded) =>
+    toldChoice(c, settledChoice(requestId, { ...recorded, heads: await readHeads(reads) })),
+};
+
 /** By the name that the receipts have for each. A result is read by the operation that made it and by nothing else. */
 const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
   [
@@ -92,6 +100,7 @@ const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
   ["rollback", publication],
   ["operate", settingsChange],
   ["dismiss", dismissal],
+  ["cursor", cursorChoice],
 ]);
 
 /** Whether the principal has the right to any of the operations. Of which one a command is, only its receipt says. */

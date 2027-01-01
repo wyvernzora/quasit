@@ -4,7 +4,7 @@ import { holdOwner, OwnerLostError } from "../../../dist/durable/changes/owner.j
 import { holdPoll } from "../../../src/store/polls/hold.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
-import { asked, polledWorkspace, type PolledWorkspace, timed } from "../../support/store/polls.js";
+import { asked, evidence, polledWorkspace, type PolledWorkspace, timed } from "../../support/store/polls.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -17,7 +17,14 @@ const losses: [string, (world: PolledWorkspace, owner: Awaited<ReturnType<Polled
     ["it is decided", ({ decide }, owner) => decide(owner, { kind: "failed", error: "timeout" }, { settled: false })],
     ["its action changed", guardWith("action_generation = 5")],
     ["its timer changed", guardWith("timer_generation = 6")],
-    ["its cursor was cleared", async ({ choose, observed }) => choose("clear", await observed())],
+    [
+      "its cursor was cleared",
+      async ({ change, choose, observed, returned }) => {
+        await returned(500);
+        change({ evidence: { ...evidence, sourceClosureDigest: "closure-2" } });
+        expect(await choose("clear", await observed())).toMatchObject({ kind: "chosen" });
+      },
+    ],
     ["another server took over", ({ pool }) => pool.query("UPDATE quasit_workspace SET owner_generation = 1")],
   ];
 

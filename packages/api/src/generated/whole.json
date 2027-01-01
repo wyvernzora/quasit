@@ -3394,6 +3394,80 @@
           }
         }
       }
+    },
+    "/v2/workflows/{workflowId}/cursor": {
+      "post": {
+        "operationId": "chooseCursor",
+        "x-internal": true,
+        "summary": "Keep or clear the cursor of a source that changed",
+        "description": "For a workflow whose `cursor` is `changed`, which is not polled until then. Of the source as it is now, the next poll goes on from the cursor with `keep` and begins anew with `clear`. The choice is about what was `observed`. If anything of that is another by now, the `cursor` is not `changed` or the workflow is gone, the answer is `409` with `stale`. A poll that still goes on does not change the cursor any more. With `422`, `clear_required` is a `keep` of a source that reads something else now, for which the cursor means nothing, and `unattested` is one without `attestedCompatible`. The same request sent again answers the first result, also once the workflow is gone, so send it again after a `503` or a `504`, which do not say whether it was carried out.\n",
+        "parameters": [
+          {
+            "name": "workflowId",
+            "in": "path",
+            "required": true,
+            "description": "The ID of a workflow of the live settings.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CursorChoiceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the cursor belonged to before the choice and belongs to after it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CursorChoiceCompleted"
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/SavedPending"
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/SavedExpired"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8061,6 +8135,9 @@
               "missing_stamp",
               "edited",
               "replaced",
+              "unproven",
+              "clear_required",
+              "unattested",
               "secret_name",
               "secret_value",
               "too_many_runs",
@@ -8933,6 +9010,9 @@
               },
               {
                 "$ref": "#/components/schemas/SavedPoll"
+              },
+              {
+                "$ref": "#/components/schemas/CursorChoiceResult"
               }
             ]
           },
@@ -11143,6 +11223,109 @@
           "settingsDigest": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      },
+      "CursorChoiceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "choice",
+          "observed"
+        ],
+        "properties": {
+          "requestId": {
+            "$ref": "#/components/schemas/CommandId"
+          },
+          "choice": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "clear"
+            ]
+          },
+          "observed": {
+            "$ref": "#/components/schemas/CursorObservation",
+            "description": "As `readSavedWorkflowStates` answered it."
+          },
+          "attestedCompatible": {
+            "type": "boolean",
+            "description": "That the source as it is now can read the cursor of the one before, which nobody but the sender can know. To keep the cursor of a source that changed takes `true`.\n"
+          }
+        }
+      },
+      "CursorChoiceCompleted": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "requestId",
+          "result",
+          "heads"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "completed"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/CursorChoiceResult"
+          },
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads",
+            "description": "As they are now."
+          }
+        }
+      },
+      "CursorChoiceResult": {
+        "type": "object",
+        "description": "What the choice did. Every retry gets the same, whatever is live by now.",
+        "additionalProperties": false,
+        "required": [
+          "choice",
+          "before",
+          "after",
+          "chosenAt"
+        ],
+        "properties": {
+          "choice": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "clear"
+            ]
+          },
+          "before": {
+            "$ref": "#/components/schemas/CursorBinding"
+          },
+          "after": {
+            "$ref": "#/components/schemas/CursorBinding"
+          },
+          "chosenAt": {
+            "type": "number",
+            "description": "By the clock of the database, in milliseconds since the Unix epoch."
+          }
+        }
+      },
+      "CursorBinding": {
+        "type": "object",
+        "description": "What a cursor belongs to. What the cursor is, no operation tells.",
+        "additionalProperties": false,
+        "required": [
+          "stream",
+          "revision"
+        ],
+        "properties": {
+          "stream": {
+            "$ref": "#/components/schemas/StreamEvidence"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "How often the cursor was changed, a choice included."
           }
         }
       }

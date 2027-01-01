@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 
-import { chooseProgress, type Observation, stillCurrent } from "../../../src/triggers/progress/choice.js";
+import {
+  chooseProgress,
+  type Observation,
+  stillCurrent,
+  type TriggerProgress,
+} from "../../../src/triggers/progress/choice.js";
 import {
   helperChanged,
   observe,
@@ -59,14 +64,15 @@ test("a stream that was never proven can be left by a clear", () => {
   expect(chooseProgress(clear(observe(now)), now)).toEqual({ kind: "chosen", progress: { stream, revision: 8n } });
 });
 
-test.each<[string, Partial<Observation>]>([
-  ["activation", { live: "live-1" }],
-  ["action generation", { actionGeneration: 2n }],
-  ["cursor revision", { cursorRevision: 6n }],
-  ["saved stream", { savedStream: helperChanged }],
-  ["current stream", { currentStream: stream }],
-])("a choice made about another %s is stale", (_, difference) => {
-  const now = triggerProgress(helperChanged);
+test.each<[string, Partial<Observation>, TriggerProgress?]>([
+  ["another activation", { live: "live-1" }],
+  ["another action generation", { actionGeneration: 2n }],
+  ["another cursor revision", { cursorRevision: 6n }],
+  ["another saved stream", { savedStream: helperChanged }],
+  ["another current stream", { currentStream: stream }],
+  ["a source that did not change", {}, triggerProgress(stream)],
+  ["a source that never returned a cursor", {}, triggerProgress(helperChanged, { stream, revision: 7n })],
+])("a choice made about %s is stale", (_, difference, now = triggerProgress(helperChanged)) => {
   const observed = { ...observe(now), ...difference };
   const stale = { kind: "refused", reason: "stale" };
   expect(chooseProgress(keep(observed), now)).toEqual(stale);
@@ -83,13 +89,5 @@ test("keeping the cursor of a changed source needs authorization and an attestat
   expect(chooseProgress({ ...confirmation, attestedCompatible: false }, now)).toEqual({
     kind: "refused",
     reason: "unattested",
-  });
-});
-
-test("keeping the cursor of an unchanged source needs authorization", () => {
-  const now = triggerProgress(stream);
-  expect(chooseProgress({ ...keep(observe(now)), authorized: false }, now)).toEqual({
-    kind: "refused",
-    reason: "unauthorized",
   });
 });

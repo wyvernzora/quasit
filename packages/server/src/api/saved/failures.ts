@@ -8,6 +8,7 @@ import type { SelectionRefusal } from "../../saved/check/selection/decisions.js"
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
 import { BodyRefusal, type BodyRefusalReason } from "../../saved/input/refusal.js";
 import type { Unreserved } from "../../saved/polls/reserve.js";
+import type { CursorOutcome } from "../../saved/polls/choice/outcome.js";
 import type { PublicationOutcome } from "../../saved/publish/select.js";
 import type { AcknowledgementOutcome } from "../../saved/review/acknowledge.js";
 import type { Conflict } from "../../saved/review/basis.js";
@@ -51,6 +52,7 @@ type Refusal =
   | ReasonOf<Examination>
   | ReasonOf<AcknowledgementOutcome>
   | ReasonOf<PublicationOutcome>
+  | ReasonOf<CursorOutcome>
   | OperationRefusalReason;
 
 /** What is answered for each reason that a service gives. */
@@ -128,6 +130,9 @@ export const failures = {
   not_found: { code: "not_found" },
   unfinished: { code: "conflict", reason: "unfinished" },
   unknown_item: { code: "rejected", reason: "unknown_item" },
+  unproven: { code: "rejected", reason: "unproven" },
+  clear_required: { code: "rejected", reason: "clear_required" },
+  unattested: { code: "rejected", reason: "unattested" },
   secret_name: { code: "invalid", reason: "secret_name" },
   secret_value: { code: "invalid", reason: "secret_value" },
 } as const satisfies Record<Refusal, SavedFailure>;

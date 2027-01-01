@@ -514,13 +514,14 @@ call to be made.
 | `GET /v2/polls/{decisionId}`                   | What became of one poll of a workflow, with the ID of the run that it started           |
 | `POST /v2/polls/{decisionId}/stop`             | How the poll stands that is to stop now, or that had ended before                       |
 | `GET /v2/workflows/state`                      | Whether each live workflow can run, what occupies it, its last time and its next ones   |
+| `POST /v2/workflows/{workflowId}/cursor`       | What the cursor of a changed source belonged to before the choice and does after it     |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save, a start, a poll, the opening of a review, a publication, a change of the settings and the dismissal of a
-  failure are commands, each bound to the bytes of its body. The same bytes with the same `requestId` get the first
+- A save, a start, a poll, the opening of a review, a publication, a change of the settings, the choice of a cursor
+  and the dismissal of a failure are commands, each bound to the bytes of its body. The same bytes with the same `requestId` get the first
   result again, or how the poll stands by then, and other bytes get `409` with `reused`, also where only white space
   differs. Once its [receipt is deleted](#what-is-deleted-again), either gets `410` with `expired`, unless the workspace
   was restored since.
@@ -580,7 +581,11 @@ call to be made.
   runs names them. The last poll that it tells is one that the timer asked for and that was not cancelled.
 - What a cursor holds is in no answer. Where [a changed source](#progress-of-polls) waits for a choice, any reader
   learns which parts changed, and only whoever may change the settings what they were, since that names accounts and
-  addresses.
+  addresses. The choice and the lookup of it take the right to read and the right to change the settings. A choice goes by
+  what the state told, which the sender gives back as it was. What is live is read before the decision, which then looks
+  up the receipt first. So a retry gets its answer also once the workflow is gone or if that read fails, but it waits for
+  the read, each query of which has a time limit. If the read fails, a new choice fails too. Who chose is stored nowhere
+  and logged nowhere.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -1413,7 +1418,8 @@ saved versions, and only tests create it yet.
    while the target cannot start. Only a checked failure is stored before the source has ended, and then the workflow
    stays occupied until the source has ended or is known to be lost. Asked again, it answers what was decided.
 3. `requestStop` records that a poll is to stop. Whatever is known of its end later, it is `cancelled`.
-4. `chooseCursor` keeps or clears the cursor of a source that changed, as an operator chose. `reservePoll` answers
+4. `chooseCursor` keeps or clears the cursor of a source that changed, as an operator chose. `decideCursor` in
+   `src/saved/polls/choice/` calls it, in one transaction with the receipt of the request. `reservePoll` answers
    `unconfirmed` until then. Without a cursor there is nothing to confirm. It is also `unconfirmed` while something of
    the stream cannot be proven, such as its account. No choice helps then, only the proof.
 5. `holdPoll` tells [local writes](#local-writes) whether a change still belongs to its poll. It locks the poll's row,

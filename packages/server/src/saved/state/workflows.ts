@@ -7,14 +7,13 @@ import type { Segment } from "../../store/occupancy/segment.js";
 import { presentBlockers } from "../../store/occupancy/store.js";
 import { readBindings } from "../../store/polls/cursor.js";
 import { type WorkflowPolls, workflowPolls } from "../../store/polls/last.js";
-import { reuseSaved } from "../../store/polls/reserve.js";
 import type { Queryable } from "../../store/queryable.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
 import { type PreviewedSlot, previewSlots } from "../../store/schedules/preview.js";
 import { type LastDecision, lastDecisions, readTimers, type StoredTimer } from "../../store/schedules/records.js";
 import type { Observation } from "../../triggers/progress/choice.js";
-import type { Progress, Reuse, StreamEvidence } from "../../triggers/progress/stream.js";
+import { type Progress, type Reuse, reuseProgress, type StreamEvidence } from "../../triggers/progress/stream.js";
 import { decodeSettings, type SavedWorkflow } from "../activate/settings/form.js";
 import { isPolling, type PollingWorkflow } from "../polls/polled.js";
 import { savedTimes } from "../schedules/live.js";
@@ -54,7 +53,7 @@ function cursorState(
   counted: Pick<Observation, "live" | "actionGeneration">,
 ): CursorState {
   const currentStream = { ...(evidence ?? unproven), workflowId, sourceId };
-  const reuse = reuseSaved(saved, currentStream);
+  const reuse = reuseProgress(saved, currentStream);
   return saved && reuse.kind === "changed"
     ? {
         ...reuse,

@@ -8,6 +8,7 @@ import { activationRoutes } from "./activations.js";
 import { refuse } from "./answer.js";
 import { checkDraftRoutes, checkTestRoutes, draftCheckRoutes } from "./checks.js";
 import { failureOf } from "./failures.js";
+import { cursorRoutes } from "./cursor.js";
 import { figureRoutes } from "./figures.js";
 import { noticeRoutes } from "./notices.js";
 import { pollRoutes } from "./polls.js";
@@ -46,6 +47,7 @@ export function savedApi(services: SavedServices) {
     testResultRoutes(app, services),
     ...pollRoutes(app, services),
     ...workflowRoutes(app, services),
+    ...cursorRoutes(app, services),
   ];
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));
