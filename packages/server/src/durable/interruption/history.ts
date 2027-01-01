@@ -1,8 +1,7 @@
 import { codes, ReplayError } from "@quasit/core";
 
 import type { FoundInterruption, InterruptionReason } from "../../store/interruptions/store.js";
-import { type FrameSealing, openFrame } from "../frames/seal.js";
-import { stepNameForm } from "../journal/open.js";
+import type { FrameSealing } from "../frames/seal.js";
 import { type SavedOperation, savedOperations } from "../journal/saved-steps.js";
 import type { Reading } from "../patient-read.js";
 import { operationReader } from "../private/receipts.js";
@@ -10,7 +9,7 @@ import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 import { Evidence } from "./evidence.js";
 import { ceilingsOf, type FoundRun, type RootClose, rootCheck } from "./root.js";
-import { type OpenedStep, openStep } from "./scan.js";
+import { openDiscovery, type OpenedStep, openStep } from "./scan.js";
 import { CallTree, rootPath } from "./tree.js";
 
 /** What the saved steps of a run show, all of which were read and are its own. */
@@ -43,13 +42,6 @@ export async function savedHistory(run: FoundRun, reading: Reading) {
   }
   findings.tree.end();
   return isEmpty ? undefined : conclusionOf(findings, close);
-}
-
-async function openDiscovery({ sealed, ...operation }: SavedOperation, sealing: FrameSealing) {
-  if (operation.position !== 0 || operation.name !== stepNameForm.discovery) {
-    throw new ReplayError("The saved steps do not begin with the run's discovery");
-  }
-  await openFrame(sealed, { kind: "discovery", path: "0", operation }, sealing);
 }
 
 interface Findings {

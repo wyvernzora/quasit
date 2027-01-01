@@ -16,6 +16,14 @@ export function namedStep(position: number, name: string): NamedStep {
   return step;
 }
 
+/** Open the first saved step of a run, which has to be its discovery. */
+export async function openDiscovery({ sealed, ...operation }: SavedOperation, sealing: FrameSealing) {
+  if (operation.position !== 0 || operation.name !== stepNameForm.discovery) {
+    throw new ReplayError("The saved steps do not begin with the run's discovery");
+  }
+  return openFrame(sealed, { kind: "discovery", path: "0", operation }, sealing);
+}
+
 /** The kind of frame that a step of each tag keeps. */
 const kinds = {
   [stepTags.taskOpen]: "open",
