@@ -97,7 +97,7 @@ async function hindrance(session: Queryable, { workflowId, origin }: PollRequest
  * Whether the stream that is live may be read on from what is saved. Where no cursor was ever returned there is nothing
  * that a changed source could misread, so the row is bound anew. A cursor that is null is one that was returned.
  */
-function reuseSaved(saved: Progress | undefined, current: StreamEvidence): Reuse {
+export function reuseSaved(saved: Progress | undefined, current: StreamEvidence): Reuse {
   const reuse = reuseProgress(saved, current);
   return saved && reuse.kind === "changed" && saved.cursor === undefined
     ? { kind: "bind", progress: { stream: current, revision: saved.revision + 1n } }

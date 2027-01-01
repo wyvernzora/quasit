@@ -30,6 +30,29 @@ export async function readCursor(session: Queryable, key: SourceKey): Promise<Pr
   return row.cursor ? { ...bound, cursor: decodeCursor(row.cursor) } : bound;
 }
 
+const readAll = `SELECT workflow_id AS "workflowId", source_id AS "sourceId", revision, stream,
+  cursor IS NOT NULL AS "hasCursor" FROM quasit_cursor
+WHERE (workflow_id, source_id) IN (SELECT * FROM unnest($1::text[], $2::text[]))`;
+
+interface BindingRow extends SourceKey, Pick<CursorRow, "revision" | "stream"> {
+  readonly hasCursor: boolean;
+}
+
+/**
+ * How far each of these sources was read, by its workflow. In place of a cursor there is null, and the cursor itself is
+ * not read: it may be what nobody but the source is to see.
+ */
+export async function readBindings(db: Queryable, keys: readonly SourceKey[]): Promise<ReadonlyMap<string, Progress>> {
+  const values = [keys.map(({ workflowId }) => workflowId), keys.map(({ sourceId }) => sourceId)];
+  const { rows } = await guarded(db.query(readAll, values));
+  return new Map(
+    (rows as BindingRow[]).map(({ revision, stream, hasCursor, ...key }) => [
+      key.workflowId,
+      { stream: decodeStream(key, stream), revision: BigInt(revision), ...(hasCursor && { cursor: null }) },
+    ]),
+  );
+}
+
 /** Bind a source without a cursor to the stream, which the activation gave the evidence of. */
 export async function bindCursor(
   session: Queryable,

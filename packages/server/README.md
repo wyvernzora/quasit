@@ -1386,13 +1386,13 @@ Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has
 for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
 in `quasit_failure_episode`.
 
-Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll`, `lastPolls`, `readPoll` and `deleteOldPolls` takes the
+Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll`, `deleteOldPolls` and those that only read takes the
 session of one `decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction
 of `reconcilePolls` for each poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own
 before those. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls that it deletes, and passes over
-those that are locked already. `lastPolls` and `readPoll` only read and lock nothing, the first by an index on the timer
-of each poll. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and only tests create
-it yet.
+those that are locked already. `lastPolls`, `workflowPolls` and `readBindings` only read, each for many workflows at
+once, and lock nothing, and neither does `readPoll`. `quasit_workflow_occupancy` is not created with the other tables of
+saved versions, and only tests create it yet.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
@@ -1532,7 +1532,8 @@ writes takes the session of one `decide`.
    decisions up to there be deleted. Nothing deletes any yet.
 4. `previewSlots` names the next slots and what holds any of them back after the clock of the database went back.
    Those up to the last slot that was decided stay so until the clock is past it, and neither a new activation nor
-   `discardSlots` lets them go. `lastDecision` tells the latest decision, and `scheduleSkips` the reasons of skipped runs.
+   `discardSlots` lets them go. It goes by the bounds that `readTimers` answers for many workflows at once.
+   `lastDecisions` tells the latest decision of each, and `scheduleSkips` the reasons of skipped runs.
 
 ### Schedules of saved workflows
 

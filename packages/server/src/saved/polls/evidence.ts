@@ -3,6 +3,7 @@ import type { SelectedTask } from "../../durable/admission/selectors.js";
 import { encodeJson } from "../../durable/encode-json.js";
 import type { LivePoll } from "../../store/polls/live.js";
 import type { UsedConnection } from "../admit/access.js";
+import type { RunTerms } from "../admit/terms.js";
 
 import type { PolledSource } from "./polled.js";
 
@@ -23,7 +24,10 @@ const executedOf = ({ id, driver, authored, abi, product, bindings }: SelectedTa
  * What tells the stream of a source from another, each part of which gives up the cursor when it changes. A source that
  * uses a connection whose account is not known has no terms, and so no evidence either.
  */
-export function evidenceOf({ allowed: { terms }, contract, settings }: PolledSource): LivePoll["evidence"] {
+export function evidenceOf(
+  terms: Pick<RunTerms, "tasks" | "connections">,
+  { contract, settings }: Pick<PolledSource, "contract" | "settings">,
+): LivePoll["evidence"] {
   const [root] = terms.tasks;
   const connections = byId(terms.connections);
   return {

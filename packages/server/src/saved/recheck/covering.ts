@@ -39,18 +39,33 @@ export async function* liveEvidence(db: Queryable, pair: ActivatedPair): AsyncGe
 }
 
 /**
- * The one check that a run of live code rests on, or nothing if none is of all that the run reaches, since two are never
- * put together. A task that it does not reach stops nothing.
+ * For each of these runs of live code, by what it reaches, the one check that it rests on. Nothing of a run if none is of
+ * all that it reaches, since two are never put together. A task that it does not reach stops nothing.
  */
+export async function coveringChecks(
+  db: Queryable,
+  pair: ActivatedPair,
+  runs: ReadonlyMap<string, readonly CheckedTask[]>,
+): Promise<ReadonlyMap<string, CheckEvidence>> {
+  const covering = new Map<string, CheckEvidence>();
+  for await (const evidence of liveEvidence(db, pair)) {
+    for (const [root, reached] of runs) {
+      if (!covering.has(root) && reached.every(task => wasChecked(evidence.subject.tasks, task))) {
+        covering.set(root, evidence);
+      }
+    }
+    if (covering.size === runs.size) {
+      break;
+    }
+  }
+  return covering;
+}
+
+/** The one check that a run rests on which reaches these tasks. */
 export async function coveringCheck(
   db: Queryable,
   pair: ActivatedPair,
   reached: readonly CheckedTask[],
 ): Promise<CheckEvidence | undefined> {
-  for await (const evidence of liveEvidence(db, pair)) {
-    if (reached.every(task => wasChecked(evidence.subject.tasks, task))) {
-      return evidence;
-    }
-  }
-  return undefined;
+  return (await coveringChecks(db, pair, new Map([["", reached]]))).get("");
 }

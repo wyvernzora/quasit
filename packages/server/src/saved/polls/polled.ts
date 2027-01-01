@@ -45,9 +45,9 @@ interface Polled {
 }
 
 export type SourceProducer = Extract<SavedProducer, { readonly kind: "poll" }>;
-type PollingWorkflow = SavedWorkflow & { readonly producer: SourceProducer };
+export type PollingWorkflow = SavedWorkflow & { readonly producer: SourceProducer };
 
-const isPolling = (workflow: SavedWorkflow | undefined): workflow is PollingWorkflow =>
+export const isPolling = (workflow: SavedWorkflow | undefined): workflow is PollingWorkflow =>
   workflow?.producer.kind === "poll";
 
 function refusedAsNone(error: unknown) {
@@ -64,7 +64,7 @@ function livePoll({ tasks }: Situation, workflow: PollingWorkflow, source: Polle
   return {
     ...{ sourceId, targetId, enabled, overlap },
     names: { workflow: name, source: nameOf(sourceId), target: nameOf(targetId) },
-    evidence: evidenceOf(source),
+    evidence: evidenceOf(source.allowed.terms, source),
   };
 }
 

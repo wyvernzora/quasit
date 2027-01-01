@@ -35,12 +35,13 @@ export interface PollStatus {
   readonly runId?: string;
 }
 
-const columns = `decision_id AS id, reservation, workflow_id AS "workflowId", source_id AS "sourceId",
+/** What an `Attempt` has, of a row that may be joined to others. */
+export const attemptColumns = `decision_id AS id, reservation, workflow_id AS "workflowId", source_id AS "sourceId",
   action_generation AS action, timer_generation AS timer, binding, cursor_revision AS cursor,
   owner_generation AS generation, reserved_at AS "reservedAt", stop_requested AS "isStopped", disposition, reason,
   run_id AS "runId"`;
 
-const readRow = `SELECT ${columns} FROM quasit_poll_attempt WHERE decision_id = $1`;
+const readRow = `SELECT ${attemptColumns} FROM quasit_poll_attempt WHERE decision_id = $1`;
 
 /** Waits for a change or a request to a model that the poll is about to commit, which holds the row. */
 const lockRow = `${readRow} FOR NO KEY UPDATE`;
@@ -88,7 +89,7 @@ export async function insertAttempt(session: Queryable, { owner, receipt, ...res
 }
 
 const endRow = `UPDATE quasit_poll_attempt SET disposition = $2, reason = $3, run_id = $4, decided_at = $5
-WHERE decision_id = $1 AND disposition IS NULL RETURNING ${columns}`;
+WHERE decision_id = $1 AND disposition IS NULL RETURNING ${attemptColumns}`;
 
 /** What came of a poll that was undecided. */
 export interface End {

@@ -7,10 +7,19 @@ import {
   firstSegment,
   type OwnedExecution,
   refused,
+  type Segment,
   validGenerations,
   validInstants,
 } from "./segment.js";
-import { closeSegment, findBlocker, isClosed, latestSegment, openSegment, readSegment } from "./statements.js";
+import {
+  closeSegment,
+  findBlocker,
+  findBlockers,
+  isClosed,
+  latestSegment,
+  openSegment,
+  readSegment,
+} from "./statements.js";
 
 export interface Settlement {
   /** When the execution's outcome was final. */
@@ -98,4 +107,17 @@ export function postgresOccupancyStore(db: Queryable) {
       return firstSegment(db, findBlocker, [workflowId, overlap, now, dueAt, handingOffPollId]);
     },
   };
+}
+
+/**
+ * For each of these workflows that has one, the segment that forbids a start now. It needs no lock, so that it may be so
+ * no more once it is answered.
+ */
+export async function presentBlockers(
+  db: Queryable,
+  workflows: readonly (Pick<StartCheck, "overlap"> & { readonly id: string })[],
+): Promise<ReadonlyMap<string, Segment>> {
+  const values = [workflows.map(({ id }) => id), workflows.map(({ overlap }) => overlap)];
+  const { rows } = await guarded(db.query(findBlockers, values));
+  return new Map((rows as Segment[]).map(segment => [segment.workflowId, segment]));
 }

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { previewSlots } from "../../../src/store/schedules/preview.js";
-import { lastDecision } from "../../../src/store/schedules/records.js";
+import { lastDecisions, readBounds } from "../../../src/store/schedules/records.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
 import { minute, noon, scheduledWorkspace, scheduleNamed, slotAt } from "../../support/store/schedules.js";
@@ -16,7 +16,10 @@ withPostgres("the preview of a schedule", (url, databaseName) => {
   it("names what holds the next slots back once the clock went back", async () => {
     const { stores, decide, change, setClock } = await scheduledWorkspace(url(), opening);
     const preview = (workflowId: string, count: number) =>
-      stores.decide(({ db }) => previewSlots(db, { workflowId, schedule }, count));
+      stores.decide(async ({ db }) => {
+        const bounds = await readBounds(db, workflowId);
+        return { bounds, slots: previewSlots(schedule, bounds, count) };
+      });
     await decide();
     const now = noon - 3.5 * minute;
     await setClock(now);
@@ -40,13 +43,14 @@ withPostgres("the preview of a schedule", (url, databaseName) => {
 
   it("is beside the last decision, whichever timer made it", async () => {
     const { pool, decide, change, setClock } = await scheduledWorkspace(url(), opening);
-    expect(await lastDecision(pool, "workflow-1")).toBeUndefined();
+    const ofBoth = () => lastDecisions(pool, ["workflow-1", "another"]);
+    expect(await ofBoth()).toEqual(new Map());
     await decide();
     await change("timer_generation = 2");
     await setClock(noon + minute);
     const last = slotAt(noon + minute, 2n);
     const decidedAt = noon + minute;
     await decide(last);
-    expect(await lastDecision(pool, "workflow-1")).toEqual({ ...last, disposition: "busy", decidedAt });
+    expect(await ofBoth()).toEqual(new Map([["workflow-1", { ...last, disposition: "busy", decidedAt }]]));
   });
 });

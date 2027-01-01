@@ -83,14 +83,28 @@ export async function readBounds(db: Queryable, workflowId: string): Promise<Occ
   return bounds;
 }
 
-const readLast = `SELECT workflow_id AS "workflowId", timer_generation AS timer, last_slot::float8 AS at, disposition,
-  reason, decided_at AS "decidedAt" FROM quasit_schedule_decision WHERE workflow_id = $1 ORDER BY last_slot DESC LIMIT 1`;
+const readLast = `SELECT last.* FROM unnest($1::text[]) AS asked (id) CROSS JOIN LATERAL (
+  SELECT workflow_id AS "workflowId", timer_generation AS timer, last_slot::float8 AS at, disposition, reason,
+    decided_at AS "decidedAt" FROM quasit_schedule_decision WHERE workflow_id = asked.id ORDER BY last_slot DESC LIMIT 1
+) AS last`;
 
-/** The latest slot of the workflow that any of its timers decided, and when. */
-export async function lastDecision(db: Queryable, workflowId: string) {
-  const { rows } = await guarded(db.query(readLast, [workflowId]));
-  const [row] = rows as (DecisionRow & { readonly decidedAt: number })[];
-  return row && { ...decisionOf(row), decidedAt: row.decidedAt };
+/** A decision, and when it was made. */
+export interface LastDecision extends SlotDecision {
+  readonly decidedAt: number;
+}
+
+/** The latest slot of each of these workflows that any of its timers decided. Nothing of one that has none. */
+export async function lastDecisions(
+  db: Queryable,
+  workflowIds: readonly string[],
+): Promise<ReadonlyMap<string, LastDecision>> {
+  const { rows } = await guarded(db.query(readLast, [workflowIds]));
+  return new Map(
+    (rows as (DecisionRow & Pick<LastDecision, "decidedAt">)[]).map(row => [
+      row.workflowId,
+      { ...decisionOf(row), decidedAt: row.decidedAt },
+    ]),
+  );
 }
 
 const writeRow = `INSERT INTO quasit_schedule_decision AS decided
