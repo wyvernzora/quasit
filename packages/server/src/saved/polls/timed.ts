@@ -1,5 +1,5 @@
 import { logSink } from "../../server/log-sink.js";
-import { takeOverPolls } from "../../store/polls/reconcile.js";
+import { reconcilePolls } from "../../store/polls/reconcile.js";
 import { keepLookingAtLive } from "../timers/live.js";
 
 import { asker } from "./ask.js";
@@ -20,14 +20,14 @@ export interface Polls extends Pick<ReturnType<typeof savedPolls>, "poll" | "sto
 const unread = { level: "error", msg: "polls not read", code: "polls_unavailable" };
 
 /**
- * Take over the polls of the server before, and poll the saved workflows in time until it is closed. Open it once the
- * database lock is held, after what installs what is live and what carries out the runs, and close it before them. It
- * closes nothing that it is given. Rejects, and polls nothing, if the polls cannot be taken over.
+ * Let go of the polls of the server before, and poll the saved workflows in time until it is closed. Open it once this
+ * server has the database lock and the installation, after what installs what is live and what carries out the runs, and
+ * close it before them. It closes nothing that it is given. Rejects, and polls nothing, if those polls cannot be let go.
  */
 export async function openPolls(given: Omit<PollHost, "loading">): Promise<Polls> {
   const host = { ...given, log: logSink(given.log) };
   const { log, reads, transact } = host;
-  await takeOverPolls(transact);
+  await reconcilePolls(transact);
   const polls = savedPolls(host);
   const workflowsNow = timedWorkflows(reads);
   let workflows: readonly TimedWorkflow[] = [];

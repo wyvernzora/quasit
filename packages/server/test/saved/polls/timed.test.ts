@@ -221,8 +221,8 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     const { close, log, transactions } = await timedPolls(installation);
     await expect.poll(() => log.length, patience).toBeGreaterThan(1);
     expect(log).toEqual(log.map(() => ({ ...skipped, workflow: workflowId })));
-    // Two to take over and one to reserve: none was asked for again.
-    expect(transactions()).toBe(3);
+    // One to look for earlier ones and one to reserve: none was asked for again.
+    expect(transactions()).toBe(2);
     const times = log.length;
     let hasClosed = false;
     const closing = close().then(() => (hasClosed = true));

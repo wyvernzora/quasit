@@ -1,6 +1,7 @@
 import { expect, onTestFinished, vi } from "vitest";
 
 import { openPolls } from "../../../dist/saved/polls/timed.js";
+import { takeInstallation } from "../../../dist/store/saved/bootstrap.js";
 import type { PollHost } from "../../../src/saved/polls/poll.js";
 import type { LogEntry } from "../../../src/triggers/run.js";
 
@@ -26,7 +27,7 @@ export async function timedPolls({ host }: PolledInstallation) {
   return {
     ...polls,
     log,
-    /** How many transactions the polls and the takeover of earlier ones have begun. */
+    /** How many transactions the polls have begun, and what lets go of earlier ones. */
     transactions: () => transactions,
     /** Resolves once two whole looks have begun and ended after this. */
     looked: async () => {
@@ -45,5 +46,6 @@ export async function nextServer(installation: PolledInstallation, terminate: (s
   await terminate(installation.session as never);
   const { database } = await installation.takeOver();
   installation.present.database = Promise.resolve(database);
+  await installation.host.transact(({ db }) => takeInstallation(db));
   return timedPolls(installation);
 }

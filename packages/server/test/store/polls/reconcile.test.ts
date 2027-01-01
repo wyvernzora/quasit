@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 
 import type { PollOwner } from "../../../src/durable/changes/owner.js";
-import { reconcilePolls, takeOverPolls } from "../../../src/store/polls/reconcile.js";
+import { reconcilePolls } from "../../../src/store/polls/reconcile.js";
+import { takeInstallation } from "../../../src/store/saved/bootstrap.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
 import { polledWorkspace, type PolledWorkspace, timed } from "../../support/store/polls.js";
@@ -35,7 +36,9 @@ withPostgres("the polls that a server left", (url, databaseName) => {
   /** The next server, after the one that has the session died. */
   async function restart({ takeOver, session }: PolledWorkspace, dying = session) {
     await opening.terminate(dying);
-    return takeOver();
+    const server = await takeOver();
+    await server.stores.decide(({ db }) => takeInstallation(db));
+    return server;
   }
 
   it.each(deaths)("let go of the workflow once, where one %s", async (_, happen, end) => {
@@ -47,13 +50,13 @@ withPostgres("the polls that a server left", (url, databaseName) => {
     const server = await restart(world);
     expect(await reserve(next, server.stores)).toEqual({ state: "refused", reason: "busy" });
 
-    await takeOverPolls(server.stores.decide);
+    await reconcilePolls(server.stores.decide);
     expect(await polls()).toEqual([{ id: "poll-1", ...end, runId: null }]);
     expect(await progress()).toMatchObject({ revision: "0", cursor: 500 });
     expect(await occupied()).toEqual([{ id: "poll-1", phase: "poll", isOpen: false }]);
     const after = await rows();
     const later = await restart(world, server.session);
-    await takeOverPolls(later.stores.decide);
+    await reconcilePolls(later.stores.decide);
     expect(await rows()).toEqual(after);
     expect(await reserve(next, later.stores)).toMatchObject({ state: "reserved", cursor: 500 });
   });
@@ -62,7 +65,7 @@ withPostgres("the polls that a server left", (url, databaseName) => {
     const world = await polledWorkspace(url(), opening);
     await world.decide(await world.reserved(), batch);
     const server = await restart(world);
-    await takeOverPolls(server.stores.decide);
+    await reconcilePolls(server.stores.decide);
     world.change({ overlap: true });
     await world.pool.query("UPDATE quasit_workflow_occupancy SET phase = 'running' WHERE phase = 'queued'");
     expect(await world.reserve(next, server.stores)).toMatchObject({ state: "reserved" });

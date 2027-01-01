@@ -1634,10 +1634,9 @@ Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has
 for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
 in `quasit_failure_episode`.
 
-Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll`, `deleteOldPolls` and those that only read takes the
-session of one `decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction
-of `reconcilePolls` for each poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own
-before those. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls that it deletes, and passes over
+Every function but `reconcilePolls`, `holdPoll`, `deleteOldPolls` and those that only read takes the session of one
+`decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of
+`reconcilePolls` for each poll then lock the poll. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls that it deletes, and passes over
 those that are locked already. `lastPolls`, `workflowPolls` and `readBindings` only read, each for many workflows at
 once, and lock nothing, and neither does `readPoll`.
 
@@ -1657,8 +1656,8 @@ once, and lock nothing, and neither does `readPoll`.
 5. `holdPoll` tells [local writes](#local-writes) whether a change still belongs to its poll. It locks the poll's row,
    so a decision and a stop wait for the change.
 6. `reconcilePolls` lets go of the polls that an earlier server left. One that was not decided becomes `interrupted`,
-   also if it was to stop. It tells them by `owner_generation` in `quasit_workspace`. `takeOverPolls` raises that and
-   then calls it. Every server has to do so once it holds the database lock and before it reserves a poll.
+   also if it was to stop. It tells them by `owner_generation` in `quasit_workspace`, which the opening of a server
+   raises once, by `takeInstallation`. Every server has to let go of them before it reserves a poll.
 
 ### How a poll is carried out
 

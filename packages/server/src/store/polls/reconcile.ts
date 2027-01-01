@@ -2,7 +2,6 @@ import { decidePoll } from "../../triggers/progress/outcome.js";
 import { guarded } from "../failure.js";
 import type { DecisionScope } from "../lock/decision.js";
 import type { Queryable } from "../queryable.js";
-import { countOwner } from "../saved/draft/heads.js";
 
 import { applyDecision, instantAfter, release } from "./apply.js";
 import { lockPoll } from "./locked.js";
@@ -44,8 +43,8 @@ async function letGo(session: Queryable, decisionId: string) {
 
 /**
  * Let go of every workflow that a poll of an earlier server occupies. One that was not decided is interrupted, and what
- * was decided stays. Only for the server that holds the database lock, whose owner generation is higher than that of
- * every server before it, since nothing of theirs can act any more.
+ * was decided stays. Only for the server that holds the database lock and has called `takeInstallation`, which makes its
+ * owner generation higher than that of every server before it, so that nothing of theirs can act any more.
  *
  * Each poll has a transaction of its own. Made again, also after it failed or was cut off, it does what is left.
  */
@@ -54,14 +53,4 @@ export async function reconcilePolls(transact: Transact) {
   for (const { id } of rows as { id: string }[]) {
     await transact(({ db }) => letGo(db, id));
   }
-}
-
-/**
- * Take over the polls for the server that holds the database lock by now: nobody decides one that an earlier server
- * reserved any more, and all of those let go of their workflows. Call it once, before any poll is reserved. Made again
- * after it failed, also by a commit that nobody knows the end of, it does what is left.
- */
-export async function takeOverPolls(transact: Transact) {
-  await transact(({ db }) => countOwner(db));
-  await reconcilePolls(transact);
 }

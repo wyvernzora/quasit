@@ -41,8 +41,6 @@ SET live_activation = $1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 const advanceCode = `UPDATE quasit_workspace
 SET live_activation = $1, code_seq = code_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 
-const advanceOwner = `UPDATE quasit_workspace SET owner_generation = owner_generation + 1 RETURNING ${columns}`;
-
 /** The rows can have more than the heads. */
 export function headsOf(rows: readonly unknown[]): WorkspaceHeads {
   const [row] = rows as readonly HeadRow[];
@@ -83,6 +81,3 @@ export const selectOperation = async (session: Queryable, activationId: string) 
 /** Make a stored activation of other code live, and answer the heads after it. The draft is as it was. */
 export const selectCode = async (session: Queryable, activationId: string) =>
   headsOf((await guarded(session.query(advanceCode, [activationId]))).rows);
-
-/** Count one more server that took over the installation, and answer the heads after it. */
-export const countOwner = async (session: Queryable) => headsOf((await guarded(session.query(advanceOwner))).rows);
