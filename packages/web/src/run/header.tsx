@@ -6,13 +6,13 @@ import { Chip } from "../controls/chip.js";
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
 import { PageHeader } from "../controls/page-header.js";
-import { statusLook } from "../runs/status.js";
+import { isOngoing, statusLook } from "../runs/status.js";
 import { runHash, taskHash } from "../routes/hashes.js";
 import { shortRun } from "../runs/words.js";
 import type { Call } from "../trace/call-tree.js";
 
 import { type Repeat, runAgain } from "./again.js";
-import { againCommand, rerun, stillOn, useOutcomes } from "./commands.js";
+import { againCommand, againText, rerun, stillOn, stopCommand, stopRun, stopText } from "./commands.js";
 import { NotKnown } from "./commands-view.js";
 import { SubLine } from "./sub-line.js";
 
@@ -65,6 +65,21 @@ function CommandButton({ isInert, onPress, ...props }: CommandButtonProps) {
   );
 }
 
+/** While the run can still be stopped, and after it was asked to, so that the button does not go from under the focus. */
+function StopRun({ run: { runId, status } }: Pick<ToldRun, "run">) {
+  const command = stopCommand(runId);
+  const isBusy = command.useSnapshot() !== "idle";
+  const isOver = !isOngoing(status);
+  return (
+    (!isOver || isBusy || command.outcome()) && (
+      <CommandButton look="danger" isInert={isBusy || isOver} onPress={() => void stopRun(runId)}>
+        <Icon name="stopped" />
+        Stop run
+      </CommandButton>
+    )
+  );
+}
+
 function RunAgain({ told, calls }: Props) {
   const { runId } = told.run;
   const isBusy = againCommand(runId).useSnapshot() !== "idle";
@@ -81,26 +96,34 @@ function RunAgain({ told, calls }: Props) {
   );
 }
 
-/** What came of the last request to run the run again, as far as there is something to say. */
-function CommandNotes({ run: { runId } }: Pick<ToldRun, "run">) {
-  const { again } = useOutcomes(runId);
+/** What came of the last requests to stop the run and to run it again, as far as there is something to say. */
+function CommandNotes({ run: { runId, status } }: Pick<ToldRun, "run">) {
+  const stop = stopCommand(runId);
+  const again = againCommand(runId);
+  stop.useSnapshot();
+  again.useSnapshot();
+  const refusal = againText(again.outcome());
   return (
     <>
-      {again && (
+      <p role="status" className="empty:sr-only">
+        {stopText(stop.outcome(), status)}
+      </p>
+      <NotKnown what="the run was asked to stop" command={stop} />
+      {refusal && (
         <p role="alert" className="text-bad">
-          {again.refusal}
+          {refusal}
         </p>
       )}
-      <NotKnown what="the run was started again. Look for it in Runs" command={againCommand(runId)} />
+      <NotKnown what="the run was started again. Look for it in Runs" command={again} />
     </>
   );
 }
 
 /**
  * The top of a run's page: the breadcrumb back to the runs, the run's short ID with its status, the sub-line, and the
- * buttons that open its task and run it again. Running again starts a run of the live version of the task with the same
- * input and opens it while the run's page is still in view. What came of it is under the header, also when the page was
- * left and opened again meanwhile.
+ * buttons that open its task, stop it while it goes on, and run it again. Running again starts a run of the live version
+ * of the task with the same input and opens it while the run's page is still in view. What came of these is under the
+ * header, also when the page was left and opened again meanwhile.
  */
 export function RunPageHeader({ told, calls }: Props) {
   const { run } = told;
@@ -119,6 +142,7 @@ export function RunPageHeader({ told, calls }: Props) {
         actions={
           <>
             <OpenTask told={told} />
+            <StopRun run={run} />
             <RunAgain told={told} calls={calls} />
           </>
         }

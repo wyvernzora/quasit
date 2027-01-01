@@ -429,12 +429,15 @@ that it ended or was stopped before its first call, or that it is not known what
 its calls. A test run says there that the test can have answered its calls in place of the tools, as
 the API does not tell that of each call. **Open task** opens the task's page.
 
-**Run again** starts the task of the run through `POST /v2/runs` with the input of the run's
+**Stop run** is there while the run is not over, and sends `POST /v2/runs/<runId>/cancel`. The page
+then says that the run is asked to stop, and says so if it was too late because the run had ended by
+then. **Run again** starts the task of the run through `POST /v2/runs` with the input of the run's
 first call, and opens the new run if the run's page is still in view when the answer comes. It runs
 the task as it is live now, which a note under the calls says. It is enabled only for a run a person
-started by hand, not a test, of which the input is told. It is a [command](#saved-tasks): it is
-disabled while its request is in flight, also after the page was left and opened again. If nobody can
-tell whether it was carried out the page says that, with **Ask again** and **Leave it**.
+started by hand, not a test, of which the input is told. Both are [commands](#saved-tasks): each is
+disabled while its request is in flight, also after the page was left and opened again. If nobody
+can tell whether it was carried out the page says that, with **Ask again** and **Leave it**. After a
+stop of which the answer was lost, that the run is not there tells nothing of the stop.
 
 **Calls, in the order they ran** is a tree of the calls nested by caller: each row shows the status,
 what the call targets (a model, a task, a built-in tool or a connection's tool), the name (a task by
