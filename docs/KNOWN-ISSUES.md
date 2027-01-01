@@ -675,14 +675,37 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   claim in `packages/server/src/store/saved/validation/attempts.ts` holds for two minutes, and the
   next server is told `busy` until then, so its feed waits for its next turn. An orderly stop leaves
   no claim. A fix would try again when the claim runs out.
-- **A database clock that is set back prolongs the claims, the pins and the evidence of checks.** All
-  three end by the clock of the database, so each holds for as much longer as it went back. Evidence
-  is still bound to its context, so it allows nothing that has changed meanwhile. A full fix needs a
-  time that the database cannot set back.
-- **Nothing removes the expired evidence of checks.** Each test and each review with nothing wrong
-  adds a row to `quasit_validation`, which also keeps its snapshot from being deleted. Nothing checks
-  for an operator yet. A fix would remove the expired rows to which no activation refers, which the
-  index on `expires_at` finds.
+- **A database clock that is set back prolongs the claims, the pins and the evidence of checks, and the
+  reviews.** All four end by the clock of the database, so each holds for as much longer as it went
+  back. Evidence and a review are still bound to their context, so they allow nothing that has changed
+  meanwhile. A full fix needs a time that the database cannot set back.
+- **Nothing removes the expired evidence of checks.** Each test and each review with nothing wrong adds
+  a row to `quasit_validation`, which also keeps its snapshot from being deleted. Nothing checks for an
+  operator yet. A fix would remove the expired rows to which no activation and no review refers, which
+  the index on `expires_at` finds.
+- **Nothing bounds how many reviews one actor opens.** Each opening adds a row to `quasit_review` that
+  keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). Nothing serves
+  reviews yet. A fix would refuse an opening while the actor has too many open ones.
+- **Each opening of a review looks at every review that was ever published.** `removeExpiredReviews`
+  (`packages/server/src/store/saved/reviews/store.ts`) finds the rows by `expires_at`, and a published
+  review expires within the hour while its row stays for good. So each opening reads them all, under the
+  lock of the workspace: 72 ms with 20,000 of them in one run. A fix would mark the published ones in
+  their row and leave them out.
+- **Two looks at one review at the same time can check its candidate twice.** `examineReview`
+  (`packages/server/src/saved/review/examine.ts`) reads the review before it compares what the candidate
+  changes. If another look finishes the review in between, this one still checks and answers what the
+  other one stored. The evidence that it found stays without a review, as evidence that has expired
+  does. A fix would read the review again before the check.
+- **A decision on a review reads its whole basis under the lock.** To publish, to accept what the review
+  requires and to send the command of an opening again each call `readReview`
+  (`packages/server/src/store/saved/reviews/store.ts`), which fetches the bytes of the basis while it
+  holds the lock of the workspace. That is up to 16 MiB, for which every other decision waits. A fix
+  would leave the bytes out there.
+- **A review can leave out what was blocked before while its candidate breaks much.** At most ten
+  reasons are told of one workflow, and `blockedBefore` in
+  `packages/server/src/saved/review/workflows.ts` takes the new ones out of these ten. So an old reason
+  after ten new ones is not shown until the new ones are put right. The review is not finished before
+  that. A fix would take them out before the list is cut.
 - **After a check that took too long, the next one can fail too.** A check that passes its time limit
   counts as timed out, but the process can still be working on it
   (`packages/server/src/saved/check/run/runner.ts`). Until that ends, the check of another selection is
