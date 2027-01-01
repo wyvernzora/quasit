@@ -93,7 +93,7 @@ export async function openStored(opening: Opening) {
   return { stores, sessions, sealed, installationId, live, inference };
 }
 
-type Stored = Awaited<ReturnType<typeof openStored>>;
+export type Stored = Awaited<ReturnType<typeof openStored>>;
 
 /** What checks the tasks that are saved and the settings that are changed, and what both go by. */
 export async function openChecks(opening: Opening, { stores: { decide }, sessions: { reads }, live }: Stored) {

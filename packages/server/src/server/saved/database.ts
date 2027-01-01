@@ -8,8 +8,8 @@ import type { PostgresStores } from "../../store/open/postgres.js";
 import { initializeInstallation, openInstallation, takeInstallation } from "../../store/saved/bootstrap.js";
 import { applySavedTables } from "../../store/saved/tables.js";
 
-/** What the library is asked outside of its launch uses the session of whoever asks, so it hardly needs its own. */
-const librarySessions = 2;
+/** For the lists of runs and their figures. Whatever else the library is asked here uses the session of whoever asks. */
+const librarySessions = 4;
 
 /** What reaches the database beside the stores. None of it holds the lock. */
 export async function openSessions(url: string) {
@@ -19,7 +19,7 @@ export async function openSessions(url: string) {
   return {
     /** Each statement on its own, which waits for no decision. */
     reads: reads.pool,
-    /** For transactions of runs. */
+    /** For transactions of runs and of requests to cancel one. */
     changes: changes.pool,
     library: library.client,
     close: async () => {

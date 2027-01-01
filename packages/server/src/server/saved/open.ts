@@ -1,6 +1,7 @@
 import { codes, QuasitError } from "@quasit/core";
 
 import { savedApi } from "../../api/saved/app.js";
+import { inTransaction, type Transaction } from "../../durable/admission/transaction.js";
 import type { CloseResult } from "../../durable/closing.js";
 import type { GuardedInstallation } from "../../durable/discovery/sending/drivers.js";
 import type { RunsState } from "../../durable/runs.js";
@@ -8,7 +9,7 @@ import type { RunsState } from "../../durable/runs.js";
 import { closeOf } from "./close.js";
 import { checkedConfig, type SavedServerConfig } from "./config.js";
 import { openChecks, type Opening, openRuns, openStored, part, Standing } from "./parts.js";
-import { principal, servicesOf } from "./services.js";
+import { admittingOf, principal, servicesOf } from "./services.js";
 import { keepUp } from "./upkeep.js";
 
 export interface SavedServer {
@@ -47,30 +48,32 @@ async function openParts(opening: Opening) {
   const stored = await openStored(opening);
   const { stores, sessions, sealed, installationId, live, inference } = stored;
   const { decide } = stores;
+  const { reads, library: client } = sessions;
+  const { log } = config;
   const { rules, checks, contracts, operating } = await openChecks(opening, stored);
   const runs = await openRuns(opening, stored);
-  const requireStarts = () => {
+  const transact = <Result>(work: (transaction: Transaction) => Promise<Result>) =>
+    inTransaction({ client, decide }, work);
+  const asked: typeof transact = async work => {
     if (!standing.isReady() || runs.state.status === "held") {
       throw new QuasitError(codes.unavailable, "No run can be started now");
     }
+    return transact(work);
   };
-  const isReady = () => standing.isReady();
+  const admitting = admittingOf(config, reads, live, rules);
   const followedLive = followed(live, () => opened.upkeep?.wake());
-  const served = {
-    ...{ config, installationId, decide, sessions, sealed, rules, operating, checks },
-    isReady,
-    requireStarts,
-  };
-  const api = savedApi(servicesOf({ ...served, live: followedLive }));
-  const { reads } = sessions;
+  const services = servicesOf({
+    ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, admitting },
+    ...{ live: followedLive, isReady: () => standing.isReady(), transact: asked },
+  });
   const rechecking = { decide, reads, rules, checks: checks.selections, actor: principal };
   await part(opening, "upkeep", "The live tasks could not be looked after", () =>
-    keepUp({ live, reads, inference, contracts, log: config.log }, rechecking),
+    keepUp({ live, reads, inference, contracts, log }, rechecking),
   );
   standing.requireLock();
   runs.ready();
   standing.isOpen = true;
-  return { api, runs: runs.state, lost: stores.lost };
+  return { api: savedApi(services), runs: runs.state, lost: stores.lost };
 }
 
 /**

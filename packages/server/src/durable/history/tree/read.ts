@@ -21,10 +21,10 @@ import { factsOfTrace } from "./steps.js";
  * whatever they say.
  */
 export interface ConversationRule {
-  /** Whether the run was admitted with its conversation to be shown. No tree is answered if this fails or is late. */
+  /** Whether the run was admitted with its conversation to be shown. No tree is answered if either fails or is late. */
   readonly atAdmission: boolean | ((id: string) => Promise<boolean>);
   /** What the server's own setting says now. */
-  readonly now: () => boolean;
+  readonly now: () => boolean | Promise<boolean>;
 }
 
 export interface TreeSources extends RunSources {

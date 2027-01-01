@@ -62,6 +62,14 @@ function storedSelectors({ selectors: bytes, columns }: AdmissionRow): RunSelect
   throw new QuasitError(codes.internal, "A stored admission is not of what its row says");
 }
 
+const readKept = "SELECT FROM quasit_run_admission WHERE run_id = $1 AND deletion_planned_at IS NULL";
+
+/** Whether the run was admitted and is to stay. It looks at nothing else, so it takes the same for an ID without a run. */
+export async function isKept(db: Queryable, id: string) {
+  validText(id);
+  return ((await guarded(db.query(readKept, [id]))).rowCount ?? 0) > 0;
+}
+
 /**
  * What a run was admitted by, or nothing for one that was not admitted or is gone. Rejects for a row whose selectors
  * are not in their form or not those of its columns. Reads nothing of the library.

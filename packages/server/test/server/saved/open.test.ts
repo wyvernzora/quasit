@@ -2,7 +2,15 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, it, vi } from "vitest";
 
-import { listActivations, readDraftCheck, readLiveSettings, readWorkspace, requestRun } from "@quasit/api/internal";
+import {
+  checkTest,
+  listActivations,
+  readDraftCheck,
+  readLiveSettings,
+  readTestResult,
+  readWorkspace,
+  requestRun,
+} from "@quasit/api/internal";
 
 import type { Queryable } from "../../../dist/store/queryable.js";
 import type { SavedServerConfig } from "../../../dist/server/saved/config.js";
@@ -45,6 +53,20 @@ const tasks = [
   createTask("errand", calling("letter"), [{ alias: "letter", select: "letter" }]),
 ];
 
+const textOf = (value: object) => JSON.stringify(value);
+/** What `letter` is to do, without a letter that is sent. */
+const recorded = {
+  ...{ op: "createCase", taskName: "letter", name: "sends", inputText: textOf({ to: "nobody" }) },
+  expectedOutputText: textOf({ got: { got: "recorded" } }),
+  fixtures: [
+    {
+      ...{ kind: "recorded", select: "mail/send" },
+      inputText: textOf({ to: "nobody" }),
+      outputText: textOf({ got: "recorded" }),
+    },
+  ],
+};
+
 const mailAt = (url: string) => ({
   ...{ op: "setConnection", name: "mail", driver: "mcp", address: url, tools: ["send"] },
   auth: { header: "authorization", secret: "token", account: "the team" },
@@ -74,9 +96,19 @@ it("saves, checks, publishes and runs tasks, and goes on with all of it once it 
   const first = await openedServer(url);
   await changed(first.via, [mailAt(mail.url), token]);
   await mail.listed;
-  const draft = await saved(first.via, tasks);
-  await published(first.via);
-  const taskId = there(draft.tasks.find(({ name }) => name === "errand")).taskId;
+  const draft = await saved(first.via, [...tasks, recorded]);
+  const idOf = (name: string) => there(draft.tasks.find(task => task.name === name)).taskId;
+  const { caseId } = there(draft.cases[0]);
+  const given = { root: idOf("letter"), may: { live: [], modelGrants: [] }, given: { caseId } };
+  const test = { snapshotId: draft.draftId, ...given };
+  const { validationId } = there((await checkTest(test, first)).validation);
+  const tested = await started(first.via, { kind: "test", validationId, ...test });
+  await vi.waitFor(async () => {
+    expect(await readTestResult(tested, first)).toMatchObject({ state: "judged", verdict: "passed" });
+  }, 20_000);
+  // By the result of the case, without which the review is not finished.
+  await published(first.via, [caseId]);
+  const taskId = idOf("errand");
   const input = { to: "someone" };
   const sent = { got: { got: { got: input } } };
   expect(await endOf(url, await started(first.via, { kind: "task", taskId, input }))).toMatchObject({

@@ -37,8 +37,11 @@ export async function saved(via: Sender, edits: readonly object[], versions: rea
 
 type Candidate = { readonly operation: "publication" } | { readonly operation: "rollback"; readonly targetId: string };
 
-export const opened = async (via: Sender, candidate: Candidate = { operation: "publication" }) =>
-  settled(await openReview({ ...candidate, requestId: await commandId(via), caseIds: [] }, { via })).result;
+export const opened = async (
+  via: Sender,
+  candidate: Candidate = { operation: "publication" },
+  caseIds: string[] = [],
+) => settled(await openReview({ ...candidate, requestId: await commandId(via), caseIds }, { via })).result;
 
 export async function finished(via: Sender, reviewId: string) {
   const outcome = await examineReview(reviewId, {}, { via });
@@ -66,9 +69,9 @@ export async function changed(
   return settled(await changeSettings(await requestBy(via, changes, { intent }), { via }));
 }
 
-/** Review the draft, accept all that its review asks for, and make it live. */
-export async function published(via: Sender) {
-  const { reviewId } = await opened(via);
+/** Review the draft by the results of these cases, accept all that the review asks for, and make it live. */
+export async function published(via: Sender, caseIds?: string[]) {
+  const { reviewId } = await opened(via, undefined, caseIds);
   const { required } = await finished(via, reviewId);
   await acknowledgeReview(reviewId, { itemIds: required.map(({ itemId }) => itemId) }, { via });
   const request = { operation: "publication", reviewId, message: "", requestId: await commandId(via) } as const;
