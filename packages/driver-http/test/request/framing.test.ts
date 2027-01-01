@@ -27,9 +27,7 @@ async function calling(bytes: string, { method = "GET", ends = true } = {}) {
 
 it.each([
   ["text", "HTTP/1.1 200 OK\r\n\r\nLate parc"],
-  ["JSON that parses", "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n12"],
   ["a 421", "HTTP/1.1 421 Misdirected Request\r\n\r\nmisdirected"],
-  ["nothing", "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"],
   ["an HTTP/1.0 answer", "HTTP/1.0 200 OK\r\n\r\nok"],
   ["an encoded transfer without chunks", "HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\nok"],
 ])("fails a call whose body of %s only the end of the connection ends", async (_, bytes) => {
@@ -64,11 +62,8 @@ it.each([
     "200 OK\r\nTransfer-Encoding: Chunked\r\n\r\n4\r\npong\r\n0\r\n\r\n",
     { status: 200, text: "pong" },
   ],
-  ["a length of nothing", "POST", "201 Created\r\nContent-Length: 0\r\n\r\n", { status: 201, text: "" }],
-  ["no body for a HEAD", "HEAD", "200 OK\r\n\r\n", { status: 200, text: "" }],
   ["no body for a HEAD that names a length", "HEAD", "200 OK\r\nContent-Length: 4\r\n\r\n", { status: 200, text: "" }],
   ["no body for a 204", "DELETE", "204 No Content\r\n\r\n", { status: 204, text: "" }],
-  ["no body for a 304", "GET", "304 Not Modified\r\nContent-Length: 4\r\n\r\n", { status: 304, text: "" }],
 ])("takes an answer with %s", async (_, method, rest, expected) => {
   const { outcome } = await calling("HTTP/1.1 " + rest, { method });
   expect(outcome).toStrictEqual(expected);

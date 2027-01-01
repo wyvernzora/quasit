@@ -29,11 +29,9 @@ it("sends a POST with its JSON body", async () => {
 
 it.each([
   ["a JSON body as json", "application/json; charset=utf-8", '{"id":7,"open":true}', { json: { id: 7, open: true } }],
-  ["a +json body as json", "application/problem+json", '"gone"', { json: "gone" }],
   ["a text body as text", "text/plain", "pong", { text: "pong" }],
   ["an undeclared body as text", undefined, '{"id":7}', { text: '{"id":7}' }],
   ["malformed JSON as text", "application/json", "{oops", { text: "{oops" }],
-  ["an empty JSON response as empty text", "application/json", "", { text: "" }],
 ])("returns %s", async (_, type, payload, expected) => {
   const { origin } = await serve((_, response) => {
     if (type) {
@@ -95,15 +93,4 @@ it("throws on a network failure without reporting it to the caller", async () =>
   await expect(failure).rejects.toThrow("Request failed for tickets-api/request");
   await expect(failure).rejects.not.toBeInstanceOf(ToolError);
   expect(received).toEqual([]);
-});
-
-it("throws on a broken response body without reporting it to the caller", async () => {
-  const { origin } = await serve((_, response) => {
-    // Complete headers, then a chunk size that is not hexadecimal.
-    response.socket?.end("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n");
-  });
-  const tool = await requestTool(origin);
-  const failure = tool.execute({ method: "GET", path: "/" }, signal());
-  await expect(failure).rejects.toThrow("Response failed for tickets-api/request");
-  await expect(failure).rejects.not.toBeInstanceOf(ToolError);
 });

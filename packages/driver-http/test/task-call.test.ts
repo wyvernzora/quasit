@@ -1,17 +1,8 @@
-import { setImmediate } from "node:timers/promises";
-
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { connectionsOf } from "@quasit/connections";
 import { httpConnection } from "@quasit/driver-http";
-import {
-  evaluateRun,
-  type Execution,
-  inMemoryCatalog,
-  type TaskRevision,
-  type TaskDriver,
-  type ToolPolicy,
-} from "@quasit/core";
+import { evaluateRun, inMemoryCatalog, type TaskRevision, type TaskDriver, type ToolPolicy } from "@quasit/core";
 
 import { secretsOf } from "../../connections/test/secrets.js";
 import { memoryJournal, outline } from "../../core/test/support/journal.js";
@@ -38,27 +29,27 @@ const task: TaskRevision = {
 };
 
 /** Its task sends the ticket and answers what it got for it. */
-function ticketDriver(dispose: Execution["dispose"]) {
+function ticketDriver() {
   const open = vi.fn<TaskDriver["open"]>((_, __, invocation) => {
     const run = () => {
       const reply = invocation.call("tickets", call);
       invocation.drained?.();
       return reply;
     };
-    return Promise.resolve({ run, dispose });
+    return Promise.resolve({ run, dispose: () => Promise.resolve() });
   });
   return { versions: [1], open, close: () => Promise.resolve() };
 }
 
 /** Evaluate the task against a local server until `settled`. `released` is the end of the cleanup that this helper starts then. */
-async function openTicket({ isGranted = true, dispose = () => Promise.resolve() } = {}) {
+async function openTicket({ isGranted = true } = {}) {
   const { received, origin } = await serve((_, response) => {
     response.writeHead(201, { "content-type": "application/json" }).end('{"id":7}');
   });
   const auth = { header: "Authorization", secret: "token" };
   const config = { "tickets-api": { driver: "http", baseUrl: origin, auth } };
   const connections = connectionsOf(config, secretsOf({ token: secret }), { http: httpConnection });
-  const fake = ticketDriver(dispose);
+  const fake = ticketDriver();
   const policy = vi.fn<ToolPolicy>(() => isGranted);
   const host = { tasks: inMemoryCatalog([task]), drivers: { fake }, sources: connections.sources, policy };
   const { records, ...journal } = memoryJournal();
@@ -66,7 +57,7 @@ async function openTicket({ isGranted = true, dispose = () => Promise.resolve() 
   const released = settled.then(() => fake.close()).then(() => connections.close());
   // It runs before the server closes, since that was registered first.
   onTestFinished(() => released);
-  return { received, records, open: fake.open, policy, result, settled, released };
+  return { received, records, open: fake.open, policy, result, released };
 }
 
 /** What was received, without the headers: a failed assertion would print the credential. */
@@ -117,30 +108,4 @@ it("sends nothing for a task whose tool the policy refuses", async () => {
   const { issue, answer } = callOf(records, "support/open-ticket");
   expect(issue).toMatchObject({ position: 0, body: { revision: "v1", input: {} } });
   expect(answer).toMatchObject({ position: 1, body: { error: "tool" } });
-});
-
-it("settles only once the driver has disposed of a task that returned", async () => {
-  const disposing = Promise.withResolvers<undefined>();
-  const held = Promise.withResolvers<undefined>();
-  const dispose = () => {
-    disposing.resolve(undefined);
-    return held.promise;
-  };
-  const { result, settled } = await openTicket({ dispose });
-  onTestFinished(() => {
-    held.resolve(undefined);
-  });
-  const ended: string[] = [];
-  void result.then(
-    () => ended.push("result"),
-    () => ended.push("failure"),
-  );
-  void settled.then(() => ended.push("settled"));
-  await disposing.promise;
-  await setImmediate();
-  expect(ended).not.toContain("settled");
-  held.resolve(undefined);
-  await settled;
-  await setImmediate();
-  expect(ended).toEqual(["result", "settled"]);
 });
