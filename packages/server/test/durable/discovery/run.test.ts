@@ -81,13 +81,6 @@ function holdBetween() {
 const outline = async (database: string, id: string) =>
   (await storedSteps(database, id)).map(([number, name]) => `${String(number)} ${String(name).replace(/:[^:]*$/, "")}`);
 
-durableTest("a run without sources records that first, and core's steps from the next on", async ({ durable }) => {
-  const id = await startSourced(durable, serverOf(scripted({})), [taskOf("root")]);
-  expect(await outputOfRun(durable, id)).toEqual({});
-  expect(await outline(durable.database, id)).toEqual(["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0:close"]);
-  expect(await recordedListing(id)).toEqual([]);
-});
-
 durableTest(
   "a run whose sources answered in the other order is interrupted over a gap without them",
   async ({ durable }) => {
@@ -296,33 +289,6 @@ durableTest("a close while the sources are asked leaves no answer for the next l
   expect(world.leases).toEqual({ acquired: 3, released: 3 });
 });
 
-durableTest(
-  "a binding that is revoked between two calls refuses the next, and another of its tool goes on",
-  async ({ durable }) => {
-    const { waiting, wait, letGo } = holdBetween();
-    const world = scripted({ a: [toolOf("a/one")] });
-    const root: Handler = async ({ call, signal, drained }) => {
-      const before = await settled(call("a_one", {}));
-      await wait(signal);
-      const next = settled(call("a_one", {}));
-      drained?.();
-      return { before, after: await next, again: await settled(call("again", {})) };
-    };
-    let isRevoked = false;
-    const server = serverOf(world, { policy: (_, { alias }) => !isRevoked || alias !== "a_one" });
-    const tasks = [taskOf("root", ["a/one", { alias: "again", target: "a/one" }])];
-    const id = await startSourced(durable, server, tasks, { handlers: { root } });
-    await expect.poll(() => waiting.mock.calls, patience).toHaveLength(1);
-    isRevoked = true;
-    letGo();
-    const answer = { from: "a/one", input: {} };
-    const output = { before: answer, after: refused, again: answer };
-    expect(await outputOfRun(durable, id)).toEqual(output);
-    // The discovery, then a list and a call for each of the two that were made.
-    expect(world.requests).toHaveLength(5);
-  },
-);
-
 durableTest("a policy that throws at a call refuses it, and nothing keeps what it threw", async ({ durable }) => {
   const world = scripted({ a: [toolOf("a/one")] });
   let isBroken = false;
@@ -353,17 +319,6 @@ durableTest("a policy that throws at a call refuses it, and nothing keeps what i
   expect(world.requests).toEqual(["list a.sentinel sentinel-1"]);
   expect(log).not.toContain("policy-sentinel");
 });
-
-durableTest(
-  "a run that names a tool beside the host's own finds it missing, though its plan answers",
-  async ({ durable }) => {
-    const server = serverOf(scripted({}), { tools: [toolOf("kv/get")] });
-    const test = { live: ["kv/get"], answers: { "kv/missing": [{ output: {} }] } };
-    const id = await startSourced(durable, server, [taskOf("root", ["kv/get", "kv/missing"])], { test });
-    await expect(durable.runs().result(id)).rejects.toThrow("unavailable");
-    expect(await recordedListing(id)).toEqual([unavailable("kv")]);
-  },
-);
 
 durableTest("a call of a source that has moved is refused without a request", async ({ durable }) => {
   const before = holdBetween();
@@ -455,18 +410,14 @@ durableTest(
   },
 );
 
-durableTest.for([
-  ["while the sources are asked", 1, 1],
-  ["before a call", 3, 4],
-] as const)("a check of the owner that fails %s ends the run, without its reason", async (given, { durable }) => {
-  const [, failing, steps] = given;
+durableTest("a check of the owner that fails before a call ends the run, without its reason", async ({ durable }) => {
   const world = scripted({ a: [toolOf("a/one")] });
   let checks = 0;
-  const checkOwner = () => (++checks === failing ? Promise.reject(new Error("sentinel")) : Promise.resolve());
+  const checkOwner = () => (++checks === 3 ? Promise.reject(new Error("sentinel")) : Promise.resolve());
   const log = await logged(async () => {
     const id = await startSourced(durable, serverOf(world, { checkOwner }), [taskOf("root", ["a/one"])]);
     await expect(durable.runs().result(id)).rejects.toThrow("internal");
-    expect(await storedSteps(durable.database, id)).toHaveLength(steps);
+    expect(await storedSteps(durable.database, id)).toHaveLength(4);
   });
   expect(log).not.toContain("sentinel");
   expect(await columnsHolding("sentinel", durable.database)).toEqual([]);

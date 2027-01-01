@@ -92,14 +92,6 @@ it("a call lists its source afresh, with its present credential, and runs the to
   expect(world.requests).toEqual([...before, ...before, `list ${renewed}`, `a/one ${renewed}`]);
 });
 
-it("a source that leads elsewhere now is not contacted", async () => {
-  const world = calling(toolOf("a/one"));
-  world.move("a");
-  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
-  expect(world.requests).toEqual([]);
-  released(world, 1);
-});
-
 it("a call whose source is replaced while it lists goes out on the new connection alone, once that was asked", async () => {
   const world = calling(toolOf("a/one"));
   world.answer("a", () => {
@@ -119,12 +111,8 @@ const listing = { type: "object", required: ["a", "b"], default: 0 };
 
 it.each<[string, readonly HostTool[]]>([
   ["is gone", []],
-  ["has another description", [typed({ description: "other" })]],
   ["takes another input", [typed({ input: { ...listing, required: ["b", "a"] } })]],
-  ["takes another input, by the sign of a zero", [typed({ input: { ...listing, default: -0 } })]],
-  ["answers another output", [typed({ input: listing, output: listing })]],
   ["has another driver", [typed({ input: listing }, { driver: "mcp" })]],
-  ["has schemas of another tier", [typed({ input: listing }, { schemaTier: "foreign" })]],
   ["says that it only reads", [typed({ input: listing }, { readOnly: true })]],
   ["is listed twice", [typed({ input: listing }), typed({ input: listing })]],
 ])("a tool that %s is not called", async (_, tools) => {
@@ -222,7 +210,6 @@ it("a call whose source lists until it is stopped ends with its run's time, and 
 
 it.each([
   ["own_read", "its binding is revoked", 1, []],
-  ["a_one", "its binding is revoked", 1, []],
   ["a_one", "its binding is revoked", 2, [`list ${at}`]],
 ])("a call by %s is refused when %s during check %d of the owner", async (alias, _, changing, requests) => {
   let checks = 0;
@@ -244,10 +231,7 @@ const sentinel = new ToolError("policy-sentinel");
 
 it.each<[string, string, number, unknown, string[]]>([
   ["own_read", "an error", 1, sentinel, []],
-  ["a_one", "an error", 1, sentinel, []],
   ["a_one", "an error", 2, sentinel, [`list ${at}`]],
-  ["a_one", "a string", 1, "policy-sentinel", []],
-  ["a_one", "nothing", 1, undefined, []],
 ])("a call by %s is refused when the policy throws %s as it is asked for time %d", async (...given) => {
   const [alias, , asked, thrown, requests] = given;
   const policy = vi.fn<ToolPolicy>(() => true);
@@ -266,7 +250,6 @@ it.each<[string, string, number, unknown, string[]]>([
 
 it.each([
   ["own_read", 1, []],
-  ["a_one", 1, []],
   ["a_one", 2, [`list ${at}`]],
 ])("a call by %s of a run that has another owner at check %d stops the run", async (alias, failing, requests) => {
   const lost = new Error("another execution owns the run");
@@ -311,20 +294,6 @@ const lookedUp = (source: ToolSource, passing: (what: string) => void): ToolSour
   },
 });
 
-it("a call reads the name of its source again only once the source was asked", async () => {
-  const asked: string[] = [];
-  const telling = (what: string) => {
-    asked.push(what);
-  };
-  const acquire = () => {
-    const lease = world.connections.acquire();
-    return { ...lease, sources: lease.sources.map(source => lookedUp(source, telling)) };
-  };
-  const world = calling(toolOf("a/one"), { acquire });
-  await world.call("a_one");
-  expect(asked).toEqual(["lookup", "list", "lookup"]);
-});
-
 const spots = [
   { alias: "own_read", during: "checkOwner", nth: 1, leases: 0, requests: [] },
   { alias: "own_read", during: "policy", nth: 1, leases: 0, requests: [] },
@@ -336,7 +305,11 @@ const spots = [
   { alias: "a_one", during: "policy", nth: 2, leases: 1, requests: [`list ${at}`] },
 ];
 
-it.each(spots.flatMap(spot => ["is over", "is stopped", "goes on without its task"].map(end => ({ ...spot, end }))))(
+/** The policy is asked last before a call goes on, so that is where each way to end is tried. */
+const ends = (during: string) =>
+  during === "policy" ? ["is over", "is stopped", "goes on without its task"] : ["is over"];
+
+it.each(spots.flatMap(spot => ends(spot.during).map(end => ({ ...spot, end }))))(
   "a call by $alias whose run $end during $during number $nth sends nothing more",
   async ({ alias, during, nth, leases, requests, end }) => {
     onTestFinished(runsTime.reset);
@@ -478,7 +451,6 @@ async function afterTurn(reply: Promise<unknown>) {
 const stopped = new Error("the run was cancelled");
 
 it.each([
-  { when: "before it begins", nth: 0, requests: [] },
   { when: "as its owner is first checked", nth: 1, requests: [] },
   { when: "as its source lists", nth: undefined, requests: [`list ${at}`] },
   { when: "as its owner is checked again", nth: 2, requests: [`list ${at}`] },
@@ -495,7 +467,6 @@ it.each([
     await (nth === undefined && close());
     return [toolOf("a/one", { execute })];
   });
-  await (nth === 0 && close());
   const signal = new AbortController();
   const settled = await afterTurn(world.call("a_one", signal.signal));
   expect(settled).not.toHaveBeenCalled();

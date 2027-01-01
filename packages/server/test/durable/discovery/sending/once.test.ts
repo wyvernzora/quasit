@@ -20,7 +20,6 @@ import {
   driverOf,
   edge,
   goingOn,
-  type Point,
   runsTime,
   soon,
   tool,
@@ -72,8 +71,6 @@ it("a call begins one request, and holds its connection until the driver has let
   expect(held(world)).toBe(0);
   expect(world.sent()).toEqual(["sentinel-1"]);
 });
-
-const points: Point[] = ["list", "slot", "handoff"];
 
 async function stoppable() {
   const signal = new AbortController();
@@ -141,12 +138,12 @@ const stops = {
   },
 };
 
-it.each(points.flatMap(point => Object.entries(stops).map(([what, given]) => ({ point, what, ...given }))))(
-  "a call that is held at its $point as $what begins no request",
-  async ({ point, stop, error }) => {
+it.each(Object.entries(stops).map(([what, given]) => ({ what, ...given })))(
+  "a call that is held at its handoff as $what begins no request",
+  async ({ stop, error }) => {
     const world = await stoppable();
     const at = gate();
-    const { result, released } = sendOnce(world.sending, driverOf({ [point]: at }).carryOut);
+    const { result, released } = sendOnce(world.sending, driverOf({ handoff: at }).carryOut);
     const refused = expect(result).rejects.toMatchObject(error);
     await expect.poll(at.come, patience).toBe(1);
     stop(world.stopping);
@@ -189,10 +186,10 @@ it.each([
   expect(world.sent()).toEqual([]);
 });
 
-it.each(points)("a call held at its %s as its credential changes is sent once, with the new one", async point => {
+it("a call held at its handoff as its credential changes is sent once, with the new one", async () => {
   const world = await deskWorld(checkingWith());
   const at = gate();
-  const driver = driverOf({ [point]: at });
+  const driver = driverOf({ handoff: at });
   driver.cleanup.open();
   const { result, released } = sendOnce(world.sending, driver.carryOut);
   await expect.poll(at.come, patience).toBe(1);

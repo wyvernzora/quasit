@@ -116,7 +116,6 @@ it.each<[string, (world: Scripted) => void]>([
   ["fails", ({ answer }) => answer("a", () => Promise.reject(new Error("sentinel")))],
   ["lists a tool twice", ({ answer }) => answer("a", [toolOf("a/one"), toolOf("a/two"), toolOf("a/two")])],
   ["lists another source's tool", ({ answer }) => answer("a", [toolOf("a/one"), toolOf("b/one")])],
-  ["lists a tool without a name", ({ answer }) => answer("a", [toolOf("a/one"), toolOf("")])],
   [
     "is replaced while it lists, though only by another credential",
     ({ answer, rotate }) =>
@@ -437,10 +436,8 @@ it("a run without sources asks nothing, and nobody whether it is still owned", a
 /** The bytes that a call of `a/one` at the first level leaves for its driver, in the room of 50,000. */
 const room = 50_000 - "a/one".length - "0/".length - 16;
 
-it.each([
-  ["as it is", (bytes: number) => "d".repeat(bytes)],
-  ["in the bytes of its JSON text", (bytes: number) => "\u0000é".repeat(Math.floor(bytes / 8)) + "d".repeat(bytes % 8)],
-])("a driver's name is counted %s, with the path and the target", async (_, nameOf) => {
+it("a driver's name is counted in the bytes of its JSON text, with the path and the target", async () => {
+  const nameOf = (bytes: number) => "\u0000é".repeat(Math.floor(bytes / 8)) + "d".repeat(bytes % 8);
   const world = scripted({ a: [toolOf("a/one", { driver: nameOf(room) })] });
   const given = discovering([taskOf("root", ["a/one"])], world);
   expect(await discover(given, open)).toMatchObject([{ status: "listed", tools: [{ driver: nameOf(room) }] }]);

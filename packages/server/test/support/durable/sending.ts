@@ -137,7 +137,7 @@ export async function deskWorld(checking: Checking) {
 }
 
 /** Where a driver waits: before it lists, before it has a place to send from, and once the call was checked. */
-export type Point = "list" | "slot" | "handoff";
+type Point = "list" | "slot" | "handoff";
 
 /** Goes through all that a driver does for a call, and waits at the points that are held. */
 export function driverOf(points: Partial<Record<Point, ReturnType<typeof gate>>> = {}) {

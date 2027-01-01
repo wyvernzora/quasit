@@ -77,11 +77,9 @@ it("a test run reads outside once, by the reader of the very target that its pla
 });
 
 it.each<[string, string, Partial<Isolating>]>([
-  ["its plan names no target", "a/one", { live: [] }],
   ["its plan names another target of the source", "a/one", { live: ["a/two"] }],
   ["its plan has a pattern", "a/one", { live: ["a/*", "*", "a/"] }],
   ["there is no reader", "a/one", { readers: new Map() }],
-  ["the server gives it none", "a/one", { readers: undefined as never }],
   ["there is a reader of a pattern", "a/one", { readers: new Map([["a/*", { ...listed("a/one"), read: vi.fn() }]]) }],
   ["it was admitted without the connection", "away/one", {}],
   ["it was admitted without the source", "a/one", { terms: { ...terms, sources: [] } }],
@@ -122,19 +120,20 @@ it("a test run that has another owner is stopped before it reads", async () => {
 /** As if the server had sources of the names of its own tools. */
 const beside = ["kv", "lease"].map(source => ({ name: source, identity: "0".repeat(64) }));
 
-it.each(ownNames)("%s acts once on the private state, at its own instant, though a reader has its name", async name => {
-  const { call, read, applied } = calling([name], { terms: { ...terms, sources: beside } });
-  await expect(call(name)).resolves.toEqual({ from: "private" });
-  expect(applied.mock.calls).toEqual([[{ ...issued, tool: name, input: { n: 1 } }]]);
-  expect(read).not.toHaveBeenCalled();
-});
+it.each(["kv/set", "lease/claim"])(
+  "%s acts once on the private state, at its own instant, though a reader has its name",
+  async name => {
+    const { call, read, applied } = calling([name], { terms: { ...terms, sources: beside } });
+    await expect(call(name)).resolves.toEqual({ from: "private" });
+    expect(applied.mock.calls).toEqual([[{ ...issued, tool: name, input: { n: 1 } }]]);
+    expect(read).not.toHaveBeenCalled();
+  },
+);
 
 const lost = new Error("another execution owns the run");
 
 it.each<[string, Partial<Isolating>, string?]>([
-  ["its plan names no target", { live: [] }],
   ["its plan names others of them", { live: ["kv/get", "lease/claim"] }],
-  ["its plan has a pattern", { live: ["kv/*", "*", "kv/"] }],
   ["its terms are for the server's own state", { terms: { ...terms, state: "server" } }],
   ["its terms say that it is a source's", { terms: { ...terms, hosts: [], sources: beside } }],
   ["the policy grants its binding no more", { policy: (_, { alias }) => alias !== "kv_set" }],

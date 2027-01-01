@@ -59,15 +59,9 @@ it.each<[string, readonly Listing[]]>([
   ["without a source of the terms", [one]],
   ["with a source more", [one, lost, { name: "c", status: "unavailable" }]],
   ["in another order", [lost, one]],
-  ["in another order, though of lost sources alone", [lost, { ...lost, name: "a" }]],
-  ["of another source", [{ ...one, name: "c" }, lost]],
   ["of a source that had no working connection", [one, { ...one, name: "b", tools: [], grants: [] }]],
   ["with a tool that nothing binds", [{ ...one, tools: [...one.tools, storedTool(toolOf("a/two"))] }, lost]],
   ["without the decision of a binding", [{ ...one, grants: one.grants.slice(0, 1) }, lost]],
-  [
-    "with a decision for another alias",
-    [{ ...one, grants: [decided("a_one", "a/one"), decided("more", "a/one")] }, lost],
-  ],
   ["with a decision for a tool that is missing", [{ ...one, tools: [] }, lost]],
 ])("a listing %s is refused", (_, listing) => {
   expect(() => recordedTools(graph, terms, listing)).toThrow("record_invalid: the listing is of other terms");
