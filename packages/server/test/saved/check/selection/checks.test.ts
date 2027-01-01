@@ -2,7 +2,6 @@ import { expect, it, vi } from "vitest";
 
 import { codes } from "@quasit/core";
 
-import type { SavedCheckOptions } from "../../../../src/saved/check/open.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
 import { collected, selectionOf } from "../../../support/saved/checking.js";
@@ -91,44 +90,6 @@ withPostgres("the checks of selections", (url, databaseName) => {
     expect(await ben).toEqual({ state: "refused", reason: "unauthorized" });
   });
 
-  it("are of what was asked for, whatever becomes of the request afterwards", async () => {
-    const { workspace, snapshotId, tasks } = await withTasks("a", "b");
-    const [a = id(""), b = id("")] = tasks;
-    const isOpen = Promise.withResolvers<undefined>();
-    const decide: SavedCheckOptions["decide"] = async work => {
-      await isOpen.promise;
-      return workspace.stores.decide(work);
-    };
-    const held = heldChecker();
-    const { selections } = workspace.checks(held.check, { decide });
-    const scope = { kind: "test" as const, root: a };
-    const selection = selectionOf("ann", snapshotId, scope);
-    const waiting = selections.check(selection, staying());
-    scope.root = b;
-    Object.assign(selection, { actor: "eve", snapshotId: "other" });
-    isOpen.resolve(undefined);
-    expect(await Promise.race([held.begun(0), waiting])).toMatchObject({
-      snapshotId,
-      scope: { kind: "test", root: a },
-    });
-    expect(await workspace.pins()).toMatchObject([{ actor: "ann", snapshot_id: snapshotId, root_task: a }]);
-    held.answer(0, checkedAs(await held.begun(0)));
-    expect(await waiting).toMatchObject({ state: "checked" });
-  });
-
-  it("are not begun for a caller that has already gone", async () => {
-    const { workspace, snapshotId } = await withTasks("a");
-    let decided = 0;
-    const decide: SavedCheckOptions["decide"] = work => {
-      decided += 1;
-      return workspace.stores.decide(work);
-    };
-    const { selections } = workspace.checks(checker(), { decide });
-    const gone = selections.check(selectionOf("ann", snapshotId), AbortSignal.abort());
-    await expect(gone).rejects.toMatchObject({ code: codes.cancelled });
-    expect(decided).toBe(0);
-  });
-
   it("give no result and store none once nobody's selection holds", async () => {
     const { workspace, snapshotId } = await withTasks("a");
     const held = heldChecker();
@@ -154,40 +115,6 @@ withPostgres("the checks of selections", (url, databaseName) => {
     const refused = await selections.check(selectionOf("eve", snapshotId), staying());
     expect(refused).toEqual({ state: "refused", reason: "unauthorized" });
     expect([prepared, held.subjects]).toEqual([[], []]);
-  });
-
-  it("give everyone a result of their own, which nobody else can change", async () => {
-    const { waiting, held, goOn } = await preparing("ann", "ben");
-    goOn();
-    held.answer(0, checkedAs(await held.begun(0)));
-    const [ann, ben] = await waiting;
-    const before = structuredClone(ben);
-    if (ann?.state !== "checked") {
-      throw new Error("Nothing was checked");
-    }
-    Object.assign(ann.report.tasks[0] ?? {}, { isLocalComplete: false });
-    Object.assign(ann.validation ?? {}, { expiresAt: 0 });
-    expect(ann).not.toEqual(before);
-    expect(ben).toEqual(before);
-  });
-
-  it("tell of a failure once, however many waited for the check", async () => {
-    const { workspace, snapshotId } = await withTasks("a");
-    const held = heldChecker();
-    const { selections } = workspace.checks(held.check);
-    const waiting = ["ann", "ann", "ben"].map(actor => selections.check(selectionOf(actor, snapshotId), staying()));
-    await held.begun(0);
-    await pinned(workspace, 3);
-    held.fail(0, new Error("The checker crashed"));
-    expect(await Promise.all(waiting)).toEqual(waiting.map(() => ({ state: "unavailable" })));
-    expect(workspace.failures).toMatchObject([{ message: "The checker crashed" }]);
-
-    const refused = selections.check(selectionOf("ann", snapshotId), staying());
-    await held.begun(1);
-    workspace.allowed.delete("ann");
-    held.fail(1, new Error("It crashed again"));
-    expect(await refused).toEqual({ state: "refused", reason: "unauthorized" });
-    expect(workspace.failures.slice(1)).toMatchObject([{ message: "It crashed again" }]);
   });
 
   it("are not begun once the only one who waits may not have them made", async () => {

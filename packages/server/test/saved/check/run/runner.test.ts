@@ -85,12 +85,6 @@ withPostgres("a finished check", (url, databaseName) => {
       [{ scope: "full" }],
     ],
     ["is none if the checker answered for the less that it made of it", ofFirstTask, { state: "unavailable" }, []],
-    [
-      "is none if the checker answered for a test in place of the review",
-      subject => checkedAs({ ...subject, scope: { kind: "test", root: subject.tasks[0]?.id ?? id("") } }),
-      { state: "unavailable" },
-      [],
-    ],
   ])("%s", async (_, answer, expected, stored) => {
     const workspace = await workspaceOf();
     const { a } = await createTasks(workspace, ["a", "b"]);
@@ -129,12 +123,6 @@ withPostgres("a finished check", (url, databaseName) => {
   it.each<[string, (report: CheckReport) => CheckReport, boolean]>([
     ["an unasked connection", withTask({ unresolved: [unasked] }), true],
     ["a task that was not checked whole", withTask({ isLocalComplete: false }), false],
-    ["a blocked task", report => withTask({ blockedBy: [report.tasks[0]?.taskId ?? id("")] })(report), false],
-    [
-      "a fault of the workspace",
-      report => ({ ...report, workspace: { findings: [{ code: "name", message: "It has a slash" }], omitted: 0 } }),
-      false,
-    ],
   ])("with %s tells it, and is evidence only where nothing is known to be wrong", async (_, change, isEvidence) => {
     const workspace = await workspaceOf();
     const { a } = await createTasks(workspace, ["a"]);

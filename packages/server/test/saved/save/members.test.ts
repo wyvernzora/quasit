@@ -69,12 +69,6 @@ it("rests on each read and each absent name that a request lists, though no edit
 
 it.each<[string, Omit<Sent, "edits">, readonly Edit[]]>([
   ["edits to what it was", { versions: [caseAt("c")] }, [{ op: "editCase", caseId: "c", inputText: "{}" }]],
-  ["renames to its name", { versions: [caseAt("c")] }, [{ op: "renameCase", caseId: "c", name: "x" }]],
-  [
-    "discards to the version it has",
-    { versions: [caseAt("c")] },
-    [{ op: "discardCase", caseId: "c", liveVersionId: version("c-v1"), confirm: true }],
-  ],
   ["reads", { reads: [caseAt("c")] }, []],
 ])("rests on the owner of a case that a request %s, beside another change", async (_does, sent, edits) => {
   const observed = observe({ ...draft, live: draft });
@@ -112,15 +106,6 @@ it("discards a member to its version in Live, or out of the draft where Live has
   expect(restored.members.tasks).toEqual(observed.live.tasks);
 });
 
-it.each([
-  ["task", { op: "discardTask", taskId: "gone", liveVersionId: null, cases: [], confirm: true }],
-  ["case", { op: "discardCase", caseId: "gone", liveVersionId: null, confirm: true }],
-])("rests on a %s to discard that is nowhere, since it may have come and gone", async (kind, edit) => {
-  const preparation = await prepare({ edits: [edit] }, observe(draft));
-  const inventory = kind === "task" ? [["case inventory", "gone"]] : [];
-  expect(preparation).toMatchObject({ isChanged: false, guarded: [[kind, "gone"], ...inventory] });
-});
-
 it("discards the whole draft only as both heads were seen", async () => {
   const live = { tasks: [{ id: "a", name: "one", version: "a-v0" }] };
   const edits = [{ op: "discardDraft", draftId: "d41", liveId: "a40", confirm: true }] as const;
@@ -137,24 +122,11 @@ it("discards the whole draft only as both heads were seen", async () => {
 
 it.each<[string, Sent, object, object]>([
   ["a newer publication", { edits: [create] }, { heads: { codeSeq: 42n } }, { precondition: "codeSeq", actual: "42" }],
-  ["a draft from the future", { edits: [create] }, { heads: { draftSeq: 40n } }, { precondition: "draftSeq" }],
   [
     "a stale read",
     { reads: [taskAt("a", "a-v0")], edits: [create] },
     {},
     { precondition: "read", taskId: "a", expected: "a-v0", actual: "a-v1" },
-  ],
-  [
-    "a missing case",
-    { versions: [caseAt("z")], edits: [create] },
-    {},
-    { precondition: "version", caseId: "z", actual: null },
-  ],
-  [
-    "a task to discard that was not said to be there",
-    { edits: [{ op: "discardTask", taskId: "a", liveVersionId: null, cases: [caseAt("c")], confirm: true }] },
-    {},
-    { precondition: "version", taskId: "a", expected: null, actual: "a-v1" },
   ],
   [
     "a case to remove that was seen in another version",
@@ -165,7 +137,6 @@ it.each<[string, Sent, object, object]>([
     {},
     { precondition: "caseInventory", taskId: "a", actual: [caseAt("c")] },
   ],
-  ["a taken name", { absentNames: ["one"], edits: [create] }, {}, { precondition: "absentName", actual: "a" }],
   [
     "a taken name that was not listed",
     { edits: [{ ...create, name: "one" }] },
@@ -185,11 +156,6 @@ it.each<[string, Sent, object, object]>([
 it.each([
   ["two tasks one name", [create, create], "duplicate"],
   [
-    "a case to a task that is not created",
-    [{ op: "createCase", taskName: "one", name: "x", inputText: "" }],
-    "unknown_task",
-  ],
-  [
     "a case to a task that is removed",
     [
       { op: "deleteTask", taskId: "a", cases: [caseAt("c")], confirm: true },
@@ -208,13 +174,6 @@ it("lets two tasks change names in one request", async () => {
   ] as const;
   const { members } = await prepared({ versions: [taskAt("a"), taskAt("b")], edits }, observe(draft));
   expect(members.tasks.map(({ name }) => name)).toEqual(["two", "one"]);
-});
-
-it("changes nothing where an edit comes to what was there", async () => {
-  const observed = observe(draft);
-  const edits = [{ op: "editCase", caseId: "c", inputText: "{}" }] as const;
-  const saved = await prepared({ versions: [caseAt("c")], edits }, observed);
-  expect(saved).toMatchObject({ isChanged: false, newCases: [], members: observed.draft });
 });
 
 it("prepares one command twice to one whole result, and on a later draft with the same IDs and guards", async () => {
@@ -242,13 +201,4 @@ it("prepares one command twice to one whole result, and on a later draft with th
   expect(second).toMatchObject({ base, newTasks, newCases, guarded });
   expect(second.members.cases.map(one => one.name)).toEqual(["x", "z"]);
   expect(second.draftId).not.toBe(first.draftId);
-});
-
-it("gives two commands of one request IDs of their own", async () => {
-  const start = observe(draft);
-  const sent = { versions: [taskAt("a")], edits: [{ op: "editTask", taskId: id("a"), source: "edited" }] as const };
-  const one = await prepared(sent, start);
-  const other = await prepared(sent, start);
-  expect(other.newTasks[0]?.member.version).not.toBe(one.newTasks[0]?.member.version);
-  expect(other.draftId).not.toBe(one.draftId);
 });

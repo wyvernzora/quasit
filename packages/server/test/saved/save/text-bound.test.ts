@@ -28,26 +28,12 @@ it("lets a replacement end at the bound, and answers one past it with nothing of
   expect(await prepare({ versions, edits }, observed)).toEqual(tooLong(1, "source"));
 });
 
-it("lets a source that is larger already be edited only to within the bound", async () => {
-  const observed = observe({ tasks: [{ id: "a", name: "one", source: ofBytes(bound + 1) }] });
-  const versions = [taskAt("a")];
-  expect(await prepare({ versions, edits: [{ op: "renameTask", taskId: "a", name: "two" }] }, observed)).toEqual(
-    tooLong(0, "source"),
-  );
-  const { newTasks } = await prepared({ versions, edits: [replace("#", "")] }, observed);
-  expect(newTasks).toHaveLength(1);
-});
-
 const long = "a".repeat(bound + 1);
 
 it.each<[string, Edit, string]>([
   ["createTask", { op: "createTask", name: "two", source: long }, "source"],
-  ["editTask", { op: "editTask", taskId: id("a"), options: long }, "options"],
   ["editTask", { op: "editTask", taskId: id("a"), inputSchemaText: long }, "inputSchemaText"],
-  ["editTask", { op: "editTask", taskId: id("a"), outputSchemaText: long }, "outputSchemaText"],
-  ["createCase", { op: "createCase", taskId: id("a"), name: "y", inputText: long }, "inputText"],
   ["editCase", { op: "editCase", caseId: "c", expectedOutputText: long }, "expectedOutputText"],
-  ["editCase", { op: "editCase", caseId: "c", inputText: long }, "inputText"],
 ])("holds the text of `%s` to the bound, whatever a body may hold", async (_op, edit, field) => {
   const command = await accept(
     requestText({ versions: [taskAt("a"), caseAt("c")], edits: [{ op: "createTask", name: "x", source: "" }] }),

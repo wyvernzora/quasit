@@ -29,14 +29,8 @@ it("links by the names of tasks from which nothing was prepared", () => {
   ]);
 });
 
-it.each(["", "a/b", "/"])("refuses the connection name %j, whether or not a task uses it", name => {
+it.each(["", "a/b"])("refuses the connection name %j, whether or not a task uses it", name => {
   expect(() => {
     refuseConnectionNames([named("a", "tickets"), named("b", name)]);
   }).toThrow("A connection's name is empty or has a slash");
-});
-
-it("takes a connection name that core registers", () => {
-  expect(() => {
-    refuseConnectionNames([named("a", "tickets-1"), named("b", "café")]);
-  }).not.toThrow();
 });

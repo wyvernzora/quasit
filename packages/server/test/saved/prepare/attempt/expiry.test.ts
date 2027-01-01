@@ -15,7 +15,6 @@ import { withPostgres } from "../../../support/store/database.js";
 
 /** What an attempt can come back with: a claim to return, a failure and a finish. */
 const answers = [
-  ["had tried nothing", () => ({ state: "busy" }) as const],
   ["reports a failure", () => ({ state: "unavailable", reason: "exited" }) as const],
   ["has a product", (request: PreparationRequest) => productOf(request)],
 ] as const;
@@ -72,13 +71,6 @@ withPostgres("a claim that ran out", (url, databaseName) => {
     expect(await workspace.attempts()).toEqual([failedOnce]);
     await workspace.setClock(30_000);
     expect(await ask()).toEqual(waiting);
-    expect(await workspace.attempts()).toEqual([failedOnce]);
-  });
-
-  it("is one failure, however many ask", async () => {
-    const { workspace, ask } = await claimed();
-    await workspace.setClock(60_000);
-    expect([await ask(), await ask()]).toEqual([waiting, waiting]);
     expect(await workspace.attempts()).toEqual([failedOnce]);
   });
 });

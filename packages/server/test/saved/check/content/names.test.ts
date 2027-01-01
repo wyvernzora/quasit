@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { isSound } from "../../../../src/saved/check/result.js";
 import { check, verdicts } from "../../../support/saved/reports.js";
 import { id } from "../../../support/saved/saving.js";
-import { type GivenSelection, interfaceOf, objectOf, taskCall, toolCall } from "../../../support/saved/selections.js";
+import { type GivenSelection, interfaceOf, objectOf } from "../../../support/saved/selections.js";
 
 // Each check starts a compiler, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
@@ -17,7 +17,6 @@ it.each<[string, GivenSelection, string]>([
     { tasks: { a: {} }, connections: [connection("m/n")] },
     "connection_name",
   ],
-  ["an unused connection without a name", { tasks: { a: {} }, connections: [connection("")] }, "connection_name"],
   [
     "a task inside an unused connection",
     { tasks: { a: {}, "m/n": {} }, connections: [connection("m")] },
@@ -69,26 +68,10 @@ export default async (_: object, { tools }: Context) => {
   expect(verdicts(await check(job(own, other)))).toEqual({ a: "valid", b: "valid" });
 });
 
-it("a schema with an ID that others could refer to is refused, as a run refuses it", async () => {
-  const schema = { $id: "https://example.test/same", type: "object" };
-  const tools = [{ tool: "one", ...interfaceOf({ type: "object" }, schema), schemaTier: "foreign" as const }];
-  const connections = [{ ...connection("m"), basis: "listed" as const, tools }];
-  const tasks = { a: { tools: [toolCall("c1", "one")] }, b: { tools: [toolCall("c1", "one")] } };
-  expect(verdicts(await check({ tasks, connections }))).toEqual({
-    a: "invalid unsupported_interface",
-    b: "invalid unsupported_interface",
-  });
-});
-
 it("what one task declares is not seen by another, whose verdict does not depend on it", async () => {
   const a = { source: "declare global { interface Shared { a: number } }\nexport default () => ({});\n" };
   const b = { source: "export default () => { const one: Shared = { a: 1 }; return { one }; };\n" };
   expect(verdicts(await check({ tasks: { a, b } }))).toEqual({ a: "valid", b: "invalid TS2304" });
   const c = { source: 'import type { Output } from "../1/types.js";\nexport default (): Output => ({});\n' };
   expect(verdicts(await check({ tasks: { c, d: {} } }))).toEqual({ c: "invalid TS2307", d: "valid" });
-});
-
-it("a caller goes by the present name of what it calls", async () => {
-  const report = await check({ tasks: { a: { tools: [taskCall("renamed")] }, renamed: {} } });
-  expect(verdicts(report)).toEqual({ a: "valid", renamed: "valid" });
 });

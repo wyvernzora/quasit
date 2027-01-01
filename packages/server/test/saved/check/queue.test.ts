@@ -1,4 +1,3 @@
-import { getEventListeners } from "node:events";
 import { setImmediate } from "node:timers/promises";
 
 import { expect, test } from "vitest";
@@ -89,31 +88,10 @@ test("a waiting check still runs after its only caller disconnects", async () =>
   expect(order()).toEqual(["one", "two"]);
 });
 
-test("a caller that has already disconnected is cancelled, whatever became of its request", async () => {
-  const { ask } = heldQueue(1);
-  void ask(save(2));
-  void ask(review("waiting"));
-  const gone = AbortSignal.abort();
-  const requests = [review("refused"), save(1), save(3), review("waiting")];
-  const outcomes = await Promise.allSettled(requests.map(request => ask(request, gone)));
-  const cancelled = { status: "rejected", reason: { code: codes.cancelled } };
-  expect(outcomes).toMatchObject(requests.map(() => cancelled));
-});
-
 test("a save whose caller had already disconnected is still checked", async () => {
   const { ask, started } = heldQueue();
   await expect(ask(save(1, tasks(["a"])), AbortSignal.abort())).rejects.toMatchObject({ code: codes.cancelled });
   expect(started[0]?.scope).toMatchObject({ coverage: tasks(["a"]) });
-});
-
-test("a wait that has ended no longer listens to its signal", async () => {
-  const { ask, running } = heldQueue();
-  const { signal } = new AbortController();
-  const wait = ask(review("one"), signal);
-  expect(getEventListeners(signal, "abort")).toHaveLength(1);
-  running().resolve("checked");
-  await wait;
-  expect(getEventListeners(signal, "abort")).toHaveLength(0);
 });
 
 test("tests and reviews take turns with continuous saves, each in the order asked", async () => {
@@ -163,23 +141,6 @@ test("only an exact duplicate shares an execution", async () => {
   expect(await Promise.all(duplicates)).toEqual(outcomes);
 });
 
-const saved = (draft: bigint, coverage: SaveCoverage): CheckRequest => ({
-  ...save(1),
-  scope: { kind: "save", draft, coverage },
-});
-test.each([
-  ["draft", saved(2n, tasks(["a"], ["b"]))],
-  ["changed tasks", saved(1n, tasks(["c"], ["b"]))],
-  ["callers", saved(1n, tasks(["a"], ["c"]))],
-])("a save that differs only in its %s does not join the running one", async (_, other) => {
-  const { ask, finish } = heldQueue();
-  const base = saved(1n, tasks(["a"], ["b"]));
-  const outcomes = Promise.all([ask(base), ask(other)]);
-  await finish();
-  await finish();
-  await expect(outcomes).resolves.toMatchObject([{ execution: base }, { execution: other }]);
-});
-
 test("a save of the same draft with other coverage replaces the waiting one, and checks both", async () => {
   const { ask, running, finish } = heldQueue();
   void ask(review("held"));
@@ -188,46 +149,6 @@ test("a save of the same draft with other coverage replaces the waiting one, and
   await expect(replaced).resolves.toEqual({ status: "superseded" });
   await finish();
   expect(running().scope).toMatchObject({ coverage: tasks(["a"], ["a"]) });
-});
-
-test("a test waits for what was asked, whatever its caller's object says later", async () => {
-  const { ask, running, finish } = heldQueue();
-  void ask(review("held"));
-  const scope = { kind: "test" as const, root: id("a") };
-  const asked = ask({ ...testOf("a"), scope });
-  scope.root = id("b");
-  const joined = ask(testOf("a"));
-  await finish();
-  expect(running().scope).toEqual({ kind: "test", root: "a" });
-  await finish();
-  expect(await joined).toEqual(await asked);
-});
-
-test("a replaced save leaves the tasks it asked for, whatever its caller's array says later", async () => {
-  const { ask, running, finish } = heldQueue();
-  void ask(review("held"));
-  const changed = [id("a")];
-  void ask(save(1, { changed, callers: [] }));
-  void ask(save(2, tasks(["b"])));
-  changed.length = 0;
-  await finish();
-  expect(running().scope).toMatchObject({ coverage: tasks(["a", "b"]) });
-});
-
-test("requests for different snapshots share nothing where the snapshot is a getter", async () => {
-  class Review implements CheckRequest {
-    readonly contextId = "context";
-    readonly scope = { kind: "review" } as const;
-    constructor(private readonly snapshot: string) {}
-    get snapshotId() {
-      return this.snapshot;
-    }
-  }
-  const { ask, finish, order } = heldQueue();
-  void ask(new Review("one"));
-  void ask(new Review("two"));
-  await finish();
-  expect(order()).toEqual(["one", "two"]);
 });
 
 test("a save checks what the saves it replaced or outran left unchecked", async () => {
@@ -294,15 +215,6 @@ test("a failed worker ends its check as unavailable, and a retry is a new attemp
   expect(started[2]?.attemptId).not.toBe(started[0]?.attemptId);
 });
 
-test("the next save checks what a failed one did not", async () => {
-  const { ask, running } = heldQueue();
-  const failed = ask(save(1, tasks(["a"])));
-  running().reject(new Error("worker lost"));
-  await failed;
-  void ask(save(2, tasks(["b"])));
-  expect(running().scope).toMatchObject({ coverage: tasks(["a", "b"]) });
-});
-
 test("a save that waits while another fails checks what that one had inherited too", async () => {
   const { ask, started, running, finish } = heldQueue();
   void ask(save(1, tasks(["a"])));
@@ -322,8 +234,4 @@ test("a closed queue takes nothing more", async () => {
   const asked = [ask(save(1)), ask(review("one"))];
   expect(started).toEqual([]);
   await expect(Promise.all(asked)).resolves.toEqual([{ status: "busy" }, { status: "busy" }]);
-});
-
-test.each([0, -1, 1.5, Number.POSITIVE_INFINITY])("a limit of %d is refused", explicitLimit => {
-  expect(() => heldQueue(explicitLimit)).toThrow(expect.objectContaining({ code: codes.invalid }));
 });

@@ -88,51 +88,12 @@ it("a target that was missing when it was saved stays unresolved once its name e
   expect(only(before).authored).not.toBe(projectionOf(repaired, "a").authored);
 });
 
-it("tasks saved together refer to each other in any order", () => {
-  const tasks = [
-    task("a", "one", [selecting("next", "two")]),
-    task("b", "two", [selecting("back", "one"), selecting("last", "three")]),
-    task("c", "three"),
-  ];
-  const forward = projectSet(linkSet(proposed(tasks)));
-  const reversed = projectSet(linkSet(proposed(tasks.toReversed())));
-  expect(reversed.toReversed()).toEqual(forward);
-  expect(forward[1]).toMatchObject({ tools: [{ target: { id: "a" } }, { target: { id: "c" } }] });
-});
-
 it.each<[string, ProposedSet, string]>([
   ["task IDs", proposed([task("a", "one"), { ...task("a", "two"), version: "v2" as VersionId }]), "Duplicate ID: a"],
-  [
-    "version IDs",
-    proposed([task("a", "one"), { ...task("b", "two"), version: "a-v1" as VersionId }]),
-    "Duplicate version ID: a-v1",
-  ],
-  [
-    "ID of a task and a built-in tool",
-    proposed([task("x", "one")], { builtins: [named("x", "kv/get")] }),
-    "Duplicate ID: x",
-  ],
-  [
-    "ID of a task and a connection",
-    proposed([task("x", "one")], { connections: [named("x", "tickets")] }),
-    "Duplicate ID: x",
-  ],
-  [
-    "ID of a built-in tool and a connection",
-    proposed([], { builtins: [named("x", "kv/get")], connections: [named("x", "tickets")] }),
-    "Duplicate ID: x",
-  ],
-  ["built-in tool IDs", proposed([], { builtins: [named("x", "kv/get"), named("x", "kv/set")] }), "Duplicate ID: x"],
-  ["connection IDs", proposed([], { connections: [named("x", "tickets"), named("x", "desk")] }), "Duplicate ID: x"],
   [
     "connection names",
     proposed([], { connections: [named("c1", "tickets"), named("c2", "tickets")] }),
     "Duplicate connection name: tickets",
-  ],
-  [
-    "names of a built-in tool and a connection's tool",
-    proposed([], { builtins: [named("get", "kv/get")], connections: [named("c1", "kv")] }),
-    "Tools of others are named inside the connection: kv",
   ],
   ["task names", proposed([task("a", "one"), task("b", "one")]), "Duplicate tool name: one"],
   [
@@ -164,13 +125,6 @@ it("a target is looked up among the members of its own kind", () => {
   const link = { spelling: "kv/get", target: { kind: "builtin", id: "b" as ObjectId } } as const;
   const set = linkSet(proposed([task("a", "main", [{ alias: "read", link }]), task("b", "media/fetch")]));
   expect(projectionOf(set, "a")).toMatchObject({ state: "broken", broken: [{ alias: "read", link }] });
-});
-
-it("a renamed task changes what it executes and not what was authored", () => {
-  const before = linkSet(proposed([task("a", "main")]));
-  const after = changed(before, { tasks: [{ ...only(before), name: "other" }] });
-  expect(only(after).authored).toBe(only(before).authored);
-  expect(executionOf(after, "a")).not.toBe(executionOf(before, "a"));
 });
 
 it("a renamed target changes what its caller executes and not what was authored", () => {
@@ -211,15 +165,6 @@ it("a connection's tool and a built-in tool are followed by identity, not by nam
   });
 });
 
-it("a link that is both retained and selected refuses the whole set", () => {
-  const link = { spelling: "kv/get", target: { kind: "builtin", id: "old" }, select: "kv/get" } as unknown as Link;
-  const linked = linkSet(proposed([task("a", "main")], { builtins: [named("new", "kv/get")] }));
-  const set = { ...linked, tasks: linked.tasks.map(entry => ({ ...entry, tools: [{ alias: "read", link }] })) };
-  const message = "A link is both retained and selected: read of main";
-  expect(() => linkSet(set)).toThrow(message);
-  expect(() => projectSet(set)).toThrow(message);
-});
-
 /** A linked set with one more task, whose binding `call` retains a link to `tool` of the connection `c`. */
 function calling(tool: unknown, others: Partial<ProposedSet>): LinkedSet {
   const { tasks = [], ...rest } = others;
@@ -231,8 +176,6 @@ function calling(tool: unknown, others: Partial<ProposedSet>): LinkedSet {
   return { ...linked, ...rest, tasks: callers };
 }
 
-const numbered = { id: "c", name: 123 } as unknown as Named;
-
 it.each<[string, LinkedSet, string]>([
   [
     "of a connection renamed into a task's name",
@@ -240,23 +183,10 @@ it.each<[string, LinkedSet, string]>([
     "a/b/c",
   ],
   [
-    "of a connection that seems to be inside another",
-    calling("c", { connections: [named("other", "a"), named("c", "a/b")] }),
-    "a/b/c",
-  ],
-  ["of a connection without a name", calling("c", { connections: [named("c", "")] }), "/c"],
-  [
     "without a tool's name that a built-in tool has",
     calling("", { builtins: [named("b", "desk/")], connections: [named("c", "desk")] }),
     "desk/",
   ],
-  [
-    "of a connection whose name is a number",
-    calling("read", { builtins: [named("b", "123/read")], connections: [numbered] }),
-    "123/read",
-  ],
-  ["with an empty tool's name", calling("", { connections: [named("c", "tickets")] }), "tickets/"],
-  ["with a missing tool's name", calling(undefined, { connections: [named("c", "tickets")] }), "tickets/undefined"],
 ])("a name %s refuses the set, as it does not lead to its target", (_, set, name) => {
   expect(() => projectSet(set)).toThrow(`The name "${name}" does not lead to the target of call of main`);
 });

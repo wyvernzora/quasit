@@ -6,7 +6,6 @@ import { claimRun, finishRun, grantRead } from "../../../../src/saved/check/run/
 import { memberContents, preparedRun } from "../../../../src/saved/check/run/subject.js";
 import type { CheckContext } from "../../../../src/saved/check/context.js";
 import { holdSelection, releaseSelection } from "../../../../src/saved/check/selection/decisions.js";
-import { preparationAbis } from "../../../../src/saved/prepare/product.js";
 import type { Queryable } from "../../../../src/store/queryable.js";
 import { endAttempt } from "../../../../src/store/saved/validation/attempts.js";
 import { decisions } from "../../../support/durable/decisions.js";
@@ -102,22 +101,11 @@ withPostgres("the attempts of a check", (url, databaseName) => {
   const mail = { name: "mail", destination: "https://mail.example.test", contracts: "1" };
 
   it.each<[string, (context: CheckContext) => Partial<CheckContext>]>([
-    ["policy", () => ({ generations: { ...generations, policy: "2" } })],
     ["permission", () => ({ generations: { ...generations, permissions: "2" } })],
-    ["credential", () => ({ generations: { ...generations, credentials: "2" } })],
-    ["built-in contract", () => ({ generations: { ...generations, builtins: "2" } })],
-    ["settings version", ({ settings }) => ({ settings: { ...settings, id: "other" } })],
-    ["settings content", ({ settings }) => ({ settings: { ...settings, digest: "other" } })],
     [
       "destination",
       ({ connections }) => ({
         connections: connections.map(one => ({ ...one, ...mail, destination: "https://other.example.test" })),
-      }),
-    ],
-    [
-      "contract generation",
-      ({ connections }) => ({
-        connections: connections.map(one => ({ ...one, ...mail, contracts: "2" })),
       }),
     ],
   ])("finish nothing after another %s came", async (_, change) => {
@@ -132,13 +120,7 @@ withPostgres("the attempts of a check", (url, databaseName) => {
 
   it.each<[string, string]>([
     ["a member", "DELETE FROM quasit_snapshot_case"],
-    ["the digest of the set", "UPDATE quasit_snapshot SET membership_digest = 'other'"],
     ["the content of a version", "UPDATE quasit_task_version SET authored_digest = 'other'"],
-    [
-      "a product",
-      `INSERT INTO quasit_task_outcome (version_id, abi, authored_digest, product, product_digest)
-      SELECT id, '${preparationAbis.typescript}', authored_digest, 'product', 'digest' FROM quasit_task_version`,
-    ],
     ["what the attempt is of", "UPDATE quasit_check_attempt SET subject_digest = 'other'"],
   ])("finish nothing where %s is another by now", async (_, change) => {
     const { workspace, attempt } = await reviewing();

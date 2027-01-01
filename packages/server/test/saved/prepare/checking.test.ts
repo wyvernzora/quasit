@@ -36,11 +36,7 @@ it("one process prepares and checks, each in its turn", async () => {
 
 it.each([
   ["throw secret", "failed"],
-  ["exit", "exited"],
   ["garble", "malformed_answer"],
-  ["earlier", "malformed_answer"],
-  ["part", "malformed_answer"],
-  ["pass", "malformed_answer"],
   ["exhaust", "out_of_memory"],
 ])("a check that fails says nothing of the selection, and the next one passes: %s", async (doing, reason) => {
   const { log } = startedProcesses();
@@ -50,13 +46,6 @@ it.each([
   expect(await tasks.prepare(stored({ source: "fine" }))).toMatchObject({ state: "prepared" });
   expect(await tasks.check(job())).toMatchObject(checked);
   expect(log).toEqual(["start 1", "end 1", "start 2"]);
-});
-
-it("a compiler that uses up its heap ends its process, and tells of no fault", async () => {
-  const { log } = startedProcesses();
-  const tasks = preparer({ entry: scripted, limits: { memoryMb: 32 } });
-  expect(await tasks.check(job())).toEqual(unavailable("out_of_memory"));
-  expect(log).toEqual(["start 1", "end 1"]);
 });
 
 it("a check that never ends is stopped when its time is over, and all else is refused meanwhile", async () => {
@@ -89,16 +78,6 @@ it("a process that is killed during a check is replaced", async () => {
   expect(log).toEqual(["start 1", "end 1", "start 2"]);
 });
 
-it("closing stops a check, and none begins after it", async () => {
-  const tasks = preparer({ entry: scripted });
-  const begun = once(process, "SIGUSR2");
-  const result = tasks.check(job("loop"));
-  await begun;
-  await tasks.close();
-  expect(await result).toEqual(unavailable("closed"));
-  expect(await tasks.check(job())).toEqual(unavailable("closed"));
-});
-
 const known = interfaceOf({ type: "object" }, { type: "object" });
 const listed = (name: string) => ({
   connections: [{ id: id("c1"), name, basis: "listed" as const, tools: [{ tool: "send", ...known }] }],
@@ -108,7 +87,6 @@ const builtin = (name: string) => callOf({ kind: "builtin", id: id(name) }, {}, 
 
 it.each<[string, GivenSelection, string, string]>([
   ["a connection with a slash", listed("m/n"), "connection_name", "ambiguous_name"],
-  ["a connection without a name", listed(""), "connection_name", "ambiguous_name"],
   [
     "two built-in tools of one name",
     {

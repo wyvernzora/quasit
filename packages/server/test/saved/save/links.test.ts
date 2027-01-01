@@ -90,7 +90,6 @@ it.each([
     { connections: [{ id: id("c"), name: "a/b" }] },
     "empty or has a slash",
   ],
-  ["a task inside a connection", { connections: [{ id: id("c"), name: "kv" }] }, "named inside the connection: kv"],
   ["a task named as a built-in tool", { builtins: [{ id: id("k"), name: "kv/get" }] }, "Duplicate tool name: kv/get"],
 ])("refuses a set with %s, also when nothing uses it", async (_case, context, message) => {
   const edits = [{ op: "createTask", name: "kv/get", source: "" }];

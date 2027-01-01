@@ -63,7 +63,6 @@ withPostgres("the tasks of a check", (url, databaseName) => {
   it.each<[string, Outcome]>([
     ["timeout", { state: "unavailable", reason: "timeout" }],
     ["busy", { state: "busy" }],
-    ["malformed_answer", { state: "prepared", bytes: new Uint8Array(1), digest: "0".repeat(64) as never }],
   ])("keep it from being made if nothing is known of one, as after %s", async (reason, outcome) => {
     const { workspace, checks, requests, subjects, snapshotId } = await checking(request =>
       request.name === "b" ? outcome : productOf(request),

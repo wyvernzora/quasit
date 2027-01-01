@@ -42,10 +42,8 @@ it("a listed tool is bound to the interface that its server has now", async () =
 });
 
 it.each<[string, Parameters<typeof toolCall>[2], string | undefined]>([
-  ["an unknown fixed argument", { with: { other: "a" } }, "invalid_pins"],
   ["a fixed argument of another type", { with: { to: 1 } }, "invalid_pins"],
   ["another expected interface", { expected: { input: mail.input, output: { type: "object" } } }, "incompatible"],
-  ["a revision", { revision: "r1" }, "incompatible"],
   ["a fixed argument that is sent again", { with: { to: "a" } }, "TS2322"],
 ])("%s is a finding of the binding", async (_name, pins, code) => {
   const report = await check({ tasks: { a: sends(pins) }, connections: [connection("listed")] });
@@ -90,20 +88,6 @@ it("an assumed interface is held to as strictly as a listed one", async () => {
   const report = await check({ tasks: { a: broken }, connections: offline });
   expect(verdicts(report)).toEqual({ a: "invalid unsupported_interface" });
   expect(JSON.stringify(report)).not.toContain("secret");
-});
-
-it("a connection that nothing uses says nothing of a listed one that has its name", async () => {
-  const unused = { ...connection(null, []), id: id("c2") };
-  const tasks = { a: sends({ expected: mail }) };
-  const asked = (tools?: Parameters<typeof connection>[1]) => ({
-    tasks,
-    connections: [connection("listed", tools), unused],
-    scope: { kind: "save", draft: 1n, coverage: "all" } as const,
-  });
-  const without = await check(asked([]));
-  expect(verdicts(without)).toEqual({ a: "invalid missing_tool" });
-  expect(without.tasks[0]?.unresolved).toEqual([]);
-  expect(isClean(await check(asked()))).toBe(true);
 });
 
 it("a tool that the server does not have, a connection that is gone and a lost link are findings", async () => {

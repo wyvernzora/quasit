@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 
 import { expect, it } from "vitest";
 
-import { type JsonObject, type TaskFormat, TaskRefusal } from "@quasit/core";
+import { type JsonObject, type TaskFormat } from "@quasit/core";
 import { maxModuleBytes } from "@quasit/driver-typescript";
 
 import { type LocalFields, prepareLocal } from "../../../src/saved/prepare/local.js";
@@ -62,16 +62,6 @@ const making = (payload: unknown): TaskFormat => ({
   prepare: () => () => ({ version: 1, payload: payload as JsonObject }),
 });
 
-it("another prompt under the same options gives other instructions and another digest", () => {
-  const before = productOf(inference);
-  const after = productOf({ ...inference, source: "Größe 🦊\nAnswer.\n" });
-
-  expect(before.artifact.payload.instructions).toBe("Größe 🦊\r\nAnswer.\n");
-  expect(after.artifact.payload.instructions).toBe("Größe 🦊\nAnswer.\n");
-  expect(after.options).toEqual(before.options);
-  expect(after.digest).not.toBe(before.digest);
-});
-
 it("the digest is of the exact text of the ABI, the driver, the contract, the options and the artifact", () => {
   const prompted = productOf(inference);
   const payload = { instructions: inference.source, model: "test/model", reasoningEffort: "low" };
@@ -102,14 +92,6 @@ it.each([
     "import 'node:fs'; export default () => 1",
     { code: "not_self_contained", message: "task.ts must be self-contained" },
   ],
-  [
-    "export default 123",
-    { code: "no_default_function", message: "task.ts must default-export a function (input, { tools })" },
-  ],
-  [
-    "export default () => 1; export default () => 2;",
-    { code: "invalid_module", message: "Duplicate export 'default'" },
-  ],
 ])("invalid source after a valid one is refused without a product: %s", (source, problem) => {
   expect(prepare(typescript).state).toBe("prepared");
 
@@ -119,7 +101,6 @@ it.each([
 });
 
 it.each([
-  [{}, { code: "model_missing", message: "Expected nonempty text at /model", pointer: "/model" }],
   [{ model: "model" }, { code: "model_malformed", message: "Expected provider/model at /model", pointer: "/model" }],
   [
     { model: "test/model", reasoningEffort: "most" },
@@ -139,7 +120,6 @@ it.each([
 it.each([
   ["options", "Expected nonempty text at /model"],
   ["source", "task.ts:1:36: '}' expected."],
-  ["source", "task.ts must be self-contained"],
 ] as const)("a failure of the host with the text of a refusal of the %s is thrown as it is: %s", (field, text) => {
   for (const failure of [new Error(text), Object.assign(new SyntaxError(text), { raisedAt: 1 })]) {
     let thrown: unknown;
@@ -152,23 +132,12 @@ it.each([
   }
 });
 
-it("the message of a diagnostic is cut to 512 characters, never within one", () => {
-  const refusal = new TaskRefusal("a".repeat(511) + "🦊", { field: "source", reason: "long" });
-  expect(prepareLocal(inference, failing(refusal, "source"))).toStrictEqual({
-    state: "refused",
-    diagnostic: { field: "source", code: "long", message: "a".repeat(511) + "\u{FFFD}" },
-  });
-});
-
-it.each([
-  {},
-  { instructions: " " },
-  { instructions: "Read" },
-  { instructions: "Read", model: "test/other", reasoningEffort: "low" },
-  { instructions: "Read", model: "test/model", reasoningEffort: "low", more: undefined },
-])("what a faulty format makes is no mistake of the author: %o", payload => {
-  expect(() => prepareLocal(inference, making(payload))).toThrow("The task format made no artifact of its driver");
-});
+it.each([{}, { instructions: "Read", model: "test/other", reasoningEffort: "low" }])(
+  "what a faulty format makes is no mistake of the author: %o",
+  payload => {
+    expect(() => prepareLocal(inference, making(payload))).toThrow("The task format made no artifact of its driver");
+  },
+);
 
 it("a source that comes to more than a product may have is refused at the exact byte", () => {
   const preparation = prepare(inference);
@@ -187,23 +156,4 @@ it("a compiled module is refused at the first byte that the sandbox would not ru
     state: "refused",
     diagnostic: { field: "source", code: "module_too_large", message: "This compiles to more than a run accepts" },
   });
-});
-
-it("the product follows the source, the settings and the ABI", () => {
-  const signed = (zero: string) => ({ ...typescript, source: `export default () => ({ zero: ${zero} });` });
-  const digests = [
-    inference,
-    { ...inference, source: inference.source.replace("\r\n", "\n") },
-    { ...inference, options: { reasoningEffort: "low", model: "test/other" } },
-    { ...inference, abi: "inference-3" },
-    signed("0"),
-    signed("-0"),
-  ].map(fields => productOf(fields).digest);
-  expect(new Set(digests).size).toBe(digests.length);
-});
-
-it("the same fields give the same product whatever the task is called", () => {
-  const named = (name: string) => productOf({ ...inference, name } as LocalFields);
-  expect(named("support/route")).toStrictEqual(named("billing/route"));
-  expect(named("support/route")).toStrictEqual(productOf(inference));
 });

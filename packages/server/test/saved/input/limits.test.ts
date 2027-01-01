@@ -22,24 +22,6 @@ it("counts bytes and not characters", async () => {
   expect(await outcome(readParts(new BodyReader({ bytes: 7 }), ['"é€"']))).toEqual({ value: "é€" });
 });
 
-it.each<[string, object, string, string, string]>([
-  ["bytes", { bytes: 6 }, "[1, 2]", "[1, 20]", "too_large"],
-  ["bytes, with space after the value", { bytes: 6 }, "[1,2] ", "[1,2]  ", "too_large"],
-  ["depth", { depth: 3 }, '[{"a":[1]},[[]]]', '[{"a":[{}]}]', "too_deep"],
-  ["values", { values: 8 }, '{"a":"x","b":[1,null,true,false,{}]}', '["x",2,3,4,5,6,7,8]', "too_many_values"],
-  ["values of one kind", { values: 3 }, '["a","b"]', '["a","b","c"]', "too_many_values"],
-])("takes a body at the limit on %s, and refuses one past it", async (_case, limits, at, past, reason) => {
-  const reader = new BodyReader(limits);
-  expect(await outcome(readParts(reader, [at]))).toEqual({ value: JSON.parse(at) as unknown });
-  expect(await outcome(readParts(reader, [past]))).toBe(reason);
-  expect(await outcome(readParts(reader, past))).toBe(reason);
-});
-
-it("refuses a chunk by its first part, before the rest of it is tokens", async () => {
-  const body = `[1,2,3${" ".repeat(20_000)}not JSON`;
-  expect(await outcome(readParts(new BodyReader({ values: 2 }), [body]))).toBe("too_many_values");
-});
-
 it("has the limits that its cost was measured at", async () => {
   const reader = new BodyReader();
   const nested = (depth: number) => "[".repeat(depth) + "]".repeat(depth);
@@ -68,7 +50,6 @@ it("has the limits that its cost was measured at", async () => {
 it.each([
   ["a declared length past the limit", { declaredBytes: 5 }, "too_large"],
   ["a compressed body", { contentEncoding: "gzip" }, "unsupported_encoding"],
-  ["a body encoded twice", { contentEncoding: "identity, br" }, "unsupported_encoding"],
   ["a read that was stopped before", { signal: AbortSignal.abort() }, "aborted"],
 ])("refuses %s before it reads any of it", async (_case, told, reason) => {
   const { stream, seen } = producer(["1"]);

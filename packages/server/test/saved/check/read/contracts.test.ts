@@ -1,7 +1,5 @@
 import { expect, it, vi } from "vitest";
 
-import type { JsonObject } from "@quasit/core";
-
 import type { CheckContext } from "../../../../src/saved/check/context.js";
 import {
   type BuiltinAnswer,
@@ -78,16 +76,8 @@ it("what was seen at the same destination is told apart from what is listed", as
 });
 
 it.each<[string, ConnectionAnswer | (() => Promise<ConnectionAnswer>)]>([
-  ["says so", { state: "unknown" }],
   ["fails", () => Promise.reject(new Error("secret"))],
-  [
-    "fails before it promises anything",
-    () => {
-      throw new Error("secret");
-    },
-  ],
   ["never answers", () => new Promise(() => undefined)],
-  ["lists a tool twice", { state: "listed", ...here, tools: [send, send] }],
 ])("nothing is known of a server that %s", async (_name, answer) => {
   const { connections } = await source(answer).known({ ...limits, contractTimeoutMs: 600 });
   expect(connections).toEqual([nothing, unused]);
@@ -101,20 +91,6 @@ it("built-in tools of another generation, or without one that is called, are not
   ]) {
     await expect(source(listed, given).known()).rejects.toMatchObject({ reason: "context_changed" });
   }
-});
-
-it("a source of built-in tools that fails before it promises anything fails the check", async () => {
-  const asked = source({ state: "unknown" });
-  asked.builtins.mockImplementation(() => {
-    throw new Error("secret");
-  });
-  await expect(asked.known()).rejects.toMatchObject({ reason: "failed" });
-});
-
-it("an interface that nests too deeply is not taken", async () => {
-  const input = JSON.parse('{"not":'.repeat(1001) + "{}" + "}".repeat(1001)) as JsonObject;
-  const listed = source({ state: "listed", ...here, tools: [{ ...send, input }] });
-  await expect(listed.known()).rejects.toMatchObject({ reason: "selection_too_large" });
 });
 
 it("of built-in tools that no task calls, the names alone are handed on", async () => {

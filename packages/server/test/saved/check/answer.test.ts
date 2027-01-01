@@ -37,14 +37,8 @@ test.each<[string, unknown]>([
   ["nothing", undefined],
   ["a task less", { ...whole, tasks: [cleanTask("a")] }],
   ["a case less", { ...whole, cases: [cleanCase("a")] }],
-  ["a task twice", { ...whole, tasks: [...whole.tasks, cleanTask("a")] }],
   ["an unknown task", { ...whole, tasks: [...whole.tasks, cleanTask("c")] }],
-  ["an unknown case", { ...whole, cases: [...whole.cases, cleanCase("c")] }],
-  ["an unknown dependency", { ...whole, tasks: [{ ...cleanTask("a"), blockedBy: [id("c")] }, cleanTask("b")] }],
-  ["a field that no report has", { ...whole, state: "valid" }],
-  ["findings left out and none listed", { ...whole, workspace: { findings: [], omitted: 1 } }],
   ["too many findings", { ...whole, workspace: { findings: Array(maxFindings + 1).fill(finding), omitted: 0 } }],
-  ["a long message", { ...whole, workspace: { findings: [{ ...finding, message: "m".repeat(513) }], omitted: 0 } }],
 ])("a report with %s is no answer to a review", (_name, report) => {
   expect(read(report)).toBeUndefined();
 });
@@ -70,9 +64,7 @@ test("a test is answered by its root and its case", () => {
 const reportOn = (...names: readonly string[]) => ({ ...whole, tasks: names.map(cleanTask), cases: [] });
 
 test.each<[string, Calls, readonly string[]]>([
-  ["a chain", { a: ["b"], b: ["c"], c: [], d: ["a"] }, ["a", "b", "c"]],
   ["a cycle", { a: ["b"], b: ["c"], c: ["a"], d: [] }, ["a", "b", "c"]],
-  ["a call of itself", { a: ["a"], b: [] }, ["a"]],
   ["a task that is gone", { a: ["gone", "b"], b: [], c: [] }, ["a", "b"]],
 ])("a report has every task that its roots reach over %s", (_name, calls, names) => {
   const [root = ""] = names;

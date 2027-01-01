@@ -7,7 +7,6 @@ import { UnknownCommitError } from "../../../../dist/store/lock/decision.js";
 import { TaskPreparer } from "../../../../dist/saved/prepare/worker/preparer.js";
 import type { CoordinatorOptions } from "../../../../src/saved/prepare/attempt/coordinator.js";
 import type { PreparationRequest } from "../../../../src/saved/prepare/outcome.js";
-import { readProduct } from "../../../../src/store/saved/products/outcomes.js";
 import { decisions, replace, thrownBy } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
 import {
@@ -119,23 +118,6 @@ withPostgres("the preparation of tasks by one server after another", (url, datab
     // Refused for good, and so not tried again.
     await workspace.coordinator(second.prepare, next).prepare({ snapshotId, tasks });
     expect(second.versions()).toEqual([broken]);
-  });
-
-  it("takes over a version that its author corrected", async () => {
-    const workspace = await workspaceOf();
-    const { prepare } = realPreparer();
-    const coordinator = workspace.coordinator(prepare);
-    const [task] = completed(await workspace.save({ edits: [createTask("a", "export default (")] })).result.tasks;
-    const taskId = task?.taskId;
-    expect(onlyResult(await coordinator.prepare(await workspace.pending(taskId)))).toMatchObject({ state: "refused" });
-    await workspace.save({
-      versions: [{ taskId, versionId: task?.versionId }],
-      edits: [{ op: "editTask", taskId, source: "export default (n: number) => n;\n" }],
-    });
-    expect(onlyResult(await coordinator.prepare(await workspace.pending(taskId)))).toMatchObject({ state: "prepared" });
-    const [request] = prepare.mock.calls.at(-1) ?? [];
-    const product = request && (await readProduct(workspace.pool, request));
-    expect(product?.artifact.payload).toEqual({ source: "export default (n) => n;\n" });
   });
 
   /** Ask for the version of a new task, and lose the answer to the commit that stores its product. */

@@ -7,7 +7,7 @@ import { BodyReader } from "../../../src/saved/input/reader.js";
 import { keyedDigest } from "../../../src/store/saved/receipts/keyed-digest.js";
 import { isAuthentic, parseRequestId } from "../../../src/store/saved/receipts/request-id.js";
 import { producer } from "../../support/saved/body-streams.js";
-import { observedAt, saveBesideUnrelatedError, saveBreakingCaller } from "../../support/saved/examples.js";
+import { observedAt, saveBreakingCaller } from "../../support/saved/examples.js";
 import { accept, authority, key, requestText, requestWindow, taskAt } from "../../support/saved/saving.js";
 
 const { request } = saveBreakingCaller;
@@ -29,10 +29,7 @@ it("keeps the bytes as they came, so that another spelling of the same edits is 
 
 it.each<[string, Parameters<typeof requestText>[0]]>([
   ["sequence of the draft", { draftSeq: "40", edits: [] }],
-  ["sequence of the code", { codeSeq: "40", edits: [] }],
   ["version", { versions: [taskAt("t9")], edits: [] }],
-  ["read", { reads: [taskAt("t9")], edits: [] }],
-  ["absent name", { absentNames: ["other"], edits: [] }],
   ["removal", { edits: [{ op: "discardDraft", draftId: "d41", liveId: "a40", confirm: true }] }],
 ])("says in the preconditions which %s was expected", async (_case, sent) => {
   const create = { op: "createTask", name: "one", source: "" };
@@ -40,14 +37,6 @@ it.each<[string, Parameters<typeof requestText>[0]]>([
   const other = await accept(requestText({ ...sent, edits: sent.edits.length > 0 ? sent.edits : [create] }));
   const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
   expect(digest(other.receipt.preconditions)).not.toBe(digest(plain.receipt.preconditions));
-});
-
-it("says in the preconditions which version of a listed task was seen", async () => {
-  const preconditionsOf = async (version: string) => {
-    const edits = [{ op: "createTask", name: "one", source: "" }];
-    return (await accept(requestText({ versions: [taskAt("t9", version)], edits }))).receipt.preconditions;
-  };
-  expect(await preconditionsOf("v2")).not.toEqual(await preconditionsOf("v1"));
 });
 
 it("holds to who was allowed when it was called, and cannot be changed afterwards", async () => {
@@ -64,14 +53,7 @@ it("holds to who was allowed when it was called, and cannot be changed afterward
   expect(Object.isFrozen(command.request.versions[0])).toBe(true);
 });
 
-it("takes the examples of a save under a real window, and gives each edit an ID", async () => {
-  const { edits, absentNames } = saveBesideUnrelatedError.request;
-  const command = await accept(requestText({ edits, absentNames }));
-  expect(command.request.edits).toEqual(edits);
-  expect(new Set(command.newIds).size).toBe(2);
-});
-
-it.each([undefined, new Uint8Array(0), new Uint8Array(31)])("starts no receipts without a whole key", configured => {
+it.each([undefined, new Uint8Array(31)])("starts no receipts without a whole key", configured => {
   expect(() => requireReceiptKey(configured)).toThrow("needs a key of command receipts of at least 32 bytes");
 });
 

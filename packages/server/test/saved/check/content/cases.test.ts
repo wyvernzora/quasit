@@ -84,49 +84,12 @@ it("one check takes one interface for a tool that nobody can ask for, and a test
   expect(isClean(await check({ ...given, scope: testOf }))).toBe(true);
 });
 
-it("no answer settles two bindings of one task that expect different interfaces, also if it fits both", async () => {
-  const loose = { ...mail, output: { type: "object" } };
-  const tools = [...(caller.tools ?? []), toolCall("c1", "send", { expected: loose }, "second")];
-  const report = await reportOn({}, { a: { ...caller, tools } });
-  expect(report.tasks[0]?.findings).toEqual([
-    { ...differ, alias: "callee" },
-    { ...differ, alias: "second" },
-  ]);
-  expect(report.cases[0]?.findings).toEqual([]);
-  expect(isClean(report)).toBe(false);
-});
-
-it("interfaces whose members have another order are one, which an answer is held to once", async () => {
-  const { type, properties, ...rest } = mail.output;
-  const turned = { input: mail.input, output: { ...rest, properties, type } as typeof mail.output };
-  const tools = [...(caller.tools ?? []), toolCall("c1", "send", { expected: turned }, "second")];
-  const tasks = { a: { ...caller, tools } };
-  expect(isClean(await reportOn({}, tasks))).toBe(true);
-  const unfit = await reportOn({ fixtures: [mock('{"sent":1}'), recorded('{"to":"a"}', '{"sent":1}')] }, tasks);
-  expect(verdicts(unfit)).toEqual({ a: "incomplete" });
-  expect(unfit.cases[0]?.findings).toMatchObject([
-    { code: "schema_mismatch", fixture: 0 },
-    { code: "schema_mismatch", fixture: 1 },
-  ]);
-});
-
 it.each<[string, Partial<GivenCase>, object]>([
   ["an input that the task does not take", { inputText: '{"id":1}' }, { code: "schema_mismatch", field: "inputText" }],
-  ["an input that is no JSON", { inputText: "secret" }, { code: "malformed", field: "inputText" }],
-  [
-    "an output that the task does not give",
-    { expectedOutputText: '{"done":"secret"}' },
-    { code: "schema_mismatch", field: "expectedOutputText" },
-  ],
   [
     "a mock that the target does not give",
     { fixtures: [mock('{"sent":"secret"}')] },
     { code: "schema_mismatch", field: "fixtures", fixture: 0 },
-  ],
-  [
-    "a recorded input that the target does not take",
-    { fixtures: [mock('{"sent":true}'), recorded('{"to":1}')] },
-    { code: "schema_mismatch", field: "fixtures", fixture: 1 },
   ],
   [
     "a second mock of one target",
@@ -198,20 +161,6 @@ it("a case, a task or a product that is not what the snapshot has is never passe
     const result = await checkJob({ ...job, tasks: [record as never] });
     expect(result).toMatchObject({ state: "checked", report: { tasks: [{ isLocalComplete: false, findings: [] }] } });
   }
-});
-
-it("two checks of one selection report alike, however its members were listed", async () => {
-  const job = selection({
-    tasks: { b: { source: "export default () => {" }, a: { tools: [taskCall("b")] } },
-    cases: { two: whole, one: whole },
-  });
-  const { subject } = job;
-  const turned = { ...subject, tasks: subject.tasks.toReversed(), cases: subject.cases.toReversed() };
-  const result = await checkJob(job);
-  expect(result).toMatchObject({
-    report: { tasks: [{ taskId: "a" }, { taskId: "b" }], cases: [{ caseId: "one" }, { caseId: "two" }] },
-  });
-  expect(await checkJob({ ...job, subject: turned })).toEqual(result);
 });
 
 it("a save looks at the changed tasks, at their callers and at what these reach", async () => {

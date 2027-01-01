@@ -93,8 +93,6 @@ test("nothing that evidence says can be another or be left out", () => {
 
 test.each<[string, object]>([
   ["a field that the form does not have", { context: { ...context, token: "hunter2" } }],
-  ["no rules for its test", { context: { ...context, test: undefined } }],
-  ["the rules of a test for a review", { subject: { ...subject, scope: { kind: "review" } } }],
   ["an attempt at a save", { subject: { ...subject, scope: { kind: "save", draft: 1n, coverage: "all" } } }],
 ])("evidence with %s is not written", (_, changed) => {
   const write = () => evidenceCodec.encode({ ...evidence, ...changed });

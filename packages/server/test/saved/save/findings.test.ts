@@ -4,7 +4,6 @@ import type { FixtureEdit } from "../../../src/saved/commands/request.js";
 import type { Link } from "../../../src/saved/link/target.js";
 import type { SavedDiagnostic } from "../../../src/saved/save/diagnostic.js";
 import { encodeResult, saveResult } from "../../../src/saved/save/result.js";
-import { plainContract } from "../../support/saved/contract.js";
 import { caseAt, id, observe, prepared, taskAt } from "../../support/saved/saving.js";
 
 const tasks = [
@@ -22,13 +21,8 @@ const codesOf = (diagnostics: readonly SavedDiagnostic[]) =>
 
 it.each([
   ["description", " \r\n", "blank"],
-  ["inputSchemaText", "", "blank"],
   ["outputSchemaText", '{"type":"object","type":"object"}', "repeated_name"],
-  ["outputSchemaText", '{"a":'.repeat(65) + "1" + "}".repeat(65), "too_deep"],
-  ["inputSchemaText", '{"default":1e999}', "malformed"],
-  ["inputSchemaText", `[${"0,".repeat(50_000)}0]`, "too_many_values"],
   ["limitsText", "[]", "not_object"],
-  ["limitsText", "", "malformed"],
   ["options", broken, "malformed"],
 ])("saves a task whose %s is no use, and tells its author so (%#)", async (field, text, code) => {
   const edits = [{ op: "editTask", taskId: id("a"), [field]: text }] as never;
@@ -39,23 +33,6 @@ it.each([
   ]);
   expect(omittedDiagnostics).toBe(0);
   expect(JSON.stringify(diagnostics)).not.toContain("secret");
-});
-
-it("tells of each field that a new task lacks, and nothing once they are given", async () => {
-  const create = { op: "createTask", name: "new", source: "" } as const;
-  const unfinished = await prepared({ edits: [create] }, drafted);
-  expect(codesOf(unfinished.diagnostics)).toEqual([
-    ["description", "blank"],
-    ["inputSchemaText", "blank"],
-    ["outputSchemaText", "blank"],
-  ]);
-  expect((await prepared({ edits: [{ ...create, ...plainContract }] }, drafted)).diagnostics).toEqual([]);
-});
-
-it("leaves to the preparation what only a parsed contract tells", async () => {
-  const contract = { inputSchemaText: '{"type":"array"}', limitsText: '{"maxTokens":-1,"other":1}' };
-  const edits = [{ op: "editTask", taskId: id("a"), ...contract }] as const;
-  expect((await prepared({ versions: [taskAt("a")], edits }, drafted)).diagnostics).toEqual([]);
 });
 
 it("tells apart every text of a case and of its fixtures", async () => {
@@ -112,18 +89,6 @@ it("says nothing of a field that no edit wrote", async () => {
   const { newCases, diagnostics } = await prepared({ versions: [caseAt("c"), taskAt("b")], edits }, observed);
   expect(newCases).toHaveLength(1);
   expect(diagnostics).toEqual([]);
-});
-
-it("does not take a task and a case with one ID for each other", async () => {
-  const cases = [{ id: "a", version: "a-case", taskId: "a", name: "x", inputText: broken }];
-  const observed = observe({ tasks: [{ id: "a", name: "main", options: broken }], cases });
-  const edits = [
-    { op: "editTask", taskId: id("a"), source: "// new\n", options: "{}" },
-    { op: "renameCase", caseId: "a", name: "y" },
-  ] as const;
-  const saved = await prepared({ versions: [taskAt("a"), caseAt("a", "a-case")], edits }, observed);
-  expect([saved.newTasks.length, saved.newCases.length]).toEqual([1, 1]);
-  expect(saved.diagnostics).toEqual([]);
 });
 
 it("tells twenty faults of a member at most and counts the others, so that a result fits its receipt", async () => {

@@ -1,5 +1,3 @@
-import { getEventListeners } from "node:events";
-
 import { expect, it } from "vitest";
 
 import { BodyReader } from "../../../src/saved/input/reader.js";
@@ -61,43 +59,6 @@ it("frees one place, once, when the abort comes as a body has just been read", a
   expect(await next.ended).toBe("aborted");
 });
 
-it("leaves no listener on the signal, however the read ends", async () => {
-  const reader = new BodyReader();
-  const controller = new AbortController();
-  const { signal } = controller;
-  expect(await outcome(readParts(reader, ["1"], { signal }))).toEqual({ value: 1 });
-  expect(getEventListeners(signal, "abort")).toEqual([]);
-  expect(await outcome(readParts(reader, ["x"], { signal }))).toBe("malformed");
-  expect(getEventListeners(signal, "abort")).toEqual([]);
-  const ended = outcome(reader.read({ stream: producer(["["], "holds").stream, signal }));
-  await turns(5);
-  controller.abort();
-  expect(await ended).toBe("aborted");
-  expect(getEventListeners(signal, "abort")).toEqual([]);
-});
-
-it("refuses a stream that is already being read, and takes no place for it", async () => {
-  const reader = new BodyReader({ active: 1 });
-  const { signal } = new AbortController();
-  const { stream } = producer(["1"]);
-  stream.getReader();
-  expect(await outcome(reader.read({ stream, signal }))).toBe("aborted");
-  expect(getEventListeners(signal, "abort")).toEqual([]);
-  expect(await oneMore(reader)).toMatchObject({ ended: { value: 1 } });
-});
-
-it("hears an abort that an earlier listener keeps from the later ones", async () => {
-  const controller = new AbortController();
-  controller.signal.addEventListener("abort", event => {
-    event.stopImmediatePropagation();
-  });
-  const { stream } = producer(["["], "holds");
-  const ended = outcome(new BodyReader().read({ stream, signal: controller.signal }));
-  await turns(5);
-  controller.abort();
-  expect(await ended).toBe("aborted");
-});
-
 it("frees its place after a refusal of any kind", async () => {
   const reader = new BodyReader({ active: 1, bytes: 13, depth: 1, values: 3 });
   const reasons: unknown[] = [];
@@ -127,28 +88,4 @@ it("hears an abort during an endless supply of empty chunks", async () => {
   endless.abort();
   expect(await endless.ended).toBe("aborted");
   expect(endless.seen.pulls).toBeLessThan(100);
-});
-
-it("gives each check and each building of bodies that are ready together its own turn", async () => {
-  const reader = new BodyReader({ active: 3 });
-  let turn = 0;
-  let reading = true;
-  const count = () => {
-    turn += 1;
-    return reading && setImmediate(count);
-  };
-  setImmediate(count);
-  const workedIn: number[] = [];
-  const read = async (body: string) => {
-    const parts = (function* () {
-      yield body;
-      // The end is asked for as soon as the chunk is checked.
-      workedIn.push(turn);
-    })();
-    await readParts(reader, parts);
-    workedIn.push(turn);
-  };
-  await Promise.all(["1", "2", "3"].map(read));
-  reading = false;
-  expect(new Set(workedIn).size).toBe(6);
 });

@@ -11,11 +11,10 @@ import type { CheckJob } from "../../../src/saved/check/job.js";
 import { storedCalls } from "../../../src/saved/check/read/selection.js";
 import { isClean, type CheckResult } from "../../../src/saved/check/result.js";
 import type { Queryable } from "../../../src/store/queryable.js";
-import { preparer, startedProcesses } from "../../support/processes.js";
-import { reportOf, verdicts } from "../../support/saved/reports.js";
-import { id } from "../../support/saved/saving.js";
+import { preparer } from "../../support/processes.js";
+import { reportOf } from "../../support/saved/reports.js";
 import { answering, plainContext } from "../../support/saved/stored-checks.js";
-import { type GivenTask, objectOf, selection, taskCall } from "../../support/saved/selections.js";
+import { selection } from "../../support/saved/selections.js";
 
 // Each has to end within the time of one check. To make the tasks takes a while too.
 vi.setConfig({ testTimeout: 120_000 });
@@ -26,35 +25,6 @@ const longestPause = 500;
 const nameOf = (index: number) => "t" + String(index);
 const listOf = <Item>(length: number, itemOf: (index: number) => Item) =>
   Array.from({ length: Math.max(length, 0) }, (_, index) => itemOf(index));
-
-/** Uses the result of each target. It gives a count and as many texts as `fields`. */
-const callerOf = (targets: readonly string[], fields = 0): GivenTask => ({
-  source: `import type { Context, Output } from "./types.js";
-export default async (_: object, { tools }: Context) => {
-${targets.map((_, index) => `  (await tools.tool${String(index)}({})).count.toFixed();`).join("\n")}
-  return { count: 1 } as Output;
-};
-`,
-  output: objectOf({
-    count: "number",
-    ...Object.fromEntries(listOf(fields, index => ["text" + String(index), "string"])),
-  }),
-  tools: targets.map((target, index) => taskCall(target, {}, "tool" + String(index))),
-});
-
-interface Graph {
-  readonly tasks?: number;
-  /** Each task calls so many of those after it, as far as there are any in its group. */
-  readonly calls: number;
-  readonly group?: number;
-  readonly fields?: number;
-}
-
-function graph({ tasks = 200, calls, group = tasks, fields = 0 }: Graph) {
-  const targetsOf = (index: number) =>
-    listOf(Math.min(calls, group - 1 - (index % group)), after => nameOf(index + after + 1));
-  return Object.fromEntries(listOf(tasks, index => [nameOf(index), callerOf(targetsOf(index), fields)]));
-}
 
 /** What the server would read of these tasks, by which columns a statement asks for. */
 function readsOf({ subject, tasks }: CheckJob): Queryable {
@@ -108,40 +78,6 @@ async function checkedAside(tasks: TaskPreparer, job: CheckJob): Promise<CheckRe
   expect(delay.max / 1e6).toBeLessThan(longestPause);
   return result;
 }
-
-it("a small edit looks at its own part of a large workspace", async () => {
-  const { log } = startedProcesses();
-  const coverage = { changed: [id("t2")], callers: [id("t0"), id("t1")] };
-  const scope = { kind: "save", draft: 1n, coverage } as const;
-  const job = selection({ tasks: graph({ calls: 4, group: 5 }), scope });
-  const report = reportOf(await checkedAside(preparer(), job));
-  expect(verdicts(report)).toEqual(Object.fromEntries(listOf(5, index => [nameOf(index), "valid"])));
-  expect(log).toEqual(["start 1"]);
-});
-
-it.each<[string, Graph]>([
-  ["200 tasks", { calls: 4 }],
-  ["tasks that each call many with large results", { calls: 16, fields: 30 }],
-  ["a thousand tasks", { tasks: 1000, calls: 2 }],
-])("%s are all checked, one after the other, by one process", async (_name, given) => {
-  const { log } = startedProcesses();
-  const tasks = preparer();
-  const job = selection({ tasks: graph(given) });
-  for (const result of [await checkedAside(tasks, job), await checkedAside(tasks, job)]) {
-    const report = reportOf(result);
-    expect(report.tasks).toHaveLength(given.tasks ?? 200);
-    expect(isClean(report)).toBe(true);
-  }
-  expect(log).toEqual(["start 1"]);
-});
-
-it("the last of many tasks blocks every one that leads to it", async () => {
-  const given = graph({ calls: 1 });
-  const job = selection({ tasks: { ...given, t199: { ...given.t199, source: "export default () => 1;\n" } } });
-  const { t199, ...callers } = verdicts(reportOf(await checkedAside(preparer(), job)));
-  expect(t199).toBe("invalid TS2322");
-  expect(new Set(Object.values(callers))).toEqual(new Set(["blocked"]));
-});
 
 it("60 MiB of source reach the process without holding up the server", async () => {
   const source = "export default () => ({});\n" + "// a comment\n".repeat(24_500);

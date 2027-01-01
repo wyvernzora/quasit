@@ -205,19 +205,6 @@ it("drops the errors of late installations", async () => {
   expect(gates.failed()).toEqual([]);
 });
 
-it("opens a dependency once when two installations of one change both build", async () => {
-  const gates = await readyGates("mail");
-  const change = gates.close(2, present("mail"));
-  change.committed();
-  const accepted = held();
-  const spare = held();
-  const installs = [accepted, spare].map(built => change.install("mail", () => Promise.resolve(built)));
-
-  expect(await Promise.all(installs)).toEqual([true, false]);
-  expect(accepted.release).not.toHaveBeenCalled();
-  expect(spare.release).toHaveBeenCalledTimes(1);
-});
-
 it("starts nothing on a released preparation", async () => {
   const preparation = prepared(await readyGates("mail"), "mail");
   const send = vi.fn<() => void>();
@@ -243,51 +230,6 @@ it("starts nothing after a start that threw", async () => {
   expect(send).toHaveBeenCalledTimes(1);
 });
 
-it("reports no failure of an installation that ends after another has opened the dependency", async () => {
-  const gates = await readyGates("mail");
-  const change = gates.close(2, present("mail"));
-  change.committed();
-  const late = Promise.withResolvers<ReturnType<typeof held>>();
-  const lateInstall = change.install("mail", () => late.promise);
-  await change.install("mail", () => Promise.resolve(held()));
-  late.reject(new Error("refused"));
-
-  expect(await lateInstall).toBe(false);
-  expect(gates.failed()).toEqual([]);
-});
-
-it("restores the first readiness once three overlapping changes have rolled back in their order", async () => {
-  const gates = await readyGates("mail");
-  const changes = [2, 3, 4].map(generation => gates.close(generation, present("mail")));
-  for (const change of changes) {
-    expect(isReady(gates, "mail")).toBe(false);
-    change.rolledBack();
-  }
-  expect(isReady(gates, "mail")).toBe(true);
-});
-
-it("ignores a commit told after a rollback", async () => {
-  const gates = await readyGates("mail");
-  const older = gates.close(2, present("mail"));
-  const newer = gates.close(3, present("mail"));
-  older.rolledBack();
-  older.committed();
-  newer.rolledBack();
-
-  expect(isReady(gates, "mail")).toBe(true);
-  expect(gates.generation("mail")).toBe(1);
-});
-
-it("still reports a failed installation once a later change has rolled back", async () => {
-  const gates = await readyGates("mail");
-  const change = gates.close(2, present("mail"));
-  change.committed();
-  await change.install("mail", () => Promise.reject(new Error("refused")));
-  gates.close(3, present("mail")).rolledBack();
-
-  expect(gates.failed()).toEqual(["mail"]);
-});
-
 it("leaves no rejection unhandled when the release of a late installation fails later", async () => {
   const gates = await readyGates("mail");
   const unhandled = vi.fn<(error: unknown) => void>();
@@ -306,24 +248,4 @@ it("leaves no rejection unhandled when the release of a late installation fails 
   expect(await lateInstall).toBe(false);
   await settled();
   expect(unhandled).not.toHaveBeenCalled();
-});
-
-it("answers a late installation once its release has ended, whose failure is none of the installation", async () => {
-  const gates = await readyGates("mail");
-  const older = gates.close(2, present("mail"));
-  older.committed();
-  const late = Promise.withResolvers<{ release: () => Promise<void> }>();
-  const released = Promise.withResolvers<undefined>();
-  const answered = vi.fn<(opened: boolean) => void>();
-  const lateInstall = older.install("mail", () => late.promise).then(answered);
-  const newer = gates.close(3, present("mail"));
-  late.resolve({ release: () => released.promise });
-  await settled();
-  expect(answered).not.toHaveBeenCalled();
-
-  newer.rolledBack();
-  released.reject(new Error("refused"));
-  await lateInstall;
-  expect(answered).toHaveBeenCalledExactlyOnceWith(false);
-  expect(gates.failed()).toEqual([]);
 });

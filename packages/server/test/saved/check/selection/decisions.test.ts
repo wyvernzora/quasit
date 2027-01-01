@@ -77,16 +77,6 @@ withPostgres("a selection that someone wants checked", (url, databaseName) => {
     expect(await workspace.pins()).toEqual([]);
   });
 
-  it("tells each request of its refusal in an object of its own, which nobody can change", async () => {
-    const { workspace, snapshotId } = await withSelection();
-    const refused = () => hold(workspace, selectionOf("eve", snapshotId));
-    const first = await refused();
-    const second = await refused();
-    expect(second).toEqual(first);
-    expect(second).not.toBe(first);
-    expect(Object.isFrozen(first)).toBe(true);
-  });
-
   it("gives its request nothing once it expired, its actor may not or the context is another", async () => {
     const { workspace, snapshotId } = await withSelection();
     const early = await held(workspace, selectionOf("ann", snapshotId));

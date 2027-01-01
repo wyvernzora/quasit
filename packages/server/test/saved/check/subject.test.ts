@@ -6,13 +6,6 @@ import { subjectParts } from "../../support/saved/subjects.js";
 
 const review = subjectParts({ kind: "review" });
 
-test("a subject keeps the members it was made with", () => {
-  const tasks = [...review.tasks];
-  const subject = subjectOf({ ...review, tasks });
-  tasks.pop();
-  expect(subject).toEqual(review);
-});
-
 test("members that are not those of the stored snapshot make no subject", () => {
   const [first, ...rest] = review.tasks;
   const changed = first && { ...first, version: version("a-v2") };

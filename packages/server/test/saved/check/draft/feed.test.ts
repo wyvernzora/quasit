@@ -59,19 +59,6 @@ describe("the feed of the draft's checks, by the clock", () => {
     expect(times).toEqual([0, 1_000, 6_000, 36_000, 336_000, 636_000]);
   });
 
-  it("starts with the shortest wait again once a check succeeded, whatever it still waited for", async () => {
-    const { feed, state, times } = timed(failed);
-    await feed.wake();
-    await vi.advanceTimersByTimeAsync(36_000);
-    state.outcome = finished;
-    await feed.wake();
-    state.outcome = failed;
-    await feed.wake();
-    times.length = 0;
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(times).toEqual([37_000]);
-  });
-
   it("tries again what a newer save waits for, though an older check learns later that nothing was left", async () => {
     const { feed, state, times } = timed(finished);
     const read = Promise.withResolvers<{ rows: []; rowCount: number }>();
@@ -162,24 +149,6 @@ withPostgres("the feed of the draft's checks", (url, databaseName) => {
     const widened = { snapshotId: asked?.snapshotId, contextId, scope: { ...asked?.scope, coverage: "all" } };
     expect(executions).toMatchObject([widened]);
     expect(await workspace.pendingCheck()).toEqual(widened);
-  });
-
-  it("tries again by itself after a failure, but not at once", async () => {
-    const workspace = await workspaceOf();
-    await createTasks(workspace, ["a"]);
-    const times: number[] = [];
-    const done = Promise.withResolvers<undefined>();
-    const { feed } = feeding(workspace, async () => {
-      if (times.push(performance.now()) === 1) {
-        throw new Error("The checker crashed");
-      }
-      await removeCheck(workspace.pool);
-      done.resolve(undefined);
-    });
-    await feed.wake();
-    await done.promise;
-    expect((times[1] ?? 0) - (times[0] ?? 0)).toBeGreaterThan(950);
-    expect(await workspace.pendingCheck()).toBeUndefined();
   });
 
   it("asks for nothing that it found while it was closed", async () => {

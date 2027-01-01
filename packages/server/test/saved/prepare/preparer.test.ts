@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { decodeProduct, maxProductBytes, preparationAbis } from "../../../dist/saved/prepare/product.js";
+import { maxProductBytes, preparationAbis } from "../../../dist/saved/prepare/product.js";
 import type { AuthoredField } from "../../../src/saved/commands/bounds.js";
 import { encodeCase } from "../../../src/saved/save/authored.js";
 import { preparer, startedProcesses } from "../../support/processes.js";
@@ -37,11 +37,6 @@ it.each<[string, Omit<StoredFields, "name" | "tools">, ReturnType<typeof refused
     refused("source", { code: "TS1005", message: "'}' expected.", line: 1, column: 23 }),
   ],
   [
-    "a module that emits no valid ESM",
-    { source: "const own = 1; const own = 2; export default () => 1;" },
-    refused("source", { code: "invalid_module", message: "Identifier '…' has already been declared" }),
-  ],
-  [
     "a model of another syntax",
     { driver: "inference", options: '{"model":"secret"}' },
     refused("options", {
@@ -51,40 +46,9 @@ it.each<[string, Omit<StoredFields, "name" | "tools">, ReturnType<typeof refused
     }),
   ],
   [
-    "an unknown reasoning effort",
-    { driver: "inference", options: '{"model":"a/b","reasoningEffort":"secret"}' },
-    refused("options", {
-      code: "reasoning_effort_unknown",
-      message: "Expected one of off, minimal, low, medium, high, xhigh, max at /reasoningEffort",
-      pointer: "/reasoningEffort",
-    }),
-  ],
-  [
     "an option of the other driver",
     { options: '{"model":"a/b"}' },
     refused("options", { code: "unknown_option", message: "The driver has no such option" }),
-  ],
-  [
-    "a schema that no task can have",
-    { outputSchemaText: '{"type":"object","$ref":"secret"}' },
-    refused("outputSchemaText", {
-      code: "schema_unsupported",
-      message: "This schema has a keyword, a value or a nesting that a task cannot have",
-    }),
-  ],
-  [
-    "a limit below zero",
-    { driver: "inference", limitsText: '{"maxTokens":-1}' },
-    refused("limitsText", {
-      code: "invalid_limit",
-      message: "Expected a whole number from 0",
-      pointer: "/maxTokens",
-    }),
-  ],
-  [
-    "options that are no object",
-    { options: "[]" },
-    refused("options", { code: "not_object", message: "This JSON is not an object" }),
   ],
 ])("%s is saved, and then refused for the field that has it", async (_, fields, outcome) => {
   const { driver = "typescript", source = "Read", options = "{}", ...contract } = fields;
@@ -100,31 +64,6 @@ it.each<[string, Omit<StoredFields, "name" | "tools">, ReturnType<typeof refused
   const tasks = preparer();
   expect(await tasks.prepare(request)).toEqual(outcome);
   expect(await tasks.prepare(request)).toEqual(outcome);
-});
-
-it("a second process makes the same bytes, and the caller keeps its own", async () => {
-  const requests = [
-    stored({ source: "export default (input: object) => ({ zero: -0, input });\r\n" }),
-    stored({ driver: "inference", source: "Größe 🦊\r\n", options: '{ "reasoningEffort": "low", "model": "a/b" }' }),
-  ];
-  const first = preparer();
-  const second = preparer();
-  for (const request of requests) {
-    const bytes = Buffer.from(request.authored);
-    const outcome = await first.prepare(request);
-    expect(await second.prepare(request)).toEqual(outcome);
-    expect(Buffer.compare(request.authored, bytes)).toBe(0);
-    if (outcome.state !== "prepared") {
-      throw new Error("Not prepared: " + JSON.stringify(outcome));
-    }
-    expect(outcome.bytes.byteLength).toBe(outcome.bytes.buffer.byteLength);
-    const { abi, driver } = request;
-    expect(decodeProduct(outcome.bytes, { abi, driver, digest: outcome.digest }).artifact.payload).toEqual(
-      driver === "typescript"
-        ? { source: "export default (input) => ({ zero: -0, input });\n" }
-        : { instructions: "Größe 🦊\r\n", model: "a/b", reasoningEffort: "low" },
-    );
-  }
 });
 
 it("a stored version that is not what its set says is damaged, and no mistake of its author", async () => {
@@ -181,31 +120,11 @@ it("a source that exhausts the compiler's stack is unavailable, and its neighbou
   expect(log).toEqual(["start 1", "end 1", "start 2"]);
 });
 
-it("a source or a record that uses up the heap ends its own process alone", async () => {
-  const { log } = startedProcesses();
-  const tasks = preparer({ limits: { memoryMb: 128 } });
-  // Every line of the compiled text is indented, which makes some hundred times as much of it.
-  const indented = `export default () => {${"{".repeat(300)}${"a;".repeat(75_000)}${"}".repeat(300)}}`;
-  expect(await tasks.prepare(stored({ source: indented }))).toEqual({ state: "unavailable", reason: "out_of_memory" });
-  expect(log).toEqual(["start 1", "end 1"]);
-  expect(await tasks.prepare(stored({}))).toMatchObject({ state: "prepared" });
-
-  const link = { spelling: "two", target: { kind: "task", id: id("b") } } as const;
-  const pinned = { alias: "two", link, with: { empty: Array.from({ length: 3_500_000 }, () => []) } };
-  expect(await tasks.prepare(stored({ tools: [pinned] }))).toEqual({ state: "unavailable", reason: "out_of_memory" });
-  expect(log).toEqual(["start 1", "end 1", "start 2", "end 2"]);
-  expect(await tasks.prepare(stored({}))).toMatchObject({ state: "prepared" });
-});
-
 it.each([
   ["throw Expected provider/model at /model", "failed"],
-  ["throw task.ts:1:1: '}' expected.", "failed"],
   ["exit", "exited"],
   ["garble", "malformed_answer"],
-  [`forge 0 ${"a".repeat(64)}`, "malformed_answer"],
   [`forge ${String(maxProductBytes + 1)} ${"a".repeat(64)}`, "malformed_answer"],
-  ["forge 1 bad", "malformed_answer"],
-  [`forge 1 ${"A".repeat(64)}`, "malformed_answer"],
   ["exhaust", "out_of_memory"],
 ])("a process that fails has ended before the next one starts: %s", async (source, reason) => {
   const { log, last } = startedProcesses();

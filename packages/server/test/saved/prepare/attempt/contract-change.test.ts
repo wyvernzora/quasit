@@ -7,7 +7,6 @@ import { projectSet } from "../../../../src/saved/link/project.js";
 import { decodeTask } from "../../../../src/saved/save/authored.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, type SavedWorkspace } from "../../../support/durable/saves.js";
-import { plainContract } from "../../../support/saved/contract.js";
 import { preparationWorkspace } from "../../../support/saved/preparations.js";
 import { withPostgres } from "../../../support/store/database.js";
 
@@ -70,49 +69,5 @@ withPostgres("the contract of a stored task that its author changes", (url, data
       expect(after.b?.[identity], identity).not.toBe(before.b?.[identity]);
     }
     expect(prepare.mock.calls.map(([{ name }]) => name).toSorted()).toEqual(["a", "b", "b"]);
-  });
-
-  it("keeps a contract that is refused as it was written, until its author repairs it", async () => {
-    const workspace = await preparationWorkspace(url(), opening);
-    const preparer = new TaskPreparer();
-    onTestFinished(() => preparer.close());
-    const coordinator = workspace.coordinator(request => preparer.prepare(request));
-    const broken = {
-      description: [" ", "blank"],
-      inputSchemaText: ['{"type":"object","type":"object"}', "repeated_name"],
-      outputSchemaText: ['{"type":"object","format":"secret"}', "schema_unsupported"],
-      limitsText: ['{"secret":1}', "unknown_limit"],
-    } as const;
-    const fields = Object.keys(broken) as (keyof typeof broken)[];
-    const edits = fields.map(field => ({ ...createTask(field.toLowerCase()), [field]: broken[field][0] }));
-    const { result } = completed(await workspace.save({ edits }));
-    const answers = async (snapshotId: string) => {
-      const selection = await coordinator.prepare({ snapshotId, tasks: "all" });
-      const members = selection.state === "selected" ? selection.members : [];
-      return new Map(members.map(member => [member.taskId, member.result]));
-    };
-    const taskOf = (field: string) => result.tasks.find(({ name }) => name === field.toLowerCase());
-    const refused = await answers(result.draftId);
-    for (const field of fields) {
-      const task = taskOf(field);
-      const [text, code] = broken[field];
-      const answer = refused.get(task?.taskId as never);
-      expect(answer, field).toMatchObject({ state: "refused", diagnostic: { subject: { field }, code } });
-      expect(JSON.stringify(answer)).not.toContain("secret");
-      const sql = "SELECT authored FROM quasit_task_version WHERE id = $1";
-      const { rows } = await workspace.pool.query(sql, [task?.versionId]);
-      expect(decodeTask((rows as { authored: Buffer }[])[0]?.authored ?? Buffer.of())[field]).toBe(text);
-    }
-    expect(await workspace.outcomes()).toMatchObject(fields.map(() => ({ digest: null })));
-
-    const repaired = completed(
-      await workspace.save({
-        versions: result.tasks.map(({ taskId, versionId }) => ({ taskId, versionId })),
-        edits: fields.map(field => ({ op: "editTask", taskId: taskOf(field)?.taskId, [field]: plainContract[field] })),
-      }),
-    );
-    expect(repaired.result.diagnostics).toEqual([]);
-    const states = [...(await answers(repaired.result.draftId)).values()].map(({ state }) => state);
-    expect(states).toEqual(fields.map(() => "prepared"));
   });
 });

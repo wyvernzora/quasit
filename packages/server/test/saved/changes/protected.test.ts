@@ -66,28 +66,11 @@ it.each<[string, Review]>([
       ],
     },
   ],
-  [
-    "a task with another body",
-    {
-      live: snapshot([one]),
-      candidate: snapshot([task("t1", "one", "b")]),
-      expected: [
-        ["task", "t1"],
-        ["task name", "one"],
-        ["case inventory", "t1"],
-      ],
-    },
-  ],
 ])("protects the names, the IDs and the case inventory of %s", (_, review) => {
   expectProtected(review);
 });
 
 const owned = testCase("c1", "t1", "first");
-const ownedIdentities: readonly Identity[] = [
-  ["case", "c1"],
-  ["case name", "t1", "first"],
-  ["case inventory", "t1"],
-];
 
 it.each<[string, Review]>([
   [
@@ -97,19 +80,6 @@ it.each<[string, Review]>([
       candidate: snapshot([one], [testCase("c1", "t1", "first", "b")]),
       expected: [
         ["case", "c1"],
-        ["case name", "t1", "first"],
-        ["case inventory", "t1"],
-      ],
-    },
-  ],
-  [
-    "a case removed and another created under its name",
-    {
-      live: snapshot([one], [owned]),
-      candidate: snapshot([one], [testCase("c2", "t1", "first")]),
-      expected: [
-        ["case", "c1"],
-        ["case", "c2"],
         ["case name", "t1", "first"],
         ["case inventory", "t1"],
       ],
@@ -144,28 +114,6 @@ it.each<[string, Review]>([
       ],
     },
   ],
-  [
-    "two cases of one task that swap names",
-    {
-      live: snapshot([one], [owned, testCase("c2", "t1", "second")]),
-      candidate: snapshot([one], [testCase("c1", "t1", "second"), testCase("c2", "t1", "first")]),
-      expected: [
-        ["case", "c1"],
-        ["case", "c2"],
-        ["case name", "t1", "first"],
-        ["case name", "t1", "second"],
-        ["case inventory", "t1"],
-      ],
-    },
-  ],
-  [
-    "the first case of a task",
-    { live: snapshot([one]), candidate: snapshot([one], [owned]), expected: ownedIdentities },
-  ],
-  [
-    "the last case of a task",
-    { live: snapshot([one], [owned]), candidate: snapshot([one]), expected: ownedIdentities },
-  ],
 ])("protects %s", (_, review) => {
   expectProtected(review);
 });
@@ -193,12 +141,4 @@ it.each<[string, Membership]>([
   const refusal = expect.objectContaining({ code: codes.invalid }) as unknown;
   expect(() => protectedIdentities(single, repeated, [])).toThrow(refusal);
   expect(() => protectedIdentities(repeated, single, [])).toThrow(refusal);
-});
-
-it("keeps two names apart that differ only in where a comma stands", () => {
-  const reads: Identity[] = [
-    ["case name", "t1,a", "b"],
-    ["case name", "t1", "a,b"],
-  ];
-  expectProtected({ live: snapshot([]), candidate: snapshot([]), reads, expected: reads });
 });

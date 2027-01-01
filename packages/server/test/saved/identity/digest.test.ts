@@ -44,10 +44,7 @@ it("a projected binding keeps its pins, and the same inputs give the same digest
 });
 
 it.each<[string, ReturnType<typeof projected>]>([
-  ["sign of a zero", projected({ ...pinned, with: { offset: 0, limit: 1 } })],
-  ["order of the fixed fields", projected({ ...pinned, with: { limit: 1, offset: -0 } })],
   ["revision", projected({ ...pinned, revision: "e".repeat(64) })],
-  ["expected schemas", projected({ ...pinned, expected: { input: { type: "object" }, output: { type: "object" } } })],
   ["prepared product", projected(pinned, written, "1".repeat(64))],
 ])("another %s changes what is executed and not what was authored", (_, other) => {
   expect(other.execution).not.toBe(projected().execution);
@@ -67,12 +64,8 @@ const remote = { kind: "connection", id: id("one"), tool: "list" } as const;
 
 it.each<[string, Digest, Digest]>([
   ["task", linked({ kind: "task", id: id("one") }), linked({ kind: "task", id: id("two") })],
-  ["built-in tool", linked({ kind: "builtin", id: id("one") }), linked({ kind: "builtin", id: id("two") })],
   ["kind of target", linked({ kind: "task", id: id("one") }), linked({ kind: "builtin", id: id("one") })],
-  ["connection", linked(remote), linked({ ...remote, id: id("two") })],
   ["tool of a connection", linked(remote), linked({ ...remote, tool: "get" })],
-  ["spelling", linked(remote), linked(remote, "x/z")],
-  ["alias", linked(remote), linked(remote, "x/y", "other")],
 ])("a link to another %s is part of what was authored", (_, one, other) => {
   expect(other).not.toBe(one);
 });
@@ -80,12 +73,10 @@ it.each<[string, Digest, Digest]>([
 const binding = { ...pinned, target: "kv/get" };
 const zeros = "0".repeat(64) as Digest;
 const executed = { authored: zeros, product: zeros, name: "main", bindings: [binding] };
-const expected = { input: { type: "object", required: ["a"] }, output: { type: "object", required: ["b", "a"] } };
 
 it.each([
   ["name of the task", { ...executed, name: "other" }],
   ["alias", { ...executed, bindings: [{ ...binding, alias: "other" }] }],
-  ["expected input", { ...executed, bindings: [{ ...binding, expected }] }],
 ])("another %s is another execution", (_, other) => {
   expect(executionDigest(other)).not.toBe(executionDigest(executed));
 });

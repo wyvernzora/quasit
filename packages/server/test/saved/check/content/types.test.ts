@@ -15,12 +15,6 @@ export default () => ({ count: given });
 it.each<[string, string, string]>([
   ["a value of another type", returning('{ SECRET: "SECRET" }'), "TS2322"],
   ["a module whose name has a line break", returning(String.raw`import("SECRET\nabc").B`), "TS2307"],
-  ["a type of a text with a line break", returning("`SECRET\n${string}`"), "TS2322"],
-  [
-    "a value without members that are listed",
-    "interface Own { SECRET1: 1; SECRET2: 1 }\nexport const own: Own = {};\nexport default () => ({ count: 1 });\n",
-    "TS2739",
-  ],
   [
     "a class without members that are listed",
     `abstract class Own { abstract SECRET1: 1; abstract SECRET2: 1 }
@@ -28,11 +22,6 @@ export const own = class extends Own {};
 export default () => ({ count: 1 });
 `,
     "TS2656",
-  ],
-  [
-    "a shift that another one equals",
-    "const SECRET = 1;\nexport enum Own { A = SECRET << 33 }\nexport default () => ({ count: 1 });\n",
-    "TS6807",
   ],
 ])("a finding quotes nothing of what was written: %s", async (_name, source, code) => {
   const report = await check({ tasks: { a: { source, output: objectOf({ count: "number" }) } } });

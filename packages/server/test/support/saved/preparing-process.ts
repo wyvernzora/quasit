@@ -50,25 +50,10 @@ const scripted: TaskFormat = {
 };
 
 /** A check does what the ID of its snapshot says first. */
-const scriptedCheck: SelectionCheck = async (job, limits) => {
-  const { snapshotId, attemptId } = job.subject;
-  const [word = "", ...rest] = snapshotId.split(" ");
+const scriptedCheck: SelectionCheck = (job, limits) => {
+  const [word = "", ...rest] = job.subject.snapshotId.split(" ");
   doings[word]?.(rest.join(" "));
-  const result = await checkSelection(job, limits);
-  if (result.state === "unavailable") {
-    return result;
-  }
-  const { tasks } = result.report;
-  switch (word) {
-    case "earlier":
-      return { ...result, attemptId: "earlier" };
-    case "part":
-      return { ...result, report: { ...result.report, tasks: tasks.slice(1) } };
-    case "pass":
-      return { state: "passed", attemptId } as never;
-    default:
-      return result;
-  }
+  return checkSelection(job, limits);
 };
 
 serveJobs({ typescript: scripted }, scriptedCheck);

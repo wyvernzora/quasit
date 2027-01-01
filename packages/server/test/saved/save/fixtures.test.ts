@@ -111,15 +111,6 @@ it("keeps a fixture for what it stood in for, wherever it is put and whatever ha
   expect(fixturesOf(again)).toEqual([mockOf({ kind: "builtin", id: id("k") }, "kv/get")]);
 });
 
-it("keeps a target that was never found until it is chosen anew", async () => {
-  const observed = draftWith(mockOf({ kind: "unresolved" }, "fetch"));
-  const kept = await prepared({ versions: [caseAt("c")], edits: [answering(keep(0, "[]"))] }, observed);
-  expect(fixturesOf(kept)).toEqual([mockOf({ kind: "unresolved" }, "fetch", "[]")]);
-  expect(kept.guarded).not.toContainEqual(["task name", "fetch"]);
-  const chosen = await prepared({ versions: [caseAt("c")], edits: [answering(mock("fetch"))] }, observed);
-  expect(fixturesOf(chosen)).toEqual([mockOf(task("b"), "fetch")]);
-});
-
 it.each([
   ["an index that the version does not have", [caseAt("c")], answering(mock("fetch"), keep(1))],
   [

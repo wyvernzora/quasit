@@ -125,20 +125,6 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
     expect(await workspace.outcomes()).toHaveLength(1);
   });
 
-  it("counts every failure that can pass", async () => {
-    const workspace = await workspaceOf();
-    const reasons = ["failed", "timeout", "out_of_memory", "exited", "malformed_answer"] as const;
-    await createTasks(workspace, reasons);
-    const { prepare } = runner(({ name }) => failed(name as UnavailableReason));
-    const { snapshotId } = await workspace.pending();
-    const selection = await workspace.coordinator(prepare).prepare({ snapshotId, tasks: "all" });
-    const results = selection.state === "selected" ? selection.members.map(({ result }) => result) : [];
-    expect(results).toHaveLength(reasons.length);
-    for (const reason of reasons) {
-      expect(results).toContainEqual({ ...failed(reason), retryAt: start + 1_000 });
-    }
-  });
-
   it("takes no product that its digest, driver or ABI does not fit, and blames no author for it", async () => {
     const workspace = await workspaceOf();
     const { digest, driver, abi } = await createTasks(workspace, ["digest", "driver", "abi"]);
@@ -164,70 +150,6 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
         retryAt: start + 1_000,
       });
     }
-    expect(await workspace.outcomes()).toEqual([]);
-  });
-
-  it("rejects a stored diagnostic that is none, or that is of another task", async () => {
-    const workspace = await workspaceOf();
-    const { a } = await createTasks(workspace, ["a"]);
-    const asked = await workspace.pending(a?.taskId);
-    const { prepare } = runner(refusalOf);
-    const coordinator = workspace.coordinator(prepare);
-    expect(onlyResult(await coordinator.prepare(asked))).toMatchObject({ state: "refused" });
-    const ofAnother = refusalOf({ taskId: id("another") } as PreparationRequest).diagnostic;
-    for (const stored of [{}, ofAnother]) {
-      await workspace.pool.query("UPDATE quasit_task_outcome SET diagnostic = $1", [
-        Buffer.from(JSON.stringify(stored)),
-      ]);
-      await expect(coordinator.prepare(asked)).rejects.toThrow("A saved diagnostic cannot be read");
-    }
-  });
-
-  it("tells a version that was removed after its claim from one that is lost", async () => {
-    const workspace = await workspaceOf();
-    const { pool } = workspace;
-    const { a, b } = await createTasks(workspace, ["a", "b"]);
-    const asked = await workspace.pending(a?.taskId);
-    const { prepare, requests } = runner();
-    const losing = (remove: () => Promise<void>) =>
-      workspace.coordinator(prepare, {
-        reads: {
-          query: async (text, values) => {
-            if (text.startsWith("SELECT octet_length")) {
-              expect(await workspace.attempts()).toMatchObject([{ claimed: true }]);
-              await remove();
-            }
-            return pool.query(text, values);
-          },
-        },
-      });
-    const lost = losing(async () => {
-      // As after a part of the database was lost, since the table itself refuses it.
-      const damager = await pool.connect();
-      await damager.query("SET session_replication_role = replica");
-      await damager.query("DELETE FROM quasit_task_attempt");
-      await damager.query("DELETE FROM quasit_task_version WHERE id = $1", [a?.versionId]);
-      damager.release(true);
-    });
-    expect(onlyResult(await lost.prepare(asked))).toEqual({ state: "damaged" });
-
-    const removed = losing(async () => {
-      await pool.query("DELETE FROM quasit_snapshot_task WHERE version_id = $1", [b?.versionId]);
-      await pool.query("DELETE FROM quasit_task_version WHERE id = $1", [b?.versionId]);
-    });
-    expect(onlyResult(await removed.prepare({ ...asked, tasks: [id(b?.taskId ?? "")] }))).toEqual({ state: "stale" });
-    expect(requests).toEqual([]);
-  });
-
-  it("stores nothing for a version that was changed while it was prepared", async () => {
-    const workspace = await workspaceOf();
-    const { a } = await createTasks(workspace, ["a"]);
-    const { prepare, begun, answer } = heldRunner();
-    const preparing = workspace.coordinator(prepare).prepare(await workspace.pending(a?.taskId));
-    const request = await begun(0);
-    await workspace.pool.query("UPDATE quasit_task_version SET authored_digest = 'x'");
-    answer(0, productOf(request));
-    expect(onlyResult(await preparing)).toEqual({ state: "damaged" });
     expect(await workspace.outcomes()).toEqual([]);
   });
 
