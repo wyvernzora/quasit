@@ -42,6 +42,11 @@ export interface DurableRuns {
   /** Cancel the run unless it has succeeded or failed, whatever its epoch, and answer what it then is, if there is one. */
   cancel(id: string): Promise<RunRecord | undefined>;
   /**
+   * Whether anything of the run still goes on in this process, also when the database says that it has ended. A run that
+   * was cancelled goes on until all that it had begun has stopped and is stored.
+   */
+  isUnderWay(id: string): boolean;
+  /**
    * Refuse everything else, take no more runs off the queue and wait up to `graceMs` until none that has begun can
    * still act or is being stored, its end included. One that has not ended stays pending for the next launch. A later
    * call can only shorten the wait, and returns the first one's promise, which says how many were still going at its

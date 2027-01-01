@@ -42,6 +42,7 @@ export function heldRuns({ database, epoch, hold, release }: Holding): DurableRu
     list: async filter => accept(() => listRuns(client, filter)),
     listOtherEpochs: async () => accept(() => listOtherEpochs(client, epoch)),
     cancel: async id => accept(() => cancelHeldRun(database, id)),
+    isUnderWay: () => false,
     close,
   };
 }

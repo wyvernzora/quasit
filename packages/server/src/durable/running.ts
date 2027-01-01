@@ -44,6 +44,7 @@ function hostedRuns({ settings, launch, release }: Launching, hosting: ReturnTyp
     ready() {
       hosting.letRunsBegin();
     },
+    isUnderWay: hosting.attempts.isUnderWay,
     close: closing.close,
   };
 }
@@ -51,7 +52,7 @@ function hostedRuns({ settings, launch, release }: Launching, hosting: ReturnTyp
 function launchedRuns(
   { epoch, pollingIntervalMs }: RunsSettings,
   refuseClosed: () => void,
-): Omit<DurableRuns, "ready" | "close"> {
+): Omit<DurableRuns, "ready" | "isUnderWay" | "close"> {
   return {
     state: { status: "running" },
     async start(run) {
