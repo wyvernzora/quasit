@@ -1,5 +1,6 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
+import { maxRunBytes } from "../../../durable/journal/ceilings.js";
 import { list, object } from "../../check/answer.js";
 import { limitNames } from "../../prepare/contract.js";
 
@@ -23,6 +24,10 @@ const account = { type: "string", maxLength: 200, pattern: "^(?=[^]*\\S)[^\\p{Cc
 export const sequence = { type: "string", pattern: "^(0|[1-9][0-9]{0,18})$" };
 const flag = { type: "boolean" };
 const count = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const limits = {
+  ...Object.fromEntries(limitNames.map(name => [name, count])),
+  maxBytes: { ...count, maximum: maxRunBytes },
+};
 
 const producer = {
   oneOf: [
@@ -67,7 +72,7 @@ const changes = [
   change("setSecret", { name: text, account: nullable(account), value: text }),
   change("deleteSecret", { name: text }),
   change("setServer", {
-    limits: object(Object.fromEntries(limitNames.map(name => [name, count])), ...limitNames),
+    limits: object(limits, ...limitNames),
     captureConversation: flag,
     maxSessions: nullable({ type: "integer", minimum: 1, maximum: 2_147_483_647 }),
     failureTaskId: nullable(id),

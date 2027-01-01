@@ -789,8 +789,9 @@ A request has up to 200 changes, each of another thing, and names the activation
 | `setSecret`, `deleteSecret`                       | Gives a secret a new value and says whose it is, or deletes it.       |
 | `setServer`                                       | Writes the limits, what is kept, the sessions and the failure task.   |
 
-The value of a secret has at most 8,192 characters, and settings have at most 1 MiB. A request is told apart by its
-ID like a save, and its receipt is bound to the values of its secrets by a keyed digest.
+The value of a secret has at most 8,192 characters, settings have at most 1 MiB, and `maxBytes` is at most the
+67,108,864 that a durable run can have. A request is told apart by its ID like a save, and its receipt is bound to the
+values of its secrets by a keyed digest.
 
 - `configure` may do all of it. It is rejected if a workflow that is enabled, or the failure task, would be broken
   that is not broken now, or would be broken in another way. What one of them reaches anew is checked first. Another

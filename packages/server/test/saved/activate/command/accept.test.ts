@@ -79,6 +79,7 @@ it.each<[string, string, Record<string, unknown>]>([
   ],
   ["malformed", "/changes/0/auth", { changes: [{ ...setConnection, auth: { header: "a", secret: "b" } }] }],
   ["malformed", "/changes/0/limits/maxDepth", { changes: [{ ...setServer, limits: { maxDepth: -1 } }] }],
+  ["malformed", "/changes/0/limits/maxBytes", { changes: [{ ...setServer, limits: { maxBytes: 67_108_865 } }] }],
   ["malformed", "/intent", { changes: [setServer], intent: "rotate" }],
   ["malformed", "/ownerGeneration", { changes: [setServer], ownerGeneration: "9999999999999999999" }],
   ["malformed", "/requestId", { changes: [setServer], restoreEpoch: "2" }],
