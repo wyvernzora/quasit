@@ -3,24 +3,16 @@ import { guarded } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
 
 /** An activation never changes, so that it is not live any more says nothing against a run that it admitted. */
-const readDiffering = `SELECT CASE
-  WHEN NOT EXISTS (
-    SELECT FROM quasit_settings_version WHERE id = $1 AND digest = $2 AND encode(sha256(policy), 'hex') = digest
-  ) THEN 'settings'
-  WHEN $3 AND NOT EXISTS (
-    SELECT FROM quasit_activation WHERE id = $4 AND snapshot_id = $5 AND settings_id = $1
-  ) THEN 'basis'
-END AS differing`;
+const readActivation = "SELECT FROM quasit_activation WHERE id = $1 AND snapshot_id = $2 AND settings_id = $3";
 
-/**
- * Which of the settings and the activation that a run was admitted by is not stored, or nothing if both are. Settings
- * whose bytes do not have their digest are not.
- */
-export async function differingBasis(
+/** Whether the activation that a live run was admitted by is stored, and selects what the run has. */
+export async function isOfActivation(
   db: Queryable,
   { basis, settings, snapshot }: Pick<RunSelectors, "basis" | "settings" | "snapshot">,
 ) {
-  const activation = basis.kind === "live" ? [true, basis.activationId] : [false, null];
-  const { rows } = await guarded(db.query(readDiffering, [settings.id, settings.digest, ...activation, snapshot.id]));
-  return (rows as { readonly differing: "settings" | "basis" | null }[])[0]?.differing ?? undefined;
+  if (basis.kind !== "live") {
+    return true;
+  }
+  const { rows } = await guarded(db.query(readActivation, [basis.activationId, snapshot.id, settings.id]));
+  return rows.length === 1;
 }

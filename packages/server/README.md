@@ -699,7 +699,7 @@ them yet. `form` is the number of their form. Another set of members is another 
 3. It has to be one string with the admitted digest. Only then is it opened, for that run alone, and its selectors
    compared with those in the clear.
 4. The selectors are compared with what is stored: the settings, the activation, the evidence by its checksum, and
-   the members of the snapshot. The bytes of the settings have to have their digest. A live run has those of its
+   the members of the snapshot. The bytes of the settings have to have the selected digest. A live run has those of its
    activation, as they can be changed after the publication that its evidence is of, and a test those of its
    evidence. The version and the product of each task that the run reaches, and its case, are read and have to have
    their digests. No other version is read. The tasks that are reached and their bindings are made again from those

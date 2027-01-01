@@ -41,7 +41,7 @@ function basisOf({ basis, root }: RunSelectors, { subject, context }: CheckEvide
 
 /**
  * The settings can be changed after the snapshot of a live run was checked and published, so its evidence has those of
- * the publication. Those of the run are its activation's, which `differingBasis` looks at.
+ * the publication. Those of the run are its activation's, which `isOfActivation` looks at.
  */
 const settingsOf = ({ basis, settings }: RunSelectors, { context }: CheckEvidence) =>
   basis.kind === "live" ? { id: settings.id, digest: settings.digest } : context.settings;

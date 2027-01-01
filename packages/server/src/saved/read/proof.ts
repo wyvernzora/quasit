@@ -8,7 +8,7 @@ import {
   type SelectedTask,
 } from "../../durable/admission/selectors.js";
 import type { Queryable } from "../../store/queryable.js";
-import { differingBasis } from "../../store/saved/admitted/basis.js";
+import { isOfActivation } from "../../store/saved/admitted/basis.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
 import { selectionLimits } from "../check/read/limits.js";
@@ -20,6 +20,7 @@ import { caseDigest, decodeCase, type StoredCase } from "../save/authored.js";
 
 import { recomputedSelectors, type WrittenTask } from "./recomputed.js";
 import { RunRefusal } from "./refusal.js";
+import { selectedSettings } from "./settings.js";
 
 export interface ProvenTask {
   readonly selected: SelectedTask;
@@ -107,7 +108,8 @@ function provenCase(selected: SelectedCase, { cases }: Records) {
  * Rejects with a `RunRefusal`, or as what reads a selection to check does, and answers nothing in part.
  */
 export async function provenRun(db: Queryable, selectors: RunSelectors): Promise<ProvenRun> {
-  requireSame(await differingBasis(db, selectors));
+  await selectedSettings(db, selectors.settings);
+  requireSame((await isOfActivation(db, selectors)) ? undefined : "basis");
   const evidence = await evidenceFor(db, selectors);
   const members = await memberRows(db, selectors.snapshot.id);
   if (!members) {
