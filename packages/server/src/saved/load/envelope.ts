@@ -40,6 +40,10 @@ function answersByName(tasks: RunSelectors["tasks"], given: readonly TargetAnswe
   return Object.fromEntries(answers);
 }
 
+/** What a saved case answers in a run that selected these tasks, by the name that each target has there. */
+export const answersOfCase = ({ tasks }: Pick<RunSelectors, "tasks">, given: ProvenCase) =>
+  answersByName(tasks, answersIn(given));
+
 /** What the test may really call beside its tasks, which run unless they are answered. */
 const liveTools = (tasks: RunSelectors["tasks"]) => {
   const allowed = tasks.flatMap(({ bindings }) => bindings.filter(one => one.allowed && one.target.kind !== "task"));

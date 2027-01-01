@@ -987,6 +987,41 @@ the same. So under its lock the admission compares that the selection is still t
 of each connection and of each grant is as it was and not revoked, and that each secret in use still has a value: one
 that is set or deleted by its own route moves no count.
 
+### What a test of a saved case shows
+
+`verdictOf` in `src/saved/tested/` says what came of a test of a saved case, from the case in the version that the test
+was admitted with and from the [steps that it saved](#the-saved-steps-of-one-run). `testedCase` reads both, and holds
+what is kept beside the run in the clear to what is sealed in its argument. The first row that holds is the verdict.
+
+| Verdict      | Reason           | When                                                                                      |
+| ------------ | ---------------- | ----------------------------------------------------------------------------------------- |
+| `pending`    |                  | The run has not ended                                                                     |
+| `incomplete` | `steps`          | Steps are missing, do not agree or are more than are read                                 |
+| `incomplete` | `missed_answer`  | The case has recorded answers for the target of a call, and none of them is for its input |
+| `incomplete` | `real_call`      | A call may have left the run                                                              |
+| `incomplete` | `model_request`  | An inference task ran, also the run's own, whether the test may ask its model or not      |
+| `incomplete` | `uncovered_call` | A call is `private` or `refused`                                                          |
+| `failed`     | `run_failed`     | The run did not succeed                                                                   |
+| `failed`     | `other_output`   | The case expects an output, and that of the run is another                                |
+| `passed`     |                  | None of these                                                                             |
+
+With it goes each call that is saved: its path, the name of its target, whether an answer was missed, and its mode.
+It comes from how the call ended:
+
+| Mode       | What answered the call                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------- |
+| `pinned`   | The recorded answer for its input                                                               |
+| `mocked`   | The fixed answer                                                                                |
+| `ran`      | The task itself, as a part of the run                                                           |
+| `rejected` | The contract of its target, which does not take the input, in a test as in any run              |
+| `live`     | The tool itself, outside of the run, also if its answer was lost                                |
+| `private`  | One of the server's own tools, on the state of the run alone, which is not what it finds live   |
+| `refused`  | Nothing: the test may not make the call, or it ended otherwise than with the answer of the case |
+
+A tool that the test may not call is refused before its contract is asked, whatever the input. A missed answer counts
+whatever stood in for it, but for a contract. Two outputs are the same if they are the same input for a recorded answer,
+so the order of their keys counts.
+
 ## Starts of runs of saved tasks
 
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a

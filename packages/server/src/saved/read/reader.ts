@@ -1,13 +1,10 @@
-import { codes, QuasitError } from "@quasit/core";
-
 import type { RunSelectors } from "../../durable/admission/selectors.js";
 import { boundedReads, type ReadLimits } from "../../durable/history/bounded-reads.js";
-import type { AdmittedRun, SealedInput } from "../../durable/history/input.js";
 import type { MayRead } from "../../durable/history/inspect/read.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { ObjectId } from "../identity/ids.js";
 
-import { type AdmittedSelection, openedArgument, type OpenSelectors, requireAdmitted } from "./argument.js";
+import { type AdmittedSelection, type ArgumentSources, requireArgument } from "./argument.js";
 import { type ProvenRun, type ProvenTask, provenRun } from "./proof.js";
 import { refusalIn, type RunDamage, RunRefusal } from "./refusal.js";
 
@@ -20,12 +17,10 @@ export interface SavedRunAdmission extends AdmittedSelection {
   readonly isDeletionPlanned: boolean;
 }
 
-export interface SavedRunReaderOptions {
+export interface SavedRunReaderOptions extends ArgumentSources {
   /** Reads no input. Nothing for a run that was not admitted or is gone. */
   readonly admissionOf: (id: string) => Promise<SavedRunAdmission | undefined>;
-  /** A `sealedInputReader`. It must end by a limit of its own, as each statement of `db` must. */
-  readonly sealedInput: (run: AdmittedRun) => Promise<SealedInput>;
-  readonly open: OpenSelectors;
+  /** Each statement must end by a limit of its own. */
   readonly db: Queryable;
   readonly limits: ReadLimits;
 }
@@ -98,7 +93,7 @@ export class SavedRunReader {
    */
   async selection(asked: AskedSelection): Promise<SelectionAnswer> {
     const selected = async (admission: SavedRunAdmission) => {
-      await this.#requireArgument(admission);
+      await requireArgument(this.#options, admission);
       return { state: "proven", selectors: admission.selectors } as const;
     };
     return (await this.#bounded(() => this.#answered({ ...asked }, selected))) ?? unavailable;
@@ -139,24 +134,9 @@ export class SavedRunReader {
     if (!selectors.tasks.some(({ id }) => id === taskId)) {
       return refused;
     }
-    await this.#requireArgument(admission);
+    await requireArgument(this.#options, admission);
     const run = await provenRun(this.#options.db, selectors);
     const task = run.tasks.find(({ selected }) => selected.id === taskId);
     return task ? { state: "proven", task, case: run.case } : unavailable;
-  }
-
-  /** Rejects unless the sealed argument of the run is the one that was admitted, and selects the same. */
-  async #requireArgument(admission: SavedRunAdmission) {
-    const { sealedInput, open } = this.#options;
-    const { id, digest, selectors } = admission;
-    const argument = await sealedInput({ id, epoch: selectors.epoch, digest });
-    if ("failure" in argument) {
-      const { failure } = argument;
-      // Such an error says nothing of the run, as `answerTo` takes it.
-      throw failure === "unavailable"
-        ? new QuasitError(codes.unavailable, "The argument of a run was not read")
-        : new RunRefusal(failure);
-    }
-    requireAdmitted(await openedArgument(id, argument.sealed, open), admission);
   }
 }

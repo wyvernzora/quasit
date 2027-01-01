@@ -1,5 +1,8 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import { digestOf } from "../../durable/admission/catalog.js";
 import { differingSelector, type RunSelectors } from "../../durable/admission/selectors.js";
+import type { AdmittedRun, SealedInput } from "../../durable/history/input.js";
 import { RecordRefusal, refusalCodes } from "../../durable/refusal.js";
 
 import { RunRefusal } from "./refusal.js";
@@ -16,6 +19,13 @@ export interface AdmittedSelection {
  * `RecordRefusal` for one that does not open.
  */
 export type OpenSelectors = (id: string, sealed: string) => Promise<RunSelectors>;
+
+/** What the sealed argument of a run is read with. */
+export interface ArgumentSources {
+  /** A `sealedInputReader`. It must end by a limit of its own. */
+  readonly sealedInput: (run: AdmittedRun) => Promise<SealedInput>;
+  readonly open: OpenSelectors;
+}
 
 /** What an argument says by itself, with the digest to hold to that of the admission. */
 export async function openedArgument(id: string, sealed: string, open: OpenSelectors): Promise<AdmittedSelection> {
@@ -38,4 +48,21 @@ export function requireAdmitted(opened: AdmittedSelection, admitted: AdmittedSel
   if (differing !== undefined) {
     throw new RunRefusal("selector_mismatch", differing);
   }
+}
+
+/** Rejects unless the sealed argument of the run is the one that was admitted, and selects the same. */
+export async function requireArgument(
+  { sealedInput, open }: ArgumentSources,
+  admission: AdmittedSelection & { readonly id: string },
+) {
+  const { id, digest, selectors } = admission;
+  const argument = await sealedInput({ id, epoch: selectors.epoch, digest });
+  if ("failure" in argument) {
+    const { failure } = argument;
+    // Such an error says nothing of the run.
+    throw failure === "unavailable"
+      ? new QuasitError(codes.unavailable, "The argument of a run was not read")
+      : new RunRefusal(failure);
+  }
+  requireAdmitted(await openedArgument(id, argument.sealed, open), admission);
 }

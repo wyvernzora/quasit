@@ -81,7 +81,7 @@ const asking = `export default async (input: any, { tools }: any) => {
   return tools.clerk(input).catch((error: any) => ({ code: error.code }));
 };
 `;
-const inferenceTask = (name: string, of: string, tools: readonly unknown[] = []) => ({
+export const inferenceTask = (name: string, of: string, tools: readonly unknown[] = []) => ({
   ...createTask(name, "Send a letter, then answer.\n", tools),
   ...{ driver: "inference", options: JSON.stringify({ model: of }) },
 });
