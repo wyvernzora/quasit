@@ -121,8 +121,24 @@ export class CheckRunner {
     }
   }
 
+  /**
+   * Nothing if the snapshot is gone. Until the check is claimed, nothing holds that of a save which another one
+   * replaced, so it can go at any time, and then no failure to read or to prepare its members says anything.
+   */
+  async #prepare(execution: CheckExecution, granted: GrantedRead) {
+    try {
+      return await this.#prepareMembers(execution, granted);
+    } catch (error) {
+      const rows = await memberRows(this.#options.reads, execution.snapshotId).catch(() => granted.rows);
+      if (rows) {
+        throw error;
+      }
+      return undefined;
+    }
+  }
+
   /** Have the tasks prepared that the scope reaches, and read what the check is of. Nothing if it is gone. */
-  async #prepare(execution: CheckExecution, { grant, rows }: GrantedRead) {
+  async #prepareMembers(execution: CheckExecution, { grant, rows }: GrantedRead) {
     const { reads, preparation } = this.#options;
     const { snapshotId, scope } = execution;
     const contents = await memberContents(reads, grant, rows).catch(rejectUnread);

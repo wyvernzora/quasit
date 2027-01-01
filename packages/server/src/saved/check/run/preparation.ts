@@ -17,7 +17,7 @@ function failureOf(result: TaskResult): CheckFailure | undefined {
     case "busy":
       return "busy";
     case "stale":
-      // The snapshot is held, so it was the claim of the preparation that ran out.
+      // The claim of the preparation ran out, or the snapshot went, after which the runner looks.
       return "timeout";
   }
 }

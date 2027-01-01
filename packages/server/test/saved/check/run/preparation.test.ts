@@ -1,10 +1,12 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { PreparationOutcome, PreparationRequest } from "../../../../src/saved/prepare/outcome.js";
+import type { Queryable } from "../../../../src/store/queryable.js";
+import { collectSnapshots } from "../../../../src/store/saved/collect.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask } from "../../../support/durable/saves.js";
 import { askedTest, selectionOf } from "../../../support/saved/checking.js";
-import { checkedAs, checkWorkspace, staying } from "../../../support/saved/checks.js";
+import { checkedAs, checker, checkWorkspace, staying } from "../../../support/saved/checks.js";
 import type { CheckSubject } from "../../../../src/saved/check/subject.js";
 import { productOf, runner } from "../../../support/saved/preparations.js";
 import { id } from "../../../support/saved/saving.js";
@@ -20,6 +22,7 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     const workspace = await checkWorkspace(url(), opening);
     const edits = [createTask("a", "// a\n", [{ alias: "callee", select: "b" }]), createTask("b"), createTask("c")];
     const { result } = completed(await workspace.save({ edits }));
+    const versions = result.tasks.map(({ taskId, versionId }) => ({ taskId, versionId }));
     const { prepare, requests } = runner(answer);
     const subjects: CheckSubject[] = [];
     const checks = workspace.checks(
@@ -30,7 +33,7 @@ withPostgres("the tasks of a check", (url, databaseName) => {
       { preparation: workspace.coordinator(prepare) },
     );
     const taskOf = (name: string) => id(result.tasks.find(task => task.name === name)?.taskId ?? "");
-    return { workspace, checks, requests, subjects, taskOf, snapshotId: result.draftId };
+    return { workspace, checks, requests, subjects, taskOf, versions, snapshotId: result.draftId };
   }
 
   const products = (subject: CheckSubject | undefined) =>
@@ -76,6 +79,34 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     expect(await workspace.evidence()).toEqual([]);
     expect(await workspace.feedback()).toBeUndefined();
     expect(await workspace.pendingCheck()).toMatchObject({ snapshotId });
+  });
+
+  it.each(["prepared", "read"])("are of no check any more once their snapshot went while one was %s", async when => {
+    const { workspace, requests, taskOf, versions } = await checking();
+    const { saving, save, coordinator, failures } = workspace;
+    /** Save another version of `b` and delete the draft before it, once. */
+    const replace = vi
+      .fn<() => Promise<void>>(() => Promise.resolve())
+      .mockImplementationOnce(async () => {
+        const edit = { op: "editTask", taskId: taskOf("b"), source: "// other\n" };
+        completed(await save({ versions, edits: [edit] }));
+        expect(await saving.decide(({ db }) => collectSnapshots(db, 100))).toMatchObject({ taskVersions: 1 });
+      });
+    const query: Queryable["query"] = async (text, values) => {
+      await (when === "read" && text.includes("authored FROM quasit_task_version") && replace());
+      return saving.reads.query(text, values);
+    };
+    const prepare = async (request: PreparationRequest) => {
+      requests.push(request);
+      await (when === "prepared" && request.name === "b" && replace());
+      return productOf(request);
+    };
+    const { draft } = workspace.checks(checker(), { reads: { query }, preparation: coordinator(prepare) });
+    await draft.wake();
+    expect(replace).toHaveBeenCalled();
+    expect(failures).toEqual([]);
+    await draft.wake();
+    expect(await workspace.pendingCheck()).toBeUndefined();
   });
 
   it("are not prepared where the versions of the snapshot are too large to tell what they call", async () => {
