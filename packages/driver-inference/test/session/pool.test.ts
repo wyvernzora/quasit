@@ -146,22 +146,24 @@ test("a waiter still queued at its deadline fails with timeout and opens nothing
 test("parents that fill the pool while their children wait all fail with timeout at their deadline", async () => {
   const { provider, runtime } = await setup({ maxSessions: 2 });
   const parent = { ...withLookup, manifest: { ...withLookup.manifest, limits: { timeoutMs: 200 } } };
-  const { evaluate } = evaluatorFor(runtime, [parent, child]);
+  const { start } = evaluatorFor(runtime, [parent, child]);
   const held = Promise.withResolvers<undefined>();
   const unanswered = () => held.promise.then(() => submit());
   // A slot freed at the first deadline can serve a waiter that still has time left, which only its deadline may end.
   provider.setResponses([read(), read(), unanswered, unanswered, unanswered]);
   const started = performance.now();
-  const runs = Array.from({ length: 3 }, () => evaluate("classify", query));
-  const timedOut = { status: "rejected", reason: { code: codes.timeout } };
+  const runs = Array.from({ length: 3 }, () => start("classify", query));
+  const allTimedOut = runs.map(() => ({ status: "rejected", reason: { code: codes.timeout } }));
   try {
-    await expect(Promise.allSettled(runs)).resolves.toMatchObject([timedOut, timedOut, timedOut]);
+    // A child given the slot of the first parent to stop holds its own parent's result, but never the response.
+    await expect(Promise.allSettled(runs.map(run => run.response))).resolves.toMatchObject(allTimedOut);
     // Far below a hang, which only the test timeout would end, and ten times the deadline.
     expect(performance.now() - started).toBeLessThan(2000);
   } finally {
     // The provider ignores a stop until its response settles, so nothing closes before this.
     held.resolve(undefined);
   }
+  await expect(Promise.allSettled(runs.map(run => run.result))).resolves.toMatchObject(allTimedOut);
   await vi.waitFor(() => {
     expect(runtime.stats()).toMatchObject({ active: 0, waiting: 0 });
   });
