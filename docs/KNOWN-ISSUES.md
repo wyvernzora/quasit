@@ -90,6 +90,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   through that queue and can be sent before the task's close is stored. It bites only a driver that
   asks a model, and durable runs have the TypeScript driver alone today. A fix would hold
   `reserveModelRequest` until no task that was left still stops.
+- **In a run evaluated against a journal, a slow first call holds the places of calls that have ended.**
+  A call keeps its place among `maxConcurrency` until its turn (`packages/core/src/journal/turns.ts`),
+  since its result is only then charged and stored. With one slow call that many quick ones follow, no
+  more than `maxConcurrency` of them start until the slow one has ended. Durable runs are evaluated so,
+  and the server does not open their host yet. A fix would free the place as the tool ends, and bound in
+  another way how many answers wait.
+- **An answer that came before its call's turn is lost if the task stops or the process dies.** The call
+  is then recorded as stopped, or has no result, as if its tool had not answered
+  (`packages/core/src/journal/host-call.ts`). The outcome of the run is not wrong. Keeping the answer
+  would need another version of the stored form of a result, and a reader for both.
 
 ## Drivers
 
