@@ -1343,6 +1343,39 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   table between the two, and its deletion has left them, the workflow is answered as `gone`. The release
   that is pinned moves none. A fix would compare the tables again after the rows and answer `undecided`
   if they differ.
+- **A secret that is changed by its route is counted nowhere.** The routes that set and delete a secret,
+  and the one that puts the settings with new secrets (`packages/server/src/settings/put-route.ts`),
+  write `quasit_secrets` alone (`packages/server/src/store/secrets/`), while a change of the saved
+  settings also moves the count of the secret and closes what uses it
+  (`packages/server/src/saved/activate/`). Once saved tasks are served, a secret that is replaced by its
+  route would leave connections with the old value, and an admission would not see that the value is
+  another. The route would also give back a secret that was deleted, and nobody would check where its
+  connection was pointed meanwhile, which a change may do while the secret is missing. Nothing serves
+  saved tasks yet. A fix has to come before anything does, and would have the routes move the count,
+  close what uses the secret and check what can start again. They cannot go through `operate` as it is,
+  which takes a new value only for a secret that the settings use, and with the account that it is for.
+- **Nothing removes old versions of the settings.** Each change of them, but for a secret that is set or
+  deleted alone, stores all of them anew, up to 1 MiB, in `quasit_settings_version`, with its evidence
+  and its activation. Every one of them is named by an activation, which the history of what was live
+  keeps for good. So a fix would first have to give that history an end.
+- **A database clock that is set back moves the start of a schedule back.** A change of when a workflow
+  fires stores the database's time as `effective_at` in `quasit_workflow_guard`
+  (`packages/server/src/store/saved/operations/generations.ts`). After the clock was set back, a later
+  change can store an earlier time than the one before it, so that occurrences between the two could be
+  made up for that an earlier change had ruled out. Nothing reads it yet. A fix would store the later of
+  the two.
+- **The first change of the settings after a start compiles the input schema of every workflow.** With
+  100 workflows it took 2 seconds here with small schemas and 16 with large ones
+  (`packages/server/src/saved/activate/effect/`). The process gives way between two of them, for at most
+  0.3 seconds, and later changes take less than one. Its sender waits that long. What was found holds
+  for a schema with one fixed input, so a change of either is compiled anew, and the 10,000 pairs that
+  were used last are kept. A fix would store what was found under both.
+- **Close to their limit, settings refuse a change that only takes away.** The settings may be up to 1
+  MiB (`packages/server/src/saved/activate/settings/`), and some restrictions make them longer: to
+  switch a workflow off adds one byte, and to replace `all` by a list of 1,000 long tool names adds 200
+  KB. Such a change is answered `settings_too_large`. To remove the workflow or the connection, or to
+  leave it no tool, always makes them shorter. A fix would let a restriction go past the limit, and
+  later changes start from there.
 
 ## Console
 
