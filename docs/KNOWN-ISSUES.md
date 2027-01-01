@@ -478,12 +478,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   reports such a name, and nothing serves that check yet. A fix would hold a connection's name to the
   registry's rule where it is saved, and compare the three members only.
 - **The members of a saved snapshot can change after it was checked.** The tables of saved tasks
-  (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added, replaced
-  or removed later, also of one that is validated and live. The validation then vouches for a set that
-  nobody checked, and the digest of the set is no longer its own. Whoever saves a snapshot has to
-  insert it with all its members in one transaction, and change none after. Nothing uses these tables
-  yet. A fix would be a trigger that refuses to add, replace or remove a member of a snapshot that
-  some validation names.
+  (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added,
+  replaced or removed later, also of one that is validated and live. The validation then vouches for
+  a set that nobody checked, and the digest of the set is no longer its own. The proof of what an
+  admitted run was made from finds such a change, as do a later save and a later check. Whoever
+  publishes or runs the snapshot by its validation alone does not. Whoever saves a snapshot has to
+  insert it with all its members in one transaction, and change none after. Nothing uses these
+  tables yet. A fix would be a trigger that refuses to add, replace or remove a member of a snapshot
+  that some validation names.
 - **A run whose ID is longer than about 2,600 bytes cannot get a cancellation request.** The index of
   pending requests in `packages/server/src/store/cancellation/store.ts` holds the run's ID beside the
   time of the request, and Postgres refuses an index row over 2,704 bytes. A request for such a run is
@@ -584,9 +586,23 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   library's call has settled, also when its caller has given up. A statement timeout bounds one query,
   but the DBOS SDK repeats a query whose connection was lost, without end and after pauses that grow
   from about a second to about a minute. For as long as that lasts the place stays taken, and with
-  every place taken further callers are answered `unavailable`. Nothing calls the reader yet. To end
-  the connection of a slow query is no fix by itself, since the library takes that for a lost
-  connection and repeats the query. A fix must end the library's repetition too.
+  every place taken further callers are answered `unavailable`. It takes a client of the library that
+  repeats queries, which the one over the pool for sealed arguments does not. Nothing calls the
+  reader yet. To end the connection of a slow query is no fix by itself, since the library takes that
+  for a lost connection and repeats the query. A fix must end the library's repetition too.
+- **The proof of a run does not hold its activation to the check that it names.** An admission names a
+  live activation and a check of all that the activation selects.
+  `packages/server/src/saved/read/recomputed.ts` compares the run with both, and not the two with each
+  other, since a change of the settings makes an activation whose own evidence is another. An admission
+  that named another check of all of the same snapshot would be `proven`. What is shown is still what
+  ran. Nothing admits such a run yet. Whoever admits it has to name the check of the last publication or
+  rollback. A fix here would follow the activations back to that one.
+- **Some damage to a saved run is told as an outage.** `SavedRunReader`
+  (`packages/server/src/saved/read/reader.ts`) answers `damaged` only for what it recognizes. The
+  clear copy of the selectors comes from `admissionOf` as it is, so one without a list of tasks makes
+  the reader fail, and the answer is `unavailable`, as it is for a fault in the reader's own code.
+  Nothing of the run is shown either way. A fix would have whoever reads the admission check the form
+  of the copy.
 - **A JSON body read within limits can differ from its text in ways that `JSON.parse` brings.** The
   reader (`packages/server/src/saved/input/body.ts`) builds its value with `JSON.parse`. Members whose
   names look like whole numbers come first and in numeric order, whatever order they were written in,
@@ -1924,7 +1940,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   with a `now` before the start of an open segment, and ask for the latest segment after one that
   starts and ends at one instant.
 - **No test holds that a read of a sealed argument frees one place only.** With `underWay -= 1` made
-  `underWay = 0` (`packages/server/src/durable/history/input.ts`), all 23 cases of
+  `underWay = 0` (`packages/server/src/durable/history/bounded-reads.ts`), all cases of
   `packages/server/test/durable/history/input.test.ts` pass, although a query that is still under way
   then loses its place. The code is right. A fix would hold the query that took the freed place and
   expect one read more to be refused.
