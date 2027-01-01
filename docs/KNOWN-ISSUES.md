@@ -700,11 +700,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A JSON body read within limits can differ from its text in ways that `JSON.parse` brings.** The
   reader (`packages/server/src/saved/input/body.ts`) builds its value with `JSON.parse`. Members whose
   names look like whole numbers come first and in numeric order, whatever order they were written in,
-  and a number beyond the precision of a double is rounded, or becomes zero. Nothing is refused for
-  either. It matters only to a saved task that relies on the order of such names or on whole numbers
-  above 2^53. On Node.js 24.15.0 an escaped name can also come out as the name of a member of an
-  earlier body, which is the fault of that release recorded under Build. No route uses the reader yet.
-  A fix would refuse such a number, and document the order.
+  and a number beyond the precision of a double is rounded, or becomes zero. The reader refuses neither,
+  and a save refuses only a whole number outside the safe integer range in a pin (`inexact_number`). It
+  matters only to a saved task that relies on the order of such names, or on numbers that a double does
+  not hold. On Node.js 24.15.0 an escaped name can also come out as the name of a member of an earlier
+  body, which is the fault of that release recorded under Build. Nothing that is served uses the reader
+  yet. A fix would refuse such a number, and document the order.
 - **A body with too many values is refused only once the value that passes the limit has ended.** A
   number or a word (`true`, `false`, `null`) counts when the tokenizer has seen its end
   (`packages/server/src/saved/input/token-check.ts`). When a chunk ends with such a value, that takes
@@ -714,8 +715,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The limits of the body reader are not checked.** `BodyReader`
   (`packages/server/src/saved/input/reader.ts`) takes its limits as they are given: with `active: 0.5`
   it reads one body at a time, and `bytes: NaN` fails with a `RangeError` at the first body. Only code
-  sets them, and no route uses the reader yet. A fix would refuse anything but a whole number that is
-  not negative.
+  sets them, and no route that is served uses the reader yet. A fix would refuse anything but a whole
+  number that is not negative.
 - **The gates keep every change of a dependency while its changes always overlap.** Each closing keeps
   the one before it, so that a rollback can restore it
   (`packages/server/src/saved/install/closing.ts`). A commit lets the earlier ones go. A rollback of
@@ -965,12 +966,27 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   stands. It takes stored tasks and a request written for it. Nothing serves a save yet. A fix would
   hold what a task pins to a bound as its other texts are, keep the stored text of pins that no edit
   gives, or give the event loop a turn between edits.
-- **A name of a new task that a built-in tool or a connection has is answered without a pointer.**
-  `prepareSave` in `packages/server/src/saved/save/prepare.ts` lets the `QuasitError` of
-  `packages/server/src/saved/link/names.ts` through: `invalid` with "Duplicate tool name" and the name
-  from the request for a built-in tool, or with "Tools of others are named inside the connection" and
-  the name for a connection, and neither a reason, the index of the edit nor a pointer as a
-  `SaveRefusal` has. Nothing serves a save yet. A fix would answer it as the other refusals of a save.
+- **A new connection can stop every save until a task is renamed.** A connection can be added with a
+  name under which a task of the draft already lies, as `desk` beside a task `desk/report`.
+  `refuseReservedNames` in `packages/server/src/saved/save/collisions.ts` then refuses each save as
+  `reserved_name`, also one that changes something else, and names neither the task nor a pointer, since
+  no edit gave the name. Renaming or removing the task ends it, and a request can do that together with
+  its other edits. With several such tasks one request has to do it for all of them, and nothing says
+  that there are more. Nothing serves a save yet. A fix would name the task, or refuse the connection.
+- **A fault behind the API of saved tasks leaves no line in a log.** `savedApi` in
+  `packages/server/src/api/saved/app.ts` answers an unexpected error as `internal` without what was
+  thrown, and tells nobody of it. Any fault of a statement, a missing table too, is answered as
+  `unavailable` and is as silent (`guarded` in `packages/server/src/store/failure.ts`). Whoever runs the
+  server then cannot learn what failed. The server does not mount it yet. A fix would hand the error
+  behind either answer to a log of the server before it is mounted.
+- **No test sees that a save that was begun and not finished is answered with 202.**
+  `packages/server/src/api/saved/saves.ts` answers it so when the receipt of the same request is still
+  pending. Such a receipt has tests below the API
+  (`packages/server/test/store/saved/receipts/store.test.ts`). A fix would give the route one.
+- **A browser without `JSON.rawJSON` cannot send a negative zero.** `packages/api/src/send.ts` takes
+  that function to send a negative zero with its sign. Older browsers than Chrome 114 do not have it.
+  Where it is missing, sending a negative zero throws, and all else is sent. A fix would be a text of
+  its own for that number.
 - **A case cannot be moved out of a task that the same request deletes.** `moveCase` to another task
   followed by `deleteTask` of the first is refused as `contradictory` when the case is among the cases
   that the removal names, and is a `caseInventory` conflict when it is not
@@ -1034,13 +1050,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   empty spelling or an empty task ID, all of which a request to save is refused for. Stored cases come
   from such requests alone, so it takes a row that was changed outside the server. A fix would hold
   the reader to the bounds of a save.
-- **A number of a save is checked after it became a double.** The body of a request and the limits of
-  a task are parsed before their numbers are checked (`packages/server/src/saved/commands/schema.ts`,
-  `limitsProblem` in `packages/server/src/saved/prepare/contract.ts`). `retain: -1e-500` keeps the
-  fixture at index zero, a limit of `-1e-500` is taken as 0, `1.00000000000000001` as 1 and
-  `9007199254740990.6` as 9007199254740991, where each is no whole number as written. It takes a
-  client that writes such a number. A kept fixture is stored as its link and the limits as their text,
-  so nothing wrong is stored. A fix would check the number as it was written.
+- **A number of a save is checked after it became a double.** The body of a request and the limits of a
+  task are parsed before their numbers are checked (`SaveRequest` in `packages/api/openapi.yaml`, which
+  `packages/server/src/saved/commands/parse.ts` holds it to, and `limitsProblem` in
+  `packages/server/src/saved/prepare/contract.ts`). `retain: -1e-500` keeps the fixture at index zero, a
+  limit of `-1e-500` is taken as 0, `1.00000000000000001` as 1 and `9007199254740990.6` as
+  9007199254740991, where each is no whole number as written. It takes a client that writes such a
+  number. A kept fixture is stored as its link and the limits as their text, so nothing wrong is stored.
+  A fix would check the number as it was written.
 - **Every save reads the content of every case.** The name of a case is only in its content, so
   `readMembers` in `packages/server/src/store/saved/draft/members.ts` reads all cases of the draft and
   of Live, and again each time the save is prepared anew. Finding callers reads up to 32 MB of tasks
@@ -1048,13 +1065,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   A fix would store the name beside the case version, or keep what was read by version ID.
 - **One damaged task or case keeps others from being saved.** `saveCoverage` in
   `packages/server/src/saved/save/coverage.ts` reads the links of every task in the draft, and
-  `readCaseContents` in `packages/server/src/store/saved/draft/members.ts` reads the form, the name
-  and the owner of every case of the draft and of Live (`decodeCaseHead`). A version whose links or
-  whose head cannot be read rejects the save with "A saved version cannot be read", without naming it.
-  Damage in the rest of a case does not. For a task that stops once the draft holds more than 32 MB to
-  read for callers. For a case it never stops, and the save that deletes the damaged case is rejected
-  as well. Nothing serves a save yet. A fix would name the member and let a save that replaces or
-  removes it through.
+  `readCaseContents` in `packages/server/src/store/saved/draft/members.ts` reads the form, the name and
+  the owner of every case of the draft and of Live (`decodeCaseHead`). A version whose links or whose
+  head cannot be read rejects the save with "A saved version cannot be read", without naming it. Damage
+  in the rest of a case does not. For a task that stops once the draft holds more than 32 MB to read for
+  callers. For a case it never stops, and the save that deletes the damaged case is rejected as well.
+  Nothing serves a save yet. A fix would name the member and let a save that replaces or removes it
+  through. The list of the members of a draft reads the same of every case of its page (`namedCases` in
+  `packages/server/src/saved/selection/list.ts`), so one damaged case makes that page unreadable. It is
+  answered as `internal`, without the place where the next page begins, so the cases after it and all
+  tasks cannot be listed either.
 - **A stale save can be refused for good where a conflict is the answer.** If preparing a command
   fails with a `SaveRefusal`, `commitSave` in `packages/server/src/saved/save/commit.ts` throws it
   once the selection is confirmed, before any stamp is compared. Live has a case under task `a`, the
@@ -2490,6 +2510,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   take its answers and clean up, with four casts to `never`. A reviewer replaced them by a `writes`
   command of `process.ts` with `durableProcess`, `startRun` and `hostedOutput`, about 70 lines fewer,
   and every test passed. A fix is that replacement.
+- **Three rules of the API document are not checked for what is not served yet.** In
+  `packages/api/test/document.test.ts` the rules that an answer is an object, which of its properties
+  can be missing, and that every object says what else it may hold read only the document that the
+  server serves. An operation marked `x-internal` can break them until it loses that mark, and the tests
+  fail then. A fix would hold both documents to the rules.
 - **The tests that a driver sends a call once do not see a repeat that comes after the next call.**
   `packages/driver-http/test/request/sends-once.test.ts` and
   `packages/driver-mcp/test/client/sends-once.test.ts` count what the server received when the lost
