@@ -87,9 +87,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **In a run evaluated against a journal, a slow first call holds the places of calls that have ended.**
   A call keeps its place among `maxConcurrency` until its turn (`packages/core/src/journal/turns.ts`),
   since its result is only then charged and stored. With one slow call that many quick ones follow, no
-  more than `maxConcurrency` of them start until the slow one has ended. Durable runs are evaluated so,
-  and the server does not open their host yet. A fix would free the place as the tool ends, and bound in
-  another way how many answers wait.
+  more than `maxConcurrency` of them start until the slow one has ended. A fix would free the place as
+  the tool ends, and bound in another way how many answers wait.
 - **An answer that came before its call's turn is lost if the task stops or the process dies.** The call
   is then recorded as stopped, or has no result, as if its tool had not answered
   (`packages/core/src/journal/host-call.ts`). The outcome of the run is not wrong. Keeping the answer
@@ -142,15 +141,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/driver-inference/src/provider/recording.ts`), so each answer is later than all that was
   stamped before it, also when saved answers follow each other at once. A clock that steps backwards can
   still make a stale answer look fresh or a fresh one stale, as it can without a recorder, and a later
-  evaluation then asks another request than the first and fails. Only durable runs set a recorder, and
-  the server does not open their host yet. A fix would be an order of answers and compactions in Pi that
-  does not go by the clock.
+  evaluation then asks another request than the first and fails. A fix would be an order of answers and
+  compactions in Pi that does not go by the clock.
 - **A source that was left after its second of grace can still report a failed credential.** A
   provider's stream that ignores its abort is left after a second (`untilAbandoned` in
   `packages/driver-inference/src/provider/receive.ts`), and Pi gets the fixed error. The stream is still
   read, so when it later ends with a 401 that is reported as a failure of the credential. The turn's
-  error and the usage stay as they were. Only durable runs set a recorder, and the server does not open
-  their host yet. A fix would stop reading a stream once it is left.
+  error and the usage stay as they were. A fix would stop reading a stream once it is left.
 - **A plain error from a reservation of a model request is replaced.** When `reserveModelRequest`
   throws something that is not a `QuasitError`, the turn fails with a new "Model request denied" and
   not with what was thrown (`packages/driver-inference/src/provider/attempt.ts`). Core's own
@@ -178,9 +175,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   before an answer are newer than it, and the driver stamps its system message anew for each request.
   `modelRequest` (`packages/driver-inference/src/provider/model-request.ts`) leaves times out, so two
   requests that are deeply equal were given limits of 13,903 and of 16,000 tokens in a review. Only a
-  request that is really sent is affected, never a saved answer. Only durable runs set a recorder, and
-  the server does not open their host yet. A fix would give the system message one time for the whole
-  turn.
+  request that is really sent is affected, never a saved answer. A fix would give the system message one
+  time for the whole turn.
 - **A body in raw deflate fails its call.** `Content-Encoding: deflate` names the zlib format, and the
   decoder of the client that the drivers send with (`packages/connections/src/send/decoding.ts`) reads
   only that. A server that answers with a raw deflate stream under this name gets its body refused, and
@@ -233,10 +229,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   or an uncaught exception, so a stray one ends the process without a log line of the server's own
   form and cuts off the runs under way. A fix would log it and close in order, from
   `packages/server/src/serve/command.ts`.
-- **The durable run library leaves three gaps.** In `packages/server/src/durable/`, `start` and
-  `result` find a run by its ID alone, also one of another application in the same database; `close`
-  waits without limit for a query under way; and the library writes its warnings as plain text, not
-  as JSON lines. The server does not use this code yet; the gaps bite once it does.
+- **The durable run library leaves three gaps.** In `packages/server/src/durable/`, `start` and `result`
+  find a run by its ID alone, also one of another application in the same database; `close` waits
+  without limit for a query under way; and the library writes its warnings as plain text, not as JSON
+  lines.
 - **A durable run whose discovery ran out of time can end as `internal`.** If the discovery of a run's
   sources fails by its timeout and the run's own end is not stored before a close cuts it off, the run
   stays pending, and the next launch finds a failed first step and ends the run as `internal`, not as
@@ -248,9 +244,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A durable run that cannot read its stored tasks or saved steps keeps its place in the queue.** It
   waits until the database answers (`packages/server/src/durable/patient-read.ts`), as does one that
   cannot read whether it was marked as interrupted, or save that it was. With as many such runs as the
-  queue has places, 10 by default, no other run begins until then. It bites when one of the three
-  tables stays locked or too slow to use while the rest of the database works. The server does not use
-  this code yet. A fix would give up the place while the run waits.
+  queue has places, 10 by default, no other run begins until then. It bites when one of the three tables
+  stays locked or too slow to use while the rest of the database works. A fix would give up the place
+  while the run waits.
 - **A durable run can end for good on a failure of the database that would have passed.** The library
   retries a lost connection only for the kinds it knows. A broken pipe, a host name that does not
   resolve, a socket that is not there, or a statement that the database's `lock_timeout` ends, is an
@@ -264,8 +260,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   task or tool, but a run with an unanswered call may have made that call before, and is then stored as
   `internal` and not as interrupted. It bites where the database is restarted while it is reached by a
   socket or by a name that stops resolving, where it fails over, or where its role has a statement or
-  lock timeout. The server does not use this code yet. A fix would try again after these too, as the
-  queries change nothing and the mark is written only once.
+  lock timeout. A fix would try again after these too, as the queries change nothing and the mark is
+  written only once.
 - **Whoever can write to the database can still steer a durable run.** The run's envelope and records
   are sealed, and its tasks' texts are compared with the envelope
   (`packages/server/src/durable/admission/catalog.ts`). What a run reads live is not protected:
@@ -280,13 +276,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   run is admitted with the SHA-256 of each task's JSON text as admission writes it, and a row that is
   there already stays as it is (`packages/server/src/durable/admission/admit.ts`,
   `packages/server/src/store/task-revisions/store.ts`). Today one revision has one text. A release that
-  orders the members of that text differently, or adds one outside what the revision covers, would
-  give an unchanged task a new text under its old revision: its row keeps the old text, and every new
-  run that reaches the task ends as `internal` when it is prepared. The server does not use this code
-  yet. A fix would store a text under its digest as well as its revision.
+  orders the members of that text differently, or adds one outside what the revision covers, would give
+  an unchanged task a new text under its old revision: its row keeps the old text, and every new run
+  that reaches the task ends as `internal` when it is prepared. A fix would store a text under its
+  digest as well as its revision.
 - **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
   `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
-  grows. The server does not admit runs this way yet. A fix would delete the revisions no run needs.
+  grows. A fix would delete the revisions no run needs.
 - **A durable run is refused for names that a manifest's own depth limit would never let it record.**
   Admission counts the deepest path that a call can have under the host's `maxDepth`
   (`packages/server/src/durable/admission/names.ts`) and ignores a lower one in a manifest. It bites a
@@ -314,19 +310,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   A lost connection or a statement that the database cancels is tried again
   (`packages/server/src/durable/patient-read.ts`). Any other error, such as a table that is missing,
   ends the run as `internal` with a line in the log, though nothing is wrong with the run. The look for
-  a request to cancel the run is part of the check. The server does not use this code yet. A fix would
-  leave such a run pending.
+  a request to cancel the run is part of the check. A fix would leave such a run pending.
 - **A takeover stops a tool of a durable run only at the run's next check or record.** The library gives
   no signal for it, so a long tool of the old execution goes on until then
-  (`packages/server/src/durable/journal/step-stops.ts`). Nothing of it is stored. The server does not
-  use this code yet. A local change that finds the owner lost stops the attempt at once. A fix would ask
-  for the owner now and then while a step is carried out.
+  (`packages/server/src/durable/journal/step-stops.ts`). Nothing of it is stored. A local change that
+  finds the owner lost stops the attempt at once. A fix would ask for the owner now and then while a
+  step is carried out.
 - **A request to cancel can be lost to the mark of an interrupted run.** The statement that writes the
   mark (`packages/server/src/durable/interruption/mark.ts`) writes none while a request is not decided,
   but it sees what was committed when it began. A request that is committed while it waits for the lock
   on the run's row is not seen. The run then ends as interrupted and the request is `lost`, as if it had
-  come a moment later, or the run is cancelled and keeps the mark beside that. The server does not use
-  this code yet. A fix would take the lock and look in two statements of one transaction.
+  come a moment later, or the run is cancelled and keeps the mark beside that. A fix would take the lock
+  and look in two statements of one transaction.
 - **The gate of a cancelled durable run stays in memory until the runs are launched anew.**
   `runAttempts` in `packages/server/src/durable/cancellation/attempts.ts` keeps every closed gate, as an
   attempt can still come. Each takes one small entry. A fix would forget those of runs that ended long
@@ -334,16 +329,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **Held durable runs decide no request to cancel.** `heldRuns` in `packages/server/src/durable/held.ts`
   starts no pass, so a request waits for the next launch, which begins to decide before any run begins.
   `cancel` works meanwhile, but leaves the cause unknown. The route of the API that stops a run answers
-  `recorded` then, without a resolution. No server mounts it yet. A fix would run the pass while the
-  runs are held.
-- **An attempt that lost its durable run can log a failure of that run.** When the attempt's
-  evaluation had failed before the check found the run cancelled or taken over, or a check of the owner
-  had failed for another reason before that, the attempt ends with the earlier error
-  (`packages/server/src/durable/host/attempt.ts`). The body throws it as the run's failure and logs
-  it, unless the error has a code of the server's own, which is thrown without a line. Nothing is
-  stored: the library refuses an outcome from an execution that is not the owner and follows the
-  outcome that is stored. The server does not use this code yet. A fix would keep the library's error
-  apart from any other that the attempt is stopped with.
+  `recorded` then, without a resolution. A fix would run the pass while the runs are held.
+- **An attempt that lost its durable run can log a failure of that run.** When the attempt's evaluation
+  had failed before the check found the run cancelled or taken over, or a check of the owner had failed
+  for another reason before that, the attempt ends with the earlier error
+  (`packages/server/src/durable/host/attempt.ts`). The body throws it as the run's failure and logs it,
+  unless the error has a code of the server's own, which is thrown without a line. Nothing is stored:
+  the library refuses an outcome from an execution that is not the owner and follows the outcome that is
+  stored. A fix would keep the library's error apart from any other that the attempt is stopped with.
 - **A source that never ends keeps an attempt at a durable run from ending.** A source that ignores its
   signal goes on after the time that it has to list its tools, over a connection that the attempt holds.
   A call that was stopped holds its connection in the same way until its socket has closed. The run goes
@@ -352,15 +345,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   cancels it because the timeout that it was started with has passed. A run whose tasks ended in time
   may still commit as a success then, however late the source ends and also once the server closes. That
   is meant, since a run ends once it holds nothing any more, and bites only a source without a time of
-  its own. The server does not use this code yet. A fix would end the connection of such a source by
-  force.
+  its own. A fix would end the connection of such a source by force.
 - **The library logs the text of a database error when it tries a query again.** The DBOS SDK writes
   `Database connection failed:` with the message of the error to its own logger, at the level of a
   warning, each time it repeats one of its queries (`retriablePostgresException` in its
   `system_database.js`). The server's own lines keep that text out, since it can name the host, the
-  user, the database or a statement. It bites whenever the database is away or a deadlock is met while
-  a durable run is hosted. The server does not use this code yet. A fix would give the library a
-  logger that drops the text, or keep its level above warnings.
+  user, the database or a statement. It bites whenever the database is away or a deadlock is met while a
+  durable run is hosted. A fix would give the library a logger that drops the text, or keep its level
+  above warnings.
 - **A durable run can say more than once that it waits for the check of its owner.** A read that
   keeps failing checks the run after each pause, and each of those checks counts its own failures
   (`refuseStopped` in `packages/server/src/durable/patient-read.ts`). When the checks fail long
@@ -371,32 +363,31 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   tries a query again without a limit when it lost the connection and has no way to end one, so a run
   that ended as `timeout` or was cancelled can leave a query behind
   (`packages/server/src/durable/host/ownership.ts`). It keeps a connection for as long as the database
-  is silent, and the close of the server waits for it. The server does not use this code yet. A fix
-  would limit the query in the database or end its session at the close.
-- **A durable run waits for the checks of its owner before its tasks for as long as they take.**
-  Those between the reads that a run needs and after its saved steps are read
-  (`packages/server/src/durable/evaluation.ts`, `packages/server/src/durable/patient-read.ts`) are
-  not bounded by the run's time. It bites when the database falls silent just then: the attempt goes
-  on only once it is answered. The server does not use this code yet. A fix would bound these reads
-  and checks by the run's time.
+  is silent, and the close of the server waits for it. A fix would limit the query in the database or
+  end its session at the close.
+- **A durable run waits for the checks of its owner before its tasks for as long as they take.** Those
+  between the reads that a run needs and after its saved steps are read
+  (`packages/server/src/durable/evaluation.ts`, `packages/server/src/durable/patient-read.ts`) are not
+  bounded by the run's time. It bites when the database falls silent just then: the attempt goes on only
+  once it is answered. A fix would bound these reads and checks by the run's time.
 - **A check of a durable run's owner that is under way does not end when the server closes.** The DBOS
   SDK tries a query again for as long as the connection fails, and inside a workflow nothing cuts that
   short. So when the database goes away during a check before the run's sources are asked
   (`packages/server/src/durable/patient-read.ts`), the attempt waits past a close until the database is
-  back or the process ends. It begins nothing once it has seen the close, and a mark that was made stays.
-  The server does not use this code yet. A fix would give the wait for a check an end of its own, after
-  which the attempt ends without an outcome.
+  back or the process ends. It begins nothing once it has seen the close, and a mark that was made
+  stays. A fix would give the wait for a check an end of its own, after which the attempt ends without
+  an outcome.
 - **Each call that a durable run makes to a connection lists the connection's tools first.** So the tool
   is checked against what was recorded over the very connection that executes it
-  (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list has
-  pages, for each call to an MCP server; an HTTP connection lists without one. The server does not use
-  this code yet. A fix would let calls share a list for as long as the connection stays the same.
+  (`packages/server/src/durable/discovery/dispatch.ts`). It costs a request, or several where the list
+  has pages, for each call to an MCP server; an HTTP connection lists without one. A fix would let calls
+  share a list for as long as the connection stays the same.
 - **A pause as a durable run's clock is made is taken off the run's time.** The clock reads the
   process's monotonic clock and then the system clock, and counts from the first
   (`packages/server/src/durable/host/clock.ts`). What passes between the two is counted twice, so a
   process that is stopped for 60 ms just there, by the machine or a long collection, ends the run 60 ms
-  early. It is never late. The server does not use this code yet. A fix would take both samples again
-  when the monotonic clock shows that much passed between them.
+  early. It is never late. A fix would take both samples again when the monotonic clock shows that much
+  passed between them.
 - **The model grants of a test run rest on what their first user must provide.** `readModelGrants`
   (`packages/server/src/durable/admission/model-grants.ts`) trusts the limits of the run and takes a
   value that was parsed from JSON of a bounded size. A direct caller that gives it another can upset it
@@ -411,9 +402,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/durable/host/model-spend.ts`): one that ends in an error, or whose provider
   reports only zeros. The limit of the run itself counts what an error did report, and nothing where
   nothing is reported, so `maxRequests` can be the only limit on what a test run spends. The tokens of
-  requests under way can pass the limit together as well, since they are known only afterwards. The
-  server does not open the host of such runs yet. A fix would give such a request a bound on its tokens,
-  which the store already takes as `boundTokens`.
+  requests under way can pass the limit together as well, since they are known only afterwards. A fix
+  would give such a request a bound on its tokens, which the store already takes as `boundTokens`.
 - **A model request that is stopped after its charge stays charged, though it was not sent.** The charge
   comes once the credentials are read and the connection is ready, and nothing takes it back
   (`packages/server/src/durable/models/gate.ts`). A task or a run that is stopped between the charge and
@@ -421,13 +411,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   meanwhile each cost one request of the grant or the limits. Between the two lies only that check,
   which can be asked again when the database does not answer. A fix would take the charge back in the
   step that records that nothing was sent.
-- **A charge or a check that the database does not answer holds its request until the task's time is
-  over.** What loses its connection waits for both (`packages/server/src/durable/models/transport.ts`),
-  and `changeOnce` sets no limit to a statement. The pool of
-  `packages/server/src/store/open/postgres.ts` has such limits. The one for local changes
-  (`packages/server/src/durable/local-change.ts`) limits only the wait for a connection. The tokens of
-  an answer are stored through `db` with no signal at all. The server does not open this host yet. What
-  does must give pools with limits for both `changes.sessions` and `db`.
 - **No run reaches the reader of a source's tool in a test.** `readOutside` in
   `packages/server/src/durable/discovery/isolated.ts` would run a tool of a source that only reads.
   `packages/server/src/durable/discovery/list.ts` lists no source for a run that is given no way to one,
@@ -483,8 +466,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `GET /v2/runs/stats` and `GET /v2/runs/tokens` (`packages/server/src/api/saved/runs.ts`, `figures.ts`)
   do not ask whether the caller may see each run, as `GET /v2/runs/{runId}` does. So somebody who may
   not see a run still learns all that a list has of it, such as its task, its workflow and its status,
-  and the tokens of its task. There is one user today, who may see all. A fix would give all three the
-  right to a run.
+  and the tokens of its task. Everybody who is let in may see all. A fix would give all three the right
+  to a run.
 - **A right that never answers leaves a request open.** `allowed` in
   `packages/server/src/api/saved/answer.ts` asks for the right of a caller before and after each route
   of saved tasks, and waits without a limit. Within the routes of runs these waits have one, and within
@@ -494,51 +477,47 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A list of blocked durable runs reads every run.** Shown as `blocked` are `SUSPENDED` and every
   status that this release of the durable library does not know, and the second cannot be said to the
   database (`packages/server/src/durable/history/summary/selection.ts`). With a long history most
-  answers are empty and only say where to go on. The API of saved tasks tells them, which no server
-  mounts yet. A fix would ask for all statuses but the seven that are shown as something else, which the
-  library cannot express.
+  answers are empty and only say where to go on. The API of saved tasks tells them. A fix would ask for
+  all statuses but the seven that are shown as something else, which the library cannot express.
 - **The statistics of durable runs miss an old run of an unknown status.** From the first page that
   starts before both windows, `readClassifiedStats`
   (`packages/server/src/durable/history/summary/stats.ts`) asks for the unfinished statuses by name. A
   run with another one, as a newer release of the durable library could have left before it was rolled
-  back, is `blocked` in a list and is not counted as active. The API of saved tasks tells them, which no
-  server mounts yet. A fix would count the unknown statuses by a query of its own.
+  back, is `blocked` in a list and is not counted as active. The API of saved tasks tells them. A fix
+  would count the unknown statuses by a query of its own.
 - **The statistics of many durable runs are slow, and past a million they fail.** `readClassifiedStats`
   reads every run of the period and of the one before it, a thousand at a time. For `30d` and 300,000
   runs in 60 days that took 3.5 seconds with the database on the same host, and it kept about one
   processor core of the server busy. With more than a million runs the answer is `too_many_runs`. A
   count or a list is answered as `internal` instead if a page ends in a millisecond with more than 1,000
-  runs. The API of saved tasks tells them, which no server mounts yet. A fix would count in the
-  database.
+  runs. The API of saved tasks tells them. A fix would count in the database.
 - **The links between saved tasks take a binding's pins and expected schemas as JSON data without a
-  check.** The execution digest (`packages/server/src/saved/identity/digest.ts`) is of their JSON
-  text, so the pins `with: { a: NaN }` and `{ a: Infinity }` give the same one as `{ a: null }`, and
-  `{ a: undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object", default: NaN }`
-  as one with `default: null`. Pins nested 998 levels deep, or an expected schema of 997, the outermost
+  check.** The execution digest (`packages/server/src/saved/identity/digest.ts`) is of their JSON text,
+  so the pins `with: { a: NaN }` and `{ a: Infinity }` give the same one as `{ a: null }`, and `{ a:
+undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object", default: NaN }` as
+  one with `default: null`. Pins nested 998 levels deep, or an expected schema of 997, the outermost
   object included, are linked, and then `projectSet` (`packages/server/src/saved/link/project.ts`)
   throws `record_invalid` for the whole set and names no task. Of these pins core's `snapshotJson`
-  accepts only `{ a: null }` and `{}`; the expected schemas core clones and does not check either.
-  Nothing uses this code yet. A fix would check both by the rule of `snapshotJson` before a task is
-  saved.
+  accepts only `{ a: null }` and `{}`; the expected schemas core clones and does not check either. A fix
+  would check both by the rule of `snapshotJson` before a task is saved.
 - **The links between saved tasks accept connection names that a run refuses, and refuse a kept link
   that carries more than its target.** A set with the connections `a` and `a/b`, or with a connection
   whose name is empty and that no link uses, is linked and projected
   (`packages/server/src/saved/link/names.ts`). A selection of `a/b/c` is then the tool `b/c` of `a`,
   which is how core reads that name, so nothing reaches another target than its own; but core's tool
   registry refuses such a connection once a run lists its tools. And a kept link whose target has a
-  member beyond its kind, ID and tool refuses the whole set, since a projected name is compared with
-  all of the target (`packages/server/src/saved/link/project.ts`). The check of a saved selection
-  reports such a name, and nothing serves that check yet. A fix would hold a connection's name to the
-  registry's rule where it is saved, and compare the three members only.
+  member beyond its kind, ID and tool refuses the whole set, since a projected name is compared with all
+  of the target (`packages/server/src/saved/link/project.ts`). The check of a saved selection reports
+  such a name. A fix would hold a connection's name to the registry's rule where it is saved, and
+  compare the three members only.
 - **The members of a saved snapshot can change after it was checked.** The tables of saved tasks
-  (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added,
-  replaced or removed later, also of one that is validated and live. The validation then vouches for
-  a set that nobody checked, and the digest of the set is no longer its own. The proof of what an
-  admitted run was made from finds such a change, as do a later save and a later check. Whoever
-  publishes or runs the snapshot by its validation alone does not. Whoever saves a snapshot has to
-  insert it with all its members in one transaction, and change none after. Nothing uses these
-  tables yet. A fix would be a trigger that refuses to add, replace or remove a member of a snapshot
-  that some validation names.
+  (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added, replaced or
+  removed later, also of one that is validated and live. The validation then vouches for a set that
+  nobody checked, and the digest of the set is no longer its own. The proof of what an admitted run was
+  made from finds such a change, as do a later save and a later check. Whoever publishes or runs the
+  snapshot by its validation alone does not. Whoever saves a snapshot has to insert it with all its
+  members in one transaction, and change none after. A fix would be a trigger that refuses to add,
+  replace or remove a member of a snapshot that some validation names.
 - **A run whose ID is longer than about 2,600 bytes cannot get a cancellation request.** The index of
   pending requests in `packages/server/src/store/cancellation/store.ts` holds the run's ID beside the
   time of the request, and Postgres refuses an index row over 2,704 bytes. A request for such a run is
@@ -549,16 +528,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/durable/cancellation/reconcile.ts` decides nothing for a run that the application
   does not have. A request for a run that never began, or whose row somebody else deleted from the
   library, is therefore read by every pass of `keepReconciling`, which closes that run's gate and opens
-  two transactions for it each time. The host of the durable runs starts the passes, but the server does
-  not open it yet. A fix would mark such a request `lost` once it is older than a stated age.
+  two transactions for it each time. A fix would mark such a request `lost` once it is older than a
+  stated age.
 - **A cancellation that cannot be decided delays the newer ones by ten seconds in every pass.** The pass
   in `packages/server/src/durable/cancellation/pending.ts` decides one request at a time and gives each
   ten seconds. A request whose gate never answers, or whose run is locked by another transaction, takes
   all of them, so that a new request waits ten seconds more for each such request before it. They are
   tried after the others only from the next pass on. Its own run begins nothing meanwhile. It waits, and
   keeps its place in the queue until its time is over, or until the timeout that it was started with if
-  it had saved a step. The host of the durable runs starts the passes, but the server does not open it
-  yet. A fix would decide such requests apart from the rest.
+  it had saved a step. A fix would decide such requests apart from the rest.
 - **A cancellation that ran into its limit leaves a statement waiting in the database.** The pass ends
   the connection of a decision at its limit of ten seconds and at a stop, but Postgres notices only once
   the lock that the statement waits for is granted. While another transaction holds the row of a run,
@@ -570,18 +548,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   own idle transactions after 60 seconds, so it takes a lock from elsewhere, such as a transaction that
   an operator left open. Its run waits as long, within its time. The same holds for a decision that
   waits for the workflow's row, and for the passes that give a workflow back
-  (`packages/server/src/saved/occupancy/release.ts`). The hosts of the runs start the passes, but the
-  server does not open them yet. A fix would cancel the backend, or set a `lock_timeout` on the
-  decision.
+  (`packages/server/src/saved/occupancy/release.ts`). A fix would cancel the backend, or set a
+  `lock_timeout` on the decision.
 - **Requests to cancel that keep arriving keep the pass from the ones it has to try again.** `passOnce`
   in `packages/server/src/durable/cancellation/pending.ts` tries the requests that failed before only
   after it has read a page that is not full. While every page is full, about 100 new requests in the
   time that 100 are decided, a failed request waits: with a page of one and a new request at each
   decision, 756 others were decided while it was tried once. It stays pending and is not lost. The run
   of a failed request waits as long, within its time, and then ends by that time and not as cancelled:
-  as `timeout`, or as `stopped_unknown` if it was taken up again after it had saved a step. The host of
-  the durable runs starts the passes, but the server does not open it yet. A fix would try the failed
-  ones after a fixed number of pages.
+  as `timeout`, or as `stopped_unknown` if it was taken up again after it had saved a step. A fix would
+  try the failed ones after a fixed number of pages.
 - **A logger that throws ends the pass that decides cancellations.** `keepReconciling` calls the `log`
   that it was given without a guard, and nothing holds the promise of its loop until the stop. A logger
   that throws ends the pass with an unhandled rejection, which ends a Node process by default. The
@@ -655,7 +631,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A close of the deletion of old runs can take half a minute.** `close` of `keepExpiring`
   (`packages/server/src/saved/expiry/expiring.ts`) waits for the step that is under way, which may take
   up to 30 seconds while the database does not answer or the library is slow. What the library was given
-  goes on after that. Nothing that is served opens it yet. A fix would end the step on a close.
+  goes on after that. A fix would end the step on a close.
 - **A server that takes over while the one before still acts gives back workflows too early.**
   `takeOver` in `packages/server/src/saved/occupancy/take-over.ts` takes it that nothing of an earlier
   process goes on. It ends the place of each run that has ended, and of each unfinished run of another
@@ -707,22 +683,22 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `drain` fails already at 2^31 − 1, since it also looks for the generation after. Nothing is written. A
   run gets a new generation at each launch that queues it again, so none gets there. A fix would refuse
   a generation above the column's range as `invalid`.
-- **A read of a run's sealed argument can keep its place for as long as the library repeats its
-  query.** The reader (`packages/server/src/durable/history/input.ts`) frees a place only once the
-  library's call has settled, also when its caller has given up. A statement timeout bounds one query,
-  but the DBOS SDK repeats a query whose connection was lost, without end and after pauses that grow
-  from about a second to about a minute. For as long as that lasts the place stays taken, and with
-  every place taken further callers are answered `unavailable`. It takes a client of the library that
-  repeats queries, which the one over the pool for sealed arguments does not. Nothing calls the
-  reader yet. To end the connection of a slow query is no fix by itself, since the library takes that
-  for a lost connection and repeats the query. A fix must end the library's repetition too.
+- **A read of a run's sealed argument can keep its place for as long as the library repeats its query.**
+  The reader (`packages/server/src/durable/history/input.ts`) frees a place only once the library's call
+  has settled, also when its caller has given up. A statement timeout bounds one query, but the DBOS SDK
+  repeats a query whose connection was lost, without end and after pauses that grow from about a second
+  to about a minute. For as long as that lasts the place stays taken, and with every place taken further
+  callers are answered `unavailable`. It takes a client of the library that repeats queries, which the
+  one over the pool for sealed arguments does not. To end the connection of a slow query is no fix by
+  itself, since the library takes that for a lost connection and repeats the query. A fix must end the
+  library's repetition too.
 - **A count of an access that is lost from the database begins again at 1.** `requireCounted` in
   `packages/server/src/store/saved/operations/generations.ts` takes a grant that the settings before did
   not have for a new one, and so a missing row for one that never was. If the row of a revoked grant was
   deleted by hand or by damage, the next grant has the count of the first, and terms that were worked
   out before the revocation (`packages/server/src/saved/admit/terms.ts`) are equal to those of today.
-  Nothing in the server deletes such a row, and nothing admits such a run yet. A fix would ask the
-  earlier activations whether the grant ever was.
+  Nothing in the server deletes such a row. A fix would ask the earlier activations whether the grant
+  ever was.
 - **A damaged argument of a run can be refused by its history and carried out all the same.** The
   library spreads what it decoded of the stored arguments over the function of the run. So a stored set
   of one string, which only a change of the row by hand can make, arrives as one string, while the
@@ -782,13 +758,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   It is checked and gets evidence. Only `prepareStart` refuses it, as `not_reached`, `no_grant` or
   `no_private_state`, for example (`packages/server/src/saved/admit/terms.ts`). Nothing wrong is
   admitted, but the check is wasted and the author learns of it late. A fix would have `holdSelection`
-  ask the same rules with the settings of the context. The server does not mount these checks yet.
+  ask the same rules with the settings of the context.
 - **A lookup of a start asks only whether its sender may start anything.** `receipts.ts` in
   `packages/server/src/api/saved/` asks the `mayStart` of the services, since a receipt keeps nothing of
   what was asked for. Somebody who may no longer start that one task still learns the ID of the run that
-  they started, and how the poll stands that they began of a workflow. The server does not mount the
-  lookup yet. A fix would ask by the workflow or the task that the admission of the run and the row of
-  the poll name.
+  they started, and how the poll stands that they began of a workflow. A fix would ask by the workflow
+  or the task that the admission of the run and the row of the poll name.
 - **A lookup refuses an ID from before a restore in other words than its command.** The command, sent
   again, answers 409 `restore_epoch`. The lookup of its ID (`receipts.ts` in
   `packages/server/src/api/saved/`) reads the ID with the epoch of now and answers 400 `malformed`.
@@ -825,17 +800,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A saved run whose call path has too long names is not refused when it is admitted.**
   `refuseLongNames` (`packages/server/src/durable/discovery/list.ts`) is the only check, and a run that
   binds no connection does not reach it. Such a run begins and then fails at the call that is too deep.
-  Nothing starts these runs yet. A fix would ask `overlongCall` when a run of saved tasks is admitted.
+  A fix would ask `overlongCall` when a run of saved tasks is admitted.
 - **A saved run keeps what was read of it for as long as it goes on.** Up to 96 MiB is read for one run
   at a time (`packages/server/src/saved/host/prepare.ts`). Its decoded tasks and its argument are then
   held until it ends, with 10 places in the queue of live runs and as many in that of tests. Twenty runs
-  of the largest tasks could hold some GiB, which nobody has measured. Nothing opens these runs yet. A
-  fix would share what two runs of one version hold, or count the bytes that are held before another run
-  is loaded.
+  of the largest tasks could hold some GiB, which nobody has measured. A fix would share what two runs
+  of one version hold, or count the bytes that are held before another run is loaded.
 - **A call of a saved run holds every connection of its run.** The lease covers all connections that the
   run may call, not only the one that the call uses (`packages/server/src/saved/host/connections.ts`).
-  The connection with an old credential therefore closes only once all such calls have ended. Nothing
-  opens these runs yet. A fix would lease the one connection.
+  The connection with an old credential therefore closes only once all such calls have ended. A fix
+  would lease the one connection.
 - **A test with a live tool fails if its server lacks another tool that the test only answers.** The
   source is then asked for its tools, and one that is missing is an error of the run
   (`packages/server/src/durable/discovery/list.ts`). A fix would bind a stand-in for each tool that is
@@ -913,8 +887,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and a number beyond the precision of a double is rounded, or becomes zero. The reader refuses neither,
   and a save refuses only a whole number outside the safe integer range in a pin (`inexact_number`). It
   matters only to a saved task that relies on the order of such names, or on numbers that a double does
-  not hold. Nothing that is served uses the reader yet. A fix would refuse such a number, and document
-  the order.
+  not hold. A fix would refuse such a number, and document the order.
 - **A body with too many values is refused only once the value that passes the limit has ended.** A
   number or a word (`true`, `false`, `null`) counts when the tokenizer has seen its end
   (`packages/server/src/saved/input/token-check.ts`). When a chunk ends with such a value, that takes
@@ -924,8 +897,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The limits of the body reader are not checked.** `BodyReader`
   (`packages/server/src/saved/input/reader.ts`) takes its limits as they are given: with `active: 0.5`
   it reads one body at a time, and `bytes: NaN` fails with a `RangeError` at the first body. Only code
-  sets them, and no route that is served uses the reader yet. A fix would refuse anything but a whole
-  number that is not negative.
+  sets them. A fix would refuse anything but a whole number that is not negative.
 - **The gates keep every change of a dependency while its changes always overlap.** Each closing keeps
   the one before it, so that a rollback can restore it
   (`packages/server/src/saved/install/closing.ts`). A commit lets the earlier ones go. A rollback of
@@ -1014,8 +986,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `inTime` in `packages/server/src/runs/notices/telling.ts` gives up after five seconds, but
   `boundedReads` keeps the one place until the query has ended. It takes a client whose queries have no
   limit and a connection that dies without a word. The log says once that the ended runs were not read,
-  and failures that are stored already are still told. `keepTelling` is not opened by the server yet,
-  and the README names a client whose reads end.
+  and failures that are stored already are still told. The reads of the client that the server gives it
+  end, so this takes another one.
 - **A run that is found damaged after its root had ended is told by the code of the damage.** The
   process has to die between the write of the sealed end and that of the library, and what is sealed of
   the run has to be damaged by the time it is taken up again. It is told as `record_unreadable` then,
@@ -1042,18 +1014,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `GET /v2/notices` for each page. What is deleted goes 30 days after it was decided, or with its run. A
   fix would keep an index of those that are pending.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
-  `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
-  object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
-  The types say `readonly`. A caller that casts that away and empties `changed` removes a task from
-  the next check. No caller exists yet. A fix would copy the coverage where it is kept.
+  `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the object
+  that the queue keeps for the saves it has not checked, and the worker is handed the same one. The
+  types say `readonly`. A caller that casts that away and empties `changed` removes a task from the next
+  check. No caller does that. A fix would copy the coverage where it is kept.
 - **The author of a draft that cannot be checked is not told why.** The feed in
   `packages/server/src/saved/check/draft/feed.ts` tries a pending check again every 5 minutes for as
   long as the draft waits. That goes for a save whose tasks come to more than 64 MiB, which only a
   smaller draft can help, and for a version that always ends the process that prepares it. The reason
-  goes to `onFailure` and not to the draft. Nothing opens the checks yet. A fix would keep the last
-  reason beside the pending check, show it, and not repeat what only another save can change. A retry
-  keeps its time when the draft is asked for again in between and fails once more, so two attempts can
-  come close together.
+  goes to `onFailure` and not to the draft. A fix would keep the last reason beside the pending check,
+  show it, and not repeat what only another save can change. A retry keeps its time when the draft is
+  asked for again in between and fails once more, so two attempts can come close together.
 - **A server that is killed during a check delays the next feedback by about six minutes.** The
   claim in `packages/server/src/store/saved/validation/attempts.ts` holds for two minutes, and the
   next server is told `busy` until then, so its feed waits for its next turn. An orderly stop leaves
@@ -1101,9 +1072,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   Everybody who saves would then wait while a day of receipts goes. Batches of 5,000 and 1 were seen by
   hand. A fix would delete one more than that in a test.
 - **Nothing bounds how many reviews one actor opens.** Each opening adds a row to `quasit_review` that
-  keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). The server does not
-  mount the operations that open them yet. A fix would refuse an opening while the actor has too many
-  open ones.
+  keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). A fix would refuse
+  an opening while the actor has too many open ones.
 - **Each opening of a review looks at every review that was ever published.** `removeExpiredReviews`
   (`packages/server/src/store/saved/reviews/store.ts`) finds the rows by `expires_at`, and a published
   review expires within the hour while its row stays for good. So each opening reads them all, under the
@@ -1159,35 +1129,32 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The tree of a durable run is built by recursion over nested calls.** `invocationNode` and
   `isPending` in `packages/server/src/durable/history/tree/build.ts` call themselves once for each level
   of nesting. A run whose calls nest a thousand or more deep can exceed the stack, and the build then
-  throws. The API of saved tasks tells the tree, which no server mounts yet. A fix would walk the calls
-  with a loop.
+  throws. The API of saved tasks tells the tree. A fix would walk the calls with a loop.
 - **The token totals of a run tree can pass the largest safe integer.** `addCounts` in
   `packages/server/src/durable/history/tree/usage.ts` adds the counts of every attempt as plain numbers.
   A sum beyond `Number.MAX_SAFE_INTEGER` loses precision, and the total still says that it is complete.
-  The API of saved tasks tells the tree, which no server mounts yet. A fix would mark such a total
-  incomplete.
+  The API of saved tasks tells the tree. A fix would mark such a total incomplete.
 - **The tree of a durable run does not say when the call of a tool ended.** The saved result has only
   the time at which its call was issued, so `closeFact` in
   `packages/server/src/durable/history/tree/steps.ts` leaves `finishedAt` out. Every message has the
-  time of its request. The API of saved tasks tells the tree, which no server mounts yet. A fix would
-  read the times that the library keeps of its steps.
+  time of its request. The API of saved tasks tells the tree. A fix would read the times that the
+  library keeps of its steps.
 - **The last answer of an agent looks unanswered in the tree of its run.** That an answer was accepted
   is in no saved step, so the last turn that `packages/server/src/durable/history/tree/requests.ts`
-  builds ends with the call of `submit_response`. The API of saved tasks tells the tree, which no server
-  mounts yet. A fix would have the console take that call as the end.
+  builds ends with the call of `submit_response`. The API of saved tasks tells the tree. A fix would
+  have the console take that call as the end.
 - **No call of a batch has its `callId` in the tree of a run if one of them was refused before it was
   called.** No saved step says which one that was, so `nameCalls` in
   `packages/server/src/durable/history/tree/requests.ts` names none. The same holds while only some of
-  them were made. The API of saved tasks tells the tree, which no server mounts yet. A fix would save
-  the ID that the model gave with each call, as a field that older runs do not have.
+  them were made. The API of saved tasks tells the tree. A fix would save the ID that the model gave
+  with each call, as a field that older runs do not have.
 - **A call that was going to be refused can be marked as one that may have had an effect.** If the
   process ends between such a call and its saved refusal, `canReachOutside` in
   `packages/server/src/durable/history/tree/steps.ts` sees a call without an answer. A change of what
   the server stores that had its turn, but was not committed when the time of its task ended, as while
   it waited for a lock in the database, is marked too, since its saved result does not say whether the
   commit was sent. The mark says too much then and never too little. The API of saved tasks tells the
-  tree, which no server mounts yet. A fix would save the refusal with the call, and with the result
-  whether the commit was sent.
+  tree. A fix would save the refusal with the call, and with the result whether the commit was sent.
 - **The key-value store on the lock session reads its clock before its statement has its turn.**
   `postgresKeyValueStore` in `packages/server/src/store/key-values/store.ts` takes the time when its
   own queue starts an operation. On the lock session the statement then waits behind a decision, for
@@ -1227,31 +1194,30 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   such as `08P01`, fails the statement first, and the driver's event comes after `close()` has stopped
   counting the end as a loss. The write is still reported as failed. Without a close under way the
   loss is reported. A fix would probe the session before the close stops counting.
-- **One request to save can hold the server for ten seconds.** Every text of a task or a case is held
-  to a bound of its own, a megabyte at most, and what the tools of a task pin is not. 200 replacements
-  in one source of a megabyte take 0.7 to 0.8 seconds in one piece (`applyEdits` in
+- **One request to save can hold the server for ten seconds.** Every text of a task or a case is held to
+  a bound of its own, a megabyte at most, and what the tools of a task pin is not. 200 replacements in
+  one source of a megabyte take 0.7 to 0.8 seconds in one piece (`applyEdits` in
   `packages/server/src/saved/save/edits.ts`, called from `prepareSave`), and 200 sources with one
   replacement each 0.8 to 1.5. Every task that an edit touches has the pins of its tools parsed and
   encoded again, whatever the edit (`decodeTool` and `encodeTool` in
   `packages/server/src/saved/save/link-text.ts`, `taskDigest` and `encodeTask` in
   `packages/server/src/saved/save/authored.ts`): with 200 stored tasks that each pin 48,000 numbers,
   about 613 kB, one request of 200 renames took 10 to 11.5 seconds on a loaded machine, and 200
-  replacements beside them 14 to 20. With a description, both schemas and the limits at their bounds
-  as well, a rename takes about twice as long as with the source and the options alone: 40 renames
-  took 168 ms against 87, and 698 against 336 with a wide character in every text. Other requests wait
-  meanwhile. A transaction that is open meanwhile would be idle for longer than the five seconds the
-  database gives it (`idle_in_transaction_session_timeout` in
-  `packages/server/src/store/open/postgres.ts`), so a save must not be prepared inside one while this
-  stands. It takes stored tasks and a request written for it. Nothing serves a save yet. A fix would
-  hold what a task pins to a bound as its other texts are, keep the stored text of pins that no edit
-  gives, or give the event loop a turn between edits.
+  replacements beside them 14 to 20. With a description, both schemas and the limits at their bounds as
+  well, a rename takes about twice as long as with the source and the options alone: 40 renames took 168
+  ms against 87, and 698 against 336 with a wide character in every text. Other requests wait meanwhile.
+  A transaction that is open meanwhile would be idle for longer than the five seconds the database gives
+  it (`idle_in_transaction_session_timeout` in `packages/server/src/store/open/postgres.ts`), so a save
+  must not be prepared inside one while this stands. It takes stored tasks and a request written for it.
+  A fix would hold what a task pins to a bound as its other texts are, keep the stored text of pins that
+  no edit gives, or give the event loop a turn between edits.
 - **A new connection can stop every save until a task is renamed.** A connection can be added with a
   name under which a task of the draft already lies, as `desk` beside a task `desk/report`.
   `refuseReservedNames` in `packages/server/src/saved/save/collisions.ts` then refuses each save as
   `reserved_name`, also one that changes something else, and names neither the task nor a pointer, since
   no edit gave the name. Renaming or removing the task ends it, and a request can do that together with
   its other edits. With several such tasks one request has to do it for all of them, and nothing says
-  that there are more. Nothing serves a save yet. A fix would name the task, or refuse the connection.
+  that there are more. A fix would name the task, or refuse the connection.
 - **The codes of what is wrong with a review or a change of the settings are an open string.**
   `Rejection.code` in `packages/api/openapi.yaml` lists them in its description, kept by hand from what
   `packages/server/src/saved/` answers. A code that is added there and not here is not noticed, and a
@@ -1280,8 +1246,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   followed by `deleteTask` of the first is refused as `contradictory` when the case is among the cases
   that the removal names, and is a `caseInventory` conflict when it is not
   (`packages/server/src/saved/commands/parse.ts`, `packages/server/src/saved/save/preconditions.ts`).
-  Two requests do it. Nothing serves a save yet. A fix would take the cases that the request itself
-  moves out of what a removal must name.
+  Two requests do it. A fix would take the cases that the request itself moves out of what a removal
+  must name.
 - **The preconditions of a save tell two spellings of one removal apart.** `preconditionsOf` in
   `packages/server/src/saved/commands/accept.ts` encodes a removal with its names in the order of the
   body, so `{"op", "caseId", "confirm"}` and the same with `confirm` first give different
@@ -1298,14 +1264,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A save of many large tasks ends at the limit of a decision.** A save writes a new version of every
   member that it changes, each with its source, its options, its description, its two schemas, its
   limits and what its tools pin, so a small request can write hundreds of megabytes in one transaction
-  (`insertDraft` in `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that
-  renames 200 tasks of about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has, on
-  a loaded machine. With large pins beside the sources it ended with `timeout`, and again when it was
-  sent again. A version with every text at its bound is about 4.1 MiB before its pins, and 40 renames
-  of such tasks write 173 MB; at the rate above about 50 of them reach the limit, which is an estimate
-  and was not timed. Nothing is stored then, and the session stays usable. Other decisions wait
-  meanwhile. Nothing serves a save yet. A fix would bound the bytes that one save may write, counted
-  by what is written and not by what is sent.
+  (`insertDraft` in `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that renames
+  200 tasks of about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has, on a loaded
+  machine. With large pins beside the sources it ended with `timeout`, and again when it was sent again.
+  A version with every text at its bound is about 4.1 MiB before its pins, and 40 renames of such tasks
+  write 173 MB; at the rate above about 50 of them reach the limit, which is an estimate and was not
+  timed. Nothing is stored then, and the session stays usable. Other decisions wait meanwhile. A fix
+  would bound the bytes that one save may write, counted by what is written and not by what is sent.
 - **A failure of the host inside the schema compiler is stored as a mistake of the author.**
   `compileSchema` in `packages/core/src/schema/compile.ts` counts whatever its compiler throws as
   `invalid`, so the preparation of a task stores `schema_unsupported` for that version and ABI
@@ -1339,32 +1304,31 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   A fix would check the number as it was written.
 - **Every save reads the content of every case.** The name of a case is only in its content, so
   `readMembers` in `packages/server/src/store/saved/draft/members.ts` reads all cases of the draft and
-  of Live, and again each time the save is prepared anew. Finding callers reads up to 32 MB of tasks
-  as well. It is outside the lock, but a save slows as the workspace grows. Nothing serves a save yet.
-  A fix would store the name beside the case version, or keep what was read by version ID.
+  of Live, and again each time the save is prepared anew. Finding callers reads up to 32 MB of tasks as
+  well. It is outside the lock, but a save slows as the workspace grows. A fix would store the name
+  beside the case version, or keep what was read by version ID.
 - **One damaged task or case keeps others from being saved.** `saveCoverage` in
   `packages/server/src/saved/save/coverage.ts` reads the links of every task in the draft, and
   `readCaseContents` in `packages/server/src/store/saved/draft/members.ts` reads the form, the name and
   the owner of every case of the draft and of Live (`decodeCaseHead`). A version whose links or whose
   head cannot be read rejects the save with "A saved version cannot be read", without naming it. Damage
   in the rest of a case does not. For a task that stops once the draft holds more than 32 MB to read for
-  callers. For a case it never stops, and the save that deletes the damaged case is rejected as well.
-  Nothing serves a save yet. A fix would name the member and let a save that replaces or removes it
-  through. The list of the members of a draft reads the same of every case of its page (`namedCases` in
+  callers. For a case it never stops, and the save that deletes the damaged case is rejected as well. A
+  fix would name the member and let a save that replaces or removes it through. The list of the members
+  of a draft reads the same of every case of its page (`namedCases` in
   `packages/server/src/saved/selection/list.ts`), so one damaged case makes that page unreadable. It is
   answered as `internal`, without the place where the next page begins, so the cases after it and all
   tasks cannot be listed either.
-- **A stale save can be refused for good where a conflict is the answer.** If preparing a command
-  fails with a `SaveRefusal`, `commitSave` in `packages/server/src/saved/save/commit.ts` throws it
-  once the selection is confirmed, before any stamp is compared. Live has a case under task `a`, the
-  draft moved it to task `b`, and the author sees that. Someone else deletes `a`. The author's discard
-  of the case to Live is then refused as `ownerless`, though it was valid on the draft they saw.
-  Nothing is stored. Nothing serves a save yet. A fix would compare the stamps of what the request
-  names before the refusal is thrown.
+- **A stale save can be refused for good where a conflict is the answer.** If preparing a command fails
+  with a `SaveRefusal`, `commitSave` in `packages/server/src/saved/save/commit.ts` throws it once the
+  selection is confirmed, before any stamp is compared. Live has a case under task `a`, the draft moved
+  it to task `b`, and the author sees that. Someone else deletes `a`. The author's discard of the case
+  to Live is then refused as `ownerless`, though it was valid on the draft they saw. Nothing is stored.
+  A fix would compare the stamps of what the request names before the refusal is thrown.
 - **Under steady saves a sender can be told to try again.** After five preparations that other saves
-  overtook, `saveDraft` in `packages/server/src/saved/save/save.ts` answers `busy`, and no order is
-  kept among those who wait. Nothing is stored and the same request can be sent again. Nothing serves
-  a save yet. A fix would prepare one save at a time.
+  overtook, `saveDraft` in `packages/server/src/saved/save/save.ts` answers `busy`, and no order is kept
+  among those who wait. Nothing is stored and the same request can be sent again. A fix would prepare
+  one save at a time.
 - **A delete of a snapshot that does not hold the workspace can deadlock with a pin being acquired.**
   `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` locks the workspace and then the
   snapshot. A session that deletes the present draft's snapshot without the lock of the workspace locks
@@ -1377,21 +1341,19 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   milliseconds, and Postgres turns 9,007,199,254,740,971 of them into an interval 504 microseconds
   shorter. No caller asks for such a lifetime. A fix would refuse lifetimes above a limit that a check
   can need.
-- **A database URL can lift the time limits of the reads of sealed arguments.** The database driver
-  lets the parameters of a connection string win over the options beside it. A URL with an empty
+- **A database URL can lift the time limits of the reads of sealed arguments.** The database driver lets
+  the parameters of a connection string win over the options beside it. A URL with an empty
   `query_timeout=` takes the watchdog from the pool of
-  `packages/server/src/durable/history/read-pool.ts`, and with an empty `statement_timeout=` beside it
-  a blocked or unanswered read has no end. A large value of either stretches that limit as far.
-  `query_timeout=0` does the opposite: the driver takes the text `0` for a limit of about a
-  millisecond, and every read fails. The stores' own pool passes its limits in the same way. It takes
-  an operator who writes these parameters, and nothing opens that pool yet. A fix would strip or
-  refuse these parameters when the URL is read.
+  `packages/server/src/durable/history/read-pool.ts`, and with an empty `statement_timeout=` beside it a
+  blocked or unanswered read has no end. A large value of either stretches that limit as far.
+  `query_timeout=0` does the opposite: the driver takes the text `0` for a limit of about a millisecond,
+  and every read fails. The stores' own pool passes its limits in the same way. It takes an operator who
+  writes these parameters. A fix would strip or refuse these parameters when the URL is read.
 - **A large early value hides the rest of a durable run's trace.** `traceOf` in
   `packages/server/src/durable/history/inspect/trace.ts` shows the saved steps up to the first one that
   is over the limit for opened steps, and `readStored` beside it does the same for stored ones. A run
   whose input is over about 16 MiB shows only its discovery, and the answer says `limit`. The API of
-  saved tasks tells it as a tree, which no server mounts yet. A fix would show such a step by its name
-  alone and go on.
+  saved tasks tells it as a tree. A fix would show such a step by its name alone and go on.
 - **The steps of a durable run that were saved in an older form are shown as damaged or contradictory.**
   `openStep` in `packages/server/src/durable/interruption/scan.ts` knows one version of the step names
   and one of the frames. A run that is kept from before a change of either would be shown so. No version
@@ -1419,13 +1381,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   steps makes no query through the SDK: `readView` takes a session itself and destroys it after any
   failure. Nothing else uses the pool. A fix would have the pool take one ID instead of the library's
   whole filter.
-- **Opening the reads of sealed arguments can fail on a database that stops answering.** The DBOS
-  SDK's client looks at the schema when it is made. A refused connection passes there, and so does a
-  wrong or missing password, which then shows only at the first read. A query that fails or is not
-  answered rejects `openSealedReads` in `packages/server/src/durable/history/read-pool.ts`, with every
-  connection closed. Nothing calls it yet; whoever calls it at start-up must try again or go on
-  without it, since the server is to start without its database's help in this. A fix would make the
-  client at the first read.
+- **Opening the reads of sealed arguments can fail on a database that stops answering.** The DBOS SDK's
+  client looks at the schema when it is made. A refused connection passes there, and so does a wrong or
+  missing password, which then shows only at the first read. A query that fails or is not answered
+  rejects `openSealedReads` in `packages/server/src/durable/history/read-pool.ts`, with every connection
+  closed. The server of saved tasks does not start then, and whoever runs it starts it again. A fix
+  would make the client at the first read.
 - **A read that waits for a session when the pool for sealed arguments closes is not ended by the
   close.** That holds for the read of a run's saved steps too, which uses the same pool. The database
   driver's pool serves no waiting read once it ends, so the read is rejected only at its own connection
@@ -1441,16 +1402,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   pool for sealed arguments destroys such a socket (`sessionsOn` in
   `packages/server/src/durable/history/read-pool.ts`). A fix would give the stores' pool the same
   client.
-- **A certificate file in the database URL that cannot be read can end the server while a read waits
-  for a session.** The database driver reads the file that `sslrootcert`, `sslcert` or `sslkey` names
-  for every new session. When a session fails while a read waits in the pool's queue, the pool makes
-  the replacement in a callback in which nothing handles what that read of the file throws, and the
-  process ends. It was seen on the pool of `packages/server/src/durable/history/read-pool.ts` with the
-  file removed while a third read waited on two sessions, and the driver's own pool, which the stores
-  use (`packages/server/src/store/open/`), does the same. Without a waiting read the throw only
-  rejects the read. Nothing opens the pool for sealed arguments yet; whoever does must give its reader
-  no more places than the pool has sessions, so that no read waits there. A fix would read such a file
-  once, when a pool is opened, and give every session its content.
+- **A certificate file in the database URL that cannot be read can end the server while a read waits for
+  a session.** The database driver reads the file that `sslrootcert`, `sslcert` or `sslkey` names for
+  every new session. When a session fails while a read waits in the pool's queue, the pool makes the
+  replacement in a callback in which nothing handles what that read of the file throws, and the process
+  ends. It was seen on the pool of `packages/server/src/durable/history/read-pool.ts` with the file
+  removed while a third read waited on two sessions, and the driver's own pool, which the stores use
+  (`packages/server/src/store/open/`), does the same. Without a waiting read the throw only rejects the
+  read. The server gives this pool a session for each place of its readers, but the looks at the state
+  of the workflows have no place, so with many of them at once a read can wait there. A fix would read
+  such a file once, when a pool is opened, and give every session its content.
 - **An answer that the database driver cannot parse ends the server.** A peer that answers the start
   of a session with a kind of authentication the driver does not know, as a server set to GSS does,
   makes the driver throw from the handler of the socket's data, where nothing catches it. Every
@@ -1498,18 +1459,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The process that prepares saved tasks is bounded in its heap alone.** `--max-old-space-size` does
   not count buffers, the young generation or the compiler's own code, so the process can hold several
   times its limit: a record of millions of empty arrays took over 800 MiB under a limit of 256
-  (`packages/server/src/saved/prepare/worker/process.ts`). On a small host the operating system may
-  then end this process, or another. Each start also loads every driver, which takes half a second or
-  more, and every version that ends its process costs a new start. Nothing serves the preparation yet.
-  A fix would bound the whole process from outside, and load only the two task formats.
+  (`packages/server/src/saved/prepare/worker/process.ts`). On a small host the operating system may then
+  end this process, or another. Each start also loads every driver, which takes half a second or more,
+  and every version that ends its process costs a new start. A fix would bound the whole process from
+  outside, and load only the two task formats.
 - **Some mistakes in a source of a saved task are told only as `failed`.** Blocks nested some 700 deep
-  overflow the compiler's stack in the process that prepares saved tasks, and a source such as
-  `@secret export default () => 1` makes the compiler itself throw. The preparation is then
-  `unavailable`, and neither the author nor the log learns why
-  (`packages/server/src/saved/prepare/worker/serve.ts`). Near the limit of depth the answer depends on
-  how much of its stack the process has left, so one version can be prepared at one time and
-  `unavailable` at another. Nothing serves the preparation yet. A fix would log the kind of error and
-  refuse nesting past a fixed depth.
+  overflow the compiler's stack in the process that prepares saved tasks, and a source such as `@secret
+export default () => 1` makes the compiler itself throw. The preparation is then `unavailable`, and
+  neither the author nor the log learns why (`packages/server/src/saved/prepare/worker/serve.ts`). Near
+  the limit of depth the answer depends on how much of its stack the process has left, so one version
+  can be prepared at one time and `unavailable` at another. A fix would log the kind of error and refuse
+  nesting past a fixed depth.
 - **The reader of a prepared task does not check the settings of a model.** `decodeProduct` in
   `packages/server/src/saved/prepare/product.ts` holds the options of an inference task to a model and
   an effort that are text, not to what the format accepts. Bytes that name a model which no
@@ -1547,38 +1507,37 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   kept as the author's mistake. A test holds each wording. A fix would have to come from the
   libraries.
 - **Bytes that are no product can take seconds to refuse, or end a process that has a small heap.**
-  `decodeProduct` in `packages/server/src/saved/prepare/product.ts` parses the bytes and encodes what
-  it parsed before it compares them, on the server's one thread. Bytes under the limit of 16 MiB whose
-  options or payload are an object with millions of members took 0.9 s and 1.8 s to refuse under a
-  heap of 256 MiB; a list of eight million numbers took 43 ms. A payload of five million empty
-  objects, 15 MB, ended the process with that heap inside `JSON.parse`, before any check of what was
-  parsed. Such bytes have to be stored beside their own digest, which only who can write the table can
-  do, and nothing serves the preparation yet. A fix would bound the values while the text is tokenized
-  and before it is parsed, as `packages/server/src/saved/input/token-check.ts` does for options.
+  `decodeProduct` in `packages/server/src/saved/prepare/product.ts` parses the bytes and encodes what it
+  parsed before it compares them, on the server's one thread. Bytes under the limit of 16 MiB whose
+  options or payload are an object with millions of members took 0.9 s and 1.8 s to refuse under a heap
+  of 256 MiB; a list of eight million numbers took 43 ms. A payload of five million empty objects, 15
+  MB, ended the process with that heap inside `JSON.parse`, before any check of what was parsed. Such
+  bytes have to be stored beside their own digest, which only who can write the table can do. A fix
+  would bound the values while the text is tokenized and before it is parsed, as
+  `packages/server/src/saved/input/token-check.ts` does for options.
 - **A large workspace of saved tasks cannot be checked, not even a small test in it.** A check answers
   `unavailable` for a snapshot of more than 10,000 tasks and cases or of more than 64 MiB of versions
-  (`packages/server/src/saved/check/read/`). The second is asked of every version of the snapshot,
-  since what each task calls is read from all of them, so a test of one small task is refused too. A
-  check of every task also runs out of its 30 seconds at some thousands of tasks: 4,000 with two calls
-  each did, where 1,000 with eight each took 16 seconds. And where the findings are together over 8
-  MiB, none of them is told. Nothing serves the check yet. A fix would read the calls from the root of
-  a test on, and check a whole workspace in parts.
-- **A large version of a saved task holds the server while it is decoded.** `storedCalls` and the
-  reader of a selection (`packages/server/src/saved/check/read/selection.ts`) decode whole versions on
-  the server's one thread: 230 ms for one of 31 MB, each. They give the thread back between versions,
-  not within one. The test of the longest pause allows 500 ms and passes without those turns. Nothing
-  serves the check yet. A fix would decode the links alone, or in the process that checks.
+  (`packages/server/src/saved/check/read/`). The second is asked of every version of the snapshot, since
+  what each task calls is read from all of them, so a test of one small task is refused too. A check of
+  every task also runs out of its 30 seconds at some thousands of tasks: 4,000 with two calls each did,
+  where 1,000 with eight each took 16 seconds. And where the findings are together over 8 MiB, none of
+  them is told. A fix would read the calls from the root of a test on, and check a whole workspace in
+  parts.
+- **A large version of a saved task holds the server while it is decoded.** `storedCalls` and the reader
+  of a selection (`packages/server/src/saved/check/read/selection.ts`) decode whole versions on the
+  server's one thread: 230 ms for one of 31 MB, each. They give the thread back between versions, not
+  within one. The test of the longest pause allows 500 ms and passes without those turns. A fix would
+  decode the links alone, or in the process that checks.
 - **One source that breaks the compiler leaves a whole selection unchecked.** A type without an end or
-  one that takes all memory ends the compiler's thread, and the check is `unavailable` with `timeout`
-  or `out_of_memory` (`packages/server/src/saved/check/job.ts`). Nothing tells which task it was, so
-  every review of that workspace fails until somebody finds it. Nothing serves the check yet. This has
-  to be looked at again before a publication waits for a review. A fix would name the task that was
-  being compiled.
-- **The reads of a check of a saved selection have no time limit together.** Each statement has the
-  one of its pool. A database that is slow but not stopped can hold a check past the 45 seconds that
-  the limits of the interfaces and of the process add up to, and past the claim of its attempt, which
-  then counts for nothing. Nothing is stored wrongly. Nothing serves the check yet. A fix would give
-  the reads what is left of one time limit.
+  one that takes all memory ends the compiler's thread, and the check is `unavailable` with `timeout` or
+  `out_of_memory` (`packages/server/src/saved/check/job.ts`). Nothing tells which task it was, so every
+  review of that workspace fails until somebody finds it. This has to be looked at again before a
+  publication waits for a review. A fix would name the task that was being compiled.
+- **The reads of a check of a saved selection have no time limit together.** Each statement has the one
+  of its pool. A database that is slow but not stopped can hold a check past the 45 seconds that the
+  limits of the interfaces and of the process add up to, and past the claim of its attempt, which then
+  counts for nothing. Nothing is stored wrongly. A fix would give the reads what is left of one time
+  limit.
 - **A source can turn its own type check off.** With `// @ts-nocheck` a saved task is not held to the
   types of what it calls, so a later change of a task that it calls passes the check although the
   caller no longer fits (`packages/server/src/saved/check/content/types.ts`). Its default export is
@@ -1600,23 +1559,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   same attempt; each attempt has an ID of its own. And a grant whose calls were never read ends as
   `malformed_answer`, which also replaces a sound process. Each takes a mistake in the server's code.
   A fix would copy the subject, put the scope in the answer and refuse such a grant by name.
-- **A failure of the database during the preparation of a saved task costs an attempt.** If reading
-  the version, storing its outcome, counting a failure or releasing the claim fails,
-  `PreparationCoordinator` (`packages/server/src/saved/prepare/attempt/coordinator.ts`) passes the
-  error on and leaves the claim. The version is `busy` for up to a minute and then counts as
-  abandoned, also where the answer was one that is not counted, and the other tasks of the call are
-  not tried. Nothing serves the preparation yet. A fix would release the claim when the lock session
-  still works.
+- **A failure of the database during the preparation of a saved task costs an attempt.** If reading the
+  version, storing its outcome, counting a failure or releasing the claim fails,
+  `PreparationCoordinator` (`packages/server/src/saved/prepare/attempt/coordinator.ts`) passes the error
+  on and leaves the claim. The version is `busy` for up to a minute and then counts as abandoned, also
+  where the answer was one that is not counted, and the other tasks of the call are not tried. A fix
+  would release the claim when the lock session still works.
 - **A damaged version of a saved task is prepared again each time someone asks.** `damaged`,
   `record_too_large` and `unsupported_abi` release the claim without a count or a delay
-  (`packages/server/src/saved/prepare/attempt/coordinator.ts`), so a caller that asks in a loop
-  repeats the work. Nothing serves the preparation yet. A fix would have whatever schedules
-  preparations remember these answers.
+  (`packages/server/src/saved/prepare/attempt/coordinator.ts`), so a caller that asks in a loop repeats
+  the work. A fix would have whatever schedules preparations remember these answers.
 - **A damaged stored product is found only when it is read, and never replaced.** The coordinator of
   preparations answers `prepared` from the stored digest alone. `readProduct` in
   `packages/server/src/store/saved/products/outcomes.ts` then rejects, every time, since an outcome is
-  never replaced. It takes a product changed in place in the database, and nothing reads a product
-  yet. A fix would let an operator remove a damaged outcome.
+  never replaced. It takes a product changed in place in the database. A fix would let an operator
+  remove a damaged outcome.
 - **A database clock that is set back prolongs a claim on the preparation of a saved task.** Claims
   and delays go by the database's clock (`packages/server/src/store/saved/products/attempts.ts`), so a
   version stays `busy` or waiting for as much longer as the clock went back. A claim that ran out is
@@ -1629,11 +1586,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   further away than the lease would catch only a clock that went back by more than was left of the
   claim; a full fix needs a time that the database cannot set back.
 - **A damaged stored diagnostic keeps the other tasks of a call from being prepared.**
-  `PreparationCoordinator.prepare` (`packages/server/src/saved/prepare/attempt/coordinator.ts`)
-  rejects when a stored diagnostic cannot be read, as `readProduct` does for a product. The tasks
-  after it in the same call are not tried, the error does not name the task, and each later call
-  rejects again. Only who can write the table can cause it. Nothing serves the preparation yet. A fix
-  would answer `damaged` for that task alone.
+  `PreparationCoordinator.prepare` (`packages/server/src/saved/prepare/attempt/coordinator.ts`) rejects
+  when a stored diagnostic cannot be read, as `readProduct` does for a product. The tasks after it in
+  the same call are not tried, the error does not name the task, and each later call rejects again. Only
+  who can write the table can cause it. A fix would answer `damaged` for that task alone.
 - **Deleting a version of a saved task without the lock of the workspace can deadlock with its
   preparation.** The end of an attempt takes the lock of the heads and then writes the rows of its
   version (`packages/server/src/saved/prepare/attempt/decisions.ts`). A deletion that takes the version
@@ -1682,12 +1638,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   later rows and then asks for the head waits for the collection while the collection waits for it, and
   Postgres ends one of them with `40P01`. The same holds without a row: a transaction that adds a
   foreign key to one of these tables, or builds an index on one, and then asks for the head or adds a
-  key to another of them holds a lock of a table that the collection waits for. Nothing applies the
-  schema of the saved tables at a start yet, and a start holds a lock that no other process shares. Were
-  that schema applied while another process collects, a statement of a later version that appended such
-  a table after the indexes could fail so; today's schema has none. No server opens the collection yet.
-  A fix is that every writer, and every transaction that adds a key to these tables, takes the head
-  first.
+  key to another of them holds a lock of a table that the collection waits for. The start that applies
+  the schema of the saved tables holds a lock that no other process shares. Were that schema applied
+  while another process collects, a statement of a later version that appended such a table after the
+  indexes could fail so; today's schema has none. A fix is that every writer, and every transaction that
+  adds a key to these tables, takes the head first.
 - **A save of the draft can deadlock with a transaction that adds foreign keys to two of the saved
   tables.** `draftInserts` in `packages/server/src/store/saved/draft/write.ts` inserts task versions,
   then case versions, then the snapshot and its members, and each insert locks its table in the mode
@@ -1717,12 +1672,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A process that stalls between the check of a request and the request ends the run as `internal`.** A
   check counts for a second. It is made again while it can still hold, but not once it has passed
   (`packages/server/src/durable/discovery/sending/handoff.ts`). Nothing is sent, but an effect of an
-  earlier call stays. No host of durable runs is opened yet. A fix would check again there too.
+  earlier call stays. A fix would check again there too.
 - **A revoked binding or a lost lease interrupts a durable run whose MCP server asks something during a
   call.** The answer to the server, as to a `ping`, is refused and ends the call
   (`packages/server/src/durable/discovery/sending/scope.ts`). Nobody knows then what the server did, so
-  the run ends as interrupted. No host of durable runs is opened yet. A fix would let such answers go
-  out for as long as the run has its owner.
+  the run ends as interrupted. A fix would let such answers go out for as long as the run has its owner.
 - **An answer that an MCP server never acknowledges can hold up the end of a durable run.** The
   connection is held until each request has let go of its socket, here for as long as the driver waits
   for the headers, 60 seconds (`packages/server/src/durable/discovery/sending/scope.ts`). A fix would
@@ -1782,17 +1736,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   twice, which `endable` rules out, so it takes a fault of the pool. A fix would guard the release.
 - **A durable run judges the expiry of a key-value entry by two clocks.** `setLockedEntry` in
   `packages/server/src/store/key-values/change.ts` counts by the database's clock, while `kv/get` and
-  `kv/list` compare with the server's. If the two differ, an entry seems to expire early or late by
-  that much. Nothing serves durable runs yet. A fix would read by the database's clock.
+  `kv/list` compare with the server's. If the two differ, an entry seems to expire early or late by that
+  much. A fix would read by the database's clock.
 - **A local change of a durable run that was stopped while it waited keeps its locks until its wait
-  ends.** `changeOnce` in `packages/server/src/durable/changes/transaction.ts` ends the connection,
-  but Postgres notices only once the lock is granted. Nothing is committed, but other changes to the
-  same leases or the same entry wait meanwhile. Nothing serves durable runs yet. A fix would cancel
-  the backend, or set `client_connection_check_interval`.
+  ends.** `changeOnce` in `packages/server/src/durable/changes/transaction.ts` ends the connection, but
+  Postgres notices only once the lock is granted. Nothing is committed, but other changes to the same
+  leases or the same entry wait meanwhile. A fix would cancel the backend, or set
+  `client_connection_check_interval`.
 - **A durable run and a run of the served engine can hold the same lease key.** The first uses
-  `quasit_lease_acquisitions` and the second `quasit_leases`, so neither sees the other's claim.
-  Nothing serves durable runs yet. A fix would move the served tools to the new table when the engine
-  is switched.
+  `quasit_lease_acquisitions` and the second `quasit_leases`, so neither sees the other's claim. The
+  server of saved tasks has a database of its own, so it takes one that both servers used. A fix would
+  move the served tools to the new table when the engine is switched.
 - **A durable run that lost a lease cannot release its others.** Every change of a run checks the leases
   that the run holds first, and a lost one refuses the change with `lease_lost`
   (`packages/server/src/durable/changes/`), a release included. The others then run out by their time. A
@@ -1828,15 +1782,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and the one that puts the settings with new secrets (`packages/server/src/settings/put-route.ts`),
   write `quasit_secrets` alone (`packages/server/src/store/secrets/`), while a change of the saved
   settings also moves the count of the secret and closes what uses it
-  (`packages/server/src/saved/activate/`). Once saved tasks are served, a secret that is replaced by its
-  route would leave connections with the old value, and an admission would not see that the value is
-  another. The route would also give back a secret that was deleted, and nobody would check where its
-  connection was pointed meanwhile, which a change may do while the secret is missing. Nothing serves
-  saved tasks yet. A fix has to come before anything does, and would have the routes move the count,
-  close what uses the secret and check what can start again. The routes also take no lock on the
-  workspace, so a secret can be deleted between the look at the names of the secrets and the commit of a
-  publication that needs it. They would have to take it. They cannot go through `operate` as it is,
-  which takes a new value only for a secret that the settings use, and with the account that it is for.
+  (`packages/server/src/saved/activate/`). The server of saved tasks does not have these routes. A
+  secret that the server of a workspace replaced in the same database, which the README rules out, would
+  leave connections with the old value, and an admission would not see that the value is another. The
+  route would also give back a secret that was deleted, and nobody would check where its connection was
+  pointed meanwhile, which a change may do while the secret is missing. The entry goes with these
+  routes. Until then a fix would have them move the count, close what uses the secret and check what can
+  start again. The routes also take no lock on the workspace, so a secret can be deleted between the
+  look at the names of the secrets and the commit of a publication that needs it. They would have to
+  take it. They cannot go through `operate` as it is, which takes a new value only for a secret that the
+  settings use, and with the account that it is for.
 - **Nothing removes old versions of the settings.** Each change of them, but for a secret that is set or
   deleted alone, stores all of them anew, up to 1 MiB, in `quasit_settings_version`, with its evidence
   and its activation. Every one of them is named by an activation, which the history of what was live
@@ -1854,9 +1809,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/store/schedules/start.ts` compares that claim with the slot, so a server whose
   clock is more than 30 seconds ahead of the other skips as `late` nearly every scheduled run, all but
   one that it claims before its slot. One that is more than 30 seconds behind can skip them as `early`.
-  The entry of a saved run into its workflow asks it (`packages/server/src/saved/occupancy/enter.ts`),
-  but no server opens the host of saved runs yet. A fix would measure the difference at the start of the
-  server and report it, or take the time of the claim from the database.
+  The entry of a saved run into its workflow asks it too
+  (`packages/server/src/saved/occupancy/enter.ts`). A fix would measure the difference at the start of
+  the server and report it, or take the time of the claim from the database.
 - **A database clock that was ahead once holds a schedule back until that time has come.** A slot is
   decided only if it is above every slot that was decided (`hindrance` in
   `packages/server/src/store/schedules/decide.ts`). So if the clock of the database was a year ahead
@@ -2011,9 +1966,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   1.6 of them. A fix would bound those that wait for the same connection.
 - **A poll that cannot be let go holds up those after it when the server starts.** `reconcilePolls` in
   `packages/server/src/store/polls/reconcile.ts` goes through the polls that an earlier server left in
-  order, and stops at the first failure. `openPolls` then rejects, and no workflow is polled. No stored
-  state is known that fails each time, so its caller can repeat it. A fix would go on and tell of the
-  failures together.
+  order, and stops at the first failure. No workflow is polled then, and the server tries again, each
+  minute in the end (`packages/server/src/server/saved/polling.ts`). Everything else goes on. No stored
+  state is known that fails each time. A fix would go on and tell of the failures together.
 - **No test holds most of the constraints on a poll.** The tests pass without the foreign keys from a
   poll to its cursor and its activation in `packages/server/src/store/polls/schema.ts`, without the
   unique index on the running poll of a workflow, without the unique key of the receipt and without the
@@ -2084,6 +2039,56 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/server/saved/context.ts`). A release that changes what a policy allows and
   leaves the number as it was goes on with the old checks. A fix would derive the number from what it
   stands for.
+- **The server of saved tasks that starts with another encryption key fails the runs that wait.**
+  Nothing stored says which key the database belongs to, so a start with another one
+  (`packages/server/src/secrets/installation-keys.ts`) opens all the same. The runs that were queued or
+  cut off then cannot be read and end as failed for good, and the secrets of the connections cannot be
+  read until the right key is back. It takes an operator who changes the key. A fix would store a value
+  sealed with the key when the installation is made and refuse a start that cannot open it, which needs
+  no change of what is stored already.
+- **Losses of the database in a row hold the runs of saved tasks.** A server that loses its lock ends,
+  and its start counts as one that did not last. After two of those within 15 minutes the next one
+  carries out no run until somebody steps in, as the README says, though no run was to blame. `/healthz`
+  answers `200` meanwhile, and only the log and its `ready` line tell it. A fix would not count a start
+  that the loss of the database ended.
+- **The last lines of a server that was ended by force can contradict each other.** If whoever reads the
+  output is slow, the process waits for it after the forced end
+  (`packages/server/src/serve/forced-end.ts`), and the opening or the close that lost can still write
+  `ready` or `stopped` meanwhile. The exit status is right. A second signal ends the process at once
+  then, and what was not read is lost. A fix would write nothing more after the forced end.
+- **A tool that blocks the process keeps the server from ending by force.** The forced end is a timer of
+  the same process (`packages/server/src/serve/forced-end.ts`), so code of the server's own tools or of
+  a driver that never gives way stops it too. Whoever runs the server has to kill it after a time of its
+  own, as the README says. A fix would need a second process.
+- **A check of a draft that the close cuts off is logged as an error.** The check is made again by the
+  next server, so nothing is lost (`packages/server/src/saved/check/draft/feed.ts`). A fix would say
+  nothing once the server closes.
+- **While the keys of the proxy cannot be had, each request has them asked for again.**
+  `packages/server/src/api/token/check.ts` leaves that to `jose`, whose pause between two reads counts
+  from the last one that worked. Requests that come at once share one read. All are answered `503`
+  meanwhile. A fix would pause after a read that failed as well.
+- **The reasons of refused tokens can fill the log by turns.** `packages/server/src/api/token/log.ts`
+  tells a reason once until another one comes, so two callers with different faults have a line for each
+  request. It takes a caller who reaches the port beside the proxy, or a proxy that is set up wrongly. A
+  fix would tell each reason once in some time.
+- **A request with more headers than Node.js takes is refused without a line in the log.** Pomerium puts
+  the groups of a person into the token, and with about 300 of them the headers pass the 16 KiB that
+  Node.js takes by default. The person gets `431` from every page. The README names the option that
+  raises the limit. A fix would be a listener for that error which logs it.
+- **A close with about a thousand polls under way leaves some undecided.** Each is stored as `cancelled`
+  by itself, in the one session that decides, and the close waits ten seconds
+  (`packages/server/src/server/saved/polling.ts`). The next server lets go of the rest, and what their
+  sources found comes again. A fix would store them together.
+- **A poll can be logged as not decided though its failure was stored.** If the close gives up or the
+  lock is lost between the two, `poll ended` with the failure is followed by `poll not decided` in the
+  log, since the workflow was not freed (`packages/server/src/saved/polls/carry-out.ts`). The failure
+  stays, and the next server frees the workflow. A fix would say in the second line what is left to do.
+- **Requests to stop polls can hold up a close while the database is blocked.** While no poll is carried
+  out, as with held runs or after a takeover that failed, each request waits for the session that
+  decides, and the close waits up to five seconds for each of them, one after another
+  (`packages/server/src/saved/polls/`). Four of them took 20 seconds. The process ends by force a minute
+  after the grace all the same. A fix would end what waits when the close begins, as it does for the
+  polls themselves.
 
 ## Console
 
@@ -2181,7 +2186,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   again several times leaves several runs going at once, and the server has no cap on them. Each keeps
   using the server, and an inference session when its task opens one, until it ends or its own time
   limit ends it. A fix would have the page stop the run by `POST /v2/runs/{runId}/cancel`, which only
-  durable runs have and no server mounts yet.
+  the runs of saved tasks have.
 - **Results of cases that are gone are kept for the life of the page.** The page keeps the last
   result of each saved case it ran by the case's path, with the draft's files it was computed on
   (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
