@@ -11,6 +11,7 @@ import { shortName } from "../tasks/sets.js";
 
 import type { ChangedRow } from "./changed-tasks.js";
 import { publish } from "./flight/publish.js";
+import { fromTitle } from "./flight/use-focus.js";
 import type { Names } from "./names.js";
 import { reviewDraft } from "./opened/follow.js";
 import type { ReviewOpen } from "./opened/store.js";
@@ -80,7 +81,7 @@ function NewerChanges({ open: { review, refusal } }: Pick<Props, "open">) {
 }
 
 const reviewAgain = (
-  <ConsoleButton className="self-start" onClick={() => void reviewDraft()}>
+  <ConsoleButton className="self-start" onClick={fromTitle(reviewDraft)}>
     Review again
   </ConsoleButton>
 );

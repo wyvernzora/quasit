@@ -8,7 +8,7 @@ import { workspace } from "../saved/workspace.js";
 
 import { ReviewBody } from "./body.js";
 import { type ChangedRow, changedRows } from "./changed-tasks.js";
-import { useFlightFocus } from "./flight/use-focus.js";
+import { fromTitle, useFlightFocus } from "./flight/use-focus.js";
 import { useNames } from "./names.js";
 import { followHeads, look, opening, reviewDraft, showReview } from "./opened/follow.js";
 import { type ReviewState, reviewState } from "./opened/store.js";
@@ -96,19 +96,19 @@ const stuck = (why: string, button: ReactNode) => (
 );
 
 const tryAgain = (
-  <ConsoleButton small onClick={() => void reviewDraft()}>
+  <ConsoleButton small onClick={fromTitle(reviewDraft)}>
     Try again
   </ConsoleButton>
 );
 
 const askAgain = (
-  <ConsoleButton small onClick={opening.askAgain}>
+  <ConsoleButton small onClick={fromTitle(opening.askAgain)}>
     Ask again
   </ConsoleButton>
 );
 
 const openAnother = (
-  <ConsoleButton small onClick={opening.giveUp}>
+  <ConsoleButton small onClick={fromTitle(opening.giveUp)}>
     Open another
   </ConsoleButton>
 );

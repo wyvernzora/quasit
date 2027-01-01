@@ -10,6 +10,12 @@ const { store, set } = createStore<FocusTarget | undefined>(undefined);
 
 export const wantFocus = set;
 
+/** For a button that goes as it is pressed: the title takes the focus, which the page would lose with the button. */
+export const fromTitle = (work: () => unknown) => () => {
+  wantFocus("title");
+  void work();
+};
+
 /** Put the focus on `element` once a publication that wants it on `target` has let the page go. */
 export function useFlightFocus(target: FocusTarget, element: RefObject<HTMLElement | null>) {
   const wanted = store.useSnapshot();
