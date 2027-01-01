@@ -9,4 +9,4 @@ export type { Credential } from "./credential.js";
 export type { Connection, ConnectionDriver, Connections, SecretProblem, Secrets } from "./connection.js";
 export type { OutgoingRequest, Sender } from "./send/sender.js";
 export type { HandedRequest, HandOff } from "./send/handoff.js";
-export type { Check, GuardRequest, HostCallbacks } from "./send/guard.js";
+export type { Check, GuardRequest, HostCallbacks, Outcome, RequestGuard } from "./send/guard.js";

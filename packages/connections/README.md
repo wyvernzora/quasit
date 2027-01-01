@@ -86,7 +86,7 @@ the message of `mcp` that tells a server to give up a request that it has, which
 
 A host that has to ask before it lets a request leave, such as its database, gives a driver a `Check`
 too. It is awaited for each request, once the connection is ready and before the hand-over. A driver
-makes both functions of one request with `guarding(connection, { handOff, check })`.
+makes all functions of one request with `guarding(connection, { handOff, check, outcome })`.
 
 - The request waits with its connection reserved, and not a byte of it is written. That holds for a new
   connection, with its TLS handshake done, and for one that another request has used before.
@@ -97,6 +97,18 @@ makes both functions of one request with `guarding(connection, { handOff, check 
   are looked at again and the request is written, with nothing else running in between.
 - `check(request, signal)` and `handOff(request)` are given the same object, which no other request is
   given. A host pairs them by it: two requests can share their connection, method and signal.
+
+### What becomes of a request
+
+The error of a failed call does not say whether the server may have acted on it. A host that has to
+know gives the driver an `Outcome` as well, which is told of each request by the object of its check.
+
+- `answered(request)`: a whole answer has come, be it an error or longer than the driver reads. It is
+  told before the call ends, and only of a message that expects a result, not of
+  `notifications/initialized` or an answer to an MCP server. If such a message was handed over and its
+  call fails without this, nobody knows whether the server acted on it.
+- `ended(request)`: the request has no connection any more and can get none, which can be long after
+  its call has ended. A sender tells it by the `onEnd` of a request.
 
 ## Entries
 

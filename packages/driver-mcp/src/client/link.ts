@@ -42,10 +42,10 @@ export function mcpLink(
     { name: "quasit", version: "0.0.0" },
     { capabilities: {}, logger: {}, jsonSchemaValidator: engineValidates },
   );
-  const { fetch, settle, cancel, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, guardMessage);
+  const { fetch, answered, settle, cancel, answeredJson, close: closeNetwork } = mcpFetch(endpoint, auth, guardMessage);
   const transport = new StreamableHTTPClientTransport(endpoint, { fetch, reconnectionOptions: noResumption });
   const awaiting = new Set<unknown>();
-  endStreamsOnResponse(transport, awaiting, settle);
+  endStreamsOnResponse(transport, awaiting, { answered, settle });
   failRequestsOnStreamEnd(transport, awaiting, answeredJson);
   const cancellationsSent = endCancelledRequests(transport, cancel);
   const ready = connected(client, transport, onClose);

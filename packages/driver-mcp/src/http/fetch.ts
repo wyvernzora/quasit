@@ -4,6 +4,7 @@ import {
   requestSender,
   type Credential,
   type GuardRequest,
+  type RequestGuard,
   type OutgoingRequest,
   type Sender,
 } from "@quasit/connections";
@@ -30,6 +31,8 @@ interface Message {
  * A request answered with 202 fails, since that answer carries no result.
  * Each request's response is tracked by its JSON-RPC ID until it ends. `settle(id)` ends it once its result
  * has arrived, so a server that holds the stream open holds nothing. A cancelled request's response ends too.
+ * `answered(id)` tells the host that the answer to a request has come, which is also told of a whole response of another
+ * status than that of a result and of a JSON one that is longer than the cap.
  * `pending()` counts the responses still tracked. `answeredJson(id)` says, once, whether a request got a
  * JSON response, which the SDK has read in full by the time its `send` resolves.
  * `guardMessage` makes the guard of each message from its JSON-RPC method, or from "response" for an answer to the
@@ -44,20 +47,13 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessa
   const sender = requestSender();
   const session: Session = {
     sender,
-    guardMessage,
     tracked: new Map(),
     answeredAsJson: new Set(),
     cancellable: new CancellableRequests(),
+    answering: new Map(),
   };
-  const { tracked, answeredAsJson, cancellable } = session;
-  const settle = (id: unknown) => {
-    cancellable.hasEnded(id);
-    tracked.get(id)?.();
-  };
-  const cancel = (id: unknown) => {
-    cancellable.cancel(id);
-    tracked.get(id)?.();
-  };
+  const { tracked, cancellable } = session;
+  const endings = endingsOf(session);
   const fetcher: FetchLike = async (input, init = {}) => {
     if (init.method === "GET") {
       return new Response(null, { status: 405 });
@@ -66,38 +62,66 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessa
     const outgoing = unsignalled(init, credentialed(init.headers, url, endpoint, auth));
     const message = messageOf(outgoing);
     if (message.method === cancelledMethod) {
-      cancel(message.cancelled);
+      endings.cancel(message.cancelled);
       if (!cancellable.tell(message.cancelled)) {
         return new Response(null, { status: 202 });
       }
       // Without the SDK's signal, which aborts as the session closes.
       return headersOnly(signal => sender.send(url, { ...outgoing, signal }), cancellationTimeoutMs);
     }
-    const send: Send = signal => sendGuarded(session, message, url, { ...outgoing, signal });
+    const guard = guardMessage?.(message.method);
+    const send: Send = signal => sendGuarded(session, { message, guard }, url, { ...outgoing, signal });
     return message.id === undefined
       ? headersOnly(send, DEFAULT_REQUEST_TIMEOUT_MSEC, init.signal)
-      : sendRequest(session, message, send, init.signal);
+      : sendRequest(session, { message, guard }, send, init.signal);
   };
-  const answeredJson = (id: unknown) => answeredAsJson.delete(id);
-  return { fetch: fetcher, settle, cancel, pending: () => tracked.size, answeredJson, close: sender.close };
+  return { fetch: fetcher, ...endings, pending: () => tracked.size, close: sender.close };
+}
+
+/** What the client knows before the network does of how a request ends, by its JSON-RPC ID. */
+function endingsOf({ tracked, answeredAsJson, cancellable, answering }: Session) {
+  return {
+    answered: (id: unknown) => answering.get(id)?.(),
+    settle: (id: unknown) => {
+      cancellable.hasEnded(id);
+      tracked.get(id)?.();
+    },
+    cancel: (id: unknown) => {
+      cancellable.cancel(id);
+      tracked.get(id)?.();
+    },
+    answeredJson: (id: unknown) => {
+      // The answer on a stream is still to come.
+      const isJson = answeredAsJson.delete(id);
+      if (isJson) {
+        answering.delete(id);
+      }
+      return isJson;
+    },
+  };
 }
 
 /** What one SDK client has under way. */
 interface Session {
   readonly sender: Sender;
-  readonly guardMessage: GuardRequest | undefined;
   readonly tracked: Map<unknown, () => void>;
   readonly answeredAsJson: Set<unknown>;
   readonly cancellable: CancellableRequests;
+  /** What tells the host of the answer to a request, for as long as one can come. */
+  readonly answering: Map<unknown, () => void>;
+}
+
+interface Guarded {
+  readonly message: Sent;
+  readonly guard: RequestGuard | undefined;
 }
 
 function sendGuarded(
-  { sender, guardMessage, cancellable }: Session,
-  message: Sent,
+  { sender, cancellable }: Session,
+  { message, guard }: Guarded,
   url: URL,
   request: OutgoingRequest,
 ) {
-  const guard = guardMessage?.(message.method);
   const handOff = (): undefined => {
     guard?.handOff?.();
     // The client sends nothing if the signal was aborted in the hand-over, and everything otherwise.
@@ -105,7 +129,7 @@ function sendGuarded(
       cancellable.wasWritten(message.id);
     }
   };
-  return sender.send(url, request, handOff, guard?.check);
+  return sender.send(url, { ...request, onEnd: guard?.ended }, handOff, guard?.check);
 }
 
 /** A client must not cancel its `initialize`, and only a request can be cancelled. */
@@ -113,9 +137,20 @@ function isCancellable({ method, id }: Sent) {
   return id !== undefined && method !== "initialize";
 }
 
-async function sendRequest(session: Session, { id }: Sent, send: Send, given: RequestInit["signal"]) {
-  const { tracked, cancellable, answeredAsJson } = session;
+async function sendRequest(
+  session: Session,
+  { message: { id }, guard }: Guarded,
+  send: Send,
+  given: RequestInit["signal"],
+) {
+  const { tracked, cancellable, answeredAsJson, answering } = session;
+  const answered = () => guard?.answered?.();
+  answering.set(id, answered);
   const request = trackRequest(tracked, id, given, () => {
+    // The SDK gives a JSON response to the client only after it was read.
+    if (!answeredAsJson.has(id)) {
+      answering.delete(id);
+    }
     if (given?.aborted) {
       cancellable.cancel(id);
     } else {
@@ -129,7 +164,7 @@ async function sendRequest(session: Session, { id }: Sent, send: Send, given: Re
     request.release();
     throw error;
   }
-  return trackedResponse(response, request, answeredAsJson);
+  return trackedResponse(response, { ...request, answered }, answeredAsJson);
 }
 
 type Send = (signal: AbortSignal) => Promise<Response>;

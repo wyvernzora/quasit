@@ -14,7 +14,7 @@ export const endedWithoutResult = (error: ProtocolError) => error.data === strea
 export function endStreamsOnResponse(
   transport: StreamableHTTPClientTransport,
   awaiting: Set<unknown>,
-  settle: (id: unknown) => void,
+  { answered, settle }: Record<"answered" | "settle", (id: unknown) => void>,
 ) {
   // The client chains this handler before its own, so a response ends its stream as it is delivered.
   transport.onmessage = message => {
@@ -22,6 +22,9 @@ export function endStreamsOnResponse(
       return;
     }
     awaiting.delete(message.id);
+    if (!("error" in message && message.error.data === streamEndedData)) {
+      answered(message.id);
+    }
     settle(message.id);
   };
 }

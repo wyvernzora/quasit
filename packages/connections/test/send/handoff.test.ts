@@ -1,4 +1,5 @@
 import { getEventListeners } from "node:events";
+import type { Socket } from "node:net";
 
 import { expect, it, vi } from "vitest";
 
@@ -57,4 +58,28 @@ it("does not hand over a request that is aborted before its connection is made",
   await expect(sending).rejects.toThrow("stopped");
   await close();
   expect(handOff).not.toHaveBeenCalled();
+});
+
+it("tells of the end of a request only once the server has the end of its connection", async () => {
+  const { server, url } = await serve("http", (_, response) => response.writeHead(200).write("part"));
+  let isOpen = false;
+  server.on("connection", (socket: Socket) => {
+    isOpen = true;
+    socket.on("close", () => (isOpen = false));
+  });
+  const ended = Promise.withResolvers<undefined>();
+  let hasEnded = false;
+  const onEnd = () => {
+    hasEnded = true;
+    ended.resolve(undefined);
+  };
+  const response = await requestSender().send(url("/"), { ...get(), onEnd });
+  const reader = response.body?.getReader();
+  await reader?.read();
+  expect([isOpen, hasEnded]).toEqual([true, false]);
+  await reader?.cancel();
+  await ended.promise;
+  await vi.waitFor(() => {
+    expect(isOpen).toBe(false);
+  });
 });

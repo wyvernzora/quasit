@@ -14,6 +14,7 @@ export function noticing(guardMessage: GuardRequest | undefined, onRefusal: () =
     }
     const { check, handOff } = guard;
     return {
+      ...guard,
       check:
         check &&
         (async signal => {

@@ -17,9 +17,10 @@ stdio or SSE fallback. The client declares no sampling, elicitation or roots cap
 The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`, `Mcp-Method`,
 `Mcp-Name`, `Mcp-Protocol-Version` or `Mcp-Session-Id`.
 
-`mcpConnectionWith(handOff, check)` is the same driver for a host that decides
+`mcpConnectionWith(handOff, check, outcome)` is the same driver for a host that decides
 [before each request](../connections/README.md#before-each-request) whether it may leave, and that
-can be [waited for](../connections/README.md#waiting-for-the-host) first. Either can be left out.
+can be [waited for](../connections/README.md#waiting-for-the-host) first. It is told
+[what becomes of it](../connections/README.md#what-becomes-of-a-request). Each can be left out.
 Each message has its own check and its own hand-over, each page of a list too. `method` is
 the JSON-RPC method of the message, so a host can tell a `tools/call` from a page of `tools/list`,
 and from the handshake (`initialize`, `notifications/initialized`).
@@ -30,6 +31,10 @@ session of their own, under their own guard. So they do if a check is still pend
 handshake reaches its 60 second limit and rejects at once as its signal aborts. If the handshake
 fails for any other reason, or such a check rejects later, they fail with it. A refused message
 fails its call and retires the session, as a lost reply does, and the next call opens another.
+
+A call is answered by the message with its own ID, by the whole body of a status that is no success, or by
+a JSON body that is longer than the connection reads. Anything else that ends it, such as a
+`202 Accepted`, a redirect or a stream that closes first, is no answer.
 
 Loading contacts nothing. The connection opens one session on first use and shares it across runs.
 A failed connect, a transport failure, a closed or expired session, an oversized response, or a

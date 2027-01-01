@@ -8,7 +8,13 @@ import { requestUrl } from "./url.js";
 /** Matches the engine's default byte budget for one run. */
 const maxResponseBytes = 1048576;
 
-type Send = (url: URL, request: OutgoingRequest) => Promise<Response>;
+interface Answer {
+  readonly response: Response;
+  /** Call it once the response is all there, or as much of it as is wanted. */
+  readonly answered: () => void;
+}
+
+type Send = (url: URL, request: OutgoingRequest) => Promise<Answer>;
 
 interface RequestInput {
   method: string;
@@ -32,18 +38,19 @@ export function requestTool(connection: string, base: URL, auth: Credential | un
     const { method, path, query, body } = input as unknown as RequestInput;
     const url = requestUrl(base, path, query);
     const outgoing = outgoingRequest(method, body, auth, signal);
-    let response: Response;
+    let answer: Answer;
     try {
-      response = await send(url, outgoing);
+      answer = await send(url, outgoing);
     } catch {
       throw new Error("Request failed for " + contract.name);
     }
     let result;
     try {
-      result = await readResponse(response, maxResponseBytes);
+      result = await readResponse(answer.response, maxResponseBytes);
     } catch {
       throw new Error("Response failed for " + contract.name);
     }
+    answer.answered();
     if (!result) {
       throw new ToolError(
         `Response body exceeded ${String(maxResponseBytes)} bytes for ${contract.name}. Request less data.`,

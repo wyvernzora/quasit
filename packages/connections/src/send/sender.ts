@@ -11,6 +11,8 @@ export interface OutgoingRequest {
   readonly body?: string;
   /** Ends the request, and the reading of its response, whenever it aborts. */
   readonly signal: AbortSignal;
+  /** Called once the request has no connection any more, however it ended. A request that `send` refuses never had one. */
+  readonly onEnd?: (() => void) | undefined;
 }
 
 export interface Sender {
@@ -56,7 +58,7 @@ export function requestSender(socketsPerOrigin = Infinity): Sender {
     https.destroy();
   };
   return {
-    send: async (url, { method, headers, body, signal }, handOff, check) => {
+    send: async (url, { method, headers, body, signal, onEnd }, handOff, check) => {
       if (closed) {
         throw new Error("The sender is closed");
       }
@@ -74,7 +76,10 @@ export function requestSender(socketsPerOrigin = Infinity): Sender {
       const exchange = new Exchange(options, { body: bytes, signal, handOff, check });
       const { ended } = exchange;
       underWay.add(ended);
-      void ended.then(() => underWay.delete(ended));
+      void ended.then(() => {
+        underWay.delete(ended);
+        onEnd?.();
+      });
       return exchange.answer();
     },
     close: () => (closed ??= end()),

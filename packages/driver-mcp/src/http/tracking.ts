@@ -2,7 +2,10 @@ import { isJsonContentType } from "@modelcontextprotocol/client";
 
 import { responseBody } from "./response.js";
 
-type TrackedRequest = ReturnType<typeof trackRequest>;
+interface TrackedRequest extends ReturnType<typeof trackRequest> {
+  /** Tells the host that the request has its answer. */
+  readonly answered: () => void;
+}
 
 /** `onRelease` is called once, when the request has ended in any way. */
 export function trackRequest(
@@ -42,10 +45,18 @@ export function trackedResponse(response: Response, request: TrackedRequest, ans
     request.release();
     return response;
   }
-  if (isJsonContentType(response.headers.get("content-type") ?? "")) {
+  const isJson = isJsonContentType(response.headers.get("content-type") ?? "");
+  if (isJson) {
     answeredAsJson.add(request.id);
   }
-  const body = responseBody(response.body, request.release);
+  const isFailure = !response.ok;
+  const body = responseBody(response.body, {
+    release: request.release,
+    // Of any other the client gets the message that answers the request, if there is one.
+    onWhole: isFailure ? request.answered : undefined,
+    // A stream can have been cut before its answer.
+    onCapped: isFailure || isJson ? request.answered : undefined,
+  });
   request.endWith(body.finish);
   const { status, statusText } = response;
   return new Response(body.stream, { status, statusText, headers: response.headers });

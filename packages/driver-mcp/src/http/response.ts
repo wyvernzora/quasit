@@ -1,16 +1,20 @@
 /** Room for a 1 MiB result sent twice, as the spec suggests, plus JSON-RPC and event-stream framing. */
 const maxMcpResponseBytes = 4194304;
 
+interface BodyEnds {
+  readonly release: () => void;
+  readonly onWhole: (() => void) | undefined;
+  readonly onCapped: (() => void) | undefined;
+}
+
 /**
  * The body of one response, capped. `release` runs once, whichever way the body ends: read to its end,
  * errored, cancelled by its reader, past the cap, or finished early because its request has settled.
- * Past the cap it errors, so its request fails instead of waiting for the deadline.
+ * Past the cap it errors, so its request fails instead of waiting for the deadline. Before that `onWhole` or `onCapped`
+ * runs if it was read to its end or past the cap.
  */
-export function responseBody(body: ReadableStream<Uint8Array>, release: () => void) {
-  // Called plainly, never as a method of the body.
-  const capped = new CappedBody(body.getReader(), () => {
-    release();
-  });
+export function responseBody(body: ReadableStream<Uint8Array>, ends: BodyEnds) {
+  const capped = new CappedBody(body.getReader(), ends);
   return {
     stream: capped.stream,
     finish: () => {
@@ -22,14 +26,14 @@ export function responseBody(body: ReadableStream<Uint8Array>, release: () => vo
 class CappedBody {
   readonly stream: ReadableStream<Uint8Array>;
   readonly #reader: ReadableStreamDefaultReader<Uint8Array>;
-  readonly #release: () => void;
+  readonly #ends: BodyEnds;
   #total = 0;
   #ended = false;
   #control: ReadableStreamDefaultController<Uint8Array> | undefined;
 
-  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, release: () => void) {
+  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, ends: BodyEnds) {
     this.#reader = reader;
-    this.#release = release;
+    this.#ends = ends;
     this.stream = new ReadableStream<Uint8Array>({
       start: controller => {
         this.#control = controller;
@@ -47,7 +51,7 @@ class CappedBody {
       return;
     }
     this.#ended = true;
-    this.#release();
+    this.#ends.release();
     if (error) {
       this.#control?.error(error);
     } else {
@@ -68,6 +72,7 @@ class CappedBody {
       return;
     }
     if (chunk.done) {
+      this.#ends.onWhole?.();
       this.end();
       return;
     }
@@ -76,6 +81,7 @@ class CappedBody {
       controller.enqueue(chunk.value);
       return;
     }
+    this.#ends.onCapped?.();
     this.end(new Error("Response exceeded the size cap"));
   }
 }
