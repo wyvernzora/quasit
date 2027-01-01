@@ -5,3 +5,6 @@
 export const clock = `clock AS MATERIALIZED (
   SELECT (extract(epoch FROM clock_timestamp()) * 1000)::double precision AS now
 )`;
+
+/** The same as a whole number, for a column that keeps one. */
+export const nowMs = "floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint";

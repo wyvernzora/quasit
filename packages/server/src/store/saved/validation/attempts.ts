@@ -1,9 +1,7 @@
 import type { Digest } from "../../../saved/identity/ids.js";
+import { nowMs } from "../../database-clock.js";
 import { guarded } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
-
-/** Not `now()`, which is when the transaction began, and so before its wait for the lock. */
-const nowMs = "floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint";
 
 export interface CheckAttempt {
   readonly attemptId: string;
