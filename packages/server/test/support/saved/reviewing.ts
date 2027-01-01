@@ -7,7 +7,8 @@ import type { CheckResult } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import { BodyReader } from "../../../src/saved/input/reader.js";
 import { preparationAbis } from "../../../src/saved/prepare/product.js";
-import { acceptPublication } from "../../../src/saved/publish/command.js";
+import { acceptPublication, type PublicationCommand } from "../../../src/saved/publish/command.js";
+import { type ReadBasis, readBasis, selectReviewed } from "../../../src/saved/publish/select.js";
 import { acceptReview } from "../../../src/saved/review/command.js";
 import { examineReview } from "../../../src/saved/review/examine.js";
 import { openReview } from "../../../src/saved/review/open.js";
@@ -107,15 +108,39 @@ export async function reviewWorkspace(url: string, opening: Pick<ReturnType<type
     return examineReview({ ...reviewing, checks }, { reviewId, actor }, staying());
   }
 
+  const open = async (...given: Parameters<typeof reviewCommand>) =>
+    openReview(reviewing, await reviewCommand(...given));
+
+  /** Open a review and examine it, which has to finish it. */
+  async function finished(sent?: Readonly<Record<string, unknown>>, given?: GivenExamination) {
+    const examination = await examine(opened(await open(sent)).reviewId, given);
+    if (examination.state !== "finished") {
+      throw new Error("Not finished: " + examination.state);
+    }
+    return examination.view;
+  }
+
+  const publicationCommand = async (sent: Readonly<Record<string, unknown>>, principal = "ann") =>
+    acceptPublicationOf(await requestOf({ operation: "publication", message: "", ...sent }, principal), principal);
+
+  /** What a command that publishes would make live, or why it would not. */
+  async function select(command: PublicationCommand, given?: ReadBasis) {
+    const read = given ?? (await readBasis(reviewing, command));
+    return reviewing.decide(({ db }) => selectReviewed(db, reviewing, command, read));
+  }
+
   return {
     ...workspace,
     reviewing,
+    open,
+    finished,
+    publicationCommand,
+    select,
     edit,
     examine,
     publishers,
     results,
     reviewCommand,
-    open: async (...given: Parameters<typeof reviewCommand>) => openReview(reviewing, await reviewCommand(...given)),
     reviews: () => rowsOf("SELECT * FROM quasit_review WHERE actor <> 'someone' ORDER BY draft_seq"),
     liveId: async () => String((await rowsOf("SELECT live_activation FROM quasit_workspace"))[0]?.live_activation),
   };
