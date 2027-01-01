@@ -47,7 +47,10 @@ async function closeAll(opened: Partial<Opened>, runs: Promise<CloseResult>) {
   await attempt("The connections did not close", () => live?.close());
   await attempt("The reads of sealed records did not close", () => sealed?.close());
   await attempt("The sessions did not close", () => sessions?.close());
-  await attempt("The database did not close", () => stores?.close());
+  // Otherwise the lock goes with the process, so that no other server has the database while some of this one goes on.
+  if (result?.status === "stopped" && failures.length === 0) {
+    await attempt("The database did not close", () => stores?.close());
+  }
   if (!result || failures.length > 0) {
     throw failures[0];
   }

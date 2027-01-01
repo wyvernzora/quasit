@@ -1,6 +1,6 @@
 import { setImmediate as turn } from "node:timers/promises";
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { closeOf, type Opened } from "../../../dist/server/saved/close.js";
 
@@ -39,4 +39,15 @@ it("ends what it asks of others and tells the runs of each close, whatever has n
   expect(told).toEqual([50, 0].map(graceMs => ({ graceMs, hasEnded: true })));
   checks.resolve(undefined);
   expect(await closed).toEqual({ status: "stopped" });
+});
+
+it.each([
+  { left: "a run did not stop", given: { runs: { close: () => Promise.resolve({ status: "abandoned", count: 1 }) } } },
+  { left: "a part did not close", given: { inference: { close: () => Promise.reject(new Error("Still open")) } } },
+])("keeps the lock for the end of the process if $left", async ({ given }) => {
+  const stores = { close: vi.fn<() => Promise<void>>(() => Promise.resolve()) };
+  await closeOf({ stores, ...given } as Partial<Opened>, new AbortController(), 0)
+    .close()
+    .catch(() => undefined);
+  expect(stores.close).not.toHaveBeenCalled();
 });

@@ -134,6 +134,9 @@ it("saves, checks, publishes and runs tasks, and goes on with all of it once it 
   void first.server.close();
   await closing;
   expect(performance.now() - closesAt, "the second close leaves no grace").toBeLessThan(15_000);
+  // As the end of its process does, for which a server that left a run keeps the lock.
+  expect((await db.query(endLockSession)).rowCount).toBe(1);
+  await first.told({ level: "error", msg: "database lost" });
   held.resolve(undefined);
   const [before] = await installed(db);
 
@@ -147,6 +150,7 @@ it("saves, checks, publishes and runs tasks, and goes on with all of it once it 
   expect(mail.calls.map(({ input: got }) => got)).toEqual([input, { cut: "off" }, input]);
   expect((await readWorkspace({ via: third.via })).heads.liveId).toBe(before?.live);
   expect([...first.log, ...second.log, ...third.log]).toMatchObject([
+    { msg: "database lost" },
     { msg: "run interrupted", runId: cutOff },
     { msg: "failure decided", runId: cutOff, suppression: "disabled" },
   ]);

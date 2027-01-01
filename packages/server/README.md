@@ -904,16 +904,18 @@ records are collected. The next opening decides anew whether to hold the runs, a
 
 ### Order of the close
 
-`close` refuses each new command and read with `503` at once, and ends whatever a tool server is asked for a check.
-In the same moment it has no other run begin, and stops the checks with the checker and all that the server does by
-itself. The runs that go on have until the end of the grace that was given. What else is under way is waited for about
-10 seconds at most on the database, and half a minute for a deletion by the library. After all of that it closes, one
-after the other, the inference driver, the connections, the reads of sealed records, the sessions and the stores with
-the lock. A run that ends in the grace is looked at for its failure by the next server, since the database has all that
-this needs. It goes on past what fails, and rejects with the first failure. The runs close what they send requests
-with. A second call ends the grace, and both answer the same. `abandoned` says that a run did not stop, for which the
-process has to end. Nothing bounds the close while another session locks the rows of a run that the library deletes,
-since its shutdown waits for that, so whoever runs the process ends it by force after a time of its own.
+`close` refuses each new command and read with `503` at once, and ends whatever a tool server is asked for a check. In
+the same moment it has no other run begin, and stops the checks with the checker and all that the server does by itself.
+The runs that go on have until the end of the grace that was given. What else is under way is waited for about 10
+seconds at most on the database, and half a minute for a deletion by the library. After all of that it closes, one after
+the other, the inference driver, the connections, the reads of sealed records, the sessions and, if all of that and the
+runs have stopped, the stores with the lock. Otherwise the lock is kept until the process ends, so that no other server
+has the database while something of this one goes on. A run that ends in the grace is looked at for its failure by the
+next server, since the database has all that this needs. It goes on past what fails, and rejects with the first failure.
+The runs close what they send requests with. A second call ends the grace, and both answer the same. `abandoned` says
+that a run did not stop, for which the process has to end. Nothing bounds the close while another session locks the rows
+of a run that the library deletes, since its shutdown waits for that, so whoever runs the process ends it by force after
+a time of its own.
 
 If the lock is lost, nothing can be started or stored any more. The server then closes without a grace, and `lost`
 resolves. Runs that were cut off are [taken up or marked](#evaluated-runs) by the next opening.
