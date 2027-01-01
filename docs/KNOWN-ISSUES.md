@@ -670,6 +670,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   the schema of `run`, which takes the limits and the tools from the schemas of other frames. If it is
   not, arguments stored before can become unreadable, or be read by another rule. A fix would keep one
   sealed argument as text in a test that opens it.
+- **A saved run whose call path has too long names is not refused when it is admitted.**
+  `refuseLongNames` (`packages/server/src/durable/discovery/list.ts`) is the only check, and a run that
+  binds no connection does not reach it. Such a run begins and then fails at the call that is too deep.
+  Nothing starts these runs yet. A fix would ask `overlongCall` when a run of saved tasks is admitted.
+- **Saved runs that are loaded at the same time share no limit of their memory.** Each may read 64 MiB
+  of task versions and their products (`packages/server/src/saved/load/run.ts`). Live runs are limited
+  only by the places of their queue, 10 by default, and the queue of tests is not set up yet. So several
+  runs with very large tasks that begin together can take hundreds of MiB. Nothing loads one yet. A fix
+  would load them one after another.
 - **A scheduled slot can be refused for something that was just put right.** `slotOf`
   (`packages/server/src/saved/start/slot.ts`) trusts a refusal for as long as the same activation is
   live. A secret that is set, or an accepted new check of live code, lifts a refusal without a new
