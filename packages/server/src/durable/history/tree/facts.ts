@@ -2,7 +2,7 @@ import type { Json, RecordedMessage, RunOutcome, RunSummary, TokenUsage } from "
 
 import type { ModelAsk } from "../../frames/model.js";
 
-/** Content, with whether the run was allowed to record it for people when it was made. */
+/** Content, with whether it may be shown to people. The saved steps hold it either way. */
 export type Restricted<T> =
   { readonly captured: true; readonly value: T } | { readonly captured: false; readonly value?: T };
 
@@ -55,17 +55,14 @@ export interface CloseFact extends Pick<Fact, "path"> {
   readonly output?: Restricted<Json>;
   /** What a host tool reported with its failure. */
   readonly errorText?: Restricted<string>;
-  /**
-   * The attempts of the invocation, which its turns can have told of already. Leaving this out says that there were none
-   * but those that turns and retries tell of. An attempt whose usage is unknown is to be listed without it.
-   */
-  readonly attempts?: readonly AttemptUsage[];
 }
 
-/** What is known of a run, in the order in which the work was issued. A replayed prefix can repeat facts. */
+/** What is known of a run, in the order in which the work was issued. */
 export type RunFact = InvocationFact | TurnFact | RetryFact | CloseFact;
 
 export interface RootSummary extends RunSummary {
   /** The code of the run's failure. */
   readonly error?: string;
+  /** The facts are known not to be all, or not to fit each other. */
+  readonly incomplete?: true;
 }

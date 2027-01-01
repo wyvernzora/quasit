@@ -13,7 +13,12 @@ import type { JsonObject } from "@quasit/core";
  */
 export type Reply = Whole | { status: number; type: string; begins?: string } | "breaks" | "stays open" | "errs";
 
-type Whole = { call: string; input: JsonObject } | { says: string };
+interface Call {
+  call: string;
+  input: JsonObject;
+}
+
+type Whole = Call | { calls: readonly Call[] } | { says: string };
 
 /** The model that the tasks of these tests ask, and what each of its whole answers says that it used. */
 export const model = "anthropic/claude-haiku-4-5";
@@ -32,27 +37,34 @@ const begin = event("message_start", {
   },
 });
 
-/** The block of an answer, what is in it, and why the answer ends after it. */
-const blockOf = (reply: Whole, nth: number) =>
-  "call" in reply
-    ? {
-        content_block: { type: "tool_use", id: `toolu_${String(nth)}`, name: reply.call, input: {} },
-        delta: { type: "input_json_delta", partial_json: JSON.stringify(reply.input) },
-        stop_reason: "tool_use",
-      }
-    : {
-        content_block: { type: "text", text: "" },
-        delta: { type: "text_delta", text: reply.says },
-        stop_reason: "end_turn",
-      };
+/** The blocks of an answer, what is in each, and why the answer ends after them. */
+function blocksOf(reply: Whole, nth: number) {
+  if ("says" in reply) {
+    const text = { block: { type: "text", text: "" }, delta: { type: "text_delta", text: reply.says } };
+    return { blocks: [text], stop_reason: "end_turn" };
+  }
+  const calls = "calls" in reply ? reply.calls : [reply];
+  const blocks = calls.map(({ call, input }, index) => ({
+    block: {
+      type: "tool_use",
+      id: `toolu_${String(nth)}${index > 0 ? `_${String(index)}` : ""}`,
+      name: call,
+      input: {},
+    },
+    delta: { type: "input_json_delta", partial_json: JSON.stringify(input) },
+  }));
+  return { blocks, stop_reason: "tool_use" };
+}
 
 function whole(reply: Whole, nth: number) {
-  const { content_block, delta, stop_reason } = blockOf(reply, nth);
+  const { blocks, stop_reason } = blocksOf(reply, nth);
   return [
     begin,
-    event("content_block_start", { index: 0, content_block }),
-    event("content_block_delta", { index: 0, delta }),
-    event("content_block_stop", { index: 0 }),
+    ...blocks.flatMap(({ block, delta }, index) => [
+      event("content_block_start", { index, content_block: block }),
+      event("content_block_delta", { index, delta }),
+      event("content_block_stop", { index }),
+    ]),
     event("message_delta", { delta: { stop_reason }, usage: { output_tokens: 5 } }),
     event("message_stop", {}),
   ].join("");

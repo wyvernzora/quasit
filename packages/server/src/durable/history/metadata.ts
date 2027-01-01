@@ -78,6 +78,14 @@ export async function readRunPage(
   return { runs, ...(found.length > limit && last && { next: { createdAt: last.createdAt, id: last.workflowID } }) };
 }
 
+/** The run of this ID, or nothing if there is none. It reads the library's listing once and the marks once. */
+export async function readRun({ library, interruptions }: RunMetadataSources, id: string) {
+  const ask = async () => library.listWorkflows({ ...metadataOfRuns, workflowIDs: [id] });
+  const marksOf = async () => interruptions.readMany([id]);
+  const run = (await guarded(ask())).find(isOwnRun);
+  return run && runMetadata(run, (await guarded(marksOf())).get(id));
+}
+
 /** The library's own filter also lets a workflow pass that names no application. */
 const isOwnRun = ({ applicationName, workflowName }: WorkflowStatus) =>
   applicationName === metadataOfRuns.applicationName && workflowName === metadataOfRuns.workflowName;

@@ -2022,6 +2022,46 @@ person to see. Nothing serves it yet, and it is no ground to go on with a run or
 - It uses the sessions of `openSealedReads`, which should be at least as many as the places of all readers on
   them.
 
+### The tree of one run
+
+`runTreeReader` in `src/durable/history/tree/` answers one run as a tree, for a person to see: its calls and the
+turns of its agents in their order, each within the call that made it, and what its models used. Nothing serves it
+yet. It reads [the saved steps](#the-saved-steps-of-one-run) within the limits above, and once more if the run went on
+before its status was listed. It answers the run as [the lists](#lists-and-statistics) show it, the tree, and why it is
+`incomplete`, or the `failure`.
+
+- **Status.** If the status is still another than that of the steps, the run is shown as it was when they were read. A
+  run whose steps say that its root failed is never shown as succeeded, whatever its status says. A skipped run has no calls, used nothing
+  and is not `incomplete`.
+- **A turn** is one request to a model and its answer, with the messages that are new since the turn before, the calls
+  that the answer asks for and what the tools replied to them. Reasoning is left out. An answer that is lost, or a
+  request that was not sent, is an empty message of the assistant with `stopReason: "error"`, and the next turn does
+  not repeat what was asked. A request that failed shows only what it asked, and one for a summary of the conversation
+  is a retry without messages. A message has the time at which its request was issued.
+- **Usage** is counted once for each request, retries and summaries included. It is not `complete` if a request is under
+  way, was lost, was given up after it was sent, ended in an error or told nothing of its use. What is known of such a
+  request still counts. One that was not sent used nothing. If no step says whether a request that failed was sent, such
+  as one that failed for a limit, its use is not known either.
+- **Names, drivers and the codes of errors** are shown to all who may see the run, since its lists show such things too.
+  Inputs, outputs and the text that a tool reported are payloads, and shown only if the caller discloses them. Receipts,
+  digests, step names and the messages of errors are in no tree.
+- **The conversation** of a run that is no test is shown only if the caller discloses it, the run was admitted with
+  `captureConversation` on, and the server has it on now. A setting that is changed later can so hide a conversation but
+  not reveal one. `admittedToShowConversation` in `src/saved/read/` tells the second for a run of saved tasks, from the
+  settings that it is pinned to, and says no if those are gone or have another digest. If it cannot be told, the answer
+  is `unavailable`. Of a [test run](#test-runs), only the caller's disclosure counts. Whoever discloses a conversation
+  discloses what is said in it too, such as the run's input, and the inputs and results of the calls that an agent made.
+- **What is not shown is kept all the same.** A run goes on by its steps, so these hold its whole conversation, sealed,
+  whatever the setting says. `captured: false` in a fact, and `redacted` in the tree, mean that it may not be shown and
+  not that it was never stored.
+- **`uncertainEffect`** marks a call that may have changed something outside of the run though no result says so: one
+  that was handed over and then failed, a change of what the server stores that ended for its time, or for a limit that
+  its answer went over, or one that has no result in a run that has ended. Only the call of a tool that could reach outside has it,
+  so neither a task, nor the server's own tools that only read or ran on a test's private state, nor a tool that a test
+  answered itself.
+- `callId` joins a call with what the agent asked for. It is left out if the conversation is, and if fewer calls were
+  made than the answer asked for, since no step says which.
+
 ### Deletion
 
 `deleteWorkflows` in `src/durable/maintenance/` has the library delete the workflows that it is given, and not

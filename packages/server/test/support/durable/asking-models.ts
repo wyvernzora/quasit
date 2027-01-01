@@ -9,7 +9,7 @@ import type { HostedOptions } from "./hosting.ts";
 import { model, modelKey } from "./model-server.ts";
 
 /** An inference task that may call `desk/look`, and has to answer with whether it is done. */
-const askingTask = {
+export const askingTask = {
   "tasks/jobs/root/task.yaml": `description: Asks\ndriver: inference\nmodel: ${model}\ninput: { type: object }
 output: { type: object, properties: { done: { type: boolean } }, required: [done] }
 tools:\n${binding("look", "desk/look")}`,
@@ -20,8 +20,11 @@ tools:\n${binding("look", "desk/look")}`,
 export const look = { call: "look", input: {} };
 export const submit = (input: JsonObject = { done: true }) => ({ call: "submit_response", input });
 
-export const admittedAsking = async (stored: Hosted, { connections }: Desk) =>
-  admitted(stored, await repository(askingTask), { connections, input: { note: "sentinel-input" } });
+export const admittedAsking = async (
+  stored: Hosted,
+  { connections }: Desk,
+  files: Record<string, string> = askingTask,
+) => admitted(stored, await repository(files), { connections, input: { note: "sentinel-input" } });
 
 /** A host whose requests to models go to the provider, and have a key unless the options say otherwise. */
 export const askingProcess = (

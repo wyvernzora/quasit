@@ -5,7 +5,7 @@ import { stepTags } from "../../step-name.js";
 import type { RunTrace, ShownStep } from "../inspect/trace.js";
 
 import type { CloseFact, InvocationFact, RunFact } from "./facts.js";
-import { type Draft, isGivenUp, Requests } from "./requests.js";
+import { type Draft, Requests } from "./requests.js";
 
 /**
  * What the saved steps of a run tell, in their order. What they say of messages is in the facts only if the run's
@@ -92,9 +92,12 @@ class StepFacts {
 
 /**
  * Whether the server can have stored a change whose call failed with this. Its time can end while that is committed, and
- * the answer is held to the limit of the run's bytes only after it.
+ * the answer is charged and held to the limit of the run's bytes only after it. A call that was cancelled, or is over a
+ * limit without a charge, never had its turn.
  */
-const mayFollowChange = (body: object) => isGivenUp(body) || ("error" in body && body.error === codes.limit);
+const mayFollowChange = (body: FrameBodies["result"] | FrameBodies["close"]) =>
+  "error" in body &&
+  (body.error === codes.timeout || (body.error === codes.limit && "chargedBytes" in body && body.chargedBytes > 0));
 
 const callerOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 

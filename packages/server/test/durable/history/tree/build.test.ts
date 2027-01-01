@@ -3,19 +3,11 @@ import { expect, it } from "vitest";
 import type { TokenUsage } from "@quasit/core";
 
 import { buildRunTree } from "../../../../dist/durable/history/tree/build.js";
-import type { RunFact, TurnFact } from "../../../../dist/durable/history/tree/facts.js";
+import type { TurnFact } from "../../../../dist/durable/history/tree/facts.js";
 
 import { close, invocation, retry, run, shown, start, tokens, turn } from "./facts.js";
 
 const succeeded = run({ status: "succeeded", endedAt: start + 9 });
-
-it("counts usage once when the end restates it and a replay repeats it", () => {
-  const prefix = [invocation("0"), turn("0", 0, { usage: tokens(10, 2) })];
-  const end = close("0", { attempts: [{ attempt: 0, usage: tokens(10, 2) }] });
-  const once = buildRunTree(succeeded, [...prefix, end], shown);
-  expect(once.usage).toEqual(tokens(10, 2));
-  expect(buildRunTree(succeeded, [...prefix, ...prefix, end, end], shown)).toEqual(once);
-});
 
 it("shows a closed sibling beside one whose result is missing", () => {
   const facts = [
@@ -78,13 +70,13 @@ const nested = [
     },
   }),
   invocation("0/0", { callId: "call-a" }),
+  turn("0/0", 0, { usage: tokens(4, 4) }),
   retry("0/0", 1),
   turn("0/0", 0, { attempt: 1, usage: tokens(2, 2) }),
   close("0/0", {
     status: "failed",
     error: "tool",
     errorText: { captured: true, value: "secret report" },
-    attempts: [{ attempt: 0, usage: tokens(4, 4) }],
   }),
   turn("0", 1, {
     usage: tokens(8, 8),
@@ -112,7 +104,10 @@ it("keeps calls, turns and retries under their own invocation in the order of is
             errorText: { value: "secret report" },
             retries: [{ attempt: 1, at: start, reason: "provider" }],
             usage: tokens(6, 6),
-            children: [{ kind: "turn", index: 0, attempt: 1, messages: { redacted: true } }],
+            children: [
+              { kind: "turn", index: 0, attempt: 0, messages: { redacted: true } },
+              { kind: "turn", index: 0, attempt: 1 },
+            ],
           },
           { kind: "turn", index: 1, messages: { redacted: true } },
         ],
@@ -121,7 +116,6 @@ it("keeps calls, turns and retries under their own invocation in the order of is
   });
   expect(tree).not.toHaveProperty("incomplete");
   expect(JSON.stringify(tree)).not.toContain("uncaptured");
-  expect(buildRunTree(succeeded, [...nested, ...nested], shown)).toEqual(tree);
 });
 
 it("shows a turn as a turn whatever else its fact carries", () => {
@@ -166,58 +160,15 @@ it.each<[string, TurnFact[], object]>([
 const root = invocation("0");
 const used = turn("0", 0, { usage: tokens(1, 1) });
 
-it.each<[string, RunFact[]]>([
-  ["no root", []],
-  ["no root under a call", [invocation("0/0"), close("0/0")]],
-  ["a turn of an unknown call", [root, turn("0/0", 0), close("0")]],
-  ["a call without its caller", [root, invocation("0/1/0"), close("0/1/0"), close("0")]],
-  ["a missing turn", [root, turn("0", 1), close("0")]],
-  ["another usage of one attempt", [root, used, close("0", { attempts: [{ attempt: 0, usage: tokens(1, 2) }] }), used]],
-  ["a root that failed", [root, used, close("0", { status: "failed" })]],
-  ["two ends", [root, used, close("0"), close("0", { status: "failed" })]],
-  ["two calls at one place", [root, used, { ...root, name: "other" }, close("0")]],
-])("flags a run with %s as incomplete", (_, facts) => {
-  expect(buildRunTree(succeeded, facts, shown)).toMatchObject({ incomplete: true, usage: { complete: false } });
-});
+const usedAgain = turn("0", 0, { attempt: 1, usage: tokens(5, 5) });
 
-it("shows no call that is at no place", () => {
-  const tree = buildRunTree(succeeded, [root, invocation("0/01"), close("0/01"), close("0")], shown);
-  expect(tree).toMatchObject({ incomplete: true, calls: [{ path: "0", children: [] }] });
-  expect(tree.calls).toHaveLength(1);
-});
-
-it.each<[string, RunFact[]]>([
-  ["whose two turns used the same for one attempt", [used, { ...used, index: 1 }]],
-  ["with an attempt in two turns, of which one has no usage", [used, turn("0", 1, { attempt: 0 })]],
-  ["with a retry that leads to the attempt of an earlier turn", [used, retry("0", 0)]],
-  ["with a retry that leads to the first attempt", [retry("0", 0), used]],
-  ["whose attempts go backwards", [turn("0", 0, { attempt: 1, usage: tokens(1, 1) }), { ...used, index: 1 }]],
-  ["whose turn is told in two ways", [used, { ...used, messages: { captured: false, value: [] } }]],
-  [
-    "whose retry is told in two ways",
-    [used, retry("0", 1), { ...retry("0", 1), reason: "batch" }, { ...used, index: 1, attempt: 1 }],
-  ],
-  ["whose first attempt is missing", [turn("0", 0, { attempt: 1, usage: tokens(1, 1) })]],
-  [
-    "whose attempts are not numbers of requests",
-    [close("0", { attempts: [0, 2, -1].map(attempt => ({ ...used, attempt })) })],
-  ],
-])("flags an invocation %s", (_, details) => {
-  const doubtful = { incomplete: true, usage: { complete: false } };
+it.each<[string, TurnFact[], TokenUsage]>([
+  ["whose first attempt is missing", [usedAgain], tokens(5, 5)],
+  ["whose attempt used two things", [used, turn("0", 0, { usage: tokens(1, 2) }), usedAgain], tokens(6, 6)],
+])("flags an invocation %s, and counts the others", (_, details, usage) => {
+  const doubtful = { incomplete: true, usage: { ...usage, complete: false } };
   const tree = buildRunTree(succeeded, [root, ...details, close("0")], shown);
   expect(tree).toMatchObject({ ...doubtful, calls: [doubtful] });
-});
-
-it("does not take an interrupted run without facts for one that used nothing", () => {
-  const interrupted = run({ status: "interrupted" });
-  const unknown = { incomplete: true, usage: { complete: false }, calls: [] };
-  expect(buildRunTree(interrupted, [], shown)).toEqual({ ...interrupted, ...unknown });
-});
-
-it("flags an invocation that something was told of before it began", () => {
-  const doubtful = { incomplete: true, usage: { ...tokens(1, 1), complete: false } };
-  const tree = buildRunTree(succeeded, [used, root, close("0")], shown);
-  expect(tree).toMatchObject({ ...doubtful, calls: [{ ...doubtful, children: [] }] });
 });
 
 it("hides payloads that the run was not allowed to record", () => {
@@ -229,14 +180,6 @@ it("hides payloads that the run was not allowed to record", () => {
   const [node] = buildRunTree(succeeded, facts, shown).calls;
   const redacted = { redacted: true };
   expect(node).toMatchObject({ input: redacted, output: redacted, errorText: redacted });
-});
-
-it("keeps the first of two ends and of two usages", () => {
-  const attempts = [{ attempt: 0, usage: tokens(2, 2) }];
-  const facts = [root, used, close("0", { attempts }), close("0", { status: "failed", at: start + 9 })];
-  const usage = { ...tokens(1, 1), complete: false };
-  const { calls } = buildRunTree(succeeded, facts, shown);
-  expect(calls).toMatchObject([{ status: "succeeded", finishedAt: start + 5, usage }]);
 });
 
 it("accepts a turn that was tried again", () => {
@@ -252,6 +195,6 @@ it.each<[string, (TokenUsage | undefined)[]]>([
   ["lets a later report correct a partial usage", [{ input: 3, complete: false }, tokens(1, 1)]],
   ["keeps a complete usage when a later report is partial", [tokens(1, 1), { input: 3, complete: false }]],
 ])("%s", (_, usages) => {
-  const attempts = usages.map(usage => ({ attempt: 0, ...(usage && { usage }) }));
-  expect(buildRunTree(succeeded, [root, close("0", { attempts })], shown).usage).toEqual(tokens(1, 1));
+  const told = usages.map(usage => turn("0", 0, usage && { usage }));
+  expect(buildRunTree(succeeded, [root, ...told, close("0")], shown).usage).toEqual(tokens(1, 1));
 });

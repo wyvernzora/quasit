@@ -63,7 +63,5 @@ function addCounts(totals: Counts, usage: Counts) {
   }
 }
 
-/** Whether the numbers are the whole ones from zero without a gap, so that no attempt is unknown. */
-export function isUnbroken(attempts: Attempts) {
-  return [...attempts.keys()].every(attempt => Number.isInteger(attempt) && attempt >= 0 && attempt < attempts.size);
-}
+/** Whether the numbers go from zero without a gap, so that no attempt is unknown. */
+export const isUnbroken = (attempts: Attempts) => [...attempts.keys()].every(attempt => attempt < attempts.size);

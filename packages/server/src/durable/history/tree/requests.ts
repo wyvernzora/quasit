@@ -131,8 +131,7 @@ const callIdsIn = (message: ReturnType<typeof conversationMessage>) =>
     : [];
 
 /** What ends a call or a request because nobody waits for it any more. */
-export const isGivenUp = (body: object) =>
-  "error" in body && (body.error === codes.timeout || body.error === codes.cancelled);
+const isGivenUp = (body: object) => "error" in body && (body.error === codes.timeout || body.error === codes.cancelled);
 
 /**
  * What a request used, or nothing if nobody knows. What was told of one that was sent and did not end as a whole answer
