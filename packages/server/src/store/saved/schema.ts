@@ -1,9 +1,12 @@
 import type { Queryable } from "../queryable.js";
 
+import { reviewTable } from "./reviews/schema.js";
+
 /**
- * Saved tasks and cases, the sets that hold them, and which set and settings are in force. Every row but the head is
- * written once and never changed. An ID is opaque text that says nothing of the content, a digest is text that the
- * caller computed, and authored content is bytes, so that it reads back exactly. Every statement is idempotent.
+ * Saved tasks and cases, the sets that hold them, and which set and settings are in force. Every row but the head and
+ * a review is written once and never changed. An ID is opaque text that says nothing of the content, a digest is text
+ * that the caller computed, and authored content is bytes, so that it reads back exactly. Every statement is
+ * idempotent.
  *
  * A foreign key repeats columns of the row it names where the two must agree on them, so the unique keys that begin
  * with a primary key are there to be referenced. Each key that references a row has an index, since whatever deletes
@@ -77,10 +80,12 @@ CREATE TABLE IF NOT EXISTS quasit_validation (
 CREATE INDEX IF NOT EXISTS quasit_validation_snapshot ON quasit_validation (snapshot_id);
 CREATE INDEX IF NOT EXISTS quasit_validation_settings ON quasit_validation (settings_id);
 CREATE INDEX IF NOT EXISTS quasit_validation_expiry ON quasit_validation (expires_at);
+${reviewTable}
 -- One line of history: a single first activation, and at most one successor of each. A predecessor is the seq of the
 -- activation before, which is always lower, so that not even rows of one statement can name each other in a loop. The
 -- cause decides which scope its validation must have, so that evidence of one change of the settings is never taken for
--- a check of the tasks. An installation starts by nobody's order, and everything after that has an actor.
+-- a check of the tasks. An installation starts by nobody's order, and everything after that has an actor. Other code
+-- becomes live by its own finished review alone, which is of the same actor, snapshot, settings and evidence.
 CREATE TABLE IF NOT EXISTS quasit_activation (
   id text PRIMARY KEY,
   seq bigint GENERATED ALWAYS AS IDENTITY UNIQUE,
@@ -93,11 +98,17 @@ CREATE TABLE IF NOT EXISTS quasit_activation (
   validation_scope text NOT NULL
     GENERATED ALWAYS AS (CASE cause WHEN 'operation' THEN 'operation' ELSE 'full' END) STORED,
   activated_at double precision NOT NULL DEFAULT extract(epoch FROM now()) * 1000,
+  review_id text UNIQUE,
+  message text,
   CONSTRAINT quasit_activation_has_actor CHECK ((actor IS NULL) = (cause = 'start') AND actor <> ''),
   CONSTRAINT quasit_activation_starts_once CHECK ((predecessor IS NULL) = (cause = 'start')),
+  CONSTRAINT quasit_activation_is_reviewed CHECK ((review_id IS NOT NULL) = (cause IN ('publication', 'rollback'))),
+  CONSTRAINT quasit_activation_has_message CHECK ((message IS NOT NULL) = (cause IN ('publication', 'rollback'))),
   UNIQUE NULLS NOT DISTINCT (predecessor),
   FOREIGN KEY (validation_id, snapshot_id, settings_id, validation_scope)
-    REFERENCES quasit_validation (id, snapshot_id, settings_id, scope)
+    REFERENCES quasit_validation (id, snapshot_id, settings_id, scope),
+  FOREIGN KEY (review_id, cause, actor, snapshot_id, settings_id, validation_id)
+    REFERENCES quasit_review (id, operation, actor, snapshot_id, settings_id, finished_validation_id)
 );
 CREATE INDEX IF NOT EXISTS quasit_activation_snapshot ON quasit_activation (snapshot_id);
 CREATE INDEX IF NOT EXISTS quasit_activation_settings ON quasit_activation (settings_id);

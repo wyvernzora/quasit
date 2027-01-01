@@ -2,6 +2,7 @@ import type { Client } from "pg";
 import { expect, it } from "vitest";
 
 import { withPostgres } from "../../support/store/database.js";
+import { insertReview } from "../../support/store/reviews.js";
 
 import { contents, initialize, savedTables } from "./fixture.js";
 
@@ -46,9 +47,10 @@ withPostgres("the tables of a saved installation", url => {
     const taskVersion = "quasit_snapshot_task_version_id_task_id_name_fkey";
     const caseVersion = "quasit_snapshot_case_version_id_case_id_task_id_fkey";
     const validation = "quasit_activation_validation_id_snapshot_id_settings_id_va_fkey";
+    await insertReview(session, "next", "full");
     const activate = (snapshotId: string, settingsId: string, validationId: string) =>
-      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
-       SELECT 'next', seq, '${snapshotId}', '${settingsId}', '${validationId}', 'publication', 'someone'
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
+       SELECT 'next', seq, '${snapshotId}', '${settingsId}', '${validationId}', 'publication', 'someone', 'next', ''
        FROM quasit_activation WHERE id = '${live.activationId}'`;
     await expectRefused(session, observer, [
       ["INSERT INTO quasit_snapshot_task VALUES ('new', 'task a', 'b1', 'b')", foreignKey, taskVersion],
@@ -100,9 +102,12 @@ withPostgres("the tables of a saved installation", url => {
     const pair = `'${live.snapshotId}', '${live.settingsId}'`;
     await session.query(`INSERT INTO quasit_validation VALUES
       ('whole', ${pair}, 'full', 'checked', 1), ('one change', ${pair}, 'operation', 'decided', 1)`);
+    await insertReview(session, "publication", "whole");
+    await insertReview(session, "rollback", "whole", "rollback");
     const activate = (cause: string, actor: string, validationId: string, predecessor = "seq") =>
-      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
-       SELECT 'next', ${predecessor}, snapshot_id, settings_id, '${validationId}', '${cause}', ${actor}
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
+       SELECT 'next', ${predecessor}, snapshot_id, settings_id, '${validationId}', '${cause}', ${actor},
+         ${["publication", "rollback"].includes(cause) ? `'${cause}', ''` : "NULL, NULL"}
        FROM quasit_activation`;
     const validation = "quasit_activation_validation_id_snapshot_id_settings_id_va_fkey";
     await expectRefused(session, observer, [
@@ -125,16 +130,59 @@ withPostgres("the tables of a saved installation", url => {
     ]);
   });
 
+  it("let other code become live by a finished review of exactly it, and by each review once", async () => {
+    const { session, observer } = await savedTables(url());
+    const { live } = await initialize(session);
+    await session.query(`
+      INSERT INTO quasit_snapshot VALUES ('new', 'digest new');
+      INSERT INTO quasit_validation VALUES ('first', 'new', '${live.settingsId}', 'full', 'checked', 1),
+        ('second', 'new', '${live.settingsId}', 'full', 'checked', 1)`);
+    await insertReview(session, "finished", "first");
+    await insertReview(session, "open", "first");
+    await insertReview(session, "of another actor", "first");
+    await session.query(`
+      UPDATE quasit_review SET basis = NULL WHERE id = 'open';
+      UPDATE quasit_review SET actor = 'another' WHERE id = 'of another actor'`);
+    const activate = (id: string, validationId: string, provenance: string) =>
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, actor, cause, review_id,
+         message)
+       SELECT '${id}', max(seq), 'new', '${live.settingsId}', '${validationId}', 'someone', ${provenance}
+       FROM quasit_activation`;
+    const review = "quasit_activation_review_id_cause_actor_snapshot_id_settin_fkey";
+    await expectRefused(session, observer, [
+      [activate("next", "first", "'publication', NULL, ''"), check, "quasit_activation_is_reviewed"],
+      [activate("next", "first", "'publication', 'finished', NULL"), check, "quasit_activation_has_message"],
+      [activate("next", "first", "'publication', 'open', ''"), foreignKey, review],
+      [activate("next", "first", "'rollback', 'finished', ''"), foreignKey, review],
+      [activate("next", "second", "'publication', 'finished', ''"), foreignKey, review],
+      [activate("next", "first", "'publication', 'of another actor', ''"), foreignKey, review],
+      // Evidence of a review is as good as that of an activation.
+      [
+        "DELETE FROM quasit_validation WHERE id = 'first'",
+        foreignKey,
+        "quasit_review_validation_id_snapshot_id_settings_id_valida_fkey",
+      ],
+      ["UPDATE quasit_review SET validation_id = NULL WHERE id = 'finished'", check, "quasit_review_finished"],
+    ]);
+    await session.query(activate("next", "first", "'publication', 'finished', ''"));
+    await expectRefused(session, observer, [
+      [activate("again", "first", "'publication', 'finished', ''"), uniqueKey, "quasit_activation_review_id_key"],
+      ["DELETE FROM quasit_review WHERE id = 'finished'", foreignKey, review],
+    ]);
+  });
+
   it("refuse a second first activation, a second successor, a second head and a dangling one", async () => {
     const { session, observer } = await savedTables(url());
-    await initialize(session);
-    const activate = (id: string, predecessor: string, provenance = "'publication', 'someone'") =>
-      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+    const { live } = await initialize(session);
+    await insertReview(session, "next", live.validationId);
+    await insertReview(session, "other", live.validationId);
+    const activate = (id: string, predecessor: string, provenance = `'publication', 'someone', '${id}', ''`) =>
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
        SELECT '${id}', ${predecessor}, snapshot_id, settings_id, validation_id, ${provenance}
        FROM quasit_activation WHERE predecessor IS NULL`;
     await session.query(activate("next", "seq"));
     await expectRefused(session, observer, [
-      [activate("other", "NULL", "'start', NULL"), uniqueKey, "quasit_activation_predecessor_key"],
+      [activate("other", "NULL", "'start', NULL, NULL, NULL"), uniqueKey, "quasit_activation_predecessor_key"],
       [activate("other", "seq"), uniqueKey, "quasit_activation_predecessor_key"],
       ["INSERT INTO quasit_workspace SELECT * FROM quasit_workspace", uniqueKey, "quasit_workspace_pkey"],
       [
@@ -149,10 +197,14 @@ withPostgres("the tables of a saved installation", url => {
 
   it("refuse activations that name a later one, themselves or none", async () => {
     const { session, observer } = await savedTables(url());
-    await initialize(session);
+    const { live } = await initialize(session);
+    await insertReview(session, "one", live.validationId);
+    await insertReview(session, "two", live.validationId);
     const activateTwo = (one: string, two: string) =>
-      `INSERT INTO quasit_activation (id, seq, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
-       OVERRIDING SYSTEM VALUE SELECT given.*, snapshot_id, settings_id, validation_id, 'publication', 'someone'
+      `INSERT INTO quasit_activation (id, seq, predecessor, snapshot_id, settings_id, validation_id, cause, actor,
+         review_id, message)
+       OVERRIDING SYSTEM VALUE
+       SELECT given.*, snapshot_id, settings_id, validation_id, 'publication', 'someone', given.column1, ''
        FROM quasit_activation AS initial, LATERAL (VALUES ('one', 8, ${one}), ('two', 9, ${two})) AS given
        WHERE initial.predecessor IS NULL`;
     await expectRefused(session, observer, [

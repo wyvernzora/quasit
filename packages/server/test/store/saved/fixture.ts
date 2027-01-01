@@ -16,6 +16,7 @@ const tables = [
   "quasit_snapshot_case",
   "quasit_settings_version",
   "quasit_validation",
+  "quasit_review",
   "quasit_activation",
   "quasit_workspace",
 ];

@@ -15,6 +15,7 @@ import { start } from "../../../support/saved/preparations.js";
 import { id } from "../../../support/saved/saving.js";
 import { unasked } from "../../../support/saved/subjects.js";
 import { withPostgres } from "../../../support/store/database.js";
+import { insertReview } from "../../../support/store/reviews.js";
 
 const hourMs = 3_600_000;
 const damaged = { message: "Stored evidence is not of what it is stored for" };
@@ -75,13 +76,16 @@ withPostgres("the evidence of a check", (url, databaseName) => {
   it("can be activated only as a whole one, and the empty one of the start proves nothing", async () => {
     const { workspace, read, full, again, test } = await validated();
     const { pool, bootstrapValidation } = workspace;
-    const activate = (validationId: string) =>
-      pool.query(
-        `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
-         SELECT $1, live.seq, saved.snapshot_id, saved.settings_id, saved.id, 'publication', 'someone'
+    const activate = async (validationId: string) => {
+      await insertReview(pool, validationId, validationId);
+      return pool.query(
+        `INSERT INTO quasit_activation
+           (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
+         SELECT $1, live.seq, saved.snapshot_id, saved.settings_id, saved.id, 'publication', 'someone', $1, ''
          FROM quasit_validation AS saved, quasit_activation AS live WHERE saved.id = $1`,
         [validationId],
       );
+    };
     await expect(activate(test.validationId)).rejects.toMatchObject({ code: "23503" });
     expect((await activate(full.validationId)).rowCount).toBe(1);
     await expect(pool.query("DELETE FROM quasit_validation WHERE id = $1", [full.validationId])).rejects.toMatchObject({

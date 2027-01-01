@@ -18,6 +18,7 @@ import type { PostgresOptions } from "../../../dist/store/open/postgres.js";
 import { plainContract } from "../saved/contract.js";
 import { accept, key } from "../saved/saving.js";
 import { openPool, randomName } from "../store/database.js";
+import { insertReview } from "../store/reviews.js";
 
 import type { decisions } from "./decisions.js";
 
@@ -51,13 +52,15 @@ export async function savedRows(db: Queryable) {
 /** Make the draft live, as a publication does. */
 async function publishDraft(db: Queryable) {
   const id = randomUUID();
+  const live = "FROM quasit_workspace AS head JOIN quasit_activation AS live ON live.id = head.live_activation";
+  await db.query(`INSERT INTO quasit_validation SELECT $1, head.draft_snapshot, live.settings_id, 'full', '' ${live}`, [
+    id,
+  ]);
+  await insertReview(db, id, id);
   await db.query(
-    `WITH head AS (SELECT head.draft_snapshot, live.seq, live.settings_id
-        FROM quasit_workspace AS head JOIN quasit_activation AS live ON live.id = head.live_activation),
-      checked AS (INSERT INTO quasit_validation SELECT $1, draft_snapshot, settings_id, 'full', '' FROM head),
-      activated AS (INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
-        SELECT $1, seq, draft_snapshot, settings_id, $1, 'publication', 'someone' FROM head RETURNING id)
-      SELECT FROM activated`,
+    `INSERT INTO quasit_activation
+       (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
+     SELECT $1, live.seq, head.draft_snapshot, live.settings_id, $1, 'publication', 'someone', $1, '' ${live}`,
     [id],
   );
   await db.query(
