@@ -93,6 +93,8 @@ CREATE TABLE IF NOT EXISTS quasit_failure_event (
     ELSE name IS NOT NULL AND num_nonnulls(failed_task_id, task, source, workflow_id) = 0
   END)
 );
+CREATE INDEX IF NOT EXISTS quasit_failure_event_order
+  ON quasit_failure_event (occurred_at, kind COLLATE "C", subject COLLATE "C", episode);
 `;
 
 const insertEvent = `INSERT INTO quasit_failure_event
