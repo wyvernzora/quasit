@@ -8,7 +8,6 @@ import {
   type SelectedTask,
 } from "../../durable/admission/selectors.js";
 import type { Queryable } from "../../store/queryable.js";
-import { publishedCheck } from "../../store/saved/admitted/basis.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
 import { selectionLimits } from "../check/read/limits.js";
@@ -16,6 +15,7 @@ import { selectedRecords } from "../check/read/selection.js";
 import { storedTask } from "../check/stored-task.js";
 import type { CheckSubject } from "../check/subject.js";
 import type { ObjectId } from "../identity/ids.js";
+import { isOfCheck, liveChecks } from "../recheck/covering.js";
 import { caseDigest, decodeCase, type StoredCase } from "../save/authored.js";
 
 import { recomputedSelectors, type WrittenTask } from "./recomputed.js";
@@ -43,25 +43,30 @@ function reachOf(selectors: RunSelectors) {
   return { kind: "test", root: selectors.root, ...(selected && { caseId: selected.id }) } as const;
 }
 
-/** Which of its activation and its check a live run was not admitted by, or nothing if both belong together. */
-async function differingCheck(db: Queryable, { basis, snapshot, settings, validation }: RunSelectors) {
+/**
+ * The check that a live run was admitted by, which is one that runs of its activation can rest on. Nothing for a test.
+ * What this server prepares tasks for is not asked, as the run has what it was admitted with.
+ */
+async function admittingCheck(db: Queryable, { basis, snapshot, settings, validation }: RunSelectors) {
   if (basis.kind !== "live") {
     return undefined;
   }
   const pair = { activationId: basis.activationId, snapshotId: snapshot.id, settingsId: settings.id };
-  const published = await publishedCheck(db, pair);
-  if (!published) {
-    return "basis";
+  const checks = await liveChecks(db, pair);
+  const check = checks.find(({ validationId }) => validationId === validation.id);
+  if (!check) {
+    throw new RunRefusal("selection_mismatch", checks.length === 0 ? "basis" : "validation");
   }
-  return published.validationId === validation.id ? undefined : "validation";
+  return check;
 }
 
 /** That it has expired says nothing against a run that it admitted, so nobody asks here whether it still holds. */
 async function evidenceFor(db: Queryable, selectors: RunSelectors) {
+  const check = await admittingCheck(db, selectors);
   const { basis, snapshot, validation } = selectors;
   const scope = basis.kind === "live" ? ({ kind: "review" } as const) : reachOf(selectors);
   const evidence = await readEvidence(db, validation.id, { snapshotId: snapshot.id, scope });
-  if (!evidence) {
+  if (!evidence || (check && !isOfCheck(evidence, check))) {
     throw new RunRefusal("damaged_record");
   }
   // Before it says which versions are read.
@@ -122,7 +127,6 @@ function provenCase(selected: SelectedCase, { cases }: Records) {
  */
 export async function provenRun(db: Queryable, selectors: RunSelectors): Promise<ProvenRun> {
   await selectedSettings(db, selectors.settings);
-  requireSame(await differingCheck(db, selectors));
   const evidence = await evidenceFor(db, selectors);
   const members = await memberRows(db, selectors.snapshot.id);
   if (!members) {
