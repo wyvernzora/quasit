@@ -27,6 +27,7 @@ export interface TestContext {
  * that is another one after each change. It holds no credential.
  */
 export interface CheckContext {
+  /** Of a stored version of the settings. With the `id` of any other, no evidence can be stored. */
   readonly settings: { readonly id: string; readonly digest: string };
   readonly generations: {
     readonly policy: string;
