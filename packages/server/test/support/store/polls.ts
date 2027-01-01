@@ -1,10 +1,8 @@
 import type { PoolClient } from "pg";
-import { expect } from "vitest";
 
 import type { Json } from "@quasit/core";
 
 import { inTransaction } from "../../../dist/durable/admission/transaction.js";
-import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
 import type { PollOwner } from "../../../src/durable/changes/owner.js";
 import type { PostgresStores } from "../../../src/store/open/postgres.js";
 import { occupancySchema } from "../../../src/store/occupancy/schema.js";
@@ -16,7 +14,7 @@ import type { LivePoll, Present } from "../../../src/store/polls/live.js";
 import { type PollRequest, reservePoll } from "../../../src/store/polls/reserve.js";
 import { requestStop } from "../../../src/store/polls/stop.js";
 import type { Confirmation, Observation } from "../../../src/triggers/progress/choice.js";
-import { type decisions, replace, runNamed } from "../durable/decisions.js";
+import { type decisions, runNamed } from "../durable/decisions.js";
 import { savedWorkspace } from "../durable/saves.js";
 import { stream } from "../trigger-progress.js";
 
@@ -101,20 +99,10 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
     return decide(({ db }) => reservePoll(db, request, present));
   }
 
-  /** Do the work on the server's session, whose next commit never arrives, or arrives and only its answer is lost. */
-  async function loseCommit(arrives: boolean, work: () => Promise<unknown>) {
-    replace(workspace.session, "COMMIT", async query => {
-      await (arrives && query("COMMIT"));
-      throw new Error("Query read timeout");
-    });
-    await expect(work()).rejects.toThrow(UnknownCommitError);
-  }
-
   return {
     ...workspace,
     live,
     present,
-    loseCommit,
     asRival,
     change: (given: Partial<LivePoll>) => {
       live.now = live.now && { ...live.now, ...given };

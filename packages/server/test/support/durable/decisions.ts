@@ -3,6 +3,7 @@ import { beforeAll, expect, vi } from "vitest";
 
 import { openDatabase, type RunsDatabase } from "../../../dist/durable/start-up/database.js";
 import { openPostgres, type PostgresOptions, type PostgresStores } from "../../../dist/store/open/postgres.js";
+import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
 import type { Transaction } from "../../../dist/durable/admission/transaction.js";
 import type { Queryable } from "../../../dist/store/queryable.js";
 import { asAdmin } from "../store/database.js";
@@ -30,7 +31,19 @@ export function decisions(url: () => string, databaseName: string) {
       const stores = await openPostgres(url() + parameters, { ...patient, ...options });
       // The first client that connects. The pool connects none until a store queries.
       const session = connect.mock.contexts[0] as Client;
-      return { stores, session, database: { client: library.client, decide: stores.decide } };
+      return {
+        stores,
+        session,
+        database: { client: library.client, decide: stores.decide },
+        /** Do the work, whose next commit on the session never arrives, or arrives and only its answer is lost. */
+        loseCommit: async (arrives: boolean, work: () => Promise<unknown>) => {
+          replace(session, "COMMIT", async query => {
+            await (arrives && query("COMMIT"));
+            throw new Error("Query read timeout");
+          });
+          await expect(work()).rejects.toThrow(UnknownCommitError);
+        },
+      };
     } finally {
       connect.mockRestore();
     }
