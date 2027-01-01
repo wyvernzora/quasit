@@ -648,6 +648,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
   The types say `readonly`. A caller that casts that away and empties `changed` removes a task from
   the next check. No caller exists yet. A fix would copy the coverage where it is kept.
+- **The author of a draft that cannot be checked is not told why.** The feed in
+  `packages/server/src/saved/check/draft/feed.ts` tries a pending check again every 5 minutes for as
+  long as the draft waits. That goes for a save whose tasks come to more than 64 MiB, which only a
+  smaller draft can help, and for a version that always ends the process that prepares it. The reason
+  goes to `onFailure` and not to the draft. Nothing opens the checks yet. A fix would keep the last
+  reason beside the pending check, show it, and not repeat what only another save can change. A retry
+  keeps its time when the draft is asked for again in between and fails once more, so two attempts can
+  come close together.
+- **A server that is killed during a check delays the next feedback by about six minutes.** The
+  claim in `packages/server/src/store/saved/validation/attempts.ts` holds for two minutes, and the
+  next server is told `busy` until then, so its feed waits for its next turn. An orderly stop leaves
+  no claim. A fix would try again when the claim runs out.
+- **A database clock that is set back prolongs the claims, the pins and the evidence of checks.** All
+  three end by the clock of the database, so each holds for as much longer as it went back. Evidence
+  is still bound to its context, so it allows nothing that has changed meanwhile. A full fix needs a
+  time that the database cannot set back.
+- **Nothing removes the expired evidence of checks.** Each test and each review with nothing wrong
+  adds a row to `quasit_validation`, which also keeps its snapshot from being deleted. Nothing checks
+  for an operator yet. A fix would remove the expired rows to which no activation refers, which the
+  index on `expires_at` finds.
+- **After a check that took too long, the next one can fail too.** A check that passes its time limit
+  counts as timed out, but the process can still be working on it
+  (`packages/server/src/saved/check/run/runner.ts`). Until that ends, the check of another selection is
+  `unavailable` or `busy`. A check that was still reading then can also go on to list contracts and to
+  start that process, even once the server is closing. What it finds is dropped. A fix would end the
+  reading and the process with the check.
+- **Every version of a snapshot is read on the thread of the server, and its cases without a
+  limit.** `storedCalls` (`packages/server/src/saved/check/read/selection.ts`) decodes every task,
+  and `packages/server/src/store/saved/validation/membership.ts` reads every case for its name,
+  whatever the scope. The tasks may come to 64 MiB. The bytes of the cases have no limit but that of
+  each one and the 10,000 members, so a snapshot with many large ones keeps the server busy before
+  the limit on what a check reads applies. A fix would count their bytes with those of the tasks.
+- **Who asks for a check while the server stops can be told of a closing database.** The close in
+  `packages/server/src/saved/check/open.ts` waits for the check and not for its callers, so the
+  stores can close before a caller has looked at its request again, or between its pin and its place
+  in the queue. The caller then gets an error and no result, and its pin stays until it expires, an
+  hour at most. What the check stored stands. A fix would wait for the callers too.
+- **A stop while many tasks are being prepared claims and releases each of those that are left.**
+  The loop in `packages/server/src/saved/prepare/attempt/coordinator.ts` goes on after the preparer
+  has closed, with two decisions for each task. With 195 tasks left that took 1.5 seconds, so it can
+  be a minute for the largest snapshot. A fix would end the loop at the first answer of a closed
+  preparer.
+- **Feedback in a form that a server does not know leaves the draft without any until its next save.**
+  Only an older server that follows a newer one meets it, and nothing has a second form yet
+  (`packages/server/src/store/saved/validation/feedback.ts`). A fix would ask for the check again.
 - **The tree of a durable run is built by recursion over nested calls.** `invocationNode` and
   `isPending` in `packages/server/src/durable/history/tree/build.ts` call themselves once for each
   level of nesting, and `isDeepStrictEqual` in `evidence.ts` beside it does so for each level of a
@@ -1096,7 +1141,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   still store its outcome, which nobody was told otherwise. One case is left of a claim whose attempt
   was told `stale`: it ran out between the look of a decision and the retire or release in that same
   decision, so the row keeps it until the next decision counts it. That attempt has ended, so the
-  version gets no attempt more than three and only stays `busy` for longer. Refusing an end that is
+  version only stays `busy` for longer. Refusing an end that is
   further away than the lease would catch only a clock that went back by more than was left of the
   claim; a full fix needs a time that the database cannot set back.
 - **A damaged stored diagnostic keeps the other tasks of a call from being prepared.**
@@ -2108,6 +2153,9 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   over the limit takes the limit from the code. And with the authored bytes handed to the process
   without a copy (`worker/preparer.ts`) every case passes too. The code is right in all three. A fix
   would add the cases.
+- **The checks of saved versions were never shown against a live tool server.** The tests give the
+  interfaces of outside tools by a stand-in for `ContractSource`. A test with a local MCP server would
+  show that the listing of a connection reaches a check as the interface that its evidence names.
 - **Two properties of the decisions of a preparation have no test that fails for them.**
   `claimMember`, `finishClaim` and the other decisions in
   `packages/server/src/saved/prepare/attempt/decisions.ts` call `lockHeads` first. Removing a call
@@ -2115,7 +2163,7 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   transaction against a decision that is under way. And `returnClaim` gives a claim that is released
   the failures that it began with. With none in their place every test passes, since no test returns a
   held claim after a failure, and a runner that answers `busy` between failures would then keep the
-  limit of three attempts from being reached. The code does both rightly. Tests would hold the lock in
+  wait between attempts from growing. The code does both rightly. Tests would hold the lock in
   another session and show that the decision waits, and return a held claim after a failure.
 - **No test ends a host while the commit of a local change is in flight.**
   `packages/server/test/durable/host/local-writes.test.ts` kills the host before the commit is sent,
