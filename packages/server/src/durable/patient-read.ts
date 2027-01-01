@@ -62,9 +62,16 @@ async function checkStopped(id: string, closing: AbortSignal) {
 /** A check fails with an error that has the error of its query as its cause. */
 export const isPassingCheck = (error: unknown) => error instanceof Error && isPassing(failure(error.cause));
 
-/** What `read` answers, however long the database takes. No step of the run may be under way. */
-export const readPatiently = <T>(id: string, asked: PatientRead<T>, reading: Reading) =>
-  patiently(id, asked, reading, () => refuseStopped(id, reading));
+/**
+ * What `read` answers, however long the database takes. No step of the run may be under way. For what is no run, give
+ * what `refuse` is to look at between two tries.
+ */
+export const readPatiently = <T>(
+  id: string,
+  asked: PatientRead<T>,
+  reading: Reading,
+  refuse = () => refuseStopped(id, reading),
+) => patiently(id, asked, reading, refuse);
 
 /** `refuse` comes between two tries, and what it throws is not tried again. */
 async function patiently<T>(

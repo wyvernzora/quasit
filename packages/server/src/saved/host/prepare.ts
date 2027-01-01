@@ -3,18 +3,17 @@ import type { Evaluating, LoadedRun } from "../../durable/evaluation.js";
 import { openSavedRun } from "../../durable/frames/saved-run/argument.js";
 import { askedOf } from "../../durable/host/loaded.js";
 import type { KeyRing } from "../../durable/key-ring.js";
-import { type Reading, readPatiently } from "../../durable/patient-read.js";
+import type { Reading } from "../../durable/patient-read.js";
 import { uncoded } from "../../durable/safe-failure.js";
-import { oneAtATime, type Queue } from "../../server/one-at-a-time.js";
-import { isPassing } from "../../store/failure.js";
+import { oneAtATime } from "../../server/one-at-a-time.js";
 import { type SavedEnvelope, savedEnvelope } from "../load/envelope.js";
 import { loadRun } from "../load/run.js";
 import { enterWorkflow } from "../occupancy/enter.js";
 import { readCase } from "../read/case.js";
-import { refusalIn } from "../read/refusal.js";
 import type { ServerTool } from "../start/start.js";
 
 import { carriedOut, type CarryingHost } from "./carried.js";
+import { readSaved, type SavedReader } from "./reading.js";
 import { refuseUnadmitted, type TakenRun } from "./taken.js";
 
 /** What the server has now. It can only carry out what a run was admitted with, and has no say in that. */
@@ -24,34 +23,19 @@ export interface SavedPreparingHost extends CarryingHost {
   readonly tools: readonly ServerTool[];
 }
 
-const waiting = { msg: "run waiting for its saved versions", code: "saved_versions_unavailable" };
-
-interface Preparing extends SavedPreparingHost {
-  /** The saved versions of one run can take as much memory as the largest ones may, so no two are read at once. */
-  readonly reads: Queue;
-}
-
-/** Read what the run was admitted with, however long the database takes. Once the runs close no other read begins. */
-function readSaved<T>({ reads }: Preparing, { id }: TakenRun, read: () => Promise<T>, reading: Reading) {
-  const readInTurn = () =>
-    reads.run(() => {
-      reading.closing.throwIfAborted();
-      return read();
-    });
-  return readPatiently(id, { read: readInTurn, isPassing, waiting }, reading).catch((error: unknown) => {
-    throw refusalIn(error) ?? error;
-  });
-}
+interface Preparing extends SavedPreparingHost, Pick<SavedReader, "reads"> {}
 
 /** What the run was asked. Only a test of a saved case has that read, once. */
-function askingOnce(host: Preparing, run: TakenRun) {
-  const { body } = run;
+function askingOnce(host: Preparing, { id, body }: TakenRun) {
   const { selectors } = body;
+  const { reads } = host;
   // No other run waits for its turn here, since it may have to end, or to stop, while another reads.
   const hasCase = selectors.basis.kind === "test" && selectors.basis.case !== null;
   const read = async (reading: Reading) => {
     const readProven = () =>
-      readSaved(host, run, () => readCase(host.db, selectors), reading).catch(uncoded("The case could not be read"));
+      readSaved({ id, reads, reading }, () => readCase(host.db, selectors)).catch(
+        uncoded("The case could not be read"),
+      );
     const proven = hasCase ? await readProven() : null;
     return savedEnvelope(body, proven);
   };
@@ -63,7 +47,7 @@ function askingOnce(host: Preparing, run: TakenRun) {
 async function isToRun(host: Preparing, run: TakenRun, reading: Reading) {
   const { workflow: workflowId } = run.body;
   if (workflowId === null) {
-    await readSaved(host, run, () => refuseUnadmitted(run, host.db), reading);
+    await readSaved({ id: run.id, reads: host.reads, reading }, () => refuseUnadmitted(run, host.db));
     return true;
   }
   return (await enterWorkflow(host.changes.sessions, { run, workflowId }, reading)) === "run";
@@ -80,7 +64,7 @@ async function loaded(
   if (!(await isToRun(host, run, reading))) {
     return undefined;
   }
-  const saved = await readSaved(host, run, () => loadRun(host, body), reading);
+  const saved = await readSaved({ id, reads: host.reads, reading }, () => loadRun(host, body));
   return carriedOut(host, { owner: () => runOwner(id), body, test, reading }, saved);
 }
 

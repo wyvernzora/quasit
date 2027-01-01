@@ -942,10 +942,10 @@ that is set or deleted by its own route moves no count.
 
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
 workflow or for a test, the schedule of a workflow, a poll and a failure.
-[The schedules](#schedules-of-saved-workflows) and the API of saved tasks call it. No server opens either yet, nor
-[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues. Whoever does has to open that first, also
-if the runs are then held: nothing is admitted before, since only then do the unfinished runs have
-[their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
+[The schedules](#schedules-of-saved-workflows) call it, and so do [the polls](#how-a-poll-is-carried-out) and the API of
+saved tasks. No server opens any of them yet, nor [what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it
+queues. Whoever does has to open that first, also if the runs are then held: nothing is admitted before, since only then
+do the unfinished runs have [their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
 [the terms](#what-a-run-may-use), checks the input against the schema of the task, and seals the argument. What the
@@ -1249,7 +1249,8 @@ check that nobody accepted counts for nothing.
 
 ## Progress of polls
 
-`src/store/polls/` keeps how far a source was read, and decides every poll once. Nothing calls it yet: the served
+`src/store/polls/` keeps how far a source was read, and decides every poll once.
+[What carries out a poll](#how-a-poll-is-carried-out) calls it, and nothing that is served calls that yet: the served
 [workflows](#workflows) keep their cursor in the trigger store as before. It has two tables:
 
 | Table                 | What it holds                                                                                       |
@@ -1283,6 +1284,53 @@ only tests create it yet.
 6. `reconcilePolls` lets go of the polls that an earlier server left. One that was not decided becomes `interrupted`,
    also if it was to stop. It relies on `owner_generation` in `quasit_workspace`, which every server has to raise once
    it holds the database lock and before it reserves a poll. No server does so yet.
+
+### How a poll is carried out
+
+`savedPolls` in `src/saved/polls/` carries out one poll of a saved workflow for each `decisionId` that it is asked for.
+Nothing opens it yet, and no timer asks it.
+
+1. **The workflow** is worked out from what is live, before each transaction and again in it if something else is live by
+   then. A source that [may not run](#what-a-run-may-use) or declares no array `items` cannot be polled. Nor can one
+   whose connections are being installed, until that is done.
+2. **The poll is reserved**, unless it was stopped before. If nobody knows whether that was committed, the lock of the
+   database is lost with it, and the source is not asked. The next server lets go of a reservation that arrived.
+3. **The source** is evaluated, with the settings of the producer and the cursor as its input. It is not a run: nothing
+   it does is recorded, it is in no history, and nobody evaluates it a second time. What it does passes
+   [the same checks](#a-check-before-each-request) as what a run does, with the poll as the owner: each request, each
+   [local write](#local-writes) and each charge for a [model](#requests-to-models). Its time is that of the limits of its
+   task, in which a database that is away as its tasks are read is waited for. If a request finds its connection being
+   replaced, the source is stopped and the poll is `superseded`. One that finds the new one installed goes on with that.
+4. **The poll is decided**, and its run queued in the same transaction by [`slotOf`](#starts-of-runs-of-saved-tasks) with
+   the items and the leases that the source holds. A failure is decided as soon as it is known. The workflow is then free
+   once nothing of the source goes on. Until a target that is being installed is ready, the decision is asked for twice
+   a second for 30 seconds, and so is one that fails. The run has the same ID each time. The source is not asked again.
+
+If the decision still fails after that, the workflow stays occupied until `reconcilePolls`, and the log says `poll not
+decided`. It also says so if nobody knows whether the decision was committed, since the lock of the database is lost
+with it. Each poll that is known to be decided has the one line `poll ended`, with the workflow, the outcome, the code
+of a failure and the ID of the run. `stop` records that a poll is to stop and ends its source. `close` does so for all
+of them, and resolves once nothing of them goes on, however long a tool takes to let go. Whoever asks for a `stop` waits
+for it, since `close` does not.
+
+Each source of a workflow has a cursor of its own, which belongs to the stream that it was read from. When one of these
+changes, the next poll is `unconfirmed` until an operator chooses whether to keep the cursor:
+
+| Evidence              | What it is made from                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `account`             | The ID and the account of each connection that the source uses.                                                                       |
+| `destination`         | The ID, the driver and the address of each of them.                                                                                   |
+| `sourceClosureDigest` | What is written and prepared of the source and of each task that it can reach, and those connections with the header of their secret. |
+| `format`              | The ABI that the source was built for.                                                                                                |
+| `contract`            | The output schema of the source.                                                                                                      |
+| `settingsDigest`      | The settings of the producer.                                                                                                         |
+
+What is written of a task is its code or prompt, its options, its description, both of its schemas, its limits and its
+tools, so a change of any of these gives up the cursor too.
+
+A new name of a task, a connection or the workflow changes none of this, and neither does another value of a secret for
+the same account. They do not give up a cursor. What both tasks execute and are given, and the counts of their access, are the
+`binding` instead: a change of it while a poll goes on supersedes that poll, and keeps the cursor.
 
 ## Decisions of schedules
 
@@ -1947,7 +1995,8 @@ best one of its own.
 Who makes a change is a `ChangeOwner`, which comes from the host and never from a task. A run is one by its ID
 and claim. The other kind is the poll of a trigger, by the ID of its decision, the process that won it and all
 that was decided. It has to be what its locked reservation says, which has to be running and not stopped.
-`reservePoll` makes [such an owner](#progress-of-polls), and nothing calls it yet.
+`reservePoll` makes such an owner, which is the one of all that the source of
+[a poll](#how-a-poll-is-carried-out) does.
 
 ### Local changes
 

@@ -25,7 +25,7 @@ import { epoch, startingWorkspace, type StartingWorkspace, takingItems } from ".
 
 const plain = { type: "object" } as const;
 /** The server's own tools that change something. */
-export const changingIds = { "kv/set": id("b4"), "lease/claim": id("b5") } as const;
+export const changingIds = { "kv/set": id("b4"), "lease/claim": id("b5"), "lease/release": id("b6") } as const;
 
 /** A server on loopback with the tool `send`, which answers with what it was sent once `onSend` has settled. */
 async function mailServer() {
@@ -118,8 +118,12 @@ const edits = [
 /** What the settings of the mail connection are changed to. */
 type Mail = Readonly<Record<string, unknown>>;
 
-/** An installation whose runs send letters to a server on loopback, with tasks for them, all of it live. */
-export async function runningWorkspace(url: string, opening: ReturnType<typeof decisions>) {
+/** An installation whose runs send letters to a server on loopback, with tasks for them and `own`, all of it live. */
+export async function runningWorkspace(
+  url: string,
+  opening: ReturnType<typeof decisions>,
+  own: readonly unknown[] = [],
+) {
   const server = await mailServer();
   const workspace = await startingWorkspace(url, opening);
   const { answers, installing, mailId, offer, operating, proven, publish, requesting, save, workflowId } = workspace;
@@ -143,7 +147,7 @@ export async function runningWorkspace(url: string, opening: ReturnType<typeof d
   const listed = { tool: "send", description: "", input: plain, output: plain };
   answers.set(mailId, { state: "listed", destination: server.url, contracts: "1", tools: [listed] });
   await installing({ op: "switchWorkflow", workflowId, enabled: false }, connection);
-  const { result } = completedSave(await save({ edits }));
+  const { result } = completedSave(await save({ edits: [...edits, ...own] }));
   await publish(await proven(undefined, result.draftId));
   const taskIds = new Map(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
   const versionOf = (name: string) => result.tasks.find(task => task.name === name)?.versionId ?? "";
@@ -152,10 +156,10 @@ export async function runningWorkspace(url: string, opening: ReturnType<typeof d
   const caseOf = (name: string) => cases.get(name) ?? { caseId: "", versionId: "" };
   const provenHere = (scope?: Parameters<typeof proven>[0], snapshotId = result.draftId) => proven(scope, snapshotId);
   const saved = { draftId: result.draftId, caseOf, taskOf, versionOf };
-  const own = { ...saved, connection, proven: provenHere };
+  const live = { ...saved, connection, proven: provenHere };
   // The library looks for the tables of the server where its URL leads.
   const { connectionString = "" } = workspace.pool.options;
-  return { ...workspace, ...own, server, url: connectionString, keyValues: postgresKeyValueStore(workspace.pool) };
+  return { ...workspace, ...live, server, url: connectionString, keyValues: postgresKeyValueStore(workspace.pool) };
 }
 
 export type RunningWorkspace = Awaited<ReturnType<typeof runningWorkspace>>;
@@ -217,7 +221,7 @@ export async function launched(
     await runs.close(0);
   });
   return {
-    ...{ runs, log, connections: host.connections },
+    ...{ runs, log, host, connections: host.connections },
     output: async (runId: string) => outputOf(runId, await runs.result(runId)),
   };
 }
