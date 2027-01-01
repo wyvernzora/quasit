@@ -34,6 +34,9 @@ SET draft_snapshot = $1, draft_seq = draft_seq + 1, visible_seq = visible_seq + 
 const advanceLive = `UPDATE quasit_workspace
 SET live_activation = $1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 
+const advanceCode = `UPDATE quasit_workspace
+SET live_activation = $1, code_seq = code_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
+
 function headsOf(rows: readonly unknown[]): WorkspaceHeads {
   const [row] = rows as readonly HeadRow[];
   if (!row) {
@@ -62,3 +65,7 @@ export const selectDraft = async (session: Queryable, draftId: string) =>
 /** Make a stored activation live whose snapshot is the one that was, and answer the heads after it. */
 export const selectOperation = async (session: Queryable, activationId: string) =>
   headsOf((await guarded(session.query(advanceLive, [activationId]))).rows);
+
+/** Make a stored activation of other code live, and answer the heads after it. The draft is as it was. */
+export const selectCode = async (session: Queryable, activationId: string) =>
+  headsOf((await guarded(session.query(advanceCode, [activationId]))).rows);

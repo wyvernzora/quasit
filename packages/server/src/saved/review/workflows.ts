@@ -26,12 +26,12 @@ function blockedBefore({ workflowId, blockers }: Blocked, broken: Judgement["bro
 /**
  * Judge the code of the candidate beside what is live, both under the settings of the review. Nothing where the context
  * is no longer the one that it was opened in. What keeps a task from being executed is only known once it was prepared,
- * so the candidate has to be checked before.
+ * so the candidate has to be checked before. `held` has the names of the secrets that there were then.
  */
-export async function reviewedWorkflows(
+export async function judgeWorkflows(
   { reads, rules }: Pick<Reviewing, "reads" | "rules">,
   { snapshotId, liveId, settingsId, contextId }: ReviewSelection,
-): Promise<ReviewedWorkflows | undefined> {
+): Promise<{ readonly workflows: ReviewedWorkflows; readonly held: readonly string[] } | undefined> {
   const context = await rules.contextOf(reads, { kind: "review" });
   if (contextIdOf(context) !== contextId) {
     return undefined;
@@ -45,5 +45,5 @@ export async function reviewedWorkflows(
   };
   const live = await activatedPair(reads, liveId);
   const { moves, broken, blocked } = judge(await sideOf(live.snapshotId), await sideOf(snapshotId));
-  return { moves, broken, blocked: blocked.flatMap(one => blockedBefore(one, broken)) };
+  return { workflows: { moves, broken, blocked: blocked.flatMap(one => blockedBefore(one, broken)) }, held };
 }

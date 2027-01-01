@@ -17,7 +17,10 @@ import { liveGates, type LiveReads, type LiveSettings, readLive } from "./read.j
 
 /** What is open, and the connections behind it, of the settings that are live. */
 export interface LiveInstallation {
-  /** What a change of the settings closes its gates with. It is then installed here, once it has committed. */
+  /**
+   * What a change of the settings or a publication closes its gates with. What it closed is then installed here, once it
+   * has committed.
+   */
   readonly gates: GateCloser;
   /**
    * Prepare work on every dependency of `closure`, which are IDs of `gateIds`. It holds the connections among them, by

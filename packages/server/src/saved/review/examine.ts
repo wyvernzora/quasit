@@ -25,7 +25,7 @@ import { openedOf, type OpenedReview } from "./opened.js";
 import type { Reviewing } from "./reviewing.js";
 import { conflictSeen } from "./standing.js";
 import type { StoredReview } from "./stored.js";
-import { type ReviewedWorkflows, reviewedWorkflows } from "./workflows.js";
+import { judgeWorkflows, type ReviewedWorkflows } from "./workflows.js";
 
 /** Which review, and who looks at it. Nobody but its actor is told that there is one. */
 export interface ReviewReference {
@@ -90,15 +90,15 @@ async function viewOf(
   { candidate }: ComparedMembers,
   evidence: CheckEvidence | undefined,
 ): Promise<Omit<ReviewView, "changes"> | undefined> {
-  const workflows = await reviewedWorkflows(reviewing, stored);
-  if (!workflows) {
+  const judged = await judgeWorkflows(reviewing, stored);
+  if (!judged) {
     return undefined;
   }
   const ran = decodeBasis(stored)?.cases.map((one): SelectedCase => ({ ...one, outcome: "passed" }));
   return {
     review: openedOf(stored, stored.expiresAt),
     cases: ran ?? (await selectedCases(reviewing, stored, candidate)),
-    workflows,
+    workflows: judged.workflows,
     required: evidence ? requiredItems(evidence) : [],
     acknowledged: stored.acknowledged,
   };

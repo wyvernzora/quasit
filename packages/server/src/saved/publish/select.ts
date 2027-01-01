@@ -73,7 +73,8 @@ export async function readBasis(
   return { reviewId: stored.id, basis, proof: { evidence, keys: stampKeys(basis.protected ?? []) } };
 }
 
-function settledOutcome(requestId: string, found: Exclude<Lookup, { status: "unseen" }>): PublicationOutcome {
+/** What is decided about the command already, whatever became of it. */
+export function settledOutcome(requestId: string, found: Exclude<Lookup, { status: "unseen" }>): PublicationOutcome {
   if (found.status === "pending") {
     return { state: "pending", requestId, heads: found.heads };
   }

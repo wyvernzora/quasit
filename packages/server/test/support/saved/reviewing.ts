@@ -45,7 +45,7 @@ export function opened(outcome: OpeningOutcome): OpenedReview {
   return outcome.result;
 }
 
-interface GivenExamination {
+export interface GivenExamination {
   readonly actor?: string;
   readonly check?: (subject: CheckSubject) => Promise<CheckResult>;
 }

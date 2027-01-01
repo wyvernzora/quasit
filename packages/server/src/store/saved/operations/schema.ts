@@ -2,10 +2,10 @@ import type { Queryable } from "../../queryable.js";
 import { secretsTable } from "../../secrets/schema.js";
 
 /**
- * How often what an operator decided has changed, so that whatever was decided under an earlier answer can be told from
- * what holds now, also where the answers are equal. Each counter only ever goes up, by the transaction that appends the
- * activation, and its first value is 1. A row is never deleted: one that is retired, revoked or deleted keeps the next
- * thing with its identity from starting at a count that something old still has.
+ * How often what is live for a workflow, an access or a secret has changed, so that whatever was decided under an
+ * earlier answer can be told from what holds now, also where the answers are equal. Each counter only ever goes up, by
+ * the transaction that appends the activation, and its first value is 1. A row is never deleted: one that is retired,
+ * revoked or deleted keeps the next thing with its identity from starting at a count that something old still has.
  *
  * - A workflow has two. The action is what it does when it fires, and the timer is when it fires by itself. The timer
  *   took effect at effective_at, in epoch milliseconds of the database's clock, and no earlier instant is its to fire.
