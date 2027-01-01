@@ -12,26 +12,13 @@ import {
   startOfWorkflow,
   waiting,
 } from "../../support/saved/occupying.js";
-import { carryingOut, launched, queued, type RunningWorkspace } from "../../support/saved/run-host.js";
+import { carryingOut, launched, queued } from "../../support/saved/run-host.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
-interface Ending {
-  readonly what: string;
-  /** Done once the run is queued, and what the call of its tool does. */
-  readonly before?: (workspace: RunningWorkspace, runId: string) => Promise<unknown>;
-  readonly onSend?: () => Promise<never>;
-  readonly message: string;
-}
-
 const digest = "UPDATE quasit_run_admission SET digest = repeat('0', 64) WHERE run_id = $1";
 const ofAnother = "UPDATE dbos.workflow_status SET application_version = 'another' WHERE workflow_uuid = $1";
-const endings: readonly Ending[] = [
-  { what: "fails", onSend: () => Promise.reject(new Error("No letters")), message: "tool" },
-  { what: "is refused", before: ({ pool }, runId) => pool.query(digest, [runId]), message: "run_damaged" },
-  { what: "is cancelled before it begins", before: askToStop, message: "cancelled" },
-];
 
 withPostgres("a workflow whose runs may not overlap", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -55,21 +42,29 @@ withPostgres("a workflow whose runs may not overlap", (url, databaseName) => {
     expect(next?.startAt).toBeGreaterThanOrEqual(ran?.endAt ?? Infinity);
   });
 
-  it.each(endings)("is free once its run $what", async ({ before, onSend, message }) => {
+  it.each([
+    { ending: "fails", message: "tool" },
+    { ending: "is refused", message: "run_damaged" },
+  ])("is free once its run $ending", async ({ ending, message }) => {
     const { workspace, runId } = await waiting(url(), opening);
-    Object.assign(workspace.server.present, onSend && { onSend });
-    await before?.(workspace, runId);
-    const { runs } = await launched(workspace);
-    const ended = expect(runs.result(runId)).rejects.toThrow(message);
-    if (message === "cancelled") {
-      // Nothing of it has begun, so that no end of an attempt tells of this.
-      await ended;
-      await isFree(workspace);
-    }
-    runs.ready();
-    await ended;
+    workspace.server.present.onSend = () => Promise.reject(new Error("No letters"));
+    await (ending === "is refused" && workspace.pool.query(digest, [runId]));
+    const { runs } = await carryingOut(workspace);
+    await expect(runs.result(runId)).rejects.toThrow(message);
     await isFree(workspace);
   });
+
+  // Nothing of it has begun, so that no end of an attempt tells of this.
+  it.each(["a request", "the library, which tells nobody"])(
+    "is free once its run is stopped in the queue by %s",
+    async by => {
+      const { workspace, runId } = await waiting(url(), opening);
+      const { runs } = await launched(workspace);
+      await (by === "a request" ? askToStop(workspace, runId) : runs.cancel(runId));
+      await expect(runs.result(runId)).rejects.toThrow("cancelled");
+      await isFree(workspace);
+    },
+  );
 
   it("is free after a launch of another epoch, which leaves the run that waits as it is", async () => {
     const { workspace, runId } = await waiting(url(), opening);
