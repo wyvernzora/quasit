@@ -1039,11 +1039,39 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   reviews.** All four end by the clock of the database, so each holds for as much longer as it went
   back. Evidence and a review are still bound to their context, so they allow nothing that has changed
   meanwhile. A full fix needs a time that the database cannot set back.
-- **Nothing removes the expired evidence of checks.** Each test, each review and each new check of live
-  code with nothing wrong adds a row to `quasit_validation`, which also keeps its snapshot from being
-  deleted. Nothing checks for an operator yet. A fix would remove the expired rows to which no
-  activation, no review and no row of `quasit_abi_recheck` refers, which the index on `expires_at`
-  finds.
+- **A kind of record whose deletion fails each time keeps the kinds after it.** `keepCollecting` in
+  `packages/server/src/saved/collection/keep.ts` begins each pass with the evidence of checks, then
+  takes snapshots and then receipts, and ends at the first failure. The log tells of it once. No stored
+  state is known that fails each time. A fix would go on with the next kind.
+- **Records that come faster than they are deleted keep the kinds after them.** `keepCollecting` in
+  `packages/server/src/saved/collection/keep.ts` deletes one kind until nothing of it is left to go,
+  before it begins with the next. One transaction takes 200 pieces of evidence, 3 snapshots or 5,000
+  receipts, and they follow one another without a pause. One record of the kind that becomes due during
+  each transaction is enough, which is 7 to 50 in a second, without a pause. A fix would take one step
+  of each kind in turn.
+- **What is kept lies before what may go.** Each transaction that deletes evidence reads the expired
+  rows from the oldest on, and passes those that a run, a review, an activation or an accepted check of
+  live code still names (`packages/server/src/store/saved/collect.ts`). With 99,000 that are kept, it
+  held the lock of the workspace for 115 to 155 ms, and without statistics for up to 560 ms. There is at
+  least one in each hour. A fix would mark the evidence that is kept.
+- **Commands that were sent while the clock of the database was ahead can refuse later ones.** The
+  receipt of such a command has a window in the future. If `retireReceipts` in
+  `packages/server/src/store/saved/receipts/store.ts` deletes it before the clock is put right, every
+  command without a receipt whose window ends by then is `expired`. It takes a clock that is ahead for
+  more than a day while commands come and the collection runs. To lower the floor would let a deleted
+  command be carried out a second time. A fix would be a command that begins another `restore_epoch`, of
+  which no earlier ID is.
+- **A clock that is ahead and put right takes reviews, pins and evidence that were still good.**
+  `collectEvidence` and `collectSnapshots` in `packages/server/src/store/saved/collect.ts` go by the
+  clock of the database. An hour ahead is enough for a review and what was acknowledged in it, and 25
+  for the evidence of a check. Whoever worked with it opens the review or runs the check again. A start
+  that waited behind the collection with such evidence fails once as `23503` in place of an answer, and
+  a publication that had read its review already as `internal`. Nothing is allowed that should not be. A
+  fix would be a limit to how far the clock may go between two passes.
+- **No test shows that receipts are deleted 5,000 at a time.** Without the `LIMIT` of `retireFinished`
+  and `deleteEarlier` in `packages/server/src/store/saved/receipts/store.ts` every test passes.
+  Everybody who saves would then wait while a day of receipts goes. Batches of 5,000 and 1 were seen by
+  hand. A fix would delete one more than that in a test.
 - **Nothing bounds how many reviews one actor opens.** Each opening adds a row to `quasit_review` that
   keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). The server does not
   mount the operations that open them yet. A fix would refuse an opening while the actor has too many
@@ -1051,13 +1079,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **Each opening of a review looks at every review that was ever published.** `removeExpiredReviews`
   (`packages/server/src/store/saved/reviews/store.ts`) finds the rows by `expires_at`, and a published
   review expires within the hour while its row stays for good. So each opening reads them all, under the
-  lock of the workspace: 72 ms with 20,000 of them in one run. A fix would mark the published ones in
-  their row and leave them out.
+  lock of the workspace: 72 ms with 20,000 of them in one run. Each transaction that deletes evidence or
+  snapshots does so too (`packages/server/src/store/saved/collect.ts`). They delete all that expired
+  without a publication at once, which took 160 ms with 100,000, and one for snapshots may also pass
+  every snapshot that is kept. A fix would mark the published ones in their row and leave them out.
 - **Two looks at one review at the same time can check its candidate twice.** `examineReview`
   (`packages/server/src/saved/review/examine.ts`) reads the review before it compares what the candidate
   changes. If another look finishes the review in between, this one still checks and answers what the
-  other one stored. The evidence that it found stays without a review, as evidence that has expired
-  does. A fix would read the review again before the check.
+  other one stored. The evidence that it found stays without a review until a day after it expired. A
+  fix would read the review again before the check.
 - **A decision on a review reads its whole basis under the lock.** To publish, to accept what the review
   requires and to send the command of an opening again each call `readReview`
   (`packages/server/src/store/saved/reviews/store.ts`), which fetches the bytes of the basis while it
@@ -1314,12 +1344,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   kept among those who wait. Nothing is stored and the same request can be sent again. Nothing serves
   a save yet. A fix would prepare one save at a time.
 - **A delete of a snapshot that does not hold the workspace can deadlock with a pin being acquired.**
-  `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` locks the workspace and then
-  the snapshot. A session that deletes the present draft's snapshot without the lock of the workspace
-  locks the snapshot first and then waits for the workspace in its foreign key check, so Postgres ends
-  one of the two with `40P01`, which may be the acquisition. Every writer in the tree takes the
-  workspace first, and nothing deletes snapshots yet. A fix is that whatever deletes them does the
-  same.
+  `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` locks the workspace and then the
+  snapshot. A session that deletes the present draft's snapshot without the lock of the workspace locks
+  the snapshot first and then waits for the workspace in its foreign key check, so Postgres ends one of
+  the two with `40P01`, which may be the acquisition. Every writer in the tree takes the workspace
+  first, and so does the collection, which alone deletes snapshots. A fix is that whatever else deletes
+  them does the same.
 - **A lifetime of a pin near the largest safe integer is stored a fraction of a millisecond short.**
   `acquirePin` in `packages/server/src/store/saved/validation/pins.ts` accepts any whole number of
   milliseconds, and Postgres turns 9,007,199,254,740,971 of them into an interval 504 microseconds
@@ -1600,8 +1630,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `unreferencedCondition` in `packages/server/src/store/saved/collect.ts` counts a row as a reference
   when its column for the snapshot's ID is set. With a composite foreign key that does not cascade its
   delete and of which another column is null, Postgres holds no reference, yet the snapshot is not
-  collected while that row is there. No table has such a key yet, and nothing calls the collection. A
-  fix would require every column of the key to be set.
+  collected while that row is there. The admission of a run has such a key, without a case where there
+  is none, and its key to the root keeps the snapshot all the same. A fix would require every column of
+  the key to be set.
+- **A key to evidence by anything but its ID would not keep it.** `readReferences` in
+  `packages/server/src/store/saved/collect.ts` reads the foreign keys to `id`, or of a member to its
+  `snapshot_id`. A table that referenced `quasit_validation` by another unique key that sets its columns
+  to null on a delete would lose what it references. There is no such unique key. A fix would compare by
+  the columns of the key itself.
 - **A version that something else references when its snapshot is collected can stay for good.**
   `collectSnapshots` in `packages/server/src/store/saved/collect.ts` looks only at the versions of the
   snapshots that it deletes. A version that a row outside any snapshot references at that moment stays,
@@ -1619,15 +1655,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   collection.** `collectSnapshots` in `packages/server/src/store/saved/collect.ts` locks the row of the
   head, then the tables in the mode of a delete, then the expired pins and attempts at a check, then
   snapshots, their task members and their case members, and last the case versions and task versions
-  that it deletes, with what came of preparing these. A transaction that holds one of the later rows and
-  then asks for the head waits for the collection while the collection waits for it, and Postgres ends
-  one of them with `40P01`. The same holds without a row: a transaction that adds a foreign key to one
-  of these tables, or builds an index on one, and then asks for the head or adds a key to another of
-  them holds a lock of a table that the collection waits for. Nothing applies the schema of the saved
-  tables at a start yet, and a start holds a lock that no other process shares. Were that schema applied
-  while another process collects, a statement of a later version that appended such a table after the
-  indexes could fail so; today's schema has none. Nothing calls the collection yet. A fix is that every
-  writer, and every transaction that adds a key to these tables, takes the head first.
+  that it deletes, with what came of preparing these. `collectEvidence` beside it locks the head, the
+  table of evidence, the expired reviews and then the evidence. A transaction that holds one of the
+  later rows and then asks for the head waits for the collection while the collection waits for it, and
+  Postgres ends one of them with `40P01`. The same holds without a row: a transaction that adds a
+  foreign key to one of these tables, or builds an index on one, and then asks for the head or adds a
+  key to another of them holds a lock of a table that the collection waits for. Nothing applies the
+  schema of the saved tables at a start yet, and a start holds a lock that no other process shares. Were
+  that schema applied while another process collects, a statement of a later version that appended such
+  a table after the indexes could fail so; today's schema has none. No server opens the collection yet.
+  A fix is that every writer, and every transaction that adds a key to these tables, takes the head
+  first.
 - **A save of the draft can deadlock with a transaction that adds foreign keys to two of the saved
   tables.** `draftInserts` in `packages/server/src/store/saved/draft/write.ts` inserts task versions,
   then case versions, then the snapshot and its members, and each insert locks its table in the mode
@@ -2531,13 +2569,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   U+FFFD in bytes, so without it the principal `"\ud800"` would share the window and the receipts of the
   principal `"�"`. The code is right today. A fix would add two rows for a principal to the cases that
   are "not made for" an ill-formed operation.
-- **No test shows that the retirement of receipts leaves an older restore epoch alone.** The test "are
-  retired in one restore epoch without a change to another" in
-  `packages/server/test/store/saved/receipts/store.test.ts` retires a later epoch than the one of its
-  command, whose receipt has no floor to be deleted by. If `retireReceipts` in
-  `packages/server/src/store/saved/receipts/store.ts` deleted every epoch up to the one it is given,
-  every test would pass. A fix would retire the older epoch first, so that its receipt could be
-  deleted, and then retire the later one.
 - **No test shows that a subject recovers while another of its kind still fails.** The test "ends the
   episode of the subject that recovers, and of no other of its kind" in
   `packages/server/test/store/notices/events.test.ts` checks that the other subject is still failing,
