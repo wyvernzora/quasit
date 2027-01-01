@@ -4,6 +4,7 @@ import type { keepTelling } from "../../runs/notices/telling.js";
 import type { Schedules } from "../../saved/schedules/open.js";
 import { stage } from "../stages.js";
 
+import type { keepPolling } from "./polling.js";
 import type { keepUp } from "./upkeep.js";
 
 interface Closable {
@@ -22,9 +23,10 @@ export interface Opened {
   runs: Pick<DurableRuns, "close">;
   upkeep: ReturnType<typeof keepUp>;
   collecting: Closable;
-  telling: Pick<ReturnType<typeof keepTelling>, "look" | "blockers" | "close">;
+  telling: Pick<ReturnType<typeof keepTelling>, "look" | "ask" | "blockers" | "close">;
   expiring: Closable;
   schedules: Schedules;
+  polls: ReturnType<typeof keepPolling>;
 }
 
 async function closeAll(opened: Partial<Opened>, runs: Promise<CloseResult>) {
@@ -35,10 +37,10 @@ async function closeAll(opened: Partial<Opened>, runs: Promise<CloseResult>) {
       return undefined;
     });
   const { stores, sessions, sealed, live, inference } = opened;
-  const { preparer, checks, upkeep, collecting, telling, expiring, schedules } = opened;
+  const { preparer, checks, upkeep, collecting, telling, expiring, schedules, polls } = opened;
   // The check that runs ends with its process, and each transaction that is under way is waited for. What ends among
   // the runs after this is told of by the next server, for which the database has it.
-  const unattended = [checks, preparer, upkeep, collecting, telling, expiring, schedules].map(one =>
+  const unattended = [checks, preparer, upkeep, collecting, telling, expiring, schedules, polls].map(one =>
     attempt("What the server does by itself did not close", () => one?.close()),
   );
   const result = await attempt("The runs did not close", () => runs);

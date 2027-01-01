@@ -74,6 +74,9 @@ export function carryOutPoll(host: PollHost, request: AskedPoll, stopping: Abort
     begun.resolve(undefined);
     await carryOut({ ...reserved, host, request, workflow, stopping, runId: randomUUID() }, decided => {
       host.log(lineOf(workflowId, decided));
+      if (decided.state === "decided" && decided.poll.reason !== undefined) {
+        host.onFailure?.();
+      }
       resolve(decided);
     });
   };

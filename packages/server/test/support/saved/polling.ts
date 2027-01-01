@@ -92,6 +92,7 @@ async function opened(workspace: RunningWorkspace, modelUrl: string) {
   const host: Omit<PollHost, "loading"> = {
     ...{ ...requesting, ...runHost, driver, sender, db, reads: pool, keyValues: { ...workspace.keyValues } },
     log: entry => log.push(entry),
+    over: new AbortController().signal,
     gates: {
       prepare: gates => (present.isInstalling ? undefined : installed.prepare(gates, unheld)),
       isAbsent: installed.isAbsent,

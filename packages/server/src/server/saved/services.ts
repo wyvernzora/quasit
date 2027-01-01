@@ -1,5 +1,3 @@
-import { codes, QuasitError } from "@quasit/core";
-
 import type { SavedServices } from "../../api/saved/services.js";
 import { askToCancel } from "../../durable/cancellation/request.js";
 import { selectorsOpener } from "../../durable/frames/saved-run/argument.js";
@@ -68,6 +66,7 @@ export interface ServedParts {
   /** It rejects while nobody may start a run. */
   readonly transact: Requesting["transact"];
   readonly notices: SavedServices["notices"];
+  readonly polls: SavedServices["polls"];
 }
 
 /** What every run is admitted with, whoever or whatever starts it. */
@@ -119,14 +118,6 @@ function readingOf({ config: { keys }, sessions, sealed }: ServedParts, tests: T
   };
 }
 
-const unpolled = () => new QuasitError(codes.unavailable, "Nothing can be polled now");
-const noPolls: SavedServices["polls"] = {
-  poll: () => {
-    throw unpolled();
-  },
-  stop: () => Promise.reject(unpolled()),
-};
-
 /** What the operations on saved tasks are carried out with. */
 export function servicesOf(parts: ServedParts): SavedServices {
   const { config, decide, sessions, sealed, rules, live, checks, admitting, transact } = parts;
@@ -137,7 +128,7 @@ export function servicesOf(parts: ServedParts): SavedServices {
   return {
     ...{ installationId: parts.installationId, ready: parts.isReady, log, reader: new BodyReader() },
     ...{ mayRead: allowed, mayStart: allowed, mayStop: allowed, rules, live, checks: checks.selections },
-    ...{ readView: read => sealed.readView(read), polls: noPolls, notices: parts.notices },
+    ...{ readView: read => sealed.readView(read), polls: parts.polls, notices: parts.notices },
     mayReadRun: (session, _, runId) => isKept(session, runId),
     runs: readingOf(parts, tests),
     tools: offeredTools(async () => (await liveSettings(reads)).settings.connections, parts.contracts),

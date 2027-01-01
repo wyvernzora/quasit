@@ -4,7 +4,17 @@ import { expect, it, vi } from "vitest";
 
 import { closeOf, type Opened } from "../../../dist/server/saved/close.js";
 
-const atOnce = ["runs", "checks", "upkeep", "preparer", "collecting", "telling", "schedules", "expiring"] as const;
+const atOnce = [
+  "runs",
+  "checks",
+  "upkeep",
+  "preparer",
+  "collecting",
+  "telling",
+  "schedules",
+  "expiring",
+  "polls",
+] as const;
 const afterwards = ["inference", "live", "sealed", "sessions", "stores"] as const;
 
 it("closes the runs with what begins anything by itself, and what others use after them", async () => {

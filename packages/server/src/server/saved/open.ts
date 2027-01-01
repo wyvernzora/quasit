@@ -10,6 +10,7 @@ import type { RunsState } from "../../durable/runs.js";
 import { closeOf } from "./close.js";
 import { checkedConfig, type SavedServerConfig } from "./config.js";
 import { openChecks, type Opening, openRuns, openStored, openUnattended, part, Standing } from "./parts.js";
+import { askedPolls } from "./polling.js";
 import { admittingOf, servicesOf } from "./services.js";
 import { keepUp } from "./upkeep.js";
 
@@ -66,11 +67,13 @@ async function openParts(opening: Opening) {
     opened.upkeep?.wake();
     opened.schedules?.look();
     opened.telling?.look();
+    opened.polls?.look();
   });
   const services = servicesOf({
     ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, contracts, admitting },
     ...{ live: followedLive, isReady: () => standing.isReady(), transact: asked },
     notices: { blockers: failure => opened.telling?.blockers(failure) },
+    polls: askedPolls(() => opened.polls?.now(), transact),
   });
   const rechecking = { decide, reads, rules, checks: checks.selections, actor: localPrincipal };
   const { firstChecked } = await part(opening, "upkeep", "The live tasks could not be looked after", () =>

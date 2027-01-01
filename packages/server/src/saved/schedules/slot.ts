@@ -18,6 +18,8 @@ import type { ReadSchedules } from "./live.js";
 /** What slots are decided with. */
 export interface Scheduling extends Admitting, Pick<Requesting, "transact"> {
   readonly log: (entry: LogEntry) => void;
+  /** Called after a slot whose run was refused. */
+  readonly onFailure?: () => void;
 }
 
 export interface Settling extends Scheduling {
@@ -93,7 +95,7 @@ function lineOf({ workflowId, at }: ScheduledSlot, deciding: SlotDeciding): LogE
  * and after a commit that nobody knows the end of the same slot is answered as it was decided. Never rejects.
  */
 export async function settleSlot(settling: Settling, slot: ScheduledSlot) {
-  const { stopping, inPlace, log } = settling;
+  const { stopping, inPlace, log, onFailure } = settling;
   let asked = undecided;
   while (asked.deciding.state === "pending" && !stopping.aborted) {
     asked = await inPlace(() => ask(settling, slot)).catch(() => undecided);
@@ -103,7 +105,11 @@ export async function settleSlot(settling: Settling, slot: ScheduledSlot) {
       } while (await isInstalling(settling, slot, asked).catch(() => false));
     }
   }
-  const line = lineOf(slot, asked.deciding);
+  const { deciding } = asked;
+  if (deciding.state === "decided" && deciding.decision.disposition === "refused") {
+    onFailure?.();
+  }
+  const line = lineOf(slot, deciding);
   if (line) {
     log(line);
   }

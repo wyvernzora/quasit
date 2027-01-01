@@ -68,24 +68,27 @@ export async function decideFailure({ stopping, ...poll }: Poll, end: SourceEnd)
 
 /**
  * Decide a poll whose source has settled. A target that is being installed is asked for again, and so is anything that
- * fails: the workflow is not free before its poll is decided. Only an `UnknownCommitError` comes out at once, since the
- * lock is lost with it.
+ * fails: the workflow is not free before its poll is decided. Nothing is tried again once the host is over, nor after an
+ * `UnknownCommitError`, since the lock is lost with it.
  */
 export async function decideSettled(poll: Poll, end: SourceEnd) {
+  const { over, reads } = poll.host;
   const givenUpAt = performance.now() + patienceMs;
   let waitUntil: number | undefined;
   for (;;) {
     try {
-      waitUntil ??= (await databaseNow(poll.host.reads)) + patienceMs;
+      waitUntil ??= (await databaseNow(reads)) + patienceMs;
       const deciding = await decideOnce(poll, end, true, waitUntil);
       if (deciding.state !== "pending") {
         return deciding;
       }
     } catch (error) {
-      if (error instanceof UnknownCommitError || performance.now() >= givenUpAt) {
+      if (error instanceof UnknownCommitError || over.aborted || performance.now() >= givenUpAt) {
         throw error;
       }
     }
-    await setTimeout(pauseMs);
+    await setTimeout(pauseMs, undefined, { signal: over }).catch(() => {
+      over.throwIfAborted();
+    });
   }
 }

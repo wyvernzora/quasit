@@ -25,6 +25,7 @@ import type { CheckedConfig, SavedServerConfig } from "./config.js";
 import { builtins, contextsOf } from "./context.js";
 import { InstalledContracts } from "./contracts.js";
 import { openSessions, storedInstallation } from "./database.js";
+import { keepPolling } from "./polling.js";
 import { allowed, sealedSessions } from "./services.js";
 import { ownTools } from "./tools.js";
 import { safeCode } from "./upkeep.js";
@@ -128,15 +129,17 @@ export async function openChecks(opening: Opening, { stores: { decide }, session
   return { contracts, rules, checks, operating };
 }
 
+/** What the server has for all that it carries out, a run or the source of a poll. */
+const carryingOf = ({ keys, log }: CheckedConfig, { stores, sessions, live, inference }: Stored) => ({
+  ...{ keys, log, inference, connections: live, tools: ownTools },
+  ...{ db: sessions.reads, changes: { sessions: sessions.changes }, keyValues: stores.keyValues },
+});
+
 /** The runs of what is stored, none of which begins yet. */
-export async function openRuns(opening: Opening, { stores, sessions, live, inference }: Stored) {
+export async function openRuns(opening: Opening, stored: Stored) {
   const { given, config, opened } = opening;
-  const { keys, log } = config;
-  const host = {
-    ...{ keys, log, inference, connections: live, tools: ownTools },
-    onEnded: () => opened.telling?.look(),
-    ...{ db: sessions.reads, changes: { sessions: sessions.changes }, keyValues: stores.keyValues },
-  };
+  const { log } = config;
+  const host = { ...carryingOf(config, stored), onEnded: () => opened.telling?.look() };
   const options = { url: given.url, epoch: engineEpoch, ...(given.hold && { hold: true }) };
   const runs = await part(opening, "runs", "The runs could not be opened", () => openSavedHost(host, options));
   if (runs.state.status === "held") {
@@ -156,12 +159,10 @@ interface Unattended {
  * Open what the server does without being asked. While the runs are held that is only to delete what nothing needs,
  * since all else starts a run, tells of one or needs the library to be launched.
  */
-export async function openUnattended(
-  opening: Opening,
-  { sessions: { changes }, sealed }: Stored,
-  { runs, scheduling, firstChecked }: Unattended,
-) {
-  const { standing, opened } = opening;
+export async function openUnattended(opening: Opening, stored: Stored, { runs, scheduling, firstChecked }: Unattended) {
+  const { config, standing, opened } = opening;
+  const { sealed } = stored;
+  const { changes } = stored.sessions;
   const { log } = scheduling;
   await part(opening, "collecting", "The collection could not be opened", () => keepCollecting(changes, log));
   if (runs.state.status === "held") {
@@ -175,10 +176,12 @@ export async function openUnattended(
   await part(opening, "expiring", "The deletion of old runs could not be opened", () =>
     keepExpiring({ sessions: changes, library: DBOS, isUnderWay, log }),
   );
-  // Before that a run can be refused as not checked, and what a timer starts is then refused for good.
+  // Before that what is live can be refused as not checked, and what a schedule starts is then refused for good.
   void firstChecked.then(() => {
     if (!standing.closing.signal.aborted) {
-      opened.schedules = openSchedules(scheduling);
+      const starting = { ...scheduling, onFailure: () => opened.telling?.ask() };
+      opened.schedules = openSchedules(starting);
+      opened.polls = keepPolling({ ...carryingOf(config, stored), ...starting }, stored.stores.lost);
     }
   });
 }

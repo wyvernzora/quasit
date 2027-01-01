@@ -21,6 +21,10 @@ export interface PollHost extends Admitting, CarryingHost, Pick<Requesting, "tra
   readonly loading: Queue;
   /** Never throws. */
   readonly log: (entry: LogEntry) => void;
+  /** Called after a poll that failed or was refused. */
+  readonly onFailure?: () => void;
+  /** Aborts once no poll can be decided here any more, or whoever closes them waits no longer. */
+  readonly over: AbortSignal;
 }
 
 /** A poll as it is asked for, by a timer or by a command. */

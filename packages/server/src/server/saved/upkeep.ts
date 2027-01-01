@@ -16,9 +16,9 @@ import { liveSettings } from "./context.js";
 import type { InstalledContracts } from "./contracts.js";
 
 /** How long after each look in a row that left something to do there is another one. */
-const pausesMs = [1_000, 5_000, 30_000];
+export const pausesMs = [1_000, 5_000, 30_000];
 /** And how long after each one that follows. */
-const laterMs = 60_000;
+export const laterMs = 60_000;
 /** As long as a check waits for the tools of connections. */
 const listingMs = 10_000;
 
