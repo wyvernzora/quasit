@@ -1,4 +1,4 @@
-import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, ImageContent, Message, TextContent, ToolResultMessage } from "@earendil-works/pi-ai";
 
 import type { AssistantPart, ConversationMessage, JsonObject } from "@quasit/core";
 
@@ -32,9 +32,28 @@ export function assistantMessage(message: AssistantMessage): ConversationMessage
 }
 
 export function toolMessage(message: ToolResultMessage): ConversationMessage {
-  const text = message.content
-    .filter(block => block.type === "text")
-    .map(block => block.text)
-    .join("");
+  const text = textOf(message.content);
   return { role: "tool", callId: message.toolCallId, name: message.toolName, text, isError: message.isError };
+}
+
+const textOf = (content: string | readonly (TextContent | ImageContent)[]) =>
+  typeof content === "string"
+    ? content
+    : content
+        .filter(block => block.type === "text")
+        .map(block => block.text)
+        .join("");
+
+/** A message of a recorded request, or a recorded response, as the history of a conversation has it. */
+export function conversationMessage(recorded: JsonObject): ConversationMessage {
+  const message = recorded as unknown as Message;
+  switch (message.role) {
+    case "system":
+    case "user":
+      return { role: message.role, text: textOf(message.content) };
+    case "assistant":
+      return assistantMessage(message);
+    case "toolResult":
+      return toolMessage(message);
+  }
 }

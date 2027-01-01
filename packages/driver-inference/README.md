@@ -169,6 +169,9 @@ then Pi has nothing of the answer: no text, no tool call and no usage.
   - `{ lost: true }`, a request that was sent and whose answer broke off. Nothing else is kept of it, Pi gets none
     of it, and its `usage` event is not `complete`.
 
+`conversationMessage` gives a message of a recorded request, or a recorded `response`, the form that the
+[run history](../core/README.md#run-history) has of it: without reasoning, signatures or provider fields.
+
 The recorder can pass a `transport` to `send`, a `fetch` of its own by which Pi then sends the request, once its
 credentials are read, and an `end` that says what became of it. Only with one are the last two answers told from an
 error of the provider, and Pi asks again after both as after such an error that is `retryable`: in a request of its

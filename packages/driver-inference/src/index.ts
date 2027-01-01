@@ -1,6 +1,7 @@
 export { createInferenceDriver } from "./driver/create.js";
 export { inferenceTask } from "./task/format.js";
 export { defaults as inferenceLimits } from "./driver/limits.js";
+export { conversationMessage } from "./turn/messages.js";
 export { SUBMIT } from "./turn/submission.js";
 export type { InferenceDriver } from "./driver/runtime.js";
 export type { InferenceDriverOptions } from "./driver/contract.js";
