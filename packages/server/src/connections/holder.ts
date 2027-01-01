@@ -1,8 +1,10 @@
 import type { Secrets } from "@quasit/connections";
 import type { JsonObject } from "@quasit/core";
 
+import { connectionDrivers } from "../server/drivers.js";
+
 import { leaseOn, type Offer, offerOf, problemsOf } from "./offer.js";
-import type { Deployed } from "./problems.js";
+import type { Building, Deployed } from "./problems.js";
 import { builtConnections, closeUntaken } from "./replaced.js";
 import { nextSlots, type Slot } from "./slot.js";
 
@@ -22,7 +24,7 @@ export type ConnectionHolder = ReturnType<typeof connectionHolder>;
  * or whose secret changed is closed once every lease that holds it is released, and at the latest by `close`, so nothing
  * is closed under a run that started with it.
  */
-export function connectionHolder(secrets: Secrets) {
+export function connectionHolder(secrets: Secrets, drivers: Building["drivers"] = connectionDrivers) {
   let slots = new Map<string, Slot>();
   /** What the last check built for entries the document did not hold, which the next write that holds them takes up. */
   let trial = new Map<string, Slot>();
@@ -34,7 +36,7 @@ export function connectionHolder(secrets: Secrets) {
    * closed, as nothing has used it.
    */
   function slotsOf(connections: JsonObject, lookup: Secrets = secrets) {
-    const next = nextSlots(connections, [slots, trial], lookup);
+    const next = nextSlots(connections, [slots, trial], { drivers, secrets: lookup });
     closeUntaken(trial, next);
     trial = new Map();
     return next;

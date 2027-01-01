@@ -4,6 +4,7 @@ import { leaseOn, offerOf } from "../../connections/offer.js";
 import { ConnectionProblem } from "../../connections/problems.js";
 import { builtConnections } from "../../connections/replaced.js";
 import { buildSlot, builtFrom, type Slot } from "../../connections/slot.js";
+import { connectionDrivers } from "../../server/drivers.js";
 import type { SavedConnection } from "../activate/settings/form.js";
 import { driverEntry } from "../activate/settings/rules.js";
 
@@ -21,7 +22,7 @@ function slotOf(connection: SavedConnection, secrets: Secrets): Slot {
   const { id } = connection;
   const entry = driverEntry(connection);
   try {
-    return buildSlot(id, entry, secrets);
+    return buildSlot(id, entry, { drivers: connectionDrivers, secrets });
   } catch {
     // Whatever a driver throws is dropped, since it can quote what it was given.
     const built = new ConnectionProblem(id, "connection_refused", id, "The driver refuses the connection");

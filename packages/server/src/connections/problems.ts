@@ -1,8 +1,7 @@
 import type { WorkspaceSnapshot } from "@quasit/catalog";
-import { type Connections, connectionsOf, SecretError, type Secrets } from "@quasit/connections";
+import { type ConnectionDriver, type Connections, connectionsOf, SecretError, type Secrets } from "@quasit/connections";
 import { type JsonObject, namespace } from "@quasit/core";
 
-import { connectionDrivers } from "../server/drivers.js";
 import type { WorkspaceProblem } from "../workspace/problem.js";
 
 /** What the server runs now, which the connections are checked against, and why it is nothing if its files do not load. */
@@ -27,13 +26,23 @@ export class ConnectionProblem {
   }
 }
 
+/** What builds connections: the drivers by the name that an entry gives as `driver`, and the server's secrets. */
+export interface Building {
+  readonly drivers: Readonly<Record<string, ConnectionDriver>>;
+  readonly secrets: Secrets;
+}
+
 /**
  * Build one connection of a stored document with the server's secrets, which contacts nothing, or name why it cannot
  * be built. The document passed the shape check, so only its secret can fail here.
  */
-export function buildConnection(name: string, entry: JsonObject, secrets: Secrets): Connections | ConnectionProblem {
+export function buildConnection(
+  name: string,
+  entry: JsonObject,
+  { drivers, secrets }: Building,
+): Connections | ConnectionProblem {
   try {
-    return connectionsOf({ [name]: entry }, secrets, connectionDrivers, connectionsPath);
+    return connectionsOf({ [name]: entry }, secrets, drivers, connectionsPath);
   } catch (error) {
     if (!(error instanceof SecretError)) {
       throw error;

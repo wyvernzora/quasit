@@ -5,7 +5,7 @@ import type { JsonObject } from "@quasit/core";
 
 import { connectionIdentity } from "./identity.js";
 import type { Built } from "./lease.js";
-import { buildConnection, ConnectionProblem } from "./problems.js";
+import { buildConnection, type Building, ConnectionProblem } from "./problems.js";
 
 /** One entry of the settings with what it built, or why it built nothing. */
 export interface Slot {
@@ -19,15 +19,16 @@ export interface Slot {
 }
 
 /** Build the entry `name` with the secrets `secrets` answers now, recording each answer. Contacts nothing. */
-export function buildSlot(name: string, supplied: JsonObject, secrets: Secrets): Slot {
+export function buildSlot(name: string, supplied: JsonObject, { drivers, secrets }: Building): Slot {
   const entry = structuredClone(supplied);
   const identity = connectionIdentity(name, entry);
   const read = new Map<string, ReturnType<Secrets>>();
-  const connectionsOrProblem = buildConnection(name, entry, secret => {
+  const noted: Secrets = secret => {
     const found = secrets(secret);
     read.set(secret, found);
     return found;
-  });
+  };
+  const connectionsOrProblem = buildConnection(name, entry, { drivers, secrets: noted });
   const built =
     connectionsOrProblem instanceof ConnectionProblem
       ? connectionsOrProblem
@@ -41,12 +42,12 @@ export const builtFrom = (slot: Slot, entry: JsonObject, secrets: Secrets) =>
   [...slot.read].every(([name, found]) => isDeepStrictEqual(secrets(name), found));
 
 /** The slot of each entry: the first of `held` built from it with the secrets `secrets` answers now, else a new one. */
-export function nextSlots(connections: JsonObject, held: readonly ReadonlyMap<string, Slot>[], secrets: Secrets) {
+export function nextSlots(connections: JsonObject, held: readonly ReadonlyMap<string, Slot>[], building: Building) {
   const next = new Map<string, Slot>();
   for (const [name, value] of Object.entries(connections)) {
     const entry = value as JsonObject;
-    const kept = held.map(slots => slots.get(name)).find(slot => slot && builtFrom(slot, entry, secrets));
-    next.set(name, kept ?? buildSlot(name, entry, secrets));
+    const kept = held.map(slots => slots.get(name)).find(slot => slot && builtFrom(slot, entry, building.secrets));
+    next.set(name, kept ?? buildSlot(name, entry, building));
   }
   return next;
 }
