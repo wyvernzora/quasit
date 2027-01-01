@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
-import type { Check, HandedRequest, HandOff } from "@quasit/connections";
+import type { Check, HandedRequest, HandOff, Outcome } from "@quasit/connections";
 
 import { oneAtATime, type Queue } from "../../../server/one-at-a-time.js";
 import { unlessAborted } from "../../cancellation/gate.js";
@@ -26,15 +26,18 @@ interface Opened extends Scope {
   readonly end: (reason: unknown) => void;
   /** One after another, or a server that asks much at once would take every session of the database. */
   readonly checks: Queue;
+  /** Each of those that may still have a connection, until it has none. */
+  readonly requests: Set<Promise<undefined>>;
   isCallSent: boolean;
 }
 
 const scopes = new AsyncLocalStorage<Opened>();
 
-/** What a driver asks before each request, and right before it is sent. */
+/** What a driver asks before each request and right before it is sent, and what it tells of it then. */
 export interface Guard {
   readonly check: Check;
   readonly handOff: HandOff;
+  readonly outcome: Outcome;
 }
 
 /** No call of a run that goes on asked for the request. */
@@ -60,13 +63,35 @@ export function within<T>(scope: Scope, work: (signal: AbortSignal) => Promise<T
   const end = (reason: unknown) => {
     ending.abort(reason);
   };
-  const worked = scopes.run({ ...scope, signal, end, checks: oneAtATime(), isCallSent: false }, async () =>
-    work(signal),
-  );
+  const state = {
+    checks: oneAtATime(),
+    requests: new Set<Promise<undefined>>(),
+    isCallSent: false,
+  };
+  const opened: Opened = { ...scope, ...state, signal, end };
+  const worked = scopes.run(opened, async () => work(signal));
   const result = unlessAborted(signal, worked).finally(() => {
     end(new UnauthorizedRequestError("The call that asked for the request has ended"));
   });
-  return { result, settled: Promise.allSettled([worked]) };
+  return { result, settled: allEnded(worked, opened) };
+}
+
+/** A driver can be done with a request long before the connection of that is closed. */
+async function allEnded(worked: Promise<unknown>, { requests }: Opened) {
+  await Promise.allSettled([worked]);
+  while (requests.size > 0) {
+    await Promise.all(requests);
+  }
+}
+
+/** What is known of a request that a scope was asked for. */
+interface Known {
+  readonly scope: Opened;
+  readonly isCall: boolean;
+  /** Called once the request has no connection any more. */
+  readonly end: () => void;
+  /** Called right before the request is sent, and only once. */
+  start?: (() => void) | undefined;
 }
 
 /**
@@ -74,7 +99,7 @@ export function within<T>(scope: Scope, work: (signal: AbortSignal) => Promise<T
  * which the driver was asked for it authorizes this one: neither another request nor another scope can use that.
  */
 export function guardOf(purposeOf: (method: string) => "setUp" | "call" | undefined): Guard {
-  const authorized = new WeakMap<HandedRequest, () => void>();
+  const known = new WeakMap<HandedRequest, Known>();
   return {
     check: async (request, signal) => {
       const scope = scopes.getStore();
@@ -83,19 +108,33 @@ export function guardOf(purposeOf: (method: string) => "setUp" | "call" | undefi
       if (!authorize || scope.connection !== request.connection) {
         throw new UnauthorizedRequestError("No call asked for the request");
       }
-      const start = await checked(scope, authorize, signal);
-      authorized.set(request, () => {
-        begin(scope, start);
-        scope.isCallSent ||= purpose === "call";
-      });
+      const asked: Known = { scope, isCall: purpose === "call", end: countRequest(scope) };
+      known.set(request, asked);
+      asked.start = await checked(scope, authorize, signal);
     },
     handOff: request => {
-      const start = authorized.get(request);
-      if (!authorized.delete(request) || !start) {
+      const asked = known.get(request);
+      if (!asked?.start) {
         throw new UnauthorizedRequestError("The request was not checked");
       }
-      start();
+      const { scope, isCall, start } = asked;
+      asked.start = undefined;
+      begin(scope, start);
+      scope.isCallSent ||= isCall;
     },
+    outcome: {
+      answered: () => undefined,
+      ended: request => known.get(request)?.end(),
+    },
+  };
+}
+
+function countRequest({ requests }: Opened) {
+  const { promise, resolve } = Promise.withResolvers<undefined>();
+  requests.add(promise);
+  return () => {
+    requests.delete(promise);
+    resolve(undefined);
   };
 }
 

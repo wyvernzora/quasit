@@ -30,11 +30,21 @@ export function scripted(
     const at = `${new URL(url).host} ${typeof secret === "string" ? secret : secret.value}`;
     const send = async <T>(method: string, signal: AbortSignal, arrive: () => T | Promise<T>) => {
       const request = { connection: name, method };
-      if (guard) {
+      if (!guard) {
+        return arrive();
+      }
+      try {
         await guard.check(request, signal);
         guard.handOff(request);
+        try {
+          return await arrive();
+        } finally {
+          // A tool that throws is a server that answers with an error.
+          guard.outcome.answered(request);
+        }
+      } finally {
+        guard.outcome.ended(request);
       }
-      return arrive();
     };
     const list: List = async signal => {
       const tools = await send("tools/list", signal, () => {

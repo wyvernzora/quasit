@@ -1,11 +1,13 @@
 import { expect, it, vi } from "vitest";
 
+import type { HandedRequest } from "@quasit/connections";
+
 import {
   type Authorize,
   guardOf,
   type Scope,
   within as opened,
-} from "../../../../src/durable/discovery/sending/scope.js";
+} from "../../../../dist/durable/discovery/sending/scope.js";
 
 const { signal } = new AbortController();
 const within = <T>(scope: Scope, work: () => Promise<T>) => opened(scope, work).result;
@@ -14,10 +16,16 @@ const guard = guardOf(method => (method === "tools/call" ? "call" : method === "
 const turn = () => new Promise(resolve => setImmediate(resolve));
 const requestOf = (method = "tools/call", connection = "desk") => Object.freeze({ connection, method });
 
-/** What a driver does for a request. */
+/** What a driver does for a request, which has no connection any more if it is refused. */
 async function send(request = requestOf()) {
-  await guard.check(request, signal);
-  guard.handOff(request);
+  try {
+    await guard.check(request, signal);
+    guard.handOff(request);
+  } catch (error) {
+    guard.outcome.ended(request);
+    throw error;
+  }
+  return request;
 }
 
 /** A scope whose requests are all let go, and what was. */
@@ -91,7 +99,7 @@ async function outlasting() {
 async function begunLate() {
   const ended = Promise.withResolvers<undefined>();
   const setUp = vi.fn<Authorize>();
-  let late: Promise<void> | undefined;
+  let late: Promise<unknown> | undefined;
   await within({ connection: "desk", signal, setUp }, () => {
     late = ended.promise.then(() => send(requestOf("initialize")));
     return Promise.resolve();
@@ -150,4 +158,20 @@ it("what has its result hears of no check any more, and ends those that are unde
   await expect.poll(() => checking?.aborted).toBe(true);
   held.reject(failed);
   await expect(late).resolves.toBe(failed);
+});
+
+it("nothing has settled before each request has let go of its connection, however long after the result", async () => {
+  const requests: HandedRequest[] = [];
+  const { result, settled } = opened(open().scope, async () => {
+    requests.push(await send(requestOf("initialize")), await send());
+  });
+  await result;
+  const ended = vi.fn();
+  void settled.then(ended);
+  for (const request of requests) {
+    await turn();
+    expect(ended).not.toHaveBeenCalled();
+    guard.outcome.ended(request);
+  }
+  await settled;
 });

@@ -63,6 +63,24 @@ export function holdConnects(port: string) {
   return held;
 }
 
+/** Keep each connection to this port that is given up now from being closed until this opens. */
+export function holdCloses(port: string) {
+  const held = gate();
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- It is called on the socket that it was called on.
+  const close = Socket.prototype._destroy;
+  const spy = vi.spyOn(Socket.prototype, "_destroy").mockImplementation(function (this: Socket, ...given) {
+    const closing = String(this.remotePort) === port ? held.pass() : Promise.resolve();
+    void closing.then(() => {
+      close.apply(this, given);
+    });
+  });
+  onTestFinished(() => {
+    held.open();
+    spy.mockRestore();
+  });
+  return held;
+}
+
 const never = new AbortController().signal;
 
 interface Wiring {

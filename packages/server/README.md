@@ -1619,7 +1619,9 @@ request begins. It is given what carries the call out, which gets the source and
   that.
 - **A request that has begun** is never begun again, whatever it ends with. Whether it arrived is not known.
 - **The connection is held** until nothing of the call uses it any more, which can be long after the result, also if
-  the call was refused or its credential changed. `released` tells when. A call never holds two.
+  the call was refused or its credential changed. That is once the driver is done and each request that it sent for the
+  call has let go of its socket, a handshake and an answer to the server too. `released` tells when. A call never holds
+  two.
 - **What changes in the database between `recheck` and `start`** is not seen, such as a takeover by another process.
   So nothing may be awaited between the two. Nothing can recall the request either if the run is lost after that and
   before the server acts on it.

@@ -21,8 +21,8 @@ export const mcpGuard = guardOf(purposeOfMessage);
 
 /** The connection drivers of the host, which send nothing that no call of a durable run asked for. */
 export const guardedDrivers: Readonly<Record<string, ConnectionDriver>> = {
-  http: httpConnectionWith(httpGuard.handOff, httpGuard.check),
-  mcp: mcpConnectionWith(mcpGuard.handOff, mcpGuard.check),
+  http: httpConnectionWith(httpGuard.handOff, httpGuard.check, httpGuard.outcome),
+  mcp: mcpConnectionWith(mcpGuard.handOff, mcpGuard.check, mcpGuard.outcome),
 };
 
 declare const isGuarded: unique symbol;
