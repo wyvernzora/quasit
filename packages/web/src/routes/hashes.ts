@@ -19,6 +19,7 @@ const wordScreens = [...unbuilt, "draft"] as const;
 /** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
   readonly view: "runs" | "tasks" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
+  /** The task whose page is open, by its name, or by its ID once it is a saved one: `taskAt` finds either. */
   readonly task?: string;
   /** The set the task list is narrowed to. */
   readonly set?: string;
@@ -26,7 +27,7 @@ export interface Route {
   readonly tab?: TaskTab;
   /** The file a task's Code tab shows, by its path in the task's directory; its implementation without one. */
   readonly file?: string;
-  /** The commit a task's History tab selects. */
+  /** What a task's History tab selects: a commit, or for a saved task an activation by its ID. */
   readonly commit?: string;
   readonly runId?: string | undefined;
   readonly invocationId?: string | undefined;
@@ -41,7 +42,7 @@ export interface Route {
   readonly folder?: string;
   /** The workflow a new one is a copy of. */
   readonly copy?: string;
-  /** The connection whose page is open, by its name. */
+  /** The connection whose page is open, by its name, or by its ID in the live settings: `connectionAt` finds either. */
   readonly connection?: string;
 }
 
@@ -99,9 +100,9 @@ export function newWorkflowHash(folder?: string, task?: string) {
 /** The hash of a new workflow that copies the one with `id`. */
 export const copyHash = (id: string) => "#workflows/new?" + new URLSearchParams({ copy: id }).toString();
 
-/** The hash of a connection's page, or of the connections without a name. */
-export const connectionHash = (name?: string) =>
-  "#connections" + (name === undefined ? "" : "/" + encodeURIComponent(name));
+/** The hash of a connection's page by its name or its ID, or of the connections without either. */
+export const connectionHash = (address?: string) =>
+  "#connections" + (address === undefined ? "" : "/" + encodeURIComponent(address));
 
 /** The hash of a run, or of one call of it. */
 export function runHash(runId: string, invocationId?: string) {
@@ -109,8 +110,8 @@ export function runHash(runId: string, invocationId?: string) {
   return "#" + segments.map(encodeURIComponent).join("/");
 }
 
-/** The hash of a task's page. */
-export const taskHash = (name: string) => "#tasks/" + encodeURIComponent(name);
+/** The hash of a task's page, by its name or its ID. */
+export const taskHash = (address: string) => "#tasks/" + encodeURIComponent(address);
 
 /** The hash of a task's page on one of its tabs. */
 export const tabHash = (name: string, tab: TaskTab) => taskHash(name) + "/" + tab;
@@ -119,7 +120,7 @@ export const tabHash = (name: string, tab: TaskTab) => taskHash(name) + "/" + ta
 export const codeHash = (name: string, file?: string) =>
   [taskHash(name), "code", ...(file === undefined ? [] : file.split("/").map(encodeURIComponent))].join("/");
 
-/** The hash of a task's History tab with one of its commits selected. */
+/** The hash of a task's History tab with one of its commits, or an activation, selected. */
 export const commitHash = (name: string, commit: string) => taskHash(name) + "/history/" + encodeURIComponent(commit);
 
 /** The hash of the task list narrowed to a set, or of all tasks for "". */
