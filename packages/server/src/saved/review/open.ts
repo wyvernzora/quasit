@@ -71,16 +71,16 @@ async function refusalOf(
   return caseIds.length < asked.length ? "unknown_case" : undefined;
 }
 
-/** The context of a check of the candidate beside the settings that are live, by the digest that is stored with them. */
-async function liveContextId(session: Queryable, { rules }: Reviewing, live: ActivatedCode) {
+/** The context of a check of all tasks beside the settings that are live, by the digest that is stored with them. */
+export async function liveContext(session: Queryable, { rules }: Pick<Reviewing, "rules">, live: ActivatedCode) {
   const context = await rules.contextOf(session, { kind: "review" });
   if (context.settings.id !== live.settingsId || context.settings.digest !== live.settingsDigest) {
     throw new QuasitError(codes.internal, "The context of a review is not of the settings that are live");
   }
-  return contextIdOf(context);
+  return context;
 }
 
-async function requireLive(session: Queryable, { liveId }: WorkspaceHeads) {
+export async function requireLive(session: Queryable, { liveId }: Pick<WorkspaceHeads, "liveId">) {
   const live = await activatedCode(session, liveId);
   if (!live) {
     throw new QuasitError(codes.internal, "What is live is missing");
@@ -108,7 +108,7 @@ async function selected(
   return {
     ...{ id: newId, operation: request.operation, actor: receipt.principal, installationId, restoreEpoch, liveId },
     ...candidate,
-    ...{ settingsId: live.settingsId, contextId: await liveContextId(session, reviewing, live) },
+    ...{ settingsId: live.settingsId, contextId: contextIdOf(await liveContext(session, reviewing, live)) },
     caseIds: request.caseIds,
   };
 }

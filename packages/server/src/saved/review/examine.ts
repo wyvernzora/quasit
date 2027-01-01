@@ -71,7 +71,7 @@ export type Examination =
   | Unchecked;
 
 /** The ID is of all that the item says, so to accept one is to accept nothing that reads otherwise. */
-const requiredItems = ({ outstanding }: CheckEvidence): RequiredItem[] =>
+export const requiredItems = ({ outstanding }: CheckEvidence): RequiredItem[] =>
   outstanding.map(edge => {
     const { taskId, alias, connection, tool, contract, basis } = edge;
     const text = JSON.stringify(["quasit review item 1", taskId, alias, connection, tool, contract, basis]);

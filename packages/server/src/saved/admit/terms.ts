@@ -5,7 +5,6 @@ import { admittedLimits } from "../../durable/admission/sizes.js";
 import { mayCallOwn } from "../../engine/tools/policy.js";
 import type { AuthorityRow } from "../../store/saved/operations/authorities.js";
 import { type Blocker, reachOf } from "../activate/effect/reach.js";
-import type { LiveTask } from "../activate/effect/live-tasks.js";
 import type { Situation } from "../activate/effect/situation.js";
 import { targetKey } from "../check/content/notes.js";
 import type { SubjectTask } from "../check/subject.js";
@@ -16,13 +15,16 @@ import { type Asked, paidModels, type PaidModels } from "./asked.js";
 import type { Refusal } from "./refusal.js";
 
 /** What tells whether two products are the same one. */
-type CheckedTask = Pick<SubjectTask, "id" | "version" | "abi" | "product">;
+export type CheckedTask = Pick<SubjectTask, "id" | "version" | "abi" | "product">;
 
 /** What was read of the one selection that the run is to have. */
 export interface TermsRead {
   /** The tasks of the snapshot under the settings, with what the root leads to. */
   readonly situation: Situation;
-  /** Those of the evidence that the run rests on: of the last publication or rollback, or of the test itself. */
+  /**
+   * Those of the one check that the run rests on: for a live run that of `coveringCheck`, and none where there is no
+   * such check, and for a test its own.
+   */
   readonly checked: readonly CheckedTask[];
   /** Those of `authorityKeys` that there are, read no earlier than the settings. */
   readonly authorities: readonly AuthorityRow[];
@@ -65,7 +67,7 @@ function isInTheWay(asked: Asked, { code, kind, id, tool }: Blocker) {
 }
 
 /** Whether the check that the run rests on was of this very product. Once a server prepares otherwise, it is not. */
-const wasChecked = (checked: readonly CheckedTask[], { id, version, abi, product }: LiveTask) =>
+export const wasChecked = (checked: readonly CheckedTask[], { id, version, abi, product }: CheckedTask) =>
   checked.some(task => task.id === id && task.version === version && task.abi === abi && task.product === product);
 
 /** One task of a closure in which nothing is broken, with what the run may not use of it. */
