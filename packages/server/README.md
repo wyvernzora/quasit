@@ -501,6 +501,7 @@ call to be made.
 | `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
 | `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, as far as is known  |
 | `GET /v2/runs/{runId}`                         | One run with its calls, its turns and what its models used, and what of it is missing   |
+| `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -528,7 +529,13 @@ call to be made.
   whoever has the right to read at all.
 - One run is told to whoever may see that very run, which is asked before anything of it is read and again before the
   answer. To others it is `404`, as one that never was. Its conversation is told only as
-  [its tree](#the-tree-of-one-run) allows. A run of which a saved step does not open is `500` with `damaged_run`.
+  [its tree](#the-tree-of-one-run) allows. A run of which a saved step does not open is `500` with `damaged_run`. Two
+  runs are read at once, and another is `503` with `busy`. Once the caller has left or 30 seconds are over, a read ends
+  with the step that is under way.
+- To stop a run is a right of its own beside that to read, and who may not see the run gets `404` and stores nothing.
+  The answer does not wait for the run, which [stops soon after](#requests-to-cancel) unless it ends before. It tells of
+  the first request, whoever asks again and however often, and never who made it. A caller who leaves does not take it
+  back. A `503` or a `504` does not say whether the request was stored.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -1962,8 +1969,8 @@ that begins to close or has been up for 5 minutes, for a moment.
 
 `cancel` of the runs asks the library, which cannot tell whether the operator or the run's own end came
 first. `src/durable/cancellation/` decides that in the database. The process that executes the runs decides the
-requests from before any run begins until a close cuts off what goes on, or until nothing does. Nothing makes a request
-yet.
+requests from before any run begins until a close cuts off what goes on, or until nothing does. The
+[API of saved tasks](#api-of-saved-tasks-and-cases) makes them.
 
 - `askToCancel` commits who asked and when, in `quasit_run_cancellation`, for a run of this application
   that has not ended, whatever its epoch. Any process may ask. The first request stays, whoever asks

@@ -2687,6 +2687,71 @@
         }
       }
     },
+    "/v2/runs/{runId}/cancel": {
+      "post": {
+        "operationId": "cancelSavedRun",
+        "x-internal": true,
+        "summary": "Ask for a run to be stopped",
+        "description": "Stores that the run is to stop and does not wait for it. The run stops soon after, unless it ends before that, and `GET /v2/runs/{runId}` tells how it ended. What it is doing at that moment can still be finished, and nothing that it did is undone. Only the first request for a run counts, and each later one is answered with what came of that. So asking again is safe, also after a `503` or a `504`, which do not say whether the request was stored. Send an empty object.\n",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The `runId` of a run.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The request is stored, now or earlier, or the run had ended before there was one.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/receipts/lookup": {
       "post": {
         "operationId": "lookupReceipt",
@@ -5637,6 +5702,61 @@
                 }
               }
             }
+          }
+        }
+      },
+      "CancelAnswer": {
+        "type": "object",
+        "description": "What there is of a request to stop a run, with the members of the schema its `state` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CancelRecorded"
+          },
+          {
+            "$ref": "#/components/schemas/CancelTooLate"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "state"
+        }
+      },
+      "CancelRecorded": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "requestedAt"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "recorded"
+          },
+          "requestedAt": {
+            "type": "integer",
+            "description": "When the run was first asked to stop, by the clock of the database, in milliseconds since the Unix epoch.\n"
+          },
+          "resolution": {
+            "type": "string",
+            "description": "`confirmed` once the request has stopped the run, and `lost` if the run ended some other way before that. Absent while neither is decided.\n",
+            "enum": [
+              "confirmed",
+              "lost"
+            ]
+          }
+        }
+      },
+      "CancelTooLate": {
+        "type": "object",
+        "description": "The run had ended before anybody asked. Nothing is stored.",
+        "additionalProperties": false,
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "ended"
           }
         }
       },

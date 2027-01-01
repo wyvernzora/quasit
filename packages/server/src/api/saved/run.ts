@@ -1,8 +1,13 @@
 import type { Context, Hono } from "hono";
 
+import type { CancelAnswer } from "@quasit/api/internal";
+
+import type { Asked } from "../../durable/cancellation/request.js";
+
 import { allowed, answer, refuse } from "./answer.js";
+import { inTime } from "./deadline.js";
 import { failures } from "./failures.js";
-import { pathOf } from "./request.js";
+import { bodyOf, pathOf } from "./request.js";
 import type { SavedServices } from "./services.js";
 import { wireToldRun } from "./wire/run.js";
 
@@ -10,20 +15,56 @@ import { wireToldRun } from "./wire/run.js";
 const disclosure = { conversation: true, payloads: true };
 
 const pathParameters = pathOf("readSavedRun");
+const stoppedPath = pathOf("cancelSavedRun");
+const emptyBody = bodyOf("EmptyRequest");
 
 async function tellRun(c: Context, { runs, mayReadRun, principal, saving }: SavedServices) {
   const mayRead = (runId: string) => mayReadRun(saving.reads, principal, runId);
   const { runId: id } = pathParameters(c) as { readonly runId: string };
-  const told = await runs.read({ id }, { mayRead, disclosure });
-  // First, since a failure can also say that there is such a run.
-  if (!(await mayRead(id))) {
-    return refuse(c, failures.run_denied);
-  }
+  const told = await inTime(c.req.raw.signal, async signal => {
+    const read = await runs.read({ id }, { mayRead, disclosure, signal });
+    signal.throwIfAborted();
+    // Also of a failure, which can say that there is such a run.
+    return (await mayRead(id)) ? read : ({ failure: "denied" } as const);
+  });
   return "failure" in told ? refuse(c, failures[`run_${told.failure}`]) : answer(c, wireToldRun(told));
+}
+
+/** Without who asked, which is for the server to know. */
+function toldStop(c: Context, asked: Asked) {
+  switch (asked.kind) {
+    case "recorded": {
+      const { requestedAt, resolution } = asked.intent;
+      return answer(c, {
+        ...{ state: "recorded", requestedAt },
+        ...(resolution && { resolution }),
+      } satisfies CancelAnswer);
+    }
+    case "ended":
+      return answer(c, { state: "ended" } satisfies CancelAnswer);
+    case "unknown":
+      return refuse(c, failures.unknown);
+  }
+}
+
+async function stopRun(c: Context, { runs, reader, mayReadRun, principal, saving }: SavedServices) {
+  const { runId } = stoppedPath(c) as { readonly runId: string };
+  await emptyBody(reader, c);
+  const asked = await inTime(undefined, async signal =>
+    (await mayReadRun(saving.reads, principal, runId))
+      ? runs.stop({ runId, actor: principal, signal })
+      : ({ kind: "unknown" } as const),
+  );
+  return toldStop(c, asked);
 }
 
 export function oneRunRoutes(app: Hono, services: SavedServices): [string, string][] {
   const path = "/v2/runs/:runId";
   app.get(path, allowed(services, services.mayRead), c => tellRun(c, services));
-  return [[path, "GET, HEAD"]];
+  const stop = "/v2/runs/:runId/cancel";
+  app.post(stop, allowed(services, services.mayRead), allowed(services, services.mayStop), c => stopRun(c, services));
+  return [
+    [path, "GET, HEAD"],
+    [stop, "POST"],
+  ];
 }

@@ -33,6 +33,7 @@ const bodies: Readonly<Record<string, object>> = {
   },
   "/v2/receipts/lookup": { requestId },
   "/v2/runs": { installationId, restoreEpoch, requestId, start: { kind: "workflow", workflowId: "w1" } },
+  "/v2/runs/{runId}/cancel": {},
   "/v2/reviews": { requestId: "1.1.1.w.n", operation: "publication", caseIds: [] },
   "/v2/reviews/{reviewId}/examine": {},
   "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
@@ -50,6 +51,7 @@ const noChecking: Without = ({ rules, reviewing }) => ({
 });
 const noOperating: Without = ({ operating }) => ({ operating: { ...operating, mayOperate: never } });
 const noStarting: Without = () => ({ mayStart: never });
+const noStopping: Without = () => ({ mayStop: never });
 const noCommand: Without = services => ({
   ...{ ...noSaving(services), ...noPublishing(services), ...noOperating(services), ...noStarting(services) },
 });
@@ -75,6 +77,8 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["GET", "/v2/runs/stats", noReading],
   ["GET", "/v2/runs/tokens", noReading],
   ["GET", "/v2/runs/{runId}", noReading],
+  ["POST", "/v2/runs/{runId}/cancel", noStopping],
+  ["POST", "/v2/runs/{runId}/cancel", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
 ];
 

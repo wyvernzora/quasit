@@ -15,6 +15,10 @@ import type {
 } from './types/acknowledgementRequest.js';
 
 import type {
+  CancelAnswer
+} from './types/cancelAnswer.js';
+
+import type {
   CheckAnswer
 } from './types/checkAnswer.js';
 
@@ -1389,6 +1393,30 @@ export const readSavedRun = async (runId: SavedId, options?: Parameters<typeof s
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getCancelSavedRunUrl = (runId: SavedId,) => {
+
+
+
+
+  return `/v2/runs/${runId}/cancel`
+}
+
+/**
+ * Stores that the run is to stop and does not wait for it. The run stops soon after, unless it ends before that, and `GET /v2/runs/{runId}` tells how it ended. What it is doing at that moment can still be finished, and nothing that it did is undone. Only the first request for a run counts, and each later one is answered with what came of that. So asking again is safe, also after a `503` or a `504`, which do not say whether the request was stored. Send an empty object.
+ * @summary Ask for a run to be stopped
+ */
+export const cancelSavedRun = async (runId: SavedId,
+    emptyRequest: EmptyRequest, options?: Parameters<typeof send>[1]): Promise<CancelAnswer> => {
+
+  return send<CancelAnswer>(getCancelSavedRunUrl(runId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', emptyRequest, options?.headers)
   }
 );}
 

@@ -28,7 +28,7 @@ import { installOn } from "./installed.js";
 import { openedWorkspace } from "./opened-checks.js";
 import { operationsOn } from "./operations.js";
 import { stored } from "./saving.js";
-import { startingWorkspace } from "./starting.js";
+import { startingWorkspace, type StartingWorkspace } from "./starting.js";
 
 /** What an answer may leave out, and the test goes on with. */
 export function there<Value>(value: Value | null | undefined): Value {
@@ -145,13 +145,14 @@ export const noRuns: SavedServices["runs"] = {
   stats: unreadable,
   tokens: unreadable,
   read: unreadable,
+  stop: unreadable,
 };
 
 /** What the operations of every workspace are given alike, and the calls of its operations. */
 async function served(
   given: Omit<
     SavedServices,
-    "principal" | "ready" | "reader" | "mayRead" | "mayReadRun" | "live" | "mayStart" | "reviewing" | "runs"
+    "principal" | "ready" | "reader" | "mayRead" | "mayReadRun" | "live" | "mayStart" | "mayStop" | "reviewing" | "runs"
   >,
 ) {
   const { rules, checks } = given;
@@ -159,7 +160,7 @@ async function served(
   const allowing = () => Promise.resolve(true);
   const services: SavedServices = {
     ...{ principal, ready: () => true, reader: new BodyReader() },
-    ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, runs: noRuns },
+    ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns },
     live: await installOn(given.saving),
     reviewing: {
       ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },
@@ -199,8 +200,11 @@ export async function apiWorkspace(
 }
 
 /** The operations over an installation that can start runs, whose checker finds nothing wrong. */
-export async function apiOfStarts(url: string, opening: ReturnType<typeof decisions>) {
-  const workspace = await startingWorkspace(url, opening);
+export const apiOfStarts = async (url: string, opening: ReturnType<typeof decisions>) =>
+  apiOn(await startingWorkspace(url, opening));
+
+/** As `apiOfStarts`, over this installation. */
+export async function apiOn<Workspace extends StartingWorkspace>(workspace: Workspace) {
   const { pool, requesting, checks, saving, operating } = workspace;
   const { installationId } = await readHeads(pool);
   const rules = { mayCheck: () => Promise.resolve(true), contextOf: requesting.contextOf };

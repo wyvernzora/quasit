@@ -163,5 +163,7 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     // The answer does not wait for the reader.
     await Promise.allSettled(readings);
     expect(listings).toHaveLength(1);
+    const left = await appWith({ runs }).request(path, { headers, signal: AbortSignal.abort() });
+    expect(await left.json()).toEqual({ code: "invalid", reason: "aborted" });
   });
 });

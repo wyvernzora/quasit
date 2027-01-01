@@ -1,3 +1,4 @@
+import type { Asking, askToCancel } from "../../durable/cancellation/request.js";
 import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
 import type { ClassifiedStatsQuery, readClassifiedStats } from "../../durable/history/summary/stats.js";
 import type { runTreeReader } from "../../durable/history/tree/read.js";
@@ -15,15 +16,6 @@ import type { spentHours } from "../../store/spend/hours.js";
 /** Whether the principal may do one kind of thing, by what `session` reads. */
 export type Right = (session: Queryable, principal: string) => Promise<boolean>;
 
-/** What reads the durable runs, each bound to what it reads them from. */
-export interface RunServices {
-  readonly list: (query: ClassifiedListQuery) => ReturnType<typeof listClassifiedRuns>;
-  readonly stats: (query: ClassifiedStatsQuery) => ReturnType<typeof readClassifiedStats>;
-  /** What was spent in the whole UTC hours between two. */
-  readonly tokens: (from: number, to: number) => ReturnType<typeof spentHours>;
-  readonly read: ReturnType<typeof runTreeReader>;
-}
-
 /** What the routes of saved tasks are made of. Nothing of it comes from a request. */
 export interface SavedServices {
   /** Who every request is from, since nobody is authenticated. */
@@ -34,8 +26,8 @@ export interface SavedServices {
   readonly reader: BodyReader;
   readonly mayRead: Right;
   /**
-   * Whether the principal may see all of this one run. One that they may not see is told as one that never was. Asked
-   * beside `mayRead`, but not for a list or a figure, which tell of every run.
+   * Whether the principal may see all of this one run. One that they may not see is told as one that never was, so
+   * say no to an ID that has no run. Asked beside `mayRead`, but not for a list or a figure, which tell of every run.
    */
   readonly mayReadRun: (session: Queryable, principal: string, runId: string) => Promise<boolean>;
   readonly saving: Saving;
@@ -48,5 +40,15 @@ export interface SavedServices {
   /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
   readonly mayStart: Right;
   readonly starting: Requesting;
-  readonly runs: RunServices;
+  /** Whether the principal may have runs stopped that they may see. */
+  readonly mayStop: Right;
+  /** What reads the durable runs, or asks for one to stop, each bound to what it does that with. */
+  readonly runs: {
+    readonly list: (query: ClassifiedListQuery) => ReturnType<typeof listClassifiedRuns>;
+    readonly stats: (query: ClassifiedStatsQuery) => ReturnType<typeof readClassifiedStats>;
+    /** What was spent in the whole UTC hours between two. */
+    readonly tokens: (from: number, to: number) => ReturnType<typeof spentHours>;
+    readonly read: ReturnType<typeof runTreeReader>;
+    readonly stop: (asking: Asking) => ReturnType<typeof askToCancel>;
+  };
 }
