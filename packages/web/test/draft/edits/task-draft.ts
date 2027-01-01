@@ -18,8 +18,7 @@ export const fields: TaskFields = {
 export const saved = (changes: Partial<SavedDraft<TaskFields>> = {}): SavedDraft<TaskFields> => ({
   installationId: "i1",
   restoreEpoch: "1",
-  draftId: "d41",
-  liveId: "a40",
+  versionId: "d41",
   visibleSeq: "41",
   values: fields,
   ...changes,

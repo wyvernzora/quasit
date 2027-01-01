@@ -1,10 +1,10 @@
-/** One coherent answer of the server: its two heads, the place of the answer among all of them, and the draft's values. */
+/** One coherent answer of the server: what is edited as the draft has it, and the place of the answer among all of them. */
 export interface SavedDraft<Values> {
   readonly installationId: string;
   /** Another one means that the server was restored, so nothing it said before can be ordered with what it says now. */
   readonly restoreEpoch: string;
-  readonly draftId: string;
-  readonly liveId: string;
+  /** Of what is edited alone, which a save of anything else leaves as it is. */
+  readonly versionId: string;
   /** Unsigned decimal text, which a number cannot hold exactly. */
   readonly visibleSeq: string;
   readonly values: Values;
@@ -18,17 +18,8 @@ interface Typed<Values> {
 
 /** A save without an answer yet: whoever repeats it sends exactly this, since the first may have been applied. */
 export interface Submission<Values> extends Typed<Values> {
-  readonly requestId: string;
   /** What the values were typed over when they were sent. */
   readonly base: SavedDraft<Values>;
-}
-
-/** Why nothing is sent: another installation or epoch answered. A read that begins now can end it. */
-export interface Handshake<Values> {
-  /** What was read since, the read that ends it aside. */
-  readonly seen: readonly SavedDraft<Values>[];
-  /** The last read begun to end it, and how many of `seen` came before it. */
-  readonly begun?: { readonly requestId: string; readonly after: number };
 }
 
 /**
@@ -41,10 +32,11 @@ export interface Edits<Values> {
   readonly settled: number;
   readonly mine: Typed<Values>;
   readonly sent: Submission<Values> | undefined;
+  /** What was sent and given up without a known end, until the draft is read with another version. */
+  readonly lost: readonly Submission<Values>[];
   readonly current: SavedDraft<Values>;
   /** The generation that the server refused last. */
   readonly refused: number | undefined;
-  readonly handshake: Handshake<Values> | undefined;
 }
 
 export const openEdits = <Values>(read: SavedDraft<Values>): Edits<Values> => ({
@@ -52,21 +44,20 @@ export const openEdits = <Values>(read: SavedDraft<Values>): Edits<Values> => ({
   settled: 0,
   mine: { generation: 0, values: read.values },
   sent: undefined,
+  lost: [],
   current: read,
   refused: undefined,
-  handshake: undefined,
 });
 
 /** Whether something typed is not known to be saved. */
 export const isDirty = <Values>({ mine, settled }: Edits<Values>) => mine.generation !== settled;
 
-/** Whether the draft moved under what was typed. While a save has no answer, the move may be that save. */
+/** Whether another version came under what was typed. While a save has no answer, the move may be that save. */
 export const inConflict = <Values>(edits: Edits<Values>) =>
-  isDirty(edits) && !edits.sent && edits.current.draftId !== edits.original.draftId;
+  isDirty(edits) && !edits.sent && edits.current.versionId !== edits.original.versionId;
 
 /** Whether what was typed can be sent when the user asks for it. */
-export const canSubmit = <Values>(edits: Edits<Values>) =>
-  isDirty(edits) && !edits.sent && !edits.handshake && !inConflict(edits);
+export const canSubmit = <Values>(edits: Edits<Values>) => isDirty(edits) && !edits.sent && !inConflict(edits);
 
 /** Whether what was typed can be sent unasked, which the same refused values never are again. */
 export const canAutosave = <Values>(edits: Edits<Values>) =>
