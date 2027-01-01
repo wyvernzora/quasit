@@ -48,6 +48,18 @@ export async function databaseNow(db: Queryable) {
   return (rows as { readonly now: number }[])[0]?.now ?? NaN;
 }
 
+const readAction = `SELECT action_generation AS action FROM quasit_workflow_guard
+WHERE workflow_id = $1 AND NOT retired`;
+
+/**
+ * How often what the workflow does has changed, as Postgres writes it, or nothing if it is not there any more. It locks
+ * nothing, so only a decision is sure that it still is so.
+ */
+export async function actionGeneration(db: Queryable, workflowId: string) {
+  const { rows } = await guarded(db.query(readAction, [workflowId]));
+  return (rows as { readonly action: string }[])[0]?.action;
+}
+
 const readRetired = `SELECT
   ARRAY(SELECT workflow_id FROM quasit_workflow_guard WHERE retired AND workflow_id = ANY($1::text[])) AS workflows,
   ARRAY(SELECT subject_id FROM quasit_authority WHERE kind = 'connection' AND subject_id = ANY($1::text[])) AS connections`;

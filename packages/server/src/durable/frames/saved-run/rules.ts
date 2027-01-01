@@ -7,7 +7,7 @@ const byBytes = (one: string, other: string) => Buffer.compare(Buffer.from(one),
 export const authorityOrder = (one: HeldAuthority, other: HeldAuthority) =>
   byBytes(one.kind, other.kind) || byBytes(one.subjectId, other.subjectId);
 
-const isId = (value: unknown) =>
+export const isId = (value: unknown) =>
   typeof value === "string" && value !== "" && !value.includes("\0") && Array.from(value).length <= maxIdLength;
 
 /** The text of the ID of a connection and of one of its tools, or null for all of them, in the only way to write it. */

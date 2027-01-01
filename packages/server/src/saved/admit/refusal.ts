@@ -12,7 +12,17 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    * - `not_reached`: a test is to do something that its root does not lead to, or to pay for a task in another version
    *   than the one that it reaches.
    * - `other_owner`: the case is of another task.
+   * - `unknown_workflow`: the settings have no such workflow.
+   * - `disabled`: only who asks for it starts the workflow.
+   * - `polled`, `scheduled`: the workflow is started by its source, or by its schedule, and not by what asks.
+   * - `not_failure_task`: the settings have another task for failures, or none.
+   * - `input_refused`: the schema of the task refuses the input.
+   * - `unrecordable`: what the run is given is too large, nests too deeply or has a number that JSON has not.
+   * - `grants_refused`: two model grants are of one thing, or one is over the limits of the run.
+   * - `unknown_check`: there is no evidence under the ID that the snapshot was checked for this test.
+   * - `other_test`: the check was of other permissions or other answers.
+   * - `outdated_check`: the check has expired, or was made with something that is not in force now.
    */
   readonly code: string;
-  readonly kind: Blocker["kind"] | "builtin" | "case";
+  readonly kind: Blocker["kind"] | "builtin" | "case" | "check";
 }

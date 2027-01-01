@@ -53,7 +53,10 @@ export interface SavedRunBody {
   /** Null for a test of a saved case, which has its own. */
   readonly input: JsonObject | null;
   readonly limits: Readonly<TaskLimits>;
-  /** The server's own tools that the run may call, as they were when it was admitted. */
+  /**
+   * The server's own tools that the tasks of the run bind, as they were when it was admitted. Which of them it may call
+   * is in the selectors. A test needs the others too, to describe them and to hold its answers to their contracts.
+   */
   readonly tools: readonly StoredTool[];
   /** Null for a live run. */
   readonly test: SavedTestRules | null;

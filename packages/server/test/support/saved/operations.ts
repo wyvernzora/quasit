@@ -17,6 +17,7 @@ import { preparationLimits } from "../../../src/saved/prepare/limits.js";
 import { prepareTask } from "../../../src/saved/prepare/task.js";
 import { secretSealer } from "../../../src/sealing/secret-store.js";
 import { taskFormats } from "../../../src/server/drivers.js";
+import type { SaveContext } from "../../../src/saved/save/observed.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import type { decisions } from "../durable/decisions.js";
@@ -104,7 +105,7 @@ export function operationsOn(workspace: SavedWorkspace) {
     contextOf: (_, { connections }: SavedSettings) =>
       Promise.resolve({
         generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
-        builtins: [],
+        builtins: workspace.present.context.builtins,
         connections: connections.map(({ id, name, address }) => ({
           ...{ id, name, destination: address, contracts: present.contracts },
         })),
@@ -158,9 +159,9 @@ export function operationsOn(workspace: SavedWorkspace) {
     rows: () => rowsOf(pool),
     change: async (changes: readonly unknown[], intent: SentOperation["intent"] = "configure") =>
       operate(operating, await command({ changes, intent })),
-    /** Have saves find this connection by its name. */
-    offer: (id: string, name: string) => {
-      workspace.present.context = { ...workspace.present.context, connections: [{ id: objectId(id), name }] };
+    /** Have saves find this connection by its name, and these of the server's own tools. */
+    offer: (id: string, name: string, builtins: SaveContext["builtins"] = []) => {
+      workspace.present.context = { ...workspace.present.context, builtins, connections: [{ id: objectId(id), name }] };
     },
     /** Save these tasks, prepare them and make them live. Answers what they are, by their names. */
     publishTasks: async (edits: readonly unknown[]) => {

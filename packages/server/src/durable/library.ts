@@ -23,6 +23,9 @@ export const applicationName = "quasit";
 /** The queue every run starts on. */
 export const runQueue = "runs";
 
+/** The queue of the tests of saved tasks, so that neither they nor the live runs wait for the others. */
+export const testQueue = "test-runs";
+
 export interface LibraryOptions {
   /** The database, with its host, user and name in the URL. */
   readonly url: string;
