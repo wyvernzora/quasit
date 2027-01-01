@@ -97,7 +97,7 @@ function refuseTaskName(edit: Edit, pointer: string) {
 }
 
 /** Recursive, which the limit on a body's depth makes safe. */
-function isExact(value: Json): boolean {
+export function isExact(value: Json): boolean {
   if (typeof value === "number") {
     return !Number.isInteger(value) || Number.isSafeInteger(value);
   }

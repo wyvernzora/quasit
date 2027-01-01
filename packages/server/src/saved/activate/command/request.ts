@@ -1,0 +1,62 @@
+import type { JsonObject } from "@quasit/core";
+
+import type { PollProducer, ScheduleProducer } from "../../changes/workflow.js";
+import type { SavedConnection, SavedServer } from "../settings/form.js";
+
+/** All of a workflow. Without an ID it is a new one, and what is left out has its default. */
+export interface SetWorkflow {
+  readonly op: "setWorkflow";
+  readonly workflowId?: string;
+  readonly name: string;
+  readonly folder?: string;
+  readonly enabled: boolean;
+  readonly taskId: string;
+  readonly producer:
+    | (Pick<ScheduleProducer, "kind" | "cron"> & { readonly timezone?: string })
+    | (Pick<PollProducer, "kind" | "taskId" | "everyMs"> & { readonly settings?: JsonObject });
+  readonly input?: JsonObject;
+  readonly overlap?: boolean;
+}
+
+/** All of a connection. Without an ID it is a new one. One that was removed comes back under its own ID alone. */
+export interface SetConnection extends Omit<SavedConnection, "id"> {
+  readonly op: "setConnection";
+  readonly connectionId?: string;
+}
+
+/** A new value, and whose it is. Every connection that uses it has to say the same. */
+export interface SetSecret {
+  readonly op: "setSecret";
+  readonly name: string;
+  readonly account: string | null;
+}
+
+export type OperationChange =
+  | SetWorkflow
+  | { readonly op: "switchWorkflow"; readonly workflowId: string; readonly enabled: boolean }
+  | { readonly op: "removeWorkflow"; readonly workflowId: string }
+  | SetConnection
+  | { readonly op: "removeConnection"; readonly connectionId: string }
+  | SetSecret
+  | { readonly op: "deleteSecret"; readonly name: string }
+  | ({ readonly op: "setServer" } & SavedServer);
+
+/**
+ * What an operator wants of a change. `configure` may not break a workflow that works, and what it lets a workflow do
+ * anew has to be checked. `restrict` may only take away, which needs no check, and may leave workflows blocked.
+ */
+export type OperationIntent = "configure" | "restrict";
+
+/** A request to change the settings that are live, without the values of its secrets. */
+export interface OperationRequest {
+  readonly installationId: string;
+  /** Decimal text, as the next one is. */
+  readonly restoreEpoch: string;
+  readonly ownerGeneration: string;
+  readonly requestId: string;
+  /** The activation that the operator saw. */
+  readonly liveId: string;
+  readonly intent: OperationIntent;
+  /** Each of something else, so their order does not matter. */
+  readonly changes: readonly OperationChange[];
+}

@@ -1,0 +1,108 @@
+import { inspect } from "node:util";
+
+import { expect, it } from "vitest";
+
+import { OperationRefusal } from "../../../../src/saved/activate/command/refusal.js";
+import { acceptText, operationText, type SentOperation } from "../../../support/saved/operating.js";
+
+const value = "sk-live-0123456789";
+const schedule = { kind: "schedule", cron: "0 8 * * *" };
+const setWorkflow = { op: "setWorkflow", name: "daily", enabled: true, taskId: "t1", producer: schedule };
+const setConnection = {
+  ...{ op: "setConnection", name: "mail", driver: "http", address: "https://mail.example.test/" },
+  ...{ auth: { header: "Authorization", secret: "token", account: "billing" }, tools: ["request"] },
+};
+const setSecret = { op: "setSecret", name: "token", account: "billing", value };
+const setServer = {
+  ...{ op: "setServer", limits: { maxDepth: 3 }, captureConversation: false },
+  ...{ maxSessions: null, failureTaskId: "t1" },
+};
+
+const accepted = (sent: SentOperation & Record<string, unknown>) => acceptText(operationText(sent));
+
+const refused = async (sent: SentOperation & Record<string, unknown>) => {
+  const [settled] = await Promise.allSettled([accepted(sent)]);
+  if (settled.status === "fulfilled" || !(settled.reason instanceof OperationRefusal)) {
+    throw new Error("It was not refused");
+  }
+  return settled.reason;
+};
+
+it("accepts every kind of change, with an ID for each", async () => {
+  const changes = [
+    setWorkflow,
+    { ...setWorkflow, workflowId: "w1", producer: { kind: "poll", taskId: "t2", everyMs: 60_000 }, folder: "a" },
+    { op: "switchWorkflow", workflowId: "w2", enabled: false },
+    { op: "removeWorkflow", workflowId: "w3" },
+    setConnection,
+    { op: "removeConnection", connectionId: "c1" },
+    setSecret,
+    { op: "deleteSecret", name: "old" },
+    setServer,
+  ];
+  const { request, newIds } = await accepted({ changes });
+  const withoutValue = { op: "setSecret", name: "token", account: "billing" };
+  expect(request.changes).toEqual(changes.map(change => (change === setSecret ? withoutValue : change)));
+  expect(new Set(newIds).size).toBe(changes.length);
+});
+
+it("keeps the value of a secret apart from everything that is told of the command", async () => {
+  const { request, receipt, secrets } = await accepted({ changes: [setSecret] });
+  expect(secrets).toEqual(new Map([["token", value]]));
+  expect(JSON.stringify(request)).not.toContain(value);
+  // A retry with another value has to be another command.
+  expect(Buffer.from(receipt.intent).toString()).toContain(value);
+  expect(Buffer.from(receipt.preconditions).toString()).not.toContain(value);
+});
+
+it("binds the command to all that its sender saw", async () => {
+  const seen = await accepted({ changes: [setServer] });
+  const others = [{ liveId: "a2" }, { ownerGeneration: "1" }].map(other =>
+    accepted({ changes: [setServer], ...other }),
+  );
+  for (const { receipt } of await Promise.all(others)) {
+    expect(Buffer.compare(receipt.preconditions, seen.receipt.preconditions)).not.toBe(0);
+  }
+  expect(seen.receipt).toMatchObject({ principal: "someone@example.test", operation: "operate" });
+});
+
+it.each<[string, string, Record<string, unknown>]>([
+  ["malformed", "/changes", { changes: [] }],
+  ["malformed", "/changes", { changes: Array.from({ length: 201 }, () => setWorkflow) }],
+  ["malformed", "/changes/0", { changes: [{ ...setWorkflow, closure: "x" }] }],
+  [
+    "malformed",
+    "/changes/0/producer/everyMs",
+    {
+      changes: [{ ...setWorkflow, producer: { kind: "poll", taskId: "t2", everyMs: 1500 } }],
+    },
+  ],
+  ["malformed", "/changes/0/auth", { changes: [{ ...setConnection, auth: { header: "a", secret: "b" } }] }],
+  ["malformed", "/changes/0/limits/maxDepth", { changes: [{ ...setServer, limits: { maxDepth: -1 } }] }],
+  ["malformed", "/intent", { changes: [setServer], intent: "rotate" }],
+  ["malformed", "/ownerGeneration", { changes: [setServer], ownerGeneration: "9999999999999999999" }],
+  ["malformed", "/requestId", { changes: [setServer], restoreEpoch: "2" }],
+  ["installation", "/installationId", { changes: [setServer], installationId: "i2" }],
+  [
+    "duplicate",
+    "/changes/1",
+    {
+      changes: [
+        { op: "switchWorkflow", workflowId: "w", enabled: false },
+        { op: "removeWorkflow", workflowId: "w" },
+      ],
+    },
+  ],
+  ["duplicate", "/changes/1", { changes: [setSecret, { op: "deleteSecret", name: "token" }] }],
+  ["duplicate", "/changes/1", { changes: [setServer, setServer] }],
+  ["inexact_number", "/changes/0", { changes: [{ ...setWorkflow, input: { n: 2 ** 60 } }] }],
+  ["secret_name", "/changes/0/name", { changes: [{ ...setSecret, name: "my token" }] }],
+  ["secret_value", "/changes/0/value", { changes: [{ ...setSecret, value: `${value}\n` }] }],
+  ["secret_value", "/changes/0/value", { changes: [{ ...setSecret, value: "x".repeat(8193) }] }],
+])("refuses what is %s at %s", async (reason, pointer, sent) => {
+  const refusal = await refused(sent as never);
+  expect(refusal.reason).toBe(reason);
+  // For a value of several forms, the schema tells the whole of it.
+  expect(pointer.startsWith(refusal.pointer) && refusal.pointer.length > 0).toBe(true);
+  expect(inspect(refusal, { depth: 9 })).not.toContain(value);
+});

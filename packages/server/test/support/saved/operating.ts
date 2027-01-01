@@ -1,3 +1,5 @@
+import { acceptOperation } from "../../../src/saved/activate/command/accept.js";
+import type { OperationIntent } from "../../../src/saved/activate/command/request.js";
 import {
   emptySettings,
   type SavedConnection,
@@ -5,8 +7,28 @@ import {
   type SavedSettings,
   type SavedWorkflow,
 } from "../../../src/saved/activate/settings/form.js";
+import { BodyReader } from "../../../src/saved/input/reader.js";
+import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 
-import { id as objectId } from "./saving.js";
+import { producer } from "./body-streams.js";
+import { authority, id as objectId, requestWindow } from "./saving.js";
+
+export interface SentOperation {
+  readonly intent?: OperationIntent;
+  /** As a client could send them. */
+  readonly changes: readonly unknown[];
+}
+
+/** The text of a request by someone who saw the first activation. */
+export const operationText = (sent: SentOperation & Readonly<Record<string, unknown>>) =>
+  JSON.stringify({
+    ...{ installationId: authority.installationId, restoreEpoch: "1", ownerGeneration: "0", liveId: "a1" },
+    ...{ requestId: requestIdOf(requestWindow, "nonce-1"), intent: "configure" },
+    ...sent,
+  });
+
+export const acceptText = (body: string, by = authority) =>
+  acceptOperation(new BodyReader(), { signal: new AbortController().signal, stream: producer([body]).stream }, by);
 
 /** An enabled workflow that starts a task every morning. */
 export const scheduledWorkflow = (
