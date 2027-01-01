@@ -16,15 +16,7 @@ import { preparationAbis } from "../product.js";
 import { contentOf, type OutcomeContent, type OutcomeFacts, readDiagnostic } from "../stored-outcome.js";
 import type { TaskPreparer } from "../worker/preparer.js";
 
-import {
-  claimMember,
-  explainMissing,
-  failClaim,
-  finishClaim,
-  reopenMember,
-  returnClaim,
-  type TaskResult,
-} from "./decisions.js";
+import { claimMember, explainMissing, failClaim, finishClaim, returnClaim, type TaskResult } from "./decisions.js";
 
 export interface CoordinatorOptions {
   readonly decide: PostgresStores["decide"];
@@ -124,13 +116,6 @@ export class PreparationCoordinator {
     return { state: "selected", members, missing: tasks === "all" ? [] : tasks.filter(id => !present.has(id)) };
   }
 
-  /** Let a selected version whose attempts are used up be tried anew. Answers whether they were. */
-  async allowAgain(snapshotId: string, taskId: ObjectId): Promise<boolean> {
-    const [stored] = (await selectedMembers(this.#options.reads, snapshotId, [taskId])) ?? [];
-    const member = stored && this.#withAbi(stored);
-    return member ? this.#options.decide(({ db }) => reopenMember(db, member)) : false;
-  }
-
   /** Nothing for a version that is gone or has no driver of this server. */
   #withAbi({ driver, authoredDigest, ...member }: StoredMember): PreparedMember | undefined {
     if (driver === null || authoredDigest === null) {
@@ -183,7 +168,7 @@ export class PreparationCoordinator {
         if (isTransient[outcome.reason]) {
           return this.#fail(member, claim, outcome.reason);
         }
-        return this.#giveBack(member, claim, { ...outcome, isExhausted: false });
+        return this.#giveBack(member, claim, outcome);
       default:
         return this.#giveBack(member, claim, outcome);
     }

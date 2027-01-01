@@ -57,7 +57,6 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
       state: "unavailable",
       reason: "abandoned",
       retryAt: start + 61_000,
-      isExhausted: false,
     });
 
     await workspace.setClock(61_000);
@@ -111,48 +110,18 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
       { state: "damaged" },
     ] as const) {
       const result = onlyResult(await workspace.coordinator(runner(() => answer).prepare).prepare(asked));
-      expect(result).toEqual(answer.state === "unavailable" ? { ...answer, isExhausted: false } : answer);
+      expect(result).toEqual(answer);
       expect(await workspace.attempts()).toEqual(released);
     }
     const { prepare, requests } = runner();
     const small = workspace.coordinator(prepare, { limits: { recordBytes: 10 } });
-    expect(onlyResult(await small.prepare(asked))).toMatchObject({ reason: "record_too_large", isExhausted: false });
+    expect(onlyResult(await small.prepare(asked))).toMatchObject({ reason: "record_too_large" });
     expect(requests).toEqual([]);
     expect(await workspace.attempts()).toEqual(released);
     // A raised limit is found by the next one who asks.
     expect(onlyResult(await workspace.coordinator(prepare).prepare(asked))).toMatchObject({ state: "prepared" });
     expect(onlyResult(await small.prepare(asked))).toMatchObject({ state: "prepared" });
     expect(await workspace.outcomes()).toHaveLength(1);
-  });
-
-  it.each<[string, { state: "busy" } | ReturnType<typeof failed>]>([
-    ["had tried nothing", { state: "busy" }],
-    ["reports a failure", failed("exited")],
-  ])("changes no count once its claim ran out, when it %s", async (_, answer) => {
-    const workspace = await workspaceOf();
-    const { a } = await createTasks(workspace, ["a"]);
-    const asked = await workspace.pending(a?.taskId);
-    const failing = workspace.coordinator(runner(() => failed("timeout")).prepare);
-    for (const now of [0, 1_000]) {
-      await workspace.setClock(now);
-      expect(onlyResult(await failing.prepare(asked))).toMatchObject({ reason: "timeout", isExhausted: false });
-    }
-    await workspace.setClock(6_000);
-    const held = heldRunner();
-    const late = workspace.coordinator(held.prepare).prepare(asked);
-    await held.begun(0);
-    await workspace.setClock(66_000);
-    const exhausted = { state: "unavailable", reason: "abandoned", isExhausted: true };
-    expect(onlyResult(await failing.prepare(asked))).toEqual(exhausted);
-    held.answer(0, answer);
-    expect(onlyResult(await late)).toEqual({ state: "stale" });
-    // The third failure is that this claim has ended.
-    const left = { claimed: false, until: null, failures: 3, reason: "abandoned", retry: null };
-    expect(await workspace.attempts()).toEqual([left]);
-    await workspace.setClock(100_000_000);
-    const { prepare, requests } = runner();
-    expect(onlyResult(await workspace.coordinator(prepare).prepare(asked))).toEqual(exhausted);
-    expect(requests).toEqual([]);
   });
 
   it("counts every failure that can pass", async () => {
@@ -165,7 +134,7 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
     const results = selection.state === "selected" ? selection.members.map(({ result }) => result) : [];
     expect(results).toHaveLength(reasons.length);
     for (const reason of reasons) {
-      expect(results).toContainEqual({ ...failed(reason), retryAt: start + 1_000, isExhausted: false });
+      expect(results).toContainEqual({ ...failed(reason), retryAt: start + 1_000 });
     }
   });
 
@@ -192,7 +161,6 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
       expect(onlyResult(await coordinator.prepare(await workspace.pending(task?.taskId))), task?.taskId).toEqual({
         ...failed("malformed_answer"),
         retryAt: start + 1_000,
-        isExhausted: false,
       });
     }
     expect(await workspace.outcomes()).toEqual([]);
@@ -212,21 +180,6 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
       ]);
       await expect(coordinator.prepare(asked)).rejects.toThrow("A saved diagnostic cannot be read");
     }
-  });
-
-  it("is not allowed again while an attempt has it", async () => {
-    const workspace = await workspaceOf();
-    const { a } = await createTasks(workspace, ["a"]);
-    const asked = await workspace.pending(a?.taskId);
-    const { prepare, begun, answer } = heldRunner();
-    const coordinator = workspace.coordinator(prepare);
-    const preparing = coordinator.prepare(asked);
-    const request = await begun(0);
-    const before = await workspace.attempts();
-    expect(await coordinator.allowAgain(asked.snapshotId, request.taskId)).toBe(false);
-    expect(await workspace.attempts()).toEqual(before);
-    answer(0, productOf(request));
-    expect(onlyResult(await preparing)).toMatchObject({ state: "prepared" });
   });
 
   it("tells a version that was removed after its claim from one that is lost", async () => {

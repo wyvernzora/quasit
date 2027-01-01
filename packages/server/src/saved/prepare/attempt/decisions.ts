@@ -6,7 +6,6 @@ import {
   type Claim,
   claimAttempt,
   expireClaim,
-  forgetAttempts,
   type MemberState,
   memberState,
   releaseClaim,
@@ -117,7 +116,7 @@ export async function failClaim(
     return { state: "stale" };
   }
   const { retryAt } = released;
-  return { state: "unavailable", reason, isExhausted: retryAt === null, ...(retryAt !== null && { retryAt }) };
+  return { state: "unavailable", reason, ...(retryAt !== null && { retryAt }) };
 }
 
 /** Give the claim back as if the version had not been tried. Answers whether it still held. */
@@ -130,19 +129,4 @@ export async function returnClaim(session: Queryable, member: PreparedMember, cl
 export async function explainMissing(session: Queryable, { versionId }: PreparedMember): Promise<TaskResult> {
   await lockHeads(session);
   return { state: (await isReferenced(session, versionId)) ? "damaged" : "stale" };
-}
-
-/** Let a version be tried anew whose attempts are used up. Answers whether they were. */
-export async function reopenMember(session: Queryable, member: PreparedMember) {
-  await lockAttempt(session, member);
-  const state = await memberState(session, member);
-  if (!state?.isIntact || state.isOutcomeOfSource !== null) {
-    return false;
-  }
-  const standing = standingOf(state.attempt);
-  if (standing.state !== "unavailable" || !standing.isExhausted) {
-    return false;
-  }
-  await forgetAttempts(session, member);
-  return true;
 }

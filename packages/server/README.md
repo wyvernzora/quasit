@@ -508,11 +508,11 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
   The commit itself can come after the 60 seconds. An attempt that is later than that changes nothing,
   whatever it has to report. It is told `stale`, or, if an outcome is stored by then, that outcome where
   its own is the same, and it rejects where its own differs. No transaction is open while a version is prepared.
-- After a failure the version is tried again only when someone asks, a second later at the earliest and
-  then five. An attempt that never said how it ended counts as `abandoned` once its claim has run out.
-  The first decision on the version after that writes it down, so it stays so if the database's clock goes back.
-  `retryAt` says from when on, in the database's epoch milliseconds. The third failure in a row is the
-  last, whichever servers saw them: `isExhausted` is then true until `allowAgain` is called for the task.
+- After a failure the version is tried again only when someone asks: a second later at the earliest, then five, and
+  a minute after the third failure in a row and every later one, whichever servers saw them. `retryAt` says from
+  when on, in the database's epoch milliseconds. No version is given up. An attempt that never said how it ended
+  counts as `abandoned` once its claim has run out. The first decision on the version after that writes it down, so
+  it stays so if the database's clock goes back.
 - A version over the limit of 32 MiB, or an ABI that the process does not know, is `unavailable` without
   either. It is not counted, so whoever asks after the limit or the ABI has changed gets an attempt.
 - Both tables go with the version. They are created by `applyProductsSchema`, which start-up does not call.
@@ -532,7 +532,9 @@ the connections. It gives two ways to a check, which share one queue:
   needs no other permission for its check, and is saved whatever becomes of it. Its row in `quasit_draft_check`
   stays until a check of that very draft, in the present context and of no fewer tasks, has finished. After a
   failure the feed tries again by itself, a second later at the earliest, then after 5 and 30 seconds and then
-  every 5 minutes. If the context changed since the save, the check is of every task.
+  every 5 minutes, for as long as the draft waits. A version that could not be prepared meanwhile is then tried
+  again too, unless it still has to wait after its last failure. If the context changed since the save, the check is
+  of every task.
 - `selections.check` answers a test or a review of one exact snapshot, whatever the draft is by then. Equal
   requests share one check. A caller that goes away leaves its pin until the check has ended.
 

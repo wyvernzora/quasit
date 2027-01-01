@@ -1,10 +1,11 @@
 import type { UnavailableReason } from "../outcome.js";
 
-/** How long to wait after each failure in a row. After one more, someone has to ask for more. */
-export const retryDelaysMs: readonly number[] = [1_000, 5_000];
+const longestDelayMs = 60_000;
 
-/** Nothing if it is not tried again by itself. */
-export const delayAfter = (failures: number) => retryDelaysMs[failures - 1];
+/** How long to wait after each failure in a row, the last one also after every failure that follows. */
+export const retryDelaysMs: readonly number[] = [1_000, 5_000, longestDelayMs];
+
+export const delayAfter = (failures: number) => retryDelaysMs[failures - 1] ?? longestDelayMs;
 
 /** `abandoned` is of an attempt that did not say how it ended, as when its server was killed. */
 export type FailureReason = UnavailableReason | "abandoned";
@@ -28,10 +29,8 @@ export interface Failures {
 export interface Unavailable {
   readonly state: "unavailable";
   readonly reason: FailureReason;
-  /** From when on it is tried again if someone asks, in the database's epoch milliseconds. */
+  /** From when on it is tried again if someone asks, in the database's epoch milliseconds. Absent if nothing was counted. */
   readonly retryAt?: number;
-  /** Nobody who asks has it tried again, until `allowAgain`. */
-  readonly isExhausted: boolean;
 }
 
 /**
@@ -48,10 +47,7 @@ export function standingOf(
     return { state: "busy" };
   }
   const { failures, reason, retryAt } = stored;
-  if (reason !== null && failures > retryDelaysMs.length) {
-    return { state: "unavailable", reason, isExhausted: true };
-  }
   return reason !== null && retryAt !== null && retryAt > stored.now
-    ? { state: "unavailable", reason, retryAt, isExhausted: false }
+    ? { state: "unavailable", reason, retryAt }
     : { state: "free", failures, reason };
 }

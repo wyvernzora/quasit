@@ -7,7 +7,7 @@ import { withPostgres } from "../../../support/store/database.js";
 import { draftTables, storeSnapshot } from "../draft/fixture.js";
 
 withPostgres("the attempts of preparation", url => {
-  it("end as a failure at the time their claim did, and wait from there unless it was the last", async () => {
+  it("end as a failure at the time their claim did, and wait from there, the last time over and over", async () => {
     const { session } = await draftTables(url());
     await applyProductsSchema(session);
     const { draft } = await storeSnapshot(session, "d1", { tasks: [{ id: "a", name: "one" }] });
@@ -33,7 +33,7 @@ withPostgres("the attempts of preparation", url => {
     await claimAttempt(session, other, { attemptId: "other", failures: 0, reason: null }, 0);
     const untouched = await rowOf(other);
 
-    for (const [failures, delay] of [10, 20, undefined].entries()) {
+    for (const [failures, delay] of [10, 20, 20].entries()) {
       const claim = { attemptId: "one", failures, reason: failures === 0 ? null : ("exited" as const) };
       await claimAttempt(session, key, claim, 60_000);
       const holding = await rowOf(key);
@@ -51,7 +51,7 @@ withPostgres("the attempts of preparation", url => {
         until: null,
         failures: failures + 1,
         reason: "abandoned",
-        retry: delay === undefined ? null : Number(until) + delay,
+        retry: Number(until) + delay,
       };
       expect(await rowOf(key)).toEqual(ended);
       await expireClaim(session, key, [10, 20]);

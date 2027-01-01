@@ -11,7 +11,6 @@ import {
   runner,
   start,
 } from "../../../support/saved/preparations.js";
-import { id } from "../../../support/saved/saving.js";
 import { withPostgres } from "../../../support/store/database.js";
 
 /** What an attempt can come back with: a claim to return, a failure and a finish. */
@@ -21,25 +20,18 @@ const answers = [
   ["has a product", (request: PreparationRequest) => productOf(request)],
 ] as const;
 
-const exhausted = { state: "unavailable", reason: "abandoned", isExhausted: true };
-const waiting = { state: "unavailable", reason: "abandoned", retryAt: start + 61_000, isExhausted: false };
+const waiting = { state: "unavailable", reason: "abandoned", retryAt: start + 61_000 };
 /** The row of a version whose first claim, made at the start, ran out. */
 const failedOnce = { claimed: false, until: null, failures: 1, reason: "abandoned", retry: 61_000 };
 
 withPostgres("a claim that ran out", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  /** A task that an attempt has claimed `at` a time, and holds until it is answered. */
-  async function claimed({ failures, at }: { readonly failures: readonly number[]; readonly at: number }) {
+  /** A task that an attempt has claimed at the start, and holds until it is answered. */
+  async function claimed() {
     const workspace = await preparationWorkspace(url(), opening);
     const { a } = await createTasks(workspace, ["a"]);
     const asked = await workspace.pending(a?.taskId);
-    const failing = workspace.coordinator(runner(() => ({ state: "unavailable", reason: "timeout" })).prepare);
-    for (const now of failures) {
-      await workspace.setClock(now);
-      expect(onlyResult(await failing.prepare(asked))).toMatchObject({ reason: "timeout", isExhausted: false });
-    }
-    await workspace.setClock(at);
     const { prepare, begun, answer } = heldRunner();
     const late = workspace.coordinator(prepare).prepare(asked);
     const request = await begun(0);
@@ -52,32 +44,28 @@ withPostgres("a claim that ran out", (url, databaseName) => {
       answer,
       requests: working.requests,
       ask: async () => onlyResult(await coordinator.prepare(asked)),
-      allowAgain: () => coordinator.allowAgain(asked.snapshotId, id(a?.taskId ?? "")),
     };
   }
-  const claimedThird = () => claimed({ failures: [0, 1_000], at: 6_000 });
 
-  it.each(answers)("stays the third failure when the clock goes back and its attempt %s", async (_, answerOf) => {
-    const { workspace, late, request, answer, requests, ask, allowAgain } = await claimedThird();
-    await workspace.setClock(66_000);
-    expect(await ask()).toEqual(exhausted);
-    const seen = await workspace.attempts();
+  it.each(answers)("stays a failure when the clock goes back and its attempt %s", async (_, answerOf) => {
+    const { workspace, late, request, answer, requests, ask } = await claimed();
+    await workspace.setClock(60_000);
+    expect(await ask()).toEqual(waiting);
 
     await workspace.setClock(30_000);
     answer(0, answerOf(request));
     expect(onlyResult(await late)).toEqual({ state: "stale" });
-    expect(await ask()).toEqual(exhausted);
+    expect(await ask()).toEqual(waiting);
     expect(requests).toHaveLength(0);
-    expect(seen).toEqual([{ claimed: false, until: null, failures: 3, reason: "abandoned", retry: null }]);
-    expect(await workspace.attempts()).toEqual(seen);
+    expect(await workspace.attempts()).toEqual([failedOnce]);
     expect(await workspace.outcomes()).toEqual([]);
 
-    expect(await allowAgain()).toBe(true);
+    await workspace.setClock(61_000);
     expect(await ask()).toMatchObject({ state: "prepared" });
   });
 
   it.each(answers)("is counted from its end when the first to see it is its attempt, which %s", async (_, answerOf) => {
-    const { workspace, late, request, answer, ask } = await claimed({ failures: [], at: 0 });
+    const { workspace, late, request, answer, ask } = await claimed();
     await workspace.setClock(60_500);
     answer(0, answerOf(request));
     expect(onlyResult(await late)).toEqual({ state: "stale" });
@@ -88,17 +76,9 @@ withPostgres("a claim that ran out", (url, databaseName) => {
   });
 
   it("is one failure, however many ask", async () => {
-    const { workspace, ask, allowAgain } = await claimed({ failures: [], at: 0 });
+    const { workspace, ask } = await claimed();
     await workspace.setClock(60_000);
-    expect([await ask(), await ask(), await allowAgain()]).toEqual([waiting, waiting, false]);
+    expect([await ask(), await ask()]).toEqual([waiting, waiting]);
     expect(await workspace.attempts()).toEqual([failedOnce]);
-  });
-
-  it("is allowed again when it was the third, also if nobody has asked since", async () => {
-    const { workspace, ask, allowAgain } = await claimedThird();
-    await workspace.setClock(66_000);
-    expect(await allowAgain()).toBe(true);
-    expect(await workspace.attempts()).toEqual([]);
-    expect(await ask()).toMatchObject({ state: "prepared" });
   });
 });

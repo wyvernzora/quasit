@@ -49,13 +49,13 @@ export async function memberState(
 
 const writeExpiry = `UPDATE quasit_task_attempt
 SET attempt_id = NULL, expires_at = NULL, failures = failures + 1, reason = 'abandoned',
-  retry_at = expires_at + ($3::bigint[])[failures + 1]
+  retry_at = expires_at + ($3::bigint[])[least(failures + 1, cardinality($3::bigint[]))]
 WHERE version_id = $1 AND abi = $2 AND expires_at <= ${nowMs}`;
 
 /**
  * End a claim that ran out, as a failure at the time it did. `retryDelaysMs` has the wait after each failure in a row,
- * and there is no earliest time after the last. Every decision on an attempt does this first, so that what it tells of
- * the claim stays true if the clock goes back.
+ * the last one also after every failure that follows. Every decision on an attempt does this first, so that what it
+ * tells of the claim stays true if the clock goes back.
  */
 export async function expireClaim(
   session: Queryable,
@@ -115,14 +115,4 @@ export async function releaseClaim(
   const values = [versionId, abi, attemptId, failures, reason, delayMs ?? null];
   const { rows } = await guarded(session.query(writeRelease, values));
   return (rows as { readonly retryAt: number | null }[])[0];
-}
-
-const forget = "DELETE FROM quasit_task_attempt WHERE version_id = $1 AND abi = $2";
-
-/**
- * Forget the attempts of a version, as if it had never been tried. The same decision has found that they are used up,
- * and so that no claim holds.
- */
-export async function forgetAttempts(session: Queryable, { versionId, abi }: OutcomeKey) {
-  await guarded(session.query(forget, [versionId, abi]));
 }

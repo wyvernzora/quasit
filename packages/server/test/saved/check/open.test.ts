@@ -297,6 +297,32 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     expect(await workspace.pendingCheck()).toMatchObject({ scope: { draft: 2n } });
   });
 
+  it("go on by themselves after a version failed three times in a row, once it can be prepared", async () => {
+    const workspace = await openedWorkspace(url(), opening);
+    for (let failure = 0; failure < 3; failure += 1) {
+      workspace.prepare.mockResolvedValueOnce({ state: "unavailable", reason: "exited" });
+    }
+    // The waits of the feed in their order, each of which passes at once by every clock.
+    const waits = [1_000, 5_000, 30_000, 300_000];
+    const setTimer = globalThis.setTimeout;
+    let now = 0;
+    const timers = vi.spyOn(globalThis, "setTimeout").mockImplementation((act: () => void, ms?: number) => {
+      if (ms !== waits[0]) {
+        return setTimer(act, ms);
+      }
+      now += waits.shift() ?? 0;
+      return setTimer(() => void workspace.setClock(now).then(act), 0);
+    });
+    onTestFinished(() => {
+      timers.mockRestore();
+    });
+    await workspace.open(workspace.saving).save({ edits: [plain("a")] });
+    await workspace.settled();
+    expect((await workspace.feedback())?.report.tasks.map(taskVerdict)).toEqual(["valid"]);
+    expect(workspace.prepare).toHaveBeenCalledTimes(4);
+    expect(workspace.failures).toMatchObject(Array.from({ length: 4 }, () => ({ reason: "exited" })));
+  });
+
   it("take up what a server that was killed had claimed, once its claim ran out", async () => {
     const workspace = await openedWorkspace(url(), opening);
     await workspace.save({ edits: [caller, callee] });

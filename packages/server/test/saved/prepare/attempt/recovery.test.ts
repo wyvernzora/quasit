@@ -7,7 +7,6 @@ import { UnknownCommitError } from "../../../../dist/store/lock/decision.js";
 import { TaskPreparer } from "../../../../dist/saved/prepare/worker/preparer.js";
 import type { CoordinatorOptions } from "../../../../src/saved/prepare/attempt/coordinator.js";
 import type { PreparationRequest } from "../../../../src/saved/prepare/outcome.js";
-import { saveDraft } from "../../../../src/saved/save/save.js";
 import { readProduct } from "../../../../src/store/saved/products/outcomes.js";
 import { decisions, replace, thrownBy } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
@@ -20,7 +19,6 @@ import {
   start,
   throughDecisions,
 } from "../../../support/saved/preparations.js";
-import { id } from "../../../support/saved/saving.js";
 import { withPostgres } from "../../../support/store/database.js";
 
 // A process that loads the real formats can take seconds to start on a loaded machine.
@@ -252,19 +250,17 @@ withPostgres("the preparation of tasks by one server after another", (url, datab
     expect(await workspace.attempts()).toMatchObject([{ claimed: true, failures: 0 }]);
   });
 
-  it("gives up after three attempts, whichever servers made them, until someone asks for more", async () => {
+  it("waits longer after each failure, whichever servers saw them, and a minute after every one from the third", async () => {
     const workspace = await workspaceOf();
     const { a } = await createTasks(workspace, ["a"]);
     const asked = await workspace.pending(a?.taskId);
-    const taskId = id(a?.taskId ?? "");
     const failing = runner(() => ({ state: "unavailable", reason: "exited" }));
     const first = workspace.coordinator(failing.prepare);
-    const waiting = { state: "unavailable", reason: "exited", retryAt: start + 1_000, isExhausted: false };
+    const waiting = { state: "unavailable", reason: "exited", retryAt: start + 1_000 };
     expect(onlyResult(await first.prepare(asked))).toEqual(waiting);
     await workspace.setClock(999);
     expect(onlyResult(await first.prepare(asked))).toEqual(waiting);
     expect(failing.requests).toHaveLength(1);
-    expect(await first.allowAgain(asked.snapshotId, taskId)).toBe(false);
 
     // This one ends before it can say that it failed.
     await workspace.setClock(1_000);
@@ -275,42 +271,19 @@ withPostgres("the preparation of tasks by one server after another", (url, datab
     await workspace.setClock(65_999);
     const abandoned = { ...waiting, reason: "abandoned", retryAt: start + 66_000 };
     expect(onlyResult(await second.prepare(asked))).toEqual(abandoned);
-    await workspace.setClock(66_000);
-    const exhausted = { state: "unavailable", reason: "exited", isExhausted: true };
-    expect(onlyResult(await second.prepare(asked))).toEqual(exhausted);
-    expect(failing.requests).toHaveLength(2);
-
-    await workspace.setClock(100_000_000);
-    const last = await workspace.restart();
-    const working = runner();
-    const third = workspace.coordinator(working.prepare, last);
-    // A later draft with the same version gets no new attempts.
-    completed(await saveDraft(last.saving, await workspace.command({ edits: [createTask("b")] })));
-    expect(onlyResult(await third.prepare(await workspace.pending(taskId)))).toEqual(exhausted);
-    expect(working.requests).toEqual([]);
-    expect(await third.allowAgain("gone", taskId)).toBe(false);
-    expect(await third.allowAgain(asked.snapshotId, taskId)).toBe(true);
-    expect(await third.allowAgain(asked.snapshotId, taskId)).toBe(false);
-    expect(onlyResult(await third.prepare(asked))).toMatchObject({ state: "prepared" });
-    expect(await third.allowAgain(asked.snapshotId, taskId)).toBe(false);
-    expect(await workspace.attempts()).toEqual([]);
-  });
-
-  it("gives up after three attempts that all ended without a word", async () => {
-    const workspace = await workspaceOf();
-    const { a } = await createTasks(workspace, ["a"]);
-    const asked = await workspace.pending(a?.taskId);
-    const prepare = crashingRunner();
-    const coordinator = workspace.coordinator(prepare);
-    for (const index of [0, 1, 2, 3, 4]) {
-      await workspace.setClock(index * 100_000);
-      await thrownBy(coordinator.prepare(asked));
+    for (const now of [66_000, 126_000]) {
+      await workspace.setClock(now);
+      const later = { ...waiting, retryAt: start + now + 60_000 };
+      expect(onlyResult(await second.prepare(asked))).toEqual(later);
+      await workspace.setClock(now + 59_999);
+      expect(onlyResult(await second.prepare(asked))).toEqual(later);
     }
-    expect(onlyResult(await coordinator.prepare(asked))).toEqual({
-      state: "unavailable",
-      reason: "abandoned",
-      isExhausted: true,
+    expect(failing.requests).toHaveLength(3);
+
+    await workspace.setClock(186_000);
+    expect(onlyResult(await workspace.coordinator(runner().prepare, next).prepare(asked))).toMatchObject({
+      state: "prepared",
     });
-    expect(prepare).toHaveBeenCalledTimes(3);
+    expect(await workspace.attempts()).toEqual([]);
   });
 });
