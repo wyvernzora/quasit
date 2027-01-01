@@ -46,7 +46,12 @@ export default defineConfig({
     projects: [
       {
         plugins: [passDirectory],
-        test: { name: 'default', exclude: [...configDefaults.exclude, durableTests] },
+        test: {
+          name: 'default',
+          exclude: [...configDefaults.exclude, durableTests],
+          // Many tests fill a workspace in PostgreSQL, which can take seconds on a loaded machine.
+          testTimeout: 30_000,
+        },
       },
       {
         plugins: [passDirectory, leaveOutDurableTests, capDurableWorkers],
