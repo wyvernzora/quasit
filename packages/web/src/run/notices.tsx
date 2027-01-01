@@ -11,7 +11,7 @@ const causes: Readonly<Record<NonNullable<SavedRun["cause"]>, string>> = {
 };
 
 /** What there is to say of how a run stands or ended that its status and its calls do not. */
-function standingText({ status, cause, skipReason, rawStatus }: SavedRun) {
+export function standingText({ status, cause, skipReason, rawStatus }: SavedRun) {
   switch (status) {
     case "failed":
       return cause && causes[cause];
@@ -43,7 +43,7 @@ function endingWithoutCall({ run: { status }, tree, incomplete }: ToldRun) {
 const testText = "This is a test run. The test can have answered its calls in place of the tools.";
 
 /** What is told of how the run stands or ended, and what nothing else on the page would tell of it. */
-function standingTexts(told: ToldRun) {
+export function standingTexts(told: ToldRun) {
   const { run, selection, tree } = told;
   const isUntold = selection.state === "unproven" && tree.calls.length === 0;
   const texts = [standingText(run), endingWithoutCall(told), isUntold && unprovenText(selection) + "."];
