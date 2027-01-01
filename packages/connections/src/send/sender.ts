@@ -8,7 +8,7 @@ import type { RequestGuard } from "./guard.js";
 export interface OutgoingRequest {
   readonly method: string;
   readonly headers: Headers;
-  readonly body?: string;
+  readonly body?: string | Uint8Array;
   /** Ends the request, and the reading of its response, whenever it aborts. */
   readonly signal: AbortSignal;
   /** Called once the request has no connection any more, however it ended. A request that `send` refuses never had one. */

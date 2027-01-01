@@ -40,10 +40,10 @@ try {
 `requestSender()` gives a driver the client it sends with, and with it network connections that no
 other driver shares. It returns `{ send, close }`.
 
-- `send(url, { method, headers, body, signal })` sends one request over HTTP/1.1 and answers a
-  `Response` once the headers have arrived. It never sends a request twice, which Node's `fetch` does
-  for `421 Misdirected Request`, and it never follows a redirect. It is a client over `node:http` and
-  `node:https`, with no retry.
+- `send(url, { method, headers, body, signal })` sends one request, whose body is text or bytes, over
+  HTTP/1.1 and answers a `Response` once the headers have arrived. It never sends a request twice,
+  which Node's `fetch` does for `421 Misdirected Request`, and it never follows a redirect. It is a
+  client over `node:http` and `node:https`, with no retry.
 - The response's body arrives as it is read and is decoded from gzip, deflate, Brotli or zstd. It
   fails when it breaks off before the end that its length, its chunks or its compression declares. The
   headers are those the server sent, so a driver can see that a body has neither `Content-Length`

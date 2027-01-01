@@ -169,9 +169,9 @@ async function sendRequest(
 
 type Send = (signal: AbortSignal) => Promise<Response>;
 
-type Unsignalled = Omit<OutgoingRequest, "signal">;
-
 /** What the SDK asks to send. Its only bodies are JSON texts. */
+type Unsignalled = Omit<OutgoingRequest, "signal" | "body"> & { readonly body?: string };
+
 function unsignalled({ method = "GET", body }: RequestInit, headers: Headers): Unsignalled {
   return typeof body === "string" ? { method, headers, body } : { method, headers };
 }

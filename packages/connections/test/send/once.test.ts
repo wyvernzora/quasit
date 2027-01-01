@@ -66,6 +66,16 @@ describe.each<Scheme>(["http", "https"])("over %s", scheme => {
   });
 });
 
+it("sends a body of bytes as it is", async () => {
+  const { server, url } = await serve("http", (_, response) => response.end());
+  const arrived: Buffer[] = [];
+  server.on("request", request => request.on("data", (chunk: Buffer) => arrived.push(chunk)));
+  // No text has these bytes.
+  const body = Uint8Array.of(0x28, 0xb5, 0x2f, 0xfd, 0);
+  await requestSender().send(url("/"), { ...post(), body });
+  expect(Buffer.concat(arrived)).toEqual(Buffer.from(body));
+});
+
 it("closes as often as it is asked and sends nothing afterwards", async () => {
   const { received, url } = await serve("http", (_, response) => response.end());
   const { send, close } = requestSender();
