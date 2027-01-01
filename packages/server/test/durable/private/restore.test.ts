@@ -136,13 +136,14 @@ it("what a run was refused for its lost lease is refused again, and changes noth
   ]);
 });
 
-it("a restored state goes on from its latest turn", async () => {
-  const steps = await recorded(privateOperations(atIssue), [
-    set(start, "x:a", { ttlSeconds: 2 }),
-    kv("get", seconds(2), { key: "none" }),
-  ]);
-  const [next] = await recorded(await restored(steps), [kv("get", seconds(2) - 1, { key: "x:a" })], ["0/2"]);
-  expect(next?.result).toMatchObject({ output: { found: false }, operation: { at: seconds(2) } });
+it("a restored state goes on from its latest turn, which its call had waited for", async () => {
+  const turns = [start, seconds(2)];
+  const steps = await recorded(
+    privateOperations(() => turns.shift() ?? 0),
+    [set(start, "x:a", { ttlSeconds: 2 }), kv("get", start, { key: "none" })],
+  );
+  const next = restored(steps).then(state => recorded(state, [kv("get", seconds(2) - 1, { key: "x:a" })], ["0/2"]));
+  await expect(next).resolves.toMatchObject([{ result: { output: { found: false }, operation: { at: seconds(2) } } }]);
 });
 
 it("operations are applied in the order in which they were, which is not that of their steps", async () => {

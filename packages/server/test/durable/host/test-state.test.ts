@@ -1,9 +1,11 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { parseOverlay } from "@quasit/catalog";
-import { inMemoryKeyValueStore, type JsonObject, type KeyValueStore } from "@quasit/core";
+import { inMemoryKeyValueStore, type JsonObject, type KeyValueStore, type ToolPolicy } from "@quasit/core";
 import { taskFormats } from "@quasit/server";
 
+import { toolPolicy } from "../../../dist/engine/tools/policy.js";
+import { runsTime } from "../../support/durable/clock.ts";
 import { outputOfRun } from "../../support/durable/sourced.ts";
 import { admitted, hostedDatabase, hostedOutput, recordedStep, scriptOf } from "../../support/durable/hosted.ts";
 import { createWriteTables, dispatched, written } from "../../support/durable/local-writes.ts";
@@ -59,7 +61,13 @@ durableTest("a test run that sets a value gets that, and reaches none that the s
   const { asked, own } = await trapped();
   const run = await admitted(stored, await repository(nested), { test: { live } });
   expect(run.body.terms.state).toBe("private");
-  await startHere(durable, run, { revisions: stored.revisions, ...own });
+  onTestFinished(runsTime.reset);
+  // It is asked between the issue of a call and its turn.
+  const slowPolicy: ToolPolicy = (...given) => {
+    runsTime.block(1_000);
+    return toolPolicy(...given);
+  };
+  await startHere(durable, run, { revisions: stored.revisions, policy: slowPolicy, ...own });
   expect(await outputOfRun(durable, run.id)).toEqual({ set: {}, get: { found: true, value: "private" } });
   expect(asked).toEqual([]);
   // The root and the task have two steps each before it, after the listing.
@@ -67,6 +75,7 @@ durableTest("a test run that sets a value gets that, and reaches none that the s
   expect(open).toMatchObject({ name: "kv/set", mode: "live", input: { namespace: "notes", value: "private" } });
   const result = await recordedStep(durable.database, run.id, 6, { kind: "result", path: "0/0/0" });
   expect(result).toMatchObject({ status: "succeeded", operation: { order: 0 } });
+  expect(result.operation?.at).toBeGreaterThanOrEqual(open.at + 1_000);
 });
 
 const mocking = scriptOf(
