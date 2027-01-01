@@ -1057,8 +1057,8 @@ run reaches.
 | `unverified_task`     | A tool's interface is not known, or its product cannot be read. | The connection, or an author.  |
 | `unacknowledged_edge` | It was checked against an interface that nobody accepted.       | The connection, or an author.  |
 | `missing_tool`        | The connection says that it has no such tool.                   | The connection, or an author.  |
-| `broken_link`         | A connection or a task that it calls was removed.               | The connection, or an author.  |
-| `incompatible`        | The connection gives another interface than the task expects.   | The connection, or an author.  |
+| `broken_link`         | A connection, a task or a tool that it calls is gone.           | The connection, or an author.  |
+| `incompatible`        | A tool is not as the task expects, or its bindings disagree.    | The connection, or an author.  |
 | `blocked_task`        | A task that it calls cannot be used.                            | What helps that task.          |
 | `changed_product`     | It has other bytes than an earlier check saw, for the same ABI. | An author.                     |
 | Any other finding     | The content is at fault.                                        | An author.                     |
