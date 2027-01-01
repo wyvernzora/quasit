@@ -653,7 +653,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   have the subject in their primary key. The rule for the name of a connection in
   `packages/connections/src/load-connections.ts` allows a longer ID, and Postgres refuses the index
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
-  the failure is kept. An ID of 2,600 random bytes was stored. Only the decision of a poll writes the
+  the failure is kept. An ID of 2,600 random bytes was stored. `quasit_notice` has the same key. Saved
+  connections and workflows have IDs of at most 200 characters. Only the decision of a poll writes the
   tables, and nothing makes one yet. A fix would bound the ID where a connection is named, or key the
   tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
@@ -667,8 +668,25 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `failed` without a cause, so `failureReason` in `packages/server/src/runs/episodes/ended-run.ts`
   stores `failed`. `timeout` is given only to a run that the library cancelled and whose deadline is
   proven to have stopped it, which nothing stored proves yet. The failure is told once, and its reason
-  is not changed later. Nothing calls `recordEndedRun` yet. A fix would take the reason from the code
-  that the run ended with, which a listing of runs does not read.
+  is not changed later. `recordEndedRun` takes the code that the run ended with and prefers it, but
+  nothing calls it yet, and a listing of runs does not read that code. A fix is a caller that reads it.
+- **Why a workflow or a connection is broken is not kept.** `recordFailure` in
+  `packages/server/src/runs/episodes/subject.ts` keeps only a code that `safeFailure` knows, and the
+  codes of these problems, such as `unknown_task` or `unknown_secret`, are not among them. So such a
+  failure would be stored as `internal` for good, and its notice would say so. Nothing records a failure
+  of these two kinds yet. A fix would add a closed list of the codes for them, and has to come before
+  the first change that records one.
+- **A failure task whose input schema is made for one exact notice is refused.** The settings refuse it
+  as `notices_refused`, since `takesNotices` in
+  `packages/server/src/saved/activate/effect/failure-task.ts` tries samples in which every text is the
+  same word, and does not see past a `const` or an `enum` of whole notices. A schema that fixes single
+  members, or has an `enum` of events, is taken. Nobody is told wrongly: the task cannot be set as the
+  failure task. A fix would try the notices that the schema itself names.
+- **The scan for failures that nobody was told of takes longer the more failures are kept.**
+  `pendingFailures` in `packages/server/src/store/notices/pending.ts` compares every failure that is
+  kept with its decision. With 100,000 failures, of which 10 were pending, one page took 87 ms. Nothing
+  calls it yet, and nothing deletes a failure. A fix would delete old failures that are decided, or keep
+  an index of those that are pending.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
   `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
@@ -713,10 +731,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   holds the lock of the workspace. That is up to 16 MiB, for which every other decision waits. A
   publication does so twice, before its gates close and after. A fix would leave the bytes out there.
 - **A publication that changes the failure task closes nothing for it.** Only workflows have a gate and
-  counters that a change of code moves (`packages/server/src/saved/activate/decide/gates.ts`). A notice
-  that was prepared before the publication can still start with the code of before, and so can a run on
-  request of any task that is not started through its workflow. Nothing starts either from saved tasks
-  yet. A fix would have whatever starts a run compare what is live under the lock.
+  counters that a change of code moves (`packages/server/src/saved/activate/decide/gates.ts`). A run on
+  request of a task that is not started through its workflow, prepared before the publication, can still
+  start with the code of before. Nothing starts one from saved tasks yet. A notice compares what is live
+  under the lock, and a fix would have whatever starts a run do the same.
 - **A look at a review can say that it is finished just after it was used.** `examineReview`
   (`packages/server/src/saved/review/examine.ts`) does not read the review again once it has found it
   finished. If it becomes live during that look, the answer is out of date. The next look names the
@@ -2104,6 +2122,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `dueOccurrence` around a local hour that a clock change skips, and none gives it a `lastDecidedAt`
   or a `discardedThrough` ahead of `now`. The code is right in each of these today. A fix would add
   the cases.
+- **No test inserts a row against the constraints on the notices of failures.** They are in
+  `packages/server/src/store/notices/schema.ts` and `events.ts` and refuse a decision or a failure
+  without the members of its kind. They were tried by hand. The code writes nothing that they refuse,
+  but for a dismissal by an actor without a name, which would be answered as `unavailable`. A fix would
+  be a table of refused rows and a check of the actor in `packages/server/src/runs/notices/dismiss.ts`.
 - **No test covers the check of the principal of an arriving command.** With
   `requirePrincipal(principal)` removed from `bindingOf` in
   `packages/server/src/store/saved/receipts/store.ts`, every test in
