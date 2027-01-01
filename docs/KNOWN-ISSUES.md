@@ -2043,13 +2043,13 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   values that are sent, which matters only if a caller changes values in place. The rules of the handshake are tested by fixed sequences alone, and a reducer that drops a `saved` nobody waits for during a handshake passes them. A fix would add a case for each guard and a test of
   random sequences against a model.
 - **The ticket test of the HTTP driver does not check the body that is sent.**
-  `packages/driver-http/test/engine.test.ts` compares the method and the URL of what its server
+  `packages/driver-http/test/task-call.test.ts` compares the method and the URL of what its server
   received. A driver that sent `{}` instead of the ticket passes every test of that file; "sends a
   POST with its JSON body" in `packages/driver-http/test/request/tool.test.ts` catches it for the tool
   alone. A fix would compare the received body with the body of the call, in a form that cannot hold
   the credential.
 - **The ticket test of the HTTP driver looks for the secret only where a run is expected to keep it
-  out.** `packages/driver-http/test/engine.test.ts` searches the result and the records of a granted
+  out.** `packages/driver-http/test/task-call.test.ts` searches the result and the records of a granted
   run for its made-up credential before it compares them. A fault that put the credential into the URL
   of a request, or into the error, the revision or the input that a refused run records, is not
   searched for: the first three fail an assertion that prints the value, and a refused run with the
