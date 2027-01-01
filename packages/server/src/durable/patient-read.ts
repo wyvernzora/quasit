@@ -38,7 +38,7 @@ const waitingForChecks = { msg: "run waiting for the check of its owner", code: 
 
 /**
  * Rejects if the runs close, or if the run was cancelled or taken over. Waits, however long, for a database that cannot
- * tell. The run must not have recorded a step.
+ * tell. It records no step, and none of the run may be under way.
  */
 export const refuseStopped = (id: string, reading: Reading) =>
   checkPatiently(id, () => checkStopped(id, reading.closing), reading);
@@ -62,7 +62,7 @@ async function checkStopped(id: string, closing: AbortSignal) {
 /** A check fails with an error that has the error of its query as its cause. */
 export const isPassingCheck = (error: unknown) => error instanceof Error && isPassing(failure(error.cause));
 
-/** What `read` answers, however long the database takes. The run must not have recorded a step. */
+/** What `read` answers, however long the database takes. No step of the run may be under way. */
 export const readPatiently = <T>(id: string, asked: PatientRead<T>, reading: Reading) =>
   patiently(id, asked, reading, () => refuseStopped(id, reading));
 

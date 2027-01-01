@@ -7,6 +7,7 @@ import { unlessRequested } from "../cancellation/undecided.js";
 import { type LocalChanges, PermissionLostError } from "../changes/make.js";
 import { OwnerLostError } from "../changes/owner.js";
 import type { SourcePin } from "../frames/kinds.js";
+import { LostAnswerError } from "../interruption/lost-answer.js";
 
 import { listTools } from "./ask.js";
 import { type Call, execute, type Guards, refuseEnded, refuseOther, refuseRevoked, stayOwner } from "./guards.js";
@@ -98,7 +99,7 @@ async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["
   }
 }
 
-/** Throws the error, and stops a run that may have another owner, could not be checked or may have made its change. */
+/** Throws the error, and stops a run that may have another owner, could not be checked or may have acted unknown to it. */
 async function stopIfLost(dispatching: Dispatching, call: Call, error: unknown): Promise<never> {
   if (error instanceof OwnerLostError) {
     // The library says which of its errors this is.
@@ -110,7 +111,7 @@ async function stopIfLost(dispatching: Dispatching, call: Call, error: unknown):
       throw reason;
     });
   }
-  if (endsRun(error) || error instanceof UnknownCommitError) {
+  if (endsRun(error) || error instanceof UnknownCommitError || error instanceof LostAnswerError) {
     dispatching.stop(error);
   }
   throw error;
@@ -157,7 +158,8 @@ function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connecti
       });
     };
   };
-  return within({ connection, signal: call.signal, setUp: held.setUp, call: send }, async signal => {
+  const { signal, refuseStopped } = call;
+  return within({ connection, signal, setUp: held.setUp, call: send, refuseStopped }, async signal => {
     const tools = await listTools(held.source, signal).catch(() => {
       throw unavailable();
     });

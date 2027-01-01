@@ -23,7 +23,7 @@ const lookAgainMs = 1_000;
  * ended. The pass over the pending requests may not have come to this one yet, or not see it until its next round.
  *
  * Waits, however long, for a database that cannot tell or a request that nobody decides, and rejects if the runs close
- * or the library stops the run, also for its timeout. The run must not have recorded a step.
+ * or the library stops the run, also for its timeout. No step of the run may be under way.
  */
 export async function refuseAsked(id: string, { db, fence }: Asking, reading: Reading) {
   const read = () => requestFor(db, id);

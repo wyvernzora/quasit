@@ -5,6 +5,8 @@ import type { Check, HandedRequest, HandOff, Outcome } from "@quasit/connections
 import { oneAtATime, type Queue } from "../../../server/one-at-a-time.js";
 import { unlessAborted } from "../../cancellation/gate.js";
 import { CancellationRequestedError } from "../../cancellation/requested.js";
+import { OwnerLostError } from "../../changes/owner.js";
+import { LostAnswerError } from "../../interruption/lost-answer.js";
 
 /** Checks that one request may be sent, and answers what to call right before it is, which throws if it no longer may. */
 export type Authorize = (signal: AbortSignal) => Promise<() => void>;
@@ -19,6 +21,8 @@ export interface Scope {
   readonly setUp: Authorize;
   /** Asked for the request of the call itself. Without it there is none. */
   readonly call?: Authorize;
+  /** Throws once the time of whoever calls is over, also before `signal` tells. */
+  readonly refuseStopped?: () => void;
 }
 
 interface Opened extends Scope {
@@ -28,7 +32,7 @@ interface Opened extends Scope {
   readonly checks: Queue;
   /** Each of those that may still have a connection, until it has none. */
   readonly requests: Set<Promise<undefined>>;
-  isCallSent: boolean;
+  callState?: "sent" | "answered";
 }
 
 const scopes = new AsyncLocalStorage<Opened>();
@@ -56,6 +60,9 @@ export interface Carrying<T> {
  * Let a driver send what the scope allows until the result is there, and nothing that it began for that later. The first
  * refusal of a request is the result at once, whatever the driver makes of it. The signal tells the driver of every
  * end, and the checks that are still under way end by it too.
+ *
+ * If the request of the call was sent and the work ends without its answer, the result is a `LostAnswerError`, unless
+ * nobody waits for the call any more, its time is over or the run has another owner.
  */
 export function within<T>(scope: Scope, work: (signal: AbortSignal) => Promise<T>): Carrying<T> {
   const ending = new AbortController();
@@ -63,18 +70,24 @@ export function within<T>(scope: Scope, work: (signal: AbortSignal) => Promise<T
   const end = (reason: unknown) => {
     ending.abort(reason);
   };
-  const state = {
-    checks: oneAtATime(),
-    requests: new Set<Promise<undefined>>(),
-    isCallSent: false,
-  };
-  const opened: Opened = { ...scope, ...state, signal, end };
+  const opened: Opened = { ...scope, signal, end, checks: oneAtATime(), requests: new Set() };
   const worked = scopes.run(opened, async () => work(signal));
-  const result = unlessAborted(signal, worked).finally(() => {
-    end(new UnauthorizedRequestError("The call that asked for the request has ended"));
-  });
+  const result = unlessAborted(signal, worked)
+    .catch((error: unknown) => {
+      if (scope.signal.aborted || !isAnswerLost(opened, error)) {
+        throw error;
+      }
+      scope.refuseStopped?.();
+      throw new LostAnswerError("The answer to a call was lost");
+    })
+    .finally(() => {
+      end(new UnauthorizedRequestError("The call that asked for the request has ended"));
+    });
   return { result, settled: allEnded(worked, opened) };
 }
+
+const isAnswerLost = ({ callState }: Opened, error: unknown) =>
+  callState === "sent" && !(error instanceof OwnerLostError);
 
 /** A driver can be done with a request long before the connection of that is closed. */
 async function allEnded(worked: Promise<unknown>, { requests }: Opened) {
@@ -120,10 +133,17 @@ export function guardOf(purposeOf: (method: string) => "setUp" | "call" | undefi
       const { scope, isCall, start } = asked;
       asked.start = undefined;
       begin(scope, start);
-      scope.isCallSent ||= isCall;
+      if (isCall) {
+        scope.callState = "sent";
+      }
     },
     outcome: {
-      answered: () => undefined,
+      answered: request => {
+        const asked = known.get(request);
+        if (asked?.isCall) {
+          asked.scope.callState = "answered";
+        }
+      },
       ended: request => known.get(request)?.end(),
     },
   };
@@ -165,8 +185,8 @@ function begin(scope: Opened, start: () => void) {
 }
 
 /** A call that was sent goes on when its run is only asked to be cancelled, until it is decided what comes of that. */
-function refuse({ isCallSent, end }: Opened, error: unknown) {
-  if (!(isCallSent && error instanceof CancellationRequestedError)) {
+function refuse({ callState, end }: Opened, error: unknown) {
+  if (!(callState && error instanceof CancellationRequestedError)) {
     end(error);
   }
 }

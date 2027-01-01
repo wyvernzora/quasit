@@ -1270,7 +1270,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   missing, every task in it has ended, the root was entered if it succeeded, and the names of the root's own steps
   are those of the task, the revision and the exact input that the run was admitted with, and of that outcome.
 - A run that is taken up and has saved a step, but not the end of its root, ends as `run_interrupted`: what it
-  saved does not say how it could safely go on. No stored task is read, no source asked, no task begun and no
+  saved does not say how it could safely go on. So does one that [lost the answer](#one-request-for-each-call-to-a-connection)
+  to a call, at once and in the same way. No stored task is read, no source asked, no task begun and no
   call made, whether the run's time is over or not. The first of these reasons that applies is stored with it,
   each with the first saved step that shows it and how many do:
 
@@ -1578,16 +1579,17 @@ other connections than those that `guardedHolder` makes with these drivers.
   its checks made one after another, so they hold one session of the database at most, however much a server asks.
 - **Nothing else** is sent, but for the [notice of a cancellation](../driver-mcp/README.md), which begins nothing and
   has no check.
-- **A check that fails for a reason that can pass**, such as a lost connection, is made again after the pauses of one of
-  [the owner](#sources-of-tools), and one whose commit took a second or more to be confirmed is made again at once.
-  Nothing is sent before one holds. That goes on for as long as the call may take, or as the sources have to list their
-  tools, after which the source is `unavailable`. A check that fails for any other reason ends the run as `internal`,
-  also while the sources are asked. One that finds the source, the binding or a
-  lease lost is an answer.
-- **A request that is refused** ends the call or the listing that it is for at once, by that error, whatever the driver
-  makes of it. Nothing more is sent for it, and its checks that are still under way end with it, so one that fails only
-  then is no matter of the run. The one exception is a call that was sent and whose run is then asked to be cancelled:
-  its answers to the server are refused, and it goes on until it is decided what comes of the run.
+- **A check that fails for a reason that can pass**, such as a lost connection, is made again after 1, 2 and 4 seconds
+  and then every 1.5 to 4.5, and one whose commit took a second or more to be confirmed is made again at once. That goes
+  on until the call is stopped or its time is over, or until the sources had their time, after which the source is
+  `unavailable`. A server that closes the idle connection meanwhile ends it too: the call or the listing fails, and
+  nothing was sent.
+- **A check that fails for any other reason** ends the run as `internal`, also while the sources are asked and also if
+  the connection was replaced. That the source, the binding or a lease is lost is an answer and no failure.
+- **A request that is refused** ends its call or its listing at once, by that error, with all checks that are still under
+  way, and nothing more is sent for it. A call that was sent and has no answer yet then counts as one whose
+  [answer was lost](#one-request-for-each-call-to-a-connection), unless the run has another owner. The one exception is
+  a request to cancel the run: a call that was sent goes on without its answers to the server until that is decided.
 
 ### One request for each call to a connection
 
@@ -1617,7 +1619,16 @@ request begins. It is given what carries the call out, which gets the source and
 - **The end of the run's time** aborts the call's signal. The caller is told at once, and a `recheck` that waits for a
   lock in the database ends. The driver has to heed the signal itself. However late it does, no request begins after
   that.
-- **A request that has begun** is never begun again, whatever it ends with. Whether it arrived is not known.
+- **A request that has begun** is never begun again, whatever it ends with.
+- **A call is answered** once its driver has [told](../connections/README.md#what-becomes-of-a-request) of a whole answer:
+  an HTTP response with any status, or the MCP message with the call's ID, be it a result or an error. An error status
+  of an MCP server counts too. What the call then ends with is recorded, and its task can catch it.
+- **The answer is lost** if the request was sent and the driver fails without one, such as when the connection breaks or
+  a body or a stream is cut. Nobody knows whether the server acted on the call, so no end of it is recorded. Before its
+  task can catch anything, the run is stopped: it records nothing more, and none of its tasks can send anything. Once
+  all has stopped, the run ends by what it has saved: as [interrupted](#evaluated-runs), since that call is open. It
+  need not be taken up again for that. A call that its task or the run stopped, or whose time is over, even if no timer
+  has told yet, is no such call, but is recorded as [handed over](#durable-journal-records).
 - **The connection is held** until nothing of the call uses it any more, which can be long after the result, also if
   the call was refused or its credential changed. That is once the driver is done and each request that it sent for the
   call has let go of its socket, a handshake and an answer to the server too. `released` tells when. A call never holds

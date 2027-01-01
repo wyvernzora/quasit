@@ -11,6 +11,7 @@ import { discover } from "../../../dist/durable/discovery/list.js";
 import type { RunConnections } from "../../../dist/durable/discovery/reach.js";
 import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import type { Listing } from "../../../dist/durable/frames/kinds.js";
+import { refuseOver } from "../../../dist/durable/host/clock.js";
 
 import { runsTime, timeLeft } from "./clock.ts";
 import { fenced } from "./fence.ts";
@@ -143,7 +144,9 @@ export function wiredRun(
       throw new Error(`Nothing lists ${target}`);
     }
     const tool = { ...recorded, execute: () => Promise.reject(new Error("A recorded tool cannot run")) };
-    return decorate(root, binding, tool).execute(input, signal, () => undefined);
+    return decorate(root, binding, tool).execute(input, signal, () => {
+      refuseOver(attempt.clock);
+    });
   };
   const cancellation = { decided: fence.decided, isClosed: fence.isClosed, decide };
   return { call, discovered, late, stops: () => stop.mock.calls, cancellation };

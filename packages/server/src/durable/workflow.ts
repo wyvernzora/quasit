@@ -20,6 +20,8 @@ export type RunBody = (id: string, input: string, closing: AbortSignal, attempt:
 export interface BodyAttempt {
   readonly park: Park;
   readonly storing: Storing;
+  /** Resolves once all that it counted is stored. Nothing may be counted after the first call. */
+  readonly allStored: () => Promise<void>;
   /** What each action of the attempt has to pass, from before the attempt has done anything. */
   readonly fence: Fence;
 }
@@ -64,18 +66,19 @@ export function attemptsWith(body: RunBody) {
   const attempt = async (id: string, given: readonly unknown[], ended: ExecutionEnd) => {
     const { fence, end } = beginAttempt(id, { underWay, attempts });
     const storing = workUnderWay();
+    const allStored = () => stepsStored(storing);
     const park = async () => {
-      await allStored(storing);
+      await allStored();
       end();
       return stayPending();
     };
     try {
       await refuseCancelledAtFirst(id, signal);
       // A close may have begun while that was asked.
-      return await (signal.aborted ? park() : body(id, onlyString(given), signal, { park, storing, fence }));
+      return await (signal.aborted ? park() : body(id, onlyString(given), signal, { park, storing, allStored, fence }));
     } finally {
       // Not awaited, since the library stores the outcome only once it has it.
-      void allStored(storing).then(ended).then(end);
+      void allStored().then(ended).then(end);
     }
   };
   return {
@@ -120,7 +123,7 @@ function beginAttempt(id: string, { underWay, attempts }: Counting) {
  * step has its body, and is counted before the turn is over, or never has one, as it waits for a turn that no longer
  * comes or was stopped, after which core gives none.
  */
-async function allStored(storing: ReturnType<typeof workUnderWay>) {
+async function stepsStored(storing: ReturnType<typeof workUnderWay>) {
   await setImmediate();
   await storing.stopped();
 }

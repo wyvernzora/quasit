@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { answer, serveRaw } from "../../../../../driver-mcp/test/support/raw-mcp.js";
 import { resourceGates } from "../../../../dist/saved/install/gates.js";
 import { ask } from "../../../support/durable/cancelling.ts";
+import { runsTime } from "../../../support/durable/clock.ts";
 import { patience } from "../../../support/durable/hosted.ts";
 import { gate } from "../../../support/durable/library.ts";
 import { ownedRun } from "../../../support/durable/local-changes.ts";
@@ -52,11 +53,11 @@ function between() {
 const broken: Send = () => Promise.reject(new Error("the statement is broken"));
 
 /** A run whose call has come to the server, which has not answered it. */
-async function calling(wiring: Parameters<typeof wiredRun>[3] = {}) {
+async function calling(wiring: Parameters<typeof wiredRun>[3] = {}, signal?: AbortSignal) {
   const world = await ownedRun();
   const server = await askingServer("tools/call");
   const run = wiredRun(world, server.connections, ["desk/one"], wiring);
-  const called = run.call(await run.discovered(), "desk/one", {});
+  const called = run.call(await run.discovered(), "desk/one", {}, signal);
   const ended = Promise.allSettled([called]).then(([end]) => end);
   await expect.poll(server.isAsked, patience).toBe(true);
   return { world, server, run, ended };
@@ -76,16 +77,28 @@ it("a call whose connection is replaced meanwhile goes on to answer its server o
   await expect(ended).resolves.toMatchObject({ value: done });
 });
 
-it("a call ends at once when an answer to its server is refused, and answers nothing more", async () => {
-  const { world, server, ended } = await calling();
+it("a call ends at once without its answer when one to its server is refused, and sends nothing more", async () => {
+  const { world, server, run, ended } = await calling();
   await revoke(world.database, "desk_one");
   server.ping();
-  await expect(Promise.race([ended, setTimeout(5_000)])).resolves.toMatchObject({ reason: { name: "ToolError" } });
+  await expect(Promise.race([ended, setTimeout(5_000)])).resolves.toMatchObject({
+    reason: { name: "LostAnswerError" },
+  });
+  // Whether the server has acted on the call is not known.
+  expect(run.stops()).toEqual([[expect.objectContaining({ name: "LostAnswerError" })]]);
   server.ping();
   // The client tells the server of the end by itself.
   await expect.poll(() => server.methods.slice(5), patience).toEqual(["notifications/cancelled"]);
   await setTimeout(100);
   expect(server.methods).toHaveLength(6);
+});
+
+it("a call whose server asks once the run's time is over, before any timer tells, ends as that", async () => {
+  const { server, run, ended } = await calling();
+  runsTime.block(600_000);
+  server.ping();
+  await expect(ended).resolves.toMatchObject({ reason: { code: "timeout" } });
+  expect(run.stops()).toEqual([]);
 });
 
 it("a call that was sent goes on without answering its server once its run is asked to be cancelled", async () => {
@@ -173,4 +186,18 @@ it("no source is asked any more as soon as the check of an answer to another has
   expect(end).toMatchObject({ reason: { name: "FailedCheckError" } });
   await setTimeout(100);
   expect(shop.methods.filter(method => method === "tools/list")).toHaveLength(1);
+});
+
+it("a call that is stopped from elsewhere is cancelled at its server once, and no other request follows", async () => {
+  const caller = new AbortController();
+  const { server, run, ended } = await calling({}, caller.signal);
+  caller.abort(new Error("stopped"));
+  await expect(ended).resolves.toMatchObject({ reason: { message: "stopped" } });
+  server.ping();
+  // What is left is of the listing.
+  await expect.poll(() => run.late.size, patience).toBe(1);
+  await setTimeout(100);
+  expect(server.methods.slice(4)).toEqual(["tools/call", "notifications/cancelled"]);
+  // Nobody knows whether the call was carried out, but the one who stopped it said so.
+  expect(run.stops()).toEqual([]);
 });

@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import type { HandedRequest } from "@quasit/connections";
 
+import { OwnerLostError } from "../../../../dist/durable/changes/owner.js";
 import {
   type Authorize,
   guardOf,
@@ -82,6 +83,7 @@ async function twice() {
   const request = requestOf();
   await guard.check(request, signal);
   guard.handOff(request);
+  guard.outcome.answered(request);
   guard.handOff(request);
 }
 
@@ -158,6 +160,51 @@ it("what has its result hears of no check any more, and ends those that are unde
   await expect.poll(() => checking?.aborted).toBe(true);
   held.reject(failed);
   await expect(late).resolves.toBe(failed);
+});
+
+const sanitized = new Error("Call failed");
+const stopped = new Error("stopped");
+const ownerLost = new OwnerLostError("the run has another owner");
+const refuseStopped = () => {
+  throw stopped;
+};
+const refusing = (reason: Error) => ({ setUp: () => Promise.reject(reason) });
+const askAgain = () => send(requestOf("initialize"));
+const lost = { name: "LostAnswerError" };
+
+interface Ending {
+  readonly given?: Partial<Scope>;
+  readonly then?: (request: HandedRequest, caller: AbortController) => unknown;
+  readonly end: object;
+}
+
+it.each<[string, Ending]>([
+  ["whose answer never came", { end: lost }],
+  ["that was answered with an error", { then: guard.outcome.answered, end: sanitized }],
+  ["whose time is over, though no signal says so", { given: { refuseStopped }, end: stopped }],
+  ["during which another request is refused", { given: refusing(unavailable), then: askAgain, end: lost }],
+  [
+    "during which the run is found to have another owner",
+    { given: refusing(ownerLost), then: askAgain, end: ownerLost },
+  ],
+  [
+    "that nobody waits for any more",
+    {
+      then: (_, caller) => {
+        caller.abort(stopped);
+      },
+      end: stopped,
+    },
+  ],
+])("a sent call %s ends with what is known of it", async (_, { given, then, end }) => {
+  const caller = new AbortController();
+  const { scope } = open({ signal: caller.signal, ...given });
+  const sending = within(scope, async () => {
+    const request = await send();
+    await then?.(request, caller);
+    throw sanitized;
+  });
+  await expect(sending).rejects.toMatchObject(end);
 });
 
 it("nothing has settled before each request has let go of its connection, however long after the result", async () => {

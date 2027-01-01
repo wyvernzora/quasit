@@ -12,6 +12,7 @@ import { sealFrame } from "./frames/seal.js";
 import { type Conditions, settle, type Stoppable } from "./host/attempt.js";
 import { momentNow, refuseOver, runClock, type RunTimes, type TimeSource } from "./host/clock.js";
 import { checkInTime } from "./host/ownership.js";
+import { LostAnswerError } from "./interruption/lost-answer.js";
 import { answeredSteps } from "./interruption/veto.js";
 import { ceilingsFor } from "./journal/ceilings.js";
 import { openJournal } from "./journal/open.js";
@@ -67,7 +68,7 @@ const noSteps: ReadonlyMap<number, string> = new Map();
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
 export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
-  return async (id, sealed, closing, { park, storing, fence }) => {
+  return async (id, sealed, closing, { park, storing, allStored, fence }) => {
     const reading = { schedule, log, closing };
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
     const enteredAt = momentNow(time);
@@ -77,7 +78,8 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const { envelope, revision, load } = await prepare(id, sealed);
       const keyId = sealingKeyId(sealed);
       lineOf = failureLine;
-      const result = await answeredSteps({ id, keys, keyId, envelope, revision }, { db, fence }, reading);
+      const endBySteps = () => answeredSteps({ id, keys, keyId, envelope, revision }, { db, fence }, reading);
+      const result = await endBySteps();
       if (result !== undefined) {
         return result;
       }
@@ -85,13 +87,12 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const loaded = { envelope, ...(await load(reading)) };
       lineOf = failureLine;
       const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
-      const run = { ...loaded, now: clock.now, deadlineAt: clock.deadlineAt, endsAt: clock.endsAt };
       await refuseStopped(id, reading);
       const asked = (ended: AbortSignal) => refuseAsked(id, { db, fence }, { ...reading, closing: ended });
       await checkInTime(asked, { clock, signal: closing });
       const conditions = conditionsOf(id, { db, reading }, { closing, clock, park, fence });
       const attempt = { ...conditions, id, keys, keyId, steps: noSteps, storing };
-      return await evaluate(run, attempt).finally(() => Promise.allSettled(attempt.late));
+      return await evaluateToEnd({ ...loaded, ...clock }, attempt, () => allStored().then(endBySteps));
     } catch (error) {
       if (stopsRun(error)) {
         throw error;
@@ -107,6 +108,19 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       throw safeFailure(error);
     }
   };
+}
+
+/** What the run comes to, or what its saved steps make of it if it was stopped since the answer to a call was lost. */
+async function evaluateToEnd(run: Run, attempt: Attempt, endBySteps: () => Promise<string | undefined>) {
+  try {
+    return await evaluate(run, attempt).finally(() => Promise.allSettled(attempt.late));
+  } catch (error) {
+    const result = error instanceof LostAnswerError ? await endBySteps() : undefined;
+    if (result === undefined) {
+      throw error;
+    }
+    return result;
+  }
 }
 
 /** What holds for an attempt that is about to begin, and how a step of it says that the library stops it. */
