@@ -364,12 +364,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/durable/host/ownership.ts`). It keeps a connection for as long as the
   database is silent, and the close of the server waits for it. The server does not use this code
   yet. A fix would limit the query in the database or end its session at the close.
-- **A request to a durable run's source does not remove its listener for the end of its time.** When
-  a source answers in time, the listener that waited for the time's end or the close stays on its
-  signal (`whenAborted` in `packages/server/src/durable/discovery/ask.ts`). In one probe on Node 24
-  the signals of a hundred answered requests stayed reachable until the close's signal aborted. How
-  long they stay in a server that runs on was not measured. The server does not use this code yet. A
-  fix would remove the listener once the request has settled.
 - **A durable run waits for the checks of its owner before its tasks for as long as they take.**
   Those between the reads that a run needs and after its saved steps are read
   (`packages/server/src/durable/evaluation.ts`, `packages/server/src/durable/patient-read.ts`) are
@@ -1362,46 +1356,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   ended so answers as unavailable and changes nothing. No statement of the server adds such keys, and
   nothing applies the schema of these tables while a save can run. A fix would have a transaction that
   adds keys to these tables take the row of the head first, as a save does.
-- **A durable run that loses its owner right after the check still makes its call to a connection.**
-  `packages/server/src/durable/discovery/dispatch.ts` asks whether the attempt owns the run just
-  before it executes a tool. A change to a key-value entry or a lease compares the owner inside its
-  own transaction; a call to a connection does not. Another execution that takes the run over between
-  the answer and the effect finds the call without a result and ends the run as interrupted, and the
-  call goes out all the same, after the run has ended. The guard that checks a call again before its
-  request (`recheck` in `packages/server/src/durable/discovery/sending/recheck.ts`) narrows this and
-  does not close it: its transaction is over before anything is sent, so a takeover or a cancellation
-  that is committed between the check and the start of the request is not seen, and the request goes
-  out once. The server does not use this code yet, and it has to be closed, or accepted in so many
-  words, before a call of a durable run is sent through the guard. A fix would have the effect itself
-  refuse an attempt that is no longer the owner, by a check on the connection that is ready to send.
+- **A request of a durable run can still go out when the run is lost just after its check.** The check
+  commits on a connection that is ready, and the request starts in the same turn as the last look at the
+  stops of this process (`packages/server/src/durable/discovery/sending/handoff.ts`). A takeover or a
+  cancellation that commits between the two is not seen, and that one request goes out after the run has
+  ended. A check counts for less than a second, and nothing bounds the time from the last look to the
+  first byte. The database and the remote server share no transaction, so only a server that refuses an
+  outdated owner could close this.
+- **An MCP session of a durable run's connection is not ended at its server.** The driver sends no
+  `DELETE` when it closes, so the server keeps the session until its own limit. A fix would send one on
+  close, which the guard refuses outside a call today
+  (`packages/server/src/durable/discovery/sending/scope.ts`).
+- **A durable run ends when one check of a request fails or comes a second late.** Each message to a
+  connection is checked in the database first, and a check whose commit was sent a second ago counts no
+  more (`packages/server/src/durable/discovery/sending/handoff.ts`). A process that stalls, a database
+  that takes a second to confirm, or a connection to it that is lost during the check ends the run as
+  `internal`, in a discovery as in a call (`recheck.ts` beside it). Nothing is sent wrongly, but an
+  effect of an earlier call stays. No host of durable runs is opened yet. A fix would make such a check
+  again within the time of the call.
+- **An MCP call lasts until its time is over if the answer to its server is refused.** A server can ask
+  something while it carries out a call, such as a `ping`, and wait for the answer. If the connection
+  was replaced or a lease was lost meanwhile, the answer is not sent
+  (`packages/server/src/durable/discovery/sending/handoff.ts`). The server then waits, and the call ends
+  with its time, recorded as handed off. Nothing is sent wrongly. No host of durable runs is opened yet.
+  A fix would end the call at the refusal, or let the answer go out on the connection that the call
+  began on.
 - **A durable call whose connection was replaced hears of a stop only once its driver has answered.**
-  `carryOutOn` in `packages/server/src/durable/discovery/sending/once.ts` waits for the driver's
-  result before it listens for a stop, so a call that is stopped while its driver still waits is
-  told when the driver gives up. Core gives a call the signal of its task, which aborts when the
-  time of the task or of the run is over, so a driver that heeds its signal ends in time; one that
-  ignores it holds the answer back. No request begins after the stop. What tells of the stop
-  (`onStop` in `stop-check.ts`) can call its work up to three times where the signal, the close and
-  the end of time come together, and the answer is rejected once. Nothing calls this yet, and
-  whatever does has to pass core's own signal of the call. A fix would tell the caller apart from
-  the clean-up of the connection.
-- **A check before a durable call that waits for a row is not ended by the run's time.** `recheck`
-  gives its transaction the signal of the call alone
-  (`packages/server/src/durable/discovery/sending/recheck.ts`). The signal that core gives a call
-  aborts at the deadline too, so this bites only a caller that passes another signal. A statement
-  that was ended this way keeps its place in the database's queue for the lock, as the entry on a
-  local change that was stopped says. A fix would end the check at the deadline by itself.
+  `carryOutOn` in `packages/server/src/durable/discovery/sending/once.ts` waits for the driver's result
+  before it listens for a stop, so a call that is stopped while its driver still waits is told when the
+  driver gives up. Core gives a call the signal of its task, which aborts when the time of the task or
+  of the run is over, so a driver that heeds its signal ends in time; one that ignores it holds the
+  answer back. No request begins after the stop. What tells of the stop (`onStop` in `stop-check.ts`)
+  can call its work up to three times where the signal, the close and the end of time come together, and
+  the answer is rejected once. No host of durable runs is opened yet. A fix would tell the caller apart
+  from the clean-up of the connection.
+- **A check before a durable call that waits for a row is not ended by the run's time.** `recheck` gives
+  its transaction the signal of the call alone
+  (`packages/server/src/durable/discovery/sending/recheck.ts`). The signal that core gives a call aborts
+  at the deadline too, and so does the one of a discovery, so this bites only a later caller that passes
+  another signal. A statement that was ended this way keeps its place in the database's queue for the
+  lock, as the entry on a local change that was stopped says. A fix would end the check at the deadline
+  by itself.
 - **A durable call that waits for its connection does not notice that its run was taken over.** The
   wait in `packages/server/src/durable/discovery/sending/hold.ts` looks at the stop, the close and
   the time, and not at the owner. `recheck` refuses the call once the connection is there, so nothing
   is sent; the call only waits longer, up to its deadline. A fix would ask for the owner in the wait.
-- **A durable call ends when its connection is replaced while its tools are listed and the old one
-  lists none.** What `recheck` refuses is final (`isOutdated` in
-  `packages/server/src/durable/discovery/sending/once.ts`), and it refuses a tool that was not found
-  without a look at whether the connection is still the current one. With a
-  credential that was rotated during the listing, a call whose old connection fails to list starts
-  again on the new one and is sent once; one whose old connection answers with an empty list ends
-  with "Tool unavailable or no longer permitted". Nothing is sent. Nothing calls this yet. A fix
-  would take a refusal for a missing tool as one of an outdated connection if that was replaced.
 - **A poll whose time ran out while its connection was cleaned up ends as superseded.**
   `carryOutOnce` in `packages/server/src/durable/discovery/sending/once.ts` calls its watch for a
   stop off without reading the clock again. With 37 ms left and the process blocked for 50 ms, a
