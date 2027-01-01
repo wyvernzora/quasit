@@ -8,11 +8,11 @@ import { preparationAbis } from "../prepare/product.js";
 import type { ProvenTask, ProvenTasks } from "../read/proof.js";
 import { RunRefusal } from "../read/refusal.js";
 
-/** Refuse a run that reaches a task which a server with these drivers cannot open. It reads nothing. */
-export function refuseUnopened(tasks: readonly SelectedTask[], drivers: readonly string[]) {
+/** Refuse a run that reaches a task which this server cannot open. It reads nothing. */
+export function refuseUnopened(tasks: readonly SelectedTask[]) {
   const abis = new Map<string, string>(Object.entries(preparationAbis));
   for (const { driver, abi } of tasks) {
-    if (!drivers.includes(driver)) {
+    if (!abis.has(driver)) {
       throw new RunRefusal("unknown_driver");
     }
     if (abi !== abis.get(driver)) {

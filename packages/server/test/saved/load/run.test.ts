@@ -36,9 +36,7 @@ const startOf = ({ taskOf }: StartingWorkspace, name = "round"): Start => ({
   ...{ kind: "task", taskId: taskOf(name), input, actor },
 });
 
-const loadingOn = ({ pool, requesting }: StartingWorkspace): LoadingHost => ({
-  ...{ db: pool, drivers: ["typescript"], tools: requesting.tools },
-});
+const loadingOn = ({ pool, requesting }: StartingWorkspace): LoadingHost => ({ db: pool, tools: requesting.tools });
 
 /** All that a run is carried out with, as data. */
 async function everythingOf(host: LoadingHost, body: SavedRunBody) {
@@ -132,7 +130,7 @@ withPostgres("what an admitted run is carried out with", (url, databaseName) => 
         damage: "damaged_record",
       },
       "another ABI": { body: withRoot({ abi: "typescript-0" }), damage: "unknown_abi" },
-      "another driver": { body: withRoot({ driver: "inference" }), damage: "unknown_driver" },
+      "another driver": { body: withRoot({ driver: "other" }), damage: "unknown_driver" },
       "a tool of the server in another form": {
         host: { tools: described ? [described] : [] },
         damage: "other_tool",

@@ -15,6 +15,8 @@ import { builtRing } from "../durable/built-ring.js";
 import { durableProcess } from "../durable/child.js";
 import type { decisions } from "../durable/decisions.js";
 import { outputOf } from "../durable/evaluated.js";
+import { model, modelKey } from "../durable/model-server.js";
+import { keyedInference, sendingTo } from "../durable/provider-client.js";
 import { completed as completedSave, createTask, principal as actor } from "../durable/saves.js";
 
 import { mail, secretKey } from "./operations.js";
@@ -73,6 +75,14 @@ const lent = `export default async (input: object, { tools }: any) => {
   return { first: await sent(), second: await sent() };
 };
 `;
+/** Answers as its clerk does, or with the code of its failure. */
+const asking = `export default (input: object, { tools }: any) =>
+  tools.clerk(input).catch((error: any) => ({ code: error.code }));
+`;
+const inferenceTask = (name: string, of: string, tools: readonly unknown[] = []) => ({
+  ...createTask(name, "Send a letter, then answer.\n", tools),
+  ...{ driver: "inference", options: JSON.stringify({ model: of }) },
+});
 const inNotes = { with: { namespace: "notes" } };
 const edits = [
   createTask("copy", "export default (input: any) => input;\n"),
@@ -93,6 +103,8 @@ const edits = [
   createTask("ticking", "export default (_: object, { tools }: any) => tools.clock({});\n", [
     { alias: "clock", select: "time/now" },
   ]),
+  inferenceTask("clerk", model, [{ alias: "send", select: "mail/send" }]),
+  createTask("asking", asking, [{ alias: "clerk", select: "clerk" }]),
   createTask("single", "export default () => ({ done: true });\n"),
   { op: "createCase", taskName: "errand", name: "sending", inputText: '{"z":1,"a":{"y":2,"b":3}}', fixtures: [] },
   { op: "createCase", taskName: "errand", name: "losing", inputText: "{}", fixtures: [] },
@@ -166,23 +178,33 @@ async function savedHost({ operating, pool, keyValues, requesting }: RunningWork
   Object.assign(operating, { gates: installation.gates });
   onTestFinished(() => installation.close());
   const log: unknown[] = [];
+  const inference = await keyedInference(modelKey);
+  onTestFinished(() => inference.close());
   const host: SavedDurableHost = {
     ...{ keys: builtRing, db: pool, connections: installation, keyValues, tools: requesting.tools },
     changes: { sessions: pool },
+    inference,
     log: entry => log.push(entry),
   };
   return { host, log };
 }
 
-/** Open the runs of an installation in this process, none of which begins before they are told to. */
+/**
+ * Open the runs of an installation in this process, none of which begins before they are told to. Each request to a
+ * model goes to `provider` in place of its own.
+ */
 export async function launched(
   workspace: RunningWorkspace,
   given: Partial<SavedDurableHost> = {},
-  launch: { readonly epoch?: string; readonly hold?: boolean } = {},
+  {
+    provider,
+    ...launch
+  }: { readonly epoch?: string; readonly hold?: boolean; readonly provider?: { url: string } } = {},
 ) {
   const { host, log } = await savedHost(workspace);
   const options = { url: workspace.url, epoch, pollingIntervalMs: 20, ...launch };
-  const runs = await openSavedHost({ ...host, ...given }, options);
+  const replaced = provider && { sender: () => sendingTo(provider.url) };
+  const runs = await openSavedHost({ ...host, ...given }, options, replaced);
   onTestFinished(async () => {
     await runs.close(0);
   });
@@ -193,8 +215,8 @@ export async function launched(
 }
 
 /** Carry out the runs of an installation in this process, which takes them off the queues at once. */
-export async function carryingOut(workspace: RunningWorkspace, given?: Partial<SavedDurableHost>) {
-  const carrying = await launched(workspace, given);
+export async function carryingOut(...opening: Parameters<typeof launched>) {
+  const carrying = await launched(...opening);
   carrying.runs.ready();
   return carrying;
 }

@@ -1,0 +1,73 @@
+import { expect, it, vi } from "vitest";
+
+import type { SavedModelGrant } from "../../../src/saved/admit/asked.js";
+import type { VersionId } from "../../../src/saved/identity/ids.js";
+import { decisions } from "../../support/durable/decisions.js";
+import { modelServer, tokens } from "../../support/durable/model-server.js";
+import {
+  carryingOut,
+  input,
+  queued,
+  runningWorkspace,
+  type RunningWorkspace,
+  startOf,
+} from "../../support/saved/run-host.js";
+import { id } from "../../support/saved/saving.js";
+import { provenTest } from "../../support/saved/test-starts.js";
+import { withPostgres } from "../../support/store/database.js";
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const named = { provider: "anthropic", model: "claude-haiku-4-5" };
+const letter = { to: "the team" };
+const replies = [
+  { call: "send", input: letter },
+  { call: "submit_response", input: { done: true } },
+];
+
+/** A test that may call what the tasks call, with a grant for the clerk that differs from the right one by this. */
+const testOf = (workspace: RunningWorkspace, grant?: Partial<SavedModelGrant>) => {
+  const { mailId, taskOf, versionOf } = workspace;
+  const own = { taskId: taskOf("clerk"), version: versionOf("clerk") as VersionId };
+  const live = [{ kind: "connection", id: id(mailId), tool: "send" }] as const;
+  const modelGrants = grant ? [{ ...own, ...named, maxRequests: 2, maxTokens: 1_000, ...grant }] : [];
+  return provenTest(workspace, {
+    root: taskOf("asking"),
+    may: { live, modelGrants },
+    given: { input, answers: [] },
+  });
+};
+
+/** What was charged to the run, in order. */
+async function chargedTo({ pool }: RunningWorkspace, runId: string) {
+  const { rows } = await pool.query(
+    `SELECT path, attempt::int, task, revision, provider, model, used_tokens::int AS used
+      FROM quasit_model_spend WHERE execution_id = $1 ORDER BY path, attempt`,
+    [runId],
+  );
+  return rows as unknown[];
+}
+
+withPostgres("a run of saved tasks that asks a model", (url, databaseName) => {
+  const opening = decisions(url, databaseName);
+
+  it.each<{ what: string; grant?: Partial<SavedModelGrant>; isLive?: boolean; isPaid: boolean }>([
+    { what: "a live run", isLive: true, isPaid: true },
+    { what: "a test with a grant for it", grant: {}, isPaid: true },
+    { what: "a test without a grant", isPaid: false },
+    { what: "a test with a grant for another model", grant: { model: "claude-sonnet-4-5" }, isPaid: false },
+  ])("is charged for what it sends as $what", async ({ grant, isLive, isPaid }) => {
+    const workspace = await runningWorkspace(url(), opening);
+    const { server, versionOf } = workspace;
+    const provider = await modelServer(...replies);
+    const runId = await queued(workspace, isLive ? startOf(workspace, "asking") : await testOf(workspace, grant));
+    const { output } = await carryingOut(workspace, {}, { provider });
+    await expect(output(runId)).resolves.toEqual(isPaid ? { done: true } : { code: "unavailable" });
+    const conversations = [["user"], ["user", "assistant", "user"]];
+    const roles = provider.received.map(({ messages }) => messages.map(message => (message as { role: string }).role));
+    expect(roles).toEqual(isPaid ? conversations : []);
+    expect(server.calls.map(call => call.input)).toEqual(isPaid ? [letter] : []);
+    const charge = { path: "0/0", task: "clerk", revision: versionOf("clerk"), ...named, used: tokens };
+    expect(await chargedTo(workspace, runId)).toEqual(isPaid ? [0, 1].map(attempt => ({ ...charge, attempt })) : []);
+  });
+});

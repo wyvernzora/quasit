@@ -1,14 +1,14 @@
-import type { TaskDriver } from "@quasit/core";
-
-import type { Evaluating, LoadedRun, RunAsked } from "../../durable/evaluation.js";
+import type { ChangeHost } from "../../durable/changes/make.js";
+import type { Evaluating, LoadedRun } from "../../durable/evaluation.js";
 import { openSavedRun } from "../../durable/frames/saved-run/argument.js";
+import { driversFor, type DrivingHost } from "../../durable/host/drivers.js";
 import { askedOf, loadedRun } from "../../durable/host/loaded.js";
 import type { KeyRing } from "../../durable/key-ring.js";
 import { type Reading, readPatiently } from "../../durable/patient-read.js";
 import { oneAtATime, type Queue } from "../../server/one-at-a-time.js";
 import { isPassing } from "../../store/failure.js";
-import type { Queryable } from "../../store/queryable.js";
-import { savedEnvelope } from "../load/envelope.js";
+import { type SavedEnvelope, savedEnvelope } from "../load/envelope.js";
+import { savedPermission } from "../load/permission.js";
 import { loadRun } from "../load/run.js";
 import { enterWorkflow } from "../occupancy/enter.js";
 import { readCase } from "../read/case.js";
@@ -19,13 +19,12 @@ import { type ReachedHost, savedOutside } from "./outside.js";
 import { refuseUnadmitted, type TakenRun } from "./taken.js";
 
 /** What the server has now. It can only carry out what a run was admitted with, and has no say in that. */
-export interface SavedPreparingHost extends ReachedHost {
+export interface SavedPreparingHost extends Omit<ReachedHost & DrivingHost, "changes"> {
   readonly keys: KeyRing;
-  readonly db: Queryable;
+  /** What runs change what the server stores with, each by a permission of its own. */
+  readonly changes: Omit<ChangeHost, "holdPermission">;
   /** The server's own tools. */
   readonly tools: readonly ServerTool[];
-  /** The driver of TypeScript tasks. */
-  readonly driver: TaskDriver;
 }
 
 const waiting = { msg: "run waiting for its saved versions", code: "saved_versions_unavailable" };
@@ -55,9 +54,9 @@ function askingOnce(host: Preparing, run: TakenRun) {
   const hasCase = selectors.basis.kind === "test" && selectors.basis.case !== null;
   const read = async (reading: Reading) => {
     const proven = hasCase ? await readSaved(host, run, () => readCase(host.db, selectors), reading) : null;
-    return askedOf(savedEnvelope(body, proven));
+    return savedEnvelope(body, proven);
   };
-  let asked: Promise<RunAsked> | undefined;
+  let asked: Promise<SavedEnvelope> | undefined;
   return (reading: Reading) => (asked ??= read(reading));
 }
 
@@ -75,19 +74,21 @@ async function isToRun(host: Preparing, run: TakenRun, reading: Reading) {
 async function loaded(
   host: Preparing,
   run: TakenRun,
-  { limits, test }: RunAsked,
+  { limits, test }: SavedEnvelope,
   reading: Reading,
 ): Promise<LoadedRun | undefined> {
-  const { db, tools, driver } = host;
   const { id, body } = run;
   if (!(await isToRun(host, run, reading))) {
     return undefined;
   }
-  const saved = await readSaved(host, run, () => loadRun({ db, tools, drivers: ["typescript"] }, body), reading);
-  const outside = savedOutside(host, { id, body, live: test?.live, reading }, saved);
+  const saved = await readSaved(host, run, () => loadRun(host, body), reading);
+  const permitted = { ...host, changes: { ...host.changes, holdPermission: savedPermission(body) } };
+  const outside = savedOutside(permitted, { id, body, live: test?.live, reading }, saved);
+  const { tasks } = saved.graph;
+  const driversOf = driversFor(permitted, { id, limits, test, tasks, leases: outside.leases, reading });
   // Core takes no run with a binding that is not granted, so a test binds also what it may not call.
   const policy = test ? () => true : saved.policy;
-  return loadedRun({ ...saved, limits, driversOf: () => ({ typescript: driver }), outside, policy });
+  return loadedRun({ ...saved, limits, driversOf, outside, policy });
 }
 
 /** Puts a run together from its argument and the saved versions that this names, and from nothing newer. */
@@ -98,7 +99,7 @@ export function preparingSaved(given: SavedPreparingHost): Evaluating["prepare"]
     const { tasks, root } = run.body.selectors;
     const envelope = askingOnce(host, run);
     return {
-      envelope,
+      envelope: async reading => askedOf(await envelope(reading)),
       revision: tasks.find(task => task.id === root)?.version,
       load: async reading => loaded(host, run, await envelope(reading), reading),
     };

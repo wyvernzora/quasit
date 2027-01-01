@@ -22,7 +22,7 @@ type RunningHost = Pick<Evaluating, "keys" | "db" | "log" | "schedule">;
 export interface DurableHost extends Omit<PreparingHost, "driver" | "sender">, RunningHost {}
 
 /** As `DurableHost`, for runs of saved tasks, whose arguments say it. */
-export interface SavedDurableHost extends Omit<SavedPreparingHost, "driver">, RunningHost {}
+export interface SavedDurableHost extends Omit<SavedPreparingHost, "driver" | "sender">, RunningHost {}
 
 /** What the host opens and closes. */
 const opening = {
@@ -44,7 +44,11 @@ export const openDurableHost = (
 ) => openHost(host, opened => preparingOn({ ...host, ...opened }), options, replaced);
 
 /** As `openDurableHost`, for the live runs and the tests of saved tasks, each resumed from its argument. */
-export function openSavedHost(host: SavedDurableHost, options: LibraryOptions & StartUpOptions) {
+export function openSavedHost(
+  host: SavedDurableHost,
+  options: LibraryOptions & StartUpOptions,
+  replaced?: Partial<typeof opening>,
+) {
   const { sessions } = host.changes;
   const occupying: Occupying = {
     holdForCancel,
@@ -52,7 +56,7 @@ export function openSavedHost(host: SavedDurableHost, options: LibraryOptions & 
     keepReleasing: releasing => keepReleasing(sessions, releasing),
   };
   const settings = { ...options, queues: [runQueue, testQueue], occupying };
-  return openHost(host, ({ driver }) => preparingSaved({ ...host, driver }), settings);
+  return openHost(host, opened => preparingSaved({ ...host, ...opened }), settings, replaced);
 }
 
 async function openHost(

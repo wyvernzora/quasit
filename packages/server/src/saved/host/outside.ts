@@ -8,17 +8,16 @@ import type { GuardedInstallation } from "../../durable/discovery/sending/driver
 import type { SavedRunBody } from "../../durable/frames/saved-run/body.js";
 import { liveOutside, type Outside } from "../../durable/host/loaded.js";
 import type { Reading } from "../../durable/patient-read.js";
-import { savedPermission } from "../load/permission.js";
 import type { LoadedSavedRun } from "../load/run.js";
 
 import { runConnections } from "./connections.js";
 
-/** What runs of saved tasks reach of the server, each by a permission of its own. */
+/** What a run of saved tasks reaches of the server. */
 export interface ReachedHost {
   readonly connections: GuardedInstallation;
   readonly keyValues: KeyValueStore;
-  /** What runs change what the server stores with. */
-  readonly changes: Omit<ChangeHost, "holdPermission">;
+  /** What the run changes what the server stores with, by the permission of this run. */
+  readonly changes: ChangeHost;
 }
 
 /** A run that reaches something, in the present execution of it. */
@@ -39,15 +38,13 @@ const claimsOf = ({ start }: SavedRunBody) =>
  * private state, which has its leases too, and its calls of a connection are those of a live run.
  */
 export function savedOutside(
-  host: ReachedHost,
+  { connections: installed, keyValues, changes }: ReachedHost,
   { id, body, live, reading }: ReachingRun,
   { terms, policy }: Pick<LoadedSavedRun, "terms" | "policy">,
 ): Outside {
-  const connections = runConnections(host.connections, body.selectors);
-  const changes = { ...host.changes, holdPermission: savedPermission(body) };
+  const connections = runConnections(installed, body.selectors);
   if (!live) {
-    const outside = liveOutside({ connections, keyValues: host.keyValues, policy, changes });
-    return outside(id, terms, reading, claimsOf(body));
+    return liveOutside({ connections, keyValues, policy, changes })(id, terms, reading, claimsOf(body));
   }
   const leases = () => [];
   const reach = { connections, host: changes, owner: () => runOwner(id), leases, reading };

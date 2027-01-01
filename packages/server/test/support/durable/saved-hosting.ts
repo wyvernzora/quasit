@@ -14,6 +14,7 @@ import { fakeKey } from "../fake-key.ts";
 import { builtRing } from "./built-ring.ts";
 import { stopAtCuts } from "./cutting.ts";
 import { log } from "./worker.ts";
+import { driverOf } from "./world.ts";
 
 export interface SavedHosting {
   /** Of the tables of an installation, in the database that has the library's too. */
@@ -53,6 +54,7 @@ export async function openSavedWorker({ url, epoch, tools }: SavedHosting) {
     ...{ keys: builtRing, db: pool, changes: { sessions: pool }, tools: serverTools(tools) },
     connections: await installGuarded({ decide: withoutLock(pool), secretsOf }),
     keyValues: postgresKeyValueStore(pool),
+    inference: driverOf({}),
     log,
   };
   const launch = () => openSavedHost(host, { url, epoch, pollingIntervalMs: 20 });

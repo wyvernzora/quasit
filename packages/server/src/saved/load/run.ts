@@ -13,8 +13,6 @@ import { refuseOtherTools, type SavedTerms, savedTerms } from "./terms.js";
 /** What this server has to carry out a run with. */
 export interface LoadingHost {
   readonly db: Queryable;
-  /** The names of the task drivers. */
-  readonly drivers: readonly string[];
   readonly tools: readonly ServerTool[];
 }
 
@@ -31,9 +29,9 @@ export interface LoadedSavedRun extends SavedTerms {
  * Rejects with a `RunRefusal` for what is wrong with this run alone. Any other rejection, as of a database that is
  * away, says nothing of it.
  */
-export async function loadRun({ db, drivers, tools }: LoadingHost, body: SavedRunBody): Promise<LoadedSavedRun> {
+export async function loadRun({ db, tools }: LoadingHost, body: SavedRunBody): Promise<LoadedSavedRun> {
   const { selectors } = body;
-  refuseUnopened(selectors.tasks, drivers);
+  refuseUnopened(selectors.tasks);
   refuseOtherTools(body, tools);
   try {
     const { settings, tasks } = await provenTasks(db, selectors);

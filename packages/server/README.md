@@ -828,7 +828,7 @@ queue of live runs and that of tests. Nothing opens it yet. It has the one body 
    that is to be deleted end here. A run of a workflow [is entered there](#what-a-run-occupies-of-its-workflow) in the
    same transaction. One that a schedule started too late or too early ends here as succeeded, with an empty result: it
    has no step, asks no connection for its tools and begins no task. The history shows it as skipped.
-3. **Its tasks** are loaded. A run that reaches a task that asks a model ends here.
+3. **Its tasks** are loaded.
 
 One process reads for one run at a time, as the saved versions of one can take 96 MiB. A database that is away is
 waited for. What is wrong with one run ends that run alone, with a code for whoever sees it. Its line in the log has the
@@ -846,6 +846,12 @@ a run goes on when a connection is renamed. They are given by `installGuarded`, 
 [ask before each request](#a-check-before-each-request), and the host takes no others. A call waits while its
 connection is installed anew. One whose connection was removed, lost its secret or cannot be built fails at once, as an
 access that was withdrawn does, and the task can go on.
+
+Its inference tasks [ask models](#requests-to-models) by the code that `openDurableHost` has for that, with the inference
+driver that the host is given, which whoever opened it closes last. A charge names the task as the run does, and its
+version as the revision. A live run may spend what its limits leave it. A test spends the grant of exactly the task, the
+version, the provider and the model. Without one the task fails with `unavailable`, and nothing is stored, charged or
+sent for the request.
 
 A run that a poll started holds the leases that the poll won for it, as if it had won them itself: every change and
 every check before a request requires them, `lease/release` gives them back, and nothing claims them again. A lease of

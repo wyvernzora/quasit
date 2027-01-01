@@ -39,7 +39,6 @@ const rows: Readonly<Record<string, Row>> = {
       (SELECT convert_from(selectors, 'UTF8')::json #>> '{tasks,0,version}' FROM ${admission} WHERE run_id = $1)`,
     ...{ code: "run_damaged", damage: "damaged_record" },
   },
-  "a task that asks a model": { task: "prompted", code: "run_unsupported", damage: "unknown_driver" },
   "a tool that this server does not have": { task: "ticking", code: "run_unsupported", damage: "other_tool" },
   "no place in its workflow": {
     task: "",
