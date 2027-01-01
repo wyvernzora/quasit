@@ -12,6 +12,7 @@ export class ConfirmedCancellationError extends LibraryError.DBOSWorkflowCancell
 
 /** What an attempt has to pass before each action. */
 export interface Fence {
+  readonly isClosed: () => boolean;
   /** Throws once no action may begin any more. It is to be called right before one, with nothing awaited between. */
   readonly refuse: () => void;
   /** For whoever finds the request in the database before the gate was closed for it. */
@@ -84,6 +85,7 @@ export function runAttempts() {
 export type RunAttempts = ReturnType<typeof runAttempts>;
 
 const fenceOf = (gate: Gate): Fence => ({
+  isClosed: () => gate.isClosed,
   refuse: () => {
     gate.decided.signal.throwIfAborted();
     if (gate.isClosed) {

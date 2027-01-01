@@ -8,6 +8,7 @@ import { type LeaseAcquisition, LeaseLostError, lockLeases, requireLeases } from
 import type { Queryable } from "../../../store/queryable.js";
 import type { Edge } from "../../admission/graph.js";
 import { type DescribedTool, storedTool } from "../../admission/terms.js";
+import { CancellationRequestedError } from "../../cancellation/requested.js";
 import type { ChangeHost } from "../../changes/make.js";
 import { type ChangeOwner, holdOwner, OwnerLostError } from "../../changes/owner.js";
 import { changeOnce } from "../../changes/transaction.js";
@@ -53,6 +54,9 @@ export class FailedCheckError extends Error {
 
 /** Whether a refusal by a check is no answer to one request alone, and no other of the run may be sent after it. */
 export const endsRun = (refusal: unknown) => refusal instanceof FailedCheckError || refusal instanceof OwnerLostError;
+
+/** The same, also when that is so since somebody asked for the run to be cancelled, which is not to end it here. */
+export const isOfRun = (refusal: unknown) => endsRun(refusal) || refusal instanceof CancellationRequestedError;
 
 export const leaseLost = () => new QuasitError(codes.lease_lost, "Leases were lost");
 
@@ -138,4 +142,5 @@ function withoutKeys(error: unknown): never {
 const isAnswer = (error: unknown) =>
   error instanceof ToolError ||
   error instanceof OwnerLostError ||
+  error instanceof CancellationRequestedError ||
   (error instanceof QuasitError && error.code === codes.lease_lost);

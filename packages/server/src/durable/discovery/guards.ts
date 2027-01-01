@@ -4,6 +4,8 @@ import type { HostTool, JsonObject, ToolPolicy } from "@quasit/core";
 
 import type { Edge } from "../admission/graph.js";
 import { decide, type DescribedTool, storedTool } from "../admission/terms.js";
+import type { Fence } from "../cancellation/attempts.js";
+import { CancellationRequestedError } from "../cancellation/requested.js";
 import type { StoredTool, Terms } from "../frames/kinds.js";
 import type { Stop } from "../host/attempt.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
@@ -19,6 +21,8 @@ export interface Guards {
   /** What is left of the run's time. */
   readonly clock: RunClock;
   readonly stop: Stop;
+  /** What each action of the run has to pass. */
+  readonly fence: Fence;
 }
 
 export interface Call extends Edge {
@@ -49,11 +53,12 @@ export function refuseRevoked({ policy }: Pick<Guards, "policy">, call: Edge & P
 
 /**
  * Refuse a call that nobody waits for any more, or once the time of its run or of the task that makes it is over. It
- * comes right before anything goes out for the call, since a policy or a connection can take time or close the runs. A
- * task whose own time is over ends alone, so this does not stop the run.
+ * comes right before anything goes out for the call, since a policy or a connection can take time or close the runs, and
+ * the gate of the run can close at any time. A task whose own time is over ends alone, so this does not stop the run.
  */
-export function refuseEnded({ clock }: Guards, { signal, refuseStopped }: Call) {
+export function refuseEnded({ clock, fence }: Guards, { signal, refuseStopped }: Call) {
   signal.throwIfAborted();
+  fence.refuse();
   refuseOver(clock);
   refuseStopped();
 }
@@ -76,12 +81,17 @@ export function execute(guards: Guards, call: Call, tool: HostTool | undefined) 
   return tool.execute(input, signal);
 }
 
-/** Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. */
+/**
+ * Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. One
+ * that was only asked to be cancelled goes on, without this call.
+ */
 export async function stayOwner({ checkOwner, stop }: Guards) {
   try {
     await checkOwner();
   } catch (error) {
-    stop(error);
+    if (!(error instanceof CancellationRequestedError)) {
+      stop(error);
+    }
     throw error;
   }
 }

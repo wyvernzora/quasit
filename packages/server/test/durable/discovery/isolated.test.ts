@@ -15,6 +15,7 @@ import { privateOperations } from "../../../dist/durable/private/operations.js";
 import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
 import { leaseTools } from "../../../dist/engine/tools/lease.js";
 import { timeLeft } from "../../support/durable/clock.ts";
+import { fenced } from "../../support/durable/fence.ts";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
 
 const own = [...leaseTools(inMemoryLeaseStore()), ...keyValueTools(inMemoryKeyValueStore())];
@@ -42,7 +43,7 @@ function calling(targets: readonly string[], given: Partial<Isolating> = {}) {
   const readers = new Map<string, RestrictedReader>(targets.map(name => [name, { ...storedTool(listed(name)), read }]));
   const stop = vi.fn();
   const applied = vi.fn<Isolating["operations"]["apply"]>(() => Promise.resolve({ from: "private" }));
-  const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop };
+  const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop, fence: fenced().fence };
   const decorate = isolatedCalls({
     terms,
     policy: () => true,
@@ -160,6 +161,22 @@ it("a call whose caller is stopped while another has the turn changes no private
   expect(operations.receiptOf("0/0")).toMatchObject({ outcome: { status: "succeeded" } });
   expect(operations.receiptOf(issued.path)).toBeUndefined();
 });
+
+it.each(["kv/set", "a/one"])(
+  "a call of %s whose gate closes does nothing, and fails once it is stopped",
+  async name => {
+    const { fence, close } = fenced();
+    const { call, read, applied, stop } = calling([name], { fence, checkOwner: close });
+    const caller = new AbortController();
+    const settled = vi.fn();
+    call(name, { signal: caller.signal }).then(settled, settled);
+    await new Promise(resolve => setImmediate(resolve));
+    expect([settled, read, applied, stop].flatMap(({ mock }) => mock.calls)).toEqual([]);
+    const stopped = new Error("the run was cancelled");
+    caller.abort(stopped);
+    await expect.poll(() => settled.mock.calls).toEqual([[stopped]]);
+  },
+);
 
 it("a tool of another contract than the server's changes no private state", async () => {
   const { call, applied } = calling(["kv/set"]);

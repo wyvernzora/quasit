@@ -6,10 +6,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { type HostTool, limitsFor, type TaskRevision, type ToolPolicy } from "@quasit/core";
 
 import { currentTerms } from "../../../dist/durable/admission/terms.js";
+import { ConfirmedCancellationError } from "../../../dist/durable/cancellation/attempts.js";
+import { CancellationRequestedError } from "../../../dist/durable/cancellation/requested.js";
 import { discover, type Discovering } from "../../../dist/durable/discovery/list.js";
 import { runClock } from "../../../dist/durable/host/clock.js";
 import { checkInTime } from "../../../dist/durable/host/ownership.js";
 import { fakeClock } from "../../support/durable/clock.ts";
+import { fenced } from "../../support/durable/fence.ts";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
 import { reachOver } from "../../support/durable/reach.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
@@ -51,6 +54,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     late: new Set(),
     checkOwner: () => checkInTime(checkOwner, { clock, closing: open }),
     park: () => new Promise(() => undefined),
+    fence: fenced().fence,
     ...rest,
   };
 }
@@ -472,4 +476,67 @@ it("a tool of a lost source counts with the driver that an answer of the test pl
   expect(await discover(discovering([taskOf("root", [target])], world), open)).toEqual([unavailable("a")]);
   const longer = discovering([taskOf("root", [target + "n"])], world);
   await expect(discover(longer, open)).rejects.toThrow("record_too_large");
+});
+
+const confirmed = expect.any(ConfirmedCancellationError) as unknown;
+const allAsked = ["list a.sentinel sentinel-1", "list b.sentinel sentinel-1"];
+
+it.each([
+  { when: "before the first check of its owner", nth: 1, requests: [] },
+  { when: "while its sources answer", nth: undefined, requests: allAsked },
+  { when: "as its owner is checked again", nth: 2, requests: allAsked },
+])("a run that is asked to be cancelled $when has no listing and no failure until that is decided", async given => {
+  const { fence, close, decide } = fenced();
+  let checks = 0;
+  const checkOwner = () =>
+    ++checks === given.nth ? Promise.reject(new CancellationRequestedError("asked")) : Promise.resolve();
+  const world = twoSources();
+  // The last that is asked.
+  world.answer("b", async () => {
+    await (given.nth === undefined && close());
+    return [toolOf("b/one")];
+  });
+  const settled = vi.fn();
+  discover(discovering(both, world, { checkOwner, fence }), open).then(settled, settled);
+  await setImmediate();
+  expect(settled).not.toHaveBeenCalled();
+  expect(world.requests).toEqual(given.requests);
+  expect(world.leases.acquired).toBe(world.leases.released);
+  decide();
+  await setImmediate();
+  expect(settled.mock.calls).toEqual([[confirmed]]);
+});
+
+it("no source is asked once the gate of its run has closed", async () => {
+  const { fence, close } = fenced();
+  const world = twoSources();
+  await close();
+  const settled = vi.fn();
+  const closing = new AbortController();
+  const park = vi.fn(() => new Promise<never>(() => undefined));
+  discover(discovering(both, world, { fence, park }), closing.signal).then(settled, settled);
+  await setImmediate();
+  expect(world.requests).toEqual([]);
+  // A close comes before the decision, and leaves the run to the next launch.
+  closing.abort();
+  await setImmediate();
+  expect(park).toHaveBeenCalledOnce();
+  expect(settled).not.toHaveBeenCalled();
+});
+
+it("a source that is slow to answer is waited for no longer once the run was cancelled", async () => {
+  const { world, stopped, letGo } = lateSource();
+  const { fence, decide } = fenced();
+  const late = new Set<Promise<unknown>>();
+  const found = discover(discovering(both, world, { fence, late }), open);
+  const refused = expect(found).rejects.toEqual(confirmed);
+  await setImmediate();
+  decide();
+  await refused;
+  expect(stopped).toHaveBeenCalledOnce();
+  // The connection is held for as long as the source goes on.
+  expect(world.leases).toEqual({ acquired: 2, released: 1 });
+  letGo();
+  await Promise.allSettled(late);
+  expect(world.leases).toEqual({ acquired: 2, released: 2 });
 });

@@ -14,6 +14,7 @@ import { resourceGates, type Target } from "../../../dist/saved/install/gates.js
 import { asAdmin } from "../store/admin.ts";
 
 import { runsTime, timeLeft } from "./clock.ts";
+import { fenced } from "./fence.ts";
 import { taskOf, toolOf } from "./graph.ts";
 import { gate } from "./library.ts";
 import { changesOf, type OwnedRun } from "./local-changes.ts";
@@ -33,6 +34,7 @@ export const goingOn = (given: Partial<StopConditions> = {}): StopConditions => 
   closing: new AbortController().signal,
   clock: timeLeft(600_000),
   refuseStopped: () => undefined,
+  fence: fenced().fence,
   ...given,
 });
 

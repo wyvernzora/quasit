@@ -1,6 +1,7 @@
 import { codes, type EvaluationHandle, type JsonObject, QuasitError } from "@quasit/core";
 
 import type { PrivateOperations } from "../private/operations.js";
+import type { Fence } from "../cancellation/attempts.js";
 import type { Park } from "../workflow.js";
 
 import type { RunClock } from "./clock.js";
@@ -17,6 +18,8 @@ export interface Conditions {
   readonly checkOwner: () => Promise<void>;
   /** Leaves the run pending for the next launch. Called once nothing of the attempt can still act. */
   readonly park: Park;
+  /** What each action of the attempt has to pass. */
+  readonly fence: Fence;
 }
 
 export interface Attempting {

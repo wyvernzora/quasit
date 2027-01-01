@@ -25,6 +25,7 @@ import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
 import { leaseTools } from "../../../dist/engine/tools/lease.js";
 import { builtRing } from "../../support/durable/built-ring.ts";
 import { timeLeft } from "../../support/durable/clock.ts";
+import { fenced } from "../../support/durable/fence.ts";
 import { forge, savedBody } from "../../support/durable/forged.ts";
 import { graphOf, taskOf } from "../../support/durable/graph.ts";
 import { outline } from "../../support/durable/hosted.ts";
@@ -106,7 +107,8 @@ function world(turns: readonly Turn[]) {
       applied(call.path);
       return operations.apply(call, refuse);
     };
-    const guards = { policy: () => true, checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop: vi.fn() };
+    const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop: vi.fn() };
+    const guards = { ...attempt, policy: () => true, fence: fenced().fence };
     const host: EvaluationHost = {
       ...{ drivers, tasks: inMemoryCatalog(tasks), tools: recordedTools, policy: () => true, limits: limitsFor() },
       decorateEdge: isolatedCalls({ ...guards, terms, live, operations: { apply } }),

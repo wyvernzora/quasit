@@ -13,6 +13,7 @@ import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.j
 import type { Listing } from "../../../dist/durable/frames/kinds.js";
 
 import { runsTime, timeLeft } from "./clock.ts";
+import { fenced } from "./fence.ts";
 import { graphOf, taskOf } from "./graph.ts";
 import { gate } from "./library.ts";
 import type { OwnedRun } from "./local-changes.ts";
@@ -89,7 +90,8 @@ export function wiredRun(
   };
   const stop = vi.fn<(reason: unknown) => void>();
   const late = new Set<Promise<unknown>>();
-  const attempt = { clock: timeLeft(600_000), closing: never, late, checkOwner: () => Promise.resolve() };
+  const { fence, decide } = fenced(world.owner.id);
+  const attempt = { clock: timeLeft(600_000), closing: never, late, checkOwner: () => Promise.resolve(), fence };
   const discovered = () =>
     discover(
       { ...attempt, graph, terms, limits: limitsFor(), policy, reach, park: () => new Promise(() => undefined) },
@@ -108,5 +110,6 @@ export function wiredRun(
     const tool = { ...recorded, execute: () => Promise.reject(new Error("A recorded tool cannot run")) };
     return decorate(root, binding, tool).execute(input, signal, () => undefined);
   };
-  return { call, discovered, late, stops: () => stop.mock.calls };
+  const cancellation = { decided: fence.decided, isClosed: fence.isClosed, decide };
+  return { call, discovered, late, stops: () => stop.mock.calls, cancellation };
 }

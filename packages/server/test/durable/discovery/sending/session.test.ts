@@ -5,6 +5,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { answer, serveRaw } from "../../../../../driver-mcp/test/support/raw-mcp.js";
 import { resourceGates } from "../../../../dist/saved/install/gates.js";
+import { ask } from "../../../support/durable/cancelling.ts";
 import { patience } from "../../../support/durable/hosted.ts";
 import { gate } from "../../../support/durable/library.ts";
 import { ownedRun } from "../../../support/durable/local-changes.ts";
@@ -116,6 +117,24 @@ it("a run that is lost while its sources list has no listing, and none of them i
   await refused;
   expect(server.methods).toEqual([...opening, "tools/list"]);
 });
+
+it.each(["a source is asked", "a call is made"])(
+  "a run that somebody asks to cancel before %s sends nothing for it, and goes on until that is decided",
+  async what => {
+    const world = await ownedRun();
+    const server = await pagedServer();
+    const { call, discovered, stops, cancellation } = wiredRun(world, server.connections, ["desk/two"]);
+    const listing = await discovered();
+    await ask(world, world.owner.id);
+    const asking = what === "a source is asked" ? discovered() : call(listing, "desk/two", {}, cancellation.decided);
+    const ended = expect(asking).rejects.toMatchObject({ name: "ConfirmedCancellationError" });
+    await expect.poll(cancellation.isClosed, patience).toBe(true);
+    expect(stops()).toEqual([]);
+    cancellation.decide();
+    await ended;
+    expect(server.methods).toEqual([...opening, ...pages]);
+  },
+);
 
 it("a source to which no binding is granted any more hears nothing, whatever another is granted", async () => {
   const world = await ownedRun();

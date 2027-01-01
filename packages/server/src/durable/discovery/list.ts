@@ -3,6 +3,8 @@ import type { HostTool, TaskLimits, ToolPolicy } from "@quasit/core";
 import { type Edge, edgesInto, type Graph } from "../admission/graph.js";
 import { overlongCall } from "../admission/names.js";
 import { decide, edgesUnder, storedTool } from "../admission/terms.js";
+import type { Fence } from "../cancellation/attempts.js";
+import { unlessRequested } from "../cancellation/undecided.js";
 import type { Listing, SourcePin, Terms } from "../frames/kinds.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
 import { stopsRun } from "../library.js";
@@ -31,6 +33,8 @@ export interface Discovering {
   readonly late: Set<Promise<unknown>>;
   /** Ends a discovery that the close cut off, once each such request has settled. */
   readonly park: Park;
+  /** What each action of the run has to pass. */
+  readonly fence: Fence;
 }
 
 /**
@@ -39,10 +43,15 @@ export interface Discovering {
  * no answer of a source, and rejects, as does the end of the run's own time. Once `closing` aborts this never settles,
  * since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it asked. A run
  * with a private state asks no source, whose server would hear of it, and has each as unavailable.
+ *
+ * Once somebody has asked for the run to be cancelled no source is asked any more. That fails nothing until it is
+ * decided what comes of the run, by whose reason this then rejects.
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
   try {
-    const listing = await listAll(discovering, closing);
+    const { fence } = discovering;
+    const ending = AbortSignal.any([closing, fence.decided]);
+    const listing = await unlessRequested(fence, ending, () => listAll(discovering, ending));
     if (!closing.aborted) {
       // The policy and the names of the tools have been asked for since the owner was.
       refuseOver(discovering.clock);
@@ -64,8 +73,8 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
   return discovering.park();
 }
 
-async function listAll(discovering: Discovering, closing: AbortSignal) {
-  const { graph, terms, reach, clock, late, checkOwner } = discovering;
+async function listAll(discovering: Discovering, ending: AbortSignal) {
+  const { graph, terms, reach, late, checkOwner, fence } = discovering;
   if (terms.sources.length === 0) {
     return [];
   }
@@ -74,11 +83,13 @@ async function listAll(discovering: Discovering, closing: AbortSignal) {
     return listingsOf(discovering, []);
   }
   await checkOwner();
-  const { end, stops } = timeFor(clock, closing);
+  const { end, stops } = timeFor(discovering, ending);
   const { unresolved } = edgesUnder(graph, terms);
   const ask = (pin: SourcePin) => askSource(pin, { reach, edges: edgesInto(pin.name, unresolved), stops, late });
   try {
     const found = await Promise.all(terms.sources.map(ask));
+    // First, since a source that was not asked for this reason is not unavailable.
+    fence.refuse();
     // Again, since another execution may own the run by now.
     await checkOwner();
     return listingsOf(discovering, found);
@@ -88,8 +99,8 @@ async function listAll(discovering: Discovering, closing: AbortSignal) {
   }
 }
 
-/** Stops when the time that the sources may take is over, the runs close or `end` is called. */
-function timeFor(clock: RunClock, closing: AbortSignal) {
+/** Stops when the time that the sources may take is over, the attempt ends or `end` is called. */
+function timeFor({ clock, fence }: Pick<Discovering, "clock" | "fence">, ending: AbortSignal) {
   const time = clock.within(longestMs);
   const expiry = new AbortController();
   const callOff = time.onEnd(() => {
@@ -99,8 +110,8 @@ function timeFor(clock: RunClock, closing: AbortSignal) {
     callOff();
     expiry.abort();
   };
-  const signal = AbortSignal.any([closing, expiry.signal]);
-  return { stops: { signal, closing, clock: time, refuseStopped: () => undefined }, end };
+  const signal = AbortSignal.any([ending, expiry.signal]);
+  return { stops: { signal, closing: ending, clock: time, refuseStopped: () => undefined, fence }, end };
 }
 
 type Tools = ReadonlyMap<string, HostTool>;

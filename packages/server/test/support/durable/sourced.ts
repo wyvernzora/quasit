@@ -105,15 +105,17 @@ async function prepare(
   const registered = readingOnly(server.tools);
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
-    discover: ({ closing, clock, late, park }) =>
-      discover({ graph, terms, limits, clock, late, park, reach: reachOver(server.connections), ...server }, closing),
-    hostOf: (listing, { clock, closing, late, stop, operations, handedOff }) => ({
+    discover: ({ closing, clock, late, park, fence }) => {
+      const reach = reachOver(server.connections);
+      return discover({ graph, terms, limits, clock, late, park, fence, reach, ...server }, closing);
+    },
+    hostOf: (listing, { clock, closing, late, stop, fence, operations, handedOff }) => ({
       drivers,
       ...recordedTools(graph, terms, listing, registered),
       decorateEdge: test
-        ? isolatedCalls({ terms, clock, stop, operations, live: test.live, ...server })
+        ? isolatedCalls({ terms, clock, stop, fence, operations, live: test.live, ...server })
         : liveCalls({
-            ...{ terms, registered, clock, closing, late, stop, handedOff },
+            ...{ terms, registered, clock, closing, late, stop, fence, handedOff },
             ...{ reach: reachOver(server.connections), ...server },
           }),
     }),

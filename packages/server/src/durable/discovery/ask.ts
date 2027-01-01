@@ -6,7 +6,7 @@ import type { SourcePin } from "../frames/kinds.js";
 import { type Reach, reaching } from "./reach.js";
 import { firstRefusal, settingUp } from "./sending/handoff.js";
 import { holdWhenReady } from "./sending/hold.js";
-import { endsRun } from "./sending/recheck.js";
+import { isOfRun } from "./sending/recheck.js";
 import { within } from "./sending/scope.js";
 import { refuseStoppedCall, type StopConditions } from "./sending/stop-check.js";
 
@@ -49,7 +49,7 @@ export async function askSource(pin: SourcePin, { reach, edges, stops, late }: A
   const tools = await Promise.race([listing, whenAborted(stops.signal)]).catch(() => undefined);
   const refusal = refusals.refusal();
   // Before the time, which a check that failed can have used up.
-  if (refusal && endsRun(refusal.error)) {
+  if (refusal && isOfRun(refusal.error)) {
     throw refusal.error;
   }
   return !isOver(stops) && hold.isCurrent() ? tools : undefined;

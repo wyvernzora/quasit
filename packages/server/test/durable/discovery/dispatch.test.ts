@@ -13,10 +13,12 @@ import {
 
 import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
 import { changingTools } from "../../../dist/durable/changes/tools.js";
+import { CancellationRequestedError } from "../../../dist/durable/cancellation/requested.js";
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
 import { localTools } from "../../../dist/engine/tools/local.js";
 import { runsTime, timeLeft } from "../../support/durable/clock.ts";
+import { fenced } from "../../support/durable/fence.ts";
 import { graphOf, readingOnly, taskOf, toolOf } from "../../support/durable/graph.ts";
 import { reachOver } from "../../support/durable/reach.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
@@ -58,6 +60,7 @@ function calling(
     late: new Set(),
     handedOff: new Set(),
     stop,
+    fence: fenced().fence,
     ...given,
   });
   const call = (alias: string, signal = new AbortController().signal, refuseStopped: () => void = goesOn) => {
@@ -406,6 +409,7 @@ it("a run whose terms are for a private state reaches nothing of the server, wha
     late: new Set<Promise<unknown>>(),
     handedOff: new Set<string>(),
     stop: vi.fn(),
+    fence: fenced().fence,
   };
   const decorate = liveCalls({ ...given, ...attempt });
   const recorded = new Map(own.map(tool => [tool.contract.name, tool as HostTool]));
@@ -425,7 +429,8 @@ it("only the server's key-value store has what a run reads, and no call writes t
   const caller = taskOf("root", ["kv/set", "kv/get"]);
   const { connections } = scripted({});
   const terms = currentTerms(graphOf(caller), { tools, policy: () => true, connections });
-  const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop: () => undefined };
+  const checkOwner = () => Promise.resolve();
+  const attempt = { checkOwner, clock: timeLeft(600_000), stop: () => undefined, fence: fenced().fence };
   const reaching = {
     reach: reachOver(connections),
     closing: signal,
@@ -442,4 +447,79 @@ it("only the server's key-value store has what a run reads, and no call writes t
   expect(await live("kv/get", given)).toEqual(nothing);
   await tools.find(({ contract }) => contract.name === "kv/set")?.execute({ ...given, value: 1 }, signal);
   expect(await live("kv/get", given)).not.toEqual(nothing);
+});
+
+/** What a call did by the time all that was due has run. */
+async function afterTurn(reply: Promise<unknown>) {
+  const settled = vi.fn();
+  reply.then(settled, settled);
+  await new Promise(resolve => setImmediate(resolve));
+  return settled;
+}
+
+const stopped = new Error("the run was cancelled");
+
+it.each([
+  { when: "before it begins", nth: 0, requests: [] },
+  { when: "as its owner is first checked", nth: 1, requests: [] },
+  { when: "as its source lists", nth: undefined, requests: [`list ${at}`] },
+  { when: "as its owner is checked again", nth: 2, requests: [`list ${at}`] },
+])("a call whose gate closes $when does nothing more, and fails only once it is stopped", async ({ nth, requests }) => {
+  const { fence, close } = fenced();
+  let checks = 0;
+  const checkOwner = async () => {
+    checks += 1;
+    await (checks === nth && close());
+  };
+  const execute = vi.fn(() => Promise.resolve({}));
+  const world = calling(toolOf("a/one", { execute }), { fence, checkOwner });
+  world.answer("a", async () => {
+    await (nth === undefined && close());
+    return [toolOf("a/one", { execute })];
+  });
+  await (nth === 0 && close());
+  const signal = new AbortController();
+  const settled = await afterTurn(world.call("a_one", signal.signal));
+  expect(settled).not.toHaveBeenCalled();
+  expect(world.requests).toEqual(requests);
+  // It holds nothing while it waits.
+  expect(world.leases.released).toBe(world.leases.acquired);
+  signal.abort(stopped);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(settled.mock.calls).toEqual([[stopped]]);
+  expect(execute).not.toHaveBeenCalled();
+  expect(world.stop).not.toHaveBeenCalled();
+});
+
+it("a call of the server's own tool does nothing once its gate is closed", async () => {
+  const { fence, close } = fenced();
+  const execute = vi.fn(() => Promise.resolve({}));
+  const world = calling(toolOf("a/one"), { fence }, toolOf("own/read", { execute }));
+  await close();
+  expect(await afterTurn(world.call("own_read"))).not.toHaveBeenCalled();
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it("a call that finds the request itself closes the gate for all others, and does not stop the run", async () => {
+  const { fence } = fenced();
+  const checkOwner = vi.fn(() => Promise.reject(new CancellationRequestedError("asked")));
+  const world = calling(toolOf("a/one"), { fence, checkOwner });
+  expect(await afterTurn(world.call("a_one"))).not.toHaveBeenCalled();
+  expect(fence.refuse).toThrow(CancellationRequestedError);
+  expect(fence.decided.aborted).toBe(false);
+  expect(world.stop).not.toHaveBeenCalled();
+});
+
+it("a call that began before its gate closed answers", async () => {
+  const { fence, close } = fenced();
+  const answer = Promise.withResolvers<JsonObject>();
+  const execute = vi.fn(() => answer.promise);
+  const world = calling(toolOf("a/one", { execute }), { fence });
+  const reply = world.call("a_one");
+  await vi.waitFor(() => {
+    expect(execute).toHaveBeenCalledOnce();
+  });
+  await close();
+  answer.resolve({ sent: true });
+  await expect(reply).resolves.toEqual({ sent: true });
 });

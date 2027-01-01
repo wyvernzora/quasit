@@ -2,6 +2,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { ToolError } from "@quasit/core";
 
+import { CancellationRequestedError } from "../../../../dist/durable/cancellation/requested.js";
 import { type ChangeOwner, OwnerLostError } from "../../../../dist/durable/changes/owner.js";
 import {
   type Checking,
@@ -11,9 +12,10 @@ import {
 } from "../../../../dist/durable/discovery/sending/recheck.js";
 import { runClock } from "../../../../dist/durable/host/clock.js";
 import { asAdmin } from "../../../support/store/admin.ts";
+import { ask } from "../../../support/durable/cancelling.ts";
 import { toolOf } from "../../../support/durable/graph.ts";
 import { patience } from "../../../support/durable/hosted.ts";
-import { changesOf, ownedRun, waitingWith } from "../../../support/durable/local-changes.ts";
+import { changesOf, type OwnedRun, ownedRun, waitingWith } from "../../../support/durable/local-changes.ts";
 import { reserve, revoke, type Send } from "../../../support/durable/local-writes.ts";
 import { holdLock } from "../../../support/durable/lock.ts";
 import {
@@ -46,18 +48,23 @@ it("a call that still holds all it needs passes, changes nothing and leaves no t
 });
 
 it.each([
-  { what: "another execution takes its run", change: takeOver },
-  { what: "its run is cancelled", change: cancel },
-])("a call that is checked while $what is refused, and never as the new owner", async ({ change }) => {
+  { what: "another execution takes its run", change: takeOver, error: OwnerLostError },
+  { what: "its run is cancelled", change: cancel, error: OwnerLostError },
+  {
+    what: "somebody asks to cancel its run",
+    change: (_: string, id: string, world: OwnedRun) => ask(world, id),
+    error: CancellationRequestedError,
+  },
+])("a call that is checked while $what is refused, and never as the new owner", async ({ change, error }) => {
   const world = await ownedRun();
   const { database, owner } = world;
   const unlock = await holdLock(database, lockPermission);
-  const refused = expect(recheckCall(checkingOf(world).checking, tool)).rejects.toThrow(OwnerLostError);
+  const refused = expect(recheckCall(checkingOf(world).checking, tool)).rejects.toThrow(error);
   await expect.poll(() => waitingWith(database, "SELECT $1 <> ALL"), patience).toBe(1);
-  await change(database, owner.id);
+  await change(database, owner.id, world);
   await unlock();
   await refused;
-  await expect(recheckCall(checkingOf(world).checking, tool)).rejects.toThrow(OwnerLostError);
+  await expect(recheckCall(checkingOf(world).checking, tool)).rejects.toThrow(error);
 });
 
 it("a run and a poll of one ID each pass only as what they are, and a poll only as the one that won", async () => {

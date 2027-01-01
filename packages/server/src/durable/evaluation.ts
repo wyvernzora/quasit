@@ -62,7 +62,7 @@ const noSteps: ReadonlyMap<number, string> = new Map();
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
 export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
-  return async (id, sealed, closing, { park, storing }) => {
+  return async (id, sealed, closing, { park, storing, fence }) => {
     const reading = { schedule, log, closing };
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
     const enteredAt = momentNow(time);
@@ -84,7 +84,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       await refuseStopped(id, reading);
       const late = new Set<Promise<unknown>>();
       const checkOwner = () => checkInTime(() => refuseLostInStep(id), { clock, closing });
-      const attempt = { id, keys, keyId, steps: noSteps, closing, clock, late, checkOwner, park, storing };
+      const attempt = { id, keys, keyId, steps: noSteps, closing, clock, late, checkOwner, park, storing, fence };
       return await evaluate(run, attempt).finally(() => Promise.allSettled(late));
     } catch (error) {
       if (stopsRun(error)) {

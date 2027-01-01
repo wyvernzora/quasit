@@ -78,8 +78,8 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
       const { reach, calls } = test ? isolatedOutside(host, test, terms) : live(id, terms);
       return {
         tasks,
-        discover: ({ closing, clock, late, checkOwner, park }) =>
-          discover({ terms, policy, reach, clock, late, checkOwner, park, graph, limits }, closing),
+        discover: ({ closing, ...conditions }) =>
+          discover({ terms, policy, reach, ...conditions, graph, limits }, closing),
         hostOf: (listing, attempt) => ({
           drivers: { typescript: driver },
           ...recordedTools(graph, terms, listing),

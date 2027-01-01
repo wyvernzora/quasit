@@ -3,6 +3,7 @@ import { type EdgeDecorator, type HostTool, type JsonObject, namespace } from "@
 import { type LocalTools, localTools } from "../../engine/tools/local.js";
 import { UnknownCommitError } from "../../store/lock/decision.js";
 import { type DescribedTool, storedTool } from "../admission/terms.js";
+import { unlessRequested } from "../cancellation/undecided.js";
 import { type LocalChanges, PermissionLostError } from "../changes/make.js";
 import { OwnerLostError } from "../changes/owner.js";
 import type { SourcePin } from "../frames/kinds.js";
@@ -37,6 +38,9 @@ export interface Dispatching extends Guards {
  * Runs each new call by what the server has now, if that is still what was recorded and the policy still grants it to
  * this one binding. Core asks for no call that has a saved result. A run whose terms are not for the server's own state
  * gets nothing here, whatever else it was given.
+ *
+ * A call that may not begin since somebody asked for the run to be cancelled does not fail. It waits, and holds no
+ * connection meanwhile, until the evaluation is stopped or nobody waits for the call any more.
  */
 export function liveCalls(dispatching: Dispatching): EdgeDecorator {
   const { terms } = dispatching;
@@ -47,8 +51,10 @@ export function liveCalls(dispatching: Dispatching): EdgeDecorator {
     const edge = { caller, binding, recorded: storedTool(tool) };
     return {
       ...tool,
-      execute: (input, signal, refuseStopped, issued) =>
-        run(dispatching, { ...edge, input, signal, refuseStopped, path: issued?.path }),
+      execute: (input, signal, refuseStopped, issued) => {
+        const call = { ...edge, input, signal, refuseStopped, path: issued?.path };
+        return unlessRequested(dispatching.fence, signal, () => run(dispatching, call));
+      },
     };
   };
 }
@@ -121,9 +127,9 @@ async function callSource(dispatching: Dispatching, call: Call) {
   return result;
 }
 
-function sendingOf({ reach, policy, closing, clock }: Dispatching, call: Call, pin: SourcePin): Sending {
+function sendingOf({ reach, policy, closing, clock, fence }: Dispatching, call: Call, pin: SourcePin): Sending {
   const { caller, binding, recorded, signal, refuseStopped } = call;
-  const stops = { signal, closing, clock, refuseStopped };
+  const stops = { signal, closing, clock, refuseStopped, fence };
   return { ...reaching(reach, pin), edge: { caller, binding }, recorded, stops, policy };
 }
 

@@ -3,6 +3,7 @@ import { type EdgeDecorator, type HostTool, type IssuedCall, namespace } from "@
 import { localTools } from "../../engine/tools/local.js";
 import { privateTools } from "../../engine/tools/private/state.js";
 import { type DescribedTool, storedTool } from "../admission/terms.js";
+import { unlessRequested } from "../cancellation/undecided.js";
 import type { PrivateOperations } from "../private/operations.js";
 
 import { type Call, execute, type Guards, refuseEnded, refuseOther, refuseRevoked, stayOwner } from "./guards.js";
@@ -34,6 +35,8 @@ interface IsolatedCall extends Call {
  * Decides on each new call of a test run that its plan does not answer. It is given neither the host's own tools nor its
  * connections, so there is none that a call could reach. A tool of the host's own acts on the run's private state, even
  * if there is a reader of its name.
+ *
+ * A call that may not begin since somebody asked for the run to be cancelled waits as in any other run.
  */
 export function isolatedCalls(isolating: Isolating): EdgeDecorator {
   return (caller, binding, tool) => {
@@ -43,7 +46,9 @@ export function isolatedCalls(isolating: Isolating): EdgeDecorator {
     return {
       ...tool,
       execute: (input, signal, refuseStopped, issued) =>
-        run(isolating, { ...edge, input, signal, refuseStopped, issued }),
+        unlessRequested(isolating.fence, signal, () =>
+          run(isolating, { ...edge, input, signal, refuseStopped, issued }),
+        ),
     };
   };
 }

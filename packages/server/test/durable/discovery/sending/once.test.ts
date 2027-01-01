@@ -3,12 +3,14 @@ import { expect, it, vi } from "vitest";
 import { type JsonObject, ToolError } from "@quasit/core";
 
 import { storedTool } from "../../../../dist/durable/admission/terms.js";
+import { ConfirmedCancellationError } from "../../../../dist/durable/cancellation/attempts.js";
 import type { HeldCall } from "../../../../dist/durable/discovery/sending/handoff.js";
 import { PollSupersededError, type Sending } from "../../../../dist/durable/discovery/sending/hold.js";
 import { type Carrying, sendOnce } from "../../../../dist/durable/discovery/sending/once.js";
 import type { Checking } from "../../../../dist/durable/discovery/sending/recheck.js";
 import { timeLeft } from "../../../support/durable/clock.ts";
 import { patience } from "../../../support/durable/hosted.ts";
+import { fenced } from "../../../support/durable/fence.ts";
 import { gate } from "../../../support/durable/library.ts";
 import {
   contentHost,
@@ -75,9 +77,14 @@ async function stoppable() {
   const closing = new AbortController();
   const refuseStopped = vi.fn();
   const policy = vi.fn(() => true);
-  const conditions = goingOn({ signal: signal.signal, closing: closing.signal, refuseStopped });
+  const gate = fenced();
+  const conditions = goingOn({ signal: signal.signal, closing: closing.signal, refuseStopped, fence: gate.fence });
   const world = await deskWorld(checkingWith({ stops: conditions }));
-  return { ...world, stopping: { signal, closing, refuseStopped, policy }, sending: { ...world.sending, policy } };
+  return {
+    ...world,
+    stopping: { signal, closing, refuseStopped, policy, gate },
+    sending: { ...world.sending, policy },
+  };
 }
 
 type Stopping = Awaited<ReturnType<typeof stoppable>>["stopping"];
@@ -95,6 +102,18 @@ const stops = {
       closing.abort(new Error("closing"));
     },
     error: { message: "closing" },
+  },
+  "the gate of its run closes": {
+    stop: ({ gate }: Stopping) => {
+      void gate.close();
+    },
+    error: { name: "CancellationRequestedError" },
+  },
+  "its run was cancelled": {
+    stop: ({ gate }: Stopping) => {
+      gate.decide();
+    },
+    error: { name: "ConfirmedCancellationError" },
   },
   "the run's time is over": {
     stop: () => {
@@ -437,6 +456,30 @@ it("a call whose list fails as its connection is replaced lists on the new one",
   });
   await expect(sendOnce(world.sending, driverOf().carryOut).result).resolves.toMatchObject({ from: "desk/send" });
   expect(world.sent()).toEqual(["sentinel-2"]);
+});
+
+it("a call that waits for its old connection to end goes on to wait as its gate closes, until that is decided", async () => {
+  const run = fenced();
+  const world = await deskWorld(checkingWith({ stops: goingOn({ fence: run.fence }) }));
+  const cleanup = gate();
+  const carryOut = (): Carrying<JsonObject> => ({
+    result: world
+      .rotate()
+      .install()
+      .then(() => Promise.reject(new Error("401"))),
+    settled: cleanup.pass(),
+  });
+  const { result, released } = sendOnce(world.sending, carryOut);
+  const refused = expect(result).rejects.toBeInstanceOf(ConfirmedCancellationError);
+  await turn();
+  await run.close();
+  expect(await isSettled(result)).toBe(false);
+  run.decide();
+  await refused;
+  expect(await isSettled(released)).toBe(false);
+  cleanup.open();
+  await released;
+  expect(world.sent()).toEqual([]);
 });
 
 it("a call that is stopped keeps its connection for as long as its driver goes on", async () => {
