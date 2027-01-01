@@ -2,6 +2,7 @@ import { recordTransitions } from "../../runs/episodes/subject.js";
 import type { Disposition, PollDecision } from "../../triggers/progress/outcome.js";
 import { postgresOccupancyStore } from "../occupancy/store.js";
 import type { Queryable } from "../queryable.js";
+import { databaseNow } from "../saved/operations/live.js";
 
 import { type Attempt, endAttempt } from "./attempt.js";
 import { advanceCursor } from "./cursor.js";
@@ -17,6 +18,10 @@ type Final = PollDecision & { readonly disposition: Disposition };
 
 const reasonOf = ({ sourceFailure, targetRefusal }: PollDecision) =>
   [sourceFailure, targetRefusal].find(transition => transition.kind === "enter")?.error;
+
+/** No earlier than the reservation, so that a clock that was set back does not keep the poll from its end. */
+export const instantAfter = async (session: Queryable, { reservedAt }: Attempt) =>
+  Math.max(await databaseNow(session), reservedAt);
 
 /** Let another poll or run have the workflow. Made again, it changes nothing. */
 export async function release(session: Queryable, { id, workflowId }: Attempt, at: number) {

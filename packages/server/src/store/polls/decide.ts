@@ -11,7 +11,7 @@ import { postgresOccupancyStore } from "../occupancy/store.js";
 import type { Queryable } from "../queryable.js";
 import { databaseNow } from "../saved/operations/live.js";
 
-import { applyDecision, release, type StartedRun } from "./apply.js";
+import { applyDecision, instantAfter, release, type StartedRun } from "./apply.js";
 import { type Attempt, type PollStatus, statusOf } from "./attempt.js";
 import { readCursor } from "./cursor.js";
 import { encodeCursor } from "./encoded.js";
@@ -71,10 +71,6 @@ async function availabilityOf(
   const blocker = await postgresOccupancyStore(session).blocker(attempt.workflowId, check);
   return blocker ? { kind: "busy" } : available;
 }
-
-/** No earlier than the reservation, so that a clock that was set back does not keep the poll from its end. */
-const instantAfter = async (session: Queryable, { reservedAt }: Attempt) =>
-  Math.max(await databaseNow(session), reservedAt);
 
 async function factsOf(
   session: Queryable,
