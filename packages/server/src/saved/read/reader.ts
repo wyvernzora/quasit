@@ -1,14 +1,11 @@
-import { codes, QuasitError } from "@quasit/core";
-
 import { boundedReads, type ReadLimits } from "../../durable/history/bounded-reads.js";
 import type { AdmittedRun, SealedInput } from "../../durable/history/input.js";
 import type { Queryable } from "../../store/queryable.js";
-import { CheckRefusal } from "../check/read/refusal.js";
 import type { ObjectId } from "../identity/ids.js";
 
 import { type AdmittedSelection, openedArgument, type OpenSelectors, requireAdmitted } from "./argument.js";
 import { type ProvenRun, type ProvenTask, provenRun } from "./proof.js";
-import { type RunDamage, RunRefusal } from "./refusal.js";
+import { refusalIn, type RunDamage, RunRefusal } from "./refusal.js";
 
 /** A run of saved versions as its admission recorded it, which never changes but for the last. */
 export interface SavedRunAdmission extends AdmittedSelection {
@@ -58,12 +55,12 @@ const unavailable = { state: "unavailable" } as const;
 
 /** What a failure says of the run. One that is not known to be of what is stored says nothing of it. */
 function answerTo(error: unknown): SourceAnswer {
-  if (error instanceof RunRefusal) {
-    const { damage, selector } = error;
-    return { state: "damaged", damage, ...(selector !== undefined && { selector }) };
+  const refusal = refusalIn(error);
+  if (!refusal) {
+    return unavailable;
   }
-  const isOfRecord = error instanceof QuasitError && error.code === codes.internal;
-  return isOfRecord || error instanceof CheckRefusal ? { state: "damaged", damage: "damaged_record" } : unavailable;
+  const { damage, selector } = refusal;
+  return { state: "damaged", damage, ...(selector !== undefined && { selector }) };
 }
 
 /**

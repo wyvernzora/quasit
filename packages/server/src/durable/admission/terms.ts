@@ -10,7 +10,7 @@ import { type Edge, edgesOf, type Graph } from "./graph.js";
 
 /** What the server has when it admits a run. None of it comes from whoever asks for the run. */
 export interface TermsHost {
-  readonly tools: readonly HostTool[];
+  readonly tools: readonly DescribedTool[];
   readonly policy: ToolPolicy;
   readonly connections: Pick<ConnectionHolder, "identity">;
 }
@@ -58,7 +58,7 @@ export function currentTerms(
   };
 }
 
-function toolsByName(tools: readonly HostTool[]) {
+function toolsByName(tools: readonly DescribedTool[]) {
   const registry = new Map(tools.map(tool => [tool.contract.name, storedTool(tool)]));
   if (registry.size !== tools.length) {
     throw new QuasitError(codes.invalid, "Duplicate host tool");

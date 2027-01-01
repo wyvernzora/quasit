@@ -5,6 +5,7 @@ import { differingSelector, type RunSelectors, type SelectedTask } from "../../d
 import type { Queryable } from "../../store/queryable.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
+import type { SavedSettings } from "../activate/settings/form.js";
 import { selectionLimits } from "../check/read/limits.js";
 import { selectedRecords } from "../check/read/selection.js";
 import { storedTask } from "../check/stored-task.js";
@@ -28,6 +29,13 @@ export interface ProvenRun {
   /** In the order of the selectors. */
   readonly tasks: readonly ProvenTask[];
   readonly case: ProvenCase | null;
+}
+
+export interface ProvenTasks {
+  /** Those that the run was admitted by. */
+  readonly settings: SavedSettings;
+  /** In the order of the selectors, each with the bytes of its product, which are not decoded. */
+  readonly tasks: readonly (ProvenTask & { readonly product: Uint8Array })[];
 }
 
 /**
@@ -97,7 +105,7 @@ function provenTask(selected: SelectedTask, written: WrittenTask | undefined, pr
   if (!written || !product || !hasDigest(product, selected.product)) {
     throw new RunRefusal("damaged_record");
   }
-  return { selected, written };
+  return { selected, written, product };
 }
 
 /**
@@ -107,8 +115,8 @@ function provenTask(selected: SelectedTask, written: WrittenTask | undefined, pr
  *
  * Rejects with a `RunRefusal`, or as what reads a selection to check does, and answers nothing in part.
  */
-async function provenTasks(db: Queryable, selectors: RunSelectors): Promise<readonly ProvenTask[]> {
-  await selectedSettings(db, selectors.settings);
+export async function provenTasks(db: Queryable, selectors: RunSelectors): Promise<ProvenTasks> {
+  const settings = await selectedSettings(db, selectors.settings);
   const evidence = await evidenceFor(db, selectors);
   const members = await memberRows(db, selectors.snapshot.id);
   if (!members) {
@@ -121,11 +129,17 @@ async function provenTasks(db: Queryable, selectors: RunSelectors): Promise<read
   // Nothing is reached from a root that is not there, and no task of it is then missing.
   requireSame(selectors.tasks[0]?.id === selectors.root ? undefined : "root");
   const products = new Map(records.tasks.map(({ id, product }) => [id, product]));
-  return selectors.tasks.map(task => provenTask(task, written.get(task.id), products.get(task.id)));
+  return {
+    settings,
+    tasks: selectors.tasks.map(task => provenTask(task, written.get(task.id), products.get(task.id))),
+  };
 }
 
-/** The versions of `provenTasks`, with the case. Rejects as either does. */
+/** The versions of `provenTasks` with the case, without the products. */
 export async function provenRun(db: Queryable, selectors: RunSelectors): Promise<ProvenRun> {
-  const tasks = await provenTasks(db, selectors);
-  return { tasks, case: await readCase(db, selectors) };
+  const { tasks } = await provenTasks(db, selectors);
+  return {
+    tasks: tasks.map(({ selected, written }) => ({ selected, written })),
+    case: await readCase(db, selectors),
+  };
 }

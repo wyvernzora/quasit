@@ -1,3 +1,4 @@
+import { maxSettingsBytes } from "../../../saved/activate/settings/form.js";
 import type { Digest } from "../../../saved/identity/ids.js";
 import { guarded } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
@@ -30,9 +31,11 @@ async function onlyRow<Row>(db: Queryable, sql: string, id: string) {
 export const activatedPair = (db: Queryable, activationId: string) =>
   onlyRow<ActivatedPair>(db, readPair, activationId);
 
-/** One version of the settings. It never changes, so read it before a decision. */
-export const settingsRow = (db: Queryable, settingsId: string) =>
-  onlyRow<SettingsRow>(db, "SELECT id, digest, policy AS bytes FROM quasit_settings_version WHERE id = $1", settingsId);
+const readSettings = `SELECT id, digest, policy AS bytes FROM quasit_settings_version
+WHERE id = $1 AND octet_length(policy) <= ${String(maxSettingsBytes)}`;
+
+/** One version of the settings, none for a longer one. It never changes, so read it before a decision. */
+export const settingsRow = (db: Queryable, settingsId: string) => onlyRow<SettingsRow>(db, readSettings, settingsId);
 
 const readHeld = 'SELECT name FROM quasit_secrets ORDER BY name COLLATE "C"';
 

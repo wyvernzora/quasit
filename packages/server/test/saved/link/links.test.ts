@@ -110,6 +110,19 @@ it("a task with one broken link beside a whole one is broken", () => {
   expect(projection).not.toHaveProperty("execution");
 });
 
+it("a tool whose name would read as a pattern of names is led to by no link", () => {
+  const tools = [selecting("any", "mail/*"), selecting("inner", "mail/a/*"), selecting("one", "mail/a*")];
+  const set = linkSet(proposed([task("a", "main", tools)], { connections: [named("m", "mail")] }));
+  const target = { kind: "unresolved" };
+  expect(projectionOf(set, "a")).toMatchObject({
+    state: "broken",
+    broken: [
+      { alias: "any", link: { spelling: "mail/*", target } },
+      { alias: "inner", link: { spelling: "mail/a/*", target } },
+    ],
+  });
+});
+
 it("a target is looked up among the members of its own kind", () => {
   const link = { spelling: "kv/get", target: { kind: "builtin", id: "b" as ObjectId } } as const;
   const set = linkSet(proposed([task("a", "main", [{ alias: "read", link }]), task("b", "media/fetch")]));

@@ -65,11 +65,14 @@ export function setNames(set: LinkableSet) {
   ]);
   const connectionIds = new Map(connections.map(({ id, name }) => [name, id]));
 
-  /** Whether a connection has the tool is not known here: only its server can tell. */
+  /**
+   * Whether a connection has the tool is not known here: only its server can tell. None is led to by a name that core
+   * reads as a pattern of names where a test says what it may call.
+   */
   function connectionTarget(name: string): Link["target"] {
     const source = namespace(name);
     const id = source === undefined ? undefined : connectionIds.get(source);
-    if (source === undefined || id === undefined) {
+    if (source === undefined || id === undefined || name.endsWith("/*")) {
       return { kind: "unresolved" };
     }
     return { kind: "connection", id, tool: name.slice(source.length + 1) };

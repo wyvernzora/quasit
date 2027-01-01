@@ -1,6 +1,11 @@
 import { expect, it } from "vitest";
 
-import { emptySettings, encodeSettings, type SettingsBytes } from "../../../src/saved/activate/settings/form.js";
+import {
+  emptySettings,
+  encodeSettings,
+  maxSettingsBytes,
+  type SettingsBytes,
+} from "../../../src/saved/activate/settings/form.js";
 import { selectedSettings } from "../../../src/saved/read/settings.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { httpConnection, settingsOf } from "../../support/saved/operating.js";
@@ -27,6 +32,10 @@ withPostgres("the settings of a run", (url, databaseName) => {
         pool.query("UPDATE quasit_settings_version SET policy = $2, digest = $3 WHERE id = $1", [id, policy, beside]);
       await store({ bytes: other.bytes, digest });
       await expect(selectedSettings(pool, { id, digest }), "other bytes").rejects.toMatchObject(refusal);
+      await store({ bytes: new Uint8Array(maxSettingsBytes + 1), digest });
+      await expect(selectedSettings(pool, { id, digest }), "not read").rejects.toMatchObject({
+        name: "MissingRecords",
+      });
       await store(other);
       await expect(selectedSettings(pool, { id, digest }), "with their digest").rejects.toMatchObject(refusal);
     }

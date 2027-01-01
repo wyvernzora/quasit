@@ -19,7 +19,12 @@ export interface ReadTask {
   readonly product?: Product;
 }
 
-function storedProduct(bytes: Uint8Array, member: SubjectTask, written: TaskFields<LinkedBinding>) {
+/** The product that a version was prepared to, or nothing for bytes that are not the selected ones of this server's ABI. */
+export function storedProduct(
+  bytes: Uint8Array,
+  member: Pick<SubjectTask, "abi" | "product">,
+  written: TaskFields<LinkedBinding>,
+) {
   const { abi, product: digest } = member;
   const { driver } = written;
   if (digest === null || abi !== preparationAbis[driver]) {

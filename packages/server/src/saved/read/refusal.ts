@@ -1,7 +1,13 @@
+import { codes, QuasitError } from "@quasit/core";
+
 import type { RunSelectors } from "../../durable/admission/selectors.js";
 import type { SealedInputFailure } from "../../durable/history/input.js";
+import { CheckRefusal } from "../check/read/refusal.js";
 
-/** Why a run is not proven. Each says that something of the run itself is not as it was admitted. */
+/**
+ * Why a run is not proven or cannot be carried out. Each is of this run alone, and trying again does not help unless it
+ * says so.
+ */
 export type RunDamage =
   | Exclude<SealedInputFailure, "unavailable">
   /** The argument names a key that the server does not have, which may have it again. */
@@ -13,7 +19,13 @@ export type RunDamage =
   /** What is stored of the saved versions is not what the run was admitted with. */
   | "selection_mismatch"
   /** A saved version or its evidence is gone or cannot be read. */
-  | "damaged_record";
+  | "damaged_record"
+  /** It reaches a task of a driver that this server does not carry out. */
+  | "unknown_driver"
+  /** It reaches a task that was prepared for what this server cannot open, which another one may. */
+  | "unknown_abi"
+  /** It may call a tool of the server's own that this server does not have, or has in another form. */
+  | "other_tool";
 
 /** It says nothing of what is stored but the name of a selector. */
 export class RunRefusal extends Error {
@@ -26,4 +38,16 @@ export class RunRefusal extends Error {
   ) {
     super(selector === undefined ? damage : `${damage}: ${selector}`);
   }
+}
+
+/**
+ * What a failure to read the saved versions of a run says of the run, or nothing for one that is not known to be of
+ * what is stored.
+ */
+export function refusalIn(error: unknown): RunRefusal | undefined {
+  if (error instanceof RunRefusal) {
+    return error;
+  }
+  const isOfRecord = error instanceof QuasitError && error.code === codes.internal;
+  return isOfRecord || error instanceof CheckRefusal ? new RunRefusal("damaged_record") : undefined;
 }

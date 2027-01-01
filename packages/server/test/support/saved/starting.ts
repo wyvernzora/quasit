@@ -53,6 +53,16 @@ const takingItems = {
   }),
 };
 const source = "export default () => ({});\n";
+/** A task that answers with what it was given and what each of its tools gave. */
+const callingAll = `export default async (input: object, { tools }: any) => ({
+  ...{ input, child: await tools.child(input), sent: await tools.send(input) },
+  kept: await tools.kept({ key: "k" }),
+});
+`;
+const fixtures = [
+  { kind: "recorded", select: "mail/send", inputText: '{"z":1,"a":{"y":2,"b":3}}', outputText: '{"sent":"recorded"}' },
+  { kind: "mock", select: "mail/send", outputText: '{"sent":"mock"}' },
+];
 const edits = [
   { ...createTask("greet", source, [{ alias: "send", select: "mail/send" }]), ...takingItems },
   createTask("told", source),
@@ -68,6 +78,13 @@ const edits = [
   ]),
   { ...createTask("prompted", "Answer kindly.\n"), driver: "inference", options: '{"model":"a/b"}' },
   { op: "createCase", taskName: "timed", name: "one", inputText: '{"asked":1}', fixtures: [] },
+  createTask("echo", "export default (input: object) => input;\n"),
+  createTask("round", callingAll, [
+    { alias: "child", select: "echo" },
+    { alias: "send", select: "mail/send" },
+    { alias: "kept", select: "kv/get", with: { namespace: "notes" } },
+  ]),
+  { op: "createCase", taskName: "round", name: "answered", inputText: '{"z":1,"a":{"y":2,"b":3}}', fixtures },
 ];
 const server = { op: "setServer", limits: {}, captureConversation: false, maxSessions: null };
 const daily = {
@@ -110,15 +127,16 @@ async function publishAll({ save, publish }: Workspace, { selections }: ReturnTy
   const { result } = completedSave(await save({ edits }));
   const { draftId } = result;
   /** The ID of the evidence that a check of this scope has left. */
-  const proven = async (scope?: CheckSelection["scope"]) => {
-    const checked = await selections.check(selectionOf(principal, draftId, scope), staying());
+  const proven = async (scope?: CheckSelection["scope"], snapshotId = draftId) => {
+    const checked = await selections.check(selectionOf(principal, snapshotId, scope), staying());
     expect(checked).toMatchObject({ state: "checked", validation: {} });
     return checked.state === "checked" ? (checked.validation?.validationId ?? "") : "";
   };
   await publish(await proven());
   const taskIds = Object.fromEntries(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
   const versions = Object.fromEntries(result.tasks.map(({ name, versionId }) => [name, versionId]));
-  return { draftId, taskIds, versions, caseId: result.cases[0]?.caseId ?? "", proven };
+  const cases = Object.fromEntries(result.cases.map(({ name, caseId, versionId }) => [name, { caseId, versionId }]));
+  return { draftId, taskIds, versions, cases, caseId: cases.one?.caseId ?? "", proven };
 }
 
 /**

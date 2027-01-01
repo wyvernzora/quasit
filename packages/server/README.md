@@ -754,7 +754,29 @@ No answer and no error quotes what is stored.
 The body of a run is given its argument, and must not ask the library for it, which would record a step. It calls
 `openedArgument`, which reads nothing, and `requireAdmitted` once the admission is read. A run that the library calls
 with anything but one string has no body: it ends as `record_invalid`, without a step.
-`provenRun` then reads the saved versions as for the reader.
+
+`src/saved/load/` then makes what the run is carried out with, from the argument and the versions and settings that it
+names. Nothing calls it yet. Nothing is looked up by a name of today, and nothing is compiled.
+
+1. `readCase` reads the saved case that the run is a test of, if it is one, and nothing else. It gives `null` for any
+   other run.
+2. `savedEnvelope` gives the task, the input, the limits and the rules of a test as an envelope has them. It needs no
+   task, so it also says what a run was asked whose tasks cannot be read any more.
+3. `loadRun` holds the saved versions to the selectors as the reader does, and opens the product of each task in the
+   same pass. It gives the tasks for core, each with the selected name, and the selected version as its revision, and
+   the terms with what decides on each call. An error that is not a `RunRefusal` says nothing of the run.
+
+Three more kinds of damage come from `loadRun`. Another run that has none of this is carried out.
+
+| Damage           | What was found                                                                                |
+| ---------------- | --------------------------------------------------------------------------------------------- |
+| `unknown_driver` | The run reaches a task of a driver that the server does not carry out.                        |
+| `unknown_abi`    | It reaches a task that was prepared for what this server cannot open.                         |
+| `other_tool`     | It may call a tool of the server's own that the server does not have, or has in another form. |
+
+The terms of a test grant every binding, as core takes no run with one that is not granted. What the test may not call
+is kept from it by its `live` targets and by the policy. Its own tools act on a state of its own. A connection that it
+may not call has no identity in the terms, so nothing is asked of it.
 
 ### What a run may use
 
@@ -813,10 +835,10 @@ makes them for the check and for the start, which is refused as `other_test` whe
 
 An answer that a test is given is `recorded` for one input or a `mock` for any. A call gets the one that was recorded for
 its very input, where the order of the members and the sign of a zero count too, or else the `mock`, in whatever order
-they are. Two `mock` answers for one target are refused, as are two that were recorded for the very same input. The
-argument has each of the server's own tools that the tasks bind, whether the test may call it or not, so that an answer
-can be held to its contract. Of a tool of a connection it has none: what its binding expects is in the version of the
-task, which the selectors name.
+they are. Two `mock` answers for one target are refused, as are two that were recorded for the very same input. A saved
+case can have two of the latter, and the first counts. The argument has each of the server's own tools that the tasks
+bind, whether the test may call it or not, so that an answer can be held to its contract. Of a tool of a connection it
+has none: what its binding expects is in the version of the task, which the selectors name.
 
 `requestStart` makes both steps for somebody who asks, with a receipt as for
 [a change of the settings](#changes-of-the-settings-of-saved-tasks). The same request answers the same run, also when
