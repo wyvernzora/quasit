@@ -1930,19 +1930,28 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and each takes transactions of the one session that decides. Many requests for one workflow are each
   prepared too before all but one are refused. The sources of all polls, those of timers too, also load
   their tasks one after another while the time of each runs, so some can use it up and fail. It takes
-  somebody who asks for very many at once. A fix would have them wait for a place as the polls of timers
-  do.
+  somebody who asks for very many at once. A fix would have them wait for a place until they are
+  reserved, as the polls of timers do.
 - **A source whose stream is described by more than 1 MiB has its workflow never polled.**
   `encodeStream` in `packages/server/src/store/polls/encoded.ts` refuses the description, so the
   reservation throws and its caller gets an error in place of a refusal. The timer asks again after ten
   seconds, or after the interval if that is shorter, and each time leaves the line `poll not decided`. A
   fix would answer a refusal of its own.
-- **A workflow that cannot be polled is worked out anew every ten seconds.** `dueAt` in
-  `packages/server/src/saved/polls/due.ts` has a refused poll asked for again that often, or after the
+- **A workflow that cannot be polled is worked out anew every ten seconds.** `asker` in
+  `packages/server/src/saved/polls/ask.ts` has a refused poll asked for again that often, or after the
   interval if that is shorter, also while a cursor waits for days until somebody confirms it. Each time
   reads what the source reaches and takes a transaction of the one session that decides. Each refusal
   also has all live workflows read once more. 200 such workflows used about a fifth of a core, and 500
-  three quarters. A fix would keep what was worked out until something else is live.
+  three quarters. Above that a round takes longer than the ten seconds: beside 1,000 of them, a workflow
+  that was due each second was polled each 3. A poll that is refused since something else is live is
+  asked for again at once. So changes that come right after each other, each while the next poll is
+  prepared, hold up those after it until they stop, a close too. A fix would keep what was worked out
+  until something else is live.
+- **A workflow that is switched off and on while it is polled can wait a whole interval.** The poll that
+  is under way belongs to the timer that was, so nothing that it found starts a run. The new timer is
+  due at once, finds the workflow busy with that poll and skips its time
+  (`packages/server/src/saved/polls/ask.ts`). Its source is asked again an interval later and finds the
+  same again, so nothing is lost. A fix would make the new timer due once the earlier poll has ended.
 - **One damaged record fails the state of all workflows.** If the stored stream of a source or the
   evidence of the check of live code cannot be read, `GET /v2/workflows/state` answers `internal` for
   every workflow (`packages/server/src/saved/state/`), and the console shows none. That takes a damaged
@@ -1988,22 +1997,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   has the source read again in the transaction of the one session that decides, before it refuses the
   choice. Other decisions wait for that, and if the read fails, the answer is `503` and not that the
   choice is out of date. The cursor stays as it was. A fix would compare the activation first.
-- **Polls whose sources wait keep others from beginning.** 20 polls of timers go on at once, and each
-  keeps its place until nothing of it goes on any more (`asker` in
-  `packages/server/src/saved/polls/ask.ts`), also while its source waits for a server that does not
-  answer. With 20 workflows on such a server no other timer polls until they run out of time, which is
-  30 minutes unless the task says less. A tool that heeds neither the abort nor a limit of its own keeps
-  its place until the server starts again, but those of connections heed both. With more polls than the
-  places can carry every interval gets longer, and the log does not say so. A fix would count a poll
-  only until it is reserved.
-- **The next poll of a workflow can come an interval late.** `dueAt` in
-  `packages/server/src/saved/polls/due.ts` works out when a workflow is due from when it was asked for
-  last and whether that was refused. So a refused one that waits for a place goes behind the others each
-  time something else is live, and such a change is forgotten if it comes while a poll is prepared that
-  takes longer than its interval. If an activation comes between the two reads of `timedWorkflows` and
-  all places are taken, the new timer is counted by the old interval once. Nothing is lost, and nothing
-  is polled twice. A fix would keep the one time at which each workflow is due, and would only ever
-  bring it forward.
+- **Nothing bounds how many sources of polls wait at once.** A timer's poll leaves its place once it is
+  reserved (`asker` in `packages/server/src/saved/polls/ask.ts`), so as many sources can wait for
+  servers that do not answer as there are polled workflows, for up to 30 minutes each unless the task
+  says less. Each holds a worker thread of its own and 12 to 15 MB: 200 of them took the process to 3.4
+  GB. The process can run out of memory, which ends every run under way. In a container with 2 GB about
+  100 polled workflows whose servers hang together are enough. A decision of its own also follows each
+  that ends. 500 that were closed together took 4.5 seconds, and another transaction waited for up to
+  1.6 of them. A fix would bound those that wait for the same connection.
 - **A poll that cannot be let go holds up those after it when the server starts.** `reconcilePolls` in
   `packages/server/src/store/polls/reconcile.ts` goes through the polls that an earlier server left in
   order, and stops at the first failure. `openPolls` then rejects, and no workflow is polled. No stored
