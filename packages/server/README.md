@@ -1327,6 +1327,35 @@ it is on the page that crosses into that time. A run counts once, as it was when
 end the library did not record has no duration. By default it reads up to 1,000 pages of 1,000 runs, and fails
 with `limit` if there are more, since a part would pass for a total.
 
+### The saved steps of one run
+
+`runTraceReader` in `src/durable/history/inspect/` answers what one run has saved so far, opened, for a
+person to see. Nothing serves it yet, and it is no ground to go on with a run or to end it.
+
+- The caller gives the run's ID and the epoch it was admitted in, and a function that says whether this ID
+  may be seen. It is asked before anything of the run is read. A caller who may not see the run is answered
+  `denied`, also when there is no such run. A function that fails or takes longer than 10 seconds makes the
+  answer `unavailable`, and keeps no other read from its place.
+- The status and the steps are of one moment, since both are read in one view of the database that can write
+  nothing. Steps that were issued side by side can be saved in another order, so one can be missing between
+  two others while the run is active.
+- `incomplete` is empty only if the run has ended and all that it saved is shown. Otherwise it says why not:
+  `active` for a run that has not ended, whatever its steps say, `limit` if there is more than is read,
+  `contradiction` if the steps do not fit each other or the status, and `missing_end` if the end of the root
+  or of a call is not saved. A run that did nothing, or failed before its root began, has a `missing_end`.
+- Instead of a trace there can be a `failure`: `unavailable` if the database fails or is late or too many
+  reads are under way, `damaged` if a step does not open, `missing_status` for no run, and `wrong_scope` for
+  one of another application, workflow or epoch.
+- By default it reads up to 5,000 steps, 32 MiB as they are stored and 16 MiB once they are open, and shows
+  the first ones of a larger run. A value that goes over the stored limit is refused by its length and not
+  fetched. One that is under that limit and too large once it is open is fetched, and left out unopened. How
+  large it is then is an estimate from above, which counts what every step has around its value too: 84 bytes
+  can count as 312.
+- Two reads may be under way at once, and a caller waits up to 10 seconds for one. A read that is given up
+  opens no further step, and keeps its place until the database has answered or its session has ended.
+- It uses the sessions of `openSealedReads`, which should be at least as many as the places of all readers on
+  them.
+
 ### Held runs
 
 A launch puts the runs of its epoch that were pending back on the queue, and each run that it then
