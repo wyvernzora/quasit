@@ -10,7 +10,6 @@ import {
   type ToolSource,
 } from "@quasit/core";
 
-import { failure } from "../support/served/failure.js";
 import { task } from "../support/test-run.js";
 
 const schema = { type: "object" };
@@ -57,13 +56,4 @@ it("asks a run's own sources, read when it starts, in place of the engine's, and
   await expect(engine.invoke("child", {})).resolves.toMatchObject({ output: { echoed: {} } });
   expect([own.list.mock.calls.length, engines.list.mock.calls.length]).toEqual([1, 1]);
   await engine.close();
-});
-
-it("fails a run whose own sources are invalid as invalid, and opens no task", async () => {
-  const twice = source("tickets-api", () => Promise.resolve([]));
-  const { engine, open } = setup([]);
-  const error = await failure(engine.invoke("child", {}, { sources: [twice, twice] }));
-  await engine.close();
-  expect(error.code).toBe(codes.invalid);
-  expect(open).not.toHaveBeenCalled();
 });

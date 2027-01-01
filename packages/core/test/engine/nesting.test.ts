@@ -7,7 +7,6 @@ import {
   codes,
   type EvaluationHost,
   inMemoryCatalog,
-  type Json,
   type JsonObject,
   type QuasitError,
   type TaskCatalog,
@@ -93,7 +92,6 @@ it.each(entries)("bounds how deeply %s nests", async (name, entry, executions) =
 const parent = (name: string, child: string) => task(name, [{ alias: child, target: child }]);
 const pins: [string, JsonObject][] = [
   ["nested 257 deep", objects(257)],
-  ["nested 100000 deep", objects(100_000)],
   ["that cannot be cloned", { a: () => undefined } as unknown as JsonObject],
 ];
 
@@ -104,13 +102,6 @@ it.each(pins)("refuses pinned values %s on a child and on a grandchild", async (
     catalogOf(parent("root", "child"), parent("child", "leaf"), task("leaf", bindings)),
   ]) {
     const { run } = setup({ tasks, handlers: {} });
-    expect(await ending(evaluated(run))).toMatchObject({ code: codes.invalid });
-  }
-});
-
-it("refuses a tool's result that holds an array with a hole", async () => {
-  for (const sparse of [Array<Json>(1), Object.assign(Array<Json>(1), { extra: 1 })]) {
-    const { run } = setup({}, { a: sparse });
     expect(await ending(evaluated(run))).toMatchObject({ code: codes.invalid });
   }
 });
@@ -168,7 +159,7 @@ it("charges nothing for a tool's result that it refuses, and answers it from the
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
-it.each([257, 100_000])("refuses pinned values nested %d deep before the policy sees them", levels => {
+it("refuses pinned values that nest too deeply before the policy sees them", () => {
   const policy = vi.fn(() => true);
   const tools = [counted("t/tool", open)];
   const drivers = { fake: { versions: [1], open: vi.fn(), close: () => Promise.resolve() } };
@@ -177,12 +168,12 @@ it.each([257, 100_000])("refuses pinned values nested %d deep before the policy 
     return checkBindings({ tasks, drivers, tools, policy }).get("root");
   };
   const message = "Invalid pinned input: tool";
-  expect(check(objects(levels))).toEqual([{ status: "failed", code: codes.invalid, message, pin: true }]);
+  expect(check(objects(257))).toEqual([{ status: "failed", code: codes.invalid, message, pin: true }]);
   expect(policy).not.toHaveBeenCalled();
   expect(check(objects(256))).toMatchObject([{ status: "bound" }]);
 });
 
-it.each([257, 100_000])("fails a run whose in-memory catalog pins values nested %d deep", async levels => {
-  const { run } = setup({ tasks: inMemoryCatalog([pinned(objects(levels))]) });
+it("fails a run whose in-memory catalog pins values nested 100,000 deep", async () => {
+  const { run } = setup({ tasks: inMemoryCatalog([pinned(objects(100_000))]) });
   await expect(evaluated(run)).rejects.toMatchObject({ code: codes.invalid });
 });

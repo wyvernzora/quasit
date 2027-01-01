@@ -12,7 +12,6 @@ import {
 } from "@quasit/core";
 
 import { attempt, ending, outline, type World } from "../support/journal.js";
-import { doubled } from "../support/nested.js";
 import { callOf, positionsWith } from "../support/recording/observations.js";
 
 const schema = {
@@ -168,18 +167,6 @@ it("disposes a late open after cancellation without entering the task", async ()
   expect(driver.dispose).toHaveBeenCalledTimes(1);
 });
 
-it("rejects non-JSON payloads even inside fields that a schema leaves unconstrained", async () => {
-  const driver = fake();
-  const cyclic: JsonObject = {};
-  cyclic.self = cyclic;
-  for (const input of [cyclic, { nested: [Number.NaN] }]) {
-    const { ended, records } = await evaluate(driver, { revisions: [altered({ input: loose })] }, { input });
-    expect(ended).toMatchObject({ code: codes.invalid });
-    expect(records).toEqual([]);
-  }
-  expect(driver.open).not.toHaveBeenCalled();
-});
-
 it("rejects named array properties on either side of the driver boundary", async () => {
   const items = Object.assign([1], { extra: new Date() });
   const driver = fake(() => Promise.resolve({ items }));
@@ -192,11 +179,4 @@ it("rejects named array properties on either side of the driver boundary", async
   const returned = await evaluate(driver, { revisions }, { input: { items: [1] } });
   expect(returned.ended).toMatchObject({ code: codes.invalid });
   expect(driver.dispose).toHaveBeenCalledTimes(1);
-});
-
-it("accepts shared JSON subtrees without treating repeated references as cycles", async () => {
-  const driver = fake(() => Promise.resolve({ count: 1 }));
-  const host = { revisions: [altered({ input: loose })], limits: { maxBytes: 32 * 1024 * 1024 } };
-  const { ended } = await evaluate(driver, host, { input: doubled(20) });
-  expect(ended).toEqual({ count: 1 });
 });

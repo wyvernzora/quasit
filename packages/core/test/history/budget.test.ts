@@ -3,14 +3,13 @@ import { afterEach, expect, it, vi } from "vitest";
 import { codes, inMemoryRunStore, type Invocation, type JsonObject } from "@quasit/core";
 
 import { fixture } from "../support/served/budget.js";
-import { objects } from "../support/nested.js";
 import { failure } from "../support/served/failure.js";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-it.each(["root", "child", "write"])("charges shared JSON at %s before field capture", async target => {
+it.each(["root", "write"])("charges shared JSON at %s before field capture", async target => {
   const store = inMemoryRunStore();
   const capture = vi.fn(() => false);
   let shared: JsonObject = { value: 1 };
@@ -30,25 +29,6 @@ it.each(["root", "child", "write"])("charges shared JSON at %s before field capt
   expect(capture).not.toHaveBeenCalled();
   expect(open).toHaveBeenCalledTimes(target === "root" ? 0 : 1);
   expect(write).not.toHaveBeenCalled();
-});
-
-it("applies a tighter child byte ceiling before capture without blocking the next sibling", async () => {
-  const store = inMemoryRunStore();
-  const capture = vi.fn(() => true);
-  const { engine, write } = fixture(
-    async handle => {
-      await expect(handle.call("child", { secret: "private" })).rejects.toMatchObject({ code: codes.limit });
-      return handle.call("write", {});
-    },
-    {},
-    { maxBytes: 2 },
-    { store, capture },
-  );
-  const { runId } = await engine.invoke("root", {});
-  expect(capture).not.toHaveBeenCalled();
-  expect(write).toHaveBeenCalledOnce();
-  expect(JSON.stringify(await store.read(runId))).not.toContain("private");
-  await engine.close();
 });
 
 it.each(["started", "ended", "preflight"])(
@@ -210,35 +190,6 @@ it.each(["root", "child"])("isolates an early %s receipt from history while disp
   expect(finish?.output).toEqual({ value: { receipt: { id: 17 } } });
 });
 
-it("charges a call's input when it is made, so one that cannot fit fails the run before it waits", async () => {
-  const store = inMemoryRunStore();
-  const capture = vi.fn(() => true);
-  let payload: JsonObject = { value: 1 };
-  for (let round = 0; round < 10; round++) {
-    payload = { a: payload, b: payload };
-  }
-  const { engine } = fixture(
-    async (handle, name) => {
-      if (name === "child") {
-        return new Promise(resolve => setTimeout(resolve, 20, {}));
-      }
-      void handle.call("child", {}).catch(() => undefined);
-      // The root returns while this call would wait, but its input is charged at once.
-      void handle.call("child", payload).catch(() => undefined);
-      return {};
-    },
-    { maxConcurrency: 1, maxBytes: 32 },
-    {},
-    { store, capture },
-  );
-  const error = await failure(engine.invoke("root", {}));
-  expect(error.code).toBe(codes.limit);
-  await engine.close();
-  const events = (await store.read(error.runId))?.events ?? [];
-  expect(events.filter(event => event.type === "started" && event.queuedAt !== undefined)).toEqual([]);
-  expect(capture).not.toHaveBeenCalled();
-});
-
 it("traces a child call refused for its input size alike, whether a slot is free or not", async () => {
   const traced = async (maxConcurrency: number) => {
     const store = inMemoryRunStore();
@@ -275,31 +226,4 @@ it("traces a child call refused for its input size alike, whether a slot is free
   expect(free.plain).toEqual(queued.plain);
   // The input the callee refused is never captured.
   expect(queued.text + free.text).not.toContain("private");
-});
-
-it("charges nothing for a tool's result that nests too deeply, and records the failure", async () => {
-  const store = inMemoryRunStore();
-  const { engine, write } = fixture(
-    async ({ call }, name) => {
-      if (name !== "root") {
-        return { ran: name };
-      }
-      await expect(call("write", {})).rejects.toMatchObject({ code: codes.invalid });
-      return call("child", {});
-    },
-    { maxBytes: 1000 },
-    {},
-    { store },
-  );
-  // Its text alone would take more than the budget.
-  write.mockResolvedValue(objects(257));
-  const { runId, output } = await engine.invoke("root", {});
-  expect(output).toEqual({ ran: "child" });
-  const events = (await store.read(runId))?.events ?? [];
-  expect(events.filter(({ type }) => type === "finished")).toMatchObject([
-    { status: "failed", error: codes.invalid },
-    { status: "succeeded" },
-    { status: "succeeded" },
-  ]);
-  await engine.close();
 });

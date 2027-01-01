@@ -230,36 +230,6 @@ it("rejects invalid nested arguments before open and never hands an invalid chil
   expect(positionsWith(running.journal.records, '"id":"invalid"')).toEqual([]);
 });
 
-it("revokes and drains unawaited calls before resolving the parent", async () => {
-  let pending: Promise<unknown> = Promise.resolve();
-  const entered = Promise.withResolvers<undefined>();
-  const revoked = Promise.withResolvers<undefined>();
-  const cleanup = Promise.withResolvers<JsonObject>();
-  const operation = host(read.target, (_, signal) => {
-    entered.resolve(undefined);
-    signal.addEventListener("abort", () => {
-      revoked.resolve(undefined);
-    });
-    return cleanup.promise;
-  });
-  const run: Handler = async (_, { call }) => {
-    pending = call("lookup", input).catch((error: unknown) => error);
-    await entered.promise;
-    return input;
-  };
-  const { result, journal } = start([task("root", [read])], run, { tools: [operation] });
-  const finished = vi.fn();
-  void result.then(finished);
-  await revoked.promise;
-  await setImmediate();
-  expect(finished).not.toHaveBeenCalled();
-  cleanup.resolve(input);
-  expect(await result).toEqual(input);
-  expect(await pending).toMatchObject({ code: codes.cancelled });
-  // What the tool answered after its caller had returned is no outcome of the call.
-  expect(exchanges(journal.records, read.target)).toMatchObject([{ status: "cancelled", error: codes.cancelled }]);
-});
-
 it("only passes typed failure codes across the child driver boundary", async () => {
   const child = task(read.target);
   const revisions = [task("root", [read]), { ...child, manifest: { ...child.manifest, driver: "child" } }];

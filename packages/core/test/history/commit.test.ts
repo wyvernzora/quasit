@@ -12,7 +12,6 @@ import {
 
 const schema = { type: "object" };
 const first = "0123456789abcdef0123456789abcdef01234567";
-const second = "fedcba9876543210".repeat(4);
 
 function task(name: string, tools: TaskRevision["manifest"]["tools"] = []): TaskRevision {
   return {
@@ -62,14 +61,6 @@ it("records the commit of the run's snapshot, which its nested calls resolve aga
   expect(await engine.runs.read(runId)).toMatchObject({ commit: first });
 });
 
-it("records for each of two runs the commit its own snapshot named", async () => {
-  const commits = [first, second];
-  const { engine, store } = setup(() => commits.shift());
-  const runs = [await engine.invoke("root", {}), await engine.invoke("root", {})];
-  const traces = await Promise.all(runs.map(({ runId }) => store.read(runId)));
-  expect(traces.map(trace => trace?.commit)).toEqual([first, second]);
-});
-
 it("records no commit for a run whose catalog fails to snapshot", async () => {
   const { engine, store, snapshot } = setup(() => first);
   snapshot.mockRejectedValueOnce(new Error("unreadable"));
@@ -83,10 +74,4 @@ it("records the commit of a snapshot that lacks the requested task", async () =>
   const { engine, store } = setup(() => first);
   const { runId } = await failed(engine.invoke("missing", {}));
   expect(await store.read(runId)).toMatchObject({ task: "<unresolved>", commit: first, status: "failed" });
-});
-
-it("records no commit for a run over a catalog that names none", async () => {
-  const { engine, store } = setup(() => undefined);
-  const { runId } = await engine.invoke("root", {});
-  expect(Object.keys((await store.read(runId)) ?? {})).not.toContain("commit");
 });

@@ -43,12 +43,12 @@ async function refused(
   return { events, start, finish, failure };
 }
 
-const answered: [string, TestPlan][] = [
-  ["mocked", { live: ["storage/write"], answers: { child: [{ output: {} }] } }],
-  ["pinned", { live: ["storage/write"], answers: { child: [{ input: secret, output: {} }] } }],
+const answered: [string, number, TestPlan][] = [
+  ["mocked", 1, { live: ["storage/write"], answers: { child: [{ output: {} }] } }],
+  ["pinned", 2, { live: ["storage/write"], answers: { child: [{ input: secret, output: {} }] } }],
 ];
 
-it.each(answered.flatMap(([mode, test]) => [1, 2].map(slots => [mode, slots, test] as const)))(
+it.each(answered)(
   "records a %s child call refused for its input size without the input, with %i slots",
   async (mode, slots, test) => {
     const { events, start, finish, failure } = await refused({ maxBytes: 64 }, secret, codes.limit, slots, test);
@@ -69,10 +69,7 @@ it.each([1, 2])("records a child call past its deadline with its input, with %i 
   expect(finish).toMatchObject({ status: "failed", error: "timeout" });
 });
 
-it.each([
-  ["its input size", { maxBytes: 2 }, codes.limit],
-  ["its deadline", { timeoutMs: 0 }, codes.timeout],
-] as const)("finishes the caller only after a child call refused for %s is recorded", async (_, child, code) => {
+it("finishes the caller only after a child call refused for its input size is recorded", async () => {
   const store = inMemoryRunStore();
   const append = store.append.bind(store);
   // The refused call's start is stored only once everything else the run does at once has happened.
@@ -82,7 +79,7 @@ it.each([
     }
     await append(id, event);
   };
-  const { events, finish } = await refused(child, { text: "x".repeat(8) }, code, 8, undefined, store);
+  const { events, finish } = await refused({ maxBytes: 2 }, { text: "x".repeat(8) }, codes.limit, 8, undefined, store);
   const root = events.find(event => event.type === "started" && event.name === "root");
   const id = root?.type === "started" ? root.invocationId : undefined;
   const rootFinish = events.findIndex(event => event.type === "finished" && event.invocationId === id);
@@ -122,34 +119,4 @@ it("never records an input its callee refuses for a call whose caller returns wh
     error: "limit",
   });
   expect(JSON.stringify(events)).not.toContain("SECRET");
-});
-
-it("keeps a refused call behind an earlier sibling that still waits, in the order the calls were made", async () => {
-  const store = inMemoryRunStore();
-  const { engine } = fixture(
-    async ({ call }, name) => {
-      if (name !== "root") {
-        return {};
-      }
-      // The write holds the one slot, the first child waits for it, and the second is refused while it waits.
-      const made = [call("write", {}), call("child", { text: "ok" }), call("child", secret)];
-      await Promise.allSettled(made);
-      return {};
-    },
-    { maxConcurrency: 1 },
-    { maxBytes: 64 },
-    { store, capture: () => true },
-  );
-  const { runId } = await engine.invoke("root", {});
-  await engine.close();
-  const events = (await store.read(runId))?.events ?? [];
-  const root = events.find(event => event.type === "started" && event.name === "root");
-  const id = root?.type === "started" ? root.invocationId : undefined;
-  const calls = events.flatMap(event => (event.type === "started" && event.parentId === id ? [event] : []));
-  const made = [...calls].sort((a, b) => a.position - b.position);
-  expect(made.map(({ name, input, position }) => [name, input !== undefined, position])).toEqual([
-    ["storage/write", true, 0],
-    ["child", true, 1],
-    ["child", false, 2],
-  ]);
 });

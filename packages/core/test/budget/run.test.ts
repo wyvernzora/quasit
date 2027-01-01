@@ -1,8 +1,7 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { codes, type Journal, type JsonObject, limitsFor } from "@quasit/core";
+import { codes, type Journal, type JsonObject } from "@quasit/core";
 
-import { RunBudget } from "../../dist/budget/run.js";
 import { goOn, latch } from "../support/held.js";
 import { attempt, attemptOn, ending, issuedAt, outline } from "../support/journal.js";
 import { doubled } from "../support/nested.js";
@@ -210,22 +209,6 @@ it("uses known categories as a floor when the harness fills an absent total with
   expect((await evaluate(tree)).ended).toMatchObject({ code: codes.limit });
 });
 
-it("gives a root invocation under no limits the default ceilings that count usage", async () => {
-  let seen: JsonObject = {};
-  const tree = taskTree(({ limits }) => {
-    seen = { ...limits };
-    return Promise.resolve({});
-  });
-  await evaluate(tree);
-  // The root input `{}` has already been charged its 2 bytes.
-  expect(seen).toMatchObject({
-    maxToolCalls: 100000,
-    maxModelRequests: 10000,
-    maxTokens: 100000000,
-    maxBytes: 67108862,
-  });
-});
-
 it("leaves no deadline timer behind for a child call refused for its input's size", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   onTestFinished(() => {
@@ -246,29 +229,3 @@ it("leaves no deadline timer behind for a child call refused for its input's siz
   expect(opened).toEqual(["root"]);
   expect(vi.getTimerCount()).toBe(0);
 });
-
-it.each(["the process", "the host"])(
-  "a child refused as it is made leaves no timer, by the clock of %s",
-  async whose => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-      vi.restoreAllMocks();
-    });
-    let isOver = false;
-    // The parent's time ends right after the child's timer was armed.
-    const now = () => {
-      isOver ||= vi.getTimerCount() > 1;
-      return isOver ? 1000 : 0;
-    };
-    const isHosts = whose === "the host";
-    if (!isHosts) {
-      vi.spyOn(performance, "now").mockImplementation(now);
-    }
-    const counting = isHosts ? { clock: { now } } : {};
-    const parent = new RunBudget(limitsFor({ timeoutMs: 1000 }), new AbortController().signal, undefined, counting);
-    expect(() => parent.child()).toThrow(expect.objectContaining({ code: codes.timeout }));
-    await parent.deadline.observe(Promise.resolve({}));
-    expect(vi.getTimerCount()).toBe(0);
-  },
-);

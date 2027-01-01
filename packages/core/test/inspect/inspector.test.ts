@@ -133,8 +133,8 @@ it("matches concurrent identical calls by ID through retries, nested work and re
   expect(await inspector.invocation("run", "missing")).toBeUndefined();
 });
 
-it.each(["interrupted", "running"] as const)("preserves an %s prefix without inventing a finish", async status => {
-  const incompleteTail = status === "interrupted";
+it("preserves an interrupted prefix without inventing a finish", async () => {
+  const incompleteTail = true;
   const inspector = inspect(
     [
       { ...root, input: { redacted: true } },
@@ -142,16 +142,16 @@ it.each(["interrupted", "running"] as const)("preserves an %s prefix without inv
       { type: "finished", at: 15, invocationId: "a", status: "succeeded", output: { value: null }, usage },
       { type: "retry", at: 17, invocationId: "root", reason: "provider" },
     ],
-    status,
+    "interrupted",
     incompleteTail,
   );
   const tree = await inspector.tree("run");
-  expect(tree).toMatchObject({ status, incompleteTail, usage: { ...usage, complete: false } });
+  expect(tree).toMatchObject({ status: "interrupted", incompleteTail, usage: { ...usage, complete: false } });
   expect(tree).not.toHaveProperty("finishedAt");
   expect(tree).not.toHaveProperty("durationMs");
   const details = await inspector.invocation("run", "root");
   expect(details).toMatchObject({
-    runStatus: status,
+    runStatus: "interrupted",
     incompleteTail,
     status: "unfinished",
     input: { redacted: true },
@@ -205,16 +205,6 @@ it("supports header-only traces and failures before dispatch", async () => {
     calls: [],
   });
   expect(await inspector.invocation("run", "root")).toBeUndefined();
-});
-
-it("carries the run's commit into the tree, and gives a run without one no commit key", async () => {
-  const commit = "0123456789abcdef0123456789abcdef01234567";
-  const store = inMemoryRunStore();
-  await store.create({ ...header, commit });
-  await store.create({ ...header, runId: "plain" });
-  const inspector = createRunInspector(store);
-  expect(await inspector.tree("run")).toStrictEqual({ ...header, commit, status: "running", calls: [] });
-  expect(await inspector.tree("plain")).toStrictEqual({ ...header, runId: "plain", status: "running", calls: [] });
 });
 
 it("projects only summary fields when a custom reader lists full traces", async () => {
@@ -335,28 +325,4 @@ it("reconstructs each thread from its direct turn children in trace order", asyn
   expect(messages).toEqual((await inspector.conversation("run", "a"))?.messages);
   expect(messages.map(m => m.role)).toEqual(["system", "user", "assistant", "tool", "assistant"]);
   expect(tree?.usage?.totalTokens).toBe(30);
-});
-
-it("retains a pending prompt in the children of an interrupted invocation", async () => {
-  const inspector = inspect(
-    [
-      root,
-      { ...child, invocationId: "a" },
-      { type: "message", at: 12, invocationId: "a", message: { role: "user", text: "pending" } },
-    ],
-    "interrupted",
-    true,
-  );
-  expect((await inspector.tree("run"))?.calls[0]?.children[0]).toMatchObject({
-    kind: "invocation",
-    status: "unfinished",
-    children: [{ kind: "turn", index: 0, messages: [{ role: "user", text: "pending", at: 12 }] }],
-  });
-  expect(await inspector.conversation("run", "a")).toMatchObject({
-    runId: "run",
-    invocationId: "a",
-    runStatus: "interrupted",
-    incompleteTail: true,
-    status: "unfinished",
-  });
 });

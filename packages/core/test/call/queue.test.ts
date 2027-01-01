@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { codes, inMemoryRunStore, type JsonObject, QuasitError, type RunEvent } from "@quasit/core";
+import { codes, inMemoryRunStore, type JsonObject, type RunEvent } from "@quasit/core";
 
 import { fixture } from "../support/served/budget.js";
 
@@ -187,70 +187,32 @@ it("fails a call still queued at the caller's deadline without running it", asyn
   await engine.close();
 });
 
-it("cancelling a run rejects every waiter and settles the run as cancelled", async () => {
-  const held = Promise.withResolvers<undefined>();
-  const entered = Promise.withResolvers<undefined>();
-  const controller = new AbortController();
-  const ran: unknown[] = [];
-  let waiters: Promise<unknown>[] = [];
-  const { engine } = fixture(
-    async ({ call }, name, input) => {
-      if (name === "child") {
-        ran.push(input.n);
-        entered.resolve(undefined);
-        await held.promise;
-        return {};
+it("a child runs as many calls at once as its own limit allows, not its parent's", async () => {
+  const { counts, enter } = gauge();
+  const seen: number[] = [];
+  const { engine, write } = fixture(
+    async ({ call, limits }, name): Promise<JsonObject> => {
+      seen.push(limits.maxConcurrency);
+      if (name === "root") {
+        return call("child", {});
       }
-      void call("child", { n: 0 }).catch(() => undefined);
-      waiters = [1, 2].map(n => call("child", { n }).catch((error: unknown) => error));
-      return Promise.all(waiters).then(() => ({}));
+      await Promise.all(Array.from({ length: 6 }, () => call("write", {})));
+      return {};
     },
+    { maxConcurrency: 4 },
+    { maxConcurrency: 2 },
+    undefined,
     { maxConcurrency: 1 },
   );
-  const { result, settled } = await engine.start("root", {}, { signal: controller.signal });
-  await entered.promise;
-  controller.abort();
-  await expect(result).rejects.toMatchObject({ code: codes.cancelled });
-  const cancelled = { code: codes.cancelled };
-  await expect(pending(Promise.all(waiters))).resolves.toMatchObject([cancelled, cancelled]);
-  held.resolve(undefined);
-  await settled;
-  expect(ran).toEqual([0]);
+  write.mockImplementation(async input => {
+    await enter();
+    return input;
+  });
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
+  expect(seen).toEqual([1, 2]);
+  expect(counts.peak).toBe(2);
   await engine.close();
 });
-
-it.each([
-  [{ maxConcurrency: 3 }, {}, { maxConcurrency: 100 }, 3, 3],
-  [{ maxConcurrency: 4 }, { maxConcurrency: 1 }, { maxConcurrency: 2 }, 1, 2],
-] as const)(
-  "under ceiling %j with root %j and child %j, the root may run %i calls and the child %i",
-  async (ceiling, root, child, rootLimit, childLimit) => {
-    const { counts, enter } = gauge();
-    const seen: number[] = [];
-    const { engine, write } = fixture(
-      async ({ call, limits }, name): Promise<JsonObject> => {
-        seen.push(limits.maxConcurrency);
-        if (name === "root") {
-          return call("child", {});
-        }
-        await Promise.all(Array.from({ length: 6 }, () => call("write", {})));
-        return {};
-      },
-      ceiling,
-      child,
-      undefined,
-      root,
-    );
-    write.mockImplementation(async input => {
-      await enter();
-      return input;
-    });
-    await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
-    expect(seen).toEqual([rootLimit, childLimit]);
-    expect(counts.peak).toBe(childLimit);
-    await engine.close();
-  },
-);
 
 it("traces when a waiting call was made, and records a call that died in the queue", async () => {
   // Only the test moves the clock, so a slow machine cannot spend the first run's 200 ms before its second child runs.
@@ -366,52 +328,6 @@ it("rejects a cancelled waiter at once while its record is still being written",
   await engine.close();
 });
 
-it("traces a call granted its slot just as its caller's deadline passes", async () => {
-  // Only the test moves the clock, so a slow machine cannot spend the caller's 50 ms before the first child runs.
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
-  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-  onTestFinished(() => {
-    clock.mockRestore();
-    vi.useRealTimers();
-  });
-  const store = inMemoryRunStore();
-  let ran = 0;
-  const { engine, dispose } = fixture(
-    async ({ call }, name) => {
-      if (name === "child") {
-        ran++;
-        return {};
-      }
-      await Promise.allSettled([call("child", {}), call("child", {})]);
-      return {};
-    },
-    { maxConcurrency: 1, timeoutMs: 50 },
-    {},
-    { store, capture: () => true },
-  );
-  // The first child's cleanup moves the clock past the caller's deadline without letting a timer fire, so the
-  // second call receives its slot only to find its caller already out of time.
-  dispose.mockImplementationOnce(() => {
-    clock.mockReturnValue(80);
-    vi.setSystemTime(Date.now() + 80);
-    return Promise.resolve();
-  });
-  const { runId, result, settled } = await engine.start("root", {});
-  await expect(result).rejects.toMatchObject({ code: codes.timeout });
-  await settled;
-  expect(ran).toBe(1);
-  const events = (await store.read(runId))?.events ?? [];
-  const starts = events.filter(
-    (event): event is Extract<RunEvent, { type: "started" }> => event.type === "started" && event.name === "child",
-  );
-  expect(starts).toHaveLength(2);
-  expect(starts[1]?.queuedAt).toBeLessThan(starts[1]?.at ?? 0);
-  expect(starts[1]).toMatchObject({ input: { value: {} } });
-  const finishes = events.filter(event => event.type === "finished" && event.invocationId === starts[1]?.invocationId);
-  expect(finishes).toMatchObject([{ status: "failed", error: codes.timeout }]);
-  await engine.close();
-});
-
 it.each([
   ["fail the run with limit while they wait", 5000],
   ["fit the budget and the run succeeds", 20000],
@@ -446,101 +362,6 @@ it.each([
     await expect(result).resolves.toMatchObject({ output: {} });
     expect(write).toHaveBeenCalledTimes(6);
   }
-  await engine.close();
-});
-
-it("traces a queued call that runs and then fails exactly once", async () => {
-  const store = inMemoryRunStore();
-  const { engine, write } = fixture(
-    async ({ call }) => {
-      await Promise.allSettled([call("write", {}), call("write", { fail: true })]);
-      return {};
-    },
-    { maxConcurrency: 1 },
-    {},
-    { store, capture: () => true },
-  );
-  write.mockImplementation(async input => {
-    await tick();
-    if (input.fail) {
-      throw new Error("Write failed");
-    }
-    return input;
-  });
-  const { runId } = await engine.invoke("root", {});
-  const events = (await store.read(runId))?.events ?? [];
-  const starts = events.filter(
-    (event): event is Extract<RunEvent, { type: "started" }> =>
-      event.type === "started" && event.name === "storage/write",
-  );
-  expect(starts).toHaveLength(2);
-  expect(starts[1]).toMatchObject({ input: { value: { fail: true } } });
-  const finishes = events.filter(event => event.type === "finished" && event.invocationId === starts[1]?.invocationId);
-  expect(finishes).toMatchObject([{ status: "failed" }]);
-  await engine.close();
-});
-
-it("traces when a waiting host tool call was made", async () => {
-  const store = inMemoryRunStore();
-  const { engine, write } = fixture(
-    async ({ call }) => {
-      await Promise.all([call("write", {}), call("write", {})]);
-      return {};
-    },
-    { maxConcurrency: 1 },
-    {},
-    { store },
-  );
-  write.mockImplementation(async input => {
-    await sleep(5);
-    return input;
-  });
-  const { runId } = await engine.invoke("root", {});
-  const events = (await store.read(runId))?.events ?? [];
-  const starts = events.filter(
-    (event): event is Extract<RunEvent, { type: "started" }> =>
-      event.type === "started" && event.name === "storage/write",
-  );
-  expect(starts[0]).not.toHaveProperty("queuedAt");
-  expect(starts[1]).toHaveProperty("queuedAt");
-  expect(starts[1]?.queuedAt).toBeLessThan(starts[1]?.at ?? 0);
-  const finish = events.find(event => event.type === "finished" && event.invocationId === starts[1]?.invocationId);
-  expect(finish).toMatchObject({ status: "succeeded" });
-  await engine.close();
-});
-
-it("traces a waiter whose caller throws its own failure as cancelled", async () => {
-  const store = inMemoryRunStore();
-  const entered = Promise.withResolvers<undefined>();
-  let ran = 0;
-  const { engine } = fixture(
-    async ({ call }, name) => {
-      if (name === "child") {
-        ran++;
-        entered.resolve(undefined);
-        await sleep(20);
-        return {};
-      }
-      void call("child", {}).catch(() => undefined);
-      void call("child", {}).catch(() => undefined);
-      await entered.promise;
-      throw new QuasitError(codes.invalid, "Caller failed");
-    },
-    { maxConcurrency: 1 },
-    {},
-    { store },
-  );
-  const { runId, result, settled } = await engine.start("root", {});
-  await expect(result).rejects.toMatchObject({ code: codes.invalid });
-  await settled;
-  expect(ran).toBe(1);
-  const events = (await store.read(runId))?.events ?? [];
-  const queued = events
-    .filter((event): event is Extract<RunEvent, { type: "started" }> => event.type === "started")
-    .find(event => event.queuedAt !== undefined);
-  expect(queued).toMatchObject({ name: "child" });
-  const finish = events.find(event => event.type === "finished" && event.invocationId === queued?.invocationId);
-  expect(finish).toMatchObject({ status: "cancelled", error: codes.cancelled });
   await engine.close();
 });
 

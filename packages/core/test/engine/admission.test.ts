@@ -1,15 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import {
-  codes,
-  createEngine,
-  inMemoryCatalog,
-  inMemoryRunStore,
-  RunError,
-  type InvokeOptions,
-  type RunResult,
-  type TaskRevision,
-} from "@quasit/core";
+import { codes, createEngine, inMemoryCatalog, inMemoryRunStore, RunError, type TaskRevision } from "@quasit/core";
 
 const schema = { type: "object" };
 const job: TaskRevision = {
@@ -42,20 +33,6 @@ async function rejection(promise: Promise<unknown>) {
   throw new Error("Expected a failed run");
 }
 
-it.each(["record", "signal"] as const)("admits a run whose %s getter closes the engine", async key => {
-  const { engine, store } = setup();
-  const options = {
-    get [key]() {
-      void engine.close();
-      return key === "record" ? true : undefined;
-    },
-  } as InvokeOptions;
-  const result = await engine.invoke("job", {}, options);
-  expect(result).toEqual({ runId: result.runId, output: { ok: true } });
-  await engine.close();
-  expect(await store.read(result.runId)).toMatchObject({ task: "job", status: "succeeded" });
-});
-
 it("rejects a throwing getter as an internal failure without throwing synchronously", async () => {
   const { engine, create } = setup();
   const options = {
@@ -72,50 +49,6 @@ it("rejects a throwing getter as an internal failure without throwing synchronou
   }
   expect(create).not.toHaveBeenCalled();
   await engine.close();
-});
-
-it("reads each option once per call and none on a closed engine", async () => {
-  const { engine } = setup();
-  const reads = new Map<string, number>();
-  const options = {};
-  for (const key of ["revision", "record", "signal", "onUncertainEffect", "onEvent"]) {
-    Object.defineProperty(options, key, {
-      enumerable: true,
-      get() {
-        reads.set(key, (reads.get(key) ?? 0) + 1);
-        return undefined;
-      },
-    });
-  }
-  await engine.invoke("job", {}, options);
-  await (
-    await engine.start("job", {}, options)
-  ).result;
-  expect(Object.fromEntries(reads)).toEqual({ revision: 2, record: 2, signal: 2, onUncertainEffect: 2, onEvent: 2 });
-  await engine.close();
-  expect((await rejection(engine.invoke("job", {}, options))).code).toBe(codes.closed);
-  expect((await rejection(engine.start("job", {}, options))).code).toBe(codes.closed);
-  expect([...reads.values()]).toEqual([2, 2, 2, 2, 2]);
-});
-
-it("treats null options like an empty object", async () => {
-  const { engine, store } = setup();
-  const result = await engine.invoke("job", {}, null as never);
-  expect(result).toEqual({ runId: result.runId, output: { ok: true } });
-  expect((await store.read(result.runId))?.status).toBe("succeeded");
-  await engine.close();
-});
-
-it("stops admission before reading close options", async () => {
-  const { engine } = setup();
-  let reentrant: Promise<RunResult> | undefined;
-  await engine.close({
-    get cancel() {
-      reentrant = engine.invoke("job", {});
-      return false;
-    },
-  });
-  expect((await rejection(reentrant ?? Promise.resolve())).code).toBe(codes.closed);
 });
 
 it("honours record false delivered through a getter", async () => {

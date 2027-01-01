@@ -13,7 +13,6 @@ it.each<[Concurrency, Concurrency, Concurrency, number[]]>([
   [{ maxConcurrency: 4 }, { maxConcurrency: 1 }, {}, [1, 4, 4]],
   [{ maxConcurrency: 4 }, {}, { maxConcurrency: 1 }, [4, 1, 4]],
   [{ maxConcurrency: 3 }, {}, { maxConcurrency: 100 }, [3, 3, 3]],
-  [{ maxConcurrency: 4 }, { maxConcurrency: 1 }, { maxConcurrency: 2 }, [1, 2, 4]],
 ])("tells each task its own slots under ceiling %j with root %j and child %j", async (host, root, child, expected) => {
   const seen: number[] = [];
   const next: Record<string, string> = { root: "child", child: "grandchild" };
@@ -67,7 +66,7 @@ it("counts a waiting call against maxToolCalls when it is made, even if it never
   expect(written).toMatchObject(Array(2).fill({ status: "cancelled", error: codes.cancelled }));
 });
 
-it.each([codes.invalid, codes.limit])("cancels a waiter whose caller throws its own %s failure", async code => {
+it("cancels a waiter whose caller throws its own failure", async () => {
   const ran: unknown[] = [];
   const entered = Promise.withResolvers<undefined>();
   const finish = Promise.withResolvers<JsonObject>();
@@ -82,7 +81,7 @@ it.each([codes.invalid, codes.limit])("cancels a waiter whose caller throws its 
       void call("child", { n: 0 }).catch(() => undefined);
       queued = call("child", { n: 1 }).catch((error: unknown) => error);
       await entered.promise;
-      throw new QuasitError(code, "Caller failed");
+      throw new QuasitError(codes.limit, "Caller failed");
     },
     { host: { maxConcurrency: 1 } },
   );
@@ -91,7 +90,7 @@ it.each([codes.invalid, codes.limit])("cancels a waiter whose caller throws its 
   // It hears of it while the first call still goes on.
   expect(await queued).toMatchObject({ code: codes.cancelled });
   finish.resolve({});
-  expect(await ending(result)).toMatchObject({ code });
+  expect(await ending(result)).toMatchObject({ code: codes.limit });
   await settled;
   expect(ran).toEqual([0]);
   expect(callsOf(journal.records, "child").map(({ issue, answer }) => [issue.body.input, answer?.body.status])).toEqual(

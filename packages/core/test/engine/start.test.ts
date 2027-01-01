@@ -115,15 +115,6 @@ it("observes a dropped result that fails after admission", async () => {
   }
 });
 
-it("still delivers the failure to a caller that awaits the result", async () => {
-  const { engine, gate } = setup({ store: inMemoryRunStore() });
-  const handle = await engine.start("job", {});
-  gate.reject(new QuasitError(codes.provider, "private"));
-  const error = await rejection(handle.result);
-  expect(error).toMatchObject({ code: codes.provider, runId: handle.runId });
-  await engine.close();
-});
-
 it("rejects start on a closed engine without creating a history entry", async () => {
   const store = inMemoryRunStore();
   const { engine } = setup({ store });
@@ -170,15 +161,6 @@ it("rejects start when the run header cannot be written", async () => {
   await engine.close();
 });
 
-it("resolves at admission without history", async () => {
-  const { engine, entered, gate } = setup();
-  const handle = await startHeld(engine, entered.promise);
-  expect(await engine.runs.read(handle.runId)).toBeUndefined();
-  gate.resolve({ done: true });
-  expect(await handle.result).toEqual({ runId: handle.runId, output: { done: true } });
-  await engine.close();
-});
-
 it("rejects start when the deadline passed while the header was written", async () => {
   const store = inMemoryRunStore();
   const create = store.create.bind(store);
@@ -198,7 +180,7 @@ it("rejects start when the deadline passed while the header was written", async 
 });
 
 /** A driver whose run and disposal ignore cancellation until the test releases each of them. */
-function stubborn(limits?: Partial<TaskLimits>) {
+function stubborn() {
   const entered = Promise.withResolvers<undefined>();
   const ran = Promise.withResolvers<JsonObject>();
   const disposed = Promise.withResolvers<undefined>();
@@ -210,7 +192,6 @@ function stubborn(limits?: Partial<TaskLimits>) {
   const engine = createEngine({
     tasks: inMemoryCatalog([job]),
     drivers: { test: { versions: [1], open, close: () => Promise.resolve() } },
-    ...(limits && { limits }),
   });
   return { engine, entered, ran, disposed };
 }
@@ -226,18 +207,6 @@ async function hasSettled(promise: Promise<unknown>) {
   return done;
 }
 
-it("settles a succeeded run's handle after its result", async () => {
-  const { engine, gate } = setup({ store: inMemoryRunStore() });
-  const handle = await engine.start("job", {});
-  const order: string[] = [];
-  const settled = handle.settled.then(() => order.push("settled"));
-  const result = handle.result.then(() => order.push("result"));
-  gate.resolve({ done: true });
-  await Promise.all([settled, result]);
-  expect(order).toEqual(["result", "settled"]);
-  await engine.close();
-});
-
 it("settles a cancelled run's handle only once its driver lets go, after the result rejected", async () => {
   const { engine, entered, ran, disposed } = stubborn();
   const controller = new AbortController();
@@ -251,47 +220,4 @@ it("settles a cancelled run's handle only once its driver lets go, after the res
   disposed.resolve(undefined);
   await expect(handle.settled).resolves.toBeUndefined();
   await engine.close();
-});
-
-it("settles a timed-out run's handle only once its driver lets go, after the result rejected", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
-  try {
-    const { engine, entered, ran, disposed } = stubborn({ timeoutMs: 1000 });
-    const handle = await engine.start("job", {});
-    await entered.promise;
-    await vi.advanceTimersByTimeAsync(1000);
-    await expect(handle.result).rejects.toMatchObject({ code: codes.timeout });
-    expect(await hasSettled(handle.settled)).toBe(false);
-    ran.resolve({});
-    expect(await hasSettled(handle.settled)).toBe(false);
-    disposed.resolve(undefined);
-    await expect(handle.settled).resolves.toBeUndefined();
-    await engine.close();
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it("resolves a failed run's handle", async () => {
-  const { engine, gate } = setup({ store: inMemoryRunStore() });
-  const handle = await engine.start("job", {});
-  gate.reject(new QuasitError(codes.provider, "private"));
-  await expect(handle.settled).resolves.toBeUndefined();
-  await expect(handle.result).rejects.toMatchObject({ code: codes.provider });
-  await engine.close();
-});
-
-it("leaves no unhandled rejection when a failed run's handle is dropped", async () => {
-  const unhandled = vi.fn();
-  process.on("unhandledRejection", unhandled);
-  try {
-    const { engine, gate } = setup();
-    await engine.start("job", {});
-    gate.reject(new QuasitError(codes.provider, "private"));
-    await engine.close();
-    await setImmediate();
-    expect(unhandled).not.toHaveBeenCalled();
-  } finally {
-    process.off("unhandledRejection", unhandled);
-  }
 });

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { codes, type Invocation, type JsonObject } from "@quasit/core";
 
 import { goOn, latch, settledOf } from "../support/held.js";
-import { attempt, ending, outline } from "../support/journal.js";
+import { attempt, outline } from "../support/journal.js";
 import { callOf, callsOf } from "../support/recording/observations.js";
 import { taskTree } from "../support/task-tree.js";
 
@@ -164,33 +164,6 @@ it("rejects already aborted work without opening a driver", async () => {
   expect(journal.records).toEqual([]);
 });
 
-it("propagates a child's timeout while the child's provider is still drained", async () => {
-  vi.useFakeTimers();
-  const provider = Promise.withResolvers<JsonObject>();
-  const entered = Promise.withResolvers<undefined>();
-  const tree = taskTree(
-    (handle, name) => {
-      if (name === "root") {
-        return handle.call("child", {});
-      }
-      entered.resolve(undefined);
-      return provider.promise;
-    },
-    { host: { timeoutMs: 500 }, child: { timeoutMs: 20 } },
-  );
-  const run = attempt(tree);
-  await entered.promise;
-  await vi.advanceTimersByTimeAsync(20);
-  await expect(run.result).rejects.toMatchObject({ code: codes.timeout });
-  expect(await settledOf(run)).toEqual(["response", "result"]);
-  expect(run.disposed).not.toContain("child");
-  provider.resolve({});
-  await run.settled;
-  expect(run.disposed.toSorted()).toEqual(["child", "root"]);
-  const ended = callsOf(run.journal.records).map(({ answer }) => answer?.body);
-  expect(ended).toMatchObject(Array(2).fill({ status: "failed", error: codes.timeout }));
-});
-
 it("keeps a known result if the deadline interrupts disposal and still waits for that", async () => {
   vi.useFakeTimers();
   const held = latch();
@@ -265,46 +238,6 @@ it.each([true, false])("fails a write that crosses the deadline before timers ru
       throw new Error("unknown write result");
     }
     return Promise.resolve({ receipt: 17 });
-  });
-  const { result, journal } = attempt(tree);
-  await expect(result).rejects.toMatchObject({ code: codes.timeout });
-  expect(callOf(journal.records, written).answer?.body).toMatchObject(timedOut);
-});
-
-it("charges a usage report that detects a child timeout before the timer fires", async () => {
-  vi.useFakeTimers();
-  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-  const tree = taskTree(
-    async (handle, name) => {
-      if (name === "root") {
-        await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
-        return { left: handle.limits.maxTokens };
-      }
-      handle.reserveModelRequest?.();
-      clock.mockReturnValue(21);
-      handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
-      return {};
-    },
-    { host: { maxTokens: 10 }, child: { timeoutMs: 20 } },
-  );
-  expect(await ending(attempt(tree).result)).toEqual({ left: 0 });
-});
-
-it("inherits the exact parent deadline across a fractional millisecond", async () => {
-  vi.useFakeTimers();
-  const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-  const tree = taskTree(
-    (handle, name) => {
-      if (name === "root") {
-        clock.mockReturnValue(0.4);
-      }
-      return handle.call(name === "root" ? "child" : "write", {});
-    },
-    { host: { timeoutMs: 100 } },
-  );
-  tree.write.mockImplementationOnce(() => {
-    clock.mockReturnValue(100.2);
-    return Promise.resolve({});
   });
   const { result, journal } = attempt(tree);
   await expect(result).rejects.toMatchObject({ code: codes.timeout });

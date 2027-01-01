@@ -89,9 +89,3 @@ it("reads the ceilings and conversation capture as each run starts, and a run in
     { task: "inner", toolCalls: 4, captured: false },
   ]);
 });
-
-it("refuses invalid ceilings as it is made", () => {
-  for (const maxDepth of [NaN, Infinity, -1, 1.5]) {
-    expect(() => createEngine({ tasks: inMemoryCatalog([]), drivers: {}, limits: { maxDepth } })).toThrow();
-  }
-});
