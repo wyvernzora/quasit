@@ -2606,6 +2606,38 @@
         }
       }
     },
+    "/v2/runs/tokens": {
+      "get": {
+        "operationId": "readSpentTokens",
+        "x-internal": true,
+        "summary": "Read the model tokens that requests used, by task and UTC hour, over the last eight days",
+        "description": "Answers the 192 whole UTC hours that end with the one of the request, which still goes on. A request to a model counts in the hour in which it was charged, under the task that made it, whether its run was live, a test or a poll. What a request used is not always known, so the tokens of a task that is also in `unknown` are only a part of what it used.\n",
+        "responses": {
+          "200": {
+            "description": "The hours that have a request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpentTokens"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/receipts/lookup": {
       "post": {
         "operationId": "lookupReceipt",
@@ -5509,6 +5541,60 @@
           "oldestCreatedAt": {
             "type": "string",
             "description": "Of the oldest one. Absent when there is none."
+          }
+        }
+      },
+      "SpentTokens": {
+        "type": "object",
+        "description": "Times are ISO 8601 in UTC.",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "hours"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The start of the first of the 192 hours."
+          },
+          "to": {
+            "type": "string",
+            "description": "The end of the hour of the request."
+          },
+          "hours": {
+            "type": "array",
+            "description": "The hours that have a request, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "tokens"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The start of the hour."
+                },
+                "tokens": {
+                  "type": "object",
+                  "description": "What is known to be used, by the name of the task.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "unknown": {
+                  "type": "object",
+                  "description": "How many requests of a task used nobody knows what, by its name. Absent if there are none. A task that is only here used something or nothing.\n",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
           }
         }
       },

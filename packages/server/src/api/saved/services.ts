@@ -9,6 +9,7 @@ import type { Reviewing } from "../../saved/review/reviewing.js";
 import type { Saving } from "../../saved/save/selection.js";
 import type { Requesting } from "../../saved/start/request.js";
 import type { Queryable } from "../../store/queryable.js";
+import type { spentHours } from "../../store/spend/hours.js";
 
 /** Whether the principal may do one kind of thing, by what `session` reads. */
 export type Right = (session: Queryable, principal: string) => Promise<boolean>;
@@ -17,6 +18,8 @@ export type Right = (session: Queryable, principal: string) => Promise<boolean>;
 export interface RunServices {
   readonly list: (query: ClassifiedListQuery) => ReturnType<typeof listClassifiedRuns>;
   readonly stats: (query: ClassifiedStatsQuery) => ReturnType<typeof readClassifiedStats>;
+  /** What was spent in the whole UTC hours between two. */
+  readonly tokens: (from: number, to: number) => ReturnType<typeof spentHours>;
 }
 
 /** What the routes of saved tasks are made of. Nothing of it comes from a request. */

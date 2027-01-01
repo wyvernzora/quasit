@@ -219,6 +219,10 @@ import type {
 } from './types/settingsChanged.js';
 
 import type {
+  SpentTokens
+} from './types/spentTokens.js';
+
+import type {
   StartCompleted
 } from './types/startCompleted.js';
 
@@ -1326,6 +1330,31 @@ export const getReadSavedRunStatsUrl = (params?: ReadSavedRunStatsParams,) => {
 export const readSavedRunStats = async (params?: ReadSavedRunStatsParams, options?: Parameters<typeof send>[1]): Promise<SavedRunStats> => {
 
   return send<SavedRunStats>(getReadSavedRunStatsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReadSpentTokensUrl = () => {
+
+
+
+
+  return `/v2/runs/tokens`
+}
+
+/**
+ * Answers the 192 whole UTC hours that end with the one of the request, which still goes on. A request to a model counts in the hour in which it was charged, under the task that made it, whether its run was live, a test or a poll. What a request used is not always known, so the tokens of a task that is also in `unknown` are only a part of what it used.
+ * @summary Read the model tokens that requests used, by task and UTC hour, over the last eight days
+ */
+export const readSpentTokens = async ( options?: Parameters<typeof send>[1]): Promise<SpentTokens> => {
+
+  return send<SpentTokens>(getReadSpentTokensUrl(),
   {
     ...options,
     method: 'GET'

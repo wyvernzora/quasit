@@ -73,6 +73,7 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["POST", "/v2/runs", noStarting],
   ["GET", "/v2/runs", noReading],
   ["GET", "/v2/runs/stats", noReading],
+  ["GET", "/v2/runs/tokens", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
 ];
 

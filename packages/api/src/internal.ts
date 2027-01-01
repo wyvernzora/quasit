@@ -7,7 +7,7 @@ export { listActivations, readSelection, readWorkspace, saveDraft } from "./gene
 export { acknowledgeReview, activateReview, examineReview, openReview } from "./generated/client.js";
 export { checkDraft, checkTest, lookupReceipt, readDraftCheck, requestRun } from "./generated/client.js";
 export { changeSettings, readLiveSettings } from "./generated/client.js";
-export { listSavedRuns, readSavedRunStats } from "./generated/client.js";
+export { listSavedRuns, readSavedRunStats, readSpentTokens } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";
 export type { CaseVersion } from "./generated/types/caseVersion.js";
 export type { DraftCheckScope } from "./generated/types/draftCheckScope.js";
@@ -52,3 +52,4 @@ export type { ReadSavedRunStatsParams } from "./generated/types/readSavedRunStat
 export type { SavedRun } from "./generated/types/savedRun.js";
 export type { SavedRunPage } from "./generated/types/savedRunPage.js";
 export type { SavedRunStats } from "./generated/types/savedRunStats.js";
+export type { SpentTokens } from "./generated/types/spentTokens.js";

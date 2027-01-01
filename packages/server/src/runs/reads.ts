@@ -5,7 +5,7 @@ import { codes, type RunReader, type RunSummary } from "@quasit/core";
 import { fail } from "../api/failure.js";
 import { checked } from "../request/check.js";
 import { checkedParameters } from "../request/values.js";
-import { hourMs, tokenHours, type TokensKeeper } from "../engine/token-counts.js";
+import { toldHours, type TokensKeeper } from "../engine/token-counts.js";
 
 import { statsQuery, statsTally } from "./stats.js";
 import { listQuery, runPage } from "./list.js";
@@ -59,8 +59,7 @@ function tokensRoute(app: Hono, tokens: TokensKeeper["hours"]) {
     if (new URL(c.req.url).search !== "") {
       return fail(c, codes.invalid);
     }
-    const to = (Math.floor(Date.now() / hourMs) + 1) * hourMs;
-    const from = to - tokenHours * hourMs;
+    const { from, to } = toldHours(Date.now());
     const hours = await tokens(from, to).catch(() => undefined);
     if (!hours) {
       return fail(c, codes.unavailable);

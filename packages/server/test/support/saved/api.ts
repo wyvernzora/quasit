@@ -140,7 +140,7 @@ export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
 
 /** Readers of durable runs that fail, for an installation of which no test reads one. */
 const unreadable = () => Promise.reject(new Error("No runs are read here"));
-const noRuns: SavedServices["runs"] = { list: unreadable, stats: unreadable };
+export const noRuns: SavedServices["runs"] = { list: unreadable, stats: unreadable, tokens: unreadable };
 
 /** What the operations of every workspace are given alike, and the calls of its operations. */
 async function served(

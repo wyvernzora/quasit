@@ -1,7 +1,9 @@
 import type { Hono } from "hono";
 
-import type { ReadSavedRunStatsParams } from "@quasit/api/internal";
+import type { ReadSavedRunStatsParams, SpentTokens } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
+
+import { toldHours } from "../../engine/token-counts.js";
 
 import { allowed, answer, refuse } from "./answer.js";
 import { failures } from "./failures.js";
@@ -26,5 +28,15 @@ export function figureRoutes(app: Hono, services: SavedServices): [string, strin
       throw error;
     }
   });
-  return [[stats, "GET, HEAD"]];
+  const tokens = "/v2/runs/tokens";
+  app.get(tokens, allowed(services, services.mayRead), async c => {
+    const { from, to } = toldHours(Date.now());
+    const hours = await services.runs.tokens(from, to);
+    const told = { from: new Date(from).toISOString(), to: new Date(to).toISOString(), hours };
+    return answer(c, told satisfies SpentTokens);
+  });
+  return [
+    [stats, "GET, HEAD"],
+    [tokens, "GET, HEAD"],
+  ];
 }

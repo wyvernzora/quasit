@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { listSavedRuns, type ListSavedRunsParams, readSavedRunStats } from "@quasit/api/internal";
+import { listSavedRuns, type ListSavedRunsParams, readSavedRunStats, readSpentTokens } from "@quasit/api/internal";
 
 import type { ReadBounds } from "../../../dist/durable/history/summary/bounds.js";
 import { listClassifiedRuns } from "../../../dist/durable/history/summary/list.js";
@@ -8,13 +8,14 @@ import { readClassifiedStats } from "../../../dist/durable/history/summary/stats
 import type { SavedServices } from "../../../src/api/saved/services.js";
 import { classifiedWorld, type ClassifiedWorld, recordedSources } from "../../support/durable/classified.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { apiWorkspace, refusalOf, there } from "../../support/saved/api.js";
+import { apiWorkspace, noRuns, refusalOf, there } from "../../support/saved/api.js";
 import { withPostgres } from "../../support/store/database.js";
 
 /** What reads the runs of this world, and each time that it asked the library for some. */
 function readersOf(world: ClassifiedWorld, bounds?: ReadBounds) {
   const { sources, listings } = recordedSources(world);
   const runs: SavedServices["runs"] = {
+    ...noRuns,
     list: query => listClassifiedRuns(sources, query, bounds),
     stats: query => readClassifiedStats(sources, query, bounds),
   };
@@ -100,6 +101,23 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     });
   });
 
+  it("tells the tokens of the last eight days as their reader has them, the hour that goes on included", async () => {
+    const { viaOf } = await apiWorkspace(url(), opening);
+    const hours = [{ from: "2026-12-27T08:00:00.000Z", tokens: { count: 0, greet: 7 }, unknown: { greet: 1 } }];
+    const asked: number[][] = [];
+    const tokens = (...range: number[]) => Promise.resolve((asked.push(range), hours));
+    const via = await viaOf({ runs: { ...noRuns, tokens } });
+    const before = Date.now();
+    const told = await readSpentTokens({ via });
+    const to = Date.parse(told.to);
+    const from = to - 192 * 3_600_000;
+    expect(to % 3_600_000).toBe(0);
+    expect(to).toBeGreaterThan(before);
+    expect(to - Date.now()).toBeLessThanOrEqual(3_600_000);
+    expect(asked).toEqual([[from, to]]);
+    expect(told).toEqual({ from: new Date(from).toISOString(), to: told.to, hours });
+  });
+
   it.each(["/v2/runs?status=skipped", "/v2/runs/stats"])("reads no further for who left: %s", async path => {
     const world = await classifiedWorld();
     const at = Date.now() - 1_000;
@@ -120,7 +138,7 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
         leaving.abort();
         return reading;
       };
-    const app = appWith({ runs: { list: leftAtOnce(runs.list), stats: leftAtOnce(runs.stats) } });
+    const app = appWith({ runs: { ...runs, list: leftAtOnce(runs.list), stats: leftAtOnce(runs.stats) } });
     await app.request(path, { headers, signal: leaving.signal });
     // The answer does not wait for the reader.
     await Promise.allSettled(readings);

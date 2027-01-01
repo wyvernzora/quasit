@@ -499,6 +499,7 @@ call to be made.
 | `POST /v2/runs`                                | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
 | `GET /v2/runs`                                 | The runs, live and test, the latest first, in pages, with filters and finer statuses    |
 | `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
+| `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, as far as is known  |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -2012,9 +2013,9 @@ timeout had passed, counts as stopped for an unknown reason, as nothing says whi
 ### Tokens by the hour
 
 `spentHours` in `src/store/spend/hours.ts` answers what the requests to models used, by task and by the whole UTC hour
-in which each was [charged](#requests-to-models). Nothing serves it yet. It is asked for the hours between two that it is
-given, eight days at most, and answers those that have a request, oldest first. The requests of test runs and of polls
-count as any other.
+in which each was [charged](#requests-to-models), for the [API of saved tasks](#api-of-saved-tasks-and-cases). It is
+asked for the hours between two that it is given, eight days at most, and answers those that have a request, oldest
+first. The requests of test runs and of polls count as any other.
 
 An hour has the form that `GET /runs/tokens` gives it, with one member more. `tokens` has what is known to be used. How
 many requests of a task have a use that nobody knows is in `unknown`, which is left out if there are none. So a task
