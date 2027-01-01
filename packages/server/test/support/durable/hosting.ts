@@ -1,8 +1,6 @@
 import { Pool } from "pg";
 
 import type { JsonObject, ToolPolicy } from "@quasit/core";
-import { requestSender, type Sender } from "@quasit/connections";
-import { createInferenceDriver } from "@quasit/driver-inference";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
@@ -22,6 +20,7 @@ import { hinderingSandboxes, stopAtCuts } from "./cutting.ts";
 import { noting } from "./evaluated.ts";
 import { holdingBefore } from "./holding.ts";
 import { launchedLibrary } from "./library.ts";
+import { keyedInference, sendingTo } from "./provider-client.ts";
 import { readyConnections } from "./ready-connections.ts";
 import { driverOf } from "./world.ts";
 
@@ -85,26 +84,6 @@ function countedHost(url: string, { connections = {}, isRotated = false, schedul
   return { host, leases, asked };
 }
 
-/** Pi's own driver, which finds no credential but that key. */
-async function inferenceOf({ models }: HostedOptions) {
-  if (!models) {
-    return driverOf({});
-  }
-  for (const name of Object.keys(process.env).filter(name => name.startsWith("ANTHROPIC_"))) {
-    Reflect.deleteProperty(process.env, name);
-  }
-  if (models.key !== undefined) {
-    process.env.ANTHROPIC_API_KEY = models.key;
-  }
-  return createInferenceDriver({});
-}
-
-/** Sends as the server does, but to this origin. */
-function sendingTo(origin: string): Sender {
-  const sender = requestSender();
-  return { ...sender, send: ({ pathname }, ...given) => sender.send(new URL(pathname, origin), ...given) };
-}
-
 /** What makes the sandboxes, if not the server's own. */
 function sandboxesOf({ isHindered, holdsBefore }: HostedOptions) {
   if (isHindered) {
@@ -120,8 +99,8 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   const { queryTimeoutMs, pollingIntervalMs = 20 } = options;
   const url = databaseUrl(database);
   const { host, leases, asked } = countedHost(url, options);
-  const inference = await inferenceOf(options);
   const { models } = options;
+  const inference = models ? await keyedInference(models.key) : driverOf({});
   const library = { url, pollingIntervalMs, sessions: 4, ...(queryTimeoutMs !== undefined && { queryTimeoutMs }) };
   const sandboxes = sandboxesOf(options);
   const launch = () =>
