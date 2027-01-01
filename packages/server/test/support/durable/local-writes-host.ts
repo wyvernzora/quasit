@@ -12,6 +12,7 @@ import { databaseUrl } from "../store/admin.ts";
 import { builtRing } from "./built-ring.ts";
 import { launchedLibrary } from "./library.ts";
 import { atCommit, changeHost, type Send } from "./local-writes.ts";
+import { readyConnections } from "./ready-connections.ts";
 
 /** Where the host stops for good: right before it sends a commit, or before or after it stores this step. */
 export type Held = { at: "commit" } | { at: "before" | "after"; step: number };
@@ -57,7 +58,7 @@ async function open(database: string, { held, lost }: Opening) {
     keys: builtRing,
     db: pool,
     revisions: postgresTaskRevisionStore(pool),
-    connections: { acquire: never as never },
+    connections: readyConnections({ acquire: never as never }),
     keyValues: postgresKeyValueStore(pool),
     policy: toolPolicy,
     changes: changeHost(database, pool, send),

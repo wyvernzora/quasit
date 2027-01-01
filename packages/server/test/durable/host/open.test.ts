@@ -7,12 +7,15 @@ import { openDurableHost } from "../../../dist/durable/host/open.js";
 import type { DurableRuns } from "../../../dist/durable/runs.js";
 import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { builtRing } from "../../support/durable/built-ring.ts";
+import { readyConnections } from "../../support/durable/ready-connections.ts";
+import { contentHost } from "../../support/durable/sending.ts";
 
 const host = {
   keys: builtRing,
   db: { query: vi.fn() },
   revisions: { read: () => Promise.resolve([]) },
-  connections: { acquire: vi.fn() },
+  connections: readyConnections({ acquire: vi.fn() }),
+  changes: contentHost,
   keyValues: inMemoryKeyValueStore(),
   policy: toolPolicy,
   log: () => undefined,

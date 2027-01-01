@@ -99,7 +99,8 @@ const installed = () => Promise.resolve({ release: () => undefined });
 /** The connection `desk`, whose dependency is ready as one of another connection is, and what a call over it is sent with. */
 export async function deskWorld(checking: Checking) {
   onTestFinished(runsTime.reset);
-  const world = scripted({ desk: [tool] });
+  // The calls of these tests ask by themselves, each at a point of their own.
+  const world = scripted({ desk: [tool] }, { guard: null });
   const gates = resourceGates();
   let generation = 0;
   const close = () => {

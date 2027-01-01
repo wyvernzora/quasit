@@ -10,17 +10,22 @@ import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { builtRing } from "./built-ring.ts";
 import { preparing } from "./evaluated.ts";
 import type { Admitted } from "./hosted.ts";
+import { readyConnections } from "./ready-connections.ts";
+import type { Scripted } from "./scripted.ts";
+import { contentHost } from "./sending.ts";
 import type { DurableWorker } from "./worker.ts";
 
-type Own = Pick<PreparingHost, "revisions"> & Partial<PreparingHost>;
+type Own = Pick<PreparingHost, "revisions"> &
+  Partial<Omit<PreparingHost, "connections"> & { connections: Pick<Scripted["connections"], "acquire"> }>;
 
 /** What the server prepares its runs with, but for what the test gives. */
-export function preparingHere(own: Own) {
+export function preparingHere({ connections = { acquire: vi.fn() }, ...own }: Own) {
   const driver = createTypeScriptDriver({ timeoutMs: 600_000 });
   onTestFinished(() => driver.close());
   return preparingOn({
     keys: builtRing,
-    connections: { acquire: vi.fn() },
+    connections: readyConnections(connections),
+    changes: contentHost,
     keyValues: inMemoryKeyValueStore(),
     policy: toolPolicy,
     driver,

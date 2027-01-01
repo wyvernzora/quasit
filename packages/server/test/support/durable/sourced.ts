@@ -17,6 +17,7 @@ import { readTestRules } from "../../../dist/durable/admission/test-rules.js";
 import { liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { isolatedCalls } from "../../../dist/durable/discovery/isolated.js";
 import { discover } from "../../../dist/durable/discovery/list.js";
+import type { Reach } from "../../../dist/durable/discovery/reach.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
 import type { LoadedRun, PreparedRun } from "../../../dist/durable/evaluation.js";
 import { openEnvelope, sealEnvelope } from "../../../dist/durable/frames/envelope.js";
@@ -25,6 +26,7 @@ import { builtRing } from "./built-ring.ts";
 import { outputOf, preparing } from "./evaluated.ts";
 import { savedBody } from "./forged.ts";
 import { graphOf, readingOnly } from "./graph.ts";
+import { reachOver } from "./reach.ts";
 import type { Scripted } from "./scripted.ts";
 import type { DurableWorker } from "./worker.ts";
 import { driverOf, type Handler } from "./world.ts";
@@ -35,6 +37,8 @@ export interface Server {
   tools: HostTool[];
   policy: ToolPolicy;
   checkOwner: () => Promise<void>;
+  /** Anything but the connections over a database that finds nothing amiss. */
+  reach?: Reach;
 }
 
 export interface Given {
@@ -102,13 +106,16 @@ async function prepare(
   const loaded: LoadedRun = {
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park }) =>
-      discover({ graph, terms, limits, clock, late, park, ...server }, closing),
-    hostOf: (listing, { clock, stop, operations }) => ({
+      discover({ graph, terms, limits, clock, late, park, reach: reachOver(server.connections), ...server }, closing),
+    hostOf: (listing, { clock, closing, late, stop, operations }) => ({
       drivers,
       ...recordedTools(graph, terms, listing, registered),
       decorateEdge: test
         ? isolatedCalls({ terms, clock, stop, operations, live: test.live, ...server })
-        : liveCalls({ terms, registered, clock, stop, ...server }),
+        : liveCalls({
+            ...{ terms, registered, clock, closing, late, stop },
+            ...{ reach: reachOver(server.connections), ...server },
+          }),
     }),
   };
   const revision = snapshot.tasks[0]?.revision;

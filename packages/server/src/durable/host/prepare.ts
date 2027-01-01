@@ -1,8 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { KeyValueStore, TaskCatalog, TaskDriver, ToolPolicy } from "@quasit/core";
+import type { EdgeDecorator, KeyValueStore, TaskCatalog, TaskDriver, ToolPolicy } from "@quasit/core";
 
-import type { ConnectionHolder } from "../../connections/holder.js";
 import { keyValueTools } from "../../engine/tools/key-value.js";
 import { isPassing } from "../../store/failure.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
@@ -16,51 +15,75 @@ import { runOwner } from "../changes/owner.js";
 import { liveCalls } from "../discovery/dispatch.js";
 import { isolatedCalls } from "../discovery/isolated.js";
 import { discover } from "../discovery/list.js";
+import type { Reach, RunConnections } from "../discovery/reach.js";
 import { recordedTools } from "../discovery/sources.js";
 import type { Evaluating, LoadedRun } from "../evaluation.js";
 import { openEnvelope } from "../frames/envelope.js";
-import type { EnvelopeBody } from "../frames/kinds.js";
+import type { EnvelopeBody, Terms, TestRules } from "../frames/kinds.js";
 import type { KeyRing } from "../key-ring.js";
 import { type Reading, readPatiently } from "../patient-read.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
+
+import type { Stoppable } from "./attempt.js";
 
 /** What the server has now. It can only carry out what a run was admitted with, and has no say in that. */
 export interface PreparingHost {
   readonly keys: KeyRing;
   readonly revisions: Pick<TaskRevisionStore, "read">;
-  readonly connections: Pick<ConnectionHolder, "acquire">;
+  readonly connections: RunConnections;
   readonly keyValues: KeyValueStore;
   readonly policy: ToolPolicy;
-  /** Without it no run changes what the server stores, whatever it was granted. */
-  readonly changes?: ChangeHost;
+  /** What runs change what the server stores with, and are checked by before each request to a source. */
+  readonly changes: ChangeHost;
   /** The driver of TypeScript tasks. */
   readonly driver: TaskDriver;
 }
 
+/** How a run reaches what is outside of its tasks. */
+interface Outside {
+  /** Without it the run has no source of tools. */
+  readonly reach: Reach | undefined;
+  readonly calls: (attempt: Stoppable) => EdgeDecorator;
+}
+
+/** That of a run that acts on what the server has. Its whole tree shares the leases that this execution of it wins. */
+function liveOutside({ connections, keyValues, policy, changes: host }: PreparingHost) {
+  const tools = keyValueTools(keyValues).filter(({ readOnly }) => readOnly);
+  return (id: string, terms: Terms): Outside => {
+    const owner = () => runOwner(id);
+    const changes = localChanges(host, owner);
+    const reach = { connections, host, owner, leases: changes.held };
+    return { reach, calls: attempt => liveCalls({ ...attempt, terms, policy, tools, changes, reach }) };
+  };
+}
+
+/** That of a test run, which is given nothing that could reach anything of the server. */
+const isolatedOutside = ({ policy }: Pick<PreparingHost, "policy">, { live }: TestRules, terms: Terms): Outside => ({
+  reach: undefined,
+  calls: attempt => isolatedCalls({ ...attempt, terms, policy, live }),
+});
+
 /** Puts a run together from its envelope and the stored revisions that this names, and from nothing newer. */
 export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
-  const { keys, connections, policy, driver } = host;
-  const tools = keyValueTools(host.keyValues).filter(({ readOnly }) => readOnly);
-  const changesOf = (id: string) => host.changes && localChanges(host.changes, () => runOwner(id));
+  const { keys, policy, driver } = host;
+  const live = liveOutside(host);
   return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
     // Before anything of the run is read, so that a run that has ended is refused for its plan as well.
     refuseOtherRules(envelope);
     const { terms, limits, test } = envelope;
-    const live = { terms, connections, policy };
     const load = async (reading: Reading): Promise<LoadedRun> => {
       const tasks = await storedTasks(id, envelope, host.revisions, reading);
       const graph = await graphOf(envelope, tasks);
+      const { reach, calls } = test ? isolatedOutside(host, test, terms) : live(id, terms);
       return {
         tasks,
         discover: ({ closing, clock, late, checkOwner, park }) =>
-          discover({ ...live, clock, late, checkOwner, park, graph, limits }, closing),
+          discover({ terms, policy, reach, clock, late, checkOwner, park, graph, limits }, closing),
         hostOf: (listing, attempt) => ({
           drivers: { typescript: driver },
           ...recordedTools(graph, terms, listing),
-          decorateEdge: test
-            ? isolatedCalls({ ...attempt, terms, policy, live: test.live })
-            : liveCalls({ ...attempt, ...live, tools, changes: changesOf(id) }),
+          decorateEdge: calls(attempt),
         }),
       };
     };

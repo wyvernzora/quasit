@@ -1251,8 +1251,8 @@ that may record a step. A run that has saved any is never evaluated again: it en
 interrupted.
 
 `openDurableHost` in `src/durable/host/` opens the durable runs with such a function. It is given the key
-ring, the store of task revisions, the connections, the key-value store, the policy, the log and, for runs
-that [write](#local-writes), where their changes are made. These only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
+ring, the store of task revisions, the connections, the key-value store, the policy, the log and the
+database in which the runs [write](#local-writes) and their [requests are checked](#a-check-before-each-request). These only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
 all seven limits come from the envelope, and the tasks from the stored revisions that it lists, each of
 which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs and ends
 its sandboxes once, when the runs have closed. Nothing opens this host yet.
@@ -1485,9 +1485,12 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   The answer is the run's first record. It has for each source, in the order of the terms, the whole
   descriptor of each tool that the run binds and what the policy answered for each binding of one. A source
   is `unavailable` when it fails, lists a tool twice or outside its name, is late, is not the connection
-  that the run was admitted with, or is replaced while it lists, also by a new value of its secret. One
-  whose fingerprint in the terms is null is unavailable without being asked. The record does not say which.
-  A later attempt does not ask it again.
+  that the run was admitted with, or is replaced while it lists, also by a new value of its secret. So is one
+  for which no binding of the run is granted any more. One whose connection is being replaced is asked once that
+  is ready, within the time below. One whose fingerprint in the terms is null is unavailable without being asked. The record does not say which.
+  A later attempt does not ask it again. A [check](#a-check-before-each-request) that is refused for anything
+  else, such as another owner of the run or a database that fails, is no answer of a source and ends the
+  discovery.
 - **Its time** is 30 seconds for all sources together from when they are asked, or what is left of the
   [run's time](#evaluated-runs) where that is less. It is looked at before each source is asked and at each
   answer, so a source that keeps the process busy past it is late and the next is not asked. A source that
@@ -1506,8 +1509,9 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
 - **`liveCalls`** decides on each new call, which a saved result, an answer of a test plan or a refusal is
   not. The policy must grant that one binding now, and one that throws grants nothing. The tool must be what
   was recorded: the same description, schemas, driver, schema tier and mark of only reading. A source is
-  listed again for each call, over the connection that then executes it, which must be the one of the terms
-  and still applied when the list is there. A new value of a secret is used from the next call on. A call
+  listed again for each call, over the connection that then executes it, which must be the one of the terms.
+  If a new value of its secret replaces that connection before the request of the call was sent, the call is
+  [carried out again](#one-request-for-each-call-to-a-connection) on the new one. A call
   that is refused for any of this fails with `Tool unavailable or no longer permitted`, which its task can
   catch.
 - **The time** of the run is looked at again for each new call, and so are that of the task which makes it and
@@ -1528,8 +1532,8 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its connection says it only reads makes it none. The server has no such reader,
   and giving it one is not enough: a private run asks no source for its tools, so a test run whose plan makes a tool
   of a source live fails as `unavailable` before its root begins.
-- **The owner** is checked before a source is contacted, once more when it has listed, and before each
-  call. The host has the library compare the claim that this execution took the run with to the one in the
+- **The owner** is checked before a source is contacted, once more when it has listed, before each
+  call, and with all else before [each request](#a-check-before-each-request). The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. When the check finds the run
   cancelled or taken over, the attempt records nothing more, its tasks and tools are stopped, the call has
   no result, and the run is left as it is or to its new owner. A check that fails for any other reason ends
@@ -1541,11 +1545,33 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   that is told. A late answer changes nothing. If another execution has taken the run over meanwhile, the
   library stores none of this.
 
+### A check before each request
+
+The drivers of durable runs are not those of the served engine. `guardedDrivers` in
+`src/durable/discovery/sending/drivers.ts` has each request wait, once its socket is ready and before its first byte,
+for a check of its own, and asks once more in the same turn in which the request is sent. `openDurableHost` takes no
+other connections than those that `guardedHolder` makes with these drivers.
+
+- **A scope** says what a driver may send while it lists the tools of a source or makes a call. The request finds it
+  through the asynchronous context in which the driver was asked, never by its connection or method, so two calls that
+  share a session and a method have one each. What was authorized belongs to one request object and is used up with
+  it. A request without a scope, for another connection, or whose scope has ended is not sent.
+- **The request of the call** is every request of an HTTP connection, and the `tools/call` of an MCP one. It is
+  checked and sent in the order [below](#one-request-for-each-call-to-a-connection), at most once for a call.
+- **The messages of a session** are `initialize`, `notifications/initialized`, each page of `tools/list` and an answer
+  to what the server asks meanwhile, such as a `ping`. Each has the check of a call, without the tool, and needs one
+  granted binding to the source, which is the call's own where it is for a call. Calls that share a handshake have it
+  checked for the one that began it. None is sent once the connection was replaced.
+- **Nothing else** is sent, but for the [notice of a cancellation](../driver-mcp/README.md), which begins nothing and
+  has no check.
+- **A check that fails** or came a second or more before its request ends the run as `internal`, as one of
+  [the owner](#sources-of-tools) does, also while the sources are asked. One that finds the source, the binding or a
+  lease lost is an answer, and only its request is not sent.
+
 ### One request for each call to a connection
 
 `sendOnce` in `src/durable/discovery/sending/` stands between a call to a connection and the moment its one
-request begins. Nothing uses it yet: `liveCalls` still calls a source as described [above](#sources-of-tools).
-It is given what carries the call out, which gets the source and two functions, and goes in this order:
+request begins. It is given what carries the call out, which gets the source and two functions, and goes in this order:
 
 1. **It holds the connection** once every dependency of it is ready, and only if it is the one of the run's terms.
    While one is not, a run waits without holding anything. An abort or the end of its time ends that wait at once, and
@@ -1554,10 +1580,11 @@ It is given what carries the call out, which gets the source and two functions, 
 3. **`recheck`** refuses a tool that is not the recorded one. Then one transaction locks, in the order of a
    [local write](#local-writes), the leases of the owner, what grants the binding and the owner's row, and requires
    all of them to hold still. The owner is the one that began the call, never whoever has the run now. A lease counts
-   whether the call uses it or not. Any failure of the database refuses the call. The transaction is over before
+   whether the call uses it or not. A tool, a binding or a lease that does not hold refuses the call, which its task can
+   catch. A check that fails for any other reason, such as the database, ends the run. The transaction is over before
    anything is sent.
 4. **`start`** looks at all that can be told without a wait, and begins the request in the same turn: the policy,
-   that `recheck` passed and its leases last still by the database's clock, whether the call or its task was stopped,
+   that `recheck` passed less than a second ago and its leases last still by the database's clock, whether the call or its task was stopped,
    the runs close or a time is over, and that the connection was not replaced or closed since step 1, not even by a
    change that was rolled back.
 
@@ -1566,9 +1593,9 @@ It is given what carries the call out, which gets the source and two functions, 
   has settled.
 - **A connection that was replaced** before the request began does not end the call of a run, neither when `start`
   refuses for that nor when the driver failed by itself meanwhile. The run waits until nothing uses the old connection,
-  lets go of it and begins again at step 1. A poll fails with a `PollSupersededError` then, since it is to be decided
-  anew. If the call is stopped or its time is over during that wait, the caller is told at once. What `recheck` refuses
-  does end the call, also if the old connection was replaced and only for that no longer listed the tool.
+  lets go of it and begins again at step 1, also if the old one no longer listed the tool. A poll fails with a
+  `PollSupersededError` then, since it is to be decided anew. If the call is stopped or its time is over during that
+  wait, the caller is told at once. What `recheck` refuses does end the call.
 - **The end of the run's time** does not end what the driver waits for in step 2, nor a `recheck` that waits for a lock
   in the database. An abort of the call's signal ends such a `recheck`; the driver has to heed the signal itself.
   However late either ends, no request begins after that.
@@ -1576,7 +1603,8 @@ It is given what carries the call out, which gets the source and two functions, 
 - **The connection is held** until nothing of the call uses it any more, which can be long after the result, also if
   the call was refused or its credential changed. `released` tells when. A call never holds two.
 - **What changes in the database between `recheck` and `start`** is not seen, such as a takeover by another process.
-  So nothing may be awaited between the two.
+  So nothing may be awaited between the two. Nothing can recall the request either if the run is lost after that and
+  before the server acts on it.
 
 ### Local writes
 
@@ -1621,9 +1649,9 @@ waits comes before the change, and a change that is committed stays whoever has 
 - **The leases are not those of other runs**: durable runs keep theirs in `quasit_lease_acquisitions`, and the
   served engine in `quasit_leases`, so neither sees what the other claimed. The key-value entries are the same.
 
-The host makes changes only if it is given `changes`: a pool of sessions on the database that has the runs, and
-a function that locks what grants a binding and answers whether it does. A change keeps its session while it
-waits, so the pool is best one of its own. Without `changes` the four tools are refused.
+The host is given `changes`: a pool of sessions on the database that has the runs, and a function that locks
+what grants a binding and answers whether it does. A change keeps its session while it waits, so the pool is
+best one of its own.
 
 Who makes a change is a `ChangeOwner`, which comes from the host and never from a task. A run is one by its ID
 and claim. The other kind is the poll of a trigger, by the ID of its decision, the process that won it and all

@@ -1,6 +1,5 @@
-import { type EdgeDecorator, type HostTool, namespace } from "@quasit/core";
+import { type EdgeDecorator, type HostTool, type JsonObject, namespace } from "@quasit/core";
 
-import type { ConnectionHolder } from "../../connections/holder.js";
 import { type LocalTools, localTools } from "../../engine/tools/local.js";
 import { UnknownCommitError } from "../../store/lock/decision.js";
 import { type DescribedTool, storedTool } from "../admission/terms.js";
@@ -8,8 +7,14 @@ import { type LocalChanges, PermissionLostError } from "../changes/make.js";
 import { OwnerLostError } from "../changes/owner.js";
 import type { SourcePin } from "../frames/kinds.js";
 
-import { heldSource, listTools } from "./ask.js";
+import { listTools } from "./ask.js";
 import { type Call, execute, type Guards, refuseEnded, refuseOther, refuseRevoked, stayOwner } from "./guards.js";
+import { type Reach, reaching } from "./reach.js";
+import type { HeldCall } from "./sending/handoff.js";
+import type { Sending } from "./sending/hold.js";
+import { type Carrying, sendOnce } from "./sending/once.js";
+import { endsRun } from "./sending/recheck.js";
+import { type Authorize, within } from "./sending/scope.js";
 import { unavailable } from "./sources.js";
 
 export interface Dispatching extends Guards {
@@ -17,7 +22,11 @@ export interface Dispatching extends Guards {
   readonly tools: readonly HostTool[];
   /** Those that change what the host stores. Without them no call does. */
   readonly changes?: LocalChanges | undefined;
-  readonly connections: Pick<ConnectionHolder, "acquire">;
+  readonly reach: Reach;
+  /** Aborts when the runs close. */
+  readonly closing: AbortSignal;
+  /** Gets each call to a source, which settles once it holds no connection any more, however late. */
+  readonly late: Set<Promise<unknown>>;
   /** Those of the tools that a run may know. Anything but the server's is for tests. */
   readonly registered?: LocalTools;
 }
@@ -76,15 +85,20 @@ async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["
     if (error instanceof PermissionLostError) {
       throw unavailable();
     }
-    if (error instanceof OwnerLostError) {
-      // The library says which of its errors this is.
-      await stayOwner(dispatching);
-    }
-    if (error instanceof OwnerLostError || error instanceof UnknownCommitError) {
-      dispatching.stop(error);
-    }
-    throw error;
+    return stopIfLost(dispatching, error);
   }
+}
+
+/** Throws the error, and stops a run that may have another owner, could not be checked or may have made its change. */
+async function stopIfLost(dispatching: Dispatching, error: unknown): Promise<never> {
+  if (error instanceof OwnerLostError) {
+    // The library says which of its errors this is.
+    await stayOwner(dispatching);
+  }
+  if (endsRun(error) || error instanceof UnknownCommitError) {
+    dispatching.stop(error);
+  }
+  throw error;
 }
 
 async function callSource(dispatching: Dispatching, call: Call) {
@@ -96,26 +110,56 @@ async function callSource(dispatching: Dispatching, call: Call) {
   await stayOwner(dispatching);
   refuseRevoked(dispatching, call);
   refuseEnded(dispatching, call);
-  return callHeld(dispatching, call, pin);
+  const { result, released } = sendOnce(sendingOf(dispatching, call, pin), held =>
+    carryOut(dispatching, call, held, pin.name),
+  );
+  dispatching.late.add(released);
+  void released.then(() => dispatching.late.delete(released));
+  return result;
 }
 
-/** List and call over one lease, which is held until both have ended, however late. */
-async function callHeld(dispatching: Dispatching, call: Call, { name, identity }: SourcePin) {
-  const lease = dispatching.connections.acquire();
-  try {
-    const source = identity !== null && lease.identity(name) === identity ? heldSource(lease, name) : undefined;
-    if (!source) {
-      throw unavailable();
-    }
-    refuseEnded(dispatching, call);
-    const tools = await listTools(source, call.signal).catch(() => {
+function sendingOf({ reach, policy, closing, clock }: Dispatching, call: Call, pin: SourcePin): Sending {
+  const { caller, binding, recorded, signal, refuseStopped } = call;
+  const stops = { signal, closing, clock, refuseStopped };
+  return { ...reaching(reach, pin), edge: { caller, binding }, recorded, stops, policy };
+}
+
+/** Stops the run as soon as a check of its request fails, since a driver can make another error of that or wait on. */
+function stoppingRun(dispatching: Dispatching, authorize: Authorize): Authorize {
+  return async signal => {
+    const start = await authorize(signal).catch((error: unknown) => stopIfLost(dispatching, error));
+    return () => {
+      try {
+        start();
+      } catch (error) {
+        if (endsRun(error)) {
+          dispatching.stop(error);
+        }
+        throw error;
+      }
+    };
+  };
+}
+
+/** List and call over the connection of this name. */
+function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connection: string): Carrying<JsonObject> {
+  const scope = { connection, setUp: stoppingRun(dispatching, held.setUp) };
+  const listAndCall = async () => {
+    const tools = await within(scope, () => listTools(held.source, call.signal)).catch(() => {
       throw unavailable();
     });
-    // Again, since the run, the settings and the policy can have changed while the source answered.
+    // Again, since the run and the policy can have changed while the source answered.
     await stayOwner(dispatching);
     refuseRevoked(dispatching, call);
-    return await execute(dispatching, call, lease.isCurrent(name) ? tools.get(call.binding.target) : undefined);
-  } finally {
-    lease.release();
-  }
+    const tool = tools.get(call.binding.target);
+    const send: Authorize = async signal => {
+      await held.recheck(tool, signal);
+      return () => {
+        held.start(() => undefined);
+      };
+    };
+    return within({ ...scope, call: stoppingRun(dispatching, send) }, async () => execute(dispatching, call, tool));
+  };
+  const result = listAndCall();
+  return { result, settled: result };
 }

@@ -1,16 +1,16 @@
 import type { HostTool, TaskLimits, ToolPolicy } from "@quasit/core";
 
-import type { ConnectionHolder } from "../../connections/holder.js";
 import { type Edge, edgesInto, type Graph } from "../admission/graph.js";
 import { overlongCall } from "../admission/names.js";
 import { decide, edgesUnder, storedTool } from "../admission/terms.js";
-import type { Listing, Terms } from "../frames/kinds.js";
+import type { Listing, SourcePin, Terms } from "../frames/kinds.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
 import { stopsRun } from "../library.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 import type { Park } from "../workflow.js";
 
 import { askSource } from "./ask.js";
+import type { Reach } from "./reach.js";
 
 /** The longest that all sources together may take to list their tools. The checks of the owner are not under it. */
 const longestMs = 30_000;
@@ -20,7 +20,8 @@ export interface Discovering {
   readonly terms: Terms;
   /** The host's ceilings. */
   readonly limits: Pick<TaskLimits, "maxDepth">;
-  readonly connections: Pick<ConnectionHolder, "acquire">;
+  /** How the sources are asked. Without it none is, and each is unavailable. */
+  readonly reach: Reach | undefined;
   readonly policy: ToolPolicy;
   /** Rejects when another execution owns the run, its time is over or the runs close. */
   readonly checkOwner: () => Promise<void>;
@@ -64,35 +65,42 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
 }
 
 async function listAll(discovering: Discovering, closing: AbortSignal) {
-  const { terms, connections, clock, late, checkOwner } = discovering;
+  const { graph, terms, reach, clock, late, checkOwner } = discovering;
   if (terms.sources.length === 0) {
     return [];
   }
-  if (terms.state === "private") {
+  if (terms.state === "private" || !reach) {
     // Core binds stand-ins for what a test run needs of them, which its plan answers or refuses.
     return listingsOf(discovering, []);
   }
   await checkOwner();
-  const { clear, ...waiting } = timeFor(clock, closing);
+  const { end, stops } = timeFor(clock, closing);
+  const { unresolved } = edgesUnder(graph, terms);
+  const ask = (pin: SourcePin) => askSource(pin, { reach, edges: edgesInto(pin.name, unresolved), stops, late });
   try {
-    const found = await Promise.all(terms.sources.map(pin => askSource(pin, { ...waiting, connections, late })));
+    const found = await Promise.all(terms.sources.map(ask));
     // Again, since another execution may own the run by now.
     await checkOwner();
     return listingsOf(discovering, found);
   } finally {
-    clear();
+    // Also once one of them has rejected, or the run would wait for the others.
+    end();
   }
 }
 
-/** Aborts `stop` when the time that the sources may take is over, or the runs close. */
+/** Stops when the time that the sources may take is over, the runs close or `end` is called. */
 function timeFor(clock: RunClock, closing: AbortSignal) {
   const time = clock.within(longestMs);
   const expiry = new AbortController();
-  const clear = time.onEnd(() => {
+  const callOff = time.onEnd(() => {
     expiry.abort();
   });
-  const stop = AbortSignal.any([closing, expiry.signal]);
-  return { stop, isOver: () => stop.aborted || time.remainingMs() === 0, clear };
+  const end = () => {
+    callOff();
+    expiry.abort();
+  };
+  const signal = AbortSignal.any([closing, expiry.signal]);
+  return { stops: { signal, closing, clock: time, refuseStopped: () => undefined }, end };
 }
 
 type Tools = ReadonlyMap<string, HostTool>;

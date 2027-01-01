@@ -9,7 +9,9 @@ import { builtRing } from "../../support/durable/built-ring.ts";
 import { longGraceMs, promptly, shutDowns } from "../../support/durable/closing.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import { admitted, hostedDatabase, outline, patience, scriptOf, statusOf } from "../../support/durable/hosted.ts";
+import { readyConnections } from "../../support/durable/ready-connections.ts";
 import { scripted } from "../../support/durable/scripted.ts";
+import { contentHost } from "../../support/durable/sending.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { databaseUrl, openPool } from "../../support/store/database.js";
 import { repository } from "../../support/ref-workspace.js";
@@ -30,7 +32,8 @@ durableTest("a second close of the host ends the wait of the first for a tool th
     return { ...driver, close: () => driver.close().finally(closeSandboxes) };
   };
   const { revisions } = stored;
-  const host = { keys: builtRing, db, revisions, connections, policy: toolPolicy, log: () => undefined };
+  const reached = { connections: readyConnections(connections), changes: contentHost };
+  const host = { keys: builtRing, db, revisions, ...reached, policy: toolPolicy, log: () => undefined };
   const open = () =>
     openDurableHost({ ...host, keyValues: inMemoryKeyValueStore() }, { url, pollingIntervalMs: 20 }, { sandboxes });
   const runs = await open();

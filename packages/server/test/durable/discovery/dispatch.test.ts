@@ -18,12 +18,15 @@ import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
 import { localTools } from "../../../dist/engine/tools/local.js";
 import { runsTime, timeLeft } from "../../support/durable/clock.ts";
 import { graphOf, readingOnly, taskOf, toolOf } from "../../support/durable/graph.ts";
+import { reachOver } from "../../support/durable/reach.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
 
 const root = taskOf("root", ["own/read", "a/one", { alias: "again", target: "a/one" }]);
 const graph = graphOf(root);
 const refusal = new ToolError("Tool unavailable or no longer permitted");
 const at = "a.sentinel sentinel-1";
+/** The same source with another credential. */
+const renewed = "a.sentinel sentinel-2";
 
 /** What a call is given whose task goes on. */
 const goesOn = () => undefined;
@@ -35,7 +38,11 @@ const reread = (tool: HostTool): HostTool => ({
 });
 
 /** Calls by the root's bindings, each as it was recorded when `own` and `remote` were what the server had. */
-function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolOf("own/read")) {
+function calling(
+  remote: HostTool,
+  { acquire, ...given }: Partial<Dispatching & Pick<Scripted["connections"], "acquire">> = {},
+  own = toolOf("own/read"),
+) {
   const world = scripted({ a: [remote] });
   const terms = currentTerms(graph, { tools: [own], policy: () => true, connections: world.connections });
   const stop = vi.fn();
@@ -43,10 +50,12 @@ function calling(remote: HostTool, given: Partial<Dispatching> = {}, own = toolO
     terms,
     tools: [own],
     registered: readingOnly([own]),
-    connections: world.connections,
+    reach: reachOver(acquire ? { acquire } : world.connections),
     policy: () => true,
     checkOwner: () => Promise.resolve(),
     clock: timeLeft(600_000),
+    closing: new AbortController().signal,
+    late: new Set(),
     stop,
     ...given,
   });
@@ -65,23 +74,18 @@ const released = ({ leases }: Pick<Scripted, "leases">, times: number) => {
   expect(leases).toEqual({ acquired: times, released: times });
 };
 
-it("a call lists its source afresh and runs the tool of that list, over one lease", async () => {
+it("a call lists its source afresh, with its present credential, and runs the tool of that list over one lease", async () => {
   const world = calling(toolOf("a/one"));
   expect(await world.call("a_one")).toEqual({ from: "a/one", input: { n: 1 } });
   released(world, 1);
   world.answer("a", [toolOf("a/one", { execute: () => Promise.resolve({ from: "the next list" }) })]);
   expect(await world.call("again")).toEqual({ from: "the next list" });
   released(world, 2);
-  expect(world.requests).toEqual([`list ${at}`, `a/one ${at}`, `list ${at}`, `a/one ${at}`]);
-});
-
-it("a call after a new credential uses that one", async () => {
-  const world = calling(toolOf("a/one"));
-  await world.call("a_one");
   world.rotate();
   await world.call("a_one");
-  expect(world.requests.slice(2)).toEqual(["list a.sentinel sentinel-2", "a/one a.sentinel sentinel-2"]);
-  released(world, 2);
+  released(world, 3);
+  const before = [`list ${at}`, `a/one ${at}`];
+  expect(world.requests).toEqual([...before, ...before, `list ${renewed}`, `a/one ${renewed}`]);
 });
 
 it("a source that leads elsewhere now is not contacted", async () => {
@@ -92,15 +96,15 @@ it("a source that leads elsewhere now is not contacted", async () => {
   released(world, 1);
 });
 
-it("a source that is replaced while it lists is not called, though only its credential changed", async () => {
+it("a call whose source is replaced while it lists goes out on the new connection alone, once that was asked", async () => {
   const world = calling(toolOf("a/one"));
   world.answer("a", () => {
     world.rotate();
     return Promise.resolve([toolOf("a/one")]);
   });
-  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
-  expect(world.requests).toEqual([`list ${at}`]);
-  released(world, 1);
+  await expect(world.call("a_one")).resolves.toMatchObject({ from: "a/one" });
+  expect(world.requests).toEqual([`list ${at}`, `list ${renewed}`, `a/one ${renewed}`]);
+  released(world, 2);
 });
 
 const typed = (given: Partial<HostTool["contract"]>, tool: Partial<HostTool> = {}) => {
@@ -173,18 +177,6 @@ it("one binding of a tool can be revoked and another not", async () => {
   await expect(world.call("again")).resolves.toMatchObject({ from: "a/one" });
 });
 
-it("a binding that is revoked while its source lists does not call", async () => {
-  let isRevoked = false;
-  const world = calling(toolOf("a/one"), { policy: () => !isRevoked });
-  world.answer("a", () => {
-    isRevoked = true;
-    return Promise.resolve([toolOf("a/one")]);
-  });
-  await expect(world.call("a_one")).rejects.toStrictEqual(refusal);
-  expect(world.requests).toEqual([`list ${at}`]);
-  released(world, 1);
-});
-
 it("a call that is stopped while its source lists keeps the lease until the list ends, and does not call", async () => {
   const late = Promise.withResolvers<HostTool[]>();
   const world = calling(toolOf("a/one"));
@@ -226,21 +218,13 @@ it.each([
   ["own_read", "its binding is revoked", 1, []],
   ["a_one", "its binding is revoked", 1, []],
   ["a_one", "its binding is revoked", 2, [`list ${at}`]],
-  ["a_one", "its source is replaced", 2, [`list ${at}`]],
-])("a call by %s is refused when %s during check %d of the owner", async (alias, change, changing, requests) => {
+])("a call by %s is refused when %s during check %d of the owner", async (alias, _, changing, requests) => {
   let checks = 0;
   let isRevoked = false;
   const execute = vi.fn<HostTool["execute"]>();
   const checkOwner = async () => {
     await new Promise(setImmediate);
-    if (++checks !== changing) {
-      return;
-    }
-    if (change === "its source is replaced") {
-      world.rotate();
-    } else {
-      isRevoked = true;
-    }
+    isRevoked ||= ++checks === changing;
   };
   const given = { policy: () => !isRevoked, checkOwner };
   const world = calling(toolOf("a/one"), given, toolOf("own/read", { execute }));
@@ -312,7 +296,7 @@ it("a call reads the name of its source again only once the source was asked", a
     const lease = world.connections.acquire();
     return { ...lease, sources: lease.sources.map(source => lookedUp(source, telling)) };
   };
-  const world = calling(toolOf("a/one"), { connections: { acquire } });
+  const world = calling(toolOf("a/one"), { acquire });
   await world.call("a_one");
   expect(asked).toEqual(["lookup", "list", "lookup"]);
 });
@@ -362,7 +346,7 @@ it.each(spots.flatMap(spot => ["is over", "is stopped", "goes on without its tas
       return { ...lease, sources: lease.sources.map(source => lookedUp(source, passing)) };
     };
     const execute = vi.fn<HostTool["execute"]>();
-    const given = { policy, checkOwner, connections: { acquire } };
+    const given = { policy, checkOwner, acquire };
     const world = calling(toolOf("a/one"), given, toolOf("own/read", { execute }));
     const refuseStopped = () => {
       if (isTaskOver) {
@@ -414,8 +398,9 @@ it("a run whose terms are for a private state reaches nothing of the server, wha
   const caller = taskOf("root", [...own.map(({ contract }) => contract.name), "a/one"]);
   const granting = { tools: own as HostTool[], policy: () => true, connections };
   const terms = currentTerms(graphOf(caller), granting, "private");
-  const given = { terms, tools: reads, changes, connections, policy: () => true, checkOwner };
-  const decorate = liveCalls({ ...given, clock: timeLeft(600_000), stop: vi.fn() });
+  const given = { terms, tools: reads, changes, reach: reachOver(connections), policy: () => true, checkOwner };
+  const attempt = { clock: timeLeft(600_000), closing: signal, late: new Set<Promise<unknown>>(), stop: vi.fn() };
+  const decorate = liveCalls({ ...given, ...attempt });
   const recorded = new Map(own.map(tool => [tool.contract.name, tool as HostTool]));
   const bindings = caller.manifest.tools ?? [];
   expect(bindings.map(({ target }) => target).sort()).toEqual([...localTools.keys(), "a/one"].sort());
@@ -434,7 +419,8 @@ it("only the server's key-value store has what a run reads, and no call writes t
   const { connections } = scripted({});
   const terms = currentTerms(graphOf(caller), { tools, policy: () => true, connections });
   const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop: () => undefined };
-  const decorate = liveCalls({ terms, tools, connections, policy: () => true, ...attempt });
+  const reaching = { reach: reachOver(connections), closing: signal, late: new Set<Promise<unknown>>() };
+  const decorate = liveCalls({ terms, tools, ...reaching, policy: () => true, ...attempt });
   const live = (name: string, input: JsonObject) => {
     const recorded = tools.find(({ contract }) => contract.name === name) ?? toolOf(name);
     return decorate(caller, { alias: "kv", target: name }, reread(recorded)).execute(input, signal, goesOn);

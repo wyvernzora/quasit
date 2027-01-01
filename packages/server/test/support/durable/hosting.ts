@@ -3,7 +3,7 @@ import { Pool } from "pg";
 import type { JsonObject, ToolPolicy } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { connectionHolder } from "../../../dist/connections/holder.js";
+import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import { openDurableHost } from "../../../dist/durable/host/open.js";
 import { KeyRing } from "../../../dist/durable/key-ring.js";
 import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
@@ -20,6 +20,7 @@ import { hinderingSandboxes, stopAtCuts } from "./cutting.ts";
 import { noting } from "./evaluated.ts";
 import { holdingBefore } from "./holding.ts";
 import { launchedLibrary } from "./library.ts";
+import { readyConnections } from "./ready-connections.ts";
 
 /** The ring after another key was made the current one. */
 export const rotatedRing = new KeyRing("fake-new", { fake: fakeKey(1), "fake-new": fakeKey(2) });
@@ -51,7 +52,7 @@ export const statementTimeoutMs = 1_000;
 function countedHost(url: string, { connections = {}, isRotated = false, schedule, ...options }: HostedOptions) {
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
-  const holder = connectionHolder(() => ({ value: credential }));
+  const holder = guardedHolder(() => ({ value: credential }));
   holder.apply(connections, { tasks: new Map(), mounts: [] });
   const leases = { acquired: 0, released: 0 };
   /** The reads of stored tasks and of saved steps, and the steps that were begun, whether they were saved or not. */
@@ -65,7 +66,9 @@ function countedHost(url: string, { connections = {}, isRotated = false, schedul
     keys: isRotated ? rotatedRing : builtRing,
     db: options.holdsAfterMark ? unanswering(pool) : pool,
     revisions: { read },
-    connections: { acquire: () => counted(holder.acquire(), leases) },
+    connections: readyConnections({ acquire: () => counted(holder.acquire(), leases) }),
+    // Of this host all bindings stay granted, and the run itself is the library's.
+    changes: { sessions: pool, holdPermission: () => Promise.resolve(true) },
     keyValues: postgresKeyValueStore(pool),
     policy: ((caller, binding, target) =>
       binding.target !== options.refuses && toolPolicy(caller, binding, target)) satisfies ToolPolicy,
@@ -140,7 +143,7 @@ function countSteps(asked: { saved: number; begun: number }) {
   };
 }
 
-type Lease = ReturnType<ReturnType<typeof connectionHolder>["acquire"]>;
+type Lease = ReturnType<ReturnType<typeof guardedHolder>["acquire"]>;
 
 function counted(lease: Lease, leases: { acquired: number; released: number }): Lease {
   leases.acquired += 1;

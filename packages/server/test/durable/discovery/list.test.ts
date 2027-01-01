@@ -11,7 +11,9 @@ import { runClock } from "../../../dist/durable/host/clock.js";
 import { checkInTime } from "../../../dist/durable/host/ownership.js";
 import { fakeClock } from "../../support/durable/clock.ts";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
+import { reachOver } from "../../support/durable/reach.ts";
 import { type Scripted, scripted } from "../../support/durable/scripted.ts";
+import { contentHost } from "../../support/durable/sending.ts";
 
 const open = new AbortController().signal;
 /** The library runs in this process too, so the timers of the process are not to be stopped. */
@@ -43,7 +45,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     graph,
     terms,
     limits: limitsFor(),
-    connections,
+    reach: reachOver(connections),
     policy,
     clock,
     late: new Set(),
@@ -208,8 +210,8 @@ it.each([
 it.each([
   ["and is no longer waited for", 30_000, [unavailable("a"), unavailable("b")], ["list a.sentinel sentinel-1"]],
   [
-    "within the time of all",
-    29_999,
+    "for no longer than a check is believed",
+    999,
     [listed("a", ["a/one"]), listed("b", ["b/one"])],
     ["list a.sentinel sentinel-1", "list b.sentinel sentinel-1"],
   ],
@@ -222,7 +224,7 @@ it.each([
   });
   expect(await discover(discovering(both, world), open)).toEqual(listing);
   expect(world.requests).toEqual(requests);
-  expect(world.leases).toEqual({ acquired: requests.length, released: requests.length });
+  expect(world.leases).toEqual({ acquired: 2, released: 2 });
 });
 
 it("a source whose connections take all of the time to hand over is not asked", async () => {
@@ -232,7 +234,7 @@ it("a source whose connections take all of the time to hand over is not asked", 
     clock.set(30_000);
     return connections.acquire();
   };
-  const given = discovering(both, world, { connections: { ...connections, acquire } });
+  const given = discovering(both, world, { reach: reachOver({ acquire }) });
   expect(await discover(given, open)).toEqual([unavailable("a"), unavailable("b")]);
   expect(world.requests).toEqual([]);
   expect(world.leases).toEqual({ acquired: 1, released: 1 });
@@ -322,6 +324,17 @@ it.each([
   }
   expect(world.requests).toHaveLength(requests);
   expect(world.leases).toEqual({ acquired: requests, released: requests });
+});
+
+it("a check that fails only once the time of the sources is over ends the discovery all the same", async () => {
+  const world = twoSources();
+  const holdPermission = () => {
+    clock.set(30_000);
+    return Promise.reject(new Error("the database is away"));
+  };
+  const given = discovering(both, world, { reach: reachOver(world.connections, { ...contentHost, holdPermission }) });
+  await expect(discover(given, open)).rejects.toMatchObject({ name: "FailedCheckError" });
+  expect(world.requests).toEqual([]);
 });
 
 const broken = new Error("the policy is broken");

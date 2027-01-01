@@ -3,10 +3,10 @@ import { setTimeout } from "node:timers/promises";
 import type { ToolPolicy, ToolSource } from "@quasit/core";
 
 import type { ConnectionHolder } from "../../../connections/holder.js";
+import type { Lease } from "../../../connections/lease.js";
 import type { Preparation, ResourceGates } from "../../../saved/install/gates.js";
 import type { ChangeOwner } from "../../changes/owner.js";
 import type { SourcePin } from "../../frames/kinds.js";
-import { heldSource } from "../ask.js";
 import { unavailable } from "../sources.js";
 
 import type { Checking, SourceChecking } from "./recheck.js";
@@ -67,6 +67,12 @@ export async function holdWhenReady(holding: Holding): Promise<Hold> {
     await setTimeout(pauseMs, undefined, { signal: stops.signal }).catch(() => undefined);
   }
 }
+
+/**
+ * The source of that name among those that are held. A held source is an object that a driver of this server made, with
+ * `name` and `list` as plain properties that do not change.
+ */
+const heldSource = ({ sources }: Pick<Lease, "sources">, name: string) => sources.find(held => held.name === name);
 
 function holdReady({ gates, closure, connections, pin: { name, identity } }: Holding): Hold | undefined {
   const lease = connections.acquire();
