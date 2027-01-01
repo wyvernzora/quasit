@@ -57,7 +57,7 @@ export function overRefusal(error: unknown): Refusal | undefined {
     return { title: "Too much to check", text: tooLarge, needsReview: true };
   }
   const text = overText(error);
-  return text === undefined ? undefined : { title: "Review again", text, needsReview: true };
+  return text === undefined ? undefined : { title: "This review is over", text, needsReview: true };
 }
 
 /** Why nothing was published. An error that is not of the API kept the page from sending the request. */

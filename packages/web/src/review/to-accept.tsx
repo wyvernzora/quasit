@@ -17,7 +17,7 @@ interface Props {
 }
 
 const checkedAgainst: Readonly<Record<Item["basis"], string>> = {
-  pinned: "what the task's author wrote down of it",
+  pinned: "what the task’s author wrote down of it",
   "same destination": "what the same server said of it before",
 };
 
