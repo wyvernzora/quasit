@@ -1874,11 +1874,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A poll whose decision keeps failing holds its workflow until a server takes the lock again.**
   `decideSettled` in `packages/server/src/saved/polls/decide.ts` tries for 30 seconds and then gives up
   with the line `poll not decided`. The workflow stays busy until `reconcilePolls`, which a server calls
-  once it has the lock. A database that is away for so long costs the server its lock as well, so what
-  is left is a fault that only this decision meets. The items are not lost, since the cursor stays. If
-  the lock was lost before the last decision of a poll, as with the commit of an early failure, the
-  tries go on for the 30 seconds all the same and `close` waits for them. A fix would try for as long as
-  the server has its lock, and no longer.
+  once it has the lock, and each time at which it was to be polled leaves the line `poll skipped`. A
+  database that is away for so long costs the server its lock as well, so what is left is a fault that
+  only this decision meets. The items are not lost, since the cursor stays. If the lock was lost before
+  the last decision of a poll, as with the commit of an early failure, the tries go on for the 30
+  seconds all the same and `close` waits for them. A fix would try for as long as the server has its
+  lock, and no longer.
 - **A source whose request lost its answer fails as `internal`.** `failedWith` in
   `packages/server/src/saved/polls/source.ts` gives a poll only the code of an error, and a request that
   may have been received without an answer has none of its own. So neither the log nor the poll says
@@ -1900,12 +1901,36 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   there. A fix would look for the receipt first and answer the poll that it has.
 - **A source whose stream is described by more than 1 MiB has its workflow never polled.**
   `encodeStream` in `packages/server/src/store/polls/encoded.ts` refuses the description, so the
-  reservation throws and its caller gets an error in place of a refusal. A fix would answer a refusal of
-  its own.
+  reservation throws and its caller gets an error in place of a refusal. The timer asks again after ten
+  seconds, or after the interval if that is shorter, and each time leaves the line `poll not decided`. A
+  fix would answer a refusal of its own.
+- **A workflow that cannot be polled is worked out anew every ten seconds.** `dueAt` in
+  `packages/server/src/saved/polls/due.ts` has a refused poll asked for again that often, or after the
+  interval if that is shorter, also while a cursor waits for days until somebody confirms it. Each time
+  reads what the source reaches and takes a transaction of the one session that decides. Each refusal
+  also has all live workflows read once more. 200 such workflows used about a fifth of a core, and 500
+  three quarters. A fix would keep what was worked out until something else is live.
+- **Polls whose sources wait keep others from beginning.** 20 polls of timers go on at once, and each
+  keeps its place until nothing of it goes on any more (`asker` in
+  `packages/server/src/saved/polls/ask.ts`), also while its source waits for a server that does not
+  answer. With 20 workflows on such a server no other timer polls until they run out of time, which is
+  30 minutes unless the task says less. A tool that heeds neither the abort nor a limit of its own keeps
+  its place until the server starts again, but those of connections heed both. With more polls than the
+  places can carry every interval gets longer, and the log does not say so. A fix would count a poll
+  only until it is reserved.
+- **The next poll of a workflow can come an interval late.** `dueAt` in
+  `packages/server/src/saved/polls/due.ts` works out when a workflow is due from when it was asked for
+  last and whether that was refused. So a refused one that waits for a place goes behind the others each
+  time something else is live, and such a change is forgotten if it comes while a poll is prepared that
+  takes longer than its interval. If an activation comes between the two reads of `timedWorkflows` and
+  all places are taken, the new timer is counted by the old interval once. Nothing is lost, and nothing
+  is polled twice. A fix would keep the one time at which each workflow is due, and would only ever
+  bring it forward.
 - **A poll that cannot be let go holds up those after it when the server starts.** `reconcilePolls` in
   `packages/server/src/store/polls/reconcile.ts` goes through the polls that an earlier server left in
-  order, and stops at the first failure. No stored state is known that fails each time, so its caller
-  can repeat it. A fix would go on and tell of the failures together.
+  order, and stops at the first failure. `openPolls` then rejects, and no workflow is polled. No stored
+  state is known that fails each time, so its caller can repeat it. A fix would go on and tell of the
+  failures together.
 - **No test holds most of the constraints on a poll.** The tests pass without the foreign keys from a
   poll to its cursor and its activation in `packages/server/src/store/polls/schema.ts`, without the
   unique index on the running poll of a workflow, without the unique key of the receipt and without the
