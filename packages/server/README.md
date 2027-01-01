@@ -3686,8 +3686,8 @@ from the URL alone; what else the driver reads, such as `PGPASSWORD`, `PGOPTIONS
 password file, it still reads.
 
 The tests that launch the durable execution library, under `packages/server/test/durable/`, run as
-a Vitest project of their own, `durable`, in as many processes as `vitest.config.mjs` allows, one for
-now and at most four. Each process launches the library once, on a database it creates and drops, and
+a Vitest project of their own, `durable`, in as many processes as `vitest.config.mjs` allows, at most
+four. Each process launches the library once, on a database it creates and drops, and
 holds at most 6 sessions on it: 4 of the library's and 2 of its data source.
 
 A run that is killed or fails can leave databases and login roles behind. So can a durable worker whose

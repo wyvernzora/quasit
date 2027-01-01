@@ -3,8 +3,12 @@ import { relative } from 'node:path';
 import { escapePath } from 'tinyglobby';
 import { configDefaults, defineConfig } from 'vitest/config';
 
-/** How many processes run durable tests at once. Each holds up to 6 database sessions; at most 4. */
-const durableWorkers = 1;
+/**
+ * How many processes run durable tests at once. Four of them, with the processes their tests start, were seen to hold
+ * 37 database sessions together. PostgreSQL allows 100 unless told otherwise, which suites that run beside each other
+ * share.
+ */
+const durableWorkers = 4;
 const durableDirectory = `${import.meta.dirname}/packages/server/test/durable`;
 // Absolute, since a relative pattern is read from the directory given with `--dir`. Vitest matches with tinyglobby,
 // whose escape keeps a path with pattern characters a path.
