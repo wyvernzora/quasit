@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { afterEach, expect, it, vi } from "vitest";
 
-import { connectMcp } from "../mcp-server.js";
+import { openMcp } from "../mcp-server.js";
 import { serveRaw } from "../support/raw-mcp.js";
 
 afterEach(() => {
@@ -30,31 +30,41 @@ async function cancelling(cancelled: (response: ServerResponse) => void) {
     }
     return true;
   });
-  const [tool] = await connectMcp(server.url).list(AbortSignal.timeout(5000));
+  const { policy, close } = openMcp(server.url);
+  const [tool] = await policy.list(AbortSignal.timeout(5000));
   const controller = new AbortController();
   const call = tool?.execute({}, controller.signal);
   await started.promise;
-  return { closed: closed.promise, received: received.promise, controller, call };
+  return { closed: closed.promise, received: received.promise, controller, call, close };
 }
 
-it("closes a cancellation's response at once though the server holds its body open", async () => {
+it.each([
+  ["with a body", 202, "x"],
+  // Its status has none, but this server never ends it.
+  ["without a body", 205, undefined],
+])("closes a cancellation's response %s at once though the server holds it open", async (_, status, body) => {
   const { closed, controller, call } = await cancelling(response => {
-    response.writeHead(202).write("x");
+    response.writeHead(status, { "transfer-encoding": "chunked" }).flushHeaders();
+    if (body) {
+      response.write(body);
+    }
   });
   controller.abort();
   await expect(call).rejects.toThrow("Call failed for policy/slow");
   expect(await Promise.race([closed, delay(2000).then(() => "open")])).toBe("closed");
 });
 
-it("abandons a cancellation whose response headers never arrive after the SDK's request timeout", async () => {
-  const { closed, received, controller, call } = await cancelling(() => undefined);
+it("closes within five seconds though the server never answers a cancellation", async () => {
+  const { closed, received, controller, call, close } = await cancelling(() => undefined);
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   controller.abort();
   await expect(call).rejects.toThrow("Call failed for policy/slow");
+  const closing = close();
   await received;
-  await vi.advanceTimersByTimeAsync(59000);
+  await vi.advanceTimersByTimeAsync(4900);
   expect(await Promise.race([closed, Promise.resolve("open")])).toBe("open");
-  await vi.advanceTimersByTimeAsync(1000);
+  await vi.advanceTimersByTimeAsync(100);
   vi.useRealTimers();
+  expect(await Promise.race([closing.then(() => "closed"), delay(2000).then(() => "open")])).toBe("closed");
   expect(await Promise.race([closed, delay(2000).then(() => "open")])).toBe("closed");
 });

@@ -12,6 +12,9 @@ import {
 import { CancellableRequests, cancelledMethod } from "./cancellation.js";
 import { trackedResponse, trackRequest } from "./tracking.js";
 
+/** A session that closes waits for its cancellations, so a server that does not answer one holds it no longer. */
+const cancellationTimeoutMs = 5000;
+
 interface Message {
   id?: unknown;
   method?: unknown;
@@ -35,7 +38,7 @@ interface Message {
  * `cancel(id)` ends a request at once, as the cancellation does that the SDK sends for it some time later.
  * A cancellation has no guard, since it begins nothing and the host may have stopped the request itself. It is sent
  * once, for a request of this session that was written and has not ended, except `initialize`. Any other is taken
- * from the SDK and not sent.
+ * from the SDK and not sent. The end of the session does not end it, only its answer or five seconds do.
  * `close()` resolves once every request has ended, so it waits for whatever the SDK has not aborted by then.
  */
 export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessage?: GuardRequest) {
@@ -65,11 +68,16 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessa
     const message = messageOf(outgoing);
     if (message.method === cancelledMethod) {
       cancel(message.cancelled);
-      const tell: Send = signal => sender.send(url, { ...outgoing, signal });
-      return cancellable.tell(message.cancelled) ? headersOnly(tell, init.signal) : new Response(null, { status: 202 });
+      if (!cancellable.tell(message.cancelled)) {
+        return new Response(null, { status: 202 });
+      }
+      // Without the SDK's signal, which aborts as the session closes.
+      return headersOnly(signal => sender.send(url, { ...outgoing, signal }), cancellationTimeoutMs);
     }
     const send: Send = signal => sendGuarded(session, message, url, { ...outgoing, signal });
-    return message.id === undefined ? headersOnly(send, init.signal) : sendRequest(session, message, send, init.signal);
+    return message.id === undefined
+      ? headersOnly(send, DEFAULT_REQUEST_TIMEOUT_MSEC, init.signal)
+      : sendRequest(session, message, send, init.signal);
   };
   const answeredJson = (id: unknown) => answeredAsJson.delete(id);
   return { fetch: fetcher, settle, cancel, pending: () => tracked.size, answeredJson, close: sender.close };
@@ -177,11 +185,11 @@ function unredirected(response: Response) {
 }
 
 /** An exchange that carries no request needs only its status and headers, so its body is never read. */
-async function headersOnly(send: Send, given: RequestInit["signal"]) {
+async function headersOnly(send: Send, limitMs: number, given?: RequestInit["signal"]) {
   const deadline = new AbortController();
   const timer = setTimeout(() => {
     deadline.abort(new Error("No response headers"));
-  }, DEFAULT_REQUEST_TIMEOUT_MSEC);
+  }, limitMs);
   const signal = given ? AbortSignal.any([given, deadline.signal]) : deadline.signal;
   try {
     const response = unredirected(await send(signal));

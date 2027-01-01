@@ -70,6 +70,54 @@ it("tells the server once of a listing that its signal ends", async () => {
   expect(cancellation?.params?.requestId).toBe(list?.id);
 });
 
+/** A connection to a server that takes every call and answers none, but breaks the reply to `lost` off. */
+async function holdingCalls() {
+  const tools = ["held", "lost"].map(name => ({ name, inputSchema: object }));
+  const { methods, url } = await serveRaw(tools, ({ method, params }, response) => {
+    if (params?.name === "lost") {
+      response.destroy();
+    }
+    return method === "tools/call";
+  });
+  const { policy, close } = openMcp(url);
+  const [held, lost] = await policy.list(signal());
+  const controller = new AbortController();
+  const hold = async () => {
+    const call = held?.execute({}, controller.signal).catch((error: unknown) => error);
+    await vi.waitFor(() => {
+      expect(methods).toContain("tools/call");
+    }, 4000);
+    return { call };
+  };
+  return { methods, close, lost, controller, hold };
+}
+
+it.each([
+  ["right after the abort", false],
+  ["by an earlier listener of the abort", true],
+])("tells the server of an aborted call though its session is closed %s", async (_, isClosedFirst) => {
+  const { methods, close, controller, hold } = await holdingCalls();
+  let closing: Promise<void> | undefined;
+  controller.signal.addEventListener("abort", () => {
+    closing = isClosedFirst ? close() : undefined;
+  });
+  const { call } = await hold();
+  controller.abort();
+  await (closing ?? close());
+  expect(methods.slice(-2)).toEqual(["tools/call", "notifications/cancelled"]);
+  await expect(call).resolves.toBeInstanceOf(Error);
+});
+
+it("tells the server of an aborted call that was the last of a retired session", async () => {
+  const { methods, close, lost, controller, hold } = await holdingCalls();
+  const { call } = await hold();
+  await expect(lost?.execute({}, signal())).rejects.toThrow("Call failed for policy/lost");
+  controller.abort();
+  await expect(call).resolves.toBeInstanceOf(Error);
+  await close();
+  expect(methods.slice(-3)).toEqual(["tools/call", "tools/call", "notifications/cancelled"]);
+});
+
 it("does not cut short a call that outlasts the SDK's default request timeout", async () => {
   const slow = gated();
   const { url } = await serveMcp([slow.tool]);

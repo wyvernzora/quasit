@@ -26,24 +26,34 @@ export function endStreamsOnResponse(
   };
 }
 
-interface Network {
-  readonly answeredJson: (id: unknown) => boolean;
-  readonly cancel: (id: unknown) => void;
+/**
+ * End a request in the turn in which the SDK cancels it. Its cancellation takes several turns to come to the network,
+ * and until then the request could still be written. Answers a function that waits for the cancellations under way.
+ */
+export function endCancelledRequests(transport: StreamableHTTPClientTransport, cancel: (id: unknown) => void) {
+  const send = transport.send.bind(transport);
+  const underWay = new Set<Promise<void>>();
+  transport.send = (message, options) => {
+    if (Array.isArray(message) || !("method" in message && message.method === cancelledMethod)) {
+      return send(message, options);
+    }
+    cancel(message.params?.requestId);
+    const sending = send(message, options);
+    const ended = sending.catch(() => undefined).finally(() => underWay.delete(ended));
+    underWay.add(ended);
+    return sending;
+  };
+  return () => Promise.all(underWay);
 }
 
-/** Fail a request whose stream ends without its result, and end one in the turn in which the SDK cancels it. */
-export function endRequests(
+export function failRequestsOnStreamEnd(
   transport: StreamableHTTPClientTransport,
   awaiting: Set<unknown>,
-  { answeredJson, cancel }: Network,
+  answeredJson: (id: unknown) => boolean,
 ) {
   const send = transport.send.bind(transport);
   // The transport reports a request's stream ending, but the client does not ask, so that request would wait.
   transport.send = (message, options) => {
-    if (!Array.isArray(message) && "method" in message && message.method === cancelledMethod) {
-      // Its cancellation takes several turns to come to the network, and until then the request could still be written.
-      cancel(message.params?.requestId);
-    }
     if (Array.isArray(message) || !("method" in message && "id" in message)) {
       return send(message, options);
     }

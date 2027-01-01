@@ -15,9 +15,10 @@ export interface SessionLinks {
 
 export type Connect = (onClose: () => void, onRefusal: () => void) => McpLink;
 
-export function closeLink(links: SessionLinks, link: SharedLink) {
+/** It stays among the live ones until it has closed, so the close of the session waits for it too. */
+export async function closeLink(links: SessionLinks, link: SharedLink) {
+  await link.close();
   links.live.delete(link);
-  return link.close();
 }
 
 export function retireLink(links: SessionLinks, link: SharedLink) {

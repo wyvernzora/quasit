@@ -44,10 +44,12 @@ JSON-RPC error answer from the server fails only its call. Concurrent runs share
 a run still waiting for a handshake whose session is retired meanwhile connects again. The SDK's 60
 second request timeout covers its `initialize` request. For the `notifications/initialized` request
 that follows, and for every other message that is not a request, the connection waits at most the
-same 60 seconds for the response headers and never reads the response body. A run whose signal
-aborts stops waiting for the handshake at once, and a later run waits at most until those bounds
-before it connects again. `close()` closes every session at once, aborting a handshake or call
-still in progress, and resolves once no request is left on the network.
+same 60 seconds for the response headers, or 5 seconds for a cancellation, and never reads the
+response body. A run whose signal aborts stops waiting for the handshake at once, and a later run
+waits at most until those bounds before it connects again. `close()` closes every session at once,
+aborting a handshake or call still in progress, and resolves once no request is left on the network.
+It lets a cancellation that is due leave first, so a server that does not answer one can hold it for
+those 5 seconds.
 
 Each message is sent once, over the [sender](../connections/README.md#sending-a-request) of its
 session. A call whose reply is lost, or that is answered with a `421 Misdirected Request`, a
@@ -148,10 +150,9 @@ an output schema that returns no structured content, fail the call with `tool` a
 - Each list and call passes its abort signal to the SDK. The SDK's per-request timer is set to
   its maximum, about 24.8 days, so the run's deadline governs instead of the SDK's 60 second
   default. Aborting either closes its response stream and sends the server one cancellation, if the
-  request was written and had not ended. None is sent when the session closes right after the abort, or
-  closes with the aborted request because another call's failure had retired it: the end of the session
-  ends the cancellation first. An aborted `initialize` sends none either, as the protocol asks. The
-  host is not asked about a cancellation, which begins nothing.
+  request was written and had not ended. It is sent even if the session closes right after the abort.
+  An aborted `initialize` sends none, as the protocol asks. The host is not asked about a cancellation,
+  which begins nothing.
   A response stream also closes as soon as its result arrives, even if the server leaves it open.
 - Each HTTP response body is capped at 4 MiB (4,194,304 bytes), room for a 1 MiB result sent both
   as structured content and as text. Past the cap the call fails and the session is retired. The
