@@ -279,7 +279,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     expect(told).toEqual(
       asked.map(([method, path = ""], index) => ({
         ...{ level: "error", msg: "request failed", method, code: received[index]?.code },
-        route: path.replace("{reviewId}", ":reviewId"),
+        route: path.replace(/{(\w+)}/g, ":$1"),
       })),
     );
     told.length = 0;
