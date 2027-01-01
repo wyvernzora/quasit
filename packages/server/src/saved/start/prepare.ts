@@ -67,7 +67,14 @@ const queuedAs = (workflowID: string, { selectors, limits }: SavedRunBody, given
 });
 
 /** What the run needs beside what it was given: the secrets of its connections, and that nothing it uses is changing. */
-function needsOf({ situation, terms, given }: AllowedStart): Pick<PreparedStart, "secrets" | "gates"> {
+export function needsOf({
+  situation,
+  terms,
+  given,
+}: Pick<AllowedStart, "situation" | "terms"> & { readonly given: Pick<Given, "workflow"> }): Pick<
+  PreparedStart,
+  "secrets" | "gates"
+> {
   const ids = terms.connections.map(({ id }) => id);
   return {
     secrets: [...new Set(ids.flatMap(id => situation.connections.get(id)?.auth?.secret ?? []))],

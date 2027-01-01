@@ -11,7 +11,9 @@ export function property(schema: JsonObject, key: string): Json | undefined {
   return Object.hasOwn(properties, key) ? properties[key] : undefined;
 }
 
-function declaresArray(schema: Json | undefined) {
+/** Whether a task with this output schema can be polled. */
+export function declaresItems(output: JsonObject) {
+  const schema = property(output, "items");
   return !!schema && typeof schema === "object" && !Array.isArray(schema) && schema.type === "array";
 }
 
@@ -27,7 +29,7 @@ export function triggerSource(snapshot: ReadonlyMap<string, TaskRevision>, trigg
   if (!source) {
     throw fail("unknown_source", "/source", "Unknown source task");
   }
-  if (!declaresArray(property(source.output, "items"))) {
+  if (!declaresItems(source.output)) {
     throw fail("source_without_items", "/source", "The output schema of the source task declares no items array");
   }
   if (trigger.every === undefined) {

@@ -47,6 +47,10 @@ async function areThere(session: Queryable, secrets: readonly string[]) {
   return secrets.every(name => held.has(name));
 }
 
+/** Whether all that was given of connections still is, and no secret that they need is gone. */
+export const hasAccess = async (session: Queryable, given: Pick<PreparedStart, "authorities" | "secrets">) =>
+  (await areHeld(session, given.authorities)) && (await areThere(session, given.secrets));
+
 /** Locks the workspace and then the guard of the workflow, unless the transaction has them. */
 async function isAsPrepared(session: Queryable, admitting: Admitting, run: PreparedStart) {
   const { liveId } = await lockHeads(session);
@@ -54,8 +58,7 @@ async function isAsPrepared(session: Queryable, admitting: Admitting, run: Prepa
     liveId === run.activationId &&
     (!run.test || (await holdsNow(session, admitting, run.test))) &&
     (await isGuardSame(session, run)) &&
-    (await areHeld(session, run.authorities)) &&
-    (await areThere(session, run.secrets))
+    (await hasAccess(session, run))
   );
 }
 

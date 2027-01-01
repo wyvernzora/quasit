@@ -32,7 +32,7 @@ export interface AllowedStart {
 const ofRoot = (code: string, { root: id }: Given): Refusal => ({ code, kind: "task", id });
 
 /** A copy of the input, as the root takes it. */
-function acceptedInput({ given, situation }: AllowedStart): JsonObject | null {
+function acceptedInput({ given, situation }: Pick<AllowedStart, "given" | "situation">): JsonObject | null {
   const schema = situation.tasks.get(given.root)?.contract?.input;
   if (!schema) {
     throw new QuasitError(codes.internal, "A task without a contract has terms");
@@ -52,7 +52,10 @@ function acceptedInput({ given, situation }: AllowedStart): JsonObject | null {
   return input;
 }
 
-function selectorsOf(epoch: string, { given, basis, settings, evidence, terms }: AllowedStart): RunSelectors {
+function selectorsOf(
+  epoch: string,
+  { given, basis, settings, evidence, terms }: Omit<AllowedStart, "start">,
+): RunSelectors {
   const { selected, snapshotId } = basis;
   return {
     ...{ form: 1, epoch, origin: given.origin, basis: selected, settings },
@@ -76,7 +79,12 @@ function testRules(start: Start, { models }: RunTerms): SavedTestRules | null {
   return { answers: "answers" in start.given ? start.given.answers : null, modelGrants: models.grants };
 }
 
-const bodyOf = ({ epoch, tools }: Pick<Admitting, "epoch" | "tools">, allowed: AllowedStart): SavedRunBody => ({
+/** What a run is given, or a poll, in whose place a source is loaded. Throws a `RefusedStart` for another input. */
+export const bodyOf = (
+  { epoch, tools }: Pick<Admitting, "epoch" | "tools">,
+  allowed: Omit<AllowedStart, "start">,
+  test: SavedTestRules | null = null,
+): SavedRunBody => ({
   selectors: selectorsOf(epoch, allowed),
   authorities: allowed.terms.authorities.toSorted(authorityOrder),
   workflow: allowed.given.workflow?.id ?? null,
@@ -84,7 +92,7 @@ const bodyOf = ({ epoch, tools }: Pick<Admitting, "epoch" | "tools">, allowed: A
   input: acceptedInput(allowed),
   limits: allowed.terms.limits,
   tools: boundTools(tools, allowed.terms),
-  test: testRules(allowed.start, allowed.terms),
+  test,
 });
 
 /** The sealed argument of the run of this ID. Throws a `RefusedStart` for what it cannot be given. */
@@ -93,7 +101,7 @@ export async function sealedArgument(
   id: string,
   allowed: AllowedStart,
 ) {
-  const body = bodyOf(admitting, allowed);
+  const body = bodyOf(admitting, allowed, testRules(allowed.start, allowed.terms));
   try {
     const sealed = await sealSavedRun(id, body, admitting.keys);
     return { body, sealed, digest: digestOf(sealed) };

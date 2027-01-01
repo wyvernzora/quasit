@@ -36,16 +36,27 @@ const liveCheck = (reads: Admitting["reads"], live: ActivatedPair, situation: Si
     reachOf(situation, root).taskIds.flatMap(id => situation.tasks.get(id) ?? []),
   );
 
+/** All that these roots lead to under the settings, and the secrets that have a value now. */
+export async function situationUnder(
+  { reads, tools }: Pick<Admitting, "reads" | "tools">,
+  snapshotId: string,
+  settings: SavedSettings,
+  roots: readonly string[],
+) {
+  const tasks = await liveTasks(reads, snapshotId, roots);
+  const builtins = tools.map(({ id, tool }) => ({ id, name: tool.contract.name }));
+  return situationOf(settings, tasks, builtins, await heldSecrets(reads));
+}
+
 /** Throws a `RefusedStart` for a run that has no terms under these settings. They have to be read before this. */
 export async function allowedTerms(
-  { reads, tools }: Pick<Admitting, "reads" | "tools">,
+  admitting: Pick<Admitting, "reads" | "tools">,
   live: ActivatedPair,
   settings: SavedSettings,
   { snapshotId, asked, test }: StartBasis,
 ): Promise<Pick<AllowedStart, "situation" | "evidence" | "terms">> {
-  const tasks = await liveTasks(reads, snapshotId, [asked.root]);
-  const builtins = tools.map(({ id, tool }) => ({ id, name: tool.contract.name }));
-  const situation = situationOf(settings, tasks, builtins, await heldSecrets(reads));
+  const { reads } = admitting;
+  const situation = await situationUnder(admitting, snapshotId, settings, [asked.root]);
   const evidence = test?.evidence ?? (await liveCheck(reads, live, situation, asked.root));
   const authorities = await authorityRows(reads, authorityKeys(situation, asked.root));
   const outcome = outcomeOf({ situation, checked: evidence?.subject.tasks ?? [], authorities }, asked);
