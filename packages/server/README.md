@@ -828,9 +828,9 @@ locked.
 ## Opening of a server of saved tasks
 
 `openSavedServer` in `src/server/saved/open.ts` opens all that the sections from [Saved tasks and
-cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, but for polls, schedules,
-notices and what deletes old records and runs, and answers `api`, `runs`, `lost` and `close`. Only tests call it. The
-server that is served opens none of it, and the two cannot have one database at once.
+cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, but for polls, with what
+reads and deletes the runs, and answers `api`, `runs`, `lost` and `close`. Only tests call it. The server that is
+served opens none of it, and the two cannot have one database at once.
 
 It is given the URL of the database, the key of the receipts, that of the secrets and those of the sealed records, the
 log, the grace of a shutdown, whether to hold the runs, and what opens the one inference driver. It serves nothing by
@@ -840,33 +840,51 @@ itself. Whoever calls it serves `api`, and stops to do so before `close`.
 
 1. The keys, the log and the grace are looked at before anything is opened.
 2. The stores take the [lock](#one-server-per-database). From then on all that is decided goes through the session that
-   holds it. Reads and the local writes of runs have 10 sessions each of their own, where a statement may take 5 seconds
-   and a transaction 10.
+   holds it. Reads have 10 sessions of their own, and the local writes of runs, requests to cancel one and what deletes
+   old records and runs have 10 others, where a statement may take 5 seconds and a transaction 10. What opens sealed
+   records has as many as its readers have places, and one for the state of the workflows. The lists and figures of runs
+   use the library's client.
 3. The tables that are missing are created. An installation is made only in an empty database: records without a head
    fail the opening. `owner_generation` is raised, which tells what an earlier server left from what this one does.
-4. What is live is read, and the connections and the inference driver are opened.
+4. What is live is read, and the connections are opened, and the inference driver with the saved limit of its sessions.
 5. The one checker, and the checks of drafts and of selections. Who needs the checker waits for the one before.
-6. The [runs](#how-a-run-of-saved-tasks-is-carried-out), last, since a run that is taken up needs all of the above.
-   None begins before the opening has succeeded.
+6. The [runs](#how-a-run-of-saved-tasks-is-carried-out), since a run that is taken up needs all of the above. None
+   begins before the opening has succeeded.
+7. What the server does by itself: the follow-up of what is live, the
+   [collection of old records](#what-is-deleted-again), the [notices of failures](#notices-of-failures) and the
+   [deletion of old runs](#deletion).
+8. The [schedules](#schedules-of-saved-workflows), once a check of the live code has come to an answer or has failed
+   four times, which takes half a minute, or longer if a tool server does not answer. What a schedule starts before would
+   be refused for good. The opening does not wait for this.
 
 Only the configuration, the database, its lock and the inference driver fail the opening, which then closes what it had
-opened in the reverse order and rejects with the first failure. What is stored never does: the log and the API tell it.
+opened in the reverse order and rejects with the first failure. What is stored does not, and the log and the API tell
+of it. The one exception is the version of the settings that is live: if it is damaged, nothing can be opened by it.
+
 At the start, and after each publication and each change of the settings, a connection that could not be built is tried
 again, the limit of the inference sessions is set, each connection is asked for its tools, and then the live code is
-[checked again](#checks-of-live-code-after-a-release) if it has to be. What fails for a reason that can pass is tried
-again after 1, 5 and 30 seconds, and after that at the next change.
+[checked again](#checks-of-live-code-after-a-release) if it has to be. All of this is one look, and another change waits
+for its end. There is another look after 1, 5 and 30 seconds and then every minute, for as long as the check fails for
+a reason that can pass or a connection did not tell its tools the last time that it was asked, be it by that check.
+Once it has told them, the live code is checked again. So neither a tool server that starts late or fails for a while
+nor the claims of a server that died keep anything refused. A check with any other answer is not made again before the
+next change, and a connection that could not be built or whose secret has no value is not asked.
 
-| Line in the log              | When                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------------------- |
-| `connection not built`       | The connection named by `connectionId` cannot be used. Its `code` is that of the settings API. |
-| `tools not listed`           | That connection did not tell its tools. It is told once, until it has answered again.          |
-| `live settings not followed` | The live settings could not be read, four times in a row.                                      |
-| `live task refused`          | The live code was checked again and may not run. `taskId` names the task if one is at fault.   |
-| `live tasks not checked`     | That check could not be made, four times in a row.                                             |
-| `live tasks checked again`   | That check was accepted, which is no error.                                                    |
-| `saved tasks not checked`    | The check of a draft or of a selection failed.                                                 |
-| `runs held`                  | The server executes no run, for `reason`.                                                      |
-| `database lost`              | The lock is gone.                                                                              |
+The one local user may see each run that was admitted and that is not about to be deleted. An ID without a run is
+answered as such a one is. A conversation is told if the run was admitted with it and the live settings still allow it.
+
+Besides the lines that the sections of its parts name, the log has these:
+
+| Line in the log            | When                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `connection not built`     | The connection named by `connectionId` cannot be used. Its `code` is that of the settings API. |
+| `tools not listed`         | That connection did not tell its tools. It is told once, until it has answered again.          |
+| `live task refused`        | The live code was checked again and may not run. `taskId` names the task if one is at fault.   |
+| `live tasks not checked`   | What is live could not be read or checked, four times in a row.                                |
+| `live tasks checked again` | That check was accepted, now or at an earlier start of the release. It is no error.            |
+| `saved tasks not checked`  | The check of a draft or of a selection failed, and not because the server closes.              |
+| `runs held`                | The server executes no run, for `reason`.                                                      |
+| `database lost`            | The lock is gone.                                                                              |
 
 The tools that a connection last told are kept in memory. While its server cannot be asked, a check goes by them, and
 without them it finds the tools `unknown`.
@@ -875,15 +893,22 @@ without them it finds the tools `unknown`.
 
 `runs` is then `held` with the reason of [held runs](#held-runs). The server answers all reads, saves, checks, reviews,
 publications, changes of the settings and lookups, so that what is wrong can be repaired. A start is refused with `503`
-and `unavailable`, and no run is executed. The next opening decides anew whether to hold them.
+and `unavailable`, and no run is executed. A request to cancel a run is stored, and decided only once the runs are
+carried out again. No schedule starts anything, no failure is looked for or told, and no old run is deleted. Only old
+records are collected. The next opening decides anew whether to hold the runs, and tells what was not told.
 
 ### Order of the close
 
-`close` refuses each new command and read with `503` at once. Then it closes, one after the other, the checks with the
-checker, the runs with the grace that was given, the inference driver, the connections, the sessions and the stores with
-the lock. It goes on past what fails, and rejects with the first failure. The runs close what they send requests with.
-A second call ends the grace, and both answer the same. `abandoned` says that a run did not stop, for which the process
-has to end.
+`close` refuses each new command and read with `503` at once, and ends whatever a tool server is asked for a check.
+In the same moment it has no other run begin, and stops the checks with the checker and all that the server does by
+itself. The runs that go on have until the end of the grace that was given. What else is under way is waited for about
+10 seconds at most on the database, and half a minute for a deletion by the library. After all of that it closes, one
+after the other, the inference driver, the connections, the reads of sealed records, the sessions and the stores with
+the lock. A run that ends in the grace is looked at for its failure by the next server, since the database has all that
+this needs. It goes on past what fails, and rejects with the first failure. The runs close what they send requests
+with. A second call ends the grace, and both answer the same. `abandoned` says that a run did not stop, for which the
+process has to end. Nothing bounds the close while another session locks the rows of a run that the library deletes,
+since its shutdown waits for that, so whoever runs the process ends it by force after a time of its own.
 
 If the lock is lost, nothing can be started or stored any more. The server then closes without a grace, and `lost`
 resolves. Runs that were cut off are [taken up or marked](#evaluated-runs) by the next opening.
@@ -1584,9 +1609,9 @@ the polls that go on and resolves once nothing of them does.
 
 ## Decisions of schedules
 
-`src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only
-[the schedules of saved workflows](#schedules-of-saved-workflows) and
-[the entry of a run](#what-a-run-occupies-of-its-workflow) call it, and no server opens these yet: the served
+`src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only [the
+schedules of saved workflows](#schedules-of-saved-workflows) and [the entry of a
+run](#what-a-run-occupies-of-its-workflow) call it, and no server that is served opens these yet: the served
 [workflows](#workflows) keep the next time of a schedule in memory, and store nothing of it. It has two tables, and
 `discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
 
@@ -1619,13 +1644,14 @@ writes takes the session of one `decide`.
 
 ### Schedules of saved workflows
 
-`openSchedules` in `src/saved/schedules/` starts the runs that the schedules of the live settings name. No server opens
-it yet. It has one loop and no timer for a workflow, so a change of the settings has none to find. Each look reads what
-is live, and takes the workflows that are switched on and whose time has come, by the clock of the database. The next
-look comes at the nearest time that any schedule names, when `look` says that what is live has changed, once a slot is
-settled, and after ten seconds at the latest. So a clock that was set or a change that nobody told of is noticed within
-ten seconds. A look, the first one too, takes a time of the last 30 seconds. One that no look reaches by then, as while
-the process slept or when the clock was set forward, is gone without a line in the log.
+`openSchedules` in `src/saved/schedules/` starts the runs that the schedules of the live settings name. Only the
+[opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks) opens it. It has one loop and no timer for
+a workflow, so a change of the settings has none to find. Each look reads what is live, and takes the workflows that
+are switched on and whose time has come, by the clock of the database. The next look comes at the nearest time that
+any schedule names, when `look` says that what is live has changed, once a slot is settled, and after ten seconds at
+the latest. So a clock that was set or a change that nobody told of is noticed within ten seconds. A look, the first
+one too, takes a time of the last 30 seconds. One that no look reaches by then, as while the process slept or when
+the clock was set forward, is gone without a line in the log.
 
 The run of a slot is prepared outside a transaction, and the slot is decided in one. If nothing could be decided, it is
 asked for again every second until it is more than 30 seconds old: while a connection is being installed, when something
@@ -1646,7 +1672,8 @@ A slot that is no longer for its timer to decide has no line, as after a change 
 waits when the schedules are closed. `schedules not read` says once that what is live cannot be read, which is tried
 again every second, and `schedule not read` that one workflow has a schedule that this server does not understand.
 
-Open it after the installation of what is live and the host of the runs, and close it before them. `close` decides
+Open it after the installation of what is live, the host of the runs and the first
+[check of the live code](#checks-of-live-code-after-a-release), and close it before the installation. `close` decides
 nothing more and waits for what is being prepared or decided.
 
 ## Notices of failures
@@ -1678,16 +1705,17 @@ pending.
    nothing else can change. Anything else blocks them all, so the first that is found blocked by it answers for the
    rest, and once a minute it is looked for again. `blockers` answers what one of them waits for.
 
-It looks when it is opened, about once a second, and whenever its `look` is called. `onEnded` of
-[the host of the runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which a workflow may be
-given back, and neither waits for the other. Whoever stores the failure of anything but a run calls `ask`. A second
-finds nothing to do in two short reads. The log has one line for each decision, one when a failure begins to wait for a
-repair, with the codes of what blocks it, and one for what fails, as `notices_unavailable`, which is tried again. A
-failure that is dismissed while it waits gets no line for that. A listing of the library that has no answer after five
-seconds fails too, but the next one begins only when it has ended. So give it a client whose reads end, as that of
-`openSealedReads` does. After a commit whose outcome is not known it stops, as the lock of the server is lost with it.
-It needs the library's tables. Open it before the host and close it after that, before the stores: `close` waits for the
-run or the failure that is under way and leaves the rest to the next start.
+It looks when it is opened, about once a second, and whenever its `look` is called. `onEnded` of [the host of the
+runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which a workflow may be given back, and
+neither waits for the other. Whoever stores the failure of anything but a run calls `ask`. A second finds nothing to do
+in two short reads. The log has one line for each decision, one when a failure begins to wait for a repair, with the
+codes of what blocks it, and one for what fails, as `notices_unavailable`, which is tried again. A failure that is
+dismissed while it waits gets no line for that. A listing of the library that has no answer after five seconds fails
+too, but the next one begins only when it has ended. So give it a client whose reads end, as that of `openSealedReads`
+does, with a session for it. After a commit whose outcome is not known it stops, as the lock of the server is lost with
+it. It needs the library's tables, so open it after the host, and have `onEnded` find it once it is there. `close` waits
+for the run or the failure that is under way and leaves the rest to the next start, so it may come before the close of
+the host. It has to come before that of the stores.
 
 A decision is final: `admitted`, `dismissed` or `suppressed`, which is because there is no failure task (`disabled`) or
 it is the one that failed (`failure_task`). No failure is stored for a test or for a run that told of a failure, so look
