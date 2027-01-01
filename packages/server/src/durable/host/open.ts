@@ -22,7 +22,10 @@ type RunningHost = Pick<Evaluating, "keys" | "db" | "log" | "schedule">;
 export interface DurableHost extends Omit<PreparingHost, "driver" | "sender">, RunningHost {}
 
 /** As `DurableHost`, for runs of saved tasks, whose arguments say it. */
-export interface SavedDurableHost extends Omit<SavedPreparingHost, "driver" | "sender">, RunningHost {}
+export interface SavedDurableHost extends Omit<SavedPreparingHost, "driver" | "sender">, RunningHost {
+  /** Called, and never waited for, when a run may have ended: an attempt at one has, or its cancellation was decided. */
+  readonly onEnded?: () => void;
+}
 
 /** What the host opens and closes. */
 const opening = {
@@ -53,7 +56,17 @@ export function openSavedHost(
   const occupying: Occupying = {
     holdForCancel,
     takeOver: epoch => takeOver(sessions, epoch),
-    keepReleasing: releasing => keepReleasing(sessions, releasing),
+    keepReleasing: releasing => {
+      const { look, stop } = keepReleasing(sessions, releasing);
+      const lookToo = () => {
+        look();
+        // What it throws is its own, and nothing of the runs may end by it.
+        void Promise.resolve()
+          .then(host.onEnded)
+          .catch(() => undefined);
+      };
+      return { look: lookToo, stop };
+    },
   };
   const settings = { ...options, queues: [runQueue, testQueue], occupying };
   return openHost(host, opened => preparingSaved({ ...host, ...opened }), settings, replaced);
