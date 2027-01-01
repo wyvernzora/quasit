@@ -134,6 +134,14 @@ test("a request the server never answers fails at the 70-second deadline, as a f
   }
 });
 
+test("a request ends when who asked for it ends it, with their reason", async () => {
+  server();
+  const end = new AbortController();
+  const asked = api.listRuns({}, { via, signal: end.signal });
+  end.abort(new Error("Not wanted"));
+  await expect(asked).rejects.toThrow("Not wanted");
+});
+
 test("a write answered before the deadline settles on its answer, and a refusal is no failure without an answer", async () => {
   fakeDeadline();
   onTestFinished(() => {

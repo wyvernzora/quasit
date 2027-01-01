@@ -53,14 +53,14 @@ const untyped = ({ method, body }: RequestInit) => method === "POST" && body ===
 
 /**
  * What sends every request of the page, given as `via` to a function of the generated client: to the API on the page's
- * origin, failed when no whole answer comes by its deadline, as a write too.
+ * origin, failed when no whole answer comes by its deadline, as a write too, or when the caller's own signal ends it.
  */
 export const via: Sender = async (path, request) =>
   answer(
     await fetch(path, {
       ...request,
       ...(untyped(request) && { headers }),
-      signal: AbortSignal.timeout(deadlineMs),
+      signal: AbortSignal.any([AbortSignal.timeout(deadlineMs), ...(request.signal ? [request.signal] : [])]),
     }),
   );
 
