@@ -791,8 +791,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A lookup of a start asks only whether its sender may start anything.** `receipts.ts` in
   `packages/server/src/api/saved/` asks the `mayStart` of the services, since a receipt keeps nothing of
   what was asked for. Somebody who may no longer start that one task still learns the ID of the run that
-  they started. The server does not mount the lookup yet. A fix would store the subject of the start
-  beside its receipt.
+  they started, and how the poll stands that they began of a workflow. The server does not mount the
+  lookup yet. A fix would ask by the workflow or the task that the admission of the run and the row of
+  the poll name.
 - **A lookup refuses an ID from before a restore in other words than its command.** The command, sent
   again, answers 409 `restore_epoch`. The lookup of its ID (`receipts.ts` in
   `packages/server/src/api/saved/`) reads the ID with the epoch of now and answers 400 `malformed`.
@@ -1897,8 +1898,20 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   again while only its occupancy is left would be reserved and hold nothing.
 - **A poll whose command is given a second ID is answered `unavailable`.** Once the first poll has
   ended, `reservePoll` (`packages/server/src/store/polls/`) with the same receipt and another ID fails
-  on the unique key of `quasit_poll_attempt`. Nothing is written. Only a mistake of its caller leads
-  there. A fix would look for the receipt first and answer the poll that it has.
+  on the unique key of `quasit_poll_attempt`. Nothing is written. `requestPoll` finds the receipt first,
+  so only a mistake of another caller leads there. A fix would look for the receipt first and answer the
+  poll that it has.
+- **The answer to a stop of a poll does not say that one was asked for.** `stopPoll` in
+  `packages/server/src/api/saved/polls.ts` answers `running` until the poll has ended, as it does for a
+  poll that nobody stopped, and so does `GET /v2/polls/{decisionId}`. A fix would give the status of a
+  poll a member for it.
+- **Polls by hand are bounded by nothing but one for each workflow.** `requestPoll` in
+  `packages/server/src/saved/polls/command/request.ts` begins each at once, beside those of the timers,
+  and each takes transactions of the one session that decides. Many requests for one workflow are each
+  prepared too before all but one are refused. The sources of all polls, those of timers too, also load
+  their tasks one after another while the time of each runs, so some can use it up and fail. It takes
+  somebody who asks for very many at once. A fix would have them wait for a place as the polls of timers
+  do.
 - **A source whose stream is described by more than 1 MiB has its workflow never polled.**
   `encodeStream` in `packages/server/src/store/polls/encoded.ts` refuses the description, so the
   reservation throws and its caller gets an error in place of a refusal. The timer asks again after ten

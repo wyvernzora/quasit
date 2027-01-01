@@ -567,8 +567,8 @@ call to be made.
   or why, and neither does the receipt.
 - Whoever may start a workflow may have it polled, also while it is switched off. The answer comes once the poll is
   reserved, and does not wait for its source. The same request tells how that poll stands by then, and begins none.
-- One poll is told with the ID of its run to whoever has the right to read at all. Nothing tells of the cursor, of what
-  the source returned or of the text of an error.
+- One poll is told with the ID of its run to whoever has the right to read at all, and to whoever asked for it. Nothing
+  tells of the cursor, of what the source returned or of the text of an error.
 - To stop a poll takes the right to stop runs beside that to read. The answer does not wait for the source, so a poll
   that is to stop can still be `running`. One that was decided before stays as it is, and so does the run that it started.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
