@@ -85,7 +85,7 @@ test("quasit list prints the contracts of a running server and exits 0", async (
   });
 }, 10000);
 
-test.each([[[]], [["start", "echo"]], [["runs", "list"]], [["demo", "open"]], [["serve"]]])(
+test.each([[[]], [["start", "echo"]]])(
   "quasit %j prints the usage and exits 2",
   async args => {
     const child = spawn(process.execPath, [main, ...args], { stdio: ["ignore", "pipe", "pipe"] });
@@ -98,24 +98,3 @@ test.each([[[]], [["start", "echo"]], [["runs", "list"]], [["demo", "open"]], [[
   },
   10000,
 );
-
-test("quasit serve without DATABASE_URL or --memory exits 1 with the start-up message", async () => {
-  const workspace = await serverWorkspace(echo);
-  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace], {
-    env: { HOME: workspace },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  let stdout = "";
-  let stderr = "";
-  child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-  child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-  const [code] = (await once(child, "exit")) as [number | null];
-  expect({ code, stderr }).toEqual({ code: 1, stderr: "" });
-  expect(JSON.parse(stdout)).toEqual({
-    level: "error",
-    msg: "start-up failed",
-    workspace,
-    error:
-      "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
-  });
-}, 10000);

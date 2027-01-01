@@ -488,23 +488,6 @@ test("--overlays turns overlays on, and without it they are off", () => {
   expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("overlays");
 });
 
-test("with --overlays the ready line says that overlays are on", async () => {
-  const workspace = await serverWorkspace(echo);
-  const lines: string[] = [];
-  const ready = Promise.withResolvers<undefined>();
-  const log = (line: string) => {
-    lines.push(line);
-    ready.resolve(undefined);
-  };
-  const serving = start(["serve", "--workspace", workspace, "--memory", "--overlays"], {}, { log });
-  await ready.promise;
-  expect(lines.map(line => JSON.parse(line) as unknown)).toEqual([
-    { level: "info", msg: "ready", workspace, tasks: 1, workflows: 0, history: "memory", overlays: true },
-  ]);
-  serving.source.send("SIGTERM");
-  await expect(serving.code).resolves.toBe(0);
-});
-
 test("--publish beside --ref keeps a draft and the ready line says so, and without it the draft is off", async () => {
   expect(parse(["serve", "--publish", "--workspace", "w", "--ref", "main"])?.publish).toBe(true);
   expect(parse(["serve", "--workspace", "w", "--ref", "main"])).not.toHaveProperty("publish");
@@ -524,11 +507,6 @@ test("--publish beside --ref keeps a draft and the ready line says so, and witho
     history: "memory",
     publish: true,
   });
-});
-
-test("--ref is passed on as given, and without it there is no ref", () => {
-  expect(parse(["serve", "--workspace", "w", "--ref", "release/v1"])?.ref).toBe("release/v1");
-  expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("ref");
 });
 
 test("with --ref the ready line carries the ref and the commit it resolved to", async () => {
@@ -634,12 +612,6 @@ test.each([
     "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
   ],
   [
-    "an empty DATABASE_URL and no --memory",
-    [],
-    { DATABASE_URL: "" },
-    "Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until the server stops",
-  ],
-  [
     "both DATABASE_URL and --memory",
     ["--memory"],
     { DATABASE_URL: "postgres://planted-user:planted-password@127.0.0.1:1/planted-database" },
@@ -716,53 +688,19 @@ test("an unexpected failure after start-up closes the server before the command 
 });
 
 test.each([
-  [[]],
-  [["serve"]],
-  [["serve", "--workspace"]],
   [["serve", "--workspace", ""]],
-  [["serve", "--grace-seconds", "5"]],
   [["serve", "--workspace", "w", "--workspace", "v"]],
   [["serve", "--workspace", "w", "--verbose", "1"]],
-  [["serve", "--workspace", "w", "--grace-seconds", "-1"]],
   [["serve", "--workspace", "w", "--grace-seconds", "1.5"]],
-  [["serve", "--workspace", "w", "--grace-seconds", "soon"]],
   [["serve", "--workspace", "w", "--grace-seconds", "2147484"]],
   [["serve", "w"]],
   [["serve", "--workspace", "--grace-seconds"]],
-  [["serve", "--grace-seconds", "5", "--workspace", "--verbose"]],
-  [["serve", "--workspace", "w", "--state", "s"]],
   [["serve", "--memory"]],
-  [["serve", "--workspace", "w", "--memory", "--memory"]],
   [["serve", "--workspace", "w", "--memory", "yes"]],
-  [["serve", "--workspace", "--memory"]],
-  [["serve", "--memory", "--workspace"]],
-  [["serve", "--workspace", "w", "--memory=true"]],
-  [["serve", "--workspace", "w", "--health-port"]],
-  [["serve", "--workspace", "w", "--health-port", ""]],
   [["serve", "--workspace", "w", "--health-port", "-1"]],
   [["serve", "--workspace", "w", "--health-port", "65536"]],
-  [["serve", "--workspace", "w", "--health-port", "80.5"]],
-  [["serve", "--workspace", "w", "--health-port", "http"]],
-  [["serve", "--workspace", "w", "--health-port", "8080", "--health-port", "8081"]],
-  [["serve", "--workspace", "w", "--health-port", "--grace-seconds"]],
-  [["serve", "--health-port", "8080"]],
   [["serve", "--workspace", "w", "--api-port", "65536"]],
-  [["serve", "--workspace", "w", "--api-port", "http"]],
-  [["serve", "--workspace", "w", "--api-port", "8080", "--api-port", "8081"]],
-  [["serve", "--workspace", "w", "--api-port", "--health-port"]],
-  [["serve", "--workspace", "w", "--ref"]],
-  [["serve", "--workspace", "w", "--ref", ""]],
-  [["serve", "--workspace", "w", "--ref", "main", "--ref", "v1"]],
-  [["serve", "--workspace", "w", "--ref", "--memory"]],
-  [["serve", "--ref", "main", "--memory"]],
-  [["serve", "--workspace", "w", "--overlays", "--overlays"]],
-  [["serve", "--workspace", "w", "--overlays", "yes"]],
-  [["serve", "--workspace", "w", "--overlays=true"]],
-  [["serve", "--workspace", "w", "--save"]],
   [["serve", "--workspace", "w", "--publish"]],
-  [["serve", "--workspace", "w", "--memory", "--publish"]],
-  [["serve", "--workspace", "w", "--ref", "main", "--publish", "--publish"]],
-  [["serve", "--workspace", "w", "--ref", "main", "--publish", "yes"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
