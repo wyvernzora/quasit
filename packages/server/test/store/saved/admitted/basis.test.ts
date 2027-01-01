@@ -79,6 +79,7 @@ withPostgres("the check that an activation rests on", (url, databaseName) => {
       ["a snapshot of another activation", { ...changedOnce, snapshotId: second.snapshotId }, undefined],
     ];
     const found = await Promise.all(expected.map(async ([what, pair]) => [what, await publishedCheck(pool, pair)]));
-    expect(found).toEqual(expected.map(([what, , checked]) => [what, checked && ownChecks.get(checked.activationId)]));
+    const checkOf = ({ activationId }: ActivatedPair) => ({ activationId, validationId: ownChecks.get(activationId) });
+    expect(found).toEqual(expected.map(([what, , checked]) => [what, checked && checkOf(checked)]));
   });
 });

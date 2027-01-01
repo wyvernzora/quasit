@@ -49,11 +49,11 @@ async function differingCheck(db: Queryable, { basis, snapshot, settings, valida
     return undefined;
   }
   const pair = { activationId: basis.activationId, snapshotId: snapshot.id, settingsId: settings.id };
-  const checkId = await publishedCheck(db, pair);
-  if (checkId === undefined) {
+  const published = await publishedCheck(db, pair);
+  if (!published) {
     return "basis";
   }
-  return checkId === validation.id ? undefined : "validation";
+  return published.validationId === validation.id ? undefined : "validation";
 }
 
 /** That it has expired says nothing against a run that it admitted, so nobody asks here whether it still holds. */
