@@ -79,11 +79,6 @@ export function route(hash: string): Route {
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
 
-const runs: Route = { view: "runs" };
-
-/** The route the page shows for `at`: the runs, as for any unknown address, for a draft the server does not keep. */
-export const shownRoute = (at: Route, draftsOff: boolean) => (at.view === "draft" && draftsOff ? runs : at);
-
 /** The hash of the workflows list, narrowed to a folder unless it is `undefined`; "" is unsorted. */
 export const folderHash = (folder?: string) =>
   folder === undefined ? "#workflows" : "#workflows?" + new URLSearchParams({ folder }).toString();

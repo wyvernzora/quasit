@@ -1,4 +1,5 @@
 import { changedTasks } from "../draft/overlay.js";
+import type { DraftState } from "../draft/store.js";
 import { fileCount } from "../draft/words.js";
 import { Icon } from "../controls/icon.js";
 import { Reading } from "../controls/read-failure.js";
@@ -7,7 +8,10 @@ import { taskHash } from "../routes/hashes.js";
 import { owningPaths } from "../tasks/drafted.js";
 import { reloadTasks, useWorkingTasks } from "../tasks/working.js";
 
-import type { Props } from "./items.js";
+interface Props {
+  readonly draft: DraftState;
+  readonly close: () => void;
+}
 
 /** A row of the version menu. */
 export const row = "flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left";
@@ -25,7 +29,7 @@ const rowWords = (icon: "task" | "folder", name: string, files: number) => (
  * The draft's changes, by the task of the working state that owns each file, its row opening its Code tab; the files no
  * task owns; and Revert all, under the rows, which scroll.
  */
-export function Changes({ draft, close }: Omit<Props, "answer">) {
+export function Changes({ draft, close }: Props) {
   const tasks = useWorkingTasks();
   const changed = tasks.data && changedTasks(draft.files, owningPaths(tasks));
   return (

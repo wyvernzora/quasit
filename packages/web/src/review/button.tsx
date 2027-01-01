@@ -1,11 +1,14 @@
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
-import { useDraftState } from "../draft/store.js";
+import { useChangedTasks } from "../version/changed-tasks.js";
 
-/** The header's Review, in publish's violet, while the draft changes any file: it opens the draft's review. */
+/**
+ * The header's Review, in publish's violet, while the draft changes any task or could not be read: it opens the draft's
+ * review, for which the server reads it itself.
+ */
 export function ReviewButton() {
-  const { files } = useDraftState();
-  if (files.size === 0) {
+  const { value, error } = useChangedTasks();
+  if (!value && error === undefined) {
     return null;
   }
   return (

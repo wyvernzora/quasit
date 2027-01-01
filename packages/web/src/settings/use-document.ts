@@ -28,12 +28,11 @@ export function settingsKey(at: Pick<Route, "view" | "connection">) {
 
 /**
  * The settings document as the workflows, tasks, runs, notifications and connections screens, the draft's review and the
- * header's problems share it, so one request serves them all. It is read when the page loads, each time `screen`, a `settingsKey`, changes
- * to one of those screens or another connection's page, when another commit is shown, `round` counting those, since
- * its problems are judged against that commit's tasks, and on `reload`, never on a timer, and a stored write's answer
- * replaces it.
+ * header's problems share it, so one request serves them all. It is read when the page loads, each time `screen`,
+ * a `settingsKey`, changes to one of those screens or another connection's page, and on `reload`, never on a timer, and
+ * a stored write's answer replaces it.
  */
-export function useSettings(screen: string | undefined, round: number) {
+export function useSettings(screen: string | undefined) {
   const [state, setState] = useState<WorkflowsState>({});
   const load = () =>
     readSettings().then(
@@ -55,7 +54,7 @@ export function useSettings(screen: string | undefined, round: number) {
     setState(reading);
     return load();
   };
-  useReads(screen, round, mayRead(state), reload);
+  useReads(screen, reload);
   /**
    * Write a whole document over the version it was read at and settle on what came of it. A stored document replaces
    * the one held; a `409 conflict` reads the document again and settles with that read; any other refusal keeps the
@@ -75,10 +74,10 @@ export function useSettings(screen: string | undefined, round: number) {
   return { state, write, reload };
 }
 
-/** When the document is read: as the page loads, each time `screen` or `round` changes. */
-function useReads(screen: string | undefined, round: number, idle: boolean, reload: () => unknown) {
+/** When the document is read: as the page loads and each time `screen` changes. */
+function useReads(screen: string | undefined, reload: () => unknown) {
   // The first render reads whether or not the view is open, since the header shows the problems from the start. After
-  // it, failed or not, only opening a screen that shows the document reads it, or another commit.
+  // it, failed or not, only opening a screen that shows the document reads it.
   const first = useRef(true);
   useEffect(() => {
     if (screen !== undefined || first.current) {
@@ -86,14 +85,6 @@ function useReads(screen: string | undefined, round: number, idle: boolean, relo
     }
     first.current = false;
   }, [screen]);
-  // A request in flight may answer for the round before, so this waits for it.
-  const readAt = useRef(round);
-  useEffect(() => {
-    if (readAt.current !== round && idle) {
-      readAt.current = round;
-      reload();
-    }
-  }, [round, idle]);
 }
 
 /**

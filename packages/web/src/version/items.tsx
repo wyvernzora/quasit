@@ -1,58 +1,52 @@
-import type { ReadCommit200 } from "@quasit/api";
-
-import { ConsoleButton } from "../controls/button.js";
-import { loadDraft, retry, type DraftState } from "../draft/store.js";
-import { publishedSub } from "../draft/words.js";
 import { Icon } from "../controls/icon.js";
 import { ReadFailure } from "../controls/read-failure.js";
+import { counted } from "../draft/words.js";
+import { draft, live } from "../saved/members.js";
+import { refreshWorkspace } from "../saved/workspace.js";
 
-import { Changes, row } from "./changes.js";
-import { versionText } from "./commit.js";
-
-export interface Props {
-  readonly answer: ReadCommit200;
-  readonly draft: DraftState;
-  readonly close: () => void;
-}
+import { row } from "./changes.js";
+import { liveVersion } from "./live-version.js";
+import { type Shown, versionSub } from "./words.js";
 
 /**
- * The menu's entries: the version the server runs, with when its commit was made; on a server that keeps a draft, why a
- * write or a revert could not be stored and why the draft could not be read, each with Try again, then the draft's
- * changes by task, or that there are none.
+ * What the button opens: the version that is live, with when it became so, and why it or the draft could not be read,
+ * with the count that the button then has no place for, or that the draft has no changes.
  */
-export function VersionItems({ answer, draft, close }: Props) {
-  const { label, commit } = versionText(answer);
-  const sub = answer.commit === undefined ? commit : publishedSub(answer.commit, answer.committedAt, Date.now());
+export function VersionItems({ version, changed, unread }: Shown) {
+  const isRead = changed.error === undefined && unread === undefined;
   return (
     <>
       <div className={row}>
         <Icon name="cap3" className="mt-0.5" />
         <span>
-          <span className="block font-bold">{label}</span>
-          {sub !== undefined && <span className="block text-[12.5px] text-muted-foreground">{sub}</span>}
+          <span className="block font-bold">Published</span>
+          <span className="block text-[12.5px] text-muted-foreground">{versionSub(version, Date.now())}</span>
         </span>
       </div>
-      {draft.failure !== undefined && (
-        <p role="alert" className="flex flex-wrap items-center gap-2.5 px-2.5 py-2 text-[12.5px] text-bad">
-          {draft.failure}
-          <ConsoleButton role="menuitem" small onClick={retry}>
-            Try again
-          </ConsoleButton>
-        </p>
-      )}
-      {draft.status !== "off" && draft.error !== undefined && (
-        <div className="px-2.5 py-2 text-[12.5px]">
-          <ReadFailure what="The draft" error={draft.error} onRetry={() => void loadDraft()} />
-        </div>
-      )}
-      {draft.status === "read" &&
-        (draft.files.size > 0 ? (
-          <Changes draft={draft} close={close} />
-        ) : (
-          <p className="px-2.5 pt-1 pb-2 text-[12.5px] text-muted-foreground">
-            No changes. Editing a task’s code starts a draft.
-          </p>
-        ))}
+      {!isRead && changed.value ? (
+        <p className={note}>{counted(changed.value, "changed task") + " in the draft, as it was read last."}</p>
+      ) : null}
+      {changed.error !== undefined && failure("The draft", changed.error, rereadSets)}
+      {unread !== undefined && failure("What is live", unread, rereadVersion)}
+      {changed.value === 0 && isRead && <p className={note}>No changes. Editing a task’s code starts a draft.</p>}
     </>
   );
+}
+
+const note = "px-2.5 pt-1 pb-2 text-[12.5px] text-muted-foreground";
+
+const failure = (what: string, error: string, onRetry: () => void) => (
+  <div className="px-2.5 py-2 text-[12.5px]">
+    <ReadFailure what={what} error={error} onRetry={onRetry} />
+  </div>
+);
+
+function rereadVersion() {
+  void refreshWorkspace();
+  void liveVersion.refresh();
+}
+
+function rereadSets() {
+  void draft.refresh();
+  void live.refresh();
 }

@@ -1,11 +1,8 @@
 import { IconSprite } from "../controls/icon.js";
 import { FlightDialog } from "../review/flight/dialog.js";
 import { ToastProvider } from "../controls/toast.js";
-import { useDraftsOff } from "../draft/store.js";
-import { shownRoute } from "../routes/hashes.js";
 import { useRoute } from "../routes/use-address.js";
 import { settingsKey, useSettings } from "../settings/use-document.js";
-import { usePublished } from "../version/published.js";
 
 import { keptScreens, shownScreens } from "./screens.js";
 import { ConsoleSidebar } from "./sidebar.js";
@@ -18,8 +15,8 @@ import { ConsoleHeader } from "./header.js";
  * error only where it is shown, and the others keep theirs.
  */
 export function App() {
-  const route = shownRoute(useRoute(), useDraftsOff());
-  const settings = useSettings(settingsKey(route), usePublished().round);
+  const route = useRoute();
+  const settings = useSettings(settingsKey(route));
   const problems = settings.state.answer?.problems;
   return (
     <ToastProvider>

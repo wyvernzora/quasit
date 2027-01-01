@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { codeHash, commitHash, route, runHash, shownRoute, taskHash } from "../../src/routes/hashes.js";
+import { codeHash, commitHash, route, runHash, taskHash } from "../../src/routes/hashes.js";
 
 test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
   expect(route("#tasks")).toEqual({ view: "tasks" });
@@ -15,12 +15,8 @@ test("a hash names the tasks, the workflows, or the runs with a run and one of i
   expect(route("#runs/%E0")).toEqual({ view: "runs" });
 });
 
-test("a hash names the draft's review, which shows the runs on a server that keeps no draft", () => {
-  const review = route("#draft");
-  expect(review).toEqual({ view: "draft" });
-  expect(shownRoute(review, false)).toBe(review);
-  expect(shownRoute(review, true)).toEqual({ view: "runs" });
-  expect(shownRoute(route("#tasks"), true)).toEqual({ view: "tasks" });
+test("a hash names the draft's review", () => {
+  expect(route("#draft")).toEqual({ view: "draft" });
 });
 
 test("each ID is escaped on its own, so a slash in one cannot name another segment", () => {
