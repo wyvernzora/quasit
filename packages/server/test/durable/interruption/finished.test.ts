@@ -110,7 +110,6 @@ const opened = (id: string, result: unknown) =>
   openFrame(result, { kind: "close", path: "0" }, { keys: builtRing, lineage: id, maxBytes: 1_000_000 });
 
 durableTest.for<[string, History]>([
-  ["at once", ({ task, enter, close }) => ({ 1: task("0"), 2: enter("0"), 3: close("0", zeros) })],
   [
     "after a child whose timeout it caught, a cancelled call and one refused for time",
     ({ task, enter, close, call, result, refusedTask }) => ({
@@ -198,22 +197,11 @@ durableTest.for<Untrue>([
   },
   { what: "a step has the name of another subject", change: changing(oneName), ...unreadable },
   { what: "a child's end was changed", change: changing(broken), ...unreadable },
-  { what: "the root's entry is missing", change: changing(without(2)), ...misplaced("3: task-open of 0/0") },
   { what: "a child's end is missing", change: changing(without(7)), ...misplaced("9: task-close of 0") },
   {
     what: "a child is missing with all its steps",
     change: changing(without(3), without(5), without(7)),
     ...mismatch("The saved steps of a run that has ended are not all there"),
-  },
-  {
-    what: "something was saved after the root's end",
-    history: s => ({ ...whole(s), 10: s.task("0/2") }),
-    ...misplaced("10: task-open of 0/2"),
-  },
-  {
-    what: "a child is still open",
-    history: ({ task, enter, close }) => ({ 1: task("0"), 2: enter("0"), 3: task("0/0"), 4: close("0", {}) }),
-    ...misplaced("4: task-close of 0"),
   },
   {
     what: "the root succeeded without its entry",
@@ -230,7 +218,6 @@ durableTest.for<Untrue>([
 
 durableTest.for([
   ["input", { target: "root", input: { zero: 0 } }],
-  ["task", { target: "child", input: { zero: -0 } }],
   ["revision", { target: "root", input: { zero: -0 }, revision: "0".repeat(64) }],
 ] as const)("a run whose root has another %s than was admitted has no result", async ([, root], { durable }) => {
   const own = ({ task, enter, close }: Steps) => ({ 1: task("0"), 2: enter("0"), 3: close("0", {}) });

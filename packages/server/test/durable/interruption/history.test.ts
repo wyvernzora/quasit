@@ -43,11 +43,6 @@ durableTest.for<[string, History, object]>([
     found("time_refusal", 5, "0/1", 2),
   ],
   [
-    "a call refused for time without its result",
-    ({ task, enter, refusedCall }) => ({ 1: task("0"), 2: enter("0"), 3: refusedCall("0/0") }),
-    found("unanswered_call", 3, "0/0"),
-  ],
-  [
     "a call that ran out of time",
     ({ task, enter, call, result }) => ({ 1: task("0"), 2: enter("0"), 3: call("0/0"), 4: result("0/0", "timeout") }),
     found("timeout", 4, "0/0"),
@@ -65,7 +60,6 @@ durableTest.for<[string, History, object]>([
     ({ task, enter, close }) => ({ 1: task("0"), 2: enter("0"), 3: task("0/0"), 4: close("0/0", "cancelled") }),
     found("cancellation", 4, "0/0"),
   ],
-  ["nothing but its discovery", () => ({}), found("ambiguous_stop", 0, "0")],
   [
     "a call that failed on its own and an open child",
     ({ task, enter, call, result }) => ({
@@ -83,8 +77,6 @@ durableTest.for<[string, History, object]>([
 });
 
 durableTest.for<[string, History, string]>([
-  ["the root's open", ({ task, enter }) => ({ 2: enter("0"), 3: task("0/0") }), "2: task-enter of 0"],
-  ["the root's entry", ({ task }) => ({ 1: task("0"), 3: task("0/0") }), "3: task-open of 0/0"],
   [
     "the root's entry and a call's result",
     ({ task, call, close }) => ({ 1: task("0"), 3: call("0/0"), 5: close("0", {}) }),

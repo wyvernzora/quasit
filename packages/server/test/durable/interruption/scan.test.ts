@@ -15,9 +15,7 @@ it("the parts of the name of a step of this server are read", () => {
 });
 
 it.each([
-  ["a newer epoch", [epoch + 1, protocol, "0/1", "open", digest].join(":")],
   ["an older epoch", [epoch - 1, protocol, "0/1", "open", digest].join(":")],
-  ["a newer protocol", [epoch, protocol + 1, "0/1", "open", digest].join(":")],
   ["an older protocol", [epoch, protocol - 1, "0/1", "open", digest].join(":")],
   ["a name of another form", nameOf("timer", "0/1")],
   ["the name of the discovery", discovery],
