@@ -1737,6 +1737,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -1781,6 +1784,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -1858,6 +1864,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -1906,6 +1915,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -1976,6 +1988,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2027,6 +2042,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2074,6 +2092,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2118,6 +2139,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2175,6 +2199,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2238,6 +2265,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2310,6 +2340,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2380,6 +2413,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2497,6 +2533,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2542,6 +2581,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2645,6 +2687,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2679,6 +2724,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2725,6 +2773,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2784,6 +2835,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -2832,6 +2886,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2891,6 +2948,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -2957,6 +3017,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3018,6 +3081,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3077,6 +3143,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3134,6 +3203,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3190,6 +3262,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3238,6 +3313,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3284,6 +3362,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -3333,6 +3414,9 @@
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3380,6 +3464,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
+          },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
           },
@@ -3411,6 +3498,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -3470,6 +3560,9 @@
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/SavedUnauthenticated"
           },
           "403": {
             "$ref": "#/components/responses/SavedForbidden"
@@ -8105,6 +8198,7 @@
             "type": "string",
             "enum": [
               "invalid",
+              "unauthenticated",
               "forbidden",
               "not_found",
               "method_not_allowed",
@@ -11588,8 +11682,18 @@
           }
         }
       },
+      "SavedUnauthenticated": {
+        "description": "`unauthenticated`: the server asks for the token of the proxy in front of it, and the request has none that is valid. The answer does not say why. Nothing of the request was looked at.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SavedFailure"
+            }
+          }
+        }
+      },
       "SavedForbidden": {
-        "description": "`forbidden`: the `Host` header names another host than `localhost`, `127.0.0.1` or `[::1]`, or the caller may not do this, and then nothing of the body is read. The right is looked at again before the answer. A caller who lost it by then gets this answer too, also where what was asked for has been done.\n",
+        "description": "`forbidden`: the server asks for no token and the `Host` header names another host than `localhost`, `127.0.0.1` or `[::1]`, or the caller may not do this, and then nothing of the body is read. The right is looked at again before the answer. A caller who lost it by then gets this answer too, also where what was asked for has been done.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -11669,7 +11773,7 @@
         }
       },
       "SavedUnavailable": {
-        "description": "`unavailable`: the server has not started, cannot reach its database or could not finish a check, what the check for a review or for a change of the settings goes by changed meanwhile, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.\n",
+        "description": "`unavailable`: the server has not started, cannot reach its database, cannot get the keys of the proxy in front of it or could not finish a check, what the check for a review or for a change of the settings goes by changed meanwhile, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.\n",
         "content": {
           "application/json": {
             "schema": {

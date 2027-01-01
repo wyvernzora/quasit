@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `unavailable`: the server has not started, cannot reach its database or could not finish a check, what the check for a review or for a change of the settings goes by changed meanwhile, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.
+ * `unavailable`: the server has not started, cannot reach its database, cannot get the keys of the proxy in front of it or could not finish a check, what the check for a review or for a change of the settings goes by changed meanwhile, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.
  */
 export type SavedUnavailableResponse = SavedFailure;

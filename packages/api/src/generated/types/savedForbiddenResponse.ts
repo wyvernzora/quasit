@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `forbidden`: the `Host` header names another host than `localhost`, `127.0.0.1` or `[::1]`, or the caller may not do this, and then nothing of the body is read. The right is looked at again before the answer. A caller who lost it by then gets this answer too, also where what was asked for has been done.
+ * `forbidden`: the server asks for no token and the `Host` header names another host than `localhost`, `127.0.0.1` or `[::1]`, or the caller may not do this, and then nothing of the body is read. The right is looked at again before the answer. A caller who lost it by then gets this answer too, also where what was asked for has been done.
  */
 export type SavedForbiddenResponse = SavedFailure;

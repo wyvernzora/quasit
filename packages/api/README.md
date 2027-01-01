@@ -66,7 +66,7 @@ tool an agent can call, which skip or mangle what does not follow these rules:
   `description` adds what a person needs: preconditions, what is stored and what each refusal
   means.
 - There is no `servers` entry: a client calls the origin it fetched the document from. There is
-  no `securitySchemes`: the server authenticates nobody, which the root `security: []` states.
+  no `securitySchemes`: a client has no credentials to send, which the root `security: []` states.
 - Every success is an explicit `200`, `201`, `202` or `204`. A `200` or `201` body is an object
   schema at the top level, not a bare `oneOf` or `allOf`. Each error status is listed with the
   shared `Failure` schema, never as `default`.

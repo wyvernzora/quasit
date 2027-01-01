@@ -9,7 +9,7 @@ info:
   license:
     name: MIT
     identifier: MIT
-# Nobody is authenticated: an empty list says so, and no security scheme is defined.
+# No client has credentials to send: an empty list says so, and no security scheme is defined.
 security: []
 paths:
   /openapi.json:
@@ -1352,6 +1352,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SavedWorkspace' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -1379,6 +1380,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SelectionRead' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -1418,6 +1420,7 @@ paths:
                     $ref: '#/components/schemas/SavedId'
                     description: Present when earlier ones follow.
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -1444,6 +1447,7 @@ paths:
               schema: { $ref: '#/components/schemas/PublicationCompleted' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -1480,6 +1484,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TaskChangePage' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -1510,6 +1515,7 @@ paths:
               schema: { $ref: '#/components/schemas/SaveCompleted' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '409': { $ref: '#/components/responses/SavedConflict' }
         '410': { $ref: '#/components/responses/SavedExpired' }
@@ -1534,6 +1540,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/DraftCheck' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -1561,6 +1568,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SelectionChecked' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '409': { $ref: '#/components/responses/SavedConflict' }
         '413': { $ref: '#/components/responses/SavedLimit' }
@@ -1590,6 +1598,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SelectionChecked' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -1622,6 +1631,7 @@ paths:
               schema: { $ref: '#/components/schemas/ReviewOpened' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -1659,6 +1669,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Examination' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -1695,6 +1706,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Acknowledgement' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -1759,6 +1771,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedRunPage' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -1786,6 +1799,7 @@ paths:
               schema: { $ref: '#/components/schemas/StartCompleted' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '409': { $ref: '#/components/responses/SavedConflict' }
         '410': { $ref: '#/components/responses/SavedExpired' }
@@ -1825,6 +1839,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedRunStats' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '422': { $ref: '#/components/responses/SavedRejected' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -1846,6 +1861,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SpentTokens' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -1876,6 +1892,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ToldRun' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -1908,6 +1925,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedTask' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -1930,6 +1948,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TestResult' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -1960,6 +1979,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CancelAnswer' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '413': { $ref: '#/components/responses/SavedLimit' }
@@ -1996,6 +2016,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PollBegun' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -2028,6 +2049,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedPoll' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '500': { $ref: '#/components/responses/SavedInternal' }
@@ -2058,6 +2080,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/SavedPoll' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '413': { $ref: '#/components/responses/SavedLimit' }
@@ -2090,6 +2113,7 @@ paths:
               schema: { $ref: '#/components/schemas/FoundReceipt' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '410': { $ref: '#/components/responses/SavedExpired' }
         '413': { $ref: '#/components/responses/SavedLimit' }
@@ -2122,6 +2146,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PendingNoticePage' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -2150,6 +2175,7 @@ paths:
               schema: { $ref: '#/components/schemas/DismissalCompleted' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '404': { $ref: '#/components/responses/SavedNotFound' }
         '409': { $ref: '#/components/responses/SavedConflict' }
@@ -2173,6 +2199,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LiveSettings' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -2199,6 +2226,7 @@ paths:
               schema: { $ref: '#/components/schemas/SettingsChanged' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '409': { $ref: '#/components/responses/SavedConflict' }
         '410': { $ref: '#/components/responses/SavedExpired' }
@@ -2223,6 +2251,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ToolList' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -2241,6 +2270,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SavedWorkflowStates' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
@@ -2279,6 +2309,7 @@ paths:
               schema: { $ref: '#/components/schemas/CursorChoiceCompleted' }
         '202': { $ref: '#/components/responses/SavedPending' }
         '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
         '403': { $ref: '#/components/responses/SavedForbidden' }
         '409': { $ref: '#/components/responses/SavedConflict' }
         '410': { $ref: '#/components/responses/SavedExpired' }
@@ -4699,6 +4730,7 @@ components:
           type: string
           enum:
             - invalid
+            - unauthenticated
             - forbidden
             - not_found
             - method_not_allowed
@@ -6519,11 +6551,16 @@ components:
       content: &savedFailure
         application/json:
           schema: { $ref: '#/components/schemas/SavedFailure' }
+    SavedUnauthenticated:
+      description: >
+        `unauthenticated`: the server asks for the token of the proxy in front of it, and the request
+        has none that is valid. The answer does not say why. Nothing of the request was looked at.
+      content: *savedFailure
     SavedForbidden:
       description: >
-        `forbidden`: the `Host` header names another host than `localhost`, `127.0.0.1` or
-        `[::1]`, or the caller may not do this, and then nothing of the body is read. The
-        right is looked at again before the answer. A caller who lost it by then gets this answer
+        `forbidden`: the server asks for no token and the `Host` header names another host than
+        `localhost`, `127.0.0.1` or `[::1]`, or the caller may not do this, and then nothing of the
+        body is read. The right is looked at again before the answer. A caller who lost it by then gets this answer
         too, also where what was asked for has been done.
       content: *savedFailure
     SavedNotFound:
@@ -6586,8 +6623,9 @@ components:
       content: *savedFailure
     SavedUnavailable:
       description: >
-        `unavailable`: the server has not started, cannot reach its database or could not finish a
-        check, what the check for a review or for a change of the settings goes by changed
+        `unavailable`: the server has not started, cannot reach its database, cannot get the keys of
+        the proxy in front of it or could not finish a check, what the check for a review or for a
+        change of the settings goes by changed
         meanwhile, or what a start needs is being replaced or changed each time the run was
         prepared. `busy`: the server does too much at once. Whether a command was carried out is
         then not known: send the very same request again.

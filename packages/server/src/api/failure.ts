@@ -6,6 +6,7 @@ import { codes, QuasitError, RunError } from "@quasit/core";
 /** The status of each code the API answers with. Any other code is answered as `internal`. */
 const statuses: Readonly<Record<string, ContentfulStatusCode>> = {
   [codes.invalid]: 400,
+  unauthenticated: 401,
   forbidden: 403,
   overlays_off: 403,
   publish_off: 403,
