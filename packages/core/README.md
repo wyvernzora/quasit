@@ -549,6 +549,11 @@ It does not promise more than that:
 - Once a limit or its deadline has stopped a task, every call of the task that has no answer yet
   rejects with that stop, in the order the calls were issued and one that had already been refused
   included, where the served engine answers some of them otherwise, though the run ends the same.
+- The record does not tell a write that may have happened from one that never left. Of a tool that was called
+  and whose task ends before it answers, `timeout` is recorded if the time ran out, `limit` if a limit was
+  passed and `cancelled` if the task simply returned. A call that never began is recorded as `cancelled` too,
+  or as `limit` if a limit stopped its task. So `timeout` says that the call had its turn, and no code says that
+  its tool sent anything. If the task simply returned, the run itself can be `succeeded`.
 - A tool that changes the run's own database inside a transaction is not supported. A result takes
   its position when the call is issued, so a writer that owns a session from then on would hold it
   while the call waits for its turn.

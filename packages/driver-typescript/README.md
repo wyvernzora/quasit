@@ -119,7 +119,9 @@ long list runs at most that many at once. Exhausted depth, call and byte budgets
 Cancellation releases the waiting caller promptly. The sandbox stops its worker and
 discards late replies. The engine drains dispatched calls before disposal, so a host
 operation that ignores cancellation can delay shutdown. Use `onUncertainEffect` to
-identify an interrupted host operation and reconcile it before retrying.
+identify an interrupted host operation and reconcile it before retrying. A run that
+[`evaluateRun`](../core/README.md#evaluating-a-run-against-a-journal) evaluates has no
+`onUncertainEffect`, and its record does not tell such an operation from one that never began.
 
 ### Dates
 
