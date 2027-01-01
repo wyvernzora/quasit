@@ -666,12 +666,19 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
   the failure is kept. An ID of 2,600 random bytes was stored. Nothing uses the tables yet. A fix
   would bound the ID where a connection is named, or key the tables by a digest of it.
-- **A run that was interrupted at its deadline is recorded as a timeout, while its summary calls it
-  interrupted.** `failureReason` in `packages/server/src/runs/episodes/ended-run.ts` gives `timeout`
-  for any failed, cancelled or interrupted run with a proven deadline. `classify` in
-  `packages/server/src/durable/history/summary/classification.ts` reads a stop only on a cancelled
-  run. The failure is recorded either way, under two names. Nothing calls `recordEndedRun` yet. A fix
-  would decide one rule for both.
+- **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
+  `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
+  pending or ended with an error. If the library cancels a marked run before it ends, the run is
+  `failed` with the cause `timeout` or `stopped_unknown`, in its summary and in its stored failure
+  alike. Nothing calls `recordEndedRun` yet. A fix would read the mark before the stop of a cancelled
+  run, unless an operator stopped it.
+- **The stored failure of a run that passed its own time limit does not say so.** Such a run ends with
+  an error, which `classify` in `packages/server/src/durable/history/summary/classification.ts` calls
+  `failed` without a cause, so `failureReason` in `packages/server/src/runs/episodes/ended-run.ts`
+  stores `failed`. `timeout` is given only to a run that the library cancelled and whose deadline is
+  proven to have stopped it, which nothing stored proves yet. The failure is told once, and its reason
+  is not changed later. Nothing calls `recordEndedRun` yet. A fix would take the reason from the code
+  that the run ended with, which a listing of runs does not read.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
   `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
@@ -926,11 +933,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   overtook, `saveDraft` in `packages/server/src/saved/save/save.ts` answers `busy`, and no order is
   kept among those who wait. Nothing is stored and the same request can be sent again. Nothing serves
   a save yet. A fix would prepare one save at a time.
-- **Nothing removes the pins of a selection that have expired.** `removeExpiredPins` in
-  `packages/server/src/store/saved/validation/pins.ts` has no caller. A pin that is never released
-  keeps its row after it expires, and the row still keeps its snapshot from being deleted, since a
-  foreign key cannot depend on time. Nothing makes a pin yet. A fix would have whatever deletes
-  snapshots take the lock of the workspace and then call `removeExpiredPins`, in the same transaction.
 - **A pin accepts a test of a task or a case that its snapshot does not have.** `acquirePin` in
   `packages/server/src/store/saved/validation/pins.ts` checks only that the snapshot exists, so the
   mistake shows only when the check runs. Nothing makes a pin yet. A fix would look up the root and
@@ -1181,10 +1183,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   would answer `damaged` for that task alone.
 - **Deleting a version of a saved task without the lock of the workspace can deadlock with its
   preparation.** The end of an attempt takes the lock of the heads and then writes the rows of its
-  version (`packages/server/src/saved/prepare/attempt/decisions.ts`). A deletion that takes the
-  version first and waits for those rows ends one of the two transactions with `40P01`, which comes
-  out as an error of the server. Nothing deletes a version yet. Whoever does takes the lock of the
-  workspace first, as the comment in `packages/server/src/store/saved/products/schema.ts` says.
+  version (`packages/server/src/saved/prepare/attempt/decisions.ts`). A deletion that takes the version
+  first and waits for those rows ends one of the two transactions with `40P01`, which comes out as an
+  error of the server. `collectSnapshots` takes the lock of the workspace first. Any other deletion has
+  to as well, as the comment in `packages/server/src/store/saved/products/schema.ts` says.
 - **A diagnostic of a preparation is checked as it is encoded, not as the runner gave it.**
   `contentOf` (`packages/server/src/saved/prepare/stored-outcome.ts`) encodes a diagnostic and checks
   what the bytes say. A runner inside the server that gives a pointer that is a date, a column that is
@@ -1195,28 +1197,36 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   the diagnostic before it is encoded.
 - **A row with a partly null key to a member of a snapshot keeps the snapshot as a reference would.**
   `unreferencedCondition` in `packages/server/src/store/saved/collect.ts` counts a row as a reference
-  when its column for the snapshot's ID is set. With a composite foreign key of which another column
-  is null, Postgres holds no reference, yet the snapshot is not collected while that row is there. No
-  table has such a key yet, and nothing calls the collection. A fix would require every column of the
-  key to be set.
+  when its column for the snapshot's ID is set. With a composite foreign key that does not cascade its
+  delete and of which another column is null, Postgres holds no reference, yet the snapshot is not
+  collected while that row is there. No table has such a key yet, and nothing calls the collection. A
+  fix would require every column of the key to be set.
 - **A version that something else references when its snapshot is collected can stay for good.**
   `collectSnapshots` in `packages/server/src/store/saved/collect.ts` looks only at the versions of the
-  snapshots that it deletes. A version that a row outside any snapshot references at that moment
-  stays, and no later collection looks at it again unless another snapshot that is deleted has it.
-  Nothing references a version directly yet. A fix would also select versions that no member names.
+  snapshots that it deletes. A version that a row outside any snapshot references at that moment stays,
+  and no later collection looks at it again unless another snapshot that is deleted has it. Only the
+  outcomes and the attempts of preparing a version reference one directly, and they go with it. A fix
+  would also select versions that no member names.
+- **A row that kept what came of preparing a version would fail every collection of that version.**
+  `collectSnapshots` in `packages/server/src/store/saved/collect.ts` reads the foreign keys to
+  snapshots, members and versions, and not those to the rows that go with them. If a table referenced
+  `quasit_task_outcome` by a key that restricts the delete, the delete of the version would fail with
+  `23503`, and the whole collection would roll back each time. By a key that sets null it would lose its
+  reference, and nothing would tell. No table has such a key. A fix would follow the cascading keys and
+  count what references their rows.
 - **A writer that locks a snapshot, a member or a version before the head can deadlock with a
-  collection.** `collectSnapshots` in `packages/server/src/store/saved/collect.ts` locks the row of
-  the head, then the tables in the mode of a delete, then snapshots, their task members and their case
-  members, and last the case versions and task versions that it deletes. A transaction that holds one
-  of the later rows and then asks for the head waits for the collection while the collection waits for
-  it, and Postgres ends one of them with `40P01`. The same holds without a row: a transaction that
-  adds a foreign key to one of these tables, or builds an index on one, and then asks for the head or
-  adds a key to another of them holds a lock of a table that the collection waits for. Nothing applies
-  the schema of the saved tables at a start yet, and a start holds a lock that no other process
-  shares. Were that schema applied while another process collects, a statement of a later version that
-  appended such a table after the indexes could fail so; today's schema has none. Nothing calls the
-  collection yet. A fix is that every writer, and every transaction that adds a key to these tables,
-  takes the head first.
+  collection.** `collectSnapshots` in `packages/server/src/store/saved/collect.ts` locks the row of the
+  head, then the tables in the mode of a delete, then the expired pins and attempts at a check, then
+  snapshots, their task members and their case members, and last the case versions and task versions
+  that it deletes, with what came of preparing these. A transaction that holds one of the later rows and
+  then asks for the head waits for the collection while the collection waits for it, and Postgres ends
+  one of them with `40P01`. The same holds without a row: a transaction that adds a foreign key to one
+  of these tables, or builds an index on one, and then asks for the head or adds a key to another of
+  them holds a lock of a table that the collection waits for. Nothing applies the schema of the saved
+  tables at a start yet, and a start holds a lock that no other process shares. Were that schema applied
+  while another process collects, a statement of a later version that appended such a table after the
+  indexes could fail so; today's schema has none. Nothing calls the collection yet. A fix is that every
+  writer, and every transaction that adds a key to these tables, takes the head first.
 - **A save of the draft can deadlock with a transaction that adds foreign keys to two of the saved
   tables.** `draftInserts` in `packages/server/src/store/saved/draft/write.ts` inserts task versions,
   then case versions, then the snapshot and its members, and each insert locks its table in the mode
@@ -1993,11 +2003,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/test/store/notices/events.test.ts` checks that the other subject is still failing,
   and not that the first one recovered. A change that ends no episode while two subjects of one kind
   fail passes every test. A fix would fail the first subject again and expect a new episode.
-- **No test shows that a run that succeeded at its deadline is no failure.** The case "that succeeded"
-  in `packages/server/test/runs/episodes/ended-run.test.ts` has no stop. If
-  `packages/server/src/runs/episodes/ended-run.ts` looked at the deadline before the status, a run
-  that succeeded would be stored as a `timeout`, and every test would pass. A fix would add a
-  succeeded run with a deadline stop to the cases that store nothing.
 - **The teardown of a test scope ends its sessions in a loop without a limit.** `endSessions` in
   `packages/server/test/support/store/isolation.ts` asks the server to end the scope's sessions until
   none is listed. If the server could not end one, `close()` would not return, and the test would fail
