@@ -43,13 +43,17 @@ export function requestSender(): Sender {
     send: async (url, { method, headers, body, signal }, handOff) => {
       const client = handOff ? decoding.compose(handingOff(handOff)) : decoding;
       const target = { origin: url.origin, path: url.pathname + url.search, method };
-      const response = await client.request({
+      const {
+        statusCode,
+        headers: received,
+        body: content,
+      } = await client.request({
         ...target,
         headers: headersToSend(headers),
         body: body ?? null,
         signal,
       });
-      return webResponse(method, response);
+      return webResponse(method, { status: statusCode, headers: pairs(received), body: content });
     },
     close: () => (closed ??= agent.close()),
   };
@@ -64,6 +68,12 @@ function headersToSend(given: Headers) {
   });
   headers.delete("host");
   return headers;
+}
+
+function pairs(headers: Dispatcher.ResponseData["headers"]) {
+  return Object.entries(headers).flatMap(([name, values]) =>
+    [values ?? []].flat().map(value => [name, value] as const),
+  );
 }
 
 /** An empty body has nothing to decode, and the decoder would fail it as cut off. */

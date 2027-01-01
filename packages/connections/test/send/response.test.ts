@@ -40,6 +40,12 @@ it.each([
   ["brotli", encoded("br", brotliCompressSync(text))],
   ["deflate", encoded("deflate", deflateSync(text))],
   ["two encodings", encoded("deflate, gzip", gzipSync(deflateSync(text)))],
+  ["gzip and an empty element", encoded("gzip,", gzipSync(text))],
+  ["gzip twice and an empty element between", encoded("gzip, ,gzip", gzipSync(gzipSync(text)))],
+  [
+    "gzip that two thousand headers come before",
+    raw(`HTTP/1.1 200 OK\r\n${"a:\r\n".repeat(2000)}Content-Encoding: gzip\r\n\r\n`, gzipSync(text)),
+  ],
   ["an encoding it does not know", encoded("identity", bytes)],
   // Cut inside the last character.
   [

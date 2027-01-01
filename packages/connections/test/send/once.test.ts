@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { requestSender, type OutgoingRequest } from "@quasit/connections";
 
+import { servePeer } from "../support/peer.js";
 import { serve, trustTestServers, type Scheme } from "../support/server.js";
 
 const post = (): OutgoingRequest => ({
@@ -96,4 +97,13 @@ it("closes once a slow answer that was under way has arrived whole", async () =>
   await closing;
   await expect(send(url("/late"), post())).rejects.toThrow();
   expect(received.map(request => request.url)).toEqual(["/slow"]);
+});
+
+it("closes though a server answered early and then took no more of a large body", async () => {
+  const early = "HTTP/1.1 413 Content Too Large\r\nContent-Length: 9\r\n\r\ntoo large";
+  const peer = await servePeer("http", socket => socket.pause().write(early));
+  const { send, close } = requestSender();
+  const response = await send(peer.url(), { ...post(), body: "x".repeat(16 * 1048576) });
+  await expect(response.text()).resolves.toBe("too large");
+  expect(await Promise.race([close().then(() => "closed"), delay(2000).then(() => "waiting")])).toBe("closed");
 });

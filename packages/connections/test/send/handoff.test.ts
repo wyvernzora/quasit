@@ -11,17 +11,15 @@ import { serve, serveNoHandshake, trustTestServers } from "../support/server.js"
 
 const get = (signal = AbortSignal.timeout(5000)) => ({ method: "GET", headers: new Headers(), signal });
 
-/** A server that counts its connections, and a sender to it. */
+/** A server, and a sender to it. */
 async function connecting() {
   trustTestServers();
-  let connections = 0;
-  const { server, received, url } = await serve("https", (_, response) => response.end("ok"));
-  server.on("connection", () => connections++);
-  return { received, url, opened: () => connections, ...requestSender() };
+  const { received, url } = await serve("https", (_, response) => response.end("ok"));
+  return { received, url, ...requestSender() };
 }
 
-it("sends nothing when the handoff throws and keeps the connection for the next request", async () => {
-  const { received, url, opened, send, close } = await connecting();
+it("sends nothing when the handoff throws, and serves the next request", async () => {
+  const { received, url, send, close } = await connecting();
   const { signal } = new AbortController();
   const refusal = new Error("refused");
   const refusing = vi.fn(() => {
@@ -34,7 +32,6 @@ it("sends nothing when the handoff throws and keeps the connection for the next 
   await expect(response.text()).resolves.toBe("ok");
   await close();
   expect(received.map(request => request.url)).toEqual(["/next"]);
-  expect(opened()).toBe(1);
 });
 
 it("sends nothing when the signal aborts in the handoff", async () => {

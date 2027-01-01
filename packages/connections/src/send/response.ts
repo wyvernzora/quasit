@@ -1,12 +1,21 @@
-import type { Dispatcher } from "undici";
+import type { Readable } from "node:stream";
 
 const statusesWithoutBody = new Set([204, 205, 304]);
 
+export interface ReceivedResponse {
+  readonly status: number;
+  /** Each name with its value, as often as the server sent it. */
+  readonly headers: Iterable<readonly [string, string]>;
+  /** Decoded. */
+  readonly body: Readable;
+}
+
 /** The response as the platform's own. Its headers are those of the wire, though its body is decoded. */
-export function webResponse(method: string, { statusCode: status, headers, body }: Dispatcher.ResponseData): Response {
+export function webResponse(method: string, { status, headers, body }: ReceivedResponse): Response {
   const hasBody = method !== "HEAD" && !statusesWithoutBody.has(status);
   if (!hasBody) {
-    body.destroy();
+    // Read to its end, which is at once, so that the connection can serve the next request.
+    body.resume();
   }
   try {
     return new Response(hasBody ? webStream(body) : null, { status, headers: webHeaders(headers) });
@@ -21,7 +30,7 @@ export function webResponse(method: string, { statusCode: status, headers, body 
  * Written out, since `Readable.toWeb` throws outside every promise when a chunk comes after the cancellation, and a
  * stream made from the iterator waits for the next chunk before it lets go of the connection.
  */
-function webStream(body: Dispatcher.ResponseData["body"]) {
+function webStream(body: Readable) {
   const chunks = body[Symbol.asyncIterator]() as AsyncIterator<Uint8Array, undefined>;
   return new ReadableStream<Uint8Array>(
     {
@@ -41,12 +50,10 @@ function webStream(body: Dispatcher.ResponseData["body"]) {
   );
 }
 
-function webHeaders(given: Dispatcher.ResponseData["headers"]) {
+function webHeaders(given: ReceivedResponse["headers"]) {
   const headers = new Headers();
-  for (const [name, values] of Object.entries(given)) {
-    for (const value of [values ?? []].flat()) {
-      headers.append(name, value);
-    }
+  for (const [name, value] of given) {
+    headers.append(name, value);
   }
   return headers;
 }

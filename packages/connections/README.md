@@ -82,6 +82,25 @@ such as `httpConnectionWith(handOff)` in place of `httpConnection`. The driver c
   and not refused counts as sent, whatever becomes of it: the end of the call is the first
   moment at which nothing more of it is on the network.
 
+### Waiting for the host
+
+`waitingSender()` is a second client behind the same `{ send, close }`, over `node:http` and
+`node:https`. Its `send` takes a fourth argument, a function that it awaits once the connection is
+ready and before the one that hands the request over. A host gives it as a `Check`, such as a question
+to its database, and `guarding(connection, { handOff, check })` makes both functions for one request.
+
+- The request waits with its connection reserved, and not a byte of it is written. That holds for a new
+  connection, with its TLS handshake done, and for one that another request has used before.
+- If the check rejects, if the hand-over throws, if the signal aborts or if the server closes the
+  connection or speaks meanwhile, nothing is sent, now or later. The connection is closed, and
+  the next request takes another.
+- Once the check resolves, the signal and the connection are looked at, the request is handed over, both
+  are looked at again and the request is written, with nothing else running in between.
+- `check(request, signal)` and `handOff(request)` are given the same object, which no other request is
+  given. A host pairs them by it: two requests can share their connection, method and signal.
+- `send` rejects with an `UnansweredError` if the request was written and no usable answer came. After
+  any other rejection of `send`, not a byte of the request was written.
+
 ## Entries
 
 Each key names a connection and its tool namespace. Names contain only ASCII letters, digits,
