@@ -1,6 +1,8 @@
 import type { Rejection } from "@quasit/api/internal";
 
 import { ApiError, describe } from "../../api/client.js";
+import { live } from "../../saved/members.js";
+import { settings } from "../../saved/settings.js";
 
 /** What each code of the server says. `{}` stands for the name of what is at fault, `{tool}` for the tool of it. */
 const sentences: Readonly<Record<string, string>> = {
@@ -67,11 +69,15 @@ export interface Fault extends Partial<Omit<Rejection, "code">> {
 const sentence = (code: string, name = "It", tool = "a tool") =>
   (sentences[code] ?? "The server refused this: " + code).replace("{tool}", tool).replace("{}", name);
 
-/** What each of `named` is called, by its ID. */
-export type NameOf = (id: string) => string | undefined;
+/** What a live task, a workflow or a connection is called, by its ID. */
+function liveName(id: string) {
+  const { workflows = [], connections = [] } = settings.snapshot().value ?? {};
+  const named = live.snapshot().value?.tasks.get(id) ?? workflows.find(({ workflowId }) => workflowId === id);
+  return (named ?? connections.find(({ connectionId }) => connectionId === id))?.name;
+}
 
 /** Why a command was refused, a reason each, and before it the workflow that it would break, if that is another one. */
-export function faultsOf(error: unknown, nameOf: NameOf = () => undefined): readonly Fault[] {
+export function faultsOf(error: unknown, nameOf = liveName): readonly Fault[] {
   if (!(error instanceof ApiError)) {
     return [{ code: "", text: describe(error) }];
   }
