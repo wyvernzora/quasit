@@ -805,7 +805,8 @@ admitted. What fails in the last one rejects, and has to roll all of it back. `c
 be made again, which then admits the run or names what refuses it. Nobody gets a run queued of what was live before.
 
 A test is queued apart, in `test-runs`, occupies no workflow, and rests on a check of its own that has the
-[digests](src/saved/admit/test-digests.ts) of what it may do and of its answers.
+[digests](src/saved/admit/test-digests.ts) of what it may do and of its answers. [One function](src/saved/admit/test-scope.ts)
+makes them for the check and for the start, which is refused as `other_test` where they differ.
 
 An answer that a test is given is `recorded` for one input or a `mock` for any. A call gets the one that was recorded for
 its very input, where the order of the members and the sign of a zero count too, or else the `mock`, in whatever order

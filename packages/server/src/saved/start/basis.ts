@@ -2,15 +2,14 @@ import { isDeepStrictEqual } from "node:util";
 
 import { codes, QuasitError } from "@quasit/core";
 
-import type { AdmissionBasis, SelectedCase } from "../../durable/admission/selectors.js";
+import type { AdmissionBasis } from "../../durable/admission/selectors.js";
 import type { Queryable } from "../../store/queryable.js";
 import { type ActivatedPair, databaseNow } from "../../store/saved/operations/live.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import type { Asked } from "../admit/asked.js";
-import { testDigests } from "../admit/test-digests.js";
-import type { TestedMembers } from "../check/queue.js";
+import { scopeOfTest } from "../admit/test-scope.js";
 import { contextFor } from "../check/rules.js";
-import { type CheckEvidence, stillHolds } from "../check/run/evidence.js";
+import { stillHolds } from "../check/run/evidence.js";
 import type { ObjectId } from "../identity/ids.js";
 
 import { RefusedStart } from "./refused.js";
@@ -43,7 +42,8 @@ export async function holdsNow(
 }
 
 /** Nobody who names a check has to know whether it is another's, damaged or not there. */
-async function namedEvidence(db: Queryable, { validationId, snapshotId }: TestStart, scope: TestedMembers) {
+async function namedEvidence(db: Queryable, { validationId, snapshotId, root, given }: TestStart) {
+  const scope = { kind: "test", root, ...("caseId" in given && { caseId: given.caseId }) } as const;
   try {
     return await readEvidence(db, validationId, { snapshotId, scope });
   } catch (error) {
@@ -54,9 +54,18 @@ async function namedEvidence(db: Queryable, { validationId, snapshotId }: TestSt
   }
 }
 
-function caseOf({ given }: TestStart, { subject }: CheckEvidence): SelectedCase | null {
-  const found = "caseId" in given ? subject.cases.find(one => one.id === given.caseId) : undefined;
-  return found ? { id: found.id, taskId: found.taskId, version: found.version, digest: found.digest } : null;
+/** The same test as its check was told of, if it is asked for with the same. */
+async function exactTest(db: Queryable, start: TestStart) {
+  const scoped = await scopeOfTest(db, start.snapshotId, start);
+  if (scoped.state === "scoped") {
+    return scoped;
+  }
+  const isMalformed = scoped.state === "refused" && scoped.reason === "malformed";
+  throw new RefusedStart(
+    isMalformed
+      ? { code: "unrecordable", kind: "task", id: start.root }
+      : { code: "unknown_check", kind: "check", id: start.validationId },
+  );
 }
 
 /** Throws a `RefusedStart` unless the check was of just this test and still holds. */
@@ -64,27 +73,24 @@ export async function testBasis(
   admitting: Pick<Admitting, "reads" | "contextOf">,
   start: TestStart,
 ): Promise<StartBasis> {
-  const { snapshotId, root, may, given } = start;
+  const { reads } = admitting;
+  const { snapshotId, root, may } = start;
   const refused = (code: string) => new RefusedStart({ code, kind: "check", id: start.validationId });
-  const scope = { kind: "test", root, ...("caseId" in given && { caseId: given.caseId }) } as const;
-  const evidence = await namedEvidence(admitting.reads, start, scope);
-  const replayed = evidence && caseOf(start, evidence);
-  const fixtures = "caseId" in given ? replayed : given.answers;
-  if (!evidence || !fixtures) {
+  const evidence = await namedEvidence(reads, start);
+  if (!evidence) {
     throw refused("unknown_check");
   }
-  const digests = testDigests(may, fixtures);
-  if (!isDeepStrictEqual(evidence.context.test, digests)) {
+  const { scope, case: selectedCase } = await exactTest(reads, start);
+  if (!isDeepStrictEqual(evidence.subject.scope, scope)) {
     throw refused("other_test");
   }
-  const test = { evidence, scope: { ...scope, test: digests } };
-  if (!(await holdsNow(admitting.reads, admitting, test))) {
+  const test = { evidence, scope };
+  if (!(await holdsNow(reads, admitting, test))) {
     throw refused("outdated_check");
   }
-  const selectedCase = replayed ?? null;
   return {
     ...{ snapshotId, test },
     asked: { kind: "test", root, case: selectedCase, may },
-    selected: { kind: "test", ...digests, case: selectedCase },
+    selected: { kind: "test", ...scope.test, case: selectedCase },
   };
 }

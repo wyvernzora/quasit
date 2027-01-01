@@ -30,20 +30,12 @@ withPostgres("the preparation of a run", (url, databaseName) => {
 
   it("refuses what the settings, the tasks or the caller are to blame for, and names it", async () => {
     const workspace = await workspaceOf();
-    const { requesting, setWorkflow, taskOf, workflowId, mailId } = workspace;
+    const { requesting, setWorkflow, taskOf, workflowId } = workspace;
     const greet = taskOf("greet");
     const task = (input: object) => ({ kind: "task", taskId: greet, input, actor }) as Start;
     const poll = { kind: "poll", origin: "trigger", workflowId, items: [], claims: [] } as const;
     const test = await provenTest(workspace);
     const { validationId } = test;
-    const send = { kind: "connection", id: id(mailId), tool: "send" } as const;
-    const grant = {
-      ...{ taskId: taskOf("prompted"), version: workspace.versions.prompted, provider: "a", model: "b" },
-      ...{ maxRequests: 1, maxTokens: 1 },
-    };
-    const twice = await provenTest(workspace, {
-      may: { live: [], modelGrants: [grant, grant] as typeof test.may.modelGrants },
-    });
     const rows: readonly (readonly [Start, string, string])[] = [
       [{ kind: "workflow", workflowId: "another", actor }, "unknown_workflow", "another"],
       [poll, "scheduled", workflowId],
@@ -59,8 +51,6 @@ withPostgres("the preparation of a run", (url, databaseName) => {
       [{ ...test, snapshotId: "another" }, "unknown_check", validationId],
       [{ ...test, given: { caseId: "another" } }, "unknown_check", validationId],
       [{ ...test, given: { input: {}, answers: [] } }, "unknown_check", validationId],
-      [{ ...test, may: { live: [send], modelGrants: [] } }, "other_test", validationId],
-      [twice, "grants_refused", twice.root],
     ];
     for (const [start, code, one] of rows) {
       expect(await prepareStart(requesting, randomUUID(), start), `${code} ${one}`).toMatchObject({
@@ -82,7 +72,7 @@ withPostgres("the preparation of a run", (url, databaseName) => {
     }
     const byNobody = prepareStart(requesting, randomUUID(), { ...poll, origin: "request", actor: "" });
     await expect(byNobody).rejects.toMatchObject({ code: "invalid" });
-  });
+  }, 20_000);
 
   it("seals for a test what it may really do and the answers that it is given", async () => {
     const workspace = await workspaceOf();

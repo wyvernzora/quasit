@@ -17,8 +17,9 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    * - `polled`, `scheduled`: the workflow is started by its source, or by its schedule, and not by what asks.
    * - `not_failure_task`: the settings have another task for failures, or none.
    * - `input_refused`: the schema of the task refuses the input.
-   * - `unrecordable`: what the run is given is too large, nests too deeply or has a number that JSON has not.
-   * - `grants_refused`: two model grants are of one thing, or one is over the limits of the run.
+   * - `unrecordable`: what the run is given is too large, nests too deeply or has a number that JSON has not, or a
+   *   test is asked for in a form that no request has.
+   * - `grants_refused`: a model grant is over the limits of the run.
    * - `unknown_check`: there is no evidence under the ID that the snapshot was checked for this test.
    * - `other_test`: the check was of other permissions or other answers.
    * - `outdated_check`: the check has expired, or was made with something that is not in force now.

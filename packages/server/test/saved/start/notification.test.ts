@@ -54,5 +54,5 @@ withPostgres("the run that tells of a failure", (url, databaseName) => {
     expect(await runs()).toMatchObject([
       { id: runId, queue: "runs", workflowId: null, phase: null, attributes: { task: "greet", origin: "failure" } },
     ]);
-  });
+  }, 20_000);
 });

@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { expect } from "vitest";
+import { expect, onTestFinished } from "vitest";
 
 import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import type { DescribedTool } from "../../../src/durable/admission/terms.js";
-import { type CheckContext, checkersVersion } from "../../../src/saved/check/context.js";
-import type { ExplicitScope } from "../../../src/saved/check/queue.js";
-import { contextFor } from "../../../src/saved/check/rules.js";
-import { sealed } from "../../../src/saved/check/run/evidence.js";
-import { digestOfSubject } from "../../../src/saved/check/run/subject.js";
+import { savedChecks } from "../../../src/saved/check/open.js";
+import type { CheckRules } from "../../../src/saved/check/rules.js";
+import type { CheckSelection } from "../../../src/saved/check/selection/decisions.js";
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
 import { BodyReader } from "../../../dist/saved/input/reader.js";
 import { PreparationCoordinator } from "../../../src/saved/prepare/attempt/coordinator.js";
@@ -25,16 +23,16 @@ import type { Queryable } from "../../../src/store/queryable.js";
 import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { activatedPair, settingsRow } from "../../../src/store/saved/operations/live.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
-import { evidenceBytes, insertEvidence } from "../../../src/store/saved/validation/evidence.js";
 import { decodeSettings } from "../../../src/saved/activate/settings/form.js";
 import { builtRing } from "../durable/built-ring.js";
 import type { decisions } from "../durable/decisions.js";
 import { completed as completedSave, createTask, principal } from "../durable/saves.js";
 
 import { producer } from "./body-streams.js";
+import { selectionOf } from "./checking.js";
+import { checker, staying } from "./checks.js";
 import { completed, madeBy, mail, operatingWorkspace, token } from "./operations.js";
 import { id, key } from "./saving.js";
-import { storedSubject } from "./stored-checks.js";
 
 export const epoch = "engine-of-saved-runs";
 
@@ -88,36 +86,34 @@ function checkedIn({ operating }: Workspace) {
   return { present, contextOf };
 }
 
-/** Keep evidence that the draft was checked so, and answer the ID of it. */
-async function keepEvidence(
-  { pool, draftId }: { readonly pool: Workspace["pool"]; readonly draftId: string },
-  context: CheckContext,
-  scope: ExplicitScope,
-) {
-  const subject = { ...(await storedSubject(pool, { snapshotId: draftId, scope, context })), attemptId: randomUUID() };
-  const checkedAt = Date.now();
-  const times = { checkedAt, expiresAt: checkedAt + 3_600_000 };
-  const parts = { subject, subjectDigest: digestOfSubject(subject), checkersVersion, context, outstanding: [] };
-  const evidence = sealed({ ...parts, ...times });
-  await insertEvidence(pool, evidence, evidenceBytes(evidence));
-  return subject.attemptId;
-}
-
-/** Save the tasks, prepare them as the server does and make them live by a check of all of them. */
-async function publishAll(workspace: Workspace, contextOf: ReturnType<typeof checkedIn>["contextOf"]) {
-  const { pool, operating, save, publish } = workspace;
-  const { result } = completedSave(await save({ edits }));
+/** The checks of the installation, whose checker finds nothing wrong, and the preparation that they share. */
+function checksOf({ pool, operating: { decide } }: Workspace, contextOf: CheckRules["contextOf"]) {
   const prepare = (request: Parameters<typeof prepareTask>[0]) =>
     Promise.resolve(prepareTask(request, taskFormats, preparationLimits));
-  const { draftId } = result;
-  await new PreparationCoordinator({ decide: operating.decide, reads: pool, prepare }).prepare({
-    ...{ snapshotId: draftId, tasks: "all" },
+  const checks = savedChecks({
+    ...{ decide, reads: pool, checker: { check: ({ subject }) => checker()(subject) } },
+    rules: { mayCheck: (_, actor) => Promise.resolve(actor === principal), contextOf },
+    preparation: new PreparationCoordinator({ decide, reads: pool, prepare }),
+    onFailure: () => undefined,
   });
-  const scope = { kind: "review" } as const;
-  await publish(await keepEvidence({ pool, draftId }, await contextOf(pool), scope));
+  onTestFinished(() => checks.close());
+  return checks;
+}
+
+/** Save the tasks, and make them live by a check of all of them. */
+async function publishAll({ save, publish }: Workspace, { selections }: ReturnType<typeof checksOf>) {
+  const { result } = completedSave(await save({ edits }));
+  const { draftId } = result;
+  /** The ID of the evidence that a check of this scope has left. */
+  const proven = async (scope?: CheckSelection["scope"]) => {
+    const checked = await selections.check(selectionOf(principal, draftId, scope), staying());
+    expect(checked).toMatchObject({ state: "checked", validation: {} });
+    return checked.state === "checked" ? (checked.validation?.validationId ?? "") : "";
+  };
+  await publish(await proven());
   const taskIds = Object.fromEntries(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
   const versions = Object.fromEntries(result.tasks.map(({ name, versionId }) => [name, versionId]));
-  return { draftId, taskIds, versions, caseId: result.cases[0]?.caseId ?? "" };
+  return { draftId, taskIds, versions, caseId: result.cases[0]?.caseId ?? "", proven };
 }
 
 /**
@@ -140,7 +136,8 @@ export async function startingWorkspace(url: string, opening: Opening) {
     tools: [{ tool: "send", description: "", input: plain, output: plain }],
   });
   const { present, contextOf } = checkedIn(workspace);
-  const { draftId, taskIds, versions, caseId } = await publishAll(workspace, contextOf);
+  const checks = checksOf(workspace, contextOf);
+  const { taskIds, ...published } = await publishAll(workspace, checks);
   const taskOf = (name: string) => taskIds[name] ?? id("");
   const [workflowId = ""] = await installing(
     { ...daily, taskId: taskOf("greet") },
@@ -183,14 +180,10 @@ export async function startingWorkspace(url: string, opening: Opening) {
       mailId,
       workflowId,
       taskOf,
-      versions,
-      caseId,
-      draftId,
     },
-    checked: { present, contextOf },
-    /** Evidence that this test was checked with what `checked.present` has. */
-    proven: async (scope: ExplicitScope) =>
-      keepEvidence({ pool, draftId }, await contextFor({ contextOf }, pool, scope), scope),
+    ...published,
+    checks,
+    checked: { present },
     setWorkflow: (given: Readonly<Record<string, unknown>>) =>
       installing({ ...daily, workflowId, taskId: taskOf("greet"), ...given }),
     admit: (run: PreparedStart) => requesting.transact(transaction => admitStart(transaction, requesting, run)),

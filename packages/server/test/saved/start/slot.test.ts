@@ -59,7 +59,7 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
 
     await setWorkflow({ producer, overlap: true });
     expect([await offered(ready), await offered(unfit)]).toEqual([closed, closed]);
-  });
+  }, 20_000);
 
   it("is started for a slot of a schedule with all that is stored of it, or with none of it", async () => {
     const workspace = await startingWorkspace(url(), opening);

@@ -2,13 +2,13 @@ import type { Json, JsonObject } from "@quasit/core";
 
 import type { DescribedTool } from "../../durable/admission/terms.js";
 import type { Transaction } from "../../durable/admission/transaction.js";
-import type { GivenAnswer, HeldAuthority } from "../../durable/frames/saved-run/body.js";
+import type { HeldAuthority } from "../../durable/frames/saved-run/body.js";
 import type { KeyRing } from "../../durable/key-ring.js";
 import type { Notice } from "../../runs/failure-notifier.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { LeaseAcquisition } from "../../store/leases/acquisition.js";
 import type { NewAdmission } from "../../store/saved/admitted/runs.js";
-import type { TestMay } from "../admit/asked.js";
+import type { AskedTest } from "../admit/asked.js";
 import type { Refusal } from "../admit/refusal.js";
 import type { TestScope } from "../check/queue.js";
 import type { CheckRules } from "../check/rules.js";
@@ -17,15 +17,10 @@ import type { ObjectId } from "../identity/ids.js";
 import type { Preparation } from "../install/gates.js";
 
 /** A test of one root in one snapshot, by the check that was made of just this test. */
-export interface TestStart {
+export interface TestStart extends AskedTest {
   readonly kind: "test";
   readonly snapshotId: string;
   readonly validationId: string;
-  readonly root: ObjectId;
-  readonly may: TestMay;
-  /** A saved case, which has its own input and answers, or both of them. */
-  readonly given:
-    { readonly caseId: string } | { readonly input: JsonObject; readonly answers: readonly GivenAnswer[] };
 }
 
 /** What somebody can ask for. */
