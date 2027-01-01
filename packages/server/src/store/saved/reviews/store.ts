@@ -116,3 +116,13 @@ export async function finishReview(
     throw new QuasitError(codes.internal, "The review is not there to be finished");
   }
 }
+
+const acknowledgeRow = `UPDATE quasit_review SET acknowledged = ARRAY(
+  SELECT unnest(acknowledged) UNION SELECT unnest($2::text[]) ORDER BY 1)
+WHERE id = $1 RETURNING acknowledged`;
+
+/** Add to what the actor accepted, and answer all of it. `session` holds the lock. */
+export async function acknowledgeItems(session: Queryable, id: string, items: readonly string[]) {
+  const { rows } = await guarded(session.query(acknowledgeRow, [id, items]));
+  return (rows as [Pick<StoredReview, "acknowledged">])[0].acknowledged;
+}
