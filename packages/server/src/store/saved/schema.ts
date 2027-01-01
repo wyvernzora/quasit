@@ -105,6 +105,7 @@ CREATE TABLE IF NOT EXISTS quasit_activation (
   CONSTRAINT quasit_activation_is_reviewed CHECK ((review_id IS NOT NULL) = (cause IN ('publication', 'rollback'))),
   CONSTRAINT quasit_activation_has_message CHECK ((message IS NOT NULL) = (cause IN ('publication', 'rollback'))),
   UNIQUE NULLS NOT DISTINCT (predecessor),
+  UNIQUE (id, snapshot_id, cause),
   FOREIGN KEY (validation_id, snapshot_id, settings_id, validation_scope)
     REFERENCES quasit_validation (id, snapshot_id, settings_id, scope),
   FOREIGN KEY (review_id, cause, actor, snapshot_id, settings_id, validation_id)

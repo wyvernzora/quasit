@@ -1,12 +1,15 @@
+import { createHash } from "node:crypto";
+
 import { expect, it } from "vitest";
 
 import type { ToolBinding } from "@quasit/core";
 
-import { authoredDigest, executionDigest } from "../../../src/saved/identity/digest.js";
+import { authoredDigest, executionDigest, productsDigest } from "../../../src/saved/identity/digest.js";
 import type { Digest, ObjectId, VersionId } from "../../../src/saved/identity/ids.js";
 import { projectSet } from "../../../src/saved/link/project.js";
 import { linkSet } from "../../../src/saved/link/resolve.js";
 import type { Link } from "../../../src/saved/link/target.js";
+import { subjectParts } from "../../support/saved/subjects.js";
 
 const pinned: Omit<ToolBinding, "target"> = {
   alias: "fetch",
@@ -79,4 +82,13 @@ it.each([
   ["alias", { ...executed, bindings: [{ ...binding, alias: "other" }] }],
 ])("another %s is another execution", (_, other) => {
   expect(executionDigest(other)).not.toBe(executionDigest(executed));
+});
+
+it("what a set was prepared to is digested as it always was, in any order", () => {
+  const { tasks } = subjectParts({ kind: "review" });
+  const row = (name: string) => `["${name}","${name}-v1","${zeros}","typescript","typescript-1","${zeros}"]`;
+  const text = `["quasit saved products",1,[${row("a")},${row("b")}]]`;
+  const stored = createHash("sha256").update(text).digest("hex");
+  expect(productsDigest(tasks)).toBe(stored);
+  expect(productsDigest(tasks.toReversed())).toBe(stored);
 });

@@ -7,6 +7,7 @@ import { applyDraftSchema } from "./draft/schema.js";
 import { applyOperationsSchema } from "./operations/schema.js";
 import { applyProductsSchema } from "./products/schema.js";
 import { applyReceiptSchema } from "./receipts/schema.js";
+import { applyRecheckSchema } from "./recheck/schema.js";
 import { applySavedSchema } from "./schema.js";
 import { applyPinSchema } from "./validation/pins.js";
 import { applyCheckSchema } from "./validation/schema.js";
@@ -19,6 +20,7 @@ import { applyCheckSchema } from "./validation/schema.js";
  */
 export async function applySavedTables(db: Queryable) {
   await applySavedSchema(db);
+  await applyRecheckSchema(db);
   await applyReceiptSchema(db);
   await applyDraftSchema(db);
   await applyProductsSchema(db);
