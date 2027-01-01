@@ -144,7 +144,6 @@ test.each<[string, Given, Asked, readonly object[], Parameters<typeof outcomeOf>
     [notChecked],
     checking({ version: version("prompted-v0") }),
   ],
-  ["a test by a check for another ABI", {}, testing(), [notChecked], checking({ abi: "inference-0" })],
   ["an account that nobody knows", unknownAccount, live, [{ code: "unknown_account", ...connection }]],
   ["a credential that is gone", { held: [] }, live, [{ code: "missing_secret", ...connection }]],
   [

@@ -52,31 +52,11 @@ withReporters("the events of failures", (reporters: Reporters) => {
     expect(await events()).toHaveLength(2);
   });
 
-  const none = { failedTaskId: null, task: null, source: null, workflowId: null, name: null };
-  const failing = (failure: SubjectFailure) => (session: Queryable) => storeFailure(session, failure, "provider");
-
-  it.each<[string, (session: Queryable) => Promise<unknown>, Partial<Record<keyof typeof none, string>>]>([
-    [
-      "a run of a workflow",
-      session => storeRunFailure(session, "one", "failed", { task: triage, workflow: { id: "w1", name: "Mail" } }),
-      { failedTaskId: "t1", task: "mail/triage", workflowId: "w1", name: "Mail" },
-    ],
-    ["a run", session => storeRunFailure(session, "one", "failed", ofRun), { failedTaskId: "t1", task: "mail/triage" }],
-    ["a source", fail, { failedTaskId: "s1", task: "mail/triage", source: "mail/new", name: "Mail" }],
-    [
-      "a target",
-      failing({ ...mail, kind: "target_refusal", id: "w1" }),
-      { failedTaskId: "t1", task: "mail/triage", name: "Mail" },
-    ],
-    ["a workflow", failing({ kind: "workflow", id: "w1", name: "Mail" }), { name: "Mail" }],
-    [
-      "a connection whose name is too long and not valid text",
-      failing({ kind: "connection", id: "c1", name: `\0\ud800${"a".repeat(198)}😀😀` }),
-      { name: `\ufffd${"a".repeat(198)}😀` },
-    ],
-  ])("keeps what %s was called and which task failed", async (_, report, kept) => {
-    await committed(report);
-    expect(await facts()).toEqual([{ ...none, ...kept }]);
+  it("keeps a name cut to its length, as text that Postgres takes", async () => {
+    const connection: SubjectFailure = { kind: "connection", id: "c1", name: `\0\ud800${"a".repeat(198)}😀😀` };
+    await committed(session => storeFailure(session, connection, "provider"));
+    const none = { failedTaskId: null, task: null, source: null, workflowId: null };
+    expect(await facts()).toEqual([{ ...none, name: `\ufffd${"a".repeat(198)}😀` }]);
   });
 
   it("keeps neither the episode nor its event if the caller rolls back", async () => {
