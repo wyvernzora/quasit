@@ -70,7 +70,7 @@ WHERE kind = $1 AND subject = $2 AND failing`;
  * As with the other functions here, `session` is in a read committed transaction of the caller, which holds the run or
  * the subject from the look at how it is until the commit.
  */
-export async function storeRunFailure(session: Queryable, runId: string, reason: RunFailureReason) {
+export async function storeRunFailure(session: Queryable, runId: string, reason: FailureEvent["reason"]) {
   return storedEvent(session, insertRunEvent, [runId, reason]);
 }
 

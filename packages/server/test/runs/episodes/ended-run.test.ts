@@ -18,6 +18,7 @@ withReporters("the failures of ended runs", ({ committed, events, episodes }) =>
   it.each<[string, Partial<EndedRun>, string]>([
     ["that failed", {}, "failed"],
     ["of an unknown origin", { origin: undefined }, "failed"],
+    ["that failed with a known code", { code: "provider" }, "provider"],
     ["that its deadline stopped", { classification: { status: "failed", cause: "timeout" } }, "timeout"],
     ["that was interrupted at its deadline", { classification: interruptedAtDeadline }, "interrupted"],
   ])("stores one event for a run %s, however often it is reported", async (_, facts, reason) => {
