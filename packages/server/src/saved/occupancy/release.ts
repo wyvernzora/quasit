@@ -1,10 +1,9 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
 import { limited } from "../../durable/cancellation/limit.js";
 import { unfinishedStatuses } from "../../durable/cancellation/run-row.js";
 import { decide } from "../../durable/cancellation/transaction.js";
 import type { Sessions } from "../../durable/changes/transaction.js";
 import type { Releasing } from "../../durable/occupying.js";
+import { keepLooking } from "../../server/keep-looking.js";
 import { guarded } from "../../store/failure.js";
 import type { Queryable } from "../../store/queryable.js";
 
@@ -61,24 +60,9 @@ async function releaseEnded(pass: Pass) {
 
 /** See `Occupying`. What fails is tried again by the next pass, and by the next launch if there is none. */
 export function keepReleasing(sessions: Sessions, releasing: Releasing) {
-  const stopping = new AbortController();
-  const pass = { ...releasing, sessions, stopping: stopping.signal, failed: new Set<string | undefined>() };
-  let woken = new AbortController();
-  const repeat = async () => {
-    while (!stopping.signal.aborted) {
-      woken = new AbortController();
-      await releaseEnded(pass);
-      await sleep(pauseMs, undefined, { signal: woken.signal }).catch(() => undefined);
-    }
-  };
-  const ended = repeat();
-  const look = () => {
-    woken.abort();
-  };
-  const stop = () => {
-    stopping.abort();
-    look();
-    return ended;
-  };
-  return { look, stop };
+  const failed = new Set<string | undefined>();
+  return keepLooking(async stopping => {
+    await releaseEnded({ ...releasing, sessions, stopping, failed });
+    return pauseMs;
+  });
 }
