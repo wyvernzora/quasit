@@ -2,12 +2,15 @@ import type { Identity } from "../changes/protected.js";
 
 /** What a review was made for, and what a command is given for. All but the operation are opaque, compared as text. */
 export interface Basis {
-  readonly operation: "publish" | "rollback";
+  /** As the activation that comes of it names its cause. */
+  readonly operation: "publication" | "rollback";
   readonly actor: string;
   readonly installation: string;
   readonly restoreEpoch: string;
   /** The activation that is live. */
   readonly live: string;
+  /** The activation to go back to, since several can have one snapshot. Null for a publication. */
+  readonly target: string | null;
   /** What the candidate was, or would be, validated against: the operations, connections and settings of that time. */
   readonly context: string;
   /** The snapshot to make live: a saved draft to publish, or a retained one to roll back to. */
@@ -33,7 +36,7 @@ interface Evidence extends Basis {
 }
 
 export interface PublishReview extends Evidence {
-  readonly operation: "publish";
+  readonly operation: "publication";
   /** The sequence of the draft when the candidate was taken from it. */
   readonly capturedSequence: bigint;
   /**
@@ -65,7 +68,16 @@ export interface Present extends Basis {
   readonly draft?: DraftStamps | undefined;
 }
 
-const boundFields = ["operation", "actor", "installation", "restoreEpoch", "live", "context", "candidate"] as const;
+const boundFields = [
+  "operation",
+  "actor",
+  "installation",
+  "restoreEpoch",
+  "live",
+  "target",
+  "context",
+  "candidate",
+] as const;
 
 export type Conflict =
   /** This field of the command or of the present is not the one reviewed. */
@@ -127,7 +139,7 @@ function conflict(review: Review, present: Present): Conflict | undefined {
   if (!proven(review, review.requiredAcknowledgements, review.acknowledgements)) {
     return "acknowledgement";
   }
-  return review.operation === "publish" ? draftConflict(review, present.draft) : undefined;
+  return review.operation === "publication" ? draftConflict(review, present.draft) : undefined;
 }
 
 /**

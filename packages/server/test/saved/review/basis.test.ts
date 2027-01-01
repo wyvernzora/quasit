@@ -19,6 +19,7 @@ const basis = {
   installation: "installation-1",
   restoreEpoch: "epoch-1",
   live: "activation-7",
+  target: null,
   context: "context-1",
   candidate: "snapshot-41",
 } satisfies Omit<Basis, "operation">;
@@ -50,12 +51,12 @@ const caseEdited = snapshot("a", "b");
 
 const publishing = (candidate: Membership, reads: readonly Identity[] = []): PublishReview => ({
   ...evidence,
-  operation: "publish",
+  operation: "publication",
   capturedSequence: 41n,
   protectedIdentities: protectedIdentities(live, candidate, reads),
 });
 
-const rollingBack: RollbackReview = { ...evidence, operation: "rollback" };
+const rollingBack: RollbackReview = { ...evidence, operation: "rollback", target: "activation-3" };
 
 /** The draft with all that `review` protects last touched by the reviewed save, except for the `later` stamps. */
 const stamps = (review: PublishReview, ...later: DraftStamps["identities"]): DraftStamps => ({
@@ -64,9 +65,10 @@ const stamps = (review: PublishReview, ...later: DraftStamps["identities"]): Dra
 });
 
 /** A command for just what `review` is for, in the last millisecond in which it holds. */
-const command = ({ operation }: Review, draft?: DraftStamps): Present => ({
+const command = ({ operation, target }: Review, draft?: DraftStamps): Present => ({
   ...basis,
   operation,
+  target,
   now: expiresAt - 1,
   draft,
 });
@@ -74,16 +76,10 @@ const command = ({ operation }: Review, draft?: DraftStamps): Present => ({
 const eligible = { eligible: true, candidate: "snapshot-41" };
 const refused = (reason: Conflict) => ({ eligible: false, reason });
 
-it("refuses a review once its task was edited, even back to what was reviewed", () => {
-  const review = publishing(taskEdited);
-  const revertedAt43 = stamps(review, [["task", "t1"], 43n]);
-  expect(reviewEligibility(review, command(review, stamps(review)))).toEqual(eligible);
-  expect(reviewEligibility(review, command(review, revertedAt43))).toEqual(refused("edited"));
-});
-
 it.each<[string, readonly bigint[]]>([
   ["one stamp", [42n]],
   ["the first of two stamps", [42n, 41n]],
+  ["the second of two stamps", [41n, 43n]],
 ])("refuses a review of a task that was edited after it, as told by %s", (_, sequences) => {
   const review = publishing(taskEdited);
   const identities = review.protectedIdentities.flatMap(identity =>
@@ -140,6 +136,7 @@ it.each<[Conflict, Partial<Present>]>([
   ["installation", { installation: "installation-2" }],
   ["restoreEpoch", { restoreEpoch: "epoch-2" }],
   ["live", { live: "activation-8" }],
+  ["target", { target: "activation-4" }],
   ["context", { context: "context-2" }],
   ["candidate", { candidate: "snapshot-43" }],
   ["expired", { now: expiresAt }],
