@@ -168,7 +168,7 @@ durableTest("a close from inside a run takes nothing off the queue while it wait
     return {};
   };
   const world = scripted({ a: [toolOf("a/one", { execute })] });
-  await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
+  const id = await startSourced(durable, serverOf(world), [taskOf("root", ["a/one"])]);
   await expect.poll(() => stopped.mock.calls, patience).toHaveLength(1);
   expect(shutDown).not.toHaveBeenCalled();
   const queued = { workflowName: runWorkflowName, workflowID: "queued", queueName: runQueue, appVersion: engineEpoch };
@@ -178,6 +178,8 @@ durableTest("a close from inside a run takes nothing off the queue while it wait
   expect(await storedRun(durable.database, "queued")).toMatchObject({ status: "ENQUEUED", recovery_attempts: "0" });
   await relaunch(durable);
   await durable.runs().result("queued");
+  // Else the run that was closed goes on in the next file, which shares the library and the database.
+  await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
 });
 
 durableTest("a close shuts the library down also when its queue cannot be stopped before", async ({ durable }) => {
