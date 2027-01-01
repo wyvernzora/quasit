@@ -19,9 +19,9 @@ Then serve a branch of a workspace's git repository with the API and open
 node packages/server/dist/main.js serve --workspace <path> --ref main --publish --overlays --memory --api-port 8081
 ```
 
-`--ref` and `--publish` give the server [a draft](#the-draft), without which the page edits no
-task's code, though it still changes the workflows, the connections and their secrets;
-`--overlays` lets it list, check and test the tasks with the draft's changes.
+`--ref` and `--publish` give the server [a draft](#the-draft) of files, without which the page shows
+no changes of files, though it still changes the workflows, the connections and their secrets;
+`--overlays` lets it check the draft's changes.
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
@@ -113,70 +113,18 @@ in it. Each screen reads again what it shows.
 
 ## The draft
 
-On a server that keeps [a draft](../server/README.md#drafts), one started with `--ref` and
-`--publish`, the console edits the server's one draft: the changes not yet published, as a git
-working tree holds uncommitted changes. There is no switch between Published and the draft: the page
-always shows the working state, Published with the draft's changes over it. A draft with no files is
-clean, the same as none. A server without a draft answers its routes `404`, or `403`
-`publish_off`, and the console's code is then read-only.
-
-The draft is read when a task's page opens, except while something typed or reverted is not stored. Answers apply in the order their
-reads began, so an older answer never replaces a newer one or what a write answered since; a read
-that fails keeps what was read before.
-
-Typing into a task's Code tab changes the draft. A file the page typed in is the page's own until a
-write that carried its current text is answered, whatever that text is, one put back to the draft's
-or Published's included: the page never judges a text stored from what it last read. The page writes
-a second after typing pauses, one write at a time: the draft as last answered with the page's texts
-laid over it, over the version last answered. Text typed while a write is in flight is written as
-soon as that write is answered. When another window wrote it first, the
-server refuses the write with `409`: the page reads the draft again, lays the same texts over it,
-less any reverted meanwhile, and writes once more; a second refusal in a row is a failure. A text
-equal to Published's takes its
-file out of the draft. Typing a character and taking it back costs one write, which stores what the
-draft already held; over a clean draft it stores one without files, which is still clean. Two windows that type in the same file each hold it as their own, and the one whose write is
-answered last wins it, a put-back included; a file only the other window typed in is left as it is.
-A write refused or not answered keeps every text and revert, says why with **Try again** in the Code
-tab's bar, and sends nothing more until the next
-change or **Try again**, so a server that keeps refusing gets one request for each. After a write
-whose answer was lost, **Try again** writes over the version last answered; when the lost write was
-applied that is refused with `409`, and the page's texts are written over the draft it then reads. A
-read that finds the server keeps no draft any more leaves no draft: no files, nothing to send and
-no draft words. Closing or reloading the page asks first while anything typed is not saved that a
-screen told [`setPending`](#saved-tasks) of, which the Code tab does not do yet.
-
-A file belongs to the nearest task of the working state that holds it: Published's tasks, each one
-whose `task.yaml` the draft holds, and so each one it adds and each one it deletes, which still owns
-its files so that it can be reverted. A task the draft adds inside another is its own, and stays when the other is reverted.
-
-**Revert task**, in a task's Code tab bar while the draft holds a file of the task's own, and on the
-page of a task the draft deletes, asks "Revert <task> to Published? Its 1 changed file returns to
-the published version. This cannot be undone." with **Revert task** and **Cancel**. It is not offered while Published's
-tasks could not be read, as nobody knows then what a revert would leave. For a task only the draft has, which the
-revert removes, it asks "Remove <task> from the draft? It is not published, so its 2 files are lost.
-This cannot be undone." No screen offers to revert every change. Confirmed, a
-revert drops the page's texts it covers, waits for a write in flight to be answered, reads the
-draft, takes out of what it read every file of the task, or every file, lays the page's other texts
-over it and writes that over the version read, never a deletion of the draft; a file another window
-added to the task meanwhile goes too, and after a `409` it reads and writes once more, a second
-refusal being a failure. Only once it is stored does the toast say "Reverted <task> to Published.",
-or "Removed <task> from the draft." A revert that could not be stored stays pending, is shown as reverted,
-and says so in the Code tab's bar with **Try again**, which reads and
-writes it again with the texts typed meanwhile. A write in flight when a revert is confirmed may
-already have stored a file the revert covers, which the revert then takes out; refused with a `409`,
-it is written again without the text typed into that file. Nothing typed into the files the revert
-covers before it is confirmed is sent after it, and text typed while it runs, the same text
-included, is written as soon as it is answered. The editor then shows Published's text, its history
-dropped, so Undo does not bring the change back. After **Cancel**, focus goes back to the button
-that asked; once a confirmed **Revert task** button is gone, to the editor, else to the tab in view.
+What is edited on a [task's page](#tasks) is saved to the Draft of the [saved tasks](#saved-tasks), which
+the header and the [review](#draft-review) tell of. The code that edits the draft of a git workspace
+(`src/draft/store.ts` and what it uses) is left for the tests and the history of a task, which are not on
+its page yet.
 
 ## Saved tasks
 
 `src/saved/` is what screens build on that go by the
 [API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. The header, the [runs](#runs), the [connections](#connections), the [workflows](#workflows)
-and the [draft's review](#draft-review) do. Each store there has `snapshot`, `subscribe` and, for a
-component, `useSnapshot`, and holds the `value` read last and the `error` of a later read that
+files. All screens do but the [settings](#settings) and the [notifications](#notifications). Each store
+there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds the `value` read last and
+the `error` of a later read that
 failed. While the workspace was never read, each has the error of that.
 
 | Module         | Gives                                                                               |
@@ -444,530 +392,80 @@ The console has no form to add, change or delete a workflow yet.
 
 ## Tasks
 
-The tasks screen, `#tasks`, lists the [working state's tasks](#the-working-states-tasks) beside a
-**Task sets** panel. A task's set is its name without the last segment, and every prefix of a set is
-a set too; a task whose name has one segment is in no set. The panel lists **All tasks** and then the
-sets as a tree, each indented under its parent with its last segment, a tile of its first two letters
-and how many tasks it and its sub-sets hold. A tile has one of four colours, chosen by a
-stable hash of the top set's name, so every set under one top set shares it on every load. Selecting a set narrows the table to it and its
-sub-sets under the title "Task set <set>". The set is part of the address as `#tasks?set=<set>`, so a
-reload keeps it. **Show** narrows further to all tasks, those a workflow starts or polls, those another
-task calls, or the unused ones; the task the server settings name for failures is never unused.
+The tasks screen goes by the [saved tasks](#saved-tasks). `quasit serve` does not mount their API yet,
+so under it the screen says that the tasks could not be read.
 
-The table has one row per task, in the server's order: the last segment of the name as a link to the
-task's page, the full name as its tooltip, with the description beneath; the set, in the monospace
-face, as a link to the list narrowed to it; its kind, **TypeScript**, **Prompt** or the driver's own
-name; who starts it, as the workflows of the settings document that start it and those whose trigger
-polls it, marked "(polls)", or **Told about failures** for the failure task; and the other tasks that
-bind it, each by the last segment of its name with the full name as its tooltip. While the draft
-changes any file a last column, **Last changed**, marks in the draft's violet a task the draft adds
-"In draft" and one it changes "Changed in draft", or either "In draft" while Published's tasks could
-not be read; the server gives no date for the others. An empty
-cell shows a dash. With no row to show, the table reads **No tasks match**, then
-"Nothing in <set> matches this filter." in a set, or "Every task is in use by a workflow or another
-task." for the unused across all tasks. A task that does not load has a
-row too, last in its set, with why as its description, the file named as in the
-[Code tab](#a-tasks-page) and then the error, and a dash as its kind.
+`#tasks` lists the tasks of the Draft beside a **Task sets** panel. A task's set is its name without the
+last segment, and every prefix of a set is a set too. The panel lists **All tasks**, then the sets as a
+tree, each with how many tasks it and its sub-sets hold. Choosing one narrows the table, and is part of
+the address as `#tasks?set=<set>`. **Show** narrows further: to the tasks that a workflow starts or
+polls, those that another task calls, or the unused ones. The task that is told about failures is never
+unused. Until the workflows are read, neither those that one starts nor the unused ones can be told, and
+the screen says so.
 
-### The working state's tasks
-
-The task list and a task's page with its test panel show the tasks as [the draft](#the-draft) has them: with files in the
-draft, those `POST /tasks` answers for them as the overlay, and otherwise those of
-[`GET /tasks`](../server/README.md#http-api). One store, `src/tasks/working.ts`, reads them for all
-of these: once the draft was first read, or could not be, again when a write or a read of the draft
-leaves other files stored in it, never for text not stored yet, when the page shows
-[another commit](#the-deployed-commit), and each time the tasks screen is opened. An answer for an
-earlier state of the draft is dropped. The runs screen, the workflows and the connections describe
-what is deployed, so they read `GET /tasks` whatever the draft holds, and take one task there that
-does not load as a read that failed, since nobody knows what that task binds; why names the file by its
-whole path.
-
-An answer lists the tasks that load and the directories whose task does not, so a `task.yaml` that no
-longer parses, or an implementation that does not compile, leaves every other task current. A task's
-name is its directory below `tasks/`, so a task has one address, `#tasks/<name>`, whether it loads or
-not. While it does not, its page has the Overview and Code tabs alone and asks for no runs. It shows Code
-unless the address names Overview; another tab named is in view again once the task loads. An address
-that names no tab becomes the Code tab's then, or Overview's when that was in view as the task stopped
-loading, so whoever repairs the task stays where they are. The overview draws such a task without a
-kind and says that what it may call is not known. The test panel is hidden meanwhile and
-keeps its modes and pins, unless the page is left or made anew, as when
-[another commit](#the-deployed-commit) is deployed; the focus, if it was in the panel, is lost.
-
-What a task that does not load calls is not known: no other task's **Called by** names it, and a task
-only it calls is among the unused, unless a workflow starts or polls that one or it is the failure
-task. The server answers none of the [deployed files](../server/README.md#http-api) while a deployed
-task does not load, so a page then shows only the files the draft holds.
-
-A workspace can still be refused as a whole, as when its `mounts.yaml` is broken. The tasks read
-before then stay as they were, or those of `GET /tasks` when none were, and the list and an open task's page say why over them, and that they may not be up to date. They are of an
-earlier state of the draft: a task the draft added since is not among them, and one it deleted or
-dropped since still is. With none read before, no task's page can be opened. When only the read of
-Published's own tasks fails, the older list of them stands, and **New task** can stay offered on it. On a server started without
-`--overlays` the tasks of `GET /tasks` stay, with a sentence that says so.
+The table has a row for each task: its name, a link to its page, over its description; its set; its
+kind, **TypeScript** or **Prompt**; the live workflows that start it, and those that poll it, marked
+"(polls)", or **Told about failures**; and the tasks that are granted it. While the Draft differs from
+what is live, **Last changed** marks a task that is not live "In draft" and one that is another version
+there "Changed in draft".
 
 ### New task
 
-On a server that keeps a draft, while the last read of the draft and that of its tasks succeeded, no
-read of the tasks is under way for a draft stored since, everything typed or reverted is stored and
-Published's tasks are known, the list has **New task**, or "New task in <set>" while it is narrowed
-to a set, except a set that holds none of the tasks shown or that a task's files cannot go into. It
-opens a dialog that asks for the **Name** and the **Kind**, TypeScript or Prompt. The name is one
-segment of the task's: letters, digits, hyphens, underscores and dots, not starting with a dot, not
-`cases`, and short enough for the 1,024 bytes a draft allows a file's path. It is refused when a
-task of the working state or of Published, one that does not load included, has the full name, when
-the draft holds a file in its directory, when it is a task file's, `task.yaml`, `task.ts` or
-`task.md`, which can be no directory
-of a task or a set, and when it is the name of a mount. **Create in draft** is off while the name is
-refused; Escape or **Cancel** closes the dialog, and the focus goes back to the button. The dialog
-also closes when **New task** is no longer offered and when the address changes.
-
-Create writes two files into the draft, as typing does but without the pause:
-`tasks/<set>/<name>/task.yaml`, with a placeholder description, an input and an output that are
-empty objects and no tools, and `task.ts`, which returns an empty object, or for a prompt `task.md`,
-one sentence. They are sent in one request, over the draft as the page last knew it, and never
-again: when it is refused or not answered, the page stays where it is and reads the draft
-again, and the tasks when it or the deployed commit is another, and a toast says "The draft was changed elsewhere, and the task <name> was not created."
-after a `409` `conflict`, or else why. Only when something typed or reverted meanwhile is being written is the
-draft not read then: a revert's write begins with a read of its own and a typed text's reads the draft when the server refuses it as a `conflict`, and when that write
-fails otherwise the page shows the draft as it last knew it until the next read. Both pass the check and can be tested with the input `{}`; a
-prompt's manifest names `openai/gpt-4.1`, since it must name a model, so its test needs that model's
-provider. Once the draft is stored the page goes to the new task's Code tab, which says that it is
-reading the tasks until they are read; then a toast says "Created <name> in <set>, in the draft.
-Published is unchanged." When the address is another by then than it was at **Create in draft**,
-the page stays where it is and only the toast says so.
+**New task**, or "New task in <set>", asks for a **Name** and a **Kind**, and saves a task with a
+placeholder description, two schemas of an empty object and code that returns one; a prompt names
+`openai/gpt-4.1`, since it must name a model. The dialog refuses a name that is not one segment, is too
+long or is another task's; any other refusal of the server is told in a toast, such as that of a set
+that has the name of a connection. Then the page goes to the new task's Code tab. While that is not
+known, the dialog of a second new task stays open and says so.
 
 ### A task's page
 
-A task's page is `#tasks/<name>`, the name escaped as one segment, as in
-`#tasks/support%2Froute-ticket`; an unknown task says so and links back to the list. A further
-segment names a tab, **Overview**, **Code**, **Test**, **Runs**, **Workflows** or **History**; any other opens Overview. The page shows a breadcrumb
-back to the tasks through the name's segments, each set's a link to the list narrowed to it; the last
-segment of the name as the title, with the full name as its tooltip; chips for its kind, for the commit the
-server runs (**Published** and its first seven characters) or, while [the draft](#the-draft) changes
-any file, the draft's dashed violet chip, "Draft, 2 changed here" or "Draft, unchanged here",
-counting the task's own files, and, for a task without a `path` in
-`GET /tasks`, for the `unlisted` reason it gives instead: **Files from a mount** for a mounted task,
-**In a cases directory** for a task in a directory named `cases`, and **Path too long** for one
-whose path an overlay cannot name; and the description, or **No description yet.**, which
-[can be edited there](#editing-a-tasks-description). The overview is
-one panel of three labelled columns joined by arrows. **Started by** lists the workflows that start
-the task, each with its trigger in words, after **Off** or **Broken** when it starts nothing, then
-those whose trigger polls it, a workflow that does both among these alone, then **Told about failures** for the failure task, and then the tasks
-that call it, as the list's row has them; with none it says **Nothing starts it**, and under the
-boxes, for a task that loads, **New workflow** opens a new one that starts the task, as on its
-**Workflows** tab, and [**Grant to a task**](#granting-a-task-to-others) adds callers. When one workflow alone starts
-the task, the arrow carries its fixed input, cut to its first two fields. **Task** is the task itself.
-A task's box, in any column, shows the last segment of its name, and a tool's its full target.
-**May call** has one box per binding, in the manifest's order, each with what its target is in the
-words of [a workflow's page](#workflows), its alias when that is not the target's last segment, and
-the property names its `with` pins; [a control removes it](#removing-a-grant), and under the boxes
-[**Grant a tool**](#granting-a-tool) adds more. A binding the
-TypeScript code never calls says **Granted, never called** in a dashed amber box instead, unless its
-target does not exist, and the heading counts those; with nothing the column says it is granted no
-tools. The task's own box adds "changed in draft", dashed in violet, while the draft holds a file of
-its. What this task and the tasks that call it bind is read, here and in both pickers, from the
-`task.yaml` in the draft as the page has it, not yet stored or on a server without `--overlays` too,
-and for a file the draft does not hold from Published's tasks. A
-workflow links to the workflows and a task to its page. Past eight boxes a column shows eight and
-**Show all** with the count.
+Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
+**Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
+renamed. The header has the kind, whether the Draft changes the task, and the description with a pencil
+to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
 
-The **Code** tab fills the page below the tabs with one of the task's files beside a test panel; each
-scrolls on its own. Over the file a bar names it, the task's last segment then its path in the
-task's directory, in a select that lists every file of the task in the working state: `task.ts` or
-else `task.md`, its implementation, then `task.yaml`, then the others by path, its saved cases
-included, but not those of a task in a directory inside its own. The address names the file, as in
-`#tasks/<name>/code/cases/late.json`, each segment escaped, and none for the implementation, so the
-browser's Back returns to the file before; a file the task does not have is said to be missing. The
-tab keeps its file while another tab is in view. Files cannot be added, renamed or deleted one by
-one. Beside the name the bar says the version it is, in the words of the workflow page's Code tab;
-the file has line numbers and is highlighted by its extension, `.ts`, `.js`, `.json`, `.yaml`, `.yml`
-or `.md`, read-only. On a server that keeps a draft, once the draft is
-read, the text is the working state's, as the draft has the file or else as Published has it, in an
-editor whose changes go into [the draft](#the-draft); its bar says "Published. Editing starts a
-draft." without changes, else "Draft, holds this file" or "Draft, does not hold this file", on the
-draft's violet, or "Saving to the draft…", or why a write or a revert could not be stored, with
-**Try again**, or, before the draft is first read, why it could not be, with **Try again**; and
-**Revert task** while the draft holds a file of the task's. When Published's files
-cannot be read the tab says why, with **Try again**, over the files the draft holds, which can still
-be edited. A task whose `task.yaml` and implementation the draft
-deletes is not in the working state, and its page says the draft deletes it, with **Revert task**;
-the button is absent while Published's tasks could not be read.
-Under it, **Problems** lists what
-[`POST /check`](../server/README.md#http-api) finds that is the task's own, a diagnostic belonging to
-the task with the longest directory that holds its file, since a task's directory may hold other
-tasks. A schema the check could not convert to types, code `untyped`, is a note, which a run does not
-need, and so is each binding that the check finds the code never calls, as in "crm/find is granted
-but task.ts never calls it.", its target read from the file's text as shown and its alias added, as
-in "kv/get as other", where two bindings have one target; every other diagnostic is an error. The
-heading reads "No errors.", "No errors, 1 note.", or
-how many errors, then notes, and that tests can't run until they are fixed; then each with "Error" or
-"Note", the file as the bar names it and its line, and the checker's message. A line of the file
-in view that an error names is marked red, and each row links to the file it names and shows its
-line. The check is of
-the working state: the draft's files as the page has them, changes not yet stored included, sent as
-the overlay, and nothing while there are no changes. It is made again a second after typing pauses,
-one at a time, the newest wanted going once the one in flight answers. Lines are marked only from
-an answer for exactly the text shown; meanwhile the strip's heading says the check is being read,
-never "No errors." or a count, over the last answer's rows, and a failed check shows its failure
-alone, with **Try again**, or, on a server started without `--overlays`, that Check and
-Run work only without changes. While the draft could not be read, the strip says so. The check stops at
-the first directory whose task does not load, so for another one the strip shows, as its error, why
-the [list of tasks](#the-working-states-tasks) says it does not load, counted once that list is of
-the text shown. While the list cannot be read, or a change
-not be stored, the error it gave last stands without a heading. A last muted row
-counts the errors elsewhere in the workspace, in another task, in no task or in no file, and says
-that a test that meets one may be refused. The files, the tools' contracts and the check are read when
-the tab is first shown, again when the published commit changes, and when a failed read is tried
-again, never on a timer; on a working tree, which has no commit, they are also read again each time
-the tab is shown again. The Overview tab shares the contracts and, for a TypeScript task, the check:
-whichever tab is shown first reads them for both. A task without a `path` shows why its files are not shown,
-as the workflow page does, and is not checked.
+What could not be read, of the Draft, of what is live or of the settings, is said at the top of the list
+and of the page, with **Try again**, and what rests on it says that it is not read.
 
-The test panel runs the task once as a test run of `POST /runs`, which history records like any
-run. A chip beside its title names what a test runs against: the published commit or the working
-tree, or, on violet, "against the draft" while the draft has changes. **Input** is a JSON object,
-`{}` at first, under a select of where it comes from: **Typed**,
-**From run** when the panel was opened from a run, and **From case** with each saved case of the
-task that parses. **Calls this run can make** has a row per path
-through what the task may call, a called task's own targets nested under it, a task already above
-itself on its path drawn once more with "Calls back into a task already above it." and not
-followed. At most 300 paths are listed; past them no task is followed, and a sentence under the rows
-says that a tool not listed is refused and a task not listed runs. The rows are the
-[working state's](#the-working-states-tasks) manifests'. The server sets a
-mode per target, so every row of one target shares its select: a task
-is **Live**, run, by default or **Mocked**; a tool may also be **Refused**, its default; and a
-target the source run or case holds an answer for may also be **Pinned**. A row says
-what its mode does, in amber for a live tool that writes, which is any tool whose contract does not
-say it only reads; a task that does not load reads "Does not load" in place of its kind, and its row
-does not say what running it does; a mocked row takes the answer to give, a JSON object, `{}` at first; a row under
-a task that never runs, being answered whatever its input, is "Not reached". The input and mocked answers are kept in the browser per
-task; which tools are live is not, so a reload never leaves a write armed. The footer counts the
-rows the run reaches in each mode. **Run test**, or Ctrl or ⌘ Enter in the panel, sends the task,
-the input, the live tools, an answer for each mocked target and, while the draft has changes, its
-files as the page has them; it reads **Run test with 2 live
-writes** in red and names the tools that will change real data when any live tool writes. It is
-off, its note saying which is being read or could not be, until the contracts are read, the draft
-is read with nothing of it pending, and, for a task with a `path`, a check of exactly the text shown
-answered. Its note says "Reading the draft.", "Saving the draft.", or, with **Try again**, "The
-draft could not be read." or "The draft could not be saved."; a task without a `path`, which is not
-checked, waits for the draft alike. It is also off while Problems lists errors of the task's own,
-the input or an answer is not a JSON object, or a test is being started.
-A refusal shows under it, and so does a start the server did not answer, which says that a run may have started. Each test is a button under **Results**, "Test 1, Succeeded",
-the newest selected, the last five kept while the page is loaded; its run is read as the run page
-reads it, again every 2 seconds while it runs and the tab is shown. A read that fails stops the
-reads, and the selected test shows the failure with **Try again**, which reads again and resumes. A test shows its outcome and the
-version it ran, "against the draft" for one that sent the draft's files, why it stopped (the first
-call to fail and its error, or the run's error), and its
-calls as a tree with each call's mode and output; selecting a call shows its input and output.
-When a test ends a toast names the run it was recorded as and the tools it called live.
+Whatever is typed on the page belongs to one session of edits of the task, `src/draft/session.ts`. It is
+saved a second after the typing pauses, one save at a time, and outlives the page until it is saved;
+closing the browser's page asks first. What the server refused stays, with why and **Try again**, and is
+sent again only then or after another edit. What is typed back to what is saved is not sent. If fields of
+the same task were changed elsewhere meanwhile, the page shows the versions of each field that was typed
+and is another there, and saves nothing until **Keep mine**, which keeps the fields changed here over the
+task as it is now, or **Take the current one**. If the task was deleted, the page says so and offers
+**Drop what was typed**. Where nobody knows what came of a save, or the server was restored meanwhile, a
+Draft that has exactly what was sent counts as that save. Another task saved elsewhere, another name of
+this one, or a publication, changes nothing that is typed.
 
-Opened from a run, the panel removes the tests listed under **Results**, whose runs stay in the
-Runs screens, focuses the input, and once the run is read takes its input, pretty printed, and sets
-every mode to its default. It records, by target, the input and output of each call below the root that
-succeeded with both recorded, in the order the calls' starts stand in the trace, and a mocked
-target the run recorded starts with the first answer it recorded; the answer typed for any other
-target stays for when it is mocked again, though with no target mocked a reload keeps none. A pinned target is sent what its run recorded: its
-first answer for any input when every call was given the same input, else each input's first
-answer for a call given that input, two inputs being the same whatever the order of their keys. A
-pinned row says what it answers, and the footer counts pinned rows. The rows under a pinned task
-are "Not reached" only when it is sent one answer for any input; under a task pinned by input,
-which runs for a call with another input, they are set, counted and sent as under a task that
-runs. A box over the rows offers to pin at once
-the prompt tasks and the tools that only read that recorded an answer and were not pinned since the
-run was chosen, whatever their mode, so a write stays refused until it is chosen; each row the run
-reaches with a recorded answer, unless pinned, offers its own pin. Until the chosen run is taken
-into the panel, while it is read or when it could not be, **Run test** is off and says so, whether
-or not anything is pinned, and the box shows a read that failed with **Try again**; a run that
-recorded no input, as one that failed before its first call, counts as one. Choosing
-**Typed** before then drops the run: nothing is taken from it, **From run** goes, and a target
-pinned from an earlier run goes back to its default. Choosing **Typed** after it was taken changes
-nothing else; choosing the run again removes the listed tests and takes its input and answers
-anew. The source run is held only while the page is loaded, so a reload returns to
-typed input. A test's call that was pinned reads **Pinned** in its results.
+- **Overview** has three columns. **Started by** lists the workflows, the failure settings and the
+  tasks that start the task, with **New workflow** under them. **May call** has a box for each grant,
+  with what it leads to now, its alias where that is not the last segment, and the names of what it
+  pins. Its pencil opens that as JSON, over the interface that the grant expects, and its cross removes
+  the grant.
+- **Grant a tool** opens a picker of the other tasks, the server's tools and those of the connections,
+  which are asked for theirs each time it opens, and never on a timer. A target that is granted already, or a
+  task that reaches this one, is off. Each one picked gets a box of JSON for what it pins; that of a
+  key-value tool starts with a namespace made of the task's name. A grant goes along with a task
+  that is renamed before it is saved, and is refused if another task has the name of one that is gone. A
+  saved grant leads to its task by ID, so one of a task that is gone is a grant of no other.
+- **Options and limits** and **Contract** have a box of JSON for the driver's options, the limits and the
+  two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
+- **Code** is the task's one text in an editor, over the **Problems** strip.
+- **Runs** and **Workflows** are the tables of the [runs](#runs) and the [workflows](#workflows),
+  narrowed to the task. They still go by the workspace's API.
 
-Choosing a saved case takes its input, pins every target it answers and sets the tools it names in
-`live`, by name or as `<prefix>/*`, live, but for one it also answers; every other call goes back to
-its default mode. The tests listed under **Results** stay, and a source run goes with its option. A
-target's only answer in the case answers any input, as a run's does, and several are sent as the
-case has them. A row pinned from a case names no run. Typing in the input turns the select back to
-**Typed** and leaves the modes. The panel keeps what it took when the case's file changes or goes,
-and the select reads **Typed** once it is gone. Leaving the task's page leaves the case: on return
-the input is as it was, and the select and the modes are as after a reload.
+What the check of the Draft finds stands at its field, and for the code at its line too, only while it
+is of the text that is shown. The code of a type error is shown where the server left out what its
+message quotes. The check that follows a save is of the tasks concerned alone, so the strip of another
+one can say that the last check was not of it, and **Check** then checks the whole Draft. What is wrong
+with the names of the workspace, which keeps every save from the Draft, is on the strip of each task.
 
-Once two tests have started, **Compare** sets two of them side by side, the newest two at first and
-again after each new test. It says which input value changed and whether the result did, or how
-many calls answered differently with the same input, then lists each input value that differs, told
-apart by its path of keys and drawn with the keys joined by dots, and each call either test made,
-matched by its path of targets and its position. A test that failed before any call shows its error
-in the row its root call would have had, named by the task, as its result words it. A call one test
-did not make is "Not called", and a call's row is marked "differs" when the two calls ended
-differently, or for a test that failed before any call, when the status or the error differs. A
-test still running, or whose run could not be read, is not compared. At most 300 rows are listed.
-
-Under the results **Save test 1 as a case**, or with two tests compared **Save tests 1 and 2 as
-cases**, opens a form with a name for each. It offers those that succeeded, since a case can expect
-only an output, and is off when none did; it is not there while no draft is read, as on a server
-that keeps none, nor for a task without a `path`. A saved case is the one
-[`quasit run --save-case`](../client/README.md) makes of the run: the test's input, its output as
-what it expects, and an answer on its recorded input for each call a replay answers, so a mock is
-saved as the answers it gave and opens as pinned. **Save to draft** writes the cases at once, or
-none when a run's trace makes no case, which the form says under that test's name. A file is named
-after its case's name in lower case, a hyphen standing for whatever is not a to z or 0 to 9, up to 52
-characters, or `case.json` when nothing is left, with "-2", "-3" and so on when the working state has
-that file, so a save replaces no case the page has read. A refusal shows in the form, which
-stays open, or in a toast once the form is gone, as another test closes it.
-
-The **Test** tab lists the task's saved cases in the working state by file name, each a file of its
-`cases/`, and the tab counts them, also at 0. Over the tabs a line says so and what the results are
-for: the published commit, the working tree, or the draft while it holds any file. A row has the
-case's name over its file, with ", new in draft" when only the draft has the file and ", changed in
-draft" when it changes Published's; what it expects,
-"Succeeded: " and the output in brief, or "Succeeded" for a case that expects no output; and its last
-result, "Not run yet", "Running", "Passed", or "Failed" over what it got: the output in brief, the
-run's error and the first call that failed, "Got failed after kv/get failed", or why no run was
-judged. **Run** replays the case
-as a test run with nothing live, over the draft's files when it holds any, and **Run all 3 cases**
-replays those that parse one after another, then says in a toast how many passed; each replay that
-starts is recorded as a run. A case that does not parse goes by its file, says "Does not parse" and is skipped. While a case
-runs **Run** and **Run all** are off, and they are off too while the draft is unread, being saved or
-not stored, in the test panel's words. **Open in test panel**, off for a case that does not parse, removes the
-tests listed there and shows the Code tab with the panel opened from the case, its input focused;
-**New test in the test panel**, never off, does so with a panel as it first is. Both leave the tab,
-also while cases run. Leaving the tab stops the waiting, and no further case starts, but the
-server ends the run it began. A result is kept while the page is loaded and reads as not run again
-once the case's text, the commit or the draft is no longer what it ran on; a change of another case
-in the draft leaves it, unless the server refused the run. With no cases the tab points
-to the test panel, or on a server that keeps no draft to the command line, to save one. The cases are read from a commit's files,
-the same read the History tab keeps, once until the page shows
-[another commit](#the-deployed-commit); on a working tree they are read when the page opens and each
-time the tab is shown again after a read that succeeded. When Published's files cannot be read the tab says why, with **Try
-again**, and lists no case, also none the draft holds. A task without a `path` shows why its files
-are not shown.
-
-The **Runs** tab is the [runs screen's](#runs) filters, without Task, and its table, for the task's
-runs. One read of the list serves the tab and its count: it is read again every 3 seconds while
-the tab is shown, and once when the page opens on Overview. The tab counts the runs when the list
-holds them all and its filters narrow it to the task alone, and shows no count when older runs
-follow, since counting those would mean reading them all.
-
-The **Workflows** tab is the [workflows list's](#workflows) table, its switches and **Run once now**
-included, for the workflows of the settings document whose task this is; the tab counts them. A
-workflow whose trigger only polls the task does not start it, so it is not there; the overview's
-**Started by** shows it. With none, the tab says "No workflow starts <short name>", then every
-other use of the task: "It is called by" the tasks that call it, by the last segment of their
-names, "It is polled by" the workflows that poll it, and "It is told about failures." for the
-failure task, or "Nothing uses it yet." when none applies; **New workflow** opens a new one that
-starts the task, at `#workflows/new?task=<name>`. A read of the settings that fails shows the
-error and **Try again** above what was read before, as the workflows list does.
-
-The **History** tab of a task only the draft has says that the task is not published yet, and every
-task's that the history can be shown once the tasks of the deployed commit are read, while they are
-not. Any other task's lists, under **Published commits**, the commits that changed the task's
-directory from [`GET /history`](../server/README.md#http-api), newest first: each commit's first
-seven characters, its subject, and its date ("Today 09:15", "12 Dec", with the year in another year). The newest is selected;
-selecting another puts it in the address as `#tasks/<name>/history/<commit>`, so a reload and the
-back button keep it, the pages being read until the named commit is found, and a name the history
-does not hold selecting the newest. A segment that is not a full object name, 40 lower-case hex
-characters, names no commit and reads no page for it, and pages are read on their own for a name only up to 200
-commits, four pages, so a link to an older commit opens the newest until **Show older commits** reads the page that holds it. While the server has older commits, **Show older commits** reads
-the next 50. Beside the list, how many files the selected commit changed under the task's
-directory ("3 files changed"), then one panel per file, the first eight and **Show all** with the
-count for the rest, as the overview's columns do. A panel shows the file's path, from the task's
-last segment, and "+6 −0", "New file, 30 lines" or "Removed file, 4 lines", then each change with
-two lines around it under where it is ("Lines 23–28", "Line 5", "Removed before line 9" or
-"Removed at the end of the file"; a removed file's lines have none), its lines marked `+` or `−`
-with their numbers in their own file, added lines green and removed ones red, and in each removed
-line followed by an added one the words that changed marked more strongly. The last line of a
-file without a final newline is followed by a muted "No newline at end of file", as `git diff` words it,
-and a carriage return that ends an added or removed line shows as a muted `␍`, so that a change of
-line ending never draws two lines that look the same. What a commit changed is the difference
-between the task's files at it and at the next older commit of the list, read with
-`GET /files?commit=`; the oldest commit of the whole history adds every file, and when the next
-older commit is on a page not read yet, that page is read first. Each commit's files are read at
-most once until the page shows [another commit](#the-deployed-commit), and an answer for another commit is dropped; each file's
-difference is worked out once when the pair of commits is shown, not on each drawing. A file holding a
-NUL byte, or either side of it longer than 100,000 characters, shows its path, "New file", "Removed
-file" or "Changed", and that it is not shown, instead of its lines; so does, with "Changed" and
-"Not shown: too many changes to draw.", a file whose two sides, neither of them empty, need more
-than 1,000 line edits. A pair of lines that needs more than 100 word edits, or has a line over
-2,000 characters, is drawn without word marks. A commit whose workspace does not load, which `GET /files?commit=`
-answers `400`, is named with the server's message, as the commit in view or the one before it that
-it is compared with, and with no **Try again**, which could not help. Any other failed read shows
-the error and **Try again**. The tab reads only
-while it is shown, and nothing is read again on a timer. A server that reads a working tree has no
-commits, and a task without a `path` in `GET /tasks` has no directory to follow; the tab says so
-instead, for the reason the chip gives, such as "This task comes from a mount, so its files and
-history are not shown here."
-
-The task list stays mounted under a page and keeps its **Show** choice; one page is mounted at a time.
-
-#### Editing a task's description
-
-On a server that keeps [a draft](#the-draft), once it was read, a pencil beside the description,
-"Edit the description of <task>", shows while the pointer is over the line or the focus is on the
-pencil. A task without a `path` and one that does not load have none. It turns the line into the
-field **Description** with **Save to draft** and **Cancel**; Enter saves, Escape cancels, and either
-way the focus goes back to the pencil. An empty text cannot be saved, as the server refuses a task
-without a description: the field says "Enter a description." The field holds one line, so a
-description of several lines shows its line breaks as spaces, and a change to it is written so.
-
-Saving reads Published's files, which nothing in the header reads before, and writes the
-`task.yaml` the draft holds, or else Published's, into the draft with the new description, in one
-request that is never sent again. The toast says "Changed the description of <task> in the draft. It
-applies when you publish.", after "Started a draft. " when the draft was clean, or "The description
-of <task> is as published again." when the file left the draft; a description the file holds already
-is not written, and the field only closes. An editor open on the file shows the new text as it does
-any change from outside. A field nobody typed in only closes too, whatever the file holds by then.
-The field stays open with its text, says why and leaves nothing to store when the write is refused
-or not answered, when anything typed or reverted is not stored yet, and when the draft changed while
-the files were read or the file did during the write. Another commit deployed makes the page
-anew, and the field goes with it; when that commit still has the task and text was typed that is not
-known to be stored, a toast says "The description of <task> was not saved."
-
-Only the description changes in the file: every comment, blank line, quote and line ending elsewhere
-stays as it was. The new text is written plain when it reads back as the same text, else in double
-quotes; single quotes, and double quotes the old text did not need, are kept where they can be.
-Setting the old text back most often gives the same bytes. Where it gives the same value in another
-spelling, as after a text that needed double quotes the old one only happened to have, the file
-stays in the draft. A `task.yaml` that does not parse, or whose description is anchored, is not
-changed, and the field says to edit it in the Code tab.
-
-#### Granting a tool
-
-On a server that keeps [a draft](#the-draft), once it and the files were read, **Grant a tool** under
-**May call** opens a picker across the overview; a task without a `path` or that does not load has no
-such button. Each other task that loads and each tool the server lists is a card, a tool's saying
-whether it **Reads** or **Writes**, under its set: the task sets as a tree, **unsorted** for tasks in
-none, the connections, and **Built in** for the server's own tools. A connection that did not answer
-says "Not answering". A set in the list at the left narrows the cards to it and its sub-sets, and the
-filter to those whose full name, or whose set's name, holds the text. A card is off when its target
-is **Already granted**, or, for a task that reaches this one through its bindings, as the server
-refuses a binding that leads back: **Would call itself**. Until the tools are read only the tasks are
-there; when they could not be, the picker says why, with **Try again**.
-
-Cards are picked in any number and stay picked while the sets and the filter change; one that goes
-off meanwhile is no longer picked, also when it is on again. A key-value tool needs a namespace
-pinned, which the server's schema of it says by requiring one, so with such a tool picked there is a
-**Namespace** field for all of them, at first the last segment of the task's name in lower case,
-with a dash for each character a namespace may not have, without the dashes at its start and cut
-to 64. While it holds what the server would refuse, blanks around it aside, **Grant in draft** is
-off and its title says what a namespace may hold. **Grant in draft**, or "Grant 2 in draft", writes
-the `task.yaml` with all of them into the draft at once, as text typed into the file is. The toast
-says "Granted <names on the cards> to <task> in the draft. It applies when you publish.", after
-"Started a draft. " when the draft was empty, or "The grants of <task> are
-as published again." when that gives Published's text again and the file leaves the draft. The new
-boxes show at once. Picked tasks whose names end alike are named in full, there and beside the
-buttons. **Cancel**, Escape and the button itself close the picker and leave the draft as it was.
-
-A binding's alias is its target's last segment, with a dash for each character an alias may not
-have, cut to 64, and with `-2`, `-3` and so on when the task has that alias already or it is
-`submit_response`, which prompt tasks reserve. The bindings go after the last one, in block style at
-the list's indent, and every other line stays as it was, but for an empty `[]`, which goes; a file
-without `tools` gets it at its end. **Grant in draft** is disabled, and its title leads to the Code
-tab, where `tools` is in flow style and not empty, and where the file would not read as before with
-the bindings added.
-
-#### Granting a task to others
-
-On a server that keeps [a draft](#the-draft), once it was read, **Grant to a task** under **Started
-by** opens the same picker over the tasks that may call this one, whose own file it does not write; a
-task that does not load has no such button. Opening one of the two pickers closes the other and drops
-what was picked in it. The cards are every other task that loads and has a `path`. A task with a
-binding to this one is off with **Already calls it**, and one that this task reaches through its
-bindings with **Would call itself**.
-
-Published's files are read once a card is picked, and until they are **Grant in draft** is off and
-its title says so. It writes the binding into the `task.yaml` of each task picked, as [granting a
-tool](#granting-a-tool) does, its alias clear of those that file has, and all of them go into the
-draft in one request. When one of the files does not take the binding, nothing is written: the
-button is off, and its title names that task and leads to the Code tab; when they could not be read
-it says why. The toast says "Granted <task> to <tasks> in the draft. They may call it once you
-publish.", after "Started a draft. " when the draft was empty, or, when every file is Published's
-again, "The grants of <tasks> are as published again." The callers show under **Started by** at
-once.
-
-#### Removing a grant
-
-On a server that keeps [a draft](#the-draft), once it and the files were read, each box under **May
-call** has a control that writes the `task.yaml` without that binding into the draft, as text typed
-into the file is. Its name, to a screen reader and in the toast, has the alias too, as in "kv/get as
-other", where two boxes are named alike. The box goes at once, and the toast says "Removed the grant
-for <name on the box> from <task> in the draft. It applies when you publish.", after "Started a
-draft. " when the draft was empty, or "The grants of <task> are as published again." when the file
-left the draft. A binding the code calls has its control disabled, with the line of the first call
-in its title. For a TypeScript task that takes a check of exactly the text shown, so until one has
-answered every control is disabled and says the check is being read; when the check fails, or the
-server takes no overlay, all can be used, also while a later check is read, since a publish checks
-again. A task without a `path` and a file that cannot be read have no controls.
-
-The binding's lines leave the file, with a comment beside it, under it when indented deeper than its
-dash, or right above it at the dash's indent; every other line stays as it was. `tools` goes with
-the last one. The control is disabled, and its title leads to the Code tab, where `tools` is in flow
-style, such as `[{ alias: a, target: b }]`, where two bindings have one alias, and where the rest of
-the file would not read as before.
-
-#### Editing a task's limits
-
-Under the overview, the **Limits** panel has a field for each limit in the task's `task.yaml`, as
-[the draft](#the-draft) has the file or else as Published has it; a task without a `path` has no
-such panel. **Timeout per run**, `timeoutMs`, is always there and empty when the file does not set
-it. It shows the time in the largest of `h`, `m`, `s` and `ms` that divides it evenly, and reads a
-whole number with one of them, such as `30s`. Every other limit the file sets follows under its key
-and holds a whole number; one the file does not set can only be added in the Code tab. A file
-can only lower what the server allows, so under a limit above the one in the server's settings the
-panel says "The server allows less: 30m.", with the settings' value, in place of the field's hint; the
-limit is written all the same. For one the settings leave out it says nothing, since the server does
-not tell its default.
-
-Every keystroke that reads as another number goes into the draft as text typed into the file does in
-the Code tab, and the file leaves the draft once its text is Published's again. A change that starts a
-draft says "Started a draft. Your change to <task> is in it; Published is unchanged." A text that does
-not read stays in the field with an error and is not written; the draft then holds what the field last
-read as. Clearing a field takes the limit out,
-and `limits` with the last one; the field of a limit other than the timeout then goes once the focus
-goes to another part of the page, not with the window's. On a server that keeps no draft the fields
-are disabled.
-
-Only that limit changes in the file: its number is replaced, a new one gets a line under the last,
-or under a new `limits` at the end of the file, and one taken out takes its line, with a comment on
-that line. Typing a number into a field just cleared brings the line back with its comment, the number
-in plain digits when it is another or was spelled otherwise, as `3e4`; Published's number typed again
-then leaves the file changed. A `task.yaml`
-that does not parse, or whose `limits` is anything but a block mapping of known limits to whole
-numbers, such as `{ timeoutMs: 5000 }` or one with an anchor, shows no fields, and the panel says to
-edit it in the Code tab.
-
-Published's files are those the page reads for the task's cases. A working tree has no commit to keep
-them by, so on one they are read again, once for this panel and the next, each time the tab is shown.
-When they cannot be read, as while any published task does not load, both panels say why, with **Try
-again**, over the file where the draft holds it, which can still be edited; what the draft changes in
-the contract is not known then, so the next panel has no chip.
-
-#### Editing a task's contract
-
-The **Contract** panel under it has a box for each schema in the same file, **Input** and **Output**,
-which shows the YAML of that key without the file's indentation, comments among it, and is empty
-when the file does not have the key. A chip tells whether the contract is Published's or changed in the
-draft. Two lines say who passes the input and who reads the result: the tasks that call this one, by
-name up to eight, or else workflows and tests, and the run.
-
-Every keystroke that leaves a YAML mapping in a box goes into the draft as one in a limit's field
-does. An empty box, a text that is no mapping and one that does not parse, whose line is named, stay in
-the box with an error and are not written. A schema that breaks a rule of the manifest, such as
-`type: strin`, is written: the task no longer loads, and the server's reason stands under the boxes as
-under the task's name. While the whole file does not parse, one box, **task.yaml**, holds all of it,
-with the line at fault under it, and every keystroke in it is written; once the file parses, the two
-boxes take its place as the focus goes to another part of the page. A change made elsewhere shows
-in a box at once, unless that holds a text in error. On a server that keeps no draft the boxes are
-disabled.
-
-Only that key's YAML changes in the file, a comment after its last line that is indented as the schema
-is included. A schema in flow style, such as `{ type: object }`, stays beside its key while it is one
-flow mapping, and otherwise moves to the lines below; a key the file does not have goes at its end,
-unless the file ends in `...` or is indented as a whole, where it is refused. A text typed back to
-Published's gets the bytes it has there. A file that is one flow mapping, or has a key written as
-`? input`, shows no boxes, and the panel says to edit it in the Code tab; an edit that would change
-another part of the file, or could not be read back, is refused with an error in the box.
+Not on the page for now, and to come back with a later change: the tabs **Test**, with the test panel and
+the saved cases, and **History**; a control for each limit; **Grant to a task**, which grants this one to
+others; the revert of a task; that the code never calls a grant; and that a workflow is broken. Until
+then **Start a test from this run** opens the Code tab without a test panel.
 
 ## Connections
 
