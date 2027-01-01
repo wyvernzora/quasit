@@ -31,7 +31,8 @@ corepack pnpm --filter @quasit/api run generate
 The lint runs with its update notice and telemetry off, so it writes nothing outside the
 repository and asks no registry.
 
-`generate` writes `src/generated/` from the document: `openapi.json`, the document as JSON, and,
+`generate` writes `src/generated/` from the document: `whole.json`, the document as JSON,
+`openapi.json`, the same without what is marked `x-internal`, and,
 with [orval](https://orval.dev), `types/`, which holds types only, with each enum as a union of its
 literals, and `client.ts`, the functions, which send through the hand-written
 [`src/send.ts`](src/send.ts). A function or type the package exports is named in `src/index.ts`. The
@@ -41,6 +42,16 @@ and fails when that fails or the result differs from `src/generated/`. It leaves
 it is, so the check fails again until the files are generated. Run `generate` after every change to
 `openapi.yaml` and commit what it writes. ESLint and Prettier skip `src/generated/`. An interrupted
 check can leave `.generate-check/` behind, which Git and ESLint ignore and the next check removes.
+
+## Operations that are not served yet
+
+An operation marked `x-internal: true` is linted and generated like any other, but no server serves
+it. Redocly's decorators in [`redocly.yaml`](redocly.yaml) leave it out of `openapi.json`, with every
+component that nothing else there uses. `openapi.json` is `apiDocument` and what `GET /openapi.json`
+answers. The tests of this package hold only what is in it to the rules below, so an operation meets
+them when its mark goes. Its function and types are exported from `@quasit/api/internal`, with
+the document that has all operations as `wholeDocument`. When the server serves the operation, its
+mark goes and its exports move to `src/index.ts`.
 
 ## Adding an operation
 

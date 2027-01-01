@@ -18,6 +18,7 @@ beforeEach(async () => {
   for (const part of [
     "openapi.yaml",
     "orval.config.mjs",
+    "redocly.yaml",
     "scripts",
     join("src", "generated"),
     join("src", "send.ts"),

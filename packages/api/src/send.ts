@@ -14,3 +14,9 @@ export async function send<Answer>(url: string, options: SendOptions): Promise<A
   }
   return (await via(url, request)) as Answer;
 }
+
+// TypeScript's library does not have it yet.
+const { rawJSON } = JSON as unknown as { rawJSON: (text: string) => unknown };
+
+/** What the generated functions give `JSON.stringify`, which alone writes a negative zero as `0`. */
+export const signedZero = (_key: string, value: unknown) => (Object.is(value, -0) ? rawJSON("-0") : value);

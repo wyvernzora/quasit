@@ -12,3 +12,7 @@ rules:
   no-invalid-parameter-examples: error
   # The document names no server: a client calls the origin it fetched the document from.
   no-empty-servers: off
+# The document that is served leaves out each operation marked `x-internal: true`, and what only those use.
+decorators:
+  remove-x-internal: on
+  remove-unused-components: on

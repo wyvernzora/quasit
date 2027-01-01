@@ -134,7 +134,7 @@ import type {
   WriteSettingsBody
 } from './types/writeSettingsBody.js';
 
-import { send } from '../send.js';
+import { send, signedZero } from '../send.js';
 const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
@@ -158,7 +158,7 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
 const jsonRequestOptions = <Method extends string>(method: Method, body: unknown, headers: globalThis.Parameters<typeof getHeaders>[number]) => ({
   method,
   headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
-  body: JSON.stringify(body),
+  body: JSON.stringify(body, signedZero),
 });
 
 export const getReadApiDocumentUrl = () => {

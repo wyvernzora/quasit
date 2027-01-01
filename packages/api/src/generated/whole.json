@@ -1,0 +1,3679 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Quasit server API",
+    "version": "0.0.0",
+    "description": "The HTTP API of `quasit serve`, on the loopback port that `--api-port` opens. A client calls the origin it fetched this document from, so the document names no server. The API authenticates nobody, so no operation asks for credentials.\n",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "security": [],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "operationId": "readApiDocument",
+        "summary": "Read this API's OpenAPI document, which describes every documented operation",
+        "description": "Answers this document as JSON. It is the reference for the operations it describes: their parameters, bodies, answers and refusals. `HEAD` answers the same headers without a body.\n",
+        "responses": {
+          "200": {
+            "description": "The document.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "An OpenAPI 3.1 document.",
+                  "required": [
+                    "openapi",
+                    "info",
+                    "paths"
+                  ],
+                  "properties": {
+                    "openapi": {
+                      "type": "string",
+                      "description": "The OpenAPI version the document follows."
+                    },
+                    "info": {
+                      "type": "object",
+                      "description": "The API's title, version and description."
+                    },
+                    "paths": {
+                      "type": "object",
+                      "description": "The operations by path and method."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/server": {
+      "get": {
+        "operationId": "readServer",
+        "summary": "Read the version of the Quasit server",
+        "description": "Answers the version of the server package, read once at start-up, and nothing else. It reads no task file, no setting and no store, so it answers the same while the workspace does not load.\n",
+        "responses": {
+          "200": {
+            "description": "The server's version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "version"
+                  ],
+                  "properties": {
+                    "version": {
+                      "type": "string",
+                      "description": "The version of the server package."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/commit": {
+      "get": {
+        "operationId": "readCommit",
+        "summary": "Read the deployed commit that a run started now would read",
+        "description": "On a server that runs a commit, answers the deployed commit with its subject and committer date, read from the repository on each request; on a server that reads a working tree, answers `{}`. While the commit's files do not load it is still the commit start-up read, which a pull moves from. It reads no task file and asks no connection. The read of the repository is waited for at most the deadline of a check, and no longer once the client goes away.\n",
+        "responses": {
+          "200": {
+            "description": "The deployed commit, or `{}` when the server reads a working tree.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit's full object name."
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The commit's subject, as git's `%s` reads it: its first line, or the lines of its first paragraph joined by spaces.\n"
+                    },
+                    "committedAt": {
+                      "type": "integer",
+                      "description": "The committer date in milliseconds since the Unix epoch, or 0 when git reads no date.\n"
+                    }
+                  },
+                  "dependentRequired": {
+                    "commit": [
+                      "message",
+                      "committedAt"
+                    ],
+                    "message": [
+                      "commit"
+                    ],
+                    "committedAt": [
+                      "commit"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: the client went away, or something unexpected failed."
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/contracts": {
+      "get": {
+        "operationId": "listContracts",
+        "summary": "List every tool and task a run started now could call, with its input and output schemas",
+        "description": "Lists each task, each of the server's own tools and each tool a connection publishes, sorted by name, from a fresh snapshot of the tasks. Every connection is asked for its tools live, all at once, each for at most 5 seconds. A connection that fails, does not answer in time or lists what a run would refuse is named in `unreachable` and none of its tools is listed; a tool whose contract the engine cannot compile is named in `unusable`. Neither a connection's error nor a compile error is answered. A listing calls no tool, task or model, starts no run and counts against no run's budget. Tasks that cannot be read are answered by the catalog's code, without a message, and then no connection is asked.\n",
+        "responses": {
+          "200": {
+            "description": "The tools, and the connections and tools that could not be listed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tools",
+                    "unreachable",
+                    "unusable"
+                  ],
+                  "properties": {
+                    "tools": {
+                      "type": "array",
+                      "description": "Every tool a run could bind, sorted by name.",
+                      "items": {
+                        "$ref": "#/components/schemas/Tool"
+                      }
+                    },
+                    "unreachable": {
+                      "type": "array",
+                      "description": "The connections whose tools could not be listed, sorted.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "unusable": {
+                      "type": "array",
+                      "description": "The tools whose contract the engine cannot compile, sorted.",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit the tasks were read at, when the server runs one."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`: the tasks cannot be read, as while a task file is broken."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the tasks cannot be read."
+          }
+        }
+      }
+    },
+    "/workflows/state": {
+      "get": {
+        "operationId": "readWorkflowStates",
+        "summary": "Read what each workflow last did and when it next runs",
+        "description": "Answers, for each workflow of the settings the server runs, in their order, when its last poll finished, the error code of that poll and when the scheduler ticks it next. It reads the trigger store and the scheduler alone: it asks no connection and reads no task or run.\n",
+        "responses": {
+          "200": {
+            "description": "The state of each workflow.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "workflows"
+                  ],
+                  "properties": {
+                    "workflows": {
+                      "type": "array",
+                      "description": "One entry per workflow, in the order of the settings.",
+                      "items": {
+                        "$ref": "#/components/schemas/WorkflowState"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the workflows' trigger state cannot be read.\n"
+          }
+        }
+      }
+    },
+    "/runs": {
+      "get": {
+        "operationId": "listRuns",
+        "summary": "List the recorded runs newest first, a page at a time, narrowed by task, status, kind, workflow or origin",
+        "description": "Lists the run summaries in history newest first by `startedAt`, and among equal start times by `runId` in reverse code-unit order, so the order is total and the same on every request. `next` is present exactly when another matching run follows the page; sent back as `after` with the same filters, it answers the page after. A cursor names a place in the order, not a run, so it still works after its run is gone, and following `next` never answers a run twice and never skips one that was there when the first page was read and still matches. A run that starts while a client pages normally sorts before the cursor and is not seen. Every filter given narrows the list, all of them together. A parameter given more than once is refused, and parameters the route does not know are ignored. A list only reads history: it never calls a task, a tool or a model. Each request reads every run summary in history, so its cost grows with history whatever the filters and the page.\n",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The most runs the page holds, 50 when not given.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "description": "Only the runs of exactly this task.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Only the runs with this status.",
+            "schema": {
+              "$ref": "#/components/schemas/RunStatus"
+            }
+          },
+          {
+            "name": "test",
+            "in": "query",
+            "description": "`true` for test runs only, `false` for the others only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "description": "Only the runs the workflow with this ID started, whatever it was named then.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only the runs with this origin.",
+            "schema": {
+              "$ref": "#/components/schemas/RunOrigin"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the page before, which answers the page after it. A cursor is opaque: build none and read none, only send back one the server gave. One that the server cannot read is refused with `invalid` without a message.\n",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "maxLength": 512
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "runs"
+                  ],
+                  "properties": {
+                    "runs": {
+                      "type": "array",
+                      "description": "The page's runs, newest first.",
+                      "items": {
+                        "$ref": "#/components/schemas/RunSummary"
+                      }
+                    },
+                    "next": {
+                      "type": "string",
+                      "description": "Present when another matching run follows; the cursor of the page after."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`. With a `message`, a parameter breaks its rule; without one, `after` is no cursor the server can read.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      },
+      "post": {
+        "operationId": "startRun",
+        "summary": "Start a run of a task with an input, or a test run with its effects off, and answer its ID at once",
+        "description": "Starts `task` on `input` and answers as soon as the engine has admitted the run, without waiting for it to end; `GET /runs/{runId}` reads it at once. An input the task's own schema rejects is admitted, and the run then fails. With `test` it is a test run, whose calls are made only as `test` says, and with `overlay` too it runs the workspace as the changed files make it, which no other run sees. A run the engine refuses is still recorded as failed, under the `runId` of the refusal, except one refused as `closed`, which is not recorded and carries no `runId`. The body is read up to the `limits.maxBytes` of the server settings, 1,048,576 bytes when they set none, and on a server started with `--overlays` up to 26,214,400 bytes when that is more, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "task"
+                ],
+                "properties": {
+                  "task": {
+                    "type": "string",
+                    "description": "The name of the task to run, as `GET /tasks` gives it."
+                  },
+                  "input": {
+                    "type": "object",
+                    "description": "The task's input, `{}` when absent. The task's own schema judges it once the run has started."
+                  },
+                  "test": {
+                    "$ref": "#/components/schemas/TestPlan"
+                  },
+                  "overlay": {
+                    "$ref": "#/components/schemas/Overlay",
+                    "description": "The changed files to run the workspace under. Only with `test`, because it changes code that runs, which is tried with its effects off.\n"
+                  }
+                },
+                "dependentRequired": {
+                  "overlay": [
+                    "test"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The run is admitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`. With a `message`, the body breaks a rule of this document, or the catalog refuses the overlay or the workspace under it. With `member`, the fault is in `test`, or is an `overlay` without one; a rule of `test` that only its descriptions state carries no `message`. With `runId`, the engine refused the run, as while the tasks cannot be read.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `overlays_off`: the body holds an `overlay` and the server was started without `--overlays`, which is decided before the body is checked.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the workspace, under the overlay if there is one, holds no task of that name."
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads; or, with `runId`, the engine refused the run, as for an input over the `maxBytes` of the task's manifest.\n"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: something unexpected failed, or, with `runId`, the engine refused the run with a code of no other status.\n"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, the repository cannot be read for an overlay or, with `runId`, the engine refused the run, as when history cannot be written. `closed`, without `runId`: the engine refused the run with that code.\n"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`: the workspace did not load under the overlay within the deadline of a check; or, with `runId`, the engine refused the run with that code.\n"
+          }
+        }
+      }
+    },
+    "/runs/stats": {
+      "get": {
+        "operationId": "readRunStats",
+        "summary": "Count the runs that started in a recent window, by status, duration and time slice",
+        "description": "Answers figures for the runs that started in the window ending at the request: how many, how many in the window before it, how many of each status, the median and 95th percentile of their durations, how many started and failed in each slice of the window, and how many runs are running now, whenever they started. `to` is the server's clock at the request and `from` is `to` minus the window; the slices are equal, end at `to` and are aligned to no clock or calendar, and a run on a boundary counts in the later slice. `task`, `workflow`, `test` and `origin` narrow every figure. A parameter given more than once is refused, and parameters the route does not know are ignored. Each request reads every run summary in history, so its cost grows with history.\n",
+        "parameters": [
+          {
+            "name": "window",
+            "in": "query",
+            "description": "The window: `1h` (12 slices of 5 minutes), `24h` (24 slices of an hour, the default), `7d` (7 slices of a day) or `30d` (30 slices of a day). A day is exactly 24 hours.\n",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1h",
+                "24h",
+                "7d",
+                "30d"
+              ]
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "description": "Only the runs of exactly this task.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "workflow",
+            "in": "query",
+            "description": "Only the runs the workflow with this ID started, whatever it was named then.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "test",
+            "in": "query",
+            "description": "`true` for test runs only, `false` for the others only.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "description": "Only the runs with this origin.",
+            "schema": {
+              "$ref": "#/components/schemas/RunOrigin"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The figures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: a parameter breaks its rule."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
+    },
+    "/runs/tokens": {
+      "get": {
+        "operationId": "readTokenCounts",
+        "summary": "Read the model tokens the server's runs spent, per task and UTC hour, over the last eight days",
+        "description": "Answers the counts of the 192 whole UTC hours that end with the hour holding the request, the current hour included while it runs; `hours` holds only the hours with a count, oldest first. A call counts the `totalTokens` of its own `usage` when its `finished` event is recorded, under the call's name, in the hour of that event; a nested call counts once, under its own name. The route takes no parameter: any query string is refused with `invalid`, without a message. Each request reads at most 192 entries.\n",
+        "responses": {
+          "200": {
+            "description": "The counts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenCounts"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`: the request has a query string."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the counts cannot be read."
+          }
+        }
+      }
+    },
+    "/runs/{runId}": {
+      "get": {
+        "operationId": "readRun",
+        "summary": "Read one run, with its status and every event of its trace",
+        "description": "Answers the run's summary and its trace events exactly as the run history records them. `status` is `running` until the run has finished. A read only reads history: it never calls a task, a tool or a model.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run and its trace.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "run",
+                    "events"
+                  ],
+                  "properties": {
+                    "run": {
+                      "$ref": "#/components/schemas/RunSummary"
+                    },
+                    "events": {
+                      "type": "array",
+                      "description": "The trace's events, in the order the engine recorded them.",
+                      "items": {
+                        "$ref": "#/components/schemas/RunEvent"
+                      }
+                    },
+                    "incompleteTail": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ],
+                      "description": "The run store reports a partial write at the end of the trace."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: no run of that ID is in history."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
+    },
+    "/runs/{runId}/source/{task}": {
+      "get": {
+        "operationId": "readTaskSource",
+        "summary": "Read the files of a task at the commit a run recorded",
+        "description": "Answers the files that define the task at the commit the run recorded, its `task.yaml` first and then its one implementation file, with exactly the text that commit holds, so a trace can be read beside the code that ran. Any task at that commit can be read through the run. The route exists only on a server that runs a commit. Whether the repository still holds the commit is asked on every request.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/RunId"
+          },
+          {
+            "name": "task",
+            "in": "path",
+            "required": true,
+            "description": "The task's name, the rest of the path, slashes included, as in `/runs/<runId>/source/support/route-ticket`.\n",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task's files at the run's commit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "task",
+                    "commit",
+                    "files"
+                  ],
+                  "properties": {
+                    "task": {
+                      "type": "string",
+                      "description": "The task's name."
+                    },
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit the run recorded."
+                    },
+                    "files": {
+                      "type": "array",
+                      "description": "Its `task.yaml`, then its implementation file.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "text"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The file's name."
+                          },
+                          "text": {
+                            "type": "string",
+                            "description": "The file's text at the commit."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server runs no commit, the run is not in history, it recorded no commit, it ran under an overlay, the repository no longer holds the commit, or no task of that name exists at it.\n"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: the repository holds the commit but its tasks cannot be read there, or something unexpected failed.\n"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or history cannot be read."
+          }
+        }
+      }
+    },
+    "/files": {
+      "get": {
+        "operationId": "readWorkspaceFiles",
+        "summary": "Read the text of every task file and case file an overlay may replace, now or at an earlier commit",
+        "description": "Answers the text of each task's `task.yaml`, its implementation file and its saved case files, keyed by the path an overlay names each with and sorted by path, as a run started now would read them: from the working tree, or from the deployed commit, which `commit` then names. These are exactly the files an overlay may replace. A mounted task's files, a task in a namespace named `cases` and every other file are left out, and a case file is read as text and never checked. With `commit`, it answers the same files as that commit held them, without `overlays`, since no request lays an overlay over an old commit. The files are read afresh for each request, with the checks every load gets, and kept by nothing. The answer waits for the read at most a check's deadline and no longer once the client goes away; the read itself runs on and its result is dropped. The answer has no bound of its own on the number of files or their bytes. A parameter given more than once is refused, and parameters the route does not know are ignored.\n",
+        "parameters": [
+          {
+            "name": "commit",
+            "in": "query",
+            "description": "The full object name of the deployed commit or of a commit reachable from it, whose files to answer, on a server that runs a commit. Any other name, such as an abbreviated one, one the repository does not hold or the name of a tree, is `not_found`. A server that reads a working tree refuses the parameter with `invalid`, without a message.\n",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "files"
+                  ],
+                  "properties": {
+                    "files": {
+                      "type": "object",
+                      "description": "Each file's text, by its path from the workspace root, sorted by path.",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "commit": {
+                      "type": "string",
+                      "description": "The commit the files were read at, when the server runs one."
+                    },
+                    "overlays": {
+                      "type": "boolean",
+                      "description": "Whether a request may carry an overlay, as `--overlays` allows; absent with `commit` given.\n"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, for one of three reasons. With a `message`, either `commit` breaks its rule, and the message begins with `query`, or the files do not load, and the message is the catalog's, which names what it could not read. Without one, `commit` was given to a server that reads a working tree.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: `commit` names no commit reachable from the deployed one."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, the repository cannot be read, or `commit` was given while no commit is deployed.\n"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/tasks": {
+      "get": {
+        "operationId": "listTasks",
+        "summary": "List every task a run started now could start or call, with its driver, description and bindings",
+        "description": "Lists the tasks of the working tree, or of the deployed commit, which `commit` then names, sorted by name, each with its driver, its description, where `GET /files` lists its files or why it lists no manifest of it, and the tools its manifest binds, in the manifest's order. A binding's pinned values are never answered, only the names of the input properties it pins, and no schema is answered; `GET /contracts` has them. A directory under `tasks/` whose own task does not load is named in `unloaded` beside the tasks that do. While there is one, a run starts only under an overlay that repairs or deletes each. The tasks are read afresh for each request, as `GET /files` reads its files: the answer waits for the read at most a check's deadline and no longer once the client goes away. No connection is asked, nothing is called or written and no run starts. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The tasks.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceTasks"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with the catalog's `message`: the workspace is refused for anything but one directory's own task, as for a broken `mounts.yaml` or a task of a mount that does not load.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      },
+      "post": {
+        "operationId": "listOverlaidTasks",
+        "summary": "List every task the workspace would hold with changed files in place, as the task list describes them",
+        "description": "Answers what `GET /tasks` would answer were the files of `overlay` in the working tree or the deployed commit, for this request alone; `{}` answers exactly what `GET /tasks` does. A task the overlay adds is listed and one whose files it deletes is not, and a directory whose task does not load under the overlay is named in `unloaded`. A saved case beside a task changes nothing in the answer. The tasks are read as `GET /tasks` reads them, with the same deadline. No connection is asked, nothing is called or written and no run starts. The body is read up to 26,214,400 bytes, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlayBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tasks under the overlay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceTasks"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, or the catalog refuses the overlay, or the workspace under it for anything but one directory's own task, with the catalog's message.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `overlays_off`: the body is `overlay` alone and the server was started without `--overlays`, which is decided before the overlay is checked.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/check": {
+      "post": {
+        "operationId": "checkWorkspace",
+        "summary": "Check that the workspace loads, binds and type-checks, with changed files if given, without running it",
+        "description": "Checks what a run started now would read, the working tree or the deployed commit, with the files of `overlay` in place of its own for this request alone. It loads the workspace, binds every tool of every task as a run would and type-checks each TypeScript task. Each problem is a diagnostic of a `200`, a workspace that does not load included. A saved case in the overlay is validated and takes no other part in the check. Every connection is asked for its tools live, as `GET /contracts` asks. No task, tool or model is called, no run starts and nothing is written. The body is read up to 26,214,400 bytes, counted while it is read. The check stops at its deadline, 60 seconds unless an embedding host sets another, and when the client goes away.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverlayBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the check found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, or the catalog refuses the overlay, with the catalog's message.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `overlays_off`: the body is `overlay` alone and the server was started without `--overlays`, which is decided before the overlay is checked.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads, or the check ran out of memory."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`: the check passed its deadline."
+          }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "operationId": "readSettings",
+        "summary": "Read the stored settings document, with its version and what of it cannot run now",
+        "description": "Answers the settings document the server keeps, the workflows it runs, the connections it reaches and its server settings, with the document's version and the problems that keep a part of it from running now: a workspace that does not load first, then the broken workflows, connections and failure task. While no document is stored the version is 0 and the document is empty. The document is kept as it was written, with each workflow's ID, and holds no secret's value: a connection names its secret. Each request reads the settings store; no connection is asked and no run starts. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the settings cannot be read."
+          }
+        }
+      },
+      "put": {
+        "operationId": "writeSettings",
+        "summary": "Replace the whole settings document over the version last read, with the secrets its connections name",
+        "description": "Replaces the stored settings document with `settings` when `version` is the one stored now, so a client never overwrites a write it has not read, and answers the document as stored, with its new version and `problems`. The server keeps no earlier version of the document, so a write is undone by writing the earlier document again. Besides the rules of this document, the server checks the document as it checks a settings file, and refuses a write in which an enabled workflow that is new or changed would be broken over the tasks it runs, a connection that is new or changed would be broken, or a connection that a deployed task binds is removed or renamed. `secrets` are set with the document, after the version and those rules are checked and before it is stored, so a conflict or a refusal sets none; a connection that names one of them is not refused as broken for it. Writes run one at a time, in one queue with pulls and publishes. The body is read up to 1,048,576 bytes, counted while it is read. Each `400` is logged as `settings refused` with its message as `reason`, and each stored write as `settings stored`.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "settings"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The version the client read, which must be the one stored now."
+                  },
+                  "settings": {
+                    "$ref": "#/components/schemas/WrittenSettings"
+                  },
+                  "secrets": {
+                    "type": "object",
+                    "description": "The secrets to set with the document, each value by its name, which must be the `auth.secret` of a connection of `settings`. Empty is the same as none. Not part of the document: no answer or log line carries a value.\n",
+                    "propertyNames": {
+                      "$ref": "#/components/schemas/SecretName"
+                    },
+                    "additionalProperties": {
+                      "$ref": "#/components/schemas/SecretValue"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The document as stored, with its new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`. Either the body breaks a rule of this document, and the message begins with `body`, or the document breaks a rule the server checks beyond it, such as `Duplicate workflow name at /settings/workflows/1/name`, or the write would break a workflow or a connection, or it carries a secret that no connection of the document names. Nothing changes.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `secrets_off`, with a message, for a write that carries secrets to a server whose secret store is off. Nothing changes.\n"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`conflict`: `version` is not the one stored now. Nothing changes."
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the settings or the secrets cannot be read or written. A secret that cannot be set leaves the document unwritten; a document that cannot be stored after its secrets were set leaves them set.\n"
+          }
+        }
+      }
+    },
+    "/secrets": {
+      "get": {
+        "operationId": "listSecrets",
+        "summary": "List the names of the secrets the server keeps for its connections, never their values",
+        "description": "Lists each secret the server keeps, in code point order of its name, with when it was last written, and marks one whose stored value cannot be decrypted with the server's key. It never answers a value, a ciphertext, a length or a digest. On a server whose secret store is off, as a server with a database is without its encryption key, it answers `enabled: false` and no secret. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The secrets.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "enabled",
+                    "secrets"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean",
+                      "description": "Whether the server keeps secrets."
+                    },
+                    "secrets": {
+                      "type": "array",
+                      "description": "Every secret, in code point order of its name; none while the store is off.",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name",
+                          "updatedAt"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "description": "The name a connection's `auth.secret` gives."
+                          },
+                          "updatedAt": {
+                            "type": "integer",
+                            "description": "When it was last written, in milliseconds since the Unix epoch."
+                          },
+                          "unreadable": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ],
+                            "description": "The stored value cannot be decrypted with the server's key."
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the secrets cannot be read."
+          }
+        }
+      }
+    },
+    "/secrets/{name}": {
+      "put": {
+        "operationId": "writeSecret",
+        "summary": "Set the value of a secret the server keeps for its connections, by its name",
+        "description": "Creates or replaces the value of the secret `name`, which no answer, refusal or log line ever quotes, and builds again each connection that names it before it answers, so the next run sends the new value with no restart and no write of the settings. The value it replaces is kept nowhere and cannot be read back. On a server whose secret store is off it is refused as `secrets_off` once the `Host` header, start-up and the content type have passed, before the name or the body is checked or the body read. The body is read up to 65,536 bytes, counted while it is read. A write is logged as `secret set` with the `name`, and each `400` as `secret refused` with its message as `reason`.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SecretName"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "$ref": "#/components/schemas/SecretValue"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "The value is set, and the connections that name it send it."
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message` that begins with `path` when `name` breaks its rule and with `body` when the body breaks its own. Neither the name nor the value is quoted.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `secrets_off`, with a message, on a server whose secret store is off.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the secret cannot be written. A write so answered may still be applied by the database later.\n"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSecret",
+        "summary": "Remove a secret the server keeps for its connections, by its name",
+        "description": "Removes the secret `name`, also when there is none, and builds again each connection that names it before it answers, so the next run sends no value for it. The removed value is kept nowhere, so a removal is undone only by setting the secret again. On a server whose secret store is off it is refused as `secrets_off` before the request is checked. A body sent with it is not read. A removal is logged as `secret deleted` with the `name`, and each `400` as `secret refused` with its message as `reason`.\n",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/SecretName"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The secret is gone, and the connections that name it send no value for it."
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message` that begins with `path`. The name is not quoted."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `secrets_off`, with a message, on a server whose secret store is off.\n"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the secret cannot be removed. A removal so answered may still be applied by the database later.\n"
+          }
+        }
+      }
+    },
+    "/draft": {
+      "get": {
+        "operationId": "readDraft",
+        "summary": "Read the server's one draft of unpublished file changes, with its version and base commit",
+        "description": "Answers the draft: its version, the commit it was made on, its changed files and what the last publish recorded. The draft always exists: a store that has never held it answers it clean, at version 0. The files are answered as they were written, whether or not they load. The route takes no parameter, and ignores a query string.\n",
+        "responses": {
+          "200": {
+            "description": "The draft.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the draft cannot be read."
+          }
+        }
+      },
+      "put": {
+        "operationId": "writeDraft",
+        "summary": "Replace all the files of the server's draft over the version last read",
+        "description": "Replaces the draft's whole file set with `overlay` when `version` is the one stored now, so a client never overwrites a write it has not read; an empty overlay leaves the draft clean. The catalog checks the paths and the texts, but nothing loads or runs them, so a draft may hold files that do not load. The draft keeps its base unless `base` moves it to the deployed commit, as a client does that has resolved a draft refused as `stale` by a publish. While a publish or a pull runs a write is refused at once as `workspace_busy`, never queued. The body is read up to 26,214,400 bytes, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "version",
+                  "overlay"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The version the client read, which must be the one stored now."
+                  },
+                  "overlay": {
+                    "$ref": "#/components/schemas/Overlay"
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "The full object name of the commit the files were made on, which must be the deployed one and becomes the draft's base.\n"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The draft is stored, at a new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStamp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, or the catalog refuses the overlay. Nothing changes.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`, which is decided before the body is read.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`conflict`: `version` is not the one stored now. `stale`, without `paths`: `base` is not the deployed commit. `workspace_busy`: a publish or a pull holds the workspace, and the request can be sent again. Nothing changes.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the draft cannot be read or written."
+          }
+        }
+      },
+      "delete": {
+        "operationId": "discardDraft",
+        "summary": "Discard every file change of the server's draft, leaving it clean on the deployed commit",
+        "description": "Reverts every file, whatever version the draft is at, and keeps what the last publish recorded. The discarded files are kept nowhere. While a publish or a pull runs it is refused at once as `workspace_busy`, never queued. The route takes no parameter, and ignores a query string; a body sent with it is not read.\n",
+        "responses": {
+          "200": {
+            "description": "The draft is clean, at a new version.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStamp"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`workspace_busy`: a publish or a pull holds the workspace, and the request can be sent again. Nothing changes.\n"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the draft cannot be read or written."
+          }
+        }
+      }
+    },
+    "/draft/publish": {
+      "post": {
+        "operationId": "publishDraft",
+        "summary": "Publish the draft, or files pushed over a clean draft, as one commit on the branch and deploy it",
+        "description": "Checks the changed files as `POST /check` does, writes them as one commit on the deployed commit, moves the branch the server was started with to it and deploys it, with no restart. With `version` it publishes the draft at that version; with `overlay` and `base` it pushes those files over a clean draft and never stores them as the draft. A draft made on an older commit is published onto the deployed one when none of its files differs between the two. A publish holds the workspace while it runs: one asked for while another publish or a pull runs is refused at once as `workspace_busy`, never queued. A refusal leaves the deployed commit, the branch and the draft as they were, except when the new commit cannot be stored as the deployed one: the branch then stays at the new commit, which a later pull deploys. A `200` says that the commit was made and is deployed. The draft is then normally clean, on the new commit and at a new version; when it could not be stored, it keeps its version and its files and records no publish. Nothing is pushed to a remote. The body is read up to 26,214,400 bytes, counted while it is read.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "What to publish: the draft at `version`, or the files of `overlay`, never both. A push always names its `base`.\n",
+                "additionalProperties": false,
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991,
+                    "description": "The version of the draft the client read, which must be the one stored now."
+                  },
+                  "overlay": {
+                    "$ref": "#/components/schemas/Overlay"
+                  },
+                  "message": {
+                    "type": "string",
+                    "description": "The commit message, stored as given. An empty one, one with a NUL and one that is not well-formed Unicode or holds a noncharacter is refused with `invalid` once the version, the base and the branch have been checked.\n"
+                  },
+                  "base": {
+                    "type": "string",
+                    "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$",
+                    "description": "The full object name of the commit the publish must land on directly, which must be the deployed one.\n"
+                  }
+                },
+                "dependentRequired": {
+                  "overlay": [
+                    "base"
+                  ]
+                },
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": true
+                    },
+                    "required": [
+                      "version"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "overlay": true
+                    },
+                    "required": [
+                      "overlay"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The commit deployed now, and the one before it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "commit",
+                    "previous"
+                  ],
+                  "properties": {
+                    "commit": {
+                      "type": "string",
+                      "description": "The full object name of the commit written and deployed."
+                    },
+                    "previous": {
+                      "type": "string",
+                      "description": "The full object name of the commit deployed before."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with a `message`: the body breaks a rule of this document, the catalog refuses the pushed overlay or the commit message, or the publish holds no file.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden",
+            "description": "`forbidden`, for the `Host` header; or `publish_off`: the server was started without `--publish`, which is decided before the body is read.\n"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it keeps no draft."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`conflict`: `version` is not the one stored now. `draft_dirty`: a push while the draft holds files. `stale`: with `paths`, the draft was made on an older commit and these of its files differ in the deployed one; without them, `base` is not the deployed commit. `behind`: the branch is not at the deployed commit, so a pull comes first. `workspace_busy`: another publish or a pull holds the workspace, and the request can be sent again.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads, or the check ran out of memory."
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "`rejected`. With `check`, the check found problems, and `check` holds them. With a `message`, a step of the publish failed or was refused, as when the repository is a shallow clone, the commit could not be written or it would break an enabled workflow.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, the draft or the repository cannot be read, the branch cannot be moved, or the deployed commit could not be stored; or `closed`: shutdown began before the publish could apply.\n"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`: the check passed its deadline."
+          }
+        }
+      }
+    },
+    "/workflows/{id}/run": {
+      "post": {
+        "operationId": "runWorkflow",
+        "summary": "Tick a workflow once now, and answer the ID of the run it started, if any",
+        "description": "Ticks the workflow as its trigger ticks, whether it is switched on or off, and answers as soon as what the tick did is known, without waiting for a run to end. On a source task the tick is one poll, followed by one run when the poll returned items; on a schedule it is one run for now. The run is recorded as the workflow's, with the origin `request`, and is no test run. The operation takes no body: a body is read up to 1,024 bytes and may be nothing or a JSON object with no key, with JSON whitespace around it; anything else, whitespace alone included, is refused `400` `invalid` with no message. The request is `application/json` even when it carries nothing: without that `Content-Type` it is refused `415`.\n",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The workflow's ID, as `GET /settings` gives it. A text that is no ID is `not_found`.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The poll returned no items, so no run was started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Nothing.",
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The tick started a run, which is admitted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with no message: the body is neither nothing nor a JSON object with no key; or, with `runId`, the engine refused the run.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the settings the server runs hold no workflow with the ID."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`invalid`: the workflow breaks a rule an enabled workflow is held to, which `message` gives; `running`: a tick of the workflow is in flight, or a run it started is active and it allows no overlap; or `conflict`: a settings write changed or removed the workflow while its poll was in flight, so no run was started.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge",
+            "description": "`limit`: the body is larger than the route reads; or, with `runId`, the engine refused the run, as for an input over the `maxBytes` of the task's manifest.\n"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal",
+            "description": "`internal`: something unexpected failed, or, with `runId`, the engine refused the run with a code of no other status.\n"
+          },
+          "502": {
+            "description": "`poll_failed`: the poll failed, with the code it failed with as `error`, whatever that code is.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, the tasks cannot be read, the workflow's trigger state cannot be read or written or, with `runId`, the engine refused the run. `closed`: shutdown has begun.\n"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout",
+            "description": "`timeout`, with `runId`: the engine refused the run with that code."
+          }
+        }
+      }
+    },
+    "/pull": {
+      "post": {
+        "operationId": "pullWorkspace",
+        "summary": "Move the deployed commit forward to the one the server's ref names now",
+        "description": "Resolves the ref the server was started with and deploys its commit when it descends from the deployed one and passes every check start-up makes, with no restart. A pull holds the workspace while it runs: one asked for while another pull or a publish runs is refused at once as `workspace_busy`, never queued, and can be sent again. A pull that is refused changes nothing and is logged as `pull refused`, and is notified unless it is refused as `closed` or `workspace_busy`. A request refused before a pull starts, as for its body, is neither logged so nor notified. The operation takes no body: a body is read up to 1,024 bytes and may be nothing or a JSON object with no key, with JSON whitespace around it; anything else, whitespace alone included, is refused `400` `invalid` with no message. The request is `application/json` even when it carries nothing: without that `Content-Type` it is refused `415`. A server started without a ref serves no pull and answers `404`.\n",
+        "responses": {
+          "200": {
+            "description": "The commit deployed now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pulled"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, with no message: the body is neither nothing nor a JSON object with no key."
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server was started without a ref, so it has nothing to pull."
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict",
+            "description": "`not_fast_forward`: the ref's commit does not descend from the deployed one, as after a rewrite; or `workspace_busy`: another pull or a publish holds the workspace, and the request can be sent again.\n"
+          },
+          "413": {
+            "$ref": "#/components/responses/TooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "description": "`rejected`: the ref's commit fails a check start-up makes, or breaks the failure task or an enabled workflow, or a step of the pull failed, as when the ref does not resolve or the repository cannot be read.\n",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Failure"
+                }
+              }
+            }
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the deployed commit could not be stored; or `closed`: shutdown began before the pull could apply.\n"
+          }
+        }
+      }
+    },
+    "/history": {
+      "get": {
+        "operationId": "readTaskHistory",
+        "summary": "List the commits that changed a task's files, newest first, fifty at a time",
+        "description": "Lists the commits reachable from the deployed commit that changed a file under the task's directory, newest first and at most 50, each described as `GET /commit` describes the deployed one. Commits are read along first parents, so a merge is listed when it changed the directory relative to its first parent, and a moved task has only the history of the directory it is in now. The tasks are read afresh, as `GET /files` reads its files and with its deadline, so a deployed commit whose files do not load is refused as `GET /files` refuses it. The route exists only on a server that runs a commit. Nothing is kept between requests.\n",
+        "parameters": [
+          {
+            "name": "task",
+            "in": "query",
+            "required": true,
+            "description": "The task's name, as `GET /tasks` gives it.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `cursor` of the page before, which answers the page after it. The full object name, in lower case, of the deployed commit or of any of its ancestors is accepted, and the page continues from that commit along its own first parents. Any other value, such as a short name, `HEAD` or a branch name, is refused with `invalid`, as is an empty or repeated cursor; the `400` answer says which of them carries a message.\n",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the task's history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "commits"
+                  ],
+                  "properties": {
+                    "commits": {
+                      "type": "array",
+                      "description": "The commits of the page, newest first.",
+                      "items": {
+                        "$ref": "#/components/schemas/Commit"
+                      }
+                    },
+                    "cursor": {
+                      "type": "string",
+                      "description": "Present when more commits follow; the last listed commit's name."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Invalid",
+            "description": "`invalid`, for one of three reasons. Without a `message`, the cursor is no commit of the history. With one, either a parameter breaks its rule, and the message begins with `query`, or the deployed commit's tasks cannot be read, and the message is the catalog's, which names what it could not read, such as `<commit>:tasks/echo/task.yaml: Invalid YAML (BAD_INDENT) at line 2, column 1`. The answer does not mark which of the two it is, and a catalog's message is not held to any form, so a caller cannot always tell them apart.\n"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound",
+            "description": "`not_found`: the server runs no commit, no task has that name, or the task has no directory in this repository, as a mounted task has none.\n"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable",
+            "description": "`unavailable`: start-up has not completed, or the repository cannot be read."
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "RunId": {
+        "name": "runId",
+        "in": "path",
+        "required": true,
+        "description": "The run's ID, as `POST /runs` answered it or a run list names it.",
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "SecretName": {
+        "name": "name",
+        "in": "path",
+        "required": true,
+        "description": "The secret's name, as a connection's `auth.secret` gives it.",
+        "schema": {
+          "$ref": "#/components/schemas/SecretName"
+        }
+      }
+    },
+    "schemas": {
+      "Pulled": {
+        "type": "object",
+        "description": "The commit a pull left deployed, the one before it, and whether the pull deployed one.",
+        "additionalProperties": false,
+        "required": [
+          "commit",
+          "previous",
+          "changed"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string",
+            "description": "The full object name of the commit deployed now."
+          },
+          "previous": {
+            "type": "string",
+            "description": "The full object name of the commit deployed before."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "Whether the pull deployed a commit: another one, or the same one, with `previous` equal to `commit`, when its files had not loaded and now do.\n"
+          }
+        }
+      },
+      "Commit": {
+        "type": "object",
+        "description": "A commit of the repository.",
+        "additionalProperties": false,
+        "required": [
+          "commit",
+          "message",
+          "committedAt"
+        ],
+        "properties": {
+          "commit": {
+            "type": "string",
+            "description": "The commit's full object name."
+          },
+          "message": {
+            "type": "string",
+            "description": "The commit's subject, as git's `%s` reads it."
+          },
+          "committedAt": {
+            "type": "integer",
+            "description": "The committer date in milliseconds since the Unix epoch, or 0 when git reads none."
+          }
+        }
+      },
+      "Draft": {
+        "type": "object",
+        "description": "The server's draft: changed files on a commit, not yet published. One with no file is clean, and its `base` is always the deployed commit.\n",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "base",
+          "overlay"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 in a store that has never held the draft; each time the draft is stored it gets a higher one, not always by one.\n"
+          },
+          "base": {
+            "type": "string",
+            "description": "The full object name of the commit the draft was made on."
+          },
+          "overlay": {
+            "$ref": "#/components/schemas/Overlay"
+          },
+          "published": {
+            "type": "object",
+            "description": "The last publish recorded, absent until one is.",
+            "additionalProperties": false,
+            "required": [
+              "commit",
+              "version"
+            ],
+            "properties": {
+              "commit": {
+                "type": "string",
+                "description": "The full object name of the commit it made."
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The version of the draft it published, or, for a push, of the clean draft it was published over.\n"
+              }
+            }
+          }
+        }
+      },
+      "DraftStamp": {
+        "type": "object",
+        "description": "The version a write or a discard gave the draft, and the commit the draft is on.",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "base"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The draft's new version."
+          },
+          "base": {
+            "type": "string",
+            "description": "The full object name of the commit the draft is on."
+          }
+        }
+      },
+      "Overlay": {
+        "type": "object",
+        "description": "Changed task files and saved cases, by path from the workspace root: each file's text, or `null` for a deletion. The catalog holds the paths and the texts to its overlay rules, at most 512 paths and 4,194,304 bytes of text among them.\n",
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "OverlayBody": {
+        "type": "object",
+        "description": "The changed files to read the workspace under, or `{}` to read it as it is.",
+        "additionalProperties": false,
+        "properties": {
+          "overlay": {
+            "$ref": "#/components/schemas/Overlay"
+          }
+        }
+      },
+      "CheckAnswer": {
+        "type": "object",
+        "description": "What a check of the workspace found, with the types it generated and the commit it read.",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "diagnostics",
+          "unreachable",
+          "unusable",
+          "unverified",
+          "references",
+          "unreferenced",
+          "types"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the check found no problem."
+          },
+          "diagnostics": {
+            "type": "array",
+            "description": "Each problem, sorted by file and then position.",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "description": "The connections whose tools could not be listed, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unusable": {
+            "type": "array",
+            "description": "The tools whose contract the engine cannot compile, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unverified": {
+            "type": "array",
+            "description": "Each binding to a tool of an unreachable connection, about which nothing can be known.\n",
+            "items": {
+              "$ref": "#/components/schemas/UnverifiedBinding"
+            }
+          },
+          "references": {
+            "type": "array",
+            "description": "Each place a TypeScript task's code names one of its tools, sorted by file and then position.\n",
+            "items": {
+              "$ref": "#/components/schemas/ToolReference"
+            }
+          },
+          "unreferenced": {
+            "type": "array",
+            "description": "Each binding of a TypeScript task whose code never names it, sorted by file and then alias.",
+            "items": {
+              "$ref": "#/components/schemas/UnreferencedBinding"
+            }
+          },
+          "types": {
+            "type": "object",
+            "description": "The generated declarations of each TypeScript task under `tasks/` that could be typed, by the path to write them at, `tasks/<task directory>/types.d.ts`; none when the workspace does not load.\n",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "commit": {
+            "type": "string",
+            "description": "The commit the check read, when the server runs one."
+          }
+        }
+      },
+      "CheckSummary": {
+        "type": "object",
+        "description": "What a check of the workspace found, as `POST /check` answers it, without the generated types and the commit.\n",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "diagnostics",
+          "unreachable",
+          "unusable",
+          "unverified",
+          "references",
+          "unreferenced"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "Whether the check found no problem."
+          },
+          "diagnostics": {
+            "type": "array",
+            "description": "Each problem, sorted by file and then position.",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          },
+          "unreachable": {
+            "type": "array",
+            "description": "The connections whose tools could not be listed, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unusable": {
+            "type": "array",
+            "description": "The tools whose contract the engine cannot compile, sorted.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unverified": {
+            "type": "array",
+            "description": "Each binding to a tool of an unreachable connection, about which nothing can be known.\n",
+            "items": {
+              "$ref": "#/components/schemas/UnverifiedBinding"
+            }
+          },
+          "references": {
+            "type": "array",
+            "description": "Each place a TypeScript task's code names one of its tools, sorted by file and then position.\n",
+            "items": {
+              "$ref": "#/components/schemas/ToolReference"
+            }
+          },
+          "unreferenced": {
+            "type": "array",
+            "description": "Each binding of a TypeScript task whose code never names it, sorted by file and then alias.",
+            "items": {
+              "$ref": "#/components/schemas/UnreferencedBinding"
+            }
+          }
+        }
+      },
+      "UnverifiedBinding": {
+        "type": "object",
+        "description": "A binding that could not be checked, because its tool's connection could not be asked.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alias",
+          "target"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The path of the task's `task.yaml`."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The name the task calls the tool by."
+          },
+          "target": {
+            "type": "string",
+            "description": "The tool the binding calls."
+          }
+        }
+      },
+      "ToolReference": {
+        "type": "object",
+        "description": "A place in a TypeScript task's code that names one of its tools.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alias",
+          "line",
+          "column"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The path of the task's `task.ts`."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The name the task calls the tool by."
+          },
+          "line": {
+            "type": "integer",
+            "description": "The line, from 1."
+          },
+          "column": {
+            "type": "integer",
+            "description": "The column, from 1."
+          }
+        }
+      },
+      "UnreferencedBinding": {
+        "type": "object",
+        "description": "A binding of a TypeScript task whose code never names it.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "alias"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The path of the task's `task.yaml`."
+          },
+          "alias": {
+            "type": "string",
+            "description": "The name the binding gives the tool."
+          }
+        }
+      },
+      "Diagnostic": {
+        "type": "object",
+        "description": "One problem a check found, in a file, at a position when it has one.",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "The file's path from the workspace root."
+          },
+          "line": {
+            "type": "integer",
+            "description": "The line, from 1."
+          },
+          "column": {
+            "type": "integer",
+            "description": "The column, from 1."
+          },
+          "code": {
+            "type": "string",
+            "description": "Such as `invalid`, `unavailable`, `untraceable` or `TS2322`."
+          },
+          "message": {
+            "type": "string",
+            "description": "The problem, which can quote the file's source."
+          }
+        }
+      },
+      "WorkspaceTasks": {
+        "type": "object",
+        "description": "The tasks a workspace holds.",
+        "additionalProperties": false,
+        "required": [
+          "tasks",
+          "unloaded"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "description": "Every task that loads, sorted by name.",
+            "items": {
+              "$ref": "#/components/schemas/ListedTask"
+            }
+          },
+          "unloaded": {
+            "type": "array",
+            "description": "Every directory of the workspace's own tasks whose task does not load, sorted by path; empty when all load.\n",
+            "items": {
+              "$ref": "#/components/schemas/UnloadedDirectory"
+            }
+          },
+          "commit": {
+            "type": "string",
+            "description": "The commit the tasks were read at, when the server runs one."
+          }
+        }
+      },
+      "UnloadedDirectory": {
+        "type": "object",
+        "description": "A directory under `tasks/` whose own task does not load, and why.",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "message"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The directory from the workspace root, `tasks/` and the task's name, which its files' paths begin with. An overlay cannot name each one: the task of a directory named `cases` or in one, or of one whose path is too long, is listed as `unlisted`, without a `path`, once it loads.\n"
+          },
+          "message": {
+            "type": "string",
+            "description": "The catalog's message for the directory, which names the file at fault and can quote its source.\n"
+          }
+        }
+      },
+      "ListedTask": {
+        "type": "object",
+        "description": "A task as `GET /tasks` lists it, with exactly one of `path` and `unlisted`.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "driver",
+          "description",
+          "tools"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What a manifest gives as `target` and a workflow as `task`: the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount.\n"
+          },
+          "driver": {
+            "type": "string",
+            "description": "The task's driver, as `GET /contracts` gives it."
+          },
+          "description": {
+            "type": "string",
+            "description": "The manifest's `description`."
+          },
+          "path": {
+            "type": "string",
+            "description": "The task's directory from the workspace root, the prefix of its files' paths in `GET /files`; present exactly when `GET /files` lists the task's manifest.\n"
+          },
+          "unlisted": {
+            "type": "string",
+            "description": "Why `GET /files` lists no manifest of the task: `mounted` for a mounted task, `cases` for one in a directory named `cases`, `long` for one whose manifest path an overlay cannot address.\n",
+            "enum": [
+              "mounted",
+              "cases",
+              "long"
+            ]
+          },
+          "tools": {
+            "type": "array",
+            "description": "The manifest's bindings, in its order.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alias",
+                "target"
+              ],
+              "properties": {
+                "alias": {
+                  "type": "string",
+                  "description": "The name the task calls the tool by."
+                },
+                "target": {
+                  "type": "string",
+                  "description": "The task or tool the binding calls."
+                },
+                "pinned": {
+                  "type": "array",
+                  "description": "The names of the input properties the binding's `with` fixes, sorted; absent when it fixes none.\n",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "unlisted": false
+            },
+            "required": [
+              "path"
+            ]
+          },
+          {
+            "properties": {
+              "unlisted": {
+                "type": "string"
+              },
+              "path": false
+            },
+            "required": [
+              "unlisted"
+            ]
+          }
+        ]
+      },
+      "StartedRun": {
+        "type": "object",
+        "description": "The run that was admitted.",
+        "additionalProperties": false,
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "The ID of the run, which `GET /runs/{runId}` reads."
+          }
+        }
+      },
+      "TestPlan": {
+        "type": "object",
+        "description": "What a test run does with its calls, `{}` to make none live and answer none. A call to a target with an answer gets that answer. Any other task call runs, and any other tool call is made only when `live` names its target and is refused otherwise.\n",
+        "additionalProperties": false,
+        "properties": {
+          "live": {
+            "type": "array",
+            "description": "The targets whose calls are made, each a target's name or `<prefix>/*` for all below a prefix, of at most 1,024 UTF-8 bytes.\n",
+            "maxItems": 1024,
+            "items": {
+              "type": "string",
+              "maxLength": 1024,
+              "pattern": "^[^\\p{Cc}\\p{Cs}/*]+(?:/[^\\p{Cc}\\p{Cs}/*]+)*(?:/\\*)?$"
+            }
+          },
+          "answers": {
+            "type": "object",
+            "description": "The answers to calls, by the name of the target, of at most 1,024 UTF-8 bytes. All targets together have at most 10,000 answers.\n",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 1024,
+              "pattern": "^[^\\p{Cc}\\p{Cs}/*]+(?:/[^\\p{Cc}\\p{Cs}/*]+)*$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "description": "The target's answers, at most one of them without an `input`.",
+              "items": {
+                "$ref": "#/components/schemas/TestAnswer"
+              }
+            }
+          }
+        }
+      },
+      "TestAnswer": {
+        "type": "object",
+        "description": "One answer of a target: the recorded output of a call with exactly this `input`, or without an `input` the output of every call no recorded input matches.\n",
+        "additionalProperties": false,
+        "required": [
+          "output"
+        ],
+        "properties": {
+          "input": {
+            "type": "object",
+            "description": "The full input of the call, pinned properties included."
+          },
+          "output": {
+            "type": "object",
+            "description": "What the call answers."
+          }
+        }
+      },
+      "RunOrigin": {
+        "type": "string",
+        "description": "What started a run: `request` through `POST /runs`, `trigger` a workflow's trigger, or `failure` the server, to report a failure.\n",
+        "enum": [
+          "request",
+          "trigger",
+          "failure"
+        ]
+      },
+      "RunStatus": {
+        "type": "string",
+        "description": "`running` until the run ends; `interrupted` when it stopped unseen.",
+        "enum": [
+          "succeeded",
+          "failed",
+          "cancelled",
+          "running",
+          "interrupted"
+        ]
+      },
+      "RunSummary": {
+        "type": "object",
+        "description": "A run as history keeps it. Times are in milliseconds since the Unix epoch. An absent key means the run has none of it.\n",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "task",
+          "startedAt",
+          "status"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string",
+            "description": "The task the run started."
+          },
+          "startedAt": {
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "endedAt": {
+            "type": "integer",
+            "description": "When the run recorded its outcome, the time of its trace's `ended` event; a running or interrupted run has none.\n"
+          },
+          "commit": {
+            "type": "string",
+            "description": "The commit the run's tasks were read at."
+          },
+          "test": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The run is a test run."
+          },
+          "overlayDigest": {
+            "type": "string",
+            "description": "The digest of the overlay the run's tasks were read under."
+          },
+          "workflow": {
+            "type": "object",
+            "description": "The workflow that started the run, by its ID and its name then.",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "origin": {
+            "$ref": "#/components/schemas/RunOrigin",
+            "description": "What started the run, as the server records of each run it starts; absent on one that a program embedding the server started without saying.\n"
+          },
+          "failedRun": {
+            "type": "string",
+            "description": "On a `failure` run, the ID of the run whose failure it reports."
+          }
+        }
+      },
+      "RunOutcome": {
+        "type": "string",
+        "description": "How a run or a call ended.",
+        "enum": [
+          "succeeded",
+          "failed",
+          "cancelled"
+        ]
+      },
+      "RunEvent": {
+        "type": "object",
+        "description": "One event of a run's trace, exactly as the run history records it, with the members of the schema its `type` names.\n",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CallStarted"
+          },
+          {
+            "$ref": "#/components/schemas/CallFinished"
+          },
+          {
+            "$ref": "#/components/schemas/CallMessage"
+          },
+          {
+            "$ref": "#/components/schemas/CallRetried"
+          },
+          {
+            "$ref": "#/components/schemas/RunEnded"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        }
+      },
+      "EventTime": {
+        "type": "integer",
+        "description": "When it happened, in milliseconds since the Unix epoch."
+      },
+      "InvocationId": {
+        "type": "string",
+        "description": "The ID of the call the event is about, which its `started` event gives it."
+      },
+      "CallStarted": {
+        "type": "object",
+        "description": "A call of a task or a tool started. The first of a trace is of the run's own task.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "position",
+          "name",
+          "driver"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "started"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "queuedAt": {
+            "type": "integer",
+            "description": "When the call was made, on one that waited for a slot; `at` is when it left the queue.\n"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "parentId": {
+            "type": "string",
+            "description": "The `invocationId` of the call that made this one, absent on the run's own task."
+          },
+          "position": {
+            "type": "integer",
+            "description": "The call's place among those its caller made, from 0."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the task or the tool."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The revision of the task. A tool has none."
+          },
+          "driver": {
+            "type": "string",
+            "description": "As `GET /contracts` gives it."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The tool declared that it only reads. Its own claim, which nothing enforces."
+          },
+          "mode": {
+            "type": "string",
+            "description": "In a test run, how the call was answered; absent on a task call that ran.",
+            "enum": [
+              "pinned",
+              "mocked",
+              "live",
+              "refused"
+            ]
+          },
+          "unlisted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "In a test run, the tool was bound without its connection, which could not list its tools."
+          },
+          "input": {
+            "$ref": "#/components/schemas/Payload",
+            "description": "The call's input, absent when it was over the `maxBytes` of the task it called."
+          }
+        }
+      },
+      "CallFinished": {
+        "type": "object",
+        "description": "A call ended.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "finished"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunOutcome"
+          },
+          "output": {
+            "$ref": "#/components/schemas/Payload",
+            "description": "The call's output, on one that succeeded."
+          },
+          "error": {
+            "type": "string",
+            "description": "The code of the failure, on a call that did not succeed."
+          },
+          "errorText": {
+            "type": "string",
+            "description": "What a tool reported with its failure, when the capture policy lets it be recorded."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage",
+            "description": "The tokens the call itself reported, summed over its attempts, without its children's; absent when it reported none.\n"
+          }
+        }
+      },
+      "CallMessage": {
+        "type": "object",
+        "description": "A message of an inference task's conversation.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "message"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "message"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "message": {
+            "$ref": "#/components/schemas/ConversationMessage"
+          }
+        }
+      },
+      "CallRetried": {
+        "type": "object",
+        "description": "An inference task tried its model again.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "invocationId",
+          "reason"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "retry"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "invocationId": {
+            "$ref": "#/components/schemas/InvocationId"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why: `provider`, `validation`, `missing`, `batch`, `compaction`, or `other` for a reason history does not know.\n"
+          }
+        }
+      },
+      "RunEnded": {
+        "type": "object",
+        "description": "The run ended. The last event of its trace.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "at",
+          "status"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "ended"
+          },
+          "at": {
+            "$ref": "#/components/schemas/EventTime"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunOutcome"
+          },
+          "error": {
+            "type": "string",
+            "description": "The code of the failure, on a run that did not succeed."
+          }
+        }
+      },
+      "Payload": {
+        "type": "object",
+        "description": "A recorded input or output, with exactly one of `value` and `redacted`, by what the capture policy lets be recorded.\n",
+        "additionalProperties": false,
+        "properties": {
+          "value": {
+            "type": "object",
+            "description": "What was recorded, with `null` in place of each value the policy hid.",
+            "additionalProperties": true
+          },
+          "redacted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The policy hid the whole of it."
+          },
+          "redactedPaths": {
+            "type": "array",
+            "description": "Where the policy hid a value, each as the keys that lead to it, an array's index as its decimal text; absent when it hid none.\n",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "value": {
+                "type": "object"
+              },
+              "redacted": false
+            },
+            "required": [
+              "value"
+            ]
+          },
+          {
+            "properties": {
+              "redacted": {
+                "type": "boolean"
+              },
+              "value": false,
+              "redactedPaths": false
+            },
+            "required": [
+              "redacted"
+            ]
+          }
+        ]
+      },
+      "TokenUsage": {
+        "type": "object",
+        "description": "Counts of model tokens as a provider reported them. An absent count is unknown.",
+        "additionalProperties": false,
+        "required": [
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "Whether each of the first five counts was reported, for every attempt counted."
+          },
+          "input": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "output": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacheRead": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacheWrite": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "totalTokens": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cacheWrite1h": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Counted in `cacheWrite` too."
+          },
+          "reasoning": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Counted in `output` too."
+          },
+          "imageOutput": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Counted in `output` too."
+          }
+        }
+      },
+      "ConversationMessage": {
+        "type": "object",
+        "description": "What the model was sent or answered, with the members of the schema its `role` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PromptMessage"
+          },
+          {
+            "$ref": "#/components/schemas/AssistantMessage"
+          },
+          {
+            "$ref": "#/components/schemas/ToolMessage"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "role"
+        }
+      },
+      "PromptMessage": {
+        "type": "object",
+        "description": "The instructions, or a prompt sent to the model.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "text"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantMessage": {
+        "type": "object",
+        "description": "What the model answered.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "content",
+          "stopReason"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "const": "assistant"
+          },
+          "content": {
+            "type": "array",
+            "description": "Its text and the tool calls it asked for, in its order. A call asked for may not have run.",
+            "items": {
+              "$ref": "#/components/schemas/AssistantPart"
+            }
+          },
+          "stopReason": {
+            "type": "string",
+            "description": "Why the model stopped, as its provider says."
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          }
+        }
+      },
+      "AssistantPart": {
+        "type": "object",
+        "description": "A part of a model's answer, with the members of the schema its `type` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TextPart"
+          },
+          {
+            "$ref": "#/components/schemas/ToolCallPart"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "type"
+        }
+      },
+      "TextPart": {
+        "type": "object",
+        "description": "Text of a model's answer.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "text"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "ToolCallPart": {
+        "type": "object",
+        "description": "A tool call a model asked for.",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id",
+          "name",
+          "arguments"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "toolCall"
+          },
+          "id": {
+            "type": "string",
+            "description": "The provider's ID of the call. Its reply names it as `callId`."
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool by the name the model was given."
+          },
+          "arguments": {
+            "type": "object",
+            "description": "The arguments, `{}` on a malformed call.",
+            "additionalProperties": true
+          },
+          "malformed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The model's arguments were no JSON object."
+          }
+        }
+      },
+      "ToolMessage": {
+        "type": "object",
+        "description": "The reply to a tool call the model asked for.",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "callId",
+          "name",
+          "text",
+          "isError"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "const": "tool"
+          },
+          "callId": {
+            "type": "string",
+            "description": "The `id` of the call it answers."
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool."
+          },
+          "text": {
+            "type": "string"
+          },
+          "isError": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RunStats": {
+        "type": "object",
+        "description": "Figures for the runs that started in a window. Times are ISO 8601 in UTC.",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "runs",
+          "previousRuns",
+          "byStatus",
+          "slices",
+          "running"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The window's start."
+          },
+          "to": {
+            "type": "string",
+            "description": "The window's end, the server's clock at the request."
+          },
+          "runs": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The runs that started in the window."
+          },
+          "previousRuns": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The runs that started in the window just before it."
+          },
+          "byStatus": {
+            "type": "object",
+            "description": "The runs of the window by status, every status always present.",
+            "additionalProperties": false,
+            "required": [
+              "succeeded",
+              "failed",
+              "cancelled",
+              "running",
+              "interrupted"
+            ],
+            "properties": {
+              "succeeded": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "cancelled": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "running": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "interrupted": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          "durationMs": {
+            "type": "object",
+            "description": "The median and 95th percentile by nearest rank of the durations of the window's ended runs, in whole milliseconds; absent when none has ended.\n",
+            "additionalProperties": false,
+            "required": [
+              "median",
+              "p95"
+            ],
+            "properties": {
+              "median": {
+                "type": "integer"
+              },
+              "p95": {
+                "type": "integer"
+              }
+            }
+          },
+          "slices": {
+            "type": "array",
+            "description": "The window's equal slices, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "runs",
+                "failed"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The slice's start."
+                },
+                "runs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The runs that started in it."
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Those of them that failed."
+                }
+              }
+            }
+          },
+          "running": {
+            "type": "object",
+            "description": "The runs running at the request, whenever they started.",
+            "additionalProperties": false,
+            "required": [
+              "count"
+            ],
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "oldestStartedAt": {
+                "type": "string",
+                "description": "The earliest start among them, absent when there is none."
+              }
+            }
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "description": "The settings document: what a deployment runs and reaches, which the server keeps in place of workspace files. Each key is always present.\n",
+        "additionalProperties": false,
+        "required": [
+          "workflows",
+          "connections",
+          "server"
+        ],
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "description": "The workflows, in their order.",
+            "items": {
+              "$ref": "#/components/schemas/Workflow"
+            }
+          },
+          "connections": {
+            "$ref": "#/components/schemas/Connections"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerSettings"
+          }
+        }
+      },
+      "WrittenSettings": {
+        "type": "object",
+        "description": "The settings document as a client writes it, the whole of it. A key left out is stored empty, and no other key is allowed.\n",
+        "additionalProperties": false,
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "description": "The workflows, in their order.",
+            "items": {
+              "$ref": "#/components/schemas/WrittenWorkflow"
+            }
+          },
+          "connections": {
+            "$ref": "#/components/schemas/Connections"
+          },
+          "server": {
+            "$ref": "#/components/schemas/ServerSettings"
+          }
+        }
+      },
+      "Connections": {
+        "type": "object",
+        "description": "Each connection's entry by its name, which publishes its tools inside that name.",
+        "additionalProperties": {
+          "$ref": "#/components/schemas/Connection"
+        }
+      },
+      "Workflow": {
+        "type": "object",
+        "description": "One workflow, kept as it was written, with its ID.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WrittenWorkflow"
+          }
+        ],
+        "unevaluatedProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WorkflowId"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "WorkflowId": {
+        "type": "string",
+        "description": "The workflow's ID, a lower-case UUID, unique among the workflows."
+      },
+      "WrittenWorkflow": {
+        "type": "object",
+        "description": "One workflow as a client writes it. One written without an ID is given one, and one that is sent is kept.\n",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "task",
+          "trigger",
+          "enabled"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/WorkflowId"
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters, unique among the workflows."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Where people file the workflow, one to eight names joined by `/`."
+          },
+          "task": {
+            "type": "string",
+            "description": "The task each run starts."
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/Trigger"
+          },
+          "input": {
+            "type": "object",
+            "description": "The input each run starts with."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the scheduler runs the workflow."
+          }
+        }
+      },
+      "Trigger": {
+        "type": "object",
+        "description": "When a workflow runs, as the catalog checks a trigger's shape; kept as written.",
+        "additionalProperties": false,
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The source task, or `schedule`."
+          },
+          "every": {
+            "type": "integer",
+            "description": "The seconds between the starts of a source task's ticks, a whole number from 1 to 2147483.\n"
+          },
+          "with": {
+            "type": "object",
+            "description": "The source's settings, such as a schedule's `cron`."
+          },
+          "overlap": {
+            "type": "boolean",
+            "description": "Whether a tick may start while a run the workflow started is still active; `false` when absent.\n"
+          }
+        }
+      },
+      "Connection": {
+        "type": "object",
+        "description": "A connection's entry, checked by the schema its `driver` names. One whose `driver` is missing, is not text or names neither is refused for that alone.\n",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/HttpConnection"
+          },
+          {
+            "$ref": "#/components/schemas/McpConnection"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "driver"
+        }
+      },
+      "HttpConnection": {
+        "type": "object",
+        "description": "An HTTP connection, which publishes one `<name>/request` tool bound to its base URL.",
+        "additionalProperties": false,
+        "required": [
+          "driver",
+          "baseUrl"
+        ],
+        "properties": {
+          "driver": {
+            "type": "string",
+            "const": "http"
+          },
+          "baseUrl": {
+            "type": "string",
+            "description": "The http or https URL every request is made under."
+          },
+          "auth": {
+            "$ref": "#/components/schemas/Credential"
+          }
+        }
+      },
+      "McpConnection": {
+        "type": "object",
+        "description": "An MCP connection, which publishes each tool its server lists.",
+        "additionalProperties": false,
+        "required": [
+          "driver",
+          "url"
+        ],
+        "properties": {
+          "driver": {
+            "type": "string",
+            "const": "mcp"
+          },
+          "url": {
+            "type": "string",
+            "description": "The MCP server's http or https URL."
+          },
+          "auth": {
+            "$ref": "#/components/schemas/Credential"
+          }
+        }
+      },
+      "Credential": {
+        "type": "object",
+        "description": "The header a connection sends, with the value of a secret the server keeps.",
+        "additionalProperties": false,
+        "required": [
+          "header",
+          "secret"
+        ],
+        "properties": {
+          "header": {
+            "type": "string",
+            "description": "The header's name."
+          },
+          "secret": {
+            "type": "string",
+            "description": "The secret's name, never its value."
+          }
+        }
+      },
+      "SecretName": {
+        "type": "string",
+        "description": "A secret's name, 1 to 64 of `A-Z`, `a-z`, `0-9`, `_` and `-`.",
+        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+      },
+      "SecretValue": {
+        "type": "string",
+        "description": "A secret's value: text that can be sent as a header value, visible ASCII characters and spaces between them, at least one character. No answer, refusal or log line quotes it.\n",
+        "pattern": "^[\\x21-\\x7e](?:[\\x20-\\x7e]*[\\x21-\\x7e])?$"
+      },
+      "ServerSettings": {
+        "type": "object",
+        "description": "The server settings, kept as written; each one left out is at its default.",
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "type": "object",
+            "description": "Ceilings for every run. A manifest can lower one for its subtree, except `maxConcurrency`, which it sets for its own invocation only.\n",
+            "additionalProperties": false,
+            "properties": {
+              "timeoutMs": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Milliseconds to open a task, then again to run it."
+              },
+              "maxDepth": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Tool edges from the run's root, host operations included."
+              },
+              "maxConcurrency": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "One invocation's task and host calls in flight at once."
+              },
+              "maxToolCalls": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Task and host calls admitted for dispatch."
+              },
+              "maxModelRequests": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Attempts at a model provider, retries and summaries included."
+              },
+              "maxTokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Tokens, as the provider reports usage for each attempt."
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Bytes of compact UTF-8 JSON for each input and output, plus progress text."
+              }
+            }
+          },
+          "captureConversation": {
+            "type": "boolean",
+            "description": "Whether an inference task's conversation is recorded in its trace."
+          },
+          "maxSessions": {
+            "type": "integer",
+            "description": "The inference driver's cap on concurrent sessions, the driver's own when absent."
+          },
+          "onFailure": {
+            "type": "string",
+            "description": "The task that is run to report a failure; nothing is reported when absent."
+          },
+          "publisher": {
+            "type": "object",
+            "description": "Who each commit a publish writes names as its author and committer.",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "email"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "StoredSettings": {
+        "type": "object",
+        "description": "The stored settings document, with its version and what of it cannot run now.",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "settings",
+          "problems"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 until a document is stored, then one more with every write."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "problems": {
+            "type": "array",
+            "description": "What cannot run now, empty when everything can.",
+            "items": {
+              "$ref": "#/components/schemas/SettingsProblem"
+            }
+          }
+        }
+      },
+      "SettingsProblem": {
+        "type": "object",
+        "description": "Why a part of the settings cannot run now, or why no task can: where, as a JSON Pointer, the code and the rule. A message can name what breaks the rule, such as a connection or a secret, and never holds a secret's value.\n",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "code",
+          "message"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "`/workspace`, or the JSON Pointer of what breaks the rule from the root of the answer that holds the problem, such as `/settings/connections/example/auth/secret`.\n"
+          },
+          "code": {
+            "type": "string",
+            "description": "Such as `workspace_invalid`, `unknown_task`, `secret_missing`, `secret_unreadable`, `secrets_off`, `taken_by_mount` or `taken_by_task`.\n"
+          },
+          "message": {
+            "type": "string",
+            "description": "The rule at that path."
+          }
+        }
+      },
+      "TokenCounts": {
+        "type": "object",
+        "description": "Model tokens per task and UTC hour. Times are ISO 8601 in UTC.",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "hours"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The start of the first of the 192 hours."
+          },
+          "to": {
+            "type": "string",
+            "description": "The end of the hour that holds the request."
+          },
+          "hours": {
+            "type": "array",
+            "description": "The hours with a count, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "tokens"
+              ],
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "description": "The hour's start."
+                },
+                "tokens": {
+                  "type": "object",
+                  "description": "The tokens counted in the hour, by the name of the task that spent them.",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Tool": {
+        "type": "object",
+        "description": "One tool or task a run could call.",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "kind",
+          "driver",
+          "description",
+          "input",
+          "output"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "What a manifest gives as `target`."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`task`, `host` for the server's own tools, or `connection`.",
+            "enum": [
+              "task",
+              "host",
+              "connection"
+            ]
+          },
+          "driver": {
+            "type": "string",
+            "description": "A task's driver; for a tool what a trace shows: `host` for the server's own, the connection's driver for a connection's.\n"
+          },
+          "description": {
+            "type": "string"
+          },
+          "input": {
+            "type": "object",
+            "description": "The contract's input JSON Schema, as the engine holds it."
+          },
+          "output": {
+            "type": "object",
+            "description": "The contract's output JSON Schema, as the engine holds it."
+          },
+          "schemaTier": {
+            "type": "string",
+            "description": "`foreign` for a connection tool whose schemas the engine checks as a third party's.",
+            "enum": [
+              "foreign"
+            ]
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "The tool declared that it only reads. Its own claim, which nothing enforces.",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "WorkflowState": {
+        "type": "object",
+        "description": "What one workflow last did. Times are in milliseconds since the Unix epoch.",
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The workflow's ID."
+          },
+          "polledAt": {
+            "type": "integer",
+            "description": "When its last poll finished, absent before the first."
+          },
+          "error": {
+            "type": "string",
+            "description": "The error code of its last poll, absent when that succeeded."
+          },
+          "nextAt": {
+            "type": "integer",
+            "description": "When the scheduler ticks it next, absent when it runs no trigger of it."
+          }
+        }
+      },
+      "Failure": {
+        "type": "object",
+        "description": "A refusal or a failure. Only a refusal carries a message, in the server's words or in the words of the library that checked what was refused, such as the rule a request breaks or what the YAML parser found in a task's file. It never carries what a task, a connection or the engine reported.\n",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "What went wrong, such as `invalid`, `not_found` or `unavailable`.",
+            "pattern": "^[a-z_]{1,64}$"
+          },
+          "message": {
+            "type": "string",
+            "description": "Only on the refusals that explain themselves. A refusal of a request's shape names where the value at fault is and the rule it breaks, never the value; where it is stops before the first key the document does not name, such as a secret's name.\n"
+          },
+          "runId": {
+            "type": "string",
+            "description": "The run the failure is about, when the engine gave a refused start one."
+          },
+          "member": {
+            "type": "string",
+            "description": "On a run refused for its `test`, or for an `overlay` without one: a JSON Pointer to the member of the body at fault, such as `/test/live/2`.\n"
+          },
+          "error": {
+            "type": "string",
+            "description": "The code a workflow's source failed with."
+          },
+          "paths": {
+            "type": "array",
+            "description": "On a publish refused as `stale` for the draft's own files: those that differ in the deployed commit, sorted.\n",
+            "items": {
+              "type": "string"
+            }
+          },
+          "check": {
+            "$ref": "#/components/schemas/CheckSummary",
+            "description": "On a publish the check refused, what it found."
+          }
+        }
+      }
+    },
+    "responses": {
+      "Invalid": {
+        "description": "`invalid`: the request breaks a rule.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "`not_found`: nothing is there.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Timeout": {
+        "description": "`timeout`: a read passed its deadline.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "`conflict`: what the request was made over has changed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "TooLarge": {
+        "description": "`limit`: the body is larger than the route reads.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "`unsupported_media_type`: the request is not sent as `application/json`.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "`forbidden`: the `Host` header names a host other than `localhost`, `127.0.0.1` or `[::1]`.\n",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "`internal`: something unexpected failed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "`unavailable`: start-up has not completed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Failure"
+            }
+          }
+        }
+      }
+    }
+  }
+}
