@@ -17,6 +17,3 @@ export const listRuns = (query: api.ListRunsParams) => api.listRuns(query, { via
 export const readRunStats = (query: api.ReadRunStatsParams) => api.readRunStats(query, { via });
 
 export const startRun = (body: api.StartRunBody) => api.startRun(body, { via });
-
-/** Tick the workflow `id` once, which starts no run when its poll returned nothing. */
-export const runWorkflow = (id: string) => api.runWorkflow(encodeURIComponent(id), { via });

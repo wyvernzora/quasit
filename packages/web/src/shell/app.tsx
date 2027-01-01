@@ -26,7 +26,7 @@ export function App() {
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
           <ConsoleHeader problems={problems} />
           <ConsoleMain>
-            {keptScreens({ route, settings })}
+            {keptScreens(route)}
             {shownScreens(route, settings)}
           </ConsoleMain>
         </div>

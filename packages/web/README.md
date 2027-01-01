@@ -473,7 +473,7 @@ this one, or a publication, changes nothing that is typed.
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip.
 - **Runs** and **Workflows** are the tables of the [runs](#runs) and the [workflows](#workflows),
-  narrowed to the task. They still go by the workspace's API.
+  narrowed to the task.
 
 What the check of the Draft finds stands at its field, and for the code at its line too, only while it
 is of the text that is shown. The code of a type error is shown where the server left out what its

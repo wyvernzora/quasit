@@ -1,4 +1,4 @@
-import type { Settings, SettingsProblem as Problem, StoredSettings, Workflow, WriteSettingsBody } from "@quasit/api";
+import type { Settings, SettingsProblem as Problem, StoredSettings, Workflow } from "@quasit/api";
 
 export type { Problem, Settings, Workflow };
 
@@ -17,13 +17,4 @@ export function rowStatus(workflow: Workflow, problem: Problem | undefined) {
     return "off";
   }
   return problem ? "broken" : "on";
-}
-
-/**
- * The body of `PUT /settings` that switches one workflow: the version read and the document read, with only that
- * workflow's `enabled` changed. Every other field is sent back as read, in its order.
- */
-export function switchBody({ version, settings }: SettingsAnswer, id: string, enabled: boolean): WriteSettingsBody {
-  const workflows = settings.workflows.map(workflow => (workflow.id === id ? { ...workflow, enabled } : workflow));
-  return { version, settings: { ...settings, workflows } };
 }

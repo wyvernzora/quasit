@@ -10,9 +10,9 @@ import { sessionOf } from "../draft/session.js";
 import { type Route, tabHash, type TaskTab } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { listRefreshMs, taskRunCount, useRunList } from "../runs/use-list.js";
-import type { Members } from "../saved/members.js";
+import { type Members, taskAt } from "../saved/members.js";
+import { settings } from "../saved/settings.js";
 import type { Settings } from "../settings/document.js";
-import type { SettingsStore } from "../settings/use-document.js";
 import { type TaskEntry, taskRow } from "../tasks/entries.js";
 import { TaskReads } from "../tasks/reads.js";
 import { entryOf, type Linked, markOf } from "../tasks/saved.js";
@@ -24,6 +24,7 @@ import { TaskOverview } from "./overview.js";
 import { TaskRuns } from "./runs.js";
 import { taskTabs } from "./tab-row.js";
 import type { TaskView } from "./view.js";
+import { workflowsOf } from "./workflow-rows.js";
 import { TaskWorkflows } from "./workflows.js";
 
 interface Props {
@@ -39,16 +40,16 @@ interface Props {
   readonly at: Route;
   /** Whether the tasks view is shown, which is when the page's lists refresh. */
   readonly active: boolean;
-  /** What the runs and the workflows still go by. */
-  readonly settings: SettingsStore;
 }
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-export function TaskPage({ task, listed, published, at, active, settings }: Props) {
+export function TaskPage({ task, listed, published, at, active }: Props) {
   const tab = shownTab(at);
   const view = useTaskView({ task, listed, published });
-  const runs = usePageRuns(task.name, active, tab === "runs");
-  const workflows = listed.document && view.row.starters.length;
+  // The name that the runs have: the live one, which a rename in the draft does not change yet.
+  const runs = usePageRuns(taskAt(task.taskId, published)?.name ?? task.name, active, tab === "runs");
+  const started = settings.useSnapshot().value;
+  const workflows = started && workflowsOf(task.taskId, started.workflows).length;
   const goTo = (next: string) => {
     location.hash = tabHash(task.taskId, next as TaskTab);
   };
@@ -69,10 +70,10 @@ export function TaskPage({ task, listed, published, at, active, settings }: Prop
           <TaskCode view={view} />
         </TabsContent>
         <TabsContent value="runs" className="flex flex-col gap-3.5">
-          <TaskRuns {...runs} workflows={settings.state.answer?.settings.workflows ?? []} />
+          <TaskRuns {...runs} />
         </TabsContent>
         <TabsContent value="workflows" className="flex flex-col gap-3.5">
-          <TaskWorkflows view={view} settings={settings} active={active && tab === "workflows"} />
+          <TaskWorkflows view={view} active={active && tab === "workflows"} />
         </TabsContent>
       </Tabs>
     </Page>

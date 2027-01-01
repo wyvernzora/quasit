@@ -66,7 +66,7 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<Props, "workflows"> & {
         <Unsettled workflow={workflow} isAsked={askedId === workflowId} />
       </Cell>
       <Cell>
-        <TextLink href={taskHash(fullTaskName(taskId, tasks))} title={fullTaskName(taskId, tasks)}>
+        <TextLink href={taskHash(taskId)} title={fullTaskName(taskId, tasks)}>
           {taskName(taskId, tasks)}
         </TextLink>
       </Cell>

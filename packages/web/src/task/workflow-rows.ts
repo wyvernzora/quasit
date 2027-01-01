@@ -1,21 +1,10 @@
-import { type SettingsAnswer, workflowProblem } from "../settings/document.js";
-import { shortName } from "../tasks/sets.js";
+import { pathOrder, shortName } from "../tasks/sets.js";
 import type { TaskRow } from "../tasks/entries.js";
-import type { WorkflowRow } from "../workflows/table.js";
+import type { LiveWorkflow } from "../workflows/live/entries.js";
 
-/**
- * The workflows table's rows for a task's Workflows tab: the workflows whose task it is, in the document's order, each
- * with the server's problem with it, or `undefined` until the settings are read. A workflow whose trigger only polls
- * the task does not start it, so it is not one of them.
- */
-export function taskWorkflowRows(answer: SettingsAnswer | undefined, name: string): WorkflowRow[] | undefined {
-  if (answer === undefined) {
-    return undefined;
-  }
-  return answer.settings.workflows.flatMap((workflow, index) =>
-    workflow.task === name ? [{ workflow, problem: workflowProblem(answer.problems, index) }] : [],
-  );
-}
+/** The workflows that start a task, by their names. One whose trigger only polls it does not start it. */
+export const workflowsOf = (taskId: string, workflows: readonly LiveWorkflow[]): readonly LiveWorkflow[] =>
+  workflows.filter(workflow => workflow.taskId === taskId).toSorted((a, b) => pathOrder(a.name, b.name));
 
 /**
  * What the tab says when no workflow starts the task: every other use of it, as its overview counts them, the tasks

@@ -6,9 +6,8 @@ import { unsavedTask } from "../draft/session.js";
 import type { Route } from "../routes/hashes.js";
 import { draft, live, type Members, taskAt } from "../saved/members.js";
 import { useIsPending } from "../saved/pending.js";
-import { settings as liveSettings } from "../saved/settings.js";
+import { settings } from "../saved/settings.js";
 import { workspace } from "../saved/workspace.js";
-import type { SettingsStore } from "../settings/use-document.js";
 import { guardLeave } from "../shell/leave-guard.js";
 import { TaskPage } from "../task/page.js";
 
@@ -23,8 +22,6 @@ interface Props {
   /** Whether the view is shown, which is when the lists on a task's page refresh. */
   readonly active: boolean;
   readonly at: Route;
-  /** What the runs and the workflows on a task's page still go by. */
-  readonly settings: SettingsStore;
 }
 
 /**
@@ -32,10 +29,10 @@ interface Props {
  * mounted under a page, so it keeps its filters; only one page is. Closing the browser's page asks first while something
  * typed is not saved.
  */
-export function TasksView({ active, at, settings }: Props) {
+export function TasksView({ active, at }: Props) {
   const { value: drafted } = draft.useSnapshot();
   const { value: published } = live.useSnapshot();
-  const { value: running } = liveSettings.useSnapshot();
+  const { value: running } = settings.useSnapshot();
   const isPending = useIsPending();
   useEffect(() => {
     guardLeave(isPending);
@@ -56,7 +53,7 @@ export function TasksView({ active, at, settings }: Props) {
           areWorkflowsRead={running !== undefined}
         />
       </div>
-      {at.task !== undefined && <OpenTask address={at.task} {...{ at, active, settings, listed, published }} />}
+      {at.task !== undefined && <OpenTask address={at.task} {...{ at, active, listed, published }} />}
     </>
   );
 }

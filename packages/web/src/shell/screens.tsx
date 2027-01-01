@@ -10,14 +10,8 @@ import { WorkflowScreens } from "../workflows/screens.js";
 import { ViewBoundary } from "./view-boundary.js";
 import { UnbuiltView } from "./unbuilt-view.js";
 
-/** What the screens are drawn with. */
-interface Screens {
-  readonly route: Route;
-  readonly settings: SettingsStore;
-}
-
 /** The screens that hold state, kept mounted and hidden while another is in view. */
-export function keptScreens({ route, settings }: Screens) {
+export function keptScreens(route: Route) {
   return (
     <>
       <div hidden={route.view !== "runs"}>
@@ -27,7 +21,7 @@ export function keptScreens({ route, settings }: Screens) {
       </div>
       <div className="h-full" hidden={route.view !== "tasks"}>
         <ViewBoundary at={location.hash}>
-          <TasksView active={route.view === "tasks"} at={route} settings={settings} />
+          <TasksView active={route.view === "tasks"} at={route} />
         </ViewBoundary>
       </div>
       <div hidden={route.view !== "workflows"}>
