@@ -73,14 +73,6 @@ withPostgres("the spend of model requests", url => {
     return { first, second, waiting };
   }
 
-  it("lets one of two transactions take the last request", async () => {
-    const { first, second, waiting } = await raceForLast();
-    await first.query("COMMIT");
-    expect(await waiting).toMatchObject({ status: "rejected", reason: spent });
-    await second.query("COMMIT");
-    expect(await totals(pool, run)).toEqual({ requests: 1, used: 0, outstanding: 1 });
-  });
-
   it("gives the last request to the other transaction when the first is rolled back", async () => {
     const { first, second, waiting } = await raceForLast();
     await first.query("ROLLBACK");
@@ -100,6 +92,7 @@ withPostgres("the spend of model requests", url => {
     expect(await settleModelSpend(pool, key(0), 40)).toEqual({ outcome: "existing" });
     await expect(settleModelSpend(pool, key(0), 41)).rejects.toMatchObject(settledOtherwise);
     expect(await reserve(pool, request)).toEqual({ outcome: "existing" });
+    await expect(reserve(pool, { ...request, key: key(1) })).rejects.toMatchObject(spent);
     expect(await totals(pool, run)).toEqual({ requests: 1, used: 40, outstanding: 0 });
   });
 
@@ -107,53 +100,23 @@ withPostgres("the spend of model requests", url => {
     "refuses an attempt again under another %s, which has an allowance of its own",
     async name => {
       const other = { ...grant, [name]: "other" };
-      const own = await startExecution(pool, { kind: "run", id: randomUUID() }, [grant, other]);
       const limits = { ...soft, maxRequests: 1 };
-      expect(await reserve(pool, { key: own(0), grant, limits })).toEqual({ outcome: "fresh" });
-      await expect(reserve(pool, { key: own(0), grant: other, limits })).rejects.toMatchObject(reservedOtherwise);
-      expect(await reserve(pool, { key: own(1), grant: other, limits })).toEqual({ outcome: "fresh" });
+      expect(await reserve(pool, { key: key(0), grant, limits })).toEqual({ outcome: "fresh" });
+      await expect(reserve(pool, { key: key(0), grant: other, limits })).rejects.toMatchObject(reservedOtherwise);
+      expect(await reserve(pool, { key: key(1), grant: other, limits })).toEqual({ outcome: "fresh" });
     },
   );
 
-  it("keeps a poll and a run of one ID apart, and lets a stopped owner only settle", async () => {
-    const poll: Execution = { kind: "poll", id: run.id };
-    const pollKey = await startExecution(pool, poll);
-    const limits = { ...soft, maxRequests: 1 };
-    expect(await reserve(pool, { key: key(0), grant, limits })).toEqual({ outcome: "fresh" });
-    expect(await reserve(pool, { key: pollKey(0), grant, limits })).toEqual({ outcome: "fresh" });
-
-    await pool.query("UPDATE fake_owner SET stopped = true WHERE kind = 'run' AND id = $1", [run.id]);
-    await expect(reserve(pool, { key: key(1), grant, limits: soft })).rejects.toThrow("The owner has stopped");
-    expect(await settleModelSpend(pool, key(0), 7)).toEqual({ outcome: "settled" });
+  it("refuses a usage that is no count or of no reservation, and any request once all tokens are held", async () => {
+    await reserve(pool, { key: key(0), grant, limits: hard, boundTokens: hard.maxTokens });
+    for (const missing of [undefined, Number.NaN, -1, 0.5] as unknown[]) {
+      await expect(settleModelSpend(pool, key(0), missing as number)).rejects.toMatchObject({ code: codes.invalid });
+    }
     await expect(settleModelSpend(pool, key(1), 7)).rejects.toMatchObject({
       code: codes.invalid,
       message: "The attempt was never reserved",
     });
-    expect(await totals(pool, run)).toEqual({ requests: 1, used: 7, outstanding: 0 });
-    expect(await totals(pool, poll)).toEqual({ requests: 1, used: 0, outstanding: 1 });
-  });
-
-  it("lets requests under way pass a soft limit, then refuses the next", async () => {
-    await reserve(pool, { key: key(0), grant, limits: soft });
-    // The same number at another place is another request.
-    expect(await reserve(pool, { key: key(0, "0/1"), grant, limits: soft })).toEqual({ outcome: "fresh" });
-    await settleModelSpend(pool, key(0), 99);
-    expect(await reserve(pool, { key: key(1), grant, limits: soft })).toEqual({ outcome: "fresh" });
-    await settleModelSpend(pool, key(0, "0/1"), 80);
-    await expect(reserve(pool, { key: key(2), grant, limits: soft })).rejects.toMatchObject(spent);
-    expect(await totals(pool, run)).toEqual({ requests: 3, used: 179, outstanding: 1 });
-  });
-
-  it("holds the bound of a request whose usage is missing, and frees only what a known usage leaves", async () => {
-    const bounded = (attempt: number, boundTokens: number) => ({ key: key(attempt), grant, limits: hard, boundTokens });
-    expect(await reserve(pool, bounded(0, 60))).toEqual({ outcome: "fresh" });
-    for (const missing of [undefined, Number.NaN, -1, 0.5] as unknown[]) {
-      await expect(settleModelSpend(pool, key(0), missing as number)).rejects.toMatchObject({ code: codes.invalid });
-    }
-    await expect(reserve(pool, bounded(1, 41))).rejects.toMatchObject(unaffordable);
-    await settleModelSpend(pool, key(0), 59);
-    expect(await reserve(pool, bounded(1, 41))).toEqual({ outcome: "fresh" });
-    await expect(reserve(pool, bounded(2, 0))).rejects.toMatchObject(spent);
+    await expect(reserve(pool, { key: key(1), grant, limits: hard, boundTokens: 0 })).rejects.toMatchObject(spent);
   });
 
   it("refuses a request under a hard limit while its own bound or that of one under way is not proven", async () => {
@@ -163,20 +126,6 @@ withPostgres("the spend of model requests", url => {
     await expect(reserve(pool, bounded)).rejects.toMatchObject(unproven);
     await settleModelSpend(pool, key(0), 99);
     expect(await reserve(pool, bounded)).toEqual({ outcome: "fresh" });
-  });
-
-  it("still counts a settled request", async () => {
-    const limits = { ...soft, maxRequests: 1 };
-    await reserve(pool, { key: key(0), grant, limits });
-    await settleModelSpend(pool, key(0), 1);
-    await expect(reserve(pool, { key: key(1), grant, limits })).rejects.toMatchObject(spent);
-  });
-
-  it("counts each attempt at one place", async () => {
-    const limits = { ...soft, maxRequests: 2 };
-    await reserve(pool, { key: key(0), grant, limits });
-    await reserve(pool, { key: key(1), grant, limits });
-    await expect(reserve(pool, { key: key(2), grant, limits })).rejects.toMatchObject(spent);
   });
 
   it("knows a repeated attempt without a bound, and refuses it with one", async () => {

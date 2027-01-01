@@ -61,9 +61,10 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, floor(extract(epoch FROM clock_times
 /**
  * Debit one request, before it is sent, in the caller's transaction.
  *
- * The caller has locked, in earlier statements of that READ COMMITTED transaction, the execution's authority and then
- * its allowance for the grant. Each statement here then sees all that was committed under those locks. At REPEATABLE
- * READ or without the locks, two callers can both take the last request. At SERIALIZABLE the second fails with 40001.
+ * The caller has locked the execution's owner in an earlier statement of that READ COMMITTED transaction, so that no
+ * other reserves for it at once. A grant is spent by one execution alone, so that is enough. Each statement here then
+ * sees all that was committed under that lock. At REPEATABLE READ or without the lock, two callers can both take the
+ * last request. At SERIALIZABLE the second fails with 40001.
  */
 export async function reserveModelSpend(db: Queryable, request: SpendRequest): Promise<Reservation> {
   const { key, grant, limits, boundTokens } = request;

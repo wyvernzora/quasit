@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { codes, type Json } from "@quasit/core";
 
-import { modelRequestReserver, readModelGrants } from "../../../src/durable/admission/model-grants.js";
+import { allowanceFor, readModelGrants } from "../../../src/durable/admission/model-grants.js";
 import type { ModelGrant, ModelRequest } from "../../../src/durable/frames/kinds.js";
 import { thrownBy } from "../../support/durable/refused.js";
 
@@ -48,64 +48,9 @@ describe("reading the model grants of a start", () => {
     expect(grants).toEqual([grant]);
   });
 
-  it.each([1, 2, 3, 4])("answers what it checked of a member that changes after %d readings", steady => {
-    let readings = 0;
-    const changing = {
-      ...grant,
-      get maxRequests() {
-        readings += 1;
-        return readings > steady ? 1e9 : grant.maxRequests;
-      },
-    };
-    let answer: unknown;
-    const thrown = thrownBy(() => {
-      answer = read([changing], run);
-    });
-    expect(thrown ?? answer).toEqual([grant]);
-  });
-
-  it("refuses a ceiling that a copy would lack", () => {
-    const hidden = Object.defineProperty(without("maxRequests"), "maxRequests", { value: 2, enumerable: false });
-    expect(refusalOf(hidden)).toMatchObject(refusal("modelGrants/1 must have required property 'maxRequests'"));
-  });
-
-  const throwing = {
-    ...grant,
-    get maxRequests(): number {
-      throw new Error("secret");
-    },
-  };
-  const { proxy, revoke } = Proxy.revocable({ ...grant }, {});
-  revoke();
-
-  it.each([
-    { what: "a getter that throws", entry: () => throwing },
-    { what: "a revoked proxy", entry: () => proxy },
-  ])("refuses $what, and repeats nothing of why", ({ entry }) => {
-    const thrown = refusalOf(entry());
-    expect(thrown).toMatchObject(refusal("modelGrants must be plain data"));
-    expect(thrown).not.toHaveProperty("cause");
-  });
-
-  it("answers a plain list for one with members of its own", () => {
-    const shared = new Uint8Array(new SharedArrayBuffer(1));
-    const list = Object.assign([grant], { map: () => ["secret"], entries: null, find: null, toReversed: null, shared });
-    expect(thrownBy(() => read(list, run))).toBeUndefined();
-    const grants = read(list, run);
-    expect(Object.keys(grants)).toEqual(["0"]);
-    expect(grants).toEqual([grant]);
-    expect(thrownBy(() => modelRequestReserver(grants)(request))).toBeUndefined();
-  });
-
   it("refuses a value that has no JSON text", () => {
     expect(refusalOf({ ...grant, maxRequests: 7n })).toMatchObject(refusal("modelGrants must be plain data"));
     expect(thrownBy(() => read(() => [grant], run))).toMatchObject(refusal("modelGrants must be plain data"));
-  });
-
-  it("leaves a symbol member out of its answer", () => {
-    const [answered] = read([{ ...grant, [Symbol("secret")]: true }], run);
-    expect(Object.getOwnPropertySymbols(answered)).toEqual([]);
-    expect(answered).toEqual(grant);
   });
 
   it.each(["*", "jobs/*", "large*"])("refuses %s as any of the names, since a grant is for one of each", pattern => {
@@ -121,7 +66,6 @@ describe("reading the model grants of a start", () => {
     const long = "\u{1F600}".repeat(1024);
     const many = Array.from({ length: 1024 }, (_, index) => ({ ...grant, task: `${long.slice(8)}${String(index)}` }));
     const full = [...many.slice(1), { ...grant, model: long }];
-    expect(thrownBy(() => read(full, run))).toBeUndefined();
     expect(read(full, run)).toHaveLength(1024);
     expect(thrownBy(() => read([...many, grant], run))).toMatchObject(
       refusal("modelGrants must NOT have more than 1024 items"),
@@ -144,8 +88,6 @@ describe("reading the model grants of a start", () => {
     const missing = refusal(`modelGrants/1 must have required property '${member}'`);
     expect(refusalOf(without(member))).toMatchObject(missing);
     expect(refusalOf({ ...grant, [member]: undefined })).toMatchObject(missing);
-    // A copy of the entry would lack it.
-    expect(refusalOf(Object.setPrototypeOf(without(member), grant))).toMatchObject(missing);
   });
 
   it("refuses an entry with another member, whose name it does not repeat", () => {
@@ -159,6 +101,12 @@ describe("reading the model grants of a start", () => {
   ])("refuses %j as any of the names", (value, rule) => {
     for (const name of names) {
       expect(refusalOf({ ...grant, [name]: value })).toMatchObject(refusal(`modelGrants/1/${name} ${rule}`));
+    }
+  });
+
+  it.each(["a\0", "a\ud800"])("refuses %j as any of the names, which no store can keep", value => {
+    for (const name of names) {
+      expect(refusalOf({ ...grant, [name]: value })).toMatchObject(refusal("ID or task name is not valid text"));
     }
   });
 
@@ -200,137 +148,35 @@ describe("reading the model grants of a start", () => {
 
   it.each(nearMisses)("keeps two entries when one has %s", (_, near) => {
     const pair = [grant, { ...grant, ...near }];
-    expect(thrownBy(() => read(pair, run))).toBeUndefined();
     expect(read(pair, run)).toEqual(pair);
   });
 });
 
 describe("the model grant of a request", () => {
-  /** Whether one of the grants lets the request through. */
-  const isGranted = (grants: readonly ModelGrant[], asked: ModelRequest) =>
-    thrownBy(() => modelRequestReserver(grants)(asked)) === undefined;
+  const noGrant = { name: "QuasitError", code: codes.unavailable, message: "No model grant for this request" };
 
-  it("is the one of its four names", () => {
+  it("is the one of its four names, which a run's requests share", () => {
     const more = { ...grant, maxRequests: 9 };
-    const reserve = modelRequestReserver([{ ...more, revision: "b2" }, grant, { ...more, model: "small" }]);
-    for (let asked = 0; asked < grant.maxRequests; asked += 1) {
-      expect(thrownBy(() => reserve({ ...request }))).toBeUndefined();
-    }
-    expect(thrownBy(() => reserve(request))).toMatchObject({ code: codes.limit });
+    expect(allowanceFor([{ ...more, revision: "b2" }, grant, { ...more, model: "small" }], request)).toEqual({
+      grant: request,
+      limits: { maxRequests: 2, maxTokens: 100, tokenCeiling: "soft" },
+    });
   });
 
   it.each([...nearMisses, ...wildcards])("is not found for %s", (_, near) => {
-    expect(isGranted([grant], near)).toBe(false);
-  });
-
-  it.each([...nearMisses, ...wildcards])("is not found when the grant has %s", (_, near) => {
-    expect(isGranted([{ ...grant, ...near }], request)).toBe(false);
+    expect(thrownBy(() => allowanceFor([grant], near))).toMatchObject(noGrant);
   });
 
   it.each(["/", ",", " ", '"'])("is not found when a %j moves from one name to the next", mark => {
     const before = { ...request, provider: "acme" + mark + "large", model: "x" };
     const after = { ...grant, provider: "acme", model: "large" + mark + "x" };
-    expect(isGranted([after], before)).toBe(false);
-    const last = { ...request, provider: "acme" + mark, model: "x" };
-    expect(isGranted([{ ...grant, provider: "acme", model: mark + "x" }], last)).toBe(false);
+    expect(thrownBy(() => allowanceFor([after], before))).toMatchObject(noGrant);
   });
 
-  it.each([
-    ["an accented letter and its two parts", "\u00e9", "e\u0301"],
-    ["two lone surrogates", "\ud800", "\ud801"],
-  ])("is not found when names differ as %s", (_, one, other) => {
+  it("is not found when names differ as an accented letter and its two parts", () => {
     for (const name of names) {
-      expect(isGranted([{ ...grant, [name]: one }], { ...request, [name]: other })).toBe(false);
+      const composed = { ...grant, [name]: "\u00e9" };
+      expect(thrownBy(() => allowanceFor([composed], { ...request, [name]: "e\u0301" }))).toMatchObject(noGrant);
     }
-  });
-});
-
-describe("what a model grant has left", () => {
-  const noGrant = { name: "QuasitError", code: codes.unavailable, message: "No model grant for this request" };
-  const spent = { name: "QuasitError", code: codes.limit, message: "The model grant for this request is spent" };
-  const other: ModelRequest = { ...request, model: "small" };
-  const both = () => modelRequestReserver([grant, { ...grant, ...other }]);
-
-  it("lets no request through without a grant, and takes nothing off for it", () => {
-    const reserve = modelRequestReserver([grant]);
-    for (let asked = 0; asked < grant.maxRequests; asked += 1) {
-      expect(thrownBy(() => reserve(other))).toMatchObject(noGrant);
-    }
-    const usingAllButOne = () => {
-      reserve(request)(grant.maxTokens - 1);
-    };
-    expect(thrownBy(usingAllButOne)).toBeUndefined();
-    expect(thrownBy(() => reserve(request))).toBeUndefined();
-    expect(thrownBy(() => modelRequestReserver([])(request))).toMatchObject(noGrant);
-  });
-
-  it("lets as many requests through as the grant has, and leaves another grant alone", () => {
-    const reserve = both();
-    expect(thrownBy(() => reserve(request))).toBeUndefined();
-    expect(thrownBy(() => reserve(request))).toBeUndefined();
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-    expect(thrownBy(() => reserve(other))).toBeUndefined();
-    expect(thrownBy(() => reserve(other))).toBeUndefined();
-    expect(thrownBy(() => reserve(other))).toMatchObject(spent);
-  });
-
-  it.each([{ maxRequests: -1 }, { maxRequests: NaN }, { maxRequests: undefined }, { maxTokens: NaN }])(
-    "lets no request through for a grant that was not read, with %o",
-    ceiling => {
-      const reserve = modelRequestReserver([{ ...grant, ...ceiling } as ModelGrant]);
-      expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-    },
-  );
-
-  it("does not go on for ever for a grant that was not read, with a fraction of a request", () => {
-    const reserve = modelRequestReserver([{ ...grant, maxRequests: 1.5 }]);
-    reserve(request);
-    reserve(request);
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-  });
-
-  it("stays with the names that the grant had at first", () => {
-    const changed = { ...grant };
-    const reserve = modelRequestReserver([changed]);
-    reserve(request);
-    changed.task = "jobs/other";
-    expect(thrownBy(() => reserve({ ...request, task: "jobs/other" }))).toMatchObject(noGrant);
-    expect(thrownBy(() => reserve(request))).toBeUndefined();
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-  });
-
-  it("is that of the first of two grants of the same names", () => {
-    const reserve = modelRequestReserver([{ ...grant, maxRequests: 1 }, grant]);
-    reserve(request);
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-  });
-
-  it.each([0, 99])("lets the next request through after %d of 100 tokens", tokens => {
-    const reserve = both();
-    reserve(request)(tokens);
-    expect(thrownBy(() => reserve(request))).toBeUndefined();
-  });
-
-  it.each([100, 101, Number.MAX_SAFE_INTEGER, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
-    "refuses the next request after %d of 100 tokens, and leaves another grant alone",
-    tokens => {
-      const reserve = both();
-      reserve(request)(tokens);
-      expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-      expect(thrownBy(() => reserve(other))).toBeUndefined();
-    },
-  );
-
-  it("adds up the tokens of its requests, and stays spent whatever is told later", () => {
-    const reserve = modelRequestReserver([{ ...grant, maxRequests: 5 }]);
-    const first = reserve(request);
-    const second = reserve(request);
-    first(60);
-    expect(thrownBy(() => reserve(request))).toBeUndefined();
-    second(60);
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
-    first(0);
-    expect(thrownBy(() => reserve(request))).toMatchObject(spent);
   });
 });

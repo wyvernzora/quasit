@@ -1003,13 +1003,22 @@ call, and `answers` by target, at most one of each without an `input`. Every tar
 1,024 characters. A pattern such as `kv/*`, which the served engine takes, is refused, so what a run may do can
 be read from its envelope. A refusal does not repeat what the plan says.
 
-Whoever starts a test run can consent to real model requests with `modelGrants`, beside the plan and never in it,
-so a saved plan cannot ask to pay. Each grant is for one task at one revision, which the run must reach, and for
-one provider and model, all by their exact names. Its `maxRequests` and `maxTokens` must not be over the run's own
-limits. The grants are sealed with the plan and core is told none of them. `modelGate` (`src/durable/host/`) is
-what a request has to pass: it takes one off the grant of exactly its names before it asks for a credential, over
-one balance for all tasks of the run. `maxTokens` is no hard cap, since the tokens of a request are known only
-once it has ended. Nothing passes a request through it yet: no durable run has a task that asks a model.
+Whoever starts a test run can consent to real model requests with `modelGrants`, beside the plan and never in
+it, so a saved plan cannot ask to pay. Each grant is for one task at one revision, which the run must reach, and
+for one provider and model, all by their exact names. Its `maxRequests` and `maxTokens` must not be over the
+run's own limits. The grants are sealed with the plan and core is told none of them. `allowanceFor`
+(`src/durable/admission/`) finds the grant of exactly the names of a request, and `chargeRequest`
+(`src/durable/host/`) charges the request to it in the table `quasit_model_spend` before it is sent, so what a
+run has spent outlives its process. The charge is committed under the lock on the run or the poll that asks,
+which must still be the one that the host claimed: two requests cannot both take the last one of a grant and
+nothing new is charged to a stopped run. A request that was charged before the stop can still be sent: it is for
+the host to check that right before it sends. The charge comes before the credentials are read and nothing takes
+it back. An attempt that is charged already may have been sent, so it is never charged again, also if it failed
+for want of credentials. The tokens of a request are told once it has ended, also after the run was stopped.
+`maxTokens` is no hard cap: requests under way can pass it together, and only then is the next refused. A
+request whose tokens nobody tells counts as one request and no tokens, so `maxTokens` holds nothing back for a
+provider that tells none. Nothing charges a request yet: no durable run has a task that asks a model, and no
+served database has the table.
 
 A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
