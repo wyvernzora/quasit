@@ -47,7 +47,7 @@ async function carryOut(
   const receipt = receiptCommand(command, heads);
   const started = await startCommand(session, receiptKey, receipt);
   if (started.status !== "started") {
-    return settledOutcome(session, command, heads, started);
+    return settledOutcome(receipt, { heads, check: await pendingCheck(session) }, started);
   }
   const now = ready.prepared.isChanged
     ? await storeDraft(session, ready)

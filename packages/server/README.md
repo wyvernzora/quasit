@@ -481,16 +481,17 @@ call to be made.
 `savedApi` in `src/api/saved/app.ts` answers these operations. The server does not mount it yet, so they are marked
 `x-internal` in the API document and `GET /openapi.json` leaves them out.
 
-| Operation                 | Answers                                                                                 |
-| ------------------------- | --------------------------------------------------------------------------------------- |
-| `GET /v2/workspace`       | The heads of Draft and Live and whether the last check was of the present draft         |
-| `POST /v2/workspace/read` | The members of Draft, of Live or of one activation in pages, or named ones in full      |
-| `GET /v2/activations`     | What was live, the latest first, in pages                                               |
-| `POST /v2/draft/saves`    | `200` with the result of the save, `202` while it is not known, `409` with what differs |
-| `GET /v2/draft/check`     | What the last check of the draft found, what it covered, and what waits to be checked   |
-| `POST /v2/checks/draft`   | `200` with the report on all of a snapshot, once its check has ended                    |
-| `POST /v2/checks/test`    | The same for one test, with what its start needs if nothing stands against it           |
-| `POST /v2/runs`           | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
+| Operation                  | Answers                                                                                 |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /v2/workspace`        | The heads of Draft and Live and whether the last check was of the present draft         |
+| `POST /v2/workspace/read`  | The members of Draft, of Live or of one activation in pages, or named ones in full      |
+| `GET /v2/activations`      | What was live, the latest first, in pages                                               |
+| `POST /v2/draft/saves`     | `200` with the result of the save, `202` while it is not known, `409` with what differs |
+| `GET /v2/draft/check`      | What the last check of the draft found, what it covered, and what waits to be checked   |
+| `POST /v2/checks/draft`    | `200` with the report on all of a snapshot, once its check has ended                    |
+| `POST /v2/checks/test`     | The same for one test, with what its start needs if nothing stands against it           |
+| `POST /v2/runs`            | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
+| `POST /v2/receipts/lookup` | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
@@ -499,14 +500,7 @@ call to be made.
   again, and other bytes get `409` with `reused`, also where only white space differs.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It quotes nothing
   from the body, and a fault of the server is `internal` without its message.
-- A check that follows a save covers what the save changed and never a case. Its `scope` says so with `isOfAllTasks`, and
-  `isCurrent` says whether it is of the present draft in the present context.
-- `POST /v2/checks/draft` checks the snapshot that it names, also if the draft is another one by now. The check goes on
-  after `202`, and the same request waits for it again.
-- A test is checked and started by the same `root`, `may` and `given`, which are one component of the document. Where
-  nothing stands against the test, its check has a `validation`, and the start names the ID in it.
-- A start never waits for its run. After a `503` or a `504` the run can be queued all the same, and the same bytes sent
-  again start no second one.
+- The lookup of a command also asks for the right to the operation that its receipt names.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 

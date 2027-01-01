@@ -8,6 +8,7 @@ import { activationRoutes } from "./activations.js";
 import { refuse } from "./answer.js";
 import { checkDraftRoutes, checkTestRoutes, draftCheckRoutes } from "./checks.js";
 import { failureOf } from "./failures.js";
+import { receiptRoutes } from "./receipts.js";
 import { runRoutes } from "./runs.js";
 import { saveRoutes } from "./saves.js";
 import { selectionRoutes } from "./selection.js";
@@ -23,7 +24,7 @@ export function savedApi(services: SavedServices) {
   app.use(apiGuard(services.ready));
   const paths = [
     ...[workspaceRoutes, selectionRoutes, activationRoutes, saveRoutes],
-    ...[draftCheckRoutes, checkDraftRoutes, checkTestRoutes, runRoutes],
+    ...[draftCheckRoutes, checkDraftRoutes, checkTestRoutes, runRoutes, receiptRoutes],
   ].map(routes => routes(app, services));
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));

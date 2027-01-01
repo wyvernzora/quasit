@@ -36,7 +36,8 @@ const withOwnBytes = ({ receipt, request }: StartCommand): StartCommand => ({
 /** How often a run is prepared before its request is left for another time, since what it depends on changed each time. */
 const maxPreparations = 3;
 
-function settledOutcome({ receipt: { requestId } }: StartCommand, settled: SettledCommand): StartOutcome {
+/** What the receipts say. */
+export function settledOutcome(requestId: string, settled: SettledCommand): StartOutcome {
   if (settled.status === "pending") {
     return { state: "pending", requestId };
   }
@@ -63,7 +64,7 @@ async function decided(session: Queryable, requesting: Requesting, command: Star
     return refused("unauthorized");
   }
   const found = await findCommand(session, requesting.receiptKey, { ...receipt, restoreEpoch });
-  return found.status === "unseen" ? undefined : settledOutcome(command, found);
+  return found.status === "unseen" ? undefined : settledOutcome(requestId, found);
 }
 
 /** Queue the run with the receipt of its request. Nothing is written before the run is, so that no refusal keeps anything. */

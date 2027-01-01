@@ -52,7 +52,8 @@ function wireFailed(failed: Failed): FailedPrecondition {
   }
 }
 
-function told(c: Context, outcome: SaveOutcome) {
+/** Tells what became of a save. */
+export function told(c: Context, outcome: SaveOutcome) {
   switch (outcome.state) {
     case "completed": {
       const { state, requestId, actor, result, heads, check } = outcome;

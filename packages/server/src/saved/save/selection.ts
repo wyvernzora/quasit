@@ -1,8 +1,8 @@
 import type { Queryable } from "../../store/queryable.js";
 import type { PostgresStores } from "../../store/open/postgres.js";
-import { pendingCheck } from "../../store/saved/draft/check.js";
+import { type HeadsAndCheck, pendingCheck } from "../../store/saved/draft/check.js";
 import { lockHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
-import { type Command, findCommand, type SettledCommand } from "../../store/saved/receipts/store.js";
+import { type Command, findCommand, type SentCommand, type SettledCommand } from "../../store/saved/receipts/store.js";
 import type { SaveCommand } from "../commands/accept.js";
 
 import type { SaveContext } from "./observed.js";
@@ -40,13 +40,11 @@ export const receiptCommand = ({ receipt }: SaveCommand, { restoreEpoch }: Works
 });
 
 /** What the receipts say, with the heads and the check as they are now. */
-export async function settledOutcome(
-  session: Queryable,
-  { receipt }: SaveCommand,
-  heads: WorkspaceHeads,
+export function settledOutcome(
+  { requestId, principal }: Omit<SentCommand, "restoreEpoch">,
+  { heads, check }: HeadsAndCheck,
   settled: SettledCommand,
-): Promise<SaveOutcome> {
-  const { requestId, principal } = receipt;
+): SaveOutcome {
   if (settled.status === "pending") {
     return { state: "pending", requestId, heads };
   }
@@ -54,7 +52,7 @@ export async function settledOutcome(
     return { state: "refused", requestId, reason: settled.status };
   }
   const result = decodeResult(settled.result);
-  return { state: "completed", requestId, actor: principal, result, heads, check: await pendingCheck(session) };
+  return { state: "completed", requestId, actor: principal, result, heads, check };
 }
 
 /** An epoch or an installation that is not this one's says nothing of the receipts here. */
@@ -85,7 +83,7 @@ export async function select(
   }
   const found = await findCommand(session, saving.receiptKey, receiptCommand(command, heads));
   if (found.status !== "unseen") {
-    return settledOutcome(session, command, heads, found);
+    return settledOutcome(command.receipt, { heads, check: await pendingCheck(session) }, found);
   }
   return { heads, context: await saving.contextOf(session) };
 }

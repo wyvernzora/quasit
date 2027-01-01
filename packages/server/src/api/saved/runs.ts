@@ -17,7 +17,7 @@ type Obstacle = Extract<StartOutcome, { readonly state: "rejected" }>["refusals"
 const wireObstacle = ({ code, kind, id, tool }: Obstacle) => ({ code, kind, id, ...(tool !== undefined && { tool }) });
 
 /** Tells what became of a request to start a run, with the heads as they are now. */
-function toldStart(c: Context, outcome: StartOutcome, heads: WorkspaceHeads) {
+export function toldStart(c: Context, outcome: StartOutcome, heads: WorkspaceHeads) {
   const { state, requestId } = outcome;
   switch (state) {
     case "completed": {

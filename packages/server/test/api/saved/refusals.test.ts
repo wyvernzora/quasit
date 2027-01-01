@@ -27,6 +27,7 @@ const bodies: Readonly<Record<string, object>> = {
     ...{ snapshotId: "d1", root: "t1" },
     ...{ may: { live: [], modelGrants: [] }, given: { input: {}, answers: [] } },
   },
+  "/v2/receipts/lookup": { requestId },
   "/v2/runs": { installationId, restoreEpoch, requestId, start: { kind: "workflow", workflowId: "w1" } },
 };
 

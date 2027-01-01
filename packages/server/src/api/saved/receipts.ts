@@ -1,0 +1,94 @@
+import type { Context, Hono } from "hono";
+
+import type { LookupReceipt } from "@quasit/api/internal";
+import { codes, QuasitError } from "@quasit/core";
+
+import { settledOutcome as settledSave } from "../../saved/save/selection.js";
+import { settledOutcome as settledStart } from "../../saved/start/request.js";
+import { headsAndCheck } from "../../store/saved/draft/check.js";
+import { readHeads } from "../../store/saved/draft/heads.js";
+import { type FoundCommand, lookUpCommand, type SentCommand } from "../../store/saved/receipts/store.js";
+
+import { allowed, answer, refuse, wireHeads } from "./answer.js";
+import { failures } from "./failures.js";
+import { bodyOf } from "./request.js";
+import { toldStart } from "./runs.js";
+import { told as toldSave } from "./saves.js";
+import type { Right, SavedServices } from "./services.js";
+
+type Recorded = Extract<FoundCommand, { readonly operation: string }>;
+
+interface Operation {
+  /** The right to what the command did, which its sender can have lost since. */
+  readonly right: (services: SavedServices) => Right;
+  /** As the operation answers a command that it has carried out already. */
+  readonly tell: (c: Context, services: SavedServices, sent: SentCommand, recorded: Recorded) => Promise<Response>;
+}
+
+/** By the name that the receipts have for each. A result is read by the operation that made it and by nothing else. */
+const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
+  [
+    "save",
+    {
+      right: ({ saving }) => saving.maySave,
+      tell: async (c, { saving: { reads } }, sent, recorded) =>
+        toldSave(c, settledSave(sent, await headsAndCheck(reads), recorded)),
+    },
+  ],
+  [
+    "start",
+    {
+      right: ({ mayStart }) => mayStart,
+      tell: async (c, { saving: { reads } }, sent, recorded) =>
+        toldStart(c, settledStart(sent.requestId, recorded), wireHeads(await readHeads(reads))),
+    },
+  ],
+]);
+
+/** Whether the principal has the right to any of the operations. Of which one a command is, only its receipt says. */
+const mayLookUp =
+  (services: SavedServices): Right =>
+  async (...asked) => {
+    for (const { right } of operations.values()) {
+      if (await right(services)(...asked)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+async function tellRecorded(c: Context, services: SavedServices, sent: SentCommand, recorded: Recorded) {
+  const operation = operations.get(recorded.operation);
+  if (!operation) {
+    throw new QuasitError(codes.internal, "A receipt is of an operation that the lookup does not know");
+  }
+  const isAllowed = () => operation.right(services)(services.saving.reads, services.principal);
+  if (!(await isAllowed())) {
+    return refuse(c, failures.unauthorized);
+  }
+  const answered = await operation.tell(c, services, sent, recorded);
+  return (await isAllowed()) ? answered : refuse(c, failures.unauthorized);
+}
+
+const lookup = bodyOf<LookupReceipt>("LookupReceipt");
+
+export function receiptRoutes(app: Hono, services: SavedServices): [string, string] {
+  const path = "/v2/receipts/lookup";
+  const { reader, principal, saving } = services;
+  app.post(path, allowed(services, mayLookUp(services)), async c => {
+    const { requestId } = await lookup(reader, c);
+    const { restoreEpoch } = await readHeads(saving.reads);
+    const sent = { restoreEpoch, requestId, principal };
+    const found = await lookUpCommand(saving.reads, saving.receiptKey, sent);
+    switch (found.status) {
+      case "unseen":
+        return answer(c, { state: found.status, requestId });
+      case "expired":
+      case "invalid":
+        return refuse(c, failures[found.status]);
+      default:
+        return tellRecorded(c, services, sent, found);
+    }
+  });
+  return [path, "POST"];
+}

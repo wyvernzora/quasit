@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { FixtureEdit } from "../../../src/saved/commands/request.js";
 import type { Link } from "../../../src/saved/link/target.js";
 import type { SavedDiagnostic } from "../../../src/saved/save/diagnostic.js";
-import { encodeResult, saveResult } from "../../../src/saved/save/result.js";
+import { decodeResult, encodeResult, saveResult } from "../../../src/saved/save/result.js";
 import { caseAt, id, observe, prepared, taskAt } from "../../support/saved/saving.js";
 
 const tasks = [
@@ -108,4 +108,5 @@ it("tells twenty faults of a member at most and counts the others, so that a res
   const result = saveResult("d42", { tasks: nothing, cases: nothing }, saved);
   expect(result.omittedDiagnostics).toBe(saved.omittedDiagnostics);
   expect(encodeResult(result).byteLength).toBeLessThan(200_000);
+  expect(() => decodeResult(encodeResult({ ...result, form: 2 as 1 }))).toThrow("another form");
 });
