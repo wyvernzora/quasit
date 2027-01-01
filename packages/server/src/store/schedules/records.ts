@@ -35,26 +35,46 @@ export async function recordedDecision(session: Queryable, { workflowId, at }: S
   return row && decisionOf(row);
 }
 
-/** One row, also for a workflow that was never live, whose timer may fire from any time on. */
-const readRow = `SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now,
+/** A row for each ID, also of a workflow that was never live, whose timer may fire from any time on. */
+const readRows = `SELECT asked.id AS "workflowId", guard.timer_generation AS timer,
+  extract(epoch FROM clock_timestamp())::float8 * 1000 AS now,
   coalesce(guard.effective_at, '-infinity') AS "effectiveAt", guard.discarded_through::float8 AS "discardedThrough",
-  (SELECT max(last_slot)::float8 FROM quasit_schedule_decision WHERE workflow_id = $1) AS "lastDecidedAt"
-FROM (SELECT) AS asked LEFT JOIN quasit_workflow_guard AS guard ON guard.workflow_id = $1`;
+  (SELECT max(last_slot)::float8 FROM quasit_schedule_decision WHERE workflow_id = asked.id) AS "lastDecidedAt"
+FROM unnest($1::text[]) AS asked (id) LEFT JOIN quasit_workflow_guard AS guard ON guard.workflow_id = asked.id`;
 
 interface BoundsRow extends Pick<OccurrenceBounds, "now" | "effectiveAt"> {
+  readonly workflowId: string;
+  readonly timer: string | null;
   readonly lastDecidedAt: number | null;
   readonly discardedThrough: number | null;
 }
 
+/** The timer that a workflow has now, and what its next slot depends on beside its schedule. */
+export interface StoredTimer {
+  readonly workflowId: string;
+  /** Nothing if the workflow was never live. */
+  readonly generation: bigint | undefined;
+  readonly bounds: OccurrenceBounds;
+}
+
+/** The timers of these workflows, by the database's clock. */
+export async function readTimers(db: Queryable, workflowIds: readonly string[]): Promise<readonly StoredTimer[]> {
+  const { rows } = await guarded(db.query(readRows, [workflowIds]));
+  return (rows as BoundsRow[]).map(({ workflowId, timer, lastDecidedAt, discardedThrough, now, effectiveAt }) => ({
+    workflowId,
+    generation: timer === null ? undefined : BigInt(timer),
+    bounds: {
+      ...{ now, effectiveAt },
+      lastDecidedAt: lastDecidedAt ?? undefined,
+      discardedThrough: discardedThrough ?? undefined,
+    },
+  }));
+}
+
 /** What the next slot of the workflow depends on beside its schedule, by the database's clock. */
 export async function readBounds(db: Queryable, workflowId: string): Promise<OccurrenceBounds> {
-  const { rows } = await guarded(db.query(readRow, [workflowId]));
-  const [{ lastDecidedAt, discardedThrough, ...bounds }] = rows as [BoundsRow];
-  return {
-    ...bounds,
-    lastDecidedAt: lastDecidedAt ?? undefined,
-    discardedThrough: discardedThrough ?? undefined,
-  };
+  const [{ bounds }] = (await readTimers(db, [workflowId])) as readonly [StoredTimer];
+  return bounds;
 }
 
 const readLast = `SELECT workflow_id AS "workflowId", timer_generation AS timer, last_slot::float8 AS at, disposition,
