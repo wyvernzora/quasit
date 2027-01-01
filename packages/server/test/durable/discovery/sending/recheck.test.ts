@@ -1,4 +1,6 @@
-import { expect, it, onTestFinished } from "vitest";
+import { setTimeout } from "node:timers/promises";
+
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { ToolError } from "@quasit/core";
 
@@ -25,6 +27,7 @@ import {
   expire,
   goingOn,
   runsTime,
+  soon,
   takeOver,
   tool,
 } from "../../../support/durable/sending.ts";
@@ -140,20 +143,24 @@ it("a lease is never said to be held once it has ended, by however little", asyn
 });
 
 it.each([
-  { ms: 999, isFresh: true },
-  { ms: 1_000, isFresh: false },
-])("a check whose commit was sent $ms ms ago is still believed: $isFresh", async ({ ms, isFresh }) => {
+  { ms: 999, checks: 1 },
+  { ms: 1_000, checks: 2 },
+])("a check whose commit took $ms ms to be confirmed is made $checks times", async ({ ms, checks }) => {
   const world = await ownedRun();
   let monotonicMs = 0;
   const time = { ...runsTime.source, now: () => 0, monotonic: () => monotonicMs };
   const clock = runClock({ claimedAt: 0, capAt: 600_000 }, { hostMs: 600_000, rootTaskMs: 600_000 }, time);
+  let commits = 0;
   const send: Send = async (text, query) => {
     // What passes before the commit is sent does not count, and what its answer takes does.
-    monotonicMs += text === "COMMIT" ? ms : 5_000;
+    monotonicMs += text !== "COMMIT" ? 5_000 : ++commits === 1 ? ms : 0;
     return query();
   };
   const checked = await recheckCall(checkingOf(world, { stops: goingOn({ clock }) }, send).checking, tool);
-  expect(checked.isFresh()).toBe(isFresh);
+  expect(commits).toBe(checks);
+  expect(checked.isFresh()).toBe(true);
+  monotonicMs += ms === 999 ? 1 : 1_000;
+  expect(checked.isFresh()).toBe(false);
 });
 
 it("a source may be asked while one of the bindings that lead to it is granted, and no longer", async () => {
@@ -214,13 +221,48 @@ it.each([
   "SELECT FROM dbos.workflow_status",
   "WITH",
   "COMMIT",
-])("a call is refused when the database fails at %s", async statement => {
+])("a call is refused when the database is broken at %s", async statement => {
   const world = await ownedRun();
-  const broken = new Error("Connection terminated unexpectedly");
+  const broken = new Error("the statement is broken");
   const failing: Send = (text, query) => (text.startsWith(statement) ? Promise.reject(broken) : query());
   const { checking, changes } = checkingOf(world, {}, failing);
   await changes.claim({ entries: [{ key: "one" }] });
   await expect(recheckCall(checking, tool)).rejects.toThrow(FailedCheckError);
+});
+
+it.each([
+  { where: "it is connected to", statement: "BEGIN" },
+  { where: "it is asked for a grant", statement: "SELECT $1 <> ALL" },
+])("a check is made again while the database is away as $where, until the call is stopped", async ({ statement }) => {
+  const world = await ownedRun();
+  const stopping = new AbortController();
+  let tries = 0;
+  const away: Send = (text, query) => {
+    if (!text.startsWith(statement)) {
+      return query();
+    }
+    tries += 1;
+    return Promise.reject(new Error("Connection terminated unexpectedly"));
+  };
+  const { checking } = checkingOf(world, { stops: goingOn({ signal: stopping.signal }) }, away);
+  const refused = expect(recheckCall(checking, tool)).rejects.toThrow("stopped");
+  await expect.poll(() => tries, patience).toBeGreaterThan(3);
+  stopping.abort(new Error("stopped"));
+  await refused;
+});
+
+it("a check of a request is made again within seconds, however long a run would wait for its owner", async () => {
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  onTestFinished(() => {
+    random.mockRestore();
+  });
+  const world = await ownedRun();
+  let tries = 0;
+  const awayOnce: Send = (_, query) =>
+    ++tries === 1 ? Promise.reject(new Error("Connection terminated unexpectedly")) : query();
+  const reading = { ...soon, schedule: { soonMs: [], slowMs: 60_000 } };
+  const { checking } = checkingOf(world, { reading }, awayOnce);
+  await expect(Promise.race([recheckCall(checking, tool), setTimeout(5_000)])).resolves.toBeDefined();
 });
 
 const ended = (reason: string) => {

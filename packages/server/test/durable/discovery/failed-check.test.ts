@@ -11,8 +11,9 @@ import { patience, statusOf } from "../../support/durable/hosted.ts";
 import { reachOver } from "../../support/durable/reach.ts";
 import { scripted } from "../../support/durable/scripted.ts";
 import { contentHost } from "../../support/durable/sending.ts";
-import { settled, startSourced } from "../../support/durable/sourced.ts";
+import { outputOfRun, settled, startSourced } from "../../support/durable/sourced.ts";
 import { durableTest } from "../../support/durable/test.ts";
+import type { DurableWorker } from "../../support/durable/worker.ts";
 
 const granting = { tools: [], policy: () => true, checkOwner: () => Promise.resolve() };
 
@@ -21,7 +22,7 @@ function hostWith(happen: () => void): ChangeHost {
   let commits = 0;
   const connect = async () => {
     const session = await contentHost.sessions.connect();
-    const query = (text: string) => {
+    const query = async (text: string) => {
       if (text === "COMMIT" && ++commits === 1) {
         happen();
       }
@@ -32,20 +33,8 @@ function hostWith(happen: () => void): ChangeHost {
   return { ...contentHost, sessions: { connect: connect as never } };
 }
 
-durableTest.for([
-  [
-    "fails",
-    () => {
-      throw new Error("the database is away");
-    },
-  ],
-  [
-    "is a second old when the request could go",
-    () => {
-      runsTime.block(1_000);
-    },
-  ],
-] as const)("a run ends whose check of a call %s, though its task goes on", async ([, happen], { durable }) => {
+/** A run that makes this call twice and catches what it ends with, over a database where this happens at the first. */
+async function callingTwice(durable: DurableWorker, happen: () => void) {
   onTestFinished(runsTime.reset);
   const peer = await servePeer("http", socket => socket.write(ok));
   const holder = guardedHolder(() => ({ value: "fake-credential" }));
@@ -61,8 +50,35 @@ durableTest.for([
       }),
     },
   });
+  return { id, peer };
+}
+
+durableTest("a run ends whose check of a call is broken, though its task goes on", async ({ durable }) => {
+  const { id, peer } = await callingTwice(durable, () => {
+    throw new Error("the statement is broken");
+  });
   await expect(durable.runs().result(id)).rejects.toThrow("internal");
   expect(peer.parts).toEqual([]);
+});
+
+durableTest.for([
+  [
+    "loses its connection",
+    () => {
+      throw new Error("Connection terminated unexpectedly");
+    },
+  ],
+  [
+    "takes a second to be confirmed",
+    () => {
+      runsTime.block(1_000);
+    },
+  ],
+] as const)("a check of a call that %s is made again, and the run goes on", async ([, happen], { durable }) => {
+  const { id, peer } = await callingTwice(durable, happen);
+  const answered = expect.objectContaining({ status: 200 }) as unknown;
+  await expect(outputOfRun(durable, id)).resolves.toEqual({ first: answered, second: answered });
+  expect(peer.parts).toHaveLength(2);
 });
 
 durableTest(

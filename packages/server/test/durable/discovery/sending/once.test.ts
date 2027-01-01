@@ -22,6 +22,7 @@ import {
   goingOn,
   type Point,
   runsTime,
+  soon,
   tool,
 } from "../../../support/durable/sending.ts";
 
@@ -34,6 +35,7 @@ const checkingWith = (given: Partial<Checking> = {}): Checking => ({
   edge,
   recorded: storedTool(tool),
   stops: goingOn(),
+  reading: soon,
   ...given,
 });
 

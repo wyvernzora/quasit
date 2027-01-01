@@ -49,10 +49,10 @@ interface Outside {
 /** That of a run that acts on what the server has. Its whole tree shares the leases that this execution of it wins. */
 function liveOutside({ connections, keyValues, policy, changes: host }: PreparingHost) {
   const tools = keyValueTools(keyValues).filter(({ readOnly }) => readOnly);
-  return (id: string, terms: Terms): Outside => {
+  return (id: string, terms: Terms, reading: Reading): Outside => {
     const owner = () => runOwner(id);
     const changes = localChanges(host, owner);
-    const reach = { connections, host, owner, leases: changes.held };
+    const reach = { connections, host, owner, leases: changes.held, reading };
     return { reach, calls: attempt => liveCalls({ ...attempt, terms, policy, tools, changes, reach }) };
   };
 }
@@ -75,7 +75,7 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
     const load = async (reading: Reading): Promise<LoadedRun> => {
       const tasks = await storedTasks(id, envelope, host.revisions, reading);
       const graph = await graphOf(envelope, tasks);
-      const { reach, calls } = test ? isolatedOutside(host, test, terms) : live(id, terms);
+      const { reach, calls } = test ? isolatedOutside(host, test, terms) : live(id, terms, reading);
       return {
         tasks,
         discover: ({ closing, ...conditions }) =>

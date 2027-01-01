@@ -19,6 +19,7 @@ import { gate } from "./library.ts";
 import type { OwnedRun } from "./local-changes.ts";
 import { changeHost, type Send } from "./local-writes.ts";
 import { readyConnections } from "./ready-connections.ts";
+import { soon } from "./sending.ts";
 
 /** Node's own types say nothing of this method, by which an agent finds or makes the socket of a request. */
 interface Assigning {
@@ -93,6 +94,7 @@ export function wiredRun(
     host: changeHost(world.database, world.pool, send),
     owner: () => world.owner,
     leases: () => [],
+    reading: soon,
   };
   const stop = vi.fn<(reason: unknown) => void>();
   const late = new Set<Promise<unknown>>();

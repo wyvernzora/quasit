@@ -13,12 +13,16 @@ import type { ChangeHost } from "../../changes/make.js";
 import { type ChangeOwner, holdOwner, OwnerLostError } from "../../changes/owner.js";
 import { changeOnce } from "../../changes/transaction.js";
 import type { StoredTool } from "../../frames/kinds.js";
+import { checkPatiently, type Reading } from "../../patient-read.js";
 import { unavailable } from "../sources.js";
 
 import { refuseStoppedCall, type StopConditions } from "./stop-check.js";
 
 /** The longest that may pass between the commit of a check and the request that it is for. */
 const longestAgeMs = 1_000;
+
+/** The middle of the longest pauses. What waits for a request has less time than a run that waits for its owner. */
+const slowMs = 3_000;
 
 /** What a request to a source is checked by, whatever it is for. */
 export interface SourceChecking {
@@ -30,6 +34,8 @@ export interface SourceChecking {
   /** The bindings that the source is asked for, of which one has to be granted. */
   readonly edges: readonly Edge[];
   readonly stops: StopConditions;
+  /** When a check that failed for a reason that can pass is made again. */
+  readonly reading: Omit<Reading, "closing">;
 }
 
 /** What the request of a call is checked by. */
@@ -70,28 +76,46 @@ export async function recheckCall(checking: Checking, found: DescribedTool | und
 
 /**
  * Refuse a request unless the database says that the owner, a grant of the source and all leases of the owner still
- * hold. Anything that goes wrong refuses it too, with a `FailedCheckError`. The transaction is over when this settles, so
- * none is open while the request is under way.
+ * hold. A check that fails for a reason that can pass, or that is too old once it is confirmed, is made again until the
+ * call is stopped. Anything else that goes wrong refuses the request too, with a `FailedCheckError`. The transaction is
+ * over when this settles, so none is open while the request is under way.
  */
 export async function checkSource(checking: SourceChecking): Promise<Checked> {
-  const { host, stops } = checking;
-  let committedWith = 0;
+  const { owner, stops, reading } = checking;
   let isStopped = false;
   const refuse = () => {
     isStopped = true;
     refuseStoppedCall(stops);
     isStopped = false;
-    // Read before the commit is sent, so that the time until it is confirmed counts.
-    committedWith = stops.clock.remainingMs();
   };
-  refuse();
-  const work = (db: Queryable) => holdAll(db, checking);
-  const held = await changeOnce(host.sessions, { signal: stops.signal, refuse, work }).catch((error: unknown) => {
+  const check = async () => {
+    for (;;) {
+      const checked = await checkOnce(checking, refuse);
+      if (checked.isFresh()) {
+        return checked;
+      }
+    }
+  };
+  const schedule = { ...reading.schedule, slowMs: Math.min(reading.schedule.slowMs, slowMs) };
+  return checkPatiently(owner.id, check, { ...reading, schedule, closing: stops.signal }).catch((error: unknown) => {
     stops.signal.throwIfAborted();
     throw isStopped || isAnswer(error)
       ? error
       : new FailedCheckError("A request could not be checked", { cause: error });
   });
+}
+
+async function checkOnce(checking: SourceChecking, refuseStopped: () => void): Promise<Checked> {
+  const { host, stops } = checking;
+  let committedWith = 0;
+  const refuse = () => {
+    refuseStopped();
+    // Read before the commit is sent, so that the time until it is confirmed counts.
+    committedWith = stops.clock.remainingMs();
+  };
+  refuse();
+  const work = (db: Queryable) => holdAll(db, checking);
+  const held = await changeOnce(host.sessions, { signal: stops.signal, refuse, work });
   // The clock counts whole milliseconds, so less than one more than the two readings show has passed.
   return { ...held, isFresh: () => committedWith - stops.clock.remainingMs() < longestAgeMs };
 }
@@ -117,7 +141,7 @@ async function holdAll(db: Queryable, { host, owner, leases, edges, stops }: Sou
 
 async function holdsOne(db: Queryable, { holdPermission }: ChangeHost, edges: readonly Edge[]) {
   for (const edge of edges) {
-    if (await holdPermission(db, edge)) {
+    if (await guarded(holdPermission(db, edge))) {
       return true;
     }
   }

@@ -43,8 +43,8 @@ const waitingForChecks = { msg: "run waiting for the check of its owner", code: 
 export const refuseStopped = (id: string, reading: Reading) =>
   checkPatiently(id, () => checkStopped(id, reading.closing), reading);
 
-/** Resolves once the check does, however long the database takes, and rejects if the check tells of anything else. */
-export const checkPatiently = (id: string, check: () => Promise<void>, reading: Reading) =>
+/** What the check finds, however long the database takes. It rejects if the check tells of anything else. */
+export const checkPatiently = <Found>(id: string, check: () => Promise<Found>, reading: Reading) =>
   patiently(id, { read: check, isPassing: isPassingCheck, waiting: waitingForChecks }, reading);
 
 /**

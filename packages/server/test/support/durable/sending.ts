@@ -38,6 +38,9 @@ export const goingOn = (given: Partial<StopConditions> = {}): StopConditions => 
   ...given,
 });
 
+/** Hardly waits before a check is made again. */
+export const soon: Checking["reading"] = { schedule: { soonMs: [], slowMs: 10 }, log: () => undefined };
+
 /** What a call of the run is checked by, and the changes by which the run wins its leases. */
 export function checkingOf(world: OwnedRun, given: Partial<Checking> = {}, send?: Send) {
   const changes = changesOf(world, world.owner);
@@ -48,6 +51,7 @@ export function checkingOf(world: OwnedRun, given: Partial<Checking> = {}, send?
     edge,
     recorded: storedTool(tool),
     stops: goingOn(),
+    reading: soon,
     ...given,
   };
   return { checking, changes };

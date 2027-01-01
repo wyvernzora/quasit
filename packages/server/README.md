@@ -1578,8 +1578,11 @@ other connections than those that `guardedHolder` makes with these drivers.
   its checks made one after another, so they hold one session of the database at most, however much a server asks.
 - **Nothing else** is sent, but for the [notice of a cancellation](../driver-mcp/README.md), which begins nothing and
   has no check.
-- **A check that fails** or came a second or more before its request ends the run as `internal`, as one of
-  [the owner](#sources-of-tools) does, also while the sources are asked. One that finds the source, the binding or a
+- **A check that fails for a reason that can pass**, such as a lost connection, is made again after the pauses of one of
+  [the owner](#sources-of-tools), and one whose commit took a second or more to be confirmed is made again at once.
+  Nothing is sent before one holds. That goes on for as long as the call may take, or as the sources have to list their
+  tools, after which the source is `unavailable`. A check that fails for any other reason ends the run as `internal`,
+  also while the sources are asked. One that finds the source, the binding or a
   lease lost is an answer.
 - **A request that is refused** ends the call or the listing that it is for at once, by that error, whatever the driver
   makes of it. Nothing more is sent for it, and its checks that are still under way end with it, so one that fails only
@@ -1599,7 +1602,7 @@ request begins. It is given what carries the call out, which gets the source and
    [local write](#local-writes), the leases of the owner, what grants the binding and the owner's row, and requires
    all of them to hold still. The owner is the one that began the call, never whoever has the run now. A lease counts
    whether the call uses it or not. A tool, a binding or a lease that does not hold refuses the call, which its task can
-   catch. A check that fails for any other reason, such as the database, ends the run. The transaction is over before
+   catch. What becomes of a check that fails is told [above](#a-check-before-each-request). The transaction is over before
    anything is sent.
 4. **`start`** looks at all that can be told without a wait, and begins the request in the same turn: the policy,
    that `recheck` passed less than a second ago and its leases last still by the database's clock, whether the call or its task was stopped,

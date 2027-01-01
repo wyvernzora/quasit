@@ -24,13 +24,15 @@ export interface Reach {
   readonly owner: () => ChangeOwner;
   /** What the whole tree of its tasks holds by now. */
   readonly leases: LocalChanges["held"];
+  readonly reading: SourceChecking["reading"];
 }
 
 /** What a request to the source of this pin is held and checked by. Call it in the step that makes the request. */
 export function reaching(
-  { connections, host, owner, leases }: Reach,
+  { connections, host, owner, leases, reading }: Reach,
   pin: SourcePin,
 ): Omit<Holding, "stops"> & Omit<SourceChecking, "stops" | "edges"> {
   const { holder, gates, closureOf } = connections;
-  return { host, owner: owner(), leases, gates, closure: closureOf(pin.name), connections: holder, pin };
+  const held = { gates, closure: closureOf(pin.name), connections: holder, pin };
+  return { ...held, host, owner: owner(), leases, reading };
 }
