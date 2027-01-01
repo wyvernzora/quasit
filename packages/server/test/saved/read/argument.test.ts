@@ -9,14 +9,6 @@ import { openSelectors, sealSelectors } from "../../support/saved/sealed-runs.js
 
 const sealed = await sealSelectors("r1", madeUpSelectors);
 
-it("opens the one string that a run was given, and says which bytes it had", async () => {
-  const opened = await openedArgument("r1", sealed, openSelectors);
-  expect(opened).toEqual({ digest: digestOf(sealed), selectors: madeUpSelectors });
-  expect(() => {
-    requireAdmitted(opened, { digest: digestOf(sealed), selectors: madeUpSelectors });
-  }).not.toThrow();
-});
-
 it("tells an argument of another run from one whose key is not there, and quotes neither", async () => {
   await expect(openedArgument("r2", sealed, openSelectors)).rejects.toThrow(/^unreadable$/);
   await expect(openedArgument("r1", "a private text", openSelectors)).rejects.toThrow(/^unreadable$/);

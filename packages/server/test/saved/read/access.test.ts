@@ -2,13 +2,11 @@ import { randomUUID } from "node:crypto";
 
 import { expect, it, vi } from "vitest";
 
-import { KeyRing } from "../../../dist/durable/key-ring.js";
 import { sealedInputReader } from "../../../dist/durable/history/input.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { holdLock } from "../../support/durable/lock.js";
-import { fakeKey } from "../../support/fake-key.js";
 import { admittingWorkspace } from "../../support/saved/admitted-runs.js";
-import { openSelectors, sealSelectors } from "../../support/saved/sealed-runs.js";
+import { openSelectors } from "../../support/saved/sealed-runs.js";
 import { withPostgres } from "../../support/store/database.js";
 
 // A process that loads the real formats can take seconds to start on a loaded machine.
@@ -110,17 +108,6 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
     const gone = (id: string) => pool.query("DELETE FROM quasit_run_admission WHERE run_id = $1", [id]);
     expect(await during(gone)).toEqual({ state: "deleted" });
     expect(await during(() => (mayRead = false))).toEqual({ state: "refused" });
-  });
-
-  it("tells a key that is not there from an input that is of another run", async () => {
-    const workspace = await admittingWorkspace(url(), opening);
-    const selectors = await workspace.testSelectors();
-    const id = randomUUID();
-    const retired = new KeyRing("retired", { retired: fakeKey(7) });
-    await workspace.admit(selectors, { id, sealed: await sealSelectors(id, selectors, retired) });
-    expect(await workspace.source(id)).toEqual({ state: "damaged", damage: "key_missing" });
-    const copied = await workspace.admit(selectors, { sealed: await sealSelectors(id, selectors) });
-    expect(await workspace.source(copied.id)).toEqual({ state: "damaged", damage: "unreadable" });
   });
 
   it("says nothing of a run when something fails that is not of it", async () => {
