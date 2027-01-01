@@ -12,6 +12,7 @@ import { postgresSecretStore } from "../../../dist/store/secrets/store.js";
 import { privateTools } from "../../../src/engine/tools/private/state.js";
 import type { Start } from "../../../src/saved/start/start.js";
 import { builtRing } from "../durable/built-ring.js";
+import { durableProcess } from "../durable/child.js";
 import type { decisions } from "../durable/decisions.js";
 import { outputOf } from "../durable/evaluated.js";
 import { completed as completedSave, createTask, principal as actor } from "../durable/saves.js";
@@ -170,19 +171,23 @@ async function savedHost({ operating, pool, keyValues, requesting }: RunningWork
     changes: { sessions: pool },
     log: entry => log.push(entry),
   };
-  return { host, installation, log };
+  return { host, log };
 }
 
 /** Open the runs of an installation in this process, none of which begins before they are told to. */
-export async function launched(workspace: RunningWorkspace, given: Partial<SavedDurableHost> = {}) {
-  const { host, installation, log } = await savedHost(workspace);
-  const options = { url: workspace.url, epoch, pollingIntervalMs: 20 };
+export async function launched(
+  workspace: RunningWorkspace,
+  given: Partial<SavedDurableHost> = {},
+  launch: { readonly epoch?: string; readonly hold?: boolean } = {},
+) {
+  const { host, log } = await savedHost(workspace);
+  const options = { url: workspace.url, epoch, pollingIntervalMs: 20, ...launch };
   const runs = await openSavedHost({ ...host, ...given }, options);
   onTestFinished(async () => {
     await runs.close(0);
   });
   return {
-    ...{ runs, installation, log },
+    ...{ runs, log, connections: host.connections },
     output: async (runId: string) => outputOf(runId, await runs.result(runId)),
   };
 }
@@ -192,4 +197,12 @@ export async function carryingOut(workspace: RunningWorkspace, given?: Partial<S
   const carrying = await launched(workspace, given);
   carrying.runs.ready();
   return carrying;
+}
+
+/** A process with runs of this installation, which it takes off the queues at once. */
+export async function otherProcess({ requesting, url }: RunningWorkspace) {
+  const other = durableProcess();
+  const tools = Object.fromEntries(requesting.tools.map(one => [one.id, one.tool.contract.name]));
+  await other.ask("savedHost", "", { url, epoch, tools });
+  return other;
 }

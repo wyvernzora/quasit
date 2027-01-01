@@ -1,7 +1,7 @@
 import { type CancellationIntent, requestCancellation } from "../../store/cancellation/store.js";
 import type { Sessions } from "../changes/transaction.js";
 
-import { lockedStatus, unfinishedStatuses } from "./run-row.js";
+import { lockedRun, unfinishedStatuses } from "./run-row.js";
 import { decide } from "./transaction.js";
 
 export interface Asking {
@@ -29,11 +29,11 @@ export function askToCancel(sessions: Sessions, { runId, actor, signal }: Asking
   return decide(sessions, {
     signal,
     work: async session => {
-      const status = await lockedStatus(session, runId);
-      if (status === undefined) {
+      const run = await lockedRun(session, runId);
+      if (!run) {
         return { kind: "unknown" };
       }
-      const ended = !unfinishedStatuses.includes(status);
+      const ended = !unfinishedStatuses.includes(run.status);
       const intent = await requestCancellation(session, { runId, actor, ended });
       return intent ? { kind: "recorded", intent } : { kind: "ended" };
     },

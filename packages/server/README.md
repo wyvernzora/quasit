@@ -861,11 +861,21 @@ run of a schedule is [told there whether it runs](#decisions-of-schedules): its 
 entered already goes on in that row. One that nobody gave a row is damaged, as `no_place`.
 
 The row ends once the library has an end for the run, whichever, and nothing of the run goes on in this process, which
-`isUnderWay` tells. So a run that was cancelled keeps its workflow busy until its last tool has let go. It ends at the
-later of when the run ended and now. This is looked at whenever an attempt at a run has ended, whenever a request to
-cancel one was decided, and about once a second, since the library also cancels a run in its queue whose time is over
-and tells nobody. What fails is told to the log once, as `occupancy_unavailable`, and tried again. A close does not wait
-for it, as the next launch does it.
+`isUnderWay` tells. So a run that was cancelled keeps its workflow busy until its last tool has let go. This is looked
+at whenever an attempt at a run has ended, whenever a request to cancel one was decided, and about once a second, since
+the library also cancels a run in its queue whose time is over and tells nobody. What fails is told to the log once, as
+`occupancy_unavailable`, and tried again. A close does not wait for it, as the next launch does it.
+
+Before the library is launched nothing of an earlier process goes on any more. `takeOver` then makes the open rows of
+runs those of the unfinished runs of this [`engineEpoch`](#durable-runs) that ever had one. First it ends the rows of the
+runs that have ended and of those of another epoch, which this process never executes. They stay in the library as they
+are, and get a row again once a server of their epoch takes over, as after an upgrade that did not work. Each row that
+`takeOver` adds is `queued`, in the next `generation`: for a run whose row was ended so, and for one that the launch
+returns to the queue, whose row ends at that. So both count as waiting until they are entered again, if they are: a run
+that has saved steps only ends by them. A launch that comes after one that came to nothing changes nothing more.
+
+A launch that [holds the runs](#held-runs) takes over too. Otherwise a start could find the workflow of a waiting run
+free, and the next launch would carry out both.
 
 Every transaction here locks the workflow before the run. The changes of a run wait for its row while they hold
 what an activation waits for, and an activation has the workflow.
@@ -901,7 +911,9 @@ that is set or deleted by its own route moves no count.
 
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
 workflow or for a test, the schedule of a workflow, a poll and a failure. The server does not use it yet, and
-[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues is not opened. There are two steps.
+[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues is not opened. Whoever calls it has to open
+that first, also if the runs are then held: nothing is admitted before, since only then do the unfinished runs have
+[their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
 [the terms](#what-a-run-may-use), checks the input against the schema of the task, and seals the argument. What the
@@ -2123,7 +2135,8 @@ A launch puts the runs of its epoch that were pending back on the queue, and eac
 takes off the queue has spent an attempt. A run that ends the process would do so again at every
 restart, until the healthy runs taken with it had no attempt left either. So `openDurableRuns` first
 looks at the database, where it creates what tables are missing but recovers and executes nothing, and
-holds the runs instead of launching the library if one of these is so. `state` says whether the runs
+holds the runs instead of launching the library if one of these is so. Either way it then puts right [what the
+runs occupy](#what-a-run-occupies-of-its-workflow), which fails the launch if it fails. `state` says whether the runs
 are `running` or `held` and, if held, the first `reason` that applies and the IDs of the `runs`
 concerned.
 

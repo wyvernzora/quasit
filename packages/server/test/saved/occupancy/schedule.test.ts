@@ -38,7 +38,6 @@ withPostgres("a run that a schedule started", (url, databaseName) => {
     expect(runs).toContainEqual(expect.objectContaining({ id: runId, ...told }));
     await isFree(workspace);
     expect(await segmentsOf(workspace, runId)).toMatchObject([{ phase: "queued" }, { phase: "running" }]);
-    // A run that the other test left is taken up here too, and is not admitted here.
-    expect(log).not.toContainEqual(expect.objectContaining({ runId }));
+    expect(log).toEqual([]);
   });
 });

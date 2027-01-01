@@ -1,21 +1,14 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { limited } from "../../durable/cancellation/limit.js";
-import { lockedStatus, unfinishedStatuses } from "../../durable/cancellation/run-row.js";
+import { unfinishedStatuses } from "../../durable/cancellation/run-row.js";
 import { decide } from "../../durable/cancellation/transaction.js";
 import type { Sessions } from "../../durable/changes/transaction.js";
 import type { Releasing } from "../../durable/occupying.js";
 import { guarded } from "../../store/failure.js";
-import { postgresOccupancyStore } from "../../store/occupancy/store.js";
 import type { Queryable } from "../../store/queryable.js";
-import { lockGuard } from "../../store/saved/operations/guard.js";
-import { databaseNow } from "../../store/saved/operations/live.js";
 
-/** A run that occupies its workflow. */
-interface Place {
-  readonly runId: string;
-  readonly workflowId: string;
-}
+import { giveBack, lockedPlace, type Place } from "./place.js";
 
 const pauseMs = 1_000;
 /** How long one transaction may take before the pass goes on without it. */
@@ -26,29 +19,11 @@ const readEnded = `SELECT execution_id AS "runId", workflow_id AS "workflowId" F
 JOIN dbos.workflow_status ON workflow_uuid = execution_id
 WHERE execution_kind = 'run' AND end_at IS NULL AND status <> ALL($1::text[])`;
 
-/** When the library stored how the run ended, by the database's clock. */
-const readEnd = `SELECT completed_at::double precision AS "endedAt" FROM dbos.workflow_status WHERE workflow_uuid = $1`;
-
-/**
- * End what the run occupies, once it has an end and nothing of it goes on. Made again, it changes nothing. As in all
- * that writes what a run occupies, the workflow is locked before the run.
- */
-async function releaseIn(session: Queryable, { runId, workflowId }: Place, isUnderWay: Releasing["isUnderWay"]) {
-  await lockGuard(session, workflowId);
-  const status = await lockedStatus(session, runId);
-  if (status === undefined || unfinishedStatuses.includes(status) || isUnderWay(runId)) {
-    return;
+async function releaseIn(session: Queryable, place: Place, isUnderWay: Releasing["isUnderWay"]) {
+  const locked = await lockedPlace(session, place);
+  if (locked?.isOver && !isUnderWay(place.runId)) {
+    await giveBack(session, locked);
   }
-  const occupancy = postgresOccupancyStore(session);
-  const segment = await occupancy.latest(workflowId, { kind: "run", id: runId });
-  if (segment?.endAt !== null) {
-    return;
-  }
-  // The database's clock can have been set back since.
-  const settledAt = Math.max(await databaseNow(session), segment.startAt);
-  const { rows } = await guarded(session.query(readEnd, [runId]));
-  const endedAt = (rows as { endedAt: number | null }[])[0]?.endedAt;
-  await occupancy.close(workflowId, segment, { terminalAt: endedAt ?? settledAt, settledAt });
 }
 
 interface Pass extends Releasing {

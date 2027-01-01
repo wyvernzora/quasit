@@ -4,7 +4,7 @@ import type { Sessions } from "../changes/transaction.js";
 
 import { type CancellingLibrary, cancelInTransaction, prepareToCancel } from "./cancel-workflow.js";
 import { type CloseGate, unlessAborted } from "./gate.js";
-import { cancelledStatus, lockedStatus, unfinishedStatuses } from "./run-row.js";
+import { cancelledStatus, lockedRun, unfinishedStatuses } from "./run-row.js";
 import { decide, inTransaction } from "./transaction.js";
 
 /** What the one host that executes the runs of the database decides their cancellations with. */
@@ -54,18 +54,18 @@ export async function reconcileCancellation(
 const intentOf = async (session: Queryable, runId: string) => (await readCancellations(session, [runId])).get(runId);
 
 async function decideLocked(session: Queryable, runId: string, cancel: () => Promise<void>) {
-  const status = await lockedStatus(session, runId);
+  const run = await lockedRun(session, runId);
   // Read only now, since whoever decides holds the run.
   const intent = await intentOf(session, runId);
-  if (status === undefined || intent?.resolution !== null) {
+  if (!run || intent?.resolution !== null) {
     return intent;
   }
-  if (!unfinishedStatuses.includes(status)) {
+  if (!unfinishedStatuses.includes(run.status)) {
     // Also when it was cancelled, which does not say by whom.
     return resolveCancellation(session, runId, "lost");
   }
   await cancel();
-  if ((await lockedStatus(session, runId)) !== cancelledStatus) {
+  if ((await lockedRun(session, runId))?.status !== cancelledStatus) {
     throw new Error("The library did not cancel the run");
   }
   return resolveCancellation(session, runId, "confirmed");

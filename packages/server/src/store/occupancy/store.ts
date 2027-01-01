@@ -34,8 +34,8 @@ export interface StartCheck {
  * clock: the guard comes before any row here. Nothing here begins or ends a transaction.
  *
  * A transition made again writes nothing, whatever instant it is given. It answers the segment as it was recorded,
- * which may have ended since, except `close`, which answers nothing. One that contradicts what is recorded, or would
- * end a segment before its start, is refused and writes nothing.
+ * which may have ended since, except `close` and `reopen`, which answer nothing. One that contradicts what is
+ * recorded, or would end a segment before its start, is refused and writes nothing.
  *
  * Every transition of an execution names its generation, so that an owner from before the run returned to the queue
  * changes nothing of the generation that is open.

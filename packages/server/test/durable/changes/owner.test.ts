@@ -129,7 +129,12 @@ it("a request that comes as a change is about to commit waits for it, and leaves
   const setting = changesOf(world, owner, commits.send).set("one", 1);
   await expect.poll(commits.come, patience).toBe(1);
   const asking = ask(world, owner.id);
-  await expect.poll(() => waitingWith(database, "SELECT status FROM dbos.workflow_status"), patience).toBe(1);
+  await expect
+    .poll(
+      () => waitingWith(database, "SELECT status, application_version AS epoch FROM dbos.workflow_status"),
+      patience,
+    )
+    .toBe(1);
   expect(await storedIntent(database, owner.id)).toBeUndefined();
   commits.open();
   await setting;

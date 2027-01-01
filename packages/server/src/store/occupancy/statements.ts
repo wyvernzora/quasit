@@ -27,6 +27,13 @@ INSERT INTO quasit_workflow_occupancy
 SELECT workflow_id, 'run', $5, $6, $9, CASE $2 WHEN 'poll' THEN $3 END, end_at
 FROM ended RETURNING ${segment}`;
 
+/** Only of a run that had a segment and has no open one, and no earlier than where its last one ended. */
+export const reopenSegment = `INSERT INTO quasit_workflow_occupancy
+  (workflow_id, execution_kind, execution_id, phase, generation, start_at)
+SELECT workflow_id, 'run', execution_id, 'queued', max(generation) + 1, greatest($3, max(end_at))
+FROM quasit_workflow_occupancy WHERE workflow_id = $1 AND execution_kind = 'run' AND execution_id = $2
+GROUP BY workflow_id, execution_id HAVING count(*) = count(end_at)`;
+
 export const closeSegment = `UPDATE quasit_workflow_occupancy SET end_at = $4
 WHERE workflow_id = $1 AND execution_kind = $2 AND execution_id = $3 AND generation = $5
   AND end_at IS NULL AND start_at <= $4`;

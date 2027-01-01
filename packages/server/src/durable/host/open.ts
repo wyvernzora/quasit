@@ -4,6 +4,7 @@ import { createTypeScriptDriver } from "@quasit/driver-typescript";
 import { unbounded } from "../../engine/open.js";
 import { preparingSaved, type SavedPreparingHost } from "../../saved/host/prepare.js";
 import { keepReleasing } from "../../saved/occupancy/release.js";
+import { takeOver } from "../../saved/occupancy/take-over.js";
 import { logSink } from "../../server/log-sink.js";
 import type { CloseResult } from "../closing.js";
 import { type Evaluating, evaluatingBody } from "../evaluation.js";
@@ -43,7 +44,11 @@ export const openDurableHost = (
 
 /** As `openDurableHost`, for the live runs and the tests of saved tasks, each resumed from its argument. */
 export function openSavedHost(host: SavedDurableHost, options: LibraryOptions & StartUpOptions) {
-  const occupying: Occupying = { keepReleasing: releasing => keepReleasing(host.changes.sessions, releasing) };
+  const { sessions } = host.changes;
+  const occupying: Occupying = {
+    takeOver: epoch => takeOver(sessions, epoch),
+    keepReleasing: releasing => keepReleasing(sessions, releasing),
+  };
   const settings = { ...options, queues: [runQueue, testQueue], occupying };
   return openHost(host, ({ driver }) => preparingSaved({ ...host, driver }), settings);
 }

@@ -105,7 +105,7 @@ export async function openDurableRuns(options: OpeningOptions): Promise<DurableR
 
 async function holdOrLaunch(settings: RunsSettings, executing: Pick<OpeningOptions, "body" | "log" | "occupying">) {
   const database = await openDatabase(settings);
-  const prepared = await prepareLaunch(database, settings).catch(async (error: unknown) => {
+  const prepared = await prepareLaunch(database, settings, executing.occupying).catch(async (error: unknown) => {
     await database.close();
     throw error;
   });
@@ -116,10 +116,15 @@ async function holdOrLaunch(settings: RunsSettings, executing: Pick<OpeningOptio
   return launchRuns({ settings, ...executing, launch: prepared.launch, release });
 }
 
-/** Mark the launch to be made, unless there is a reason to hold the runs. */
-async function prepareLaunch(database: RunsDatabase, settings: RunsSettings) {
+/**
+ * Mark the launch to be made, unless there is a reason to hold the runs. Either way the runs of this epoch have their
+ * workflows before anybody can start another. A launch that fails at that is not marked: it would fail as well if the
+ * runs were held for it.
+ */
+async function prepareLaunch(database: RunsDatabase, settings: RunsSettings, occupying?: Occupying) {
   await database.createTables();
   await createLaunchesTable(database);
   const hold = await reasonToHold(database, settings);
+  await occupying?.takeOver(settings.epoch);
   return hold ? { hold } : { launch: await markLaunch(database, settings.clock.now()) };
 }

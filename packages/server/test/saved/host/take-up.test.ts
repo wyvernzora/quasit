@@ -2,34 +2,26 @@ import { setTimeout } from "node:timers/promises";
 
 import { expect, it, vi } from "vitest";
 
-import { durableProcess } from "../../support/durable/child.js";
 import type { Queryable } from "../../../dist/store/queryable.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { completed } from "../../support/durable/saves.js";
 import {
   carryingOut,
   changingIds,
+  otherProcess,
   queued,
   runningWorkspace,
   type RunningWorkspace,
   startOf,
 } from "../../support/saved/run-host.js";
 import { id } from "../../support/saved/saving.js";
-import { epoch, storeId } from "../../support/saved/starting.js";
+import { storeId } from "../../support/saved/starting.js";
 import { provenTest } from "../../support/saved/test-starts.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const patience = { timeout: 20_000, interval: 20 };
-
-/** A process with runs of this installation, which it takes off the queues at once. */
-async function otherProcess({ requesting, url }: RunningWorkspace) {
-  const other = durableProcess();
-  const tools = Object.fromEntries(requesting.tools.map(one => [one.id, one.tool.contract.name]));
-  await other.ask("savedHost", "", { url, epoch, tools });
-  return other;
-}
 
 /** Edit one case in the draft, and lose the other and all that the runs were carried out with. */
 async function changeStored({ caseOf, pool, save }: RunningWorkspace) {

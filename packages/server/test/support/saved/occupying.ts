@@ -4,6 +4,7 @@ import { expect, vi } from "vitest";
 import type { HostTool, ToolSource } from "@quasit/core";
 
 import { askToCancel } from "../../../dist/durable/cancellation/request.js";
+import { admitStart } from "../../../dist/saved/start/admit.js";
 import { prepareStart } from "../../../dist/saved/start/prepare.js";
 import { slotOf } from "../../../dist/saved/start/slot.js";
 import { decideSlot } from "../../../dist/store/schedules/decide.js";
@@ -11,7 +12,9 @@ import { scheduledRunId } from "../../../dist/store/schedules/slot.js";
 import type { Start } from "../../../src/saved/start/start.js";
 import { principal } from "../durable/saves.js";
 
-import type { launched, RunningWorkspace } from "./run-host.js";
+import { type launched, otherProcess, queued, type RunningWorkspace, runningWorkspace } from "./run-host.js";
+
+const patience = { timeout: 20_000, interval: 20 };
 
 /** What the workflow of this task comes to under its settings, but that it is due each second. */
 const everySecond = (taskId: string) => ({
@@ -56,38 +59,86 @@ export const startOfWorkflow = ({ workflowId }: RunningWorkspace): Start => ({
   ...{ kind: "workflow", workflowId, actor: principal },
 });
 
-/** What comes of another start of the workflow. */
-export async function another(workspace: RunningWorkspace) {
-  const { admit, prepared } = workspace;
-  return (await admit(await prepared(startOfWorkflow(workspace)))).state;
+/** An installation whose workflow sends a letter, with a run of it that waits. */
+export async function waiting(...installation: Parameters<typeof runningWorkspace>) {
+  const workspace = await runningWorkspace(...installation);
+  await workspace.setWorkflow({ taskId: workspace.taskOf("errand") });
+  return { workspace, runId: await queued(workspace, startOfWorkflow(workspace)) };
 }
 
-/** Resolves once another start of the workflow is admitted, which it is at the latest with the next pass. */
-export const isFree = (workspace: RunningWorkspace) =>
-  expect.poll(() => another(workspace), { timeout: 20_000, interval: 20 }).toBe("admitted");
+/** What would come of another start of the workflow, which is undone. */
+export async function another(workspace: RunningWorkspace) {
+  const { prepared, requesting } = workspace;
+  const run = await prepared(startOfWorkflow(workspace));
+  const states: string[] = [];
+  const admitting = requesting.transact(async transaction => {
+    states.push((await admitStart(transaction, requesting, run)).state);
+    throw new Error("Undone");
+  });
+  await expect(admitting).rejects.toThrow("Undone");
+  return states[0];
+}
+
+/** Resolves once another start of the workflow would be admitted, which it is at the latest with the next pass. */
+export const isFree = (workspace: RunningWorkspace) => expect.poll(() => another(workspace), patience).toBe("admitted");
 
 /** Ask that the run be cancelled. */
 export const askToStop = ({ pool }: RunningWorkspace, runId: string) =>
   askToCancel(pool, { runId, actor: principal, signal: new AbortController().signal });
 
-/** When the library stored how the run ended. */
-export async function endOf({ pool }: RunningWorkspace, runId: string) {
+/** How the library has the run, and when it stored how it ended. */
+export async function libraryRow({ pool }: RunningWorkspace, runId: string) {
   const { rows } = await pool.query(
-    "SELECT completed_at::float8 AS at FROM dbos.workflow_status WHERE workflow_uuid = $1",
+    'SELECT *, completed_at::float8 AS "endedAt" FROM dbos.workflow_status WHERE workflow_uuid = $1',
     [runId],
   );
-  return (rows as { at: number | null }[])[0]?.at ?? NaN;
+  return (rows as { status: string; endedAt: number | null }[])[0];
 }
 
+/** As if the clock of the database had been an hour ahead as the run ended. */
+const aheadThen = "UPDATE dbos.workflow_status SET completed_at = completed_at + 3600000 WHERE workflow_uuid = $1";
+
+const killedBeforeStep = (step: number) => async (workspace: RunningWorkspace, runId: string) => {
+  const other = await otherProcess(workspace);
+  await other.ask("cut", runId, { before: step });
+  await other.ask("ready");
+  await expect.poll(() => other.ask("reached", runId), patience).toBeDefined();
+  await other.kill();
+};
+
+/** Where a process is killed that had taken the run off its queue. */
+export const killPoints = {
+  async "before it is entered"(workspace: RunningWorkspace, runId: string) {
+    const other = await otherProcess(workspace);
+    await expect.poll(() => libraryRow(workspace, runId), patience).toMatchObject({ status: "PENDING" });
+    await other.kill();
+  },
+  "after it is entered": killedBeforeStep(0),
+  "after it has saved a step": killedBeforeStep(1),
+  async "after its end is stored"(workspace: RunningWorkspace, runId: string) {
+    const holder = await workspace.pool.connect();
+    // Nobody can end what it occupies.
+    workspace.server.present.onSend = async () => {
+      await holder.query("BEGIN; SELECT FROM quasit_workflow_guard FOR UPDATE");
+    };
+    const other = await otherProcess(workspace);
+    await other.ask("ready");
+    await expect.poll(() => libraryRow(workspace, runId), patience).toMatchObject({ status: "SUCCESS" });
+    await other.kill();
+    holder.release(true);
+    await workspace.pool.query(aheadThen, [runId]);
+  },
+};
+
 /** Have each call of a connection keep it, once it is over for who made it, until `letGo` is called. */
-export function keepingConnections({ installation }: Awaited<ReturnType<typeof launched>>) {
+export function keepingConnections({ connections }: Awaited<ReturnType<typeof launched>>) {
   const { promise: isLetGo, resolve: letGo } = Promise.withResolvers<undefined>();
   const keeping = (tool: HostTool): HostTool => ({
     ...tool,
     execute: (...given) => tool.execute(...given).finally(() => isLetGo),
   });
-  const lease = installation.lease.bind(installation);
-  vi.spyOn(installation, "lease").mockImplementation(ids => {
+  const lease = connections.lease.bind(connections);
+  vi.spyOn(connections, "lease").mockImplementation(ids => {
     const held = lease(ids);
     const list = (source: ToolSource) => async (signal: AbortSignal) => (await source.list(signal)).map(keeping);
     return { ...held, sources: held.sources.map(source => ({ ...source, list: list(source) })) };

@@ -9,6 +9,12 @@ export interface Releasing {
 /** What a launch does for the workflows of its runs, each of which a run keeps busy until all of it has ended. */
 export interface Occupying {
   /**
+   * Called before the library is launched or its runs are held, when nothing of an earlier process goes on any more.
+   * After it, the runs that occupy a workflow are the unfinished ones of this epoch that ever did, also if a launch of
+   * another epoch had given their workflows back. Each waits in the queue, where the launch puts those that had begun.
+   */
+  readonly takeOver: (epoch: string) => Promise<void>;
+  /**
    * Give back the workflows of the runs that have ended, until `stop` is called. That answers once no session is used
    * any more, and waits for no database. `look` says that one may have ended now. One that nobody tells of, such as a
    * run that the library cancelled in its queue, is found a little later.

@@ -1,8 +1,8 @@
-import { validText } from "../failure.js";
+import { guarded, validText } from "../failure.js";
 import type { Queryable } from "../queryable.js";
 
 import { firstSegment, type OwnedExecution, type Phase, refused, validGenerations, validInstants } from "./segment.js";
-import { moveSegment, readSegment } from "./statements.js";
+import { moveSegment, readSegment, reopenSegment } from "./statements.js";
 
 interface Move {
   readonly workflowId: string;
@@ -41,7 +41,7 @@ export interface RunGeneration {
   readonly generation: number;
 }
 
-/** The transitions that end one segment and start the next at the same instant. */
+/** The transitions that end one segment and start the next at the same instant, but for `reopen`. */
 export function occupancyMoves(db: Queryable) {
   return {
     /**
@@ -67,6 +67,16 @@ export function occupancyMoves(db: Queryable) {
     requeue(workflowId: string, { runId, generation }: RunGeneration, at: number) {
       const source = { kind: "run", id: runId, phases: ["running"], generation: generation - 1 } as const;
       return move(db, { workflowId, source, target: { runId, phase: "queued", generation } }, at);
+    },
+
+    /**
+     * Queue a run again whose last segment was closed, in the generation after it. Writes nothing if one is open or the
+     * run never had any. No `blocker` is asked for, so the caller has to know that no other start came between.
+     */
+    async reopen(workflowId: string, runId: string, at: number) {
+      validText(workflowId, runId);
+      validInstants(at);
+      await guarded(db.query(reopenSegment, [workflowId, runId, at]));
     },
 
     /**
