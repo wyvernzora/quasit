@@ -557,11 +557,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A run that is opened while a poll hands off to it, without the caller's lock: the hand-off is
   answered `unavailable`.** The store (`packages/server/src/store/occupancy`) relies on its caller's
   lock on the workflow. Without that lock an `open` of a run and a `handOff` to the same run can both
-  insert its queued segment, and the hand-off fails on the primary key: its transaction is aborted
-  with the database's error. Other pairs of calls find what was recorded or are refused as `invalid`.
-  Nothing is recorded twice, and nothing calls the store yet. `ON CONFLICT DO NOTHING` on the move is
-  no fix by itself, since the poll would be ended though no run was queued for it. A fix must leave
-  the poll open when nothing is inserted.
+  insert its queued segment, and the hand-off fails on the primary key: its transaction is aborted with
+  the database's error. Other pairs of calls find what was recorded or are refused as `invalid`. Nothing
+  is recorded twice. The one caller, the decision of a poll, holds the lock. `ON CONFLICT DO NOTHING` on
+  the move is no fix by itself, since the poll would be ended though no run was queued for it. A fix
+  must leave the poll open when nothing is inserted.
 - **A generation of a run's occupancy that is too large for its column is answered `unavailable`.**
   The store accepts any safe whole number (`validGenerations` in
   `packages/server/src/store/occupancy/segment.ts`), but the column is a Postgres `integer`. `enter`,
@@ -643,8 +643,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   have the subject in their primary key. The rule for the name of a connection in
   `packages/connections/src/load-connections.ts` allows a longer ID, and Postgres refuses the index
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
-  the failure is kept. An ID of 2,600 random bytes was stored. Nothing uses the tables yet. A fix
-  would bound the ID where a connection is named, or key the tables by a digest of it.
+  the failure is kept. An ID of 2,600 random bytes was stored. Only the decision of a poll writes the
+  tables, and nothing makes one yet. A fix would bound the ID where a connection is named, or key the
+  tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
   `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
   pending or ended with an error. If the library cancels a marked run before it ends, the run is
@@ -1390,6 +1391,28 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   KB. Such a change is answered `settings_too_large`. To remove the workflow or the connection, or to
   leave it no tool, always makes them shorter. A fix would let a restriction go past the limit, and
   later changes start from there.
+- **The attempts of polls are never deleted.** Each poll leaves a row in `quasit_poll_attempt`
+  (`packages/server/src/store/polls/schema.ts`), which names the activation that it was made under and
+  so keeps it, and one in `quasit_workflow_occupancy`. The rows of cursors and the predecessors of an
+  activation keep activations as well. Nothing polls through it yet. A fix would delete each decided
+  attempt after a time, and its ended occupancy with it, since an attempt that is asked for again while
+  only its occupancy is left would be reserved and hold nothing.
+- **A poll whose command is given a second ID is answered `unavailable`.** Once the first poll has
+  ended, `reservePoll` (`packages/server/src/store/polls/`) with the same receipt and another ID fails
+  on the unique key of `quasit_poll_attempt`. Nothing is written. Only a mistake of its caller leads
+  there. A fix would look for the receipt first and answer the poll that it has.
+- **A source whose stream is described by more than 1 MiB has its workflow never polled.**
+  `encodeStream` in `packages/server/src/store/polls/encoded.ts` refuses the description, so the
+  reservation throws and its caller gets an error in place of a refusal. A fix would answer a refusal of
+  its own.
+- **A poll that cannot be let go holds up those after it when the server starts.** `reconcilePolls` in
+  `packages/server/src/store/polls/reconcile.ts` goes through the polls that an earlier server left in
+  order, and stops at the first failure. No stored state is known that fails each time, so its caller
+  can repeat it. A fix would go on and tell of the failures together.
+- **No test holds most of the constraints on a poll.** The tests pass without the foreign keys from a
+  poll to its cursor and its activation in `packages/server/src/store/polls/schema.ts`, without the
+  unique index on the running poll of a workflow, without the unique key of the receipt and without the
+  check `has_end`. A fix would insert a row against each one.
 
 ## Console
 
@@ -2285,8 +2308,8 @@ once`, and Vitest counts an error for a run whose tests all pass. Nothing uses t
   `packages/server/test/durable/host/local-writes.test.ts` kills the host before the commit is sent,
   after it is confirmed and after the result is stored. The lost answer to a commit is shown by ending
   the session, and by a session wrapper that fails after a real commit
-  (`packages/server/test/durable/changes/`). Grants and the reservation of a poll are shown on rows of
-  a fixture, since nothing makes them yet. A reviewer held a real commit open with a deferred
+  (`packages/server/test/durable/changes/`). Grants and the reservation of a poll are shown on rows of a
+  fixture, since no poll goes through its store yet. A reviewer held a real commit open with a deferred
   constraint trigger that sleeps, and killed the host then: the next host ended the run as interrupted
   by an unanswered call, the write was there once, and one call had been dispatched. A fix would add
   that as a test.
