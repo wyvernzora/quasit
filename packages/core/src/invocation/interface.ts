@@ -1,6 +1,7 @@
 import type { TaskLimits, Contract } from "../task/manifest.js";
 import type { ConversationMessage } from "../history/conversation.js";
 import type { JsonObject } from "../json.js";
+import type { IssuedCall } from "../bind/tools.js";
 import type { TokenUsage } from "../token-usage.js";
 
 /** Authored contracts always use the strict subset. Only host code can select the foreign tier. */
@@ -21,6 +22,14 @@ export interface HostTool {
 export type DriverEvent =
   { type: "progress"; text: string } | { type: "retry"; reason: string } | { type: "usage"; usage: TokenUsage };
 
+/** Something that a driver asks for itself and not for its task, such as an answer of a model. */
+export interface DriverRequest {
+  /** Names what is asked, for whoever reads the journal. */
+  readonly target: string;
+  /** What is recorded of the request. It has no member `at`, which is where the journal puts the time. */
+  readonly input: JsonObject;
+}
+
 /** Engine-owned handle scoped to one execution. Guests see only the granted tools. */
 export interface Invocation {
   readonly signal: AbortSignal;
@@ -39,6 +48,13 @@ export interface Invocation {
    * changes nothing.
    */
   readonly drained?: () => void;
+  /**
+   * Present only when the run is evaluated against a journal, which records the request and then its answer. `send` is
+   * called at most once, when the request has its turn, and not at all if the answer is saved. It gets the request's own
+   * place in the run. What it uses is to be told by `reserveModelRequest` and by a `usage` event before it settles. The
+   * driver has no other call or request unanswered then, and need not report that it is drained.
+   */
+  readonly ask?: (request: DriverRequest, send: (issued: IssuedCall) => Promise<JsonObject>) => Promise<JsonObject>;
   /** Present only when the engine requested a full conversation. */
   recordMessage?(message: ConversationMessage): void;
   /** Reserve one provider attempt, including retries and context summaries. */

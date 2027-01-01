@@ -33,11 +33,11 @@ it("calls to a connection made at once are under way together", async () => {
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
   await expect.poll(() => calls(desk).toSorted(), patience).toEqual(["first", "second"]);
-  const begun = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call", "5 4:4:0/1:call"];
+  const begun = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call", "5 5:5:0/1:call"];
   await expect.poll(() => outline(stored.database, run.id), patience).toEqual(begun);
 
   desk.release("first");
   await expect(hostedOutput(server, run.id)).resolves.toEqual({ heard: ["first", "second", "third"] });
-  const last = ["6 4:4:0/1:result", "7 4:4:0/2:call", "8 4:4:0/2:result", "9 4:4:0:close"];
-  expect(await outline(stored.database, run.id)).toEqual([...begun.slice(0, 4), "4 4:4:0/0:result", begun[4], ...last]);
+  const last = ["6 5:5:0/1:result", "7 5:5:0/2:call", "8 5:5:0/2:result", "9 5:5:0:close"];
+  expect(await outline(stored.database, run.id)).toEqual([...begun.slice(0, 4), "4 5:5:0/0:result", begun[4], ...last]);
 });

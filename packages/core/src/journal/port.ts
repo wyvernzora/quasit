@@ -1,9 +1,10 @@
 import type { QuasitError } from "../errors.js";
 import type { Json, JsonObject } from "../json.js";
 import type { CallMode } from "../test-run/plan.js";
+import type { TokenUsage } from "../token-usage.js";
 
 /** The version of the order and the form in which an evaluation takes its positions. */
-export const journalProtocol = 4;
+export const journalProtocol = 5;
 
 /** How a call ended, as data. A task's failure never has an `errorText`. */
 export type CallOutcome =
@@ -24,6 +25,14 @@ export type CallResult = CallOutcome & {
    * or was over a limit. Zero when nothing was charged.
    */
   readonly chargedBytes: number;
+};
+
+/** What a request of a task's driver came to. Its output is what `send` resolved with. */
+export type RequestResult = CallOutcome & {
+  /** Whether it was taken from `maxModelRequests`, as 0 or 1. Also 1 if none was left, which ended the task. */
+  readonly requests: number;
+  /** The model tokens that it used, as far as they are known, however it ended. */
+  readonly usage?: TokenUsage;
 };
 
 /** Why a call failed. */
@@ -60,13 +69,17 @@ export interface TaskEntry {
  * breaks its contract, it was cancelled before its turn, or its limit is zero or its caller had stopped, nor, without a
  * clock, if its time was over as soon as its account was made. Nor has the root if its run failed or ran out of time
  * before its tools were bound. A task that is stopped later but before its driver is opened, by its own deadline too,
- * has one.
+ * has one. A request that a task's driver makes itself has an `ask` and an `answer`, as a host tool's call has an open
+ * and a result.
  */
 export interface JournalBodies {
   readonly open: CallOpening;
   readonly enter: TaskEntry;
   readonly result: CallResult;
   readonly close: CallOutcome;
+  /** The request as the driver gave it. */
+  readonly ask: JsonObject;
+  readonly answer: RequestResult;
 }
 
 export type StepKind = keyof JournalBodies;
@@ -83,7 +96,7 @@ export interface SavedStep {
 
 export interface JournalStep<K extends StepKind = StepKind> {
   readonly protocol: number;
-  /** The root is `0`. Each call adds a slash and its number among its caller's calls. */
+  /** The root is `0`. Each call and request adds a slash and its number among those of its task. */
   readonly path: string;
   readonly kind: K;
   readonly subject: {
@@ -94,7 +107,8 @@ export interface JournalStep<K extends StepKind = StepKind> {
     readonly mode?: CallMode;
     /**
      * The call has a result, whose position is the next after its open's: a host tool's, or that of a task which a test
-     * run answers. Both steps have it, and neither step of a call that has a close.
+     * run answers. Both steps have it, and neither step of a call that has a close. An `ask` and its `answer` are such a
+     * pair too.
      */
     readonly leaf?: true;
     /** The exact input of the target, after pins, as it was when the call was issued. Absent only with a `refusal`. */

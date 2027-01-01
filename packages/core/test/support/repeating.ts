@@ -22,7 +22,9 @@ function isBetweenCalls(records: readonly JournalRecord[]) {
   const { kind: lastKind, path: lastPath } = steps.at(-1) ?? { kind: "", path: "" };
   // A task that was just entered has no call under way.
   const place = lastKind === "enter" ? lastPath + "/" : lastPath;
-  const ended = new Set(steps.filter(({ kind }) => kind === "result" || kind === "close").map(({ path }) => path));
+  const ended = new Set(
+    steps.filter(({ kind }) => kind === "result" || kind === "answer" || kind === "close").map(({ path }) => path),
+  );
   return steps.every(({ path }) => ended.has(path) || place.startsWith(path + "/"));
 }
 

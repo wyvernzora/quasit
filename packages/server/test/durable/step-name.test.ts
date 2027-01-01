@@ -30,6 +30,8 @@ it("the name differs with every part of the step", () => {
     name({ path: "0/4" }),
     name({ kind: "open" }),
     name({ kind: "open", subject: ofTask }),
+    name({ kind: "ask" }),
+    name({ kind: "answer" }),
     name({ kind: "enter", subject: ofTask }),
     name({ subject: ofTask }),
     about({ target: "sentinel/set" }),
@@ -83,6 +85,8 @@ it.each([
   ["close", ofTask, "task-close"],
   ["open", subject, "leaf-open"],
   ["result", subject, "leaf-result"],
+  ["ask", subject, "ask"],
+  ["answer", subject, "answer"],
 ] as const)("the name of a step is read back: %s %#", (kind, subject, tag) => {
   for (const [epoch, protocol] of [
     [2, 3],
@@ -193,5 +197,8 @@ it("refuses a deep input whatever ran before", () => {
 });
 
 it("refuses a subject that is too large", () => {
-  expect(refused(() => about({ input: "x".repeat(10_000) })).code).toBe("record_too_large");
+  const input = "x".repeat(10_000);
+  expect(refused(() => about({ input })).code).toBe("record_too_large");
+  // A request to a model has a ceiling of its own.
+  expect(name({ kind: "ask", subject: { ...subject, input } })).toContain(":ask:");
 });

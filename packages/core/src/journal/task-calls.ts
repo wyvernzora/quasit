@@ -11,6 +11,7 @@ import type { JsonObject } from "../json.js";
 import { testCall } from "../test-run/call.js";
 import { describeTool } from "../tools/describe.js";
 
+import { driverRequests } from "./ask.js";
 import { byteCharge } from "./byte-charge.js";
 import { CallQueue, type PendingCall } from "./call-queue.js";
 import { calledTask, taskFailure, unstarted } from "./called-task.js";
@@ -107,13 +108,14 @@ function taskCalls(evaluation: Evaluation, caller: Caller, queue: CallQueue): Ta
   const { deadline } = caller.budget;
   const { signal } = deadline;
   let issued = 0;
+  const nextPath = () => [caller.path, issued++].join("/");
 
   function issue(alias: string, args: JsonObject) {
     const bound = bindings.get(alias);
     if (signal.aborted) {
       return Promise.reject(ungranted(alias));
     }
-    const path = [caller.path, issued++].join("/");
+    const path = nextPath();
     return queue.add(
       bound ? grantedCall(evaluation, caller, path, { alias, bound, args }) : ungrantedCall(caller, path, alias),
     );
@@ -127,6 +129,7 @@ function taskCalls(evaluation: Evaluation, caller: Caller, queue: CallQueue): Ta
       reply.catch(() => undefined);
       return reply;
     },
+    ...driverRequests({ turns: evaluation.turns, budget: caller.budget, queue, nextPath }),
     drained() {
       if (!signal.aborted) {
         queue.reportDrained();

@@ -10,6 +10,7 @@ import type { RunContext } from "../engine/run-setup.js";
 import { failureCode } from "../engine/run-error.js";
 import type { InvocationTrace } from "../history/record.js";
 import { snapshotJson } from "../snapshot-json.js";
+import type { TokenUsage } from "../token-usage.js";
 
 import type { Invocation } from "./interface.js";
 
@@ -26,7 +27,14 @@ export interface TaskCall {
   readonly leaveDriver?: (ended: Promise<void>) => void;
 }
 
-export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "drained" | "startedAt"> {
+export interface Spending {
+  readonly reserved: () => void;
+  readonly used: (usage: TokenUsage) => void;
+}
+
+export interface TaskCalls extends Pick<Invocation, "tools" | "call" | "ask" | "drained" | "startedAt"> {
+  /** Notes what the request under way uses, which a repeated evaluation takes again. */
+  readonly spending?: Spending;
   /**
    * Resolves once the time of the task has begun, with whether that is one time for all that follows. Otherwise its
    * deadline is restarted once the driver is opened. The task may have been stopped by then.
@@ -132,6 +140,7 @@ function invocationHandle({ budget, deadline, calls, trace, options, lifetime }:
     tools: calls.tools,
     call: calls.call,
     ...(calls.drained && { drained: calls.drained }),
+    ...(calls.ask && { ask: calls.ask }),
     ...(trace?.recordMessage && {
       recordMessage(message) {
         if (!lifetime.disposed && !deadline.signal.aborted) {
@@ -140,7 +149,7 @@ function invocationHandle({ budget, deadline, calls, trace, options, lifetime }:
       },
     }),
     reserveModelRequest: () => {
-      budget.reserveModelRequest();
+      budget.reserveModelRequest(calls.spending?.reserved);
     },
     emit(event) {
       if (lifetime.disposed || (deadline.signal.aborted && event.type !== "usage")) {
@@ -148,11 +157,8 @@ function invocationHandle({ budget, deadline, calls, trace, options, lifetime }:
       }
       trace?.emit(event);
       if (event.type === "usage") {
-        try {
-          budget.usage(event.usage);
-        } finally {
-          notify(options.onEvent, { type: "usage", usage: { ...event.usage } });
-        }
+        calls.spending?.used(event.usage);
+        chargeUsage(event.usage, budget, options);
         return;
       }
       if (event.type === "progress") {
@@ -161,6 +167,14 @@ function invocationHandle({ budget, deadline, calls, trace, options, lifetime }:
       notify(options.onEvent, event);
     },
   };
+}
+
+function chargeUsage(usage: TokenUsage, budget: RunBudget, { onEvent }: RunContext) {
+  try {
+    budget.usage(usage);
+  } finally {
+    notify(onEvent, { type: "usage", usage: { ...usage } });
+  }
 }
 
 function acceptInput({ input: accepts, task }: BoundTask, input: JsonObject) {

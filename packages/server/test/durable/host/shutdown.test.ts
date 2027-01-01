@@ -209,7 +209,7 @@ durableTest("a close waits until the result of a call that it cuts off is stored
   expect(shutDown).not.toHaveBeenCalled();
   await accept();
   expect(await closed).toEqual({ status: "stopped" });
-  const after = [...before, "4 4:4:0/0:result"];
+  const after = [...before, "4 5:5:0/0:result"];
   expect(await outline(database, id)).toEqual(after);
   expect(await statusOf(database, id)).toBe("PENDING");
 
@@ -234,7 +234,7 @@ durableTest(
     const begun = () => [prompt, deaf].map(({ waiting }) => waiting.length);
     await expect.poll(begun, patience).toEqual([1, 1]);
     const outlines = () => Promise.all(ids.map(id => outline(database, id)));
-    const steps = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+    const steps = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
     expect(await outlines()).toEqual([steps, steps]);
 
     const shutDown = shutDowns();

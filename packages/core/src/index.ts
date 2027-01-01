@@ -25,7 +25,7 @@ export type {
 } from "./task/manifest.js";
 export { type TaskProblem, TaskRefusal } from "./task/refusal.js";
 export type { TaskDriver, Execution } from "./task/driver.js";
-export type { HostTool, Invocation, DriverEvent, SchemaTier } from "./invocation/interface.js";
+export type { HostTool, Invocation, DriverEvent, DriverRequest, SchemaTier } from "./invocation/interface.js";
 export type { RunReader, RunStore } from "./store/run.js";
 export type { TriggerState, TriggerStore } from "./store/trigger.js";
 export type { LeaseStore } from "./store/lease.js";
@@ -39,7 +39,15 @@ export { limitsFor } from "./budget/limits.js";
 export { evaluateRun, type EvaluatedRun, type EvaluationClock } from "./engine/evaluate.js";
 export type { EvaluationHandle, EvaluationHost } from "./engine/evaluate.js";
 export { type Journal, type JournalBodies, journalProtocol, type JournalStep, ReplayError } from "./journal/port.js";
-export type { CallOpening, CallOutcome, CallResult, Recorded, Refusal, SavedStep } from "./journal/port.js";
+export type {
+  CallOpening,
+  CallOutcome,
+  CallResult,
+  Recorded,
+  Refusal,
+  RequestResult,
+  SavedStep,
+} from "./journal/port.js";
 export type { Answer, CallMode, TestPlan } from "./test-run/plan.js";
 export { compileContract, type EdgeDecorator, type EdgeTool, type IssuedCall } from "./bind/tools.js";
 export type { ToolPolicy, ToolTarget } from "./bind/tools.js";

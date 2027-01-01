@@ -37,7 +37,7 @@ function outlivingTool() {
   return { begun, execute };
 }
 
-const closed = ["4 4:4:0/0:result", "5 4:4:0:close"];
+const closed = ["4 5:5:0/0:result", "5 5:5:0:close"];
 
 durableTest("a run whose root answered in time keeps that when its call ends after its time", async ({ durable }) => {
   const { begun, execute } = outlivingTool();
@@ -87,7 +87,7 @@ durableTest(
     const before = events.length;
     const id = await started(durable, root);
     await expect.poll(() => outline(durable.database, id), patience).toHaveLength(closeOfRoot + 1);
-    expect((await outline(durable.database, id)).at(-1)).toBe("3 4:4:0:close");
+    expect((await outline(durable.database, id)).at(-1)).toBe("3 5:5:0:close");
     expect(await statusOf(durable.database, id)).toBe("PENDING");
     release.open();
     await expect(durable.runs().result(id)).rejects.toThrow("timeout");

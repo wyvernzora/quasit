@@ -91,15 +91,15 @@ async function endsWithNext(taken: Begun, next: HostedProcess) {
   expect(calls(desk)).toEqual(["first", "second"]);
   expect(await outline(database, id)).toEqual([
     ...[
-      "0 4",
-      "1 4:4:0:open",
-      "2 4:4:0:enter",
-      "3 4:4:0/0:call",
-      "4 4:4:0/0:result",
-      "5 4:4:0/1:call",
-      "6 4:4:0/1:result",
+      "0 5",
+      "1 5:5:0:open",
+      "2 5:5:0:enter",
+      "3 5:5:0/0:call",
+      "4 5:5:0/0:result",
+      "5 5:5:0/1:call",
+      "6 5:5:0/1:result",
     ],
-    "7 4:4:0:close",
+    "7 5:5:0:close",
   ]);
   expect(await old.ask("events")).toEqual([lost]);
   expect(old.output() + next.output()).not.toContain('"level":"error"');
@@ -206,5 +206,5 @@ it("a run taken over while an attempt lists a connection for a call is interrupt
     { reason: "unanswered_call", position: 3, path: "0/0", count: 1 },
   ]);
   expect(await storedRun(database, id)).toEqual(ended);
-  expect(await outline(database, id)).toEqual(["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"]);
+  expect(await outline(database, id)).toEqual(["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"]);
 });

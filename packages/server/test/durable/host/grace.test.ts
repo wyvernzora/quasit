@@ -101,7 +101,7 @@ durableTest("a run that goes on beyond the grace records no answer and sends not
   const tasks = [taskOf("root", ["a/one", "a/two"])];
   const id = await startSourced(durable, server, tasks, { handlers: { root: callingBoth } });
   await expect.poll(() => [waiting.length, check.come()], patience).toEqual([1, 1]);
-  const before = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call", "5 4:4:0/1:call"];
+  const before = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call", "5 5:5:0/1:call"];
   await expect.poll(() => outline(durable.database, id), patience).toEqual(before);
 
   const closed = durable.runs().close(4_000);

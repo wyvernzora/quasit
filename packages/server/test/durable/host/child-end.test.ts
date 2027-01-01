@@ -48,9 +48,9 @@ async function heldChild(durable: DurableWorker) {
 }
 
 const whileHeld = [
-  "0 4",
-  ...["1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0:close"],
-  "6 4:4:0/1:call",
+  "0 5",
+  ...["1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:open", "4 5:5:0/0:enter", "5 5:5:0/0:close"],
+  "6 5:5:0/1:call",
 ];
 
 durableTest("a root hears its child's end while that is disposed, and calls only after that", async ({ durable }) => {
@@ -62,7 +62,7 @@ durableTest("a root hears its child's end while that is disposed, and calls only
   });
   expect(heard).toHaveBeenCalledOnce();
   expect(read).toHaveBeenCalledOnce();
-  expect(await outline(durable.database, id)).toEqual([...whileHeld, "7 4:4:0/1:result", "8 4:4:0:close"]);
+  expect(await outline(durable.database, id)).toEqual([...whileHeld, "7 5:5:0/1:result", "8 5:5:0:close"]);
   const close = await savedBody({ id, step: 5, head: { kind: "close", path: "0/0" } });
   expect(close).toMatchObject({ status: "failed", error: "timeout" });
 });

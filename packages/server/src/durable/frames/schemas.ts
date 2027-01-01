@@ -6,8 +6,9 @@ import { maxRunBytes } from "../journal/ceilings.js";
 import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
-import { type FrameKind, retryReasons } from "./kinds.js";
-import { closed, distinct, flag, json, listOf, maxUnits, type Schema, sha256, tagged, text } from "./parts.js";
+import type { FrameKind } from "./kinds.js";
+import { modelAnswer, modelAsk, usage } from "./model-schemas.js";
+import { closed, count, distinct, flag, json, listOf, maxUnits, type Schema, sha256, tagged, text } from "./parts.js";
 import { receipt } from "./receipt.js";
 import { agreeing, heldInOrder } from "./saved-run/rules.js";
 import { savedRun } from "./saved-run/schema.js";
@@ -18,16 +19,6 @@ import { testRules } from "./test-rules.js";
 /** A task can call a tool with any JSON value, which is recorded before the tool's contract refuses it. */
 const anyJson = {};
 const time = { type: "number" };
-const count = { type: "integer", minimum: 0 };
-
-const counts = { input: count, output: count, cacheRead: count, cacheWrite: count, totalTokens: count };
-const breakdowns = { cacheWrite1h: count, reasoning: count, imageOutput: count };
-const usage = {
-  oneOf: [
-    closed({ ...counts, complete: { const: true } }, breakdowns),
-    closed({ complete: { const: false } }, { ...counts, ...breakdowns }),
-  ],
-};
 
 const safeCount = { ...count, maximum: Number.MAX_SAFE_INTEGER };
 const success = { at: time, status: { const: "succeeded" }, output: json };
@@ -48,15 +39,11 @@ const failedCall = {
   dependentSchemas: { errorText: failedTool, handedOff: givenUp },
 };
 
-const part = tagged("type", [
-  closed({ type: { const: "text" }, text }),
-  closed({ type: { const: "toolCall" }, id: text, name: text, arguments: json }, { malformed: flag }),
-]);
-const message = tagged("role", [
-  closed({ role: { enum: ["system", "user"] }, text }),
-  closed({ role: { const: "assistant" }, content: { type: "array", items: part }, stopReason: text }, { usage }),
-  closed({ role: { const: "tool" }, callId: text, name: text, text, isError: { type: "boolean" } }),
-]);
+const requests = { enum: [0, 1] };
+const failedRequest = {
+  ...closed({ ...failure, requests }, { usage, handedOff: flag }),
+  dependentSchemas: { handedOff: givenUp },
+};
 
 const callOptions = {
   revision: text,
@@ -97,8 +84,8 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   enter: closed({ at: safeCount, deadlineAt: safeCount }),
   result: tagged("status", [closed({ ...success, chargedBytes: safeCount }, { operation: receipt }), failedCall]),
   close: tagged("status", [closed(success), closed(failure)]),
-  message: closed({ at: time, message }),
-  retry: closed({ at: time, reason: { enum: retryReasons } }),
+  ask: closed({ at: safeCount, ...modelAsk.required }, modelAsk.optional),
+  answer: tagged("status", [closed({ ...success, output: modelAnswer, requests }, { usage }), failedRequest]),
 };
 
 const keywords = [distinct, maxUnits, rootFirst, heldInOrder, agreeing];

@@ -3,7 +3,7 @@ import { createHmac, hkdfSync } from "node:crypto";
 import type { Json, JournalStep, SavedStep } from "@quasit/core";
 
 import { encodeJson } from "./encode-json.js";
-import { maxNameBytes } from "./journal/ceilings.js";
+import { maxNameBytes, modelStepBytes } from "./journal/ceilings.js";
 import type { KeyRing } from "./key-ring.js";
 import { pathPattern } from "./path.js";
 import { RecordRefusal, refusalCodes } from "./refusal.js";
@@ -12,13 +12,18 @@ const pathRule = new RegExp(pathPattern);
 const isPath = (path: unknown) => typeof path === "string" && pathRule.test(path);
 const isVersion = (value: number) => Number.isSafeInteger(value) && value >= 1;
 
-/** What a step is to its call. A task's open, entry and close span the steps of its calls, a leaf's open and result are adjacent. */
+/**
+ * What a step is to its call. A task's open, entry and close span the steps of its calls, a leaf's open and result are
+ * adjacent, and so are a request to a model and its answer.
+ */
 export const stepTags = {
   taskOpen: "task-open",
   taskEnter: "task-enter",
   taskClose: "task-close",
   leafOpen: "leaf-open",
   leafResult: "leaf-result",
+  ask: "ask",
+  answer: "answer",
 } as const;
 
 /** The parts of a step's name, as they are in it. */
@@ -27,7 +32,7 @@ export interface NamedStep {
   readonly protocol: number;
   readonly path: string;
   readonly tag: (typeof stepTags)[keyof typeof stepTags];
-  /** Equal for the open of a leaf and its result. */
+  /** Equal for the open of a leaf and its result, and for a request and its answer. */
   readonly digest: string;
 }
 
@@ -38,6 +43,8 @@ const tagsInNames = {
   close: stepTags.taskClose,
   call: stepTags.leafOpen,
   result: stepTags.leafResult,
+  ask: stepTags.ask,
+  answer: stepTags.answer,
 } as const;
 
 type TagInName = keyof typeof tagsInNames;
@@ -62,7 +69,7 @@ export interface StepNaming {
   readonly keyId: string;
   /** The ID that the run and its forks share. */
   readonly lineage: string;
-  /** The most bytes the encoded subject may have. */
+  /** The most bytes the encoded subject may have, but that of a request to a model. */
   readonly maxBytes: number;
 }
 
@@ -89,7 +96,7 @@ export function stepNames({ keys, keyId, lineage, maxBytes }: StepNaming) {
   }
   const key = Buffer.from(hkdfSync("sha256", ringKey, lineage, "quasit step names", 32));
   return (step: Step) => {
-    const { epoch, protocol, path, subject } = step;
+    const { epoch, protocol, path, kind, subject } = step;
     const tag = tagOf(step);
     // These are in the name as they are, so anything else in their place would be readable.
     if (!isVersion(epoch) || !isVersion(protocol) || !isPath(path) || !isTag(tag)) {
@@ -99,7 +106,7 @@ export function stepNames({ keys, keyId, lineage, maxBytes }: StepNaming) {
       throw new RecordRefusal(refusalCodes.tooLarge, "the path of a step");
     }
     const digest = createHmac("sha256", key)
-      .update(encodeJson(encodable(subject), maxBytes))
+      .update(encodeJson(encodable(subject), kind === "ask" || kind === "answer" ? modelStepBytes : maxBytes))
       .digest("base64url");
     return [epoch, protocol, path, tag, digest].join(":");
   };

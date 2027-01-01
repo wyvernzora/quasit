@@ -121,7 +121,7 @@ it("a lease that a child task won and lost fails the caller's write, also when t
   await unlock();
   await expect.poll(() => outline(database, id), patience).toHaveLength(11);
   const steps = await outline(database, id);
-  expect(steps.slice(-3)).toEqual(["8 4:4:0/1:call", "9 4:4:0/1:result", "10 4:4:0:close"]);
+  expect(steps.slice(-3)).toEqual(["8 5:5:0/1:call", "9 5:5:0/1:result", "10 5:5:0:close"]);
   const result = await recordedStep(database, id, 9, { kind: "result", path: "0/1" });
   expect(result).toMatchObject({ status: "failed", error: "lease_lost", message: "Lease lost: set" });
   await host.kill();

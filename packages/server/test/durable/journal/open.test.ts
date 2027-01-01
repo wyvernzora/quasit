@@ -56,7 +56,7 @@ durableTest("a run's steps are its discovery and then core's, in core's order", 
     expect(await evaluateRun(host, run, recorded).result).toEqual(output);
   });
   const nameOf = stepNames({ keys: builtRing, keyId: "fake", lineage: id, maxBytes: 100_000 });
-  const names = ["4:discovery", ...steps.map(step => nameOf({ epoch: 4, ...step }))];
+  const names = ["5:discovery", ...steps.map(step => nameOf({ epoch: 5, ...step }))];
   expect(await storedSteps(database, id)).toEqual(names.map((name, step) => [step, name]));
 });
 
@@ -83,10 +83,10 @@ durableTest("a journal records nothing outside its own run", async ({ durable: {
   await run;
   expect(write).not.toHaveBeenCalled();
   expect(await storedSteps(database, id)).toEqual([
-    [0, "4:discovery"],
+    [0, "5:discovery"],
     [1, "outer"],
   ]);
-  expect(await storedSteps(database, other)).toEqual([[0, "4:discovery"]]);
+  expect(await storedSteps(database, other)).toEqual([[0, "5:discovery"]]);
 });
 
 durableTest("a step says when it was issued by the clock of its journal, however late it is written", async () => {
@@ -140,7 +140,7 @@ durableTest("a saved step opens only under its own number and name", async ({ du
   const openAs = (own?: typeof operation) =>
     openFrame(saved?.output, { kind: "open", path: "0", ...(own && { operation: own }) }, sealing);
   await expect(openAs(operation)).resolves.toMatchObject({ name: "a" });
-  for (const other of [undefined, { ...operation, position: 2 }, { ...operation, name: "4:discovery" }]) {
+  for (const other of [undefined, { ...operation, position: 2 }, { ...operation, name: "5:discovery" }]) {
     await expect(openAs(other)).rejects.toThrow("record_unreadable");
   }
 });

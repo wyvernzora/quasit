@@ -3,7 +3,7 @@ import { ReplayError } from "@quasit/core";
 import { type NamedStep, stepTags } from "../step-name.js";
 
 import type { Evidence } from "./evidence.js";
-import { isPair, unpaired } from "./scan.js";
+import { isPair, isPaired, unpaired } from "./scan.js";
 
 /** A saved step at its position after the discovery. */
 export interface TreeStep {
@@ -30,7 +30,7 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 const callOpenedBy = (open: TreeStep): Call => ({
   open,
-  isLeaf: open.step.tag === stepTags.leafOpen,
+  isLeaf: isPaired(open.step.tag),
   isEntered: false,
   isClosed: false,
   unclosedTasks: 0,
@@ -48,7 +48,7 @@ const misplaced = ({ position, step: { tag, path } }: TreeStep) =>
 export class CallTree {
   readonly #evidence: Evidence;
   readonly #calls = new Map<string, Call>();
-  /** The open of a tool's call right before, whose result belongs at the next position. */
+  /** The open of a tool's call, or a request to a model, right before, whose result belongs at the next position. */
   #unanswered: TreeStep | undefined;
   #lastPosition = 0;
   #hasGap = false;
@@ -111,6 +111,7 @@ export class CallTree {
     switch (at.step.tag) {
       case stepTags.taskOpen:
       case stepTags.leafOpen:
+      case stepTags.ask:
         this.#open(at);
         return;
       case stepTags.taskEnter:
@@ -126,7 +127,7 @@ export class CallTree {
 
   #open(at: TreeStep) {
     const { path, tag } = at.step;
-    const isLeaf = tag === stepTags.leafOpen;
+    const isLeaf = isPaired(tag);
     const isRoot = path === rootPath;
     if (this.#calls.has(path) || isRoot !== (at.position === 1) || (isRoot && isLeaf)) {
       throw misplaced(at);

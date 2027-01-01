@@ -84,7 +84,7 @@ const outline = async (database: string, id: string) =>
 durableTest("a run without sources records that first, and core's steps from the next on", async ({ durable }) => {
   const id = await startSourced(durable, serverOf(scripted({})), [taskOf("root")]);
   expect(await outputOfRun(durable, id)).toEqual({});
-  expect(await outline(durable.database, id)).toEqual(["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0:close"]);
+  expect(await outline(durable.database, id)).toEqual(["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0:close"]);
   expect(await recordedListing(id)).toEqual([]);
 });
 
@@ -126,13 +126,13 @@ durableTest(
     ]);
     expect(await outline(durable.database, id)).toEqual([
       ...[
-        "0 4",
-        "1 4:4:0:open",
-        "2 4:4:0:enter",
-        "3 4:4:0/0:call",
-        "4 4:4:0/0:result",
-        "5 4:4:0/1:call",
-        "7 4:4:0/2:call",
+        "0 5",
+        "1 5:5:0:open",
+        "2 5:5:0:enter",
+        "3 5:5:0/0:call",
+        "4 5:5:0/0:result",
+        "5 5:5:0/1:call",
+        "7 5:5:0/2:call",
       ],
     ]);
   },
@@ -197,13 +197,13 @@ durableTest("a discovery that failed in time is why the run ends, also by an att
     const id = await startSourced(durable, serverOf(world, { policy }), [taskOf("root", ["a/one"])]);
     await closed;
     expect(await statusOf(durable.database, id)).toBe("PENDING");
-    expect(await outline(durable.database, id)).toEqual(["0 4"]);
+    expect(await outline(durable.database, id)).toEqual(["0 5"]);
     onTestFinished(runsTime.reset);
     runsTime.block(600_000);
     await durable.launch();
     durable.runs().ready();
     await expect(durable.runs().result(id)).rejects.toThrow("internal");
-    expect(await outline(durable.database, id)).toEqual(["0 4"]);
+    expect(await outline(durable.database, id)).toEqual(["0 5"]);
   });
   expect(policy).toHaveBeenCalledOnce();
   expect(log).toContain('"msg":"run not evaluated"');

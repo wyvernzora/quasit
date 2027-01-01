@@ -50,7 +50,7 @@ async function begun(call: string, held: Held) {
   return { database, id: run.id, host };
 }
 
-const opened = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+const opened = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
 
 /** Have two hosts take the run up in turn, neither of which may do anything for it but end it. */
 async function takenUpTwice(database: string, id: string) {
@@ -106,7 +106,7 @@ it.each(writes)("$what is not made when the host dies before its commit, nor whe
 
 it.each(writes)("$what is not repeated when the host dies after its result is stored", async write => {
   const { database, id, host } = await begun(write.call, { at: "after", step: 4 });
-  const answered = [...opened, "4 4:4:0/0:result"];
+  const answered = [...opened, "4 5:5:0/0:result"];
   await expect.poll(() => outline(database, id), patience).toEqual(answered);
   const before = await stored(database);
   await host.kill();

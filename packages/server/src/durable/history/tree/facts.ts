@@ -1,6 +1,6 @@
 import type { Json, RecordedMessage, RunOutcome, RunSummary, TokenUsage } from "@quasit/core";
 
-import type { RetryBody } from "../../frames/kinds.js";
+import type { ModelAsk } from "../../frames/model.js";
 
 /** Content, with whether the run was allowed to record it for people when it was made. */
 export type Restricted<T> =
@@ -41,7 +41,7 @@ export interface RetryFact extends Fact {
   readonly type: "retry";
   /** The attempt that the retry leads to. */
   readonly attempt: number;
-  readonly reason: RetryBody["reason"];
+  readonly reason: NonNullable<ModelAsk["retry"]>;
 }
 
 export interface CloseFact extends Fact {

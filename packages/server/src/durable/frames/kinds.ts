@@ -1,16 +1,8 @@
-import type {
-  Contract,
-  ConversationMessage,
-  JsonObject,
-  QuasitError,
-  Recorded,
-  SchemaTier,
-  TaskLimits,
-  TestPlan,
-} from "@quasit/core";
+import type { Contract, JsonObject, QuasitError, Recorded, SchemaTier, TaskLimits, TestPlan } from "@quasit/core";
 
 import type { LeaseRecord } from "../../engine/tools/private/leases.js";
 
+import type { AnswerBody, AskBody } from "./model.js";
 import type { SavedRunBody } from "./saved-run/body.js";
 
 /** All of a tool but what executes it, so that a saved call can be checked once the tool has changed or is gone. */
@@ -93,20 +85,6 @@ export interface EnvelopeBody {
   readonly terms: Terms;
 }
 
-/** One message of an inference task's conversation. */
-export interface MessageBody {
-  readonly at: number;
-  readonly message: ConversationMessage;
-}
-
-export const retryReasons = ["provider", "validation", "missing", "batch", "compaction", "other"] as const;
-
-/** A task tried again. It is no evidence that a request was sent. */
-export interface RetryBody {
-  readonly at: number;
-  readonly reason: (typeof retryReasons)[number];
-}
-
 /**
  * What the run binds of one source: the tools in the source's order, and what the policy answered for each binding of
  * one of them. A tool that the source does not have is just missing.
@@ -174,8 +152,8 @@ export type ResultBody = Recorded<"result"> & {
 
 /**
  * The body of each kind of frame. Those that core records have the time at which the step took its position: for an
- * open and for a host tool's result when the call was issued, for a task's entry when its time began and for its close
- * when it ended.
+ * open, for a host tool's result and for both steps of a request to a model when that was issued, for a task's entry
+ * when its time began and for its close when it ended.
  */
 export interface FrameBodies {
   readonly envelope: EnvelopeBody;
@@ -186,8 +164,8 @@ export interface FrameBodies {
   readonly enter: Recorded<"enter">;
   readonly result: ResultBody;
   readonly close: Recorded<"close">;
-  readonly message: MessageBody;
-  readonly retry: RetryBody;
+  readonly ask: AskBody;
+  readonly answer: AnswerBody;
 }
 
 export type FrameKind = keyof FrameBodies;

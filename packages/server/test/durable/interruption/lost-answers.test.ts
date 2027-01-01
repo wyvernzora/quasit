@@ -100,7 +100,7 @@ const calling = (name: string, tool: string, input: string) =>
   );
 
 const mark = { reason: "unanswered_call", position: 3, path: "0/0", count: 1 };
-const begun = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+const begun = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
 
 it("a call is sent once if its answer was lost, whether the host goes on or is killed twice", async () => {
   const stored = await hostedDatabase();

@@ -1310,16 +1310,16 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   call made, whether the run's time is over or not. The first of these reasons that applies is stored with it,
   each with the first saved step that shows it and how many do:
 
-  | Reason            | A saved step shows it                                                                    |
-  | ----------------- | ---------------------------------------------------------------------------------------- |
-  | `unanswered_call` | The open of a call of a tool that has no saved result, so nobody can tell if it was made |
-  | `time_refusal`    | The open of a call that was refused because its caller's time was over                   |
-  | `timeout`         | The result of a call, or the end of a task, that failed with `timeout`                   |
-  | `cancellation`    | The result of a call, or the end of a task, that was cancelled                           |
-  | `ambiguous_stop`  | The open of a task that has not ended, or the discovery if there is none, counted once   |
+  | Reason            | A saved step shows it                                                                  |
+  | ----------------- | -------------------------------------------------------------------------------------- |
+  | `unanswered_call` | The open of a call of a tool, or a request to a model, that has no saved result        |
+  | `time_refusal`    | The open of a call that was refused because its caller's time was over                 |
+  | `timeout`         | The result of a call, or the end of a task, that failed with `timeout`                 |
+  | `cancellation`    | The result of a call, or the end of a task, that was cancelled                         |
+  | `ambiguous_stop`  | The open of a task that has not ended, or the discovery if there is none, counted once |
 
-  The first reason holds also for a call that only reads, that a test run answers or that never left the
-  server, and also if the end of the root was saved. The steps of calls made side by side are stored at the
+  Nobody can tell of the first whether the call was made. It holds also for a call that only reads, that a test
+  run answers or that never left the server, and also if the end of the root was saved. The steps of calls made side by side are stored at the
   same time, so one can be missing before another, which makes a run no less interrupted. A step without one
   that is always stored before it, such as its caller's entry, is not of one run, as below.
 
@@ -3797,23 +3797,31 @@ read from the configuration, and no run that it serves goes through them.
   before a refusal. Whoever seals or opens a frame names its ceiling. The encoded text can be longer
   than what it came from, since a number such as `1e20` is written out in 21 digits.
 - **Frames.** Each record is a frame of one kind: a run's `envelope` and `discovery`, a call's `open`,
-  `enter`, `result` or `close`, a `message` and a `retry`. The four of a call hold what core records at
-  that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
-  that is when the call was issued, for an `enter` when the time of the task began, for a `close` when
-  it ended. An `enter` has only that and `deadlineAt`, until when the task may run, both in whole
-  milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
+  `enter`, `result` or `close`, and a model request's `ask` and `answer`. All but the first two hold what core
+  records at that kind of step, and `at`, the time when the step took its position: for an `open` and a `result`
+  that is when the call was issued, for an `ask` and an `answer` when the request was, for an `enter` when the
+  time of the task began, for a `close` when it ended. An `enter` has only that and `deadlineAt`, until when the
+  task may run, both in whole milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
   `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
   refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
-  version, now 10, and a frame of another version does not open. Only the argument of a
+  version, now 11, and a frame of another version does not open. Only the argument of a
   [run of saved tasks](#starts-of-runs-of-saved-tasks) has its own, now 1, so that a change of the others leaves
   it readable. The server adds one member of its own to what
   core records: `timeRefusal: true` in the `open` of a call that was refused because its caller's time was
   over, which core does not get back. Any other `open` lacks it, and no other kind may have it, nor the root.
+- **Requests to models.** An `ask` says what one request asks: its number among those of its task, from 0, the
+  `provider` and the `model`, whether it is for a `summary`, the reason of a `retry`, the options, system prompt and
+  tools as its `head`, and the messages. Only what differs from the request before it is kept: a `head` that is the
+  same is left out, and of the messages only those after the first `kept` ones, which both begin with. So the
+  conversation is all `messages` in order, each after the `kept` of the one before. An `ask` has no
+  header, address, credential or ID of a session. An `answer` is one of the three that the
+  [driver](../driver-inference/README.md#recorded-answers) makes, or how the request failed. Both are of the
+  request alone, so `maxBytes` does not bound them: each may take 16 MiB, for which the step has 25,231,360 bytes.
 - **Calls that were handed over.** A `result` with the code `timeout` or `cancelled` has `handedOff: true` if the
   request of the call to a [connection](#a-check-before-each-request) was handed over to be sent, so that it may have
   taken effect. That also holds if the whole answer came too late, or if the task returned without waiting for the
-  call. It lacks the mark if only the session was set up, the tools were listed or the call was refused before it was
-  sent. Core does not get the mark back, and a task is told nothing of it.
+  call. An `answer` has it likewise. It lacks the mark if only the session was set up, the tools were listed or the
+  call was refused before it was sent. Core does not get the mark back, and a task is told nothing of it.
 - **Receipts.** The server adds one to the `result` of a call that acted on the
   [private state](#sources-of-tools) of a test run, as `operation`, and core does not get it back either. It is
   there whatever the result says, since a call can run out of time or of bytes after it was applied. It has the
@@ -3833,10 +3841,10 @@ read from the configuration, and no run that it serves goes through them.
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.
 - **Step names.** A step is stored under two versions, its path, a tag and a keyed digest of its
-  subject, which reveals nothing of it. The tag is the step's kind, `enter`, `result` or `close`, and for an open it is
-  `call` when a result belongs right after it, stored or not, and `open` when the call has a close, as a
-  task's has. So the names alone tell which calls were opened and have no result. The versions are the
-  server's epoch and core's
+  subject, which reveals nothing of it. The tag is the step's kind, `enter`, `result`, `close`, `ask` or `answer`, and
+  for an open it is `call` when a result belongs right after it, stored or not, and `open` when the call
+  has a close, as a task's has. So the names alone tell which calls were opened and have no result, and which requests
+  no answer. The versions are the server's epoch and core's
   `journalProtocol`, both positive integers. The subject is all that
   [core](../core/README.md#evaluating-a-run-against-a-journal) puts in it: the alias, the target, its
   revision, the mode, whether the call has a result, the exact input, whether that conflicts with a pin, a

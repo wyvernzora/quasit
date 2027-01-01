@@ -26,9 +26,9 @@ const calls = [
   { what: "a read", call: `tools.get({ key: "one" })`, answer: { found: false } },
 ];
 
-const opened = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
-const answered = [...opened, "4 4:4:0/0:result"];
-const ended = [...answered, "5 4:4:0/1:call", "6 4:4:0/1:result", "7 4:4:0:close"];
+const opened = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
+const answered = [...opened, "4 5:5:0/0:result"];
+const ended = [...answered, "5 5:5:0/1:call", "6 5:5:0/1:result", "7 5:5:0:close"];
 
 const unanswered = { reason: "unanswered_call", position: 3, path: "0/0", count: 1 };
 const inRoot = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
@@ -37,13 +37,13 @@ it.each(calls)("$what on private state is not repeated, wherever its host is kil
   const host = await hostToKill();
   const start = (cut: { before?: number; after?: number }) => host.start(calling(call), cut, {}, test);
   const beforeResult = await start({ before: 4 });
-  await host.stopped(beforeResult, "4 4:4:0/0:result");
+  await host.stopped(beforeResult, "4 5:5:0/0:result");
   await host.saved(beforeResult, opened);
   const afterResult = await start({ after: 4 });
-  await host.stopped(afterResult, "4 4:4:0/0:result");
+  await host.stopped(afterResult, "4 5:5:0/0:result");
   await host.saved(afterResult, answered);
   const afterClose = await start({ after: 7 });
-  await host.stopped(afterClose, "7 4:4:0:close");
+  await host.stopped(afterClose, "7 5:5:0:close");
   await host.saved(afterClose, ended);
   const result = await recordedStep(host.database, afterResult, 4, { kind: "result", path: "0/0" });
   expect(result).toMatchObject({ status: "succeeded", output: answer, operation: { order: 0 } });

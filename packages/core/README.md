@@ -380,6 +380,16 @@ uncharged. A tool must return an answer of its own each time: of one object that
 return and change, both get what it held last. If the process dies, all calls that had begun and not had
 their turns are left without a result.
 
+A driver can ask for something itself with `invocation.ask?.({ target, input }, send)`, as the
+[inference driver](../driver-inference/README.md#recorded-answers) asks a model. Such a request is numbered among the
+task's calls and takes two positions when it is issued, an `ask` with the `input` and an `answer`. `send` runs when the
+request has its turn, inside the write of the `answer`, with the request's path in the run and the recorded time of its
+`ask`. It is not called if the answer is saved. What the request uses is told as in any other run, by
+`invocation.reserveModelRequest?.()` and a `usage` event, before `send` settles. The `answer` says how the
+request ended, as a call's result does, and has beside that `requests` and the `usage`. `requests` is 1 if the driver reserved the request, also where
+none was left of `maxModelRequests` and that ended the task, and otherwise 0. It is charged to no `maxBytes`. The driver
+issues nothing else until it has the answer, and need not report that it is drained.
+
 A task takes one more position, an `enter`, when it has its turn, and its time begins then. That is
 after its caller has issued all it could, so a child's `enter` can come long after its open. The driver
 is opened once the `enter` is written, unless the task was stopped by then, by its own deadline too. A
@@ -440,6 +450,8 @@ driver, so a driver that changes either later changes nothing of how its task en
 A repeated evaluation keeps these promises:
 
 - A call whose result is saved is not made again. The task gets the saved result.
+- A request of a driver whose answer is saved is not sent again. The driver gets the saved answer, and its `requests`
+  and `usage` are spent again, so a limit that it passed stops the task again.
 - Nothing new is made or written until every saved position was issued again under its saved name.
 - A failed call is saved as its code, its message, cut to 1,024 characters, and the text the tool
   [reported](#tool-errors), if any. The task gets the failure from that, the first time too, so it
@@ -469,10 +481,10 @@ A step's name covers the version of this order (`journalProtocol`), the call's p
 step and its subject, whose members are:
 
 - `alias`, the binding that the task called, since two can lead to one target. The root has none.
-- `target`, and `revision` when the target is a task.
+- `target`, and `revision` when the target is a task. That of a request is what its driver gave.
 - `mode`, how a test run answers the call.
-- `leaf`, `true` in the open and the result of a call that has both, which are then at adjacent positions. A
-  call that has a close instead lacks it. It follows from which positions the call took, not from the name or
+- `leaf`, `true` in the open and the result of a call that has both, which are then at adjacent positions, and in an
+  `ask` and its `answer`. A call that has a close instead lacks it. It follows from which positions the call took, not from the name or
   the kind of its target: a task that a test run answers has a result, and a task's call that was refused has a
   close.
 - `input`, the exact input after pins, as it was when the call was issued, any JSON value a task sends
@@ -546,8 +558,8 @@ begun may still be going on after `settled`, which does not wait for it.
 
 It does not promise more than that:
 
-- A tool that did its work without its result being saved is called again. A host that must not repeat a
-  call has to look for one without a result before it evaluates the run, as the server's
+- A tool that did its work without its result being saved is called again, and so is a driver's `send`. A
+  host that must not repeat a call has to look for one without a result before it evaluates the run, as the server's
   [durable runs](../server/README.md#evaluated-runs) do.
 - A call that was issued and whose open was not saved left no trace. The repeated evaluation makes
   whatever is issued in its place, and nothing notices if that is another call.

@@ -113,8 +113,10 @@ export class RunBudget {
     return hadRoom;
   }
 
-  reserveModelRequest() {
+  /** `onDebit` is called once only what is left decides whether the request is let through. */
+  reserveModelRequest(onDebit?: () => void) {
     this.deadline.check();
+    onDebit?.();
     for (const account of this.#accounts) {
       if (!account.#left.maxModelRequests) {
         account.deadline.exhaust("maxModelRequests");

@@ -31,6 +31,8 @@ const kinds = {
   [stepTags.taskClose]: "close",
   [stepTags.leafOpen]: "open",
   [stepTags.leafResult]: "result",
+  [stepTags.ask]: "ask",
+  [stepTags.answer]: "answer",
 } as const;
 
 /** A saved step of a run that was opened for its own number, name and place. */
@@ -49,12 +51,18 @@ export async function openStep(saved: SavedOperation, sealing: FrameSealing): Pr
   return { position, step, body };
 }
 
-/** Whether the two are the open and the result of one tool's call, which are saved side by side. */
+/** The tag of the step that is saved right after one of these. */
+const ends: Partial<Record<NamedStep["tag"], NamedStep["tag"]>> = {
+  [stepTags.leafOpen]: stepTags.leafResult,
+  [stepTags.ask]: stepTags.answer,
+};
+
+/** Whether a step of this tag has its end right after it. */
+export const isPaired = (tag: NamedStep["tag"]) => ends[tag] !== undefined;
+
+/** Whether the two are the open and the result of one tool's call, or a request to a model and its answer. */
 export const isPair = (open: NamedStep, result: NamedStep) =>
-  open.tag === stepTags.leafOpen &&
-  result.tag === stepTags.leafResult &&
-  open.path === result.path &&
-  open.digest === result.digest;
+  isPaired(open.tag) && ends[open.tag] === result.tag && open.path === result.path && open.digest === result.digest;
 
 export const unpaired = (position: number, { tag, path }: NamedStep) =>
   new ReplayError(

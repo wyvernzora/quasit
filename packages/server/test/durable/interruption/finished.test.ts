@@ -38,7 +38,7 @@ durableTest.for<[string, Handler, unknown]>([
     const server = { connections, tools: [], policy: () => true, checkOwner: () => Promise.resolve() };
     const id = await startSourced(durable, server, [taskOf("root")], { handlers: { root }, disposing: held.pass });
     await expect.poll(held.come, patience).toBe(1);
-    await expect.poll(async () => (await outline(database, id)).at(-1), patience).toBe("3 4:4:0:close");
+    await expect.poll(async () => (await outline(database, id)).at(-1), patience).toBe("3 5:5:0:close");
     const steps = await outline(database, id);
     const { closed } = await cutOff(durable.runs());
     held.open();

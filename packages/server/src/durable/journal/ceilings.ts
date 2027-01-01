@@ -30,6 +30,15 @@ export const receiptRoom = 131_072;
 const longestText = (maxBytes: number) => Math.ceil(maxBytes * 1.5);
 
 /**
+ * The most bytes that the JSON text of a request to a model or of the response to it may have. A conversation is not
+ * charged to a run's `maxBytes`. To copy, hash and seal more would hold up the whole process for too long.
+ */
+export const maxModelBytes = 16_777_216;
+
+/** The ceiling of the records of a request to a model and of its subject. */
+export const modelStepBytes = longestText(maxModelBytes) + besideValues;
+
+/**
  * The ceilings of a run's records. Values of at most `maxBytes` bytes each do not exceed them while the path and the
  * names fit in their room.
  */

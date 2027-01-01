@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 
-import { type Json, limitsFor } from "@quasit/core";
+import { limitsFor } from "@quasit/core";
 
-import { encodeJson } from "../../../src/durable/encode-json.js";
 import type { FrameBodies, FrameKind } from "../../../src/durable/frames/kinds.js";
 import { frameVersion, openFrame, sealFrame } from "../../../src/durable/frames/seal.js";
 import { sealRecord } from "../../../src/durable/sealed-record.js";
@@ -63,7 +62,7 @@ const lease = { key: "\u0000", id: "00000000-0000-4000-8000-00000000000a" };
 const win = { ...lease, expiresAt: at + 1000, position: 999 };
 const receipt = { at, order: 0, input: sha256, outcome: { status: "succeeded", digest: sha256 } } as const;
 
-const retry = { at, reason: "provider" } as const;
+const ask = { attempt: 0, provider: "acme", model: "large", summary: false, kept: 0, messages: [] } as const;
 const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   envelope: [
     { task: "jobs/one", input: value, limits: { ...limits, maxTokens: Number.MAX_SAFE_INTEGER }, snapshot, terms },
@@ -140,24 +139,23 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
     { at, status: "succeeded", output: value },
     { at, status: "failed", error: "limit", message: "Task failed: a" },
   ],
-  message: [
-    { at, message: { role: "system", text: "a" } },
-    { at, message: { role: "user", text: "" } },
-    {
-      at,
-      message: {
-        role: "assistant",
-        content: [
-          { type: "text", text: "b" },
-          { type: "toolCall", id: "1", name: "kv", arguments: value, malformed: true },
-        ],
-        stopReason: "toolUse",
-        usage,
-      },
-    },
-    { at, message: { role: "tool", callId: "1", name: "kv", text: "c", isError: false } },
+  ask: [
+    { at, ...ask, retry: "provider", head: { options: { reasoning: "low" }, systemPrompt: "a", tools: [value] } },
+    { at, ...ask, attempt: 1, summary: true, head: { options: {} }, kept: 2, messages: [value] },
+    { at, ...ask },
   ],
-  retry: [retry],
+  answer: [
+    { at, status: "succeeded", output: { response: value }, requests: 1, usage },
+    { at, status: "succeeded", output: { response: {}, failure: { category: "auth" } }, requests: 1 },
+    {
+      ...{ at, status: "succeeded", requests: 1, usage: { complete: false } },
+      output: { response: {}, failure: { category: "other", overflow: true, retryable: true } },
+    },
+    { at, status: "succeeded", output: { unsent: "connection" }, requests: 1 },
+    { at, status: "succeeded", output: { lost: true }, requests: 1, usage: { complete: false } },
+    { at, status: "failed", error: "limit", message: "Too long", requests: 0 },
+    { at, status: "cancelled", error: "cancelled", message: "", requests: 1, handedOff: true },
+  ],
 };
 const cases = (Object.keys(bodies) as FrameKind[]).flatMap(kind => bodies[kind].map(body => [kind, body] as const));
 
@@ -169,13 +167,14 @@ function sealAnything(frame: unknown, kind: FrameKind = "open") {
 
 const openRefusal = (sealed: string, kind: FrameKind = "open") => refusal(openFrame(sealed, { kind, path }, sealing));
 
-it.each(cases)("a frame of kind %s comes back as it was", async (kind, body) => {
-  const opened = await openFrame(await sealFrame({ kind, path }, body, sealing), { kind, path }, sealing);
-  expect(opened).toEqual(body);
-  // Key order too, which `toEqual` does not compare.
-  const text = (of: unknown) => encodeJson(of as Json, 10_000);
-  expect(text(opened)).toBe(text(body));
-});
+/** To the sign of a zero, which the text does not have, and the order of names, which the comparison does not see. */
+async function comesBack(kind: FrameKind, body: object) {
+  const opened = await openFrame(await sealFrame({ kind, path }, body as never, sealing), { kind, path }, sealing);
+  expect(opened).toStrictEqual(body);
+  expect(JSON.stringify(opened)).toBe(JSON.stringify(body));
+}
+
+it.each(cases)("a frame of kind %s comes back as it was", comesBack);
 
 const zeros = { positive: 0, negative: -0, listed: [-0, 0] };
 const text = '\ud800 \u0000 \u001f " \\ \u2028 é 😀';
@@ -183,7 +182,6 @@ const message = "\u0000".repeat(1024);
 
 it.each<[string, FrameKind, object]>([
   ["an open", "open", { at, name: text, driver: "host", input: { zeros, [text]: text } }],
-  ["the open of a refused call", "open", { at, name: "a", driver: "host" }],
   ["the open of a call with an input that is no object", "open", { at, name: "a", driver: "host", input: [-0] }],
   ["a result", "result", { at, status: "succeeded", output: { zeros, [text]: text }, chargedBytes: 0 }],
   [
@@ -202,21 +200,7 @@ it.each<[string, FrameKind, object]>([
     { at, status: "failed", error: "tool", message: "", errorText: "😀".repeat(512), chargedBytes: 2048 },
   ],
   ["a close", "close", { at, status: "succeeded", output: { zeros, [text]: text } }],
-])("%s comes back exactly, to the sign of a zero and a lone surrogate", async (_, kind, body) => {
-  const sealed = await sealFrame({ kind, path }, body as never, sealing);
-  expectIdentical(await openFrame(sealed, { kind, path }, sealing), body);
-});
-
-function expectIdentical(opened: unknown, given: unknown) {
-  if (typeof given !== "object" || given === null) {
-    expect(Object.is(opened, given), `${String(opened)} is ${String(given)}`).toBe(true);
-    return;
-  }
-  expect(Object.keys(opened as object)).toEqual(Object.keys(given));
-  for (const [key, member] of Object.entries(given)) {
-    expectIdentical((opened as Record<string, unknown>)[key], member);
-  }
-}
+])("%s comes back exactly, to the sign of a zero and a lone surrogate", (_, kind, body) => comesBack(kind, body));
 
 it("a frame does not open as another kind, at another path or for another lineage", async () => {
   const sealed = await sealFrame({ kind: "open", path }, { at, name: "a", driver: "host" }, sealing);
@@ -378,9 +362,17 @@ it.each([
   ["close", { at, status: "failed", error: "tool", message: "", chargedBytes: 0 }],
   ["close", { at, status: "failed", error: "tool", message: "", errorText: "sentinel" }],
   ["close", { at, status: "succeeded", output: {}, usage }],
-  ["message", { at, message: { role: "sentinel" } }],
-  ["message", { at, message: { role: "assistant", content: [{ type: "sentinel" }], stopReason: "stop" } }],
-  ["retry", { at, reason: "sentinel" }],
+  ["ask", { at, ...ask, retry: "sentinel" }],
+  ["ask", { at, ...ask, head: { systemPrompt: "sentinel" } }],
+  ["ask", { at, ...ask, messages: ["sentinel"] }],
+  ...[{ sentinel: 1 }, { lost: false }, { unsent: "sentinel" }, { response: {}, lost: true }].map(output => [
+    "answer",
+    { at, status: "succeeded", output, requests: 1 },
+  ]),
+  ["answer", { at, status: "succeeded", output: { response: {}, failure: { category: "sentinel" } }, requests: 1 }],
+  ["answer", { at, status: "succeeded", output: { response: {} }, requests: 2 }],
+  ["answer", { at, status: "succeeded", output: { response: {} } }],
+  ["answer", { at, status: "failed", error: "tool", message: "", requests: 1, handedOff: true }],
   ["envelope", { task: "sentinel", input: {}, limits, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits, snapshot: { ...snapshot, overlayDigest: sha256 }, terms: none }],
   ...wrongPins.map(wrong => ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: wrong }, terms: none }]),
@@ -452,7 +444,7 @@ it("a record that is not JSON, or not a frame, is refused without a word of it",
 
 it("a frame at a path that is none is refused without a word of it", async () => {
   for (const wrong of ["", "1", "0/", "0/01", "0/sentinel", "0\n"]) {
-    const refused = await refusal(sealFrame({ kind: "retry", path: wrong }, retry, sealing));
+    const refused = await refusal(sealFrame({ kind: "ask", path: wrong }, { at, ...ask }, sealing));
     expect(refused.message).toBe("record_invalid: #/properties/path/pattern");
   }
 });
@@ -464,4 +456,8 @@ it("a frame's ceiling holds for writing and reading", async () => {
   expect((await refusal(sealFrame(at0, body, small))).code).toBe("record_too_large");
   const sealed = await sealFrame(at0, body, sealing);
   expect((await refusal(openFrame(sealed, at0, small))).code).toBe("record_too_large");
+  // The steps of a request to a model have one of their own.
+  const answer = { at, status: "succeeded", output: { response: body.input }, requests: 1 } as const;
+  const answered = { kind: "answer", path: "0/0" } as const;
+  expect(await openFrame(await sealFrame(answered, answer, small), answered, small)).toEqual(answer);
 });

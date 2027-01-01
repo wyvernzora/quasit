@@ -24,6 +24,8 @@ const enter = step("enter");
 const close = step("close");
 const call = step("call");
 const result = step("result");
+const ask = step("ask");
+const answer = step("answer");
 const refused = (saved: Saved): Saved => ({ ...saved, isRefused: true });
 const successful = (saved: Saved): Saved => ({ ...saved, isSuccess: true });
 
@@ -51,6 +53,7 @@ it.each<[string, Saved[]]>([
       ...[result(8, "0/0/0"), close(9, "0/2"), close(10, "0/0"), close(11, "0")],
     ],
   ],
+  ["answered requests", [...root, ask(3, "0/0"), answer(4, "0/0"), ask(5, "0/1"), answer(6, "0/1"), close(7, "0")]],
   ["a refused task", [...root, refused(open(3, "0/0")), close(4, "0/0"), close(5, "0")]],
 ])("a run with %s is complete", (_, saved) => {
   expect(treeOf(saved)).toMatchObject({ isClosed: true, hasGap: false });
@@ -70,6 +73,7 @@ it.each<[string, Saved[], object]>([
   ["tasks in one another", [...root, open(3, "0/0"), enter(4, "0/0"), open(5, "0/0/0")], unfinished(1, "0", 3)],
   ["a task that ended", [...root, open(3, "0/0"), close(4, "0/0")], unfinished(1, "0")],
   ["a call at the end", [...root, call(3, "0/0")], unanswered(3, "0/0")],
+  ["a request at the end", [...root, ask(3, "0/0")], unanswered(3, "0/0")],
   ["a refused call", [...root, refused(call(3, "0/0"))], unanswered(3, "0/0")],
   ["calls before later steps", [...root, call(3, "0/0"), call(5, "0/1"), open(7, "0/2")], unanswered(3, "0/0", 2)],
   ["a task after one that is missing", [...root, open(4, "0/1"), enter(6, "0/1")], unfinished(1, "0", 2)],
@@ -121,6 +125,8 @@ it.each<[string, Saved[], string]>([
   ["a result without its open", [...root, result(5, "0/1")], unpaired("5: leaf-result of 0/1")],
   ["a result after a task's open", [...root, open(3, "0/0"), result(4, "0/0")], unpaired("4: leaf-result of 0/0")],
   ["another step in a result's place", [...root, call(3, "0/0"), call(4, "0/1")], unpaired("3: leaf-open of 0/0")],
+  ["a call's result after a request", [...root, ask(3, "0/0"), result(4, "0/0")], unpaired("3: ask of 0/0")],
+  ["an answer after a call", [...root, call(3, "0/0"), answer(4, "0/0")], unpaired("3: leaf-open of 0/0")],
   ["a result of another path", [...root, call(3, "0/0"), result(4, "0/1")], unpaired("3: leaf-open of 0/0")],
   ["a result of another digest", [...root, call(3, "0/0"), result(4, "0/0", "b")], unpaired("3: leaf-open of 0/0")],
 ])("%s is refused", (_, saved, reason) => {

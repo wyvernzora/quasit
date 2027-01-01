@@ -1,7 +1,7 @@
 import type { Json } from "@quasit/core";
 
 import { encodeJson } from "../encode-json.js";
-import { receiptRoom } from "../journal/ceilings.js";
+import { modelStepBytes, receiptRoom } from "../journal/ceilings.js";
 import type { KeyRing } from "../key-ring.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 import { openRecord, type Operation, sealRecord } from "../sealed-record.js";
@@ -10,7 +10,7 @@ import type { FrameBodies, FrameKind } from "./kinds.js";
 import { checkRules } from "./schemas.js";
 
 /** The version of every kind's schema but `run`. Any change to one of these is another version of them all. */
-export const frameVersion = 10;
+export const frameVersion = 11;
 
 /**
  * That of a run of saved tasks, whose argument is read for as long as the run is kept. It changes only with the schema
@@ -40,15 +40,22 @@ export interface FrameSealing {
   readonly lineage: string;
   /**
    * The most bytes the frame's text may have, beside the room of a result for its receipt. It is on the encoded text,
-   * which can be longer than what it came from.
+   * which can be longer than what it came from. The steps of a request to a model have a ceiling of their own.
    */
   readonly maxBytes: number;
+}
+
+function ceilingOf(kind: FrameKind, maxBytes: number) {
+  if (kind === "ask" || kind === "answer") {
+    return modelStepBytes;
+  }
+  return kind === "result" ? maxBytes + receiptRoom : maxBytes;
 }
 
 /** Where a frame is sealed for, and how. */
 function sealingOf({ kind, path, operation }: FrameHead<FrameKind>, { keys, lineage, maxBytes }: FrameSealing) {
   const place = { lineage, path, kind, version: versionOf(kind), ...(operation && { operation }) };
-  return { place, keys, maxBytes: kind === "result" ? maxBytes + receiptRoom : maxBytes };
+  return { place, keys, maxBytes: ceilingOf(kind, maxBytes) };
 }
 
 /** The one string to store for a frame. A frame that could not be read back is refused here instead. */

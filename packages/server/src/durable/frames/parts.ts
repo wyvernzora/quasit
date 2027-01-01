@@ -6,6 +6,7 @@ export type Schema = Readonly<Record<string, unknown>>;
 export const text = { type: "string" };
 export const json = { type: "object" };
 export const flag = { const: true };
+export const count = { type: "integer", minimum: 0 };
 export const sha256 = { type: "string", pattern: "^[0-9a-f]{64}$" };
 
 /** An object of these members and no other, each required unless `optional` holds it. */

@@ -29,7 +29,7 @@ import { repository } from "../../support/ref-workspace.js";
 
 const list = "list a.sentinel sentinel-1";
 const call = "a/one a.sentinel sentinel-1";
-const opened = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+const opened = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
 
 /** What its first call fails with would end the run as a success. */
 const catching: Handler = async ({ call }) => ({ first: await settled(call("a_one", {})) });
@@ -235,7 +235,7 @@ durableTest("a call finds the request itself before the host has come to it", as
   expect(await outline(durable.database, run.id)).toEqual(opened);
 });
 
-const answered = [...opened, "4 4:4:0/0:result"];
+const answered = [...opened, "4 5:5:0/0:result"];
 
 /** Sets two values in a state of its own, and would end as a success whatever comes of that. */
 const settingTwice = scriptOf(
@@ -249,7 +249,7 @@ const settingTwice = scriptOf(
 
 durableTest.for([
   { when: "as it is discovered", held: 0, steps: opened, path: "0/0" },
-  { when: "after a private operation", held: 5, steps: [...answered, "5 4:4:0/1:call"], path: "0/1" },
+  { when: "after a private operation", held: 5, steps: [...answered, "5 5:5:0/1:call"], path: "0/1" },
 ])(
   "a test run that is asked to be cancelled $when makes no other, and what it has saved stays readable",
   async ({ held, steps, path }, { durable }) => {

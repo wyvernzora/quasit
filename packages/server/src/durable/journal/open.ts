@@ -1,6 +1,14 @@
 import { Error as LibraryError } from "@dbos-inc/dbos-sdk";
 
-import { codes, type Journal, journalProtocol, type JournalStep, ReplayError, type SavedStep } from "@quasit/core";
+import {
+  codes,
+  type Journal,
+  journalProtocol,
+  type JournalStep,
+  type Recorded,
+  ReplayError,
+  type SavedStep,
+} from "@quasit/core";
 
 import type { FrameBodies, FrameKind, Listing, OperationReceipt } from "../frames/kinds.js";
 import type { FrameSealing, StepHead } from "../frames/seal.js";
@@ -14,7 +22,7 @@ import { ceilingsFor } from "./ceilings.js";
 import { recordFrame, type RecordStops } from "./record.js";
 
 /** The version of the form in which the server writes a run's steps. */
-const stepEpoch = 4;
+const stepEpoch = 5;
 
 /** The first step of every run. Core's position `n` is the library's step `n + 1`. */
 const discoveryName = `${String(stepEpoch)}:discovery`;
@@ -84,7 +92,8 @@ export async function openJournal(recording: RunRecording) {
         if (kind === "result") {
           operations.settle(path, (stored as FrameBodies["result"]).operation);
         }
-        return asCores(stored);
+        // Core does not know what a request to a model or its answer is.
+        return asCores(stored) as unknown as Recorded<typeof kind>;
       }),
   };
   return {
@@ -109,9 +118,11 @@ function receiptOf({ kind, path }: JournalStep, operations: PrivateOperations) {
   return operation && { operation };
 }
 
-/** The journal's own mark of a call that was given up though its request may have taken effect. */
+/** The journal's own mark of a call or a request that was given up though its request may have taken effect. */
 const handOffOf = (path: string, body: object, handedOff: ReadonlySet<string>) =>
-  "chargedBytes" in body && "error" in body && isGivenUp(body.error) && handedOff.has(path) ? { handedOff: true } : {};
+  ("chargedBytes" in body || "requests" in body) && "error" in body && isGivenUp(body.error) && handedOff.has(path)
+    ? { handedOff: true }
+    : {};
 
 const isGivenUp = (error: unknown) => error === codes.timeout || error === codes.cancelled;
 
@@ -138,15 +149,18 @@ function savedByCore(steps: ReadonlyMap<number, string>) {
   return saved;
 }
 
+/** Whether its step is saved right after the one in which the same call or request was opened. */
+const isEnd = (kind: FrameKind) => kind === "result" || kind === "answer";
+
 interface Recording extends Pick<RunRecording, "storing"> {
   readonly sealing: FrameSealing;
   readonly stops: RecordStops;
 }
 
 /**
- * Lets a step be written only if no earlier attempt saved it or, for a result, the open right before it, whose call may
- * have been made then. The library asks for neither as long as it answers with what was read before. It would store
- * whatever a step throws, so a refused step never ends, and the refusal comes out beside it.
+ * Lets a step be written only if no earlier attempt saved it or, for a result or an answer, the step right before it,
+ * whose call or request may have been made then. The library asks for neither as long as it answers with what was read
+ * before. It would store whatever a step throws, so a refused step never ends, and the refusal comes out beside it.
  */
 function refusingRepeats(saved: ReadonlyMap<number, string>, { sealing, storing, stops }: Recording) {
   const steps = new Set(saved.keys());
@@ -154,7 +168,7 @@ function refusingRepeats(saved: ReadonlyMap<number, string>, { sealing, storing,
     const step = head.operation.position;
     const { promise: refused, reject } = Promise.withResolvers<never>();
     const writeNew = () => {
-      if (!steps.has(step) && !(head.kind === "result" && steps.has(step - 1))) {
+      if (!steps.has(step) && !(isEnd(head.kind) && steps.has(step - 1))) {
         return write();
       }
       reject(new ReplayError(`An earlier attempt had reached the step ${String(step)}: ${head.kind} of ${head.path}`));

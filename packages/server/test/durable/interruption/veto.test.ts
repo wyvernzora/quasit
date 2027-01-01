@@ -102,7 +102,7 @@ durableTest(
     const { id, asked, leases } = await closedInCall(durable);
     const before = asked();
     const saved = await storedSteps(database, id);
-    expect(await outline(database, id)).toEqual(["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"]);
+    expect(await outline(database, id)).toEqual(["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"]);
     expect(await interruptions(database, id)).toEqual([]);
     const log = await logged(async () => {
       await relaunch(durable);

@@ -66,12 +66,12 @@ durableTest("a run records an entry of each task that starts, and of no other", 
   const id = await startSourced(durable, server(), [taskOf("root", names), ...tasks], given);
   expect(await outputOfRun(durable, id)).toEqual({});
   expect(await outline(durable.database, id)).toEqual([
-    ...["0 4", "1 4:4:0:open", "2 4:4:0:enter"],
-    ...["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0:close"],
-    ...["6 4:4:0/1:open", "7 4:4:0/1:close"],
-    ...["8 4:4:0/2:call", "9 4:4:0/2:result"],
-    ...["10 4:4:0/3:open", "11 4:4:0/3:close"],
-    ...["12 4:4:0/4:open", "13 4:4:0/4:close", "14 4:4:0:close"],
+    ...["0 5", "1 5:5:0:open", "2 5:5:0:enter"],
+    ...["3 5:5:0/0:open", "4 5:5:0/0:enter", "5 5:5:0/0:close"],
+    ...["6 5:5:0/1:open", "7 5:5:0/1:close"],
+    ...["8 5:5:0/2:call", "9 5:5:0/2:result"],
+    ...["10 5:5:0/3:open", "11 5:5:0/3:close"],
+    ...["12 5:5:0/4:open", "13 5:5:0/4:close", "14 5:5:0:close"],
   ]);
   expect(startedSince(before)).toEqual(["disposed child", "disposed root"]);
 });
@@ -119,7 +119,7 @@ const moveEnd = (ms: number) => async (database: string, id: string) => {
   return forge(database, ofChild(id), { ...body, deadlineAt: body.deadlineAt + ms });
 };
 
-const renamed = `UPDATE dbos.operation_outputs AS entry SET function_name = '4:4:0/0:enter:' || split_part(root.function_name, ':', 5)
+const renamed = `UPDATE dbos.operation_outputs AS entry SET function_name = '5:5:0/0:enter:' || split_part(root.function_name, ':', 5)
   FROM dbos.operation_outputs AS root WHERE entry.workflow_uuid = $1 AND entry.function_id = 4
     AND root.workflow_uuid = $1 AND root.function_id = 2`;
 

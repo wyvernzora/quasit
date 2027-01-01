@@ -31,7 +31,7 @@ const files = scriptOf(
   { first: ["kv/set", inNotes], second: ["kv/set", inNotes] },
 );
 
-const opened = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+const opened = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
 
 async function started(limits: Partial<TaskLimits> = {}, options: Opening = {}) {
   const { database, revisions, keyValues } = await hostedDatabase();

@@ -36,7 +36,7 @@ const files = scriptOf(
   { first: "desk/first", second: "desk/second", third: "desk/third" },
 );
 
-const inFirst = ["0 4", "1 4:4:0:open", "2 4:4:0:enter", "3 4:4:0/0:call"];
+const inFirst = ["0 5", "1 5:5:0:open", "2 5:5:0:enter", "3 5:5:0/0:call"];
 const mark = { reason: "unanswered_call", position: 3, path: "0/0", count: 1 };
 
 const stoppedInRoot = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
@@ -122,8 +122,8 @@ it("a run killed between its mark and its end keeps that mark and then ends", as
 it("a run killed after an answer is interrupted, and repeats nothing", async () => {
   const host = await hostToKill({ first: "1", second: "2", third: "3" });
   const run = await host.start(files, { after: 4 });
-  await host.stopped(run, "4 4:4:0/0:result");
-  await host.saved(run, [...inFirst, "4 4:4:0/0:result"]);
+  await host.stopped(run, "4 5:5:0/0:result");
+  await host.saved(run, [...inFirst, "4 5:5:0/0:result"]);
   expect(calls(host.desk)).toEqual(["first"]);
   await host.kill();
   expect((await host.decisions()).ends).toEqual([interrupted(stoppedInRoot)]);
@@ -149,7 +149,7 @@ it("a run killed before it saved anything is carried out by the next server", as
 });
 
 const child = scriptOf("jobs/child", "return {};");
-const begun = ["0 4", "1 4:4:0:open", "2 4:4:0:enter"];
+const begun = ["0 5", "1 5:5:0:open", "2 5:5:0:enter"];
 
 it("a call without a result is found though a call made beside it was saved after it", async () => {
   const host = await hostToKill({ first: "1", second: "2" });
@@ -160,11 +160,11 @@ it("a call without a result is found though a call made beside it was saved afte
       other,
     });
   const besideTask = await host.start({ ...both("jobs/child"), ...child }, { before: 4 });
-  await host.stopped(besideTask, "4 4:4:0/0:result");
-  await host.saved(besideTask, [...begun, "3 4:4:0/0:call", "5 4:4:0/1:open"]);
+  await host.stopped(besideTask, "4 5:5:0/0:result");
+  await host.saved(besideTask, [...begun, "3 5:5:0/0:call", "5 5:5:0/1:open"]);
   const besideTool = await host.start(both("desk/second"), { before: 4 });
-  await host.stopped(besideTool, "4 4:4:0/0:result");
-  await host.saved(besideTool, [...begun, "3 4:4:0/0:call", "5 4:4:0/1:call"]);
+  await host.stopped(besideTool, "4 5:5:0/0:result");
+  await host.saved(besideTool, [...begun, "3 5:5:0/0:call", "5 5:5:0/1:call"]);
   // All were answered, which no saved step says: the second of two tools was called beside the first.
   await expect.poll(() => calls(desk).toSorted(), patience).toEqual(["first", "first", "second"]);
   await host.kill();
@@ -183,11 +183,11 @@ it("a run whose called tasks were cancelled under it is interrupted by the first
     ...scriptOf("jobs/cancelled", "await tools.first({});\nreturn {};", { first: "desk/first" }),
   };
   const run = await host.start(files, { after: 12 });
-  await host.stopped(run, "12 4:4:0/1:close");
+  await host.stopped(run, "12 5:5:0/1:close");
   await host.saved(run, [
     ...begun,
-    ...["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0/0:call", "6 4:4:0/0/0:result", "7 4:4:0/0:close"],
-    ...["8 4:4:0/1:open", "9 4:4:0/1:enter", "10 4:4:0/1/0:call", "11 4:4:0/1/0:result", "12 4:4:0/1:close"],
+    ...["3 5:5:0/0:open", "4 5:5:0/0:enter", "5 5:5:0/0/0:call", "6 5:5:0/0/0:result", "7 5:5:0/0:close"],
+    ...["8 5:5:0/1:open", "9 5:5:0/1:enter", "10 5:5:0/1/0:call", "11 5:5:0/1/0:result", "12 5:5:0/1:close"],
   ]);
   for (const [step, path] of [
     [6, "0/0/0"],
@@ -217,11 +217,11 @@ it("a killed run whose root had ended has no result once a step of it is missing
   const damaged = new Map<string, string>();
   for (const damage of Object.values(damages)) {
     const run = await host.start(files, { after: 8 });
-    await host.stopped(run, "8 4:4:0:close");
+    await host.stopped(run, "8 5:5:0:close");
     await host.saved(run, [
       ...begun,
-      ...["3 4:4:0/0:open", "4 4:4:0/0:enter", "5 4:4:0/0/0:call", "6 4:4:0/0/0:result"],
-      ...["7 4:4:0/0:close", "8 4:4:0:close"],
+      ...["3 5:5:0/0:open", "4 5:5:0/0:enter", "5 5:5:0/0/0:call", "6 5:5:0/0/0:result"],
+      ...["7 5:5:0/0:close", "8 5:5:0:close"],
     ]);
     damaged.set(run, damage);
   }

@@ -128,16 +128,18 @@ export function hostTool(name: string, execute: HostTool["execute"]): HostTool {
 function reporting(invocation: Invocation): Invocation {
   const report = () => void setImmediate().then(() => invocation.drained?.());
   report();
+  const reported = <T>(reply: Promise<T>) => {
+    void reply.then(report, report);
+    return reply;
+  };
+  const { ask } = invocation;
   return {
     ...invocation,
     get limits() {
       return invocation.limits;
     },
-    call: (alias, input) => {
-      const reply = invocation.call(alias, input);
-      void reply.then(report, report);
-      return reply;
-    },
+    call: (alias, input) => reported(invocation.call(alias, input)),
+    ...(ask && { ask: (...asked) => reported(ask(...asked)) }),
   };
 }
 

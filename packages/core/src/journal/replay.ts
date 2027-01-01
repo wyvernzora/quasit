@@ -258,7 +258,7 @@ export class Replay implements History {
       await Promise.allSettled(before);
     }
     const body = await write();
-    const close = kind === "result" ? this.#closeBeforeResult(path) : undefined;
+    const close = kind === "result" || kind === "answer" ? this.#closeBeforeResult(path) : undefined;
     if (close) {
       await Promise.allSettled([close]);
     }
