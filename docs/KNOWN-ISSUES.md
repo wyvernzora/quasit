@@ -1868,9 +1868,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **The first change of the settings after a start compiles the input schema of every workflow.** With
   100 workflows it took 2 seconds here with small schemas and 16 with large ones
   (`packages/server/src/saved/activate/effect/`). The process gives way between two of them, for at most
-  0.3 seconds, and later changes take less than one. Its sender waits that long. What was found holds
-  for a schema with one fixed input, so a change of either is compiled anew, and the 10,000 pairs that
-  were used last are kept. A fix would store what was found under both.
+  0.3 seconds, and later changes take less than one. Its sender waits that long. The first look at the
+  state of the workflows after a start also compiles what a start would be given and the schema of each
+  source, which no change of the settings did before. With 100 large schemas that took 15 seconds more
+  here. It can end with `504` after 30 seconds, but the next look goes on from what was compiled by
+  then. What was found holds for a schema with one fixed input, so a change of either is compiled anew,
+  and the 20,000 findings that were used last are kept. A fix would store what was found under both.
 - **Close to their limit, settings refuse a change that only takes away.** The settings may be up to 1
   MiB (`packages/server/src/saved/activate/settings/`), and some restrictions make them longer: to
   switch a workflow off adds one byte, and to replace `all` by a list of 1,000 long tool names adds 200
@@ -1940,6 +1943,51 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   reads what the source reaches and takes a transaction of the one session that decides. Each refusal
   also has all live workflows read once more. 200 such workflows used about a fifth of a core, and 500
   three quarters. A fix would keep what was worked out until something else is live.
+- **One damaged record fails the state of all workflows.** If the stored stream of a source or the
+  evidence of the check of live code cannot be read, `GET /v2/workflows/state` answers `internal` for
+  every workflow (`packages/server/src/saved/state/`), and the console shows none. That takes a damaged
+  row. A fix would tell it as a blocker of the one workflow.
+- **The state of a workflow does not foresee every refusal.**
+  `packages/server/src/saved/state/readiness.ts` asks for one run what its start will ask, as far as
+  that is known. It does not measure the whole record, so a run that is too large is told as ready until
+  its slot or its poll is refused. It leaves the cursor out. So a source whose input requires one is
+  told as refused also once it has one, and a source that takes nothing but `settings` is told as ready
+  although each poll after the first is refused. It gives every slot the first moment of 2027, so a task
+  that takes only other times is told as refused though it runs. What a source will return is not known,
+  so a workflow whose polls are refused for their items stays ready. Only the last slot or poll shows
+  what really came of it. A fix would measure the record, give the cursor a stand-in and use the time of
+  the next slot.
+- **The last poll that is told can be an earlier one after the clock of the database was put right.**
+  `packages/server/src/store/polls/last.ts` orders polls by when they were reserved. One that was
+  reserved while the clock was ahead is told as the last one until the time of that clock has come. The
+  polls themselves go on. A fix would count the polls of a workflow.
+- **The state of workflows is read also for a caller who has left.** Its one read waits for one of the
+  two sessions of its pool and holds it for some tens of milliseconds before it looks whether somebody
+  still waits (`workflowsNow` in `packages/server/src/saved/state/workflows.ts`). Many requests that
+  were given up can so hold up those after them. A fix would look before the read.
+- **One answer about all workflows can tell of a change for some of them only.** What a change of the
+  settings keeps shut until it is in effect is looked at anew for each workflow, one after another
+  (`workflowsNow` in `packages/server/src/saved/state/workflows.ts`). If it opens or shuts meanwhile, of
+  two workflows that it holds for alike one is told as ready and the other not. Each was so when it was
+  looked at, a start and a poll look again, and the next look is right. A fix would look at it once for
+  the whole answer.
+- **The state of many sources that changed is a large answer.** Each of them tells the stream of its
+  cursor and the present one, with the accounts and addresses of its connections
+  (`packages/server/src/api/saved/wire/workflow.ts`). 200 such workflows on a connection with an address
+  of 128 KiB made 52 MB, and to write that kept the process for a quarter of a second. With ordinary
+  addresses it is some hundred KiB. A fix would send a digest of each.
+- **A choice about a cursor cannot be sent if what it was made about is too large.** The request gives
+  back all that was seen of the source, with the stream that the cursor belongs to and the one that is
+  there now. Each may have up to 1 MiB, most of it the accounts and addresses of its connections, and a
+  whole request may have no more (`bodyReaderLimits` in `packages/server/src/saved/input/reader.ts`). If
+  it would be larger, the answer is `413`, and the workflow is not polled until its source or its
+  connections are changed back, or are changed so that it fits. A fix would send and compare a digest of
+  each stream.
+- **A choice that is out of date can be worked out again under the lock.** If something else was
+  published while the choice was prepared, `chooseCursor` in `packages/server/src/store/polls/choose.ts`
+  has the source read again in the transaction of the one session that decides, before it refuses the
+  choice. Other decisions wait for that, and if the read fails, the answer is `503` and not that the
+  choice is out of date. The cursor stays as it was. A fix would compare the activation first.
 - **Polls whose sources wait keep others from beginning.** 20 polls of timers go on at once, and each
   keeps its place until nothing of it goes on any more (`asker` in
   `packages/server/src/saved/polls/ask.ts`), also while its source waits for a server that does not
