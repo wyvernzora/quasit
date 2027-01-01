@@ -96,6 +96,12 @@ export function faultsOf(error: unknown, nameOf = liveName): readonly Fault[] {
   return [{ code: reason ?? error.code, ...(pointer !== undefined && { pointer }), text }];
 }
 
+/** Why a command for this workflow was refused, in one line. */
+export const reasonsOf = (error: unknown, workflowId: string) =>
+  faultsOf(error, id => (id === workflowId ? undefined : liveName(id)))
+    .map(({ text }) => text)
+    .join(" ");
+
 /** The faults at the field that each is of, and the others in one line. */
 export function placed(faults: readonly Fault[], fieldOf: (fault: Fault) => string | undefined) {
   const errors: Record<string, string> = {};
