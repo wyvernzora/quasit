@@ -2,14 +2,12 @@ import { codes, namespace, QuasitError, type TaskRevision, type TaskSnapshot, ty
 
 import { localTools } from "../../engine/tools/local.js";
 import type { Terms } from "../frames/kinds.js";
+import { asksUnchecked } from "../models/unchecked.js";
 
 export type Tasks = TaskSnapshot["tasks"];
 
 /** The task drivers that the host of durable runs has. */
 const durableDrivers = ["typescript", "inference"];
-
-/** Pi's client for its models opens connections of its own, so nothing could be asked of its requests. */
-const uncheckedModels = "amazon-bedrock/";
 
 /**
  * The root and every task that its bindings lead to, the root first. A target that is no task is a tool of another
@@ -40,8 +38,7 @@ function refuseUnsupported({ manifest: { name, driver }, artifact }: TaskRevisio
       `Task ${name} runs on the driver ${driver}. A durable run has only ${durableDrivers.join(" and ")}`,
     );
   }
-  const { model } = artifact.payload as { model?: unknown };
-  if (driver === "inference" && typeof model === "string" && model.startsWith(uncheckedModels)) {
+  if (asksUnchecked(driver, artifact.payload)) {
     throw unsupported(
       `Task ${name} asks a model of Amazon Bedrock, whose client sends by itself. A durable run could not check or charge its requests`,
     );

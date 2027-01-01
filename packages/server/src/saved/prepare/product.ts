@@ -13,6 +13,7 @@ import {
 import { maxModuleBytes } from "@quasit/driver-typescript";
 
 import { encodeJson } from "../../durable/encode-json.js";
+import { asksUnchecked } from "../../durable/models/unchecked.js";
 import { RecordRefusal, refusalCodes } from "../../durable/refusal.js";
 import type { TaskText } from "../commands/request.js";
 import type { Digest } from "../identity/ids.js";
@@ -29,7 +30,7 @@ type Driver = TaskText["driver"];
  */
 export const preparationAbis: Readonly<Record<Driver, string>> = {
   typescript: "typescript-2",
-  inference: "inference-2",
+  inference: "inference-3",
 };
 
 /** The most bytes that a stored product may have. */
@@ -95,10 +96,20 @@ function isLongModule({ driver, artifact }: Pick<Product, "driver" | "artifact">
   return driver === "typescript" && typeof source === "string" && Buffer.byteLength(source) > maxModuleBytes;
 }
 
+function refuseUnrunnable(product: Pick<Product, "driver" | "options" | "artifact">) {
+  if (isLongModule(product)) {
+    throw new TaskRefusal("This compiles to more than a run accepts", { field: "source", reason: "module_too_large" });
+  }
+  if (asksUnchecked(product.driver, product.options)) {
+    const problem = { field: "options", reason: "model_unsupported", pointer: "/model" } as const;
+    throw new TaskRefusal("No run can ask a model of Amazon Bedrock", problem);
+  }
+}
+
 /**
  * The JSON text of `[form, version, abi, driver, description, input schema, output schema, limits, options, artifact
- * version, payload]`. Throws a `TaskRefusal` where the source comes to more than `maxBytes`, or to a module that no run
- * accepts.
+ * version, payload]`. Throws a `TaskRefusal` where the source comes to more than `maxBytes`, to a module that no run
+ * accepts, or where no run could ask its model.
  */
 export function encodeProduct(product: Omit<Product, "digest">, maxBytes: number): ProductBytes {
   // Asked first, so that an author is not blamed for the size of what a faulty format made.
@@ -108,9 +119,7 @@ export function encodeProduct(product: Omit<Product, "digest">, maxBytes: number
   if (!isExecutable(product)) {
     throw new TypeError("The task format made no artifact of its driver");
   }
-  if (isLongModule(product)) {
-    throw new TaskRefusal("This compiles to more than a run accepts", { field: "source", reason: "module_too_large" });
-  }
+  refuseUnrunnable(product);
   const { abi, driver, contract, options, artifact } = product;
   const { description, input, output } = contract;
   const said = [description, input, output, orderedLimits(contract.limits) as JsonObject];

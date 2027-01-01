@@ -15,7 +15,7 @@ const inference: LocalFields = {
   source: "Größe 🦊\r\nAnswer.\n",
   contract: parsedContract,
   options: { reasoningEffort: "low", model: "test/model" },
-  abi: "inference-2",
+  abi: "inference-3",
 };
 const typescript: LocalFields = {
   driver: "typescript",
@@ -70,7 +70,7 @@ it("the digest is of the exact text of the ABI, the driver, the contract, the op
   expect(prompted).toStrictEqual({ ...said, artifact: { version: 1, payload }, digest: prompted.digest });
   expect(prompted.digest).toBe(
     sha256(
-      `["quasit saved product",2,"inference-2","inference",${contractText},` +
+      `["quasit saved product",2,"inference-3","inference",${contractText},` +
         '{"reasoningEffort":"low","model":"test/model"},1,' +
         '{"instructions":"Größe 🦊\\r\\nAnswer.\\n","model":"test/model","reasoningEffort":"low"}]',
     ),
@@ -146,6 +146,17 @@ it("a source that comes to more than a product may have is refused at the exact 
   expect(prepareLocal(inference, registered(inference), size - 1)).toStrictEqual({
     state: "refused",
     diagnostic: { field: "source", code: "product_too_large", message: "This comes to more than a task may have" },
+  });
+});
+
+it("a model whose requests could be neither checked nor charged is refused", () => {
+  const options = { model: "amazon-bedrock/some-model" };
+  expect(prepareLocal({ ...inference, options }, registered(inference))).toStrictEqual({
+    state: "refused",
+    diagnostic: {
+      ...{ field: "options", code: "model_unsupported", pointer: "/model" },
+      message: "No run can ask a model of Amazon Bedrock",
+    },
   });
 });
 

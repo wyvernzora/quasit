@@ -173,7 +173,7 @@ withPostgres("accepting a check of live code that is prepared otherwise", (url, 
     const { callerId, aloneId, promptedId, mailId, rowsOf } = workspace;
     raiseAbis(later);
     const otherBytes = () =>
-      rowsOf("UPDATE quasit_task_outcome SET product_digest = reverse(product_digest) WHERE abi = 'inference-2'");
+      rowsOf("UPDATE quasit_task_outcome SET product_digest = reverse(product_digest) WHERE abi = 'inference-3'");
     const refusals = async (check: (subject: CheckSubject) => Promise<CheckResult>) => {
       const outcome = await recheckLive(workspace.recheckingOn(check), staying());
       return outcome.state === "refused" ? outcome.refusals : outcome;

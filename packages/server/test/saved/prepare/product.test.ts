@@ -10,7 +10,7 @@ import { parsedContract } from "../../support/saved/contract.js";
 
 const made = {
   driver: "inference",
-  abi: "inference-2",
+  abi: "inference-3",
   contract: { ...parsedContract, limits: { maxTokens: 0 } },
   options: { model: "test/model" },
   artifact: { version: 1, payload: { instructions: "Größe 🦊", model: "test/model" } },
@@ -47,7 +47,7 @@ it.each<[string, readonly unknown[]]>([
   ["a schema over its bound", said.with(1, wide(32_769))],
 ])("bytes with their own digest are not read as a product when their contract has %s", (_, contract) => {
   const read = (parts: readonly unknown[]) => {
-    const tuple = ["quasit saved product", 2, "inference-2", "inference", ...parts];
+    const tuple = ["quasit saved product", 2, "inference-3", "inference", ...parts];
     const bytes = Buffer.from(JSON.stringify([...tuple, made.options, 1, made.artifact.payload]));
     return decodeProduct(bytes, { ...made, digest: digestOf(bytes) });
   };
@@ -65,9 +65,9 @@ it("stored bytes that were changed are not read, whatever they say", () => {
 it.each<[string, unknown[]]>([
   [
     "another ABI",
-    ["quasit saved product", 2, "inference-3", "inference", ...said, made.options, 1, made.artifact.payload],
+    ["quasit saved product", 2, "inference-2", "inference", ...said, made.options, 1, made.artifact.payload],
   ],
-  ["no payload", ["quasit saved product", 2, "inference-2", "inference", ...said, made.options, 1]],
+  ["no payload", ["quasit saved product", 2, "inference-3", "inference", ...said, made.options, 1]],
 ])("bytes with their own digest are not read as a product when they hold %s", (_, tuple) => {
   const bytes = Buffer.from(JSON.stringify(tuple));
   expect(() => decodeProduct(bytes, { ...made, digest: digestOf(bytes) })).toThrow(unreadable);

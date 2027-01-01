@@ -543,7 +543,8 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
 
 - A product has the artifact and what the task says of itself: its description, both schemas parsed, the limits
   that it sets and its options. It has nothing of the tasks that it calls. A schema is an object schema that core
-  compiles, of at most 32 KiB.
+  compiles, of at most 32 KiB. A task whose model is of Amazon Bedrock is refused (`model_unsupported`), as
+  [no run could ask it](#admission).
 - An outcome is stored once for each version and ABI, in `quasit_task_outcome`, and never changed. A
   version is prepared anew only for another ABI. A second result that differs rejects, and so
   does a stored diagnostic that cannot be read.
