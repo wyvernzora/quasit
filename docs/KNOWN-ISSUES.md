@@ -533,10 +533,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   as `invalid` where the text is checked.
 - **A request to cancel a run that is not there stays pending for good.** `reconcileCancellation` in
   `packages/server/src/durable/cancellation/reconcile.ts` decides nothing for a run that the application
-  does not have. A request for a run that was deleted, or that never began, is therefore read by every
-  pass of `keepReconciling`, which closes that run's gate and opens two transactions for it each time.
-  The host of the durable runs starts the passes, but the server does not open it yet. A fix would mark
-  such a request `lost` once it is older than a stated age.
+  does not have. A request for a run that never began, or whose row somebody else deleted from the
+  library, is therefore read by every pass of `keepReconciling`, which closes that run's gate and opens
+  two transactions for it each time. The host of the durable runs starts the passes, but the server does
+  not open it yet. A fix would mark such a request `lost` once it is older than a stated age.
 - **A cancellation that cannot be decided delays the newer ones by ten seconds in every pass.** The pass
   in `packages/server/src/durable/cancellation/pending.ts` decides one request at a time and gives each
   ten seconds. A request whose gate never answers, or whose run is locked by another transaction, takes
@@ -605,11 +605,43 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   is recorded twice. Its two callers, the decisions of a poll and of a slot of a schedule, hold the
   lock. `ON CONFLICT DO NOTHING` on the move is no fix by itself, since the poll would be ended though
   no run was queued for it. A fix must leave the poll open when nothing is inserted.
-- **A run whose row the library no longer has keeps its workflow.** The passes that give a workflow back
-  (`packages/server/src/saved/occupancy/release.ts`) look only at runs that the library still has. If
-  the row of a run is deleted while the run has its place, no later run enters that workflow. Nothing
-  calls `deleteWorkflows` (`packages/server/src/durable/maintenance/delete.ts`) for a saved run yet.
-  Whoever does must see first that the place of the run is closed.
+- **A run whose row somebody else deletes from the library is never released or deleted.** What gives a
+  workflow back (`packages/server/src/saved/occupancy/release.ts`) and what deletes old runs
+  (`packages/server/src/store/saved/admitted/expired.ts`) look only at runs that the library still has.
+  `keepExpiring` marks a run before the library deletes it, and only once its place in its workflow is
+  closed. If the row goes in any other way, no later run enters the workflow while the run has its
+  place, and its admission stays with the activation that it names. Nothing in the server deletes such a
+  row. A fix would also look for admissions of which the library has nothing.
+- **A run that the library never lets go is tried again every minute for good.** `keepExpiring` in
+  `packages/server/src/saved/expiry/expiring.ts` asks the library again for each marked run of which it
+  still finds a row, and looks again at each whose row another session keeps locked. The log says it
+  once for each start. Such a run is in no list once the library's own row of it is gone. Nothing is
+  known to leave such rows. A fix would wait longer after each attempt.
+- **A lock that comes at the wrong moment holds up the deletion of old runs.** `heldRuns` in
+  `packages/server/src/store/saved/admitted/expired.ts` asks which rows of the library are locked. One
+  that is locked after the answer, or a row of another table of the library, still has the library wait.
+  A request to cancel an old run takes such a lock for a moment before it sees that the run has ended.
+  An admission that is locked holds up the step that marks runs in the same way (`planNext` in
+  `packages/server/src/saved/expiry/expiring.ts`). If a lock is not let go within 30 seconds, the pass
+  ends, for the other runs too, and begins again after a minute. The library goes on waiting with one of
+  its sessions and holds that batch, which later tries pass over. Each other batch that meets a lock
+  keeps one more. It takes a transaction that hangs. A fix would need a limit on the library's own
+  statements, and would pass over admissions that are locked.
+- **A run that is admitted under the ID of a deleted one is a new run.** Nothing remembers the IDs of
+  deleted runs (`packages/server/src/store/saved/admitted/expired.ts`). The triggers and the commands
+  keep their own record of what they started, so only a caller that admits a run directly and repeats an
+  ID after 61 days could start it twice. Nothing does. The new run would also find what the old one
+  spent, and its first requests to models would be refused as made already. A fix would keep the IDs in
+  a table of their own, from then on.
+- **What runs spent is never deleted.** `quasit_model_spend`
+  (`packages/server/src/store/spend/schema.ts`) has a row for each request to a model and keeps it after
+  `keepExpiring` has deleted the run. The statistics of tokens add up at most the last eight days of
+  them, by an index. The sources of polls leave such rows too. A fix would delete the rows that are
+  older and whose run is gone or never was.
+- **A close of the deletion of old runs can take half a minute.** `close` of `keepExpiring`
+  (`packages/server/src/saved/expiry/expiring.ts`) waits for the step that is under way, which may take
+  up to 30 seconds while the database does not answer or the library is slow. What the library was given
+  goes on after that. Nothing that is served opens it yet. A fix would end the step on a close.
 - **A server that takes over while the one before still acts gives back workflows too early.**
   `takeOver` in `packages/server/src/saved/occupancy/take-over.ts` takes it that nothing of an earlier
   process goes on. It ends the place of each run that has ended, and of each unfinished run of another
@@ -832,8 +864,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A run whose ID was used before can find the input of the earlier run.** The library keeps the old
   row of `dbos.workflow_input` and says nothing, and the new run then ends as `run_damaged`, with
   `digest_mismatch` in the log alone. Only an ID that follows from what starts the run can come again,
-  as for a schedule or a failure, and only once the earlier run was deleted without its input. A fix
-  would delete the input with the run.
+  as for a schedule or a failure, and only once the earlier run was deleted without its input. What
+  deletes old runs proves that the input is gone as well, so that takes a deletion by hand.
 - **A JSON body read within limits can differ from its text in ways that `JSON.parse` brings.** The
   reader (`packages/server/src/saved/input/body.ts`) builds its value with `JSON.parse`. Members whose
   names look like whole numbers come first and in numeric order, whatever order they were written in,
@@ -960,8 +992,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `pendingFailures` in `packages/server/src/store/notices/pending.ts` compares every failure that is
   kept with its decision. With 100,000 failures, of which 10 were pending, one page took 87 ms. What
   tells of failures reads it when one was stored, when something else is live and once a minute, and
-  nothing deletes a failure. A fix would delete old failures that are decided, or keep an index of those
-  that are pending.
+  only the failures of saved runs are ever deleted, with their run. A fix would delete old failures that
+  are decided, or keep an index of those that are pending.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
   `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
@@ -1700,8 +1732,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A deletion waits as long as the library repeats its query.** The library tries a deletion whose
   connection was lost again without an end. The signal given to `deleteWorkflows` in
   `packages/server/src/durable/maintenance/delete.ts` ends only the wait, so the workflows may still be
-  deleted later. Nothing calls it yet, and its caller must accept that. A fix would need a limit on the
-  library's own retries.
+  deleted later. What deletes old runs accepts that, since the runs stay marked, and gives the library
+  only runs whose row nobody holds. A fix would need a limit on the library's own retries.
 - **A migration of the library during a deletion can hide rows from the proof.** `lookForRows` in
   `packages/server/src/durable/maintenance/look.ts` compares the tables with those that it knows and
   looks for rows in a second statement. If a later release of the library moves rows out of a known
@@ -1748,11 +1780,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `passed`. `previewSlots` tells that they are held back. Neither a new activation nor `discardSlots`
   lifts it. A fix would be a command that deletes the decisions that are in the future, and lowers a
   `discarded_through` that is. A run that was started for a slot in the future keeps that slot.
-- **The decisions and the starts of schedules are never deleted.** `quasit_schedule_decision` keeps a
-  row for each timer that a workflow had, and `quasit_schedule_start` one for each scheduled run
-  (`packages/server/src/store/schedules/schema.ts`). A start goes with the row of `quasit_run_admission`
-  that its run was admitted by, which nothing deletes yet. A fix would delete the admissions of expired
-  runs, and the decisions up to the answer of `discardSlots`.
+- **The decisions of schedules are never deleted.** `quasit_schedule_decision`
+  (`packages/server/src/store/schedules/schema.ts`) keeps a row for each timer that a workflow had. A
+  fix would delete the decisions up to the answer of `discardSlots`.
 - **The first change of the settings after a start compiles the input schema of every workflow.** With
   100 workflows it took 2 seconds here with small schemas and 16 with large ones
   (`packages/server/src/saved/activate/effect/`). The process gives way between two of them, for at most
