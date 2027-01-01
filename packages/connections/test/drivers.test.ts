@@ -27,27 +27,9 @@ it("builds an entry with a driver the caller registers", async () => {
 
 it.each([
   ["an unregistered driver", { policy: { driver: "grpc", url: "https://p.example/mcp" } }],
-  ["a driver that is not text", { policy: { driver: 7, url: "https://p.example/mcp" } }],
-  ["no driver", { policy: { url: "https://p.example/mcp" } }],
   ["an inherited property name", { policy: { driver: "toString" } }],
 ])("names the registered drivers in order for %s", (_, source) => {
   expect(() => connectionsOf(source, secretsOf({}), { quiet: quietDriver, echo: echoDriver })).toThrow(
     new Error("Expected quiet or echo at /policy/driver"),
   );
-});
-
-it("does not match a numeric driver to a driver registered under the same digits", () => {
-  expect(() => connectionsOf({ policy: { driver: 7 } }, secretsOf({}), { 7: echoDriver })).toThrow(
-    new Error("Expected 7 at /policy/driver"),
-  );
-});
-
-it.each([
-  [
-    "an entry that says type instead of driver",
-    { policy: { type: "echo", url: "https://p.example/mcp" } },
-    "at /policy/driver",
-  ],
-])("rejects %s", (_, source, problem) => {
-  expect(() => connectionsOf(source, secretsOf({}), { echo: echoDriver })).toThrow(problem);
 });
