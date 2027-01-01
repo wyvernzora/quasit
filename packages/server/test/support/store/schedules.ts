@@ -3,6 +3,7 @@ import { expect, vi } from "vitest";
 
 import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import { decideSlot, type LiveSchedule, type SlotJoining } from "../../../src/store/schedules/decide.js";
+import type { Queryable } from "../../../src/store/queryable.js";
 import type { ScheduledSlot } from "../../../src/store/schedules/slot.js";
 import { scheduleOf } from "../../../src/triggers/schedule-settings.js";
 import { type decisions, runNamed } from "../durable/decisions.js";
@@ -28,6 +29,14 @@ interface Deciding extends Partial<Pick<SlotJoining, "available" | "enqueue">> {
   readonly database?: Parameters<typeof inTransaction>[0];
 }
 
+const insertAdmission = `INSERT INTO quasit_run_admission (run_id, digest, origin, activation_id, snapshot_id, settings_id,
+  validation_id, root_task_id, workflow_id, selectors, admitted_at)
+SELECT $1, repeat('0', 64), 'trigger', id, snapshot_id, settings_id, validation_id, 'tidy', 'workflow-1', '', 0
+FROM quasit_activation`;
+
+/** Have a run of the workflow be admitted, by something that no run could be executed by. */
+export const admitMadeUp = (session: Queryable, runId: string) => session.query(insertAdmission, [runId]);
+
 /** What is kept of the workflow if its target is refused. */
 export const scheduleFacts = { name: "Tidy up", target: { id: "tidy", name: "Tidy the files" } };
 
@@ -44,6 +53,8 @@ export async function scheduledWorkspace(url: string, opening: Pick<ReturnType<t
     INSERT INTO test_clock VALUES (${String(noon + second)});
     CREATE FUNCTION clock_timestamp() RETURNS timestamptz LANGUAGE sql
     AS $$ SELECT timestamptz 'epoch' + ms * interval '1 millisecond' FROM test_clock $$`);
+  await pool.query(`INSERT INTO quasit_task_version VALUES ('tidy-v1', 'tidy', 'Tidy the files', 'typescript', '', '');
+    INSERT INTO quasit_snapshot_task SELECT id, 'tidy', 'tidy-v1', 'Tidy the files' FROM quasit_snapshot`);
   // Postgres looks in its own schema first unless the path names it.
   const onTestClock = (session: Client | PoolClient) =>
     session.query("SELECT set_config('search_path', current_schema() || ', pg_catalog', false)");
@@ -76,7 +87,10 @@ export async function scheduledWorkspace(url: string, opening: Pick<ReturnType<t
         decideSlot(db, slot, {
           present,
           available: () => Promise.resolve({ kind: "open" }),
-          enqueue: (_, runId) => enqueue(runNamed(runId), "input"),
+          enqueue: async (session, runId) => {
+            await admitMadeUp(session, runId);
+            await enqueue(runNamed(runId), "input");
+          },
           ...given,
         }),
       ),

@@ -5,6 +5,7 @@ import { scheduledRunId } from "../../../src/store/schedules/slot.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
 import {
+  admitMadeUp,
   minute,
   noon,
   scheduleFacts,
@@ -97,7 +98,10 @@ withPostgres("the decision of a slot", (url, databaseName) => {
   it("is made once by two that ask at once", async () => {
     const { asRival, onTestClock, present, blocked } = await scheduledWorkspace(url(), opening);
     // The first goes on only once the second waits for it.
-    const enqueue = vi.fn(blocked);
+    const enqueue = vi.fn<SlotJoining["enqueue"]>(async (session, runId) => {
+      await admitMadeUp(session, runId);
+      await blocked();
+    });
     const joining: SlotJoining = { present, available: () => Promise.resolve({ kind: "open" }), enqueue };
     const asking = () =>
       asRival(async session => {

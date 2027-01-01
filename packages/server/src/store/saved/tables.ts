@@ -30,6 +30,6 @@ export async function applySavedTables(db: Queryable) {
   await applyOperationsSchema(db);
   await applyPollSchema(db);
   await applyNoticeSchema(db);
-  await applyScheduleSchema(db);
   await applyAdmissionSchema(db);
+  await applyScheduleSchema(db);
 }

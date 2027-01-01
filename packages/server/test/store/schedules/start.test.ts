@@ -60,7 +60,7 @@ withPostgres("the first entry of a scheduled run", (url, databaseName) => {
   it("is not decided for a run without a slot, or by a claim that is no whole number", async () => {
     const { enter, pool } = await admitted();
     await expect(enter(noon + 0.5)).rejects.toMatchObject({ code: "invalid" });
-    await pool.query("DELETE FROM quasit_schedule_start");
+    await pool.query("DELETE FROM quasit_run_admission");
     await expect(enter(noon)).rejects.toMatchObject({ code: "internal" });
   });
 });

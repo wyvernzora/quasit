@@ -1124,8 +1124,9 @@ two tables, and `discarded_through` in `quasit_workflow_guard`, up to which slot
 | `quasit_schedule_decision` | For each timer that a workflow had its latest decision: `admitted`, `busy`, `refused`.   |
 | `quasit_schedule_start`    | For each run that a schedule started its slot, and what it was told when first taken up. |
 
-It also writes to `quasit_workflow_occupancy` and `quasit_failure_episode`, as [polls](#progress-of-polls) do. Each
-function that writes takes the session of one `decide`.
+A start refers to what its run [was admitted by](#starts-of-runs-of-saved-tasks), and is deleted with it. The store also
+writes to `quasit_workflow_occupancy` and `quasit_failure_episode`, as [polls](#progress-of-polls) do. Each function that
+writes takes the session of one `decide`.
 
 1. `decideSlot` locks the workspace, then the workflow, and stores in one transaction the run, who occupies the
    workflow, the failure of the target that begins or ends, and the slot. A slot is `busy` if the workflow was
