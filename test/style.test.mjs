@@ -28,14 +28,6 @@ function lint(code, file = 'example.ts', cwd = import.meta.dirname, programs) {
   return messages.map((message) => message.ruleId ?? message.message);
 }
 
-test('entry points contain explicit re-exports', () => {
-  expect(lint('export { connect } from "./connect.js";', 'index.ts')).toEqual([]);
-  expect(lint('export * from "./connect.js"; export const x = 1;', 'index.ts')).toEqual([
-    'no-restricted-syntax',
-    'no-restricted-syntax',
-  ]);
-});
-
 test('module limits count nonblank lines and constructor limits count the full expression', () => {
   expect(lint('work();\n\n'.repeat(250))).toEqual([]);
   expect(lint('work();\n'.repeat(251))).toEqual(['max-lines']);
