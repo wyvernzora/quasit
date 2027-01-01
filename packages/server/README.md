@@ -504,6 +504,7 @@ call to be made.
 | `GET /v2/runs/{runId}`                         | One run with its calls, its turns, its models' use and its saved versions               |
 | `GET /v2/runs/{runId}/source/{taskId}`         | One task that the run reaches, as it was written when the run was admitted              |
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
+| `GET /v2/notices`                              | Failures that nobody was told of yet, the oldest first, in pages, and what blocks each  |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -547,6 +548,8 @@ call to be made.
   The answer does not wait for the run, which [stops soon after](#requests-to-cancel) unless it ends before. It tells of
   the first request, whoever asks again and however often, and never who made it. A caller who leaves does not take it
   back. A `503` or a `504` does not say whether the request was stored.
+- The list of failures tells of every run, as the list of runs does. What blocks a failure is what `blockers` of
+  [the notices](#notices-of-failures) knows at that moment.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -1463,7 +1466,7 @@ pending.
 2. Each failure that is pending is decided. One that is blocked holds up none after it, and is decided again once
    something else is live. Only `notice_mismatch`, `input_refused` and `unrecordable` are of the one notice, which
    nothing else can change. Anything else blocks them all, so the first that is found blocked by it answers for the
-   rest, and once a minute it is looked for again. `blocked()` answers which wait, and for what.
+   rest, and once a minute it is looked for again. `blockers` answers what one of them waits for.
 
 It looks when it is opened, about once a second, and whenever its `look` is called. `onEnded` of
 [the host of the runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which a workflow may be

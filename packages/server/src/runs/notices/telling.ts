@@ -3,6 +3,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { boundedReads } from "../../durable/history/bounded-reads.js";
 import { keepLooking } from "../../server/keep-looking.js";
 import { logSink } from "../../server/log-sink.js";
+import type { FailureKey } from "../../store/notices/events.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { seeEndedRuns, type SeeingEnds } from "../episodes/ended-runs.js";
 
@@ -78,8 +79,8 @@ export function keepTelling(given: Telling) {
       isAsked = true;
       looking.look();
     },
-    /** What cannot be told now, and what an operator can repair for it. */
-    blocked: () => notices.blocked(),
+    /** What an operator can repair so that this failure can be told. Undefined if nothing is known to block it. */
+    blockers: (failure: FailureKey) => notices.blockers(failure),
     /** Begin with no other run or failure, and wait for the one under way. The next start goes on with the rest. */
     close: looking.stop,
   };

@@ -2924,6 +2924,53 @@
         }
       }
     },
+    "/v2/notices": {
+      "get": {
+        "operationId": "listPendingNotices",
+        "x-internal": true,
+        "summary": "List the failures that nobody was told of yet, the oldest first",
+        "description": "Lists the failures of runs, sources, targets, workflows and connections of which it is not decided whether the failure task is told. One that is decided is in no answer. An answer has at most 50, by the time of the failure. One can be stored after another that happened later, so start again from the first page to see all. What keeps a failure from being told is known to the running server alone, as of its last try, and can be a moment behind all else here.\n",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The `next` of the page before. It is opaque: build none and read none. One that names no place is `malformed`.\n",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "maxLength": 2048
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of failures.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingNoticePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/settings": {
       "get": {
         "operationId": "readLiveSettings",
@@ -9221,6 +9268,89 @@
           "activatedAt": {
             "type": "number",
             "description": "By the clock of the database, in milliseconds since the Unix epoch."
+          }
+        }
+      },
+      "FailureKind": {
+        "type": "string",
+        "description": "What failed:\n\n- `run`: a run of a task.\n- `source_failure`: the task that a workflow polls.\n- `target_refusal`: the start of the task of a workflow, which was refused.\n- `workflow`, `connection`: one that is broken.\n",
+        "enum": [
+          "run",
+          "source_failure",
+          "target_refusal",
+          "workflow",
+          "connection"
+        ]
+      },
+      "FailureEpisode": {
+        "type": "string",
+        "description": "Which failure of the same thing it is, as decimal text. It can fail again once it has recovered. Of a run it is always 1.\n",
+        "pattern": "^[1-9][0-9]{0,17}$"
+      },
+      "PendingNotice": {
+        "type": "object",
+        "description": "A failure that nobody was told of yet, as things were called when it happened.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "subject",
+          "episode",
+          "occurredAt",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/FailureKind"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The ID of the run or of the connection, or else of the workflow."
+          },
+          "episode": {
+            "$ref": "#/components/schemas/FailureEpisode"
+          },
+          "occurredAt": {
+            "type": "number",
+            "description": "By the clock of the database, in milliseconds since the Unix epoch."
+          },
+          "reason": {
+            "type": "string",
+            "description": "The code of the failure, or `failed`, `interrupted`, `timeout` or `stopped_unknown` of a run."
+          },
+          "task": {
+            "type": "string",
+            "description": "The name of the task that failed or was refused. Absent for a `workflow` and a `connection`."
+          },
+          "workflowId": {
+            "type": "string",
+            "description": "The ID of the workflow that started the run, if one did."
+          },
+          "blockers": {
+            "type": "array",
+            "description": "Codes of what to repair before the failure task can be told, each once. They are those of a `StartObstacle` and of a `Rejection`, or `notice_mismatch` if the input schema of the task does not take this notice. `changed` and `closed` pass by themselves. Absent if the server does not know of any.\n",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "PendingNoticePage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "notices"
+        ],
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingNotice"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "Present when later ones follow."
           }
         }
       },

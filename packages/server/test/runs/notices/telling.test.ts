@@ -5,6 +5,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { notificationIdOf } from "../../../dist/runs/notices/notice.js";
 import { keepTelling, type Telling } from "../../../dist/runs/notices/telling.js";
 import { recordFailure } from "../../../src/runs/episodes/subject.js";
+import type { FailureKey } from "../../../src/store/notices/events.js";
 import { decisions } from "../../support/durable/decisions.js";
 import {
   askToStop,
@@ -266,15 +267,15 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     const refusing = { op: "editTask", ...told("connection broken") };
     const versionId = await republished(workspace, { name: "notify", versionId: versionOf("notify") }, refusing);
     const runId = await queuedThrowing(workspace);
-    const { ask, blocked, log, look } = telling(tellingHere(workspace));
+    const { ask, blockers: blockersOf, log, look } = telling(tellingHere(workspace));
     const onEnded = vi.fn(() => {
       look();
       throw new Error("Nobody hears of it");
     });
     await carryingOut(workspace, { onEnded });
     const blockers = [{ code: "notice_mismatch", kind: "task", id: taskOf("notify") }];
-    const failure = { kind: "run", subject: runId, episode: "1", blockers };
-    await expect.poll(blocked, patience).toEqual([failure]);
+    const failure: FailureKey = { kind: "run", subject: runId, episode: "1" };
+    await expect.poll(() => blockersOf(failure), patience).toEqual(blockers);
     expect(onEnded).toHaveBeenCalled();
 
     // What is live is another then, so that both are decided, this one first.
@@ -282,11 +283,11 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     await stores.decide(({ db }) => recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined));
     ask();
     await expect.poll(() => server.calls.map(({ input }) => input.event), patience).toEqual(["connection broken"]);
-    expect(blocked()).toEqual([failure]);
+    expect(blockersOf(failure)).toEqual(blockers);
 
     await republished(workspace, { name: "notify", versionId }, { op: "editTask", ...told("run failed") });
     await expect.poll(() => lettersOf(workspace, runId), patience).toHaveLength(1);
-    expect(blocked()).toEqual([]);
+    expect(blockersOf(failure)).toBeUndefined();
     const named = { kind: "run", runId, task: "throwing", reason: "internal" };
     const decided = { level: "info", msg: "failure decided", disposition: "admitted" };
     expect(log).toEqual([
@@ -298,7 +299,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
         reason: "internal",
         notificationRunId: expect.any(String) as string,
       },
-      { ...decided, ...named, notificationRunId: notificationIdOf(failure as never) },
+      { ...decided, ...named, notificationRunId: notificationIdOf(failure) },
     ]);
   });
 
@@ -321,8 +322,10 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
       const code = name === "unfit" ? "input_refused" : "no_authority";
       return Promise.resolve({ blockers: [{ code, kind: "task", id: notification.taskId }] });
     };
-    const { ask, blocked, log } = telling({ ...given, prepare });
-    await expect.poll(() => blocked().length, patience).toBe(3);
+    const { ask, blockers, log } = telling({ ...given, prepare });
+    const waiting = () =>
+      ["unfit", "first", "second", "later"].filter(subject => blockers({ kind: "connection", subject, episode: "1" }));
+    await expect.poll(waiting, patience).toEqual(["unfit", "first", "second"]);
     expect(asked).toEqual(["unfit", "first"]);
     await fail("later");
     ask();
@@ -331,12 +334,12 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     hurry();
     await expect.poll(() => asked.length, patience).toBeGreaterThan(4);
     expect(asked.slice(2, 5)).toEqual(["later", "first", "first"]);
-    expect(blocked().map(({ subject }) => subject)).toEqual(["unfit", "first", "second", "later"]);
+    expect(waiting()).toEqual(["unfit", "first", "second", "later"]);
     expect(log).toHaveLength(4);
 
     present.isBroken = false;
     await expect.poll(() => failureCounts(workspace), patience).toMatchObject({ stored: 4, decided: 3 });
-    expect(blocked()).toMatchObject([{ subject: "unfit", blockers: [{ code: "input_refused" }] }]);
+    expect(waiting()).toEqual(["unfit"]);
   });
 
   it("is looked at again within the minute if it could not be after another activation", async () => {
@@ -346,10 +349,11 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     );
     const given = tellingHere(workspace);
     const prepare = vi.fn(given.prepare);
-    const { blocked } = telling({ ...given, prepare });
+    const { blockers } = telling({ ...given, prepare });
     const unfit = [{ code: "input_refused", kind: "task", id: workspace.taskOf("notify") }] as const;
     prepare.mockResolvedValueOnce({ blockers: unfit }).mockRejectedValueOnce(new Error("No database"));
-    await expect.poll(blocked, patience).toHaveLength(1);
+    const failure: FailureKey = { kind: "connection", subject: "c5", episode: "1" };
+    await expect.poll(() => blockers(failure), patience).toEqual(unfit);
 
     hurry();
     await workspace.setWorkflow({ name: "hourly" });

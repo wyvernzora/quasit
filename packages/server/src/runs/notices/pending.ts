@@ -7,11 +7,6 @@ import { type Decided, decideNotice, type Deciding } from "./decide.js";
 import { pageSize, throughPages } from "./pages.js";
 import type { Trying } from "./trying.js";
 
-/** A failure that nobody can be told of until an operator has repaired this. */
-export interface BlockedFailure extends FailureKey {
-  readonly blockers: readonly Refusal[];
-}
-
 const keyText = ({ kind, subject, episode }: FailureKey) => JSON.stringify([kind, subject, episode]);
 
 const idNames: Partial<Record<FailureKey["kind"], string>> = { run: "runId", connection: "connectionId" };
@@ -54,7 +49,7 @@ interface Pass {
 /** Decides the failures that nothing is decided of, and knows which of them could not be. */
 export class PendingNotices {
   /** What waits for something else to become live, or for its time. Without blockers, its decision failed. */
-  readonly #waiting = new Map<string, BlockedFailure | undefined>();
+  readonly #waiting = new Map<string, readonly Refusal[] | undefined>();
   readonly #deciding: DecidingAll;
   readonly #trying: Trying;
 
@@ -63,8 +58,8 @@ export class PendingNotices {
     this.#trying = trying;
   }
 
-  blocked(): readonly BlockedFailure[] {
-    return [...this.#waiting.values()].filter(failure => failure !== undefined);
+  blockers(failure: FailureKey) {
+    return this.#waiting.get(keyText(failure));
   }
 
   /**
@@ -100,7 +95,7 @@ export class PendingNotices {
 
   /** Whether the wait of this failure is over. */
   #isNext(failure: PendingFailure, { isOther, isDue }: Pass) {
-    return isOther || (isDue && !isOwn(this.#waiting.get(keyText(failure))?.blockers ?? []));
+    return isOther || (isDue && !isOwn(this.blockers(failure) ?? []));
   }
 
   #decide(failure: PendingFailure) {
@@ -110,7 +105,6 @@ export class PendingNotices {
 
   #note(failure: PendingFailure, decided: Decided | undefined) {
     const { log } = this.#deciding;
-    const { kind, subject, episode } = failure;
     const key = keyText(failure);
     const waiting = this.#waiting.get(key);
     if (!decided) {
@@ -131,7 +125,7 @@ export class PendingNotices {
         const codes = [...new Set(blockers.map(({ code }) => code))].join(", ");
         log({ level: "warn", msg: "failure not told yet", ...namesOf(failure), blockers: codes });
       }
-      this.#waiting.set(key, { kind, subject, episode, blockers });
+      this.#waiting.set(key, blockers);
     }
   }
 }

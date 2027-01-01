@@ -63,6 +63,10 @@ import type {
 } from './types/listContracts200.js';
 
 import type {
+  ListPendingNoticesParams
+} from './types/listPendingNoticesParams.js';
+
+import type {
   ListRuns200
 } from './types/listRuns200.js';
 
@@ -93,6 +97,10 @@ import type {
 import type {
   OverlayBody
 } from './types/overlayBody.js';
+
+import type {
+  PendingNoticePage
+} from './types/pendingNoticePage.js';
 
 import type {
   PublicationCompleted
@@ -1513,6 +1521,38 @@ export const lookupReceipt = async (lookupReceiptBody: LookupReceipt, options?: 
   {
     ...options,
     ...jsonRequestOptions('POST', lookupReceiptBody, options?.headers)
+  }
+);}
+
+
+
+export const getListPendingNoticesUrl = (params?: ListPendingNoticesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/v2/notices?${stringifiedParams}` : `/v2/notices`
+}
+
+/**
+ * Lists the failures of runs, sources, targets, workflows and connections of which it is not decided whether the failure task is told. One that is decided is in no answer. An answer has at most 50, by the time of the failure. One can be stored after another that happened later, so start again from the first page to see all. What keeps a failure from being told is known to the running server alone, as of its last try, and can be a moment behind all else here.
+ * @summary List the failures that nobody was told of yet, the oldest first
+ */
+export const listPendingNotices = async (params?: ListPendingNoticesParams, options?: Parameters<typeof send>[1]): Promise<PendingNoticePage> => {
+
+  return send<PendingNoticePage>(getListPendingNoticesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

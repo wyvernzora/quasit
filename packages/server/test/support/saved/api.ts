@@ -153,10 +153,7 @@ export const noRuns: SavedServices["runs"] = {
 
 /** What the operations of every workspace are given alike, and the calls of its operations. */
 async function served(
-  given: Omit<
-    SavedServices,
-    "principal" | "ready" | "reader" | "mayRead" | "mayReadRun" | "live" | "mayStart" | "mayStop" | "reviewing" | "runs"
-  >,
+  given: Pick<SavedServices, "installationId" | "saving" | "operating" | "rules" | "checks" | "starting">,
 ) {
   const { rules, checks } = given;
   const { decide, reads, receiptKey } = given.saving;
@@ -164,6 +161,7 @@ async function served(
   const services: SavedServices = {
     ...{ principal, ready: () => true, reader: new BodyReader() },
     ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns },
+    notices: { blockers: () => undefined },
     live: await installOn(given.saving),
     reviewing: {
       ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },

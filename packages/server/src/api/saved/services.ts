@@ -2,6 +2,7 @@ import type { Asking, askToCancel } from "../../durable/cancellation/request.js"
 import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
 import type { ClassifiedStatsQuery, readClassifiedStats } from "../../durable/history/summary/stats.js";
 import type { runTreeReader } from "../../durable/history/tree/read.js";
+import type { keepTelling } from "../../runs/notices/telling.js";
 import type { Operating } from "../../saved/activate/selection.js";
 import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
@@ -58,4 +59,6 @@ export interface SavedServices {
     readonly source: SavedRunReader["source"];
     readonly stop: (asking: Asking) => ReturnType<typeof askToCancel>;
   };
+  /** What tells of the failures of this installation, as `keepTelling` answers it. */
+  readonly notices: Pick<ReturnType<typeof keepTelling>, "blockers">;
 }
