@@ -35,6 +35,18 @@ function noOutput({ status }: Call) {
   }
 }
 
+/** What a call was given and what it answered, or why either is not there. */
+export const CallContent = ({ call }: { readonly call: Call }) => (
+  <>
+    <Part title="Input">
+      <JsonBlock payload={call.input} none={call.input ? undefined : noInput(call)} />
+    </Part>
+    <Part title="Output">
+      <JsonBlock payload={call.output} none={call.output ? undefined : noOutput(call)} />
+    </Part>
+  </>
+);
+
 function failureLine(failure: string) {
   return (
     <div className="flex items-start gap-1.5 font-semibold text-bad">
@@ -44,7 +56,7 @@ function failureLine(failure: string) {
   );
 }
 
-const uncertainLine = (
+export const uncertainLine = (
   <div className="flex items-center gap-2 font-semibold text-warn">
     <Icon name="write" />
     It is not known whether this call changed something outside of the run.
@@ -68,12 +80,7 @@ export function CallPanel({ runId, selection, call, root }: Props) {
       {failure && failureLine(failure)}
       {call.uncertainEffect && uncertainLine}
       <div className="grid grid-cols-2 gap-3">
-        <Part title="Input">
-          <JsonBlock payload={call.input} none={call.input ? undefined : noInput(call)} />
-        </Part>
-        <Part title="Output">
-          <JsonBlock payload={call.output} none={call.output ? undefined : noOutput(call)} />
-        </Part>
+        <CallContent call={call} />
       </div>
       {timingPart(call, root)}
       {call.driver === "inference" && call.usage && tokensPart(call.usage)}

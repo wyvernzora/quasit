@@ -66,7 +66,7 @@ function CommandButton({ isInert, onPress, ...props }: CommandButtonProps) {
 }
 
 /** While the run can still be stopped, and after it was asked to, so that the button does not go from under the focus. */
-function StopRun({ run: { runId, status } }: Pick<ToldRun, "run">) {
+export function StopRun({ run: { runId, status } }: Pick<ToldRun, "run">) {
   const command = stopCommand(runId);
   const isBusy = command.useSnapshot() !== "idle";
   const isOver = !isOngoing(status);
@@ -96,19 +96,28 @@ function RunAgain({ told, calls }: Props) {
   );
 }
 
-/** What came of the last requests to stop the run and to run it again, as far as there is something to say. */
-function CommandNotes({ run: { runId, status } }: Pick<ToldRun, "run">) {
+/** What came of the last request to stop the run, as far as there is something to say. */
+export function StopNotes({ run: { runId, status } }: Pick<ToldRun, "run">) {
   const stop = stopCommand(runId);
-  const again = againCommand(runId);
   stop.useSnapshot();
-  again.useSnapshot();
-  const refusal = againText(again.outcome());
   return (
     <>
       <p role="status" className="empty:sr-only">
         {stopText(stop.outcome(), status)}
       </p>
       <NotKnown what="the run was asked to stop" command={stop} />
+    </>
+  );
+}
+
+/** What came of the last requests to stop the run and to run it again. */
+function CommandNotes({ run }: Pick<ToldRun, "run">) {
+  const again = againCommand(run.runId);
+  again.useSnapshot();
+  const refusal = againText(again.outcome());
+  return (
+    <>
+      <StopNotes run={run} />
       {refusal && (
         <p role="alert" className="text-bad">
           {refusal}
