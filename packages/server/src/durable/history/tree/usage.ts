@@ -25,11 +25,16 @@ export function takeAttempt(attempts: Attempts, { attempt, usage }: AttemptUsage
     attempts.set(attempt, known ?? usage);
     return true;
   }
+  if (known.complete !== usage.complete) {
+    // A part can be told before the whole is known, which then corrects it.
+    attempts.set(attempt, known.complete ? known : usage);
+    return true;
+  }
   const agrees = categories.every(
     key => known[key] === undefined || usage[key] === undefined || known[key] === usage[key],
   );
   if (agrees) {
-    attempts.set(attempt, { ...known, ...usage, complete: known.complete || usage.complete } as TokenUsage);
+    attempts.set(attempt, { ...known, ...usage });
   }
   return agrees;
 }

@@ -248,6 +248,8 @@ it("accepts a turn that was tried again", () => {
 it.each<[string, (TokenUsage | undefined)[]]>([
   ["keeps a known usage when a later report has none", [tokens(1, 1), undefined]],
   ["completes a partial usage from a later report", [{ input: 1, complete: false }, tokens(1, 1)]],
+  ["lets a later report correct a partial usage", [{ input: 3, complete: false }, tokens(1, 1)]],
+  ["keeps a complete usage when a later report is partial", [tokens(1, 1), { input: 3, complete: false }]],
 ])("%s", (_, usages) => {
   const attempts = usages.map(usage => ({ attempt: 0, ...(usage && { usage }) }));
   expect(buildRunTree(succeeded, [root, close("0", { attempts })], shown).usage).toEqual(tokens(1, 1));
