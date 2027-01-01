@@ -9,7 +9,7 @@ import { builtRing } from "../../support/durable/built-ring.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { principal as actor } from "../../support/durable/saves.js";
 import { id } from "../../support/saved/saving.js";
-import { clockId, startingWorkspace } from "../../support/saved/starting.js";
+import { startingWorkspace, storeId } from "../../support/saved/starting.js";
 import { provenTest } from "../../support/saved/test-starts.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -78,30 +78,30 @@ withPostgres("the preparation of a run", (url, databaseName) => {
     const workspace = await workspaceOf();
     const { mailId, prepared, taskOf, versions } = workspace;
     const send = { kind: "connection", id: id(mailId), tool: "send" } as const;
-    const clock = { kind: "builtin", id: clockId } as const;
+    const stored = { kind: "builtin", id: storeId } as const;
     const grant = {
       ...{ taskId: taskOf("prompted"), version: versions.prompted, provider: "a", model: "b" },
       ...{ maxRequests: 1, maxTokens: 10 },
     };
     const answers = [{ target: send, kind: "mock", output: { sent: true } }] as const;
-    const may = { live: [clock], modelGrants: [grant] };
+    const may = { live: [stored], modelGrants: [grant] };
     const start = await provenTest(workspace, { may: may as never, given: { input: { asked: 1 }, answers } });
     const run = await prepared(start);
     const opened = await openSavedRun(run.admission.id, run.sealed, builtRing);
     expect(opened).toMatchObject({
       ...{ input: { asked: 1 }, test: { answers, modelGrants: [grant] }, authorities: [] },
-      tools: [{ contract: { name: "time/now" } }],
+      tools: [{ contract: { name: "time/now" } }, { contract: { name: "kv/get" } }],
       selectors: {
         basis: { kind: "test", case: null },
         tasks: [{ name: "timed", bindings: expect.any(Array) as unknown[] }, { name: "prompted" }],
       },
     });
     const allowed = opened.selectors.tasks.flatMap(({ bindings }) => bindings.map(one => [one.alias, one.allowed]));
-    expect(Object.fromEntries(allowed)).toEqual({ ask: true, clock: true, send: false });
+    expect(Object.fromEntries(allowed)).toEqual({ ask: true, clock: false, send: false, stored: true });
     expect(run).toMatchObject({ secrets: [], gates: ["server"] });
     // Of a saved case, which may call nothing but what its tasks bind and it answers for.
     const replay = await prepared(await provenTest(workspace));
     const { tools } = await openSavedRun(replay.admission.id, replay.sealed, builtRing);
-    expect(tools.map(({ contract }) => contract.name)).toEqual(["time/now"]);
+    expect(tools.map(({ contract }) => contract.name)).toEqual(["time/now", "kv/get"]);
   });
 });

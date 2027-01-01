@@ -6,6 +6,7 @@ import type { JsonObject } from "@quasit/core";
 
 import { prepareStart } from "../../../dist/saved/start/prepare.js";
 import type { AskedTest, TestMay } from "../../../src/saved/admit/asked.js";
+import type { TestStart } from "../../../src/saved/start/start.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { principal } from "../../support/durable/saves.js";
 import { selectionOf } from "../../support/saved/checking.js";
@@ -30,7 +31,7 @@ withPostgres("the check that a test is started by", (url, databaseName) => {
     const may = { live: [send], modelGrants: [grant] };
     const given = { input: {}, answers: [{ target: clock, kind: "mock", output: {} }] } as const;
     const start = await provenTest(workspace, { may, given });
-    const startedWith = (changed: Partial<AskedTest>) =>
+    const startedWith = (changed: Partial<TestStart>) =>
       prepareStart(requesting, randomUUID(), { ...start, ...changed });
     return { workspace, start, startedWith, send, clock, grant };
   }
@@ -49,6 +50,9 @@ withPostgres("the check that a test is started by", (url, databaseName) => {
       });
     }
     expect(await admit(await prepared(start))).toEqual({ state: "admitted" });
+    // The one above answers for the clock, which acts on what live runs share.
+    const asking = await provenTest(workspace, { may: { live: [clock], modelGrants: [] } });
+    expect(await startedWith(asking)).toMatchObject({ refusals: [{ code: "no_private_state", ...clock }] });
   });
 
   it("is refused for what its start would be refused for", async () => {

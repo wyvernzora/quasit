@@ -3,6 +3,7 @@ import { codes, QuasitError, type TaskLimits } from "@quasit/core";
 import type { SelectedTask } from "../../durable/admission/selectors.js";
 import { admittedLimits } from "../../durable/admission/sizes.js";
 import { mayCallOwn } from "../../engine/tools/policy.js";
+import { privateTools } from "../../engine/tools/private/state.js";
 import type { AuthorityRow } from "../../store/saved/operations/authorities.js";
 import { type Blocker, reachOf } from "../activate/effect/reach.js";
 import type { Situation } from "../activate/effect/situation.js";
@@ -92,7 +93,15 @@ function selectedTask({ situation, checked }: TermsRead, taskId: string, isAsked
   };
 }
 
-/** What a test asks for beyond its root. */
+/** Each tool of the server's own that a test asks for, where it would act on what live runs share. */
+function sharedTools(tasks: readonly SelectedTask[]): Refusal[] {
+  const asked = tasks.flatMap(({ bindings }) => bindings.filter(({ allowed }) => allowed));
+  const shared = asked.filter(({ target, name }) => target.kind === "builtin" && !privateTools.has(name));
+  const ids = new Set(shared.map(({ target }) => target.id));
+  return [...ids].map(id => ({ code: "no_private_state", kind: "builtin", id }));
+}
+
+/** What a test asks for beyond its root, or may not ask for at all. */
 function refusedOfTest(asked: Asked, tasks: readonly SelectedTask[]): Refusal[] {
   if (asked.kind === "live") {
     return [];
@@ -109,6 +118,7 @@ function refusedOfTest(asked: Asked, tasks: readonly SelectedTask[]): Refusal[] 
     ...(selected && selected.taskId !== root ? [{ code: "other_owner", kind: "case", id: selected.id } as const] : []),
     ...beyond.map(target => ({ code: "not_reached", ...target })),
     ...unpaid.map(({ taskId: id }) => ({ code: "not_reached", kind: "task", id }) as const),
+    ...sharedTools(tasks),
   ];
 }
 

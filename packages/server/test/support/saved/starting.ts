@@ -8,6 +8,7 @@ import { savedChecks } from "../../../src/saved/check/open.js";
 import type { CheckRules } from "../../../src/saved/check/rules.js";
 import type { CheckSelection } from "../../../src/saved/check/selection/decisions.js";
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
+import { privateTools } from "../../../src/engine/tools/private/state.js";
 import { BodyReader } from "../../../dist/saved/input/reader.js";
 import { PreparationCoordinator } from "../../../src/saved/prepare/attempt/coordinator.js";
 import { preparationLimits } from "../../../src/saved/prepare/limits.js";
@@ -41,6 +42,9 @@ const clock: DescribedTool = {
   contract: { name: "time/now", description: "Tell the time", input: plain, output: plain },
 };
 export const clockId = id("b1");
+/** A tool that has a private version for tests, which the clock has not. */
+export const storeId = id("b2");
+const stored = privateTools.get("kv/get") ?? clock;
 
 const takingItems = {
   inputSchemaText: JSON.stringify({
@@ -60,6 +64,7 @@ const edits = [
     { alias: "clock", select: "time/now" },
     { alias: "send", select: "mail/send" },
     { alias: "ask", select: "prompted" },
+    { alias: "stored", select: "kv/get", with: { namespace: "notes" } },
   ]),
   { ...createTask("prompted", "Answer kindly.\n"), driver: "inference", options: '{"model":"a/b"}' },
   { op: "createCase", taskName: "timed", name: "one", inputText: '{"asked":1}', fixtures: [] },
@@ -130,7 +135,15 @@ export async function startingWorkspace(url: string, opening: Opening) {
     return madeBy(result);
   };
   const [mailId = ""] = await installing(mail, token);
-  offer(mailId, "mail", [{ id: clockId, name: clock.contract.name }]);
+  const tools = [
+    { id: clockId, tool: clock },
+    { id: storeId, tool: stored },
+  ];
+  offer(
+    mailId,
+    "mail",
+    tools.map(({ id: toolId, tool }) => ({ id: toolId, name: tool.contract.name })),
+  );
   workspace.answers.set(mailId, {
     ...{ state: "listed", destination: mail.address, contracts: "1" },
     tools: [{ tool: "send", description: "", input: plain, output: plain }],
@@ -147,7 +160,7 @@ export async function startingWorkspace(url: string, opening: Opening) {
   /** What the server with these stores starts runs with. */
   const requestingOn = ({ decide }: Pick<Stores, "decide">): Requesting => ({
     ...{ reads: pool, keys: builtRing, epoch, receiptKey: key, contextOf },
-    tools: [{ id: clockId, tool: clock }],
+    tools,
     gates: { prepare: gates => (gates.every(isReady) ? { release: () => undefined } : undefined) },
     transact: work => inTransaction({ client: opening.library(), decide }, work),
     mayStart: (_, actor) => Promise.resolve(actor === principal),

@@ -11,6 +11,8 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    * - `no_authority`: the settings give an access of which there is no valid count.
    * - `not_reached`: a test is to do something that its root does not lead to, or to pay for a task in another version
    *   than the one that it reaches.
+   * - `no_private_state`: a test is to call one of the server's own tools that would act on what live runs share. It can
+   *   be given an answer for the tool.
    * - `other_owner`: the case is of another task.
    * - `unknown_workflow`: the settings have no such workflow.
    * - `disabled`: only who asks for it starts the workflow.

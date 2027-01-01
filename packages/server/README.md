@@ -774,6 +774,9 @@ products name. A test says what it calls itself, and pays only for what it was g
 settings or the policy refuse the tool, since then there are no terms. So the terms of a test do not say whether a live
 run could use what the test left out.
 
+Of the server's own tools a test may ask only for those with [a private state](src/engine/tools/private/state.ts). Any
+other is refused as `no_private_state`, unless the test is given an answer for it instead.
+
 The settings say which grant of a tool counts: that of all tools where they say `all`, else that of the tool. The other
 one never stands in for it. An access that was taken away and given again has another count, though the settings read
 the same. So under its lock the admission compares that the selection is still the one that was read, that the count
