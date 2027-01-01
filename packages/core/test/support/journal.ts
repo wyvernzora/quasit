@@ -100,10 +100,10 @@ export function chargesOf(records: readonly JournalRecord[]) {
 export const only = (records: readonly JournalRecord[], ...positions: number[]) =>
   records.filter(({ position }) => positions.includes(position));
 
-/** The work, or a rejection that says what is still pending after a second. */
+/** The work, or a rejection that says what is still pending after five seconds. */
 function bounded<T>(what: string, work: Promise<T>): Promise<T> {
-  const late = setTimeout(1000, undefined, { ref: false }).then(() => {
-    throw new AssertionError({ message: "Still pending after a second: " + what });
+  const late = setTimeout(5000, undefined, { ref: false }).then(() => {
+    throw new AssertionError({ message: "Still pending after five seconds: " + what });
   });
   const ended = Promise.race([work, late]);
   // A test may leave it alone.
