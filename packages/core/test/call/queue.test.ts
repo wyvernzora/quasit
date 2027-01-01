@@ -543,3 +543,30 @@ it("traces a waiter whose caller throws its own failure as cancelled", async () 
   expect(finish).toMatchObject({ status: "cancelled", error: codes.cancelled });
   await engine.close();
 });
+
+it("a child of a saturated parent makes its own calls up to its own limit", async () => {
+  const entered = Promise.withResolvers<undefined>();
+  let active = 0;
+  const { engine, write } = fixture(
+    async ({ call, limits }, name) => {
+      if (name === "root") {
+        return Promise.all([call("child", {}), call("child", {})]).then(() => ({}));
+      }
+      expect(limits.maxConcurrency).toBe(2);
+      await Promise.all([call("write", {}), call("write", {})]);
+      return {};
+    },
+    { maxConcurrency: 2, timeoutMs: 1000 },
+  );
+  // Each write holds until both children have both of theirs in flight.
+  write.mockImplementation(async input => {
+    if (++active === 4) {
+      entered.resolve(undefined);
+    }
+    await entered.promise;
+    return input;
+  });
+  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
+  expect(write).toHaveBeenCalledTimes(4);
+  await engine.close();
+});

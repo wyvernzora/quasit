@@ -1,68 +1,79 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { codes, type JsonObject, limitsFor } from "@quasit/core";
+import { codes, type Journal, type JsonObject, limitsFor } from "@quasit/core";
 
 import { RunBudget } from "../../dist/budget/run.js";
-import { fixture } from "../support/budget.js";
+import { goOn, latch } from "../support/held.js";
+import { attempt, attemptOn, ending, issuedAt, outline } from "../support/journal.js";
+import { doubled } from "../support/nested.js";
+import { callsOf } from "../support/recording/observations.js";
+import { taskTree } from "../support/task-tree.js";
+
+/** Evaluate a tree, also to the end of its drivers. */
+async function evaluate(tree: ReturnType<typeof taskTree>, input: JsonObject = {}) {
+  const { result, settled, opened, journal } = attempt(tree, [], { input });
+  const ended = await ending(result);
+  await settled;
+  return { ended, opened, records: journal.records };
+}
 
 it("reserves the last call once across siblings and resets capacity for a new run", async () => {
-  const { engine, write } = fixture(
+  const outcomes: unknown[] = [];
+  const tree = taskTree(
     async ({ call }, name) => {
       if (name === "child") {
         return call("write", {});
       }
-      const outcomes = await Promise.allSettled([call("child", {}), call("child", {})]);
-      expect(outcomes).toMatchObject([{ status: "fulfilled" }, { status: "rejected", reason: { code: codes.limit } }]);
+      outcomes.push(await Promise.allSettled([call("child", {}), call("child", {})]));
       return {};
     },
-    { maxToolCalls: 3 },
+    { host: { maxToolCalls: 3 } },
   );
-  await engine.invoke("root", {});
-  await engine.invoke("root", {});
-  expect(write).toHaveBeenCalledTimes(2);
-  await engine.close();
+  for (let run = 0; run < 2; run++) {
+    const { ended, records } = await evaluate(tree);
+    expect(ended).toEqual({});
+    const written = callsOf(records, "storage/write").map(({ answer }) => answer?.body);
+    expect(written).toMatchObject([{ status: "succeeded" }, { status: "failed", error: codes.limit }]);
+  }
+  const outcome = [{ status: "fulfilled" }, { status: "rejected", reason: { code: codes.limit } }];
+  expect(outcomes).toMatchObject([outcome, outcome]);
+  expect(tree.write).toHaveBeenCalledTimes(2);
 });
 
 it.each([
   [{ maxDepth: 1 }, codes.limit],
   [{ maxToolCalls: 1 }, codes.limit],
-] as const)("rejects nested work promptly with %j", async (limits, code) => {
-  const { engine, write } = fixture(({ call }, name) => call(name === "root" ? "child" : "write", {}), limits);
-  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code });
-  expect(write).not.toHaveBeenCalled();
-  await engine.close();
+] as const)("rejects nested work promptly with %j", async (host, code) => {
+  const tree = taskTree(({ call }, name) => call(name === "root" ? "child" : "write", {}), { host });
+  expect((await evaluate(tree)).ended).toMatchObject({ code });
+  expect(tree.write).not.toHaveBeenCalled();
 });
 
-it("keeps the slot through disposal and returns it to the caller afterwards", async () => {
-  const disposing = Promise.withResolvers<undefined>();
-  const finish = Promise.withResolvers<undefined>();
-  const { engine, dispose, write } = fixture(
+it("begins no other call while a child is disposed, and then goes on with the next", async () => {
+  const held = latch();
+  const tree = taskTree(
     async ({ call }, name) => {
       if (name === "child") {
         return {};
       }
       const child = call("child", {});
-      await disposing.promise;
+      await held.reached;
       const waiting = call("write", {});
-      await new Promise(resolve => setImmediate(resolve));
-      expect(write).not.toHaveBeenCalled();
-      finish.resolve(undefined);
+      await goOn();
+      expect(tree.write).not.toHaveBeenCalled();
+      held.resolve(undefined);
       await child;
       return waiting;
     },
-    { maxConcurrency: 1 },
+    { host: { maxConcurrency: 1 } },
   );
-  dispose.mockImplementationOnce(() => {
-    disposing.resolve(undefined);
-    return finish.promise;
-  });
-  await engine.invoke("root", {});
-  expect(write).toHaveBeenCalledOnce();
-  await engine.close();
+  const disposing = (name: string) => (name === "child" ? held.pass() : Promise.resolve());
+  await expect(attempt({ ...tree, disposing }).result).resolves.toEqual({});
+  expect(tree.write).toHaveBeenCalledOnce();
 });
 
 it("honors tighter subtree limits without exhausting siblings", async () => {
-  const { engine, write } = fixture(
+  const tree = taskTree(
     async ({ call, limits }, name) => {
       if (name === "child") {
         expect(limits).toMatchObject({ maxDepth: 1, maxConcurrency: 2, maxToolCalls: 0, maxModelRequests: 2 });
@@ -71,36 +82,36 @@ it("honors tighter subtree limits without exhausting siblings", async () => {
       await expect(call("child", {})).rejects.toMatchObject({ code: codes.limit });
       return call("write", {});
     },
-    { maxDepth: 2, maxConcurrency: 2, maxModelRequests: 2 },
-    { maxToolCalls: 0, maxModelRequests: 10 },
+    {
+      host: { maxDepth: 2, maxConcurrency: 2, maxModelRequests: 2 },
+      child: { maxToolCalls: 0, maxModelRequests: 10 },
+    },
   );
-  await engine.invoke("root", {});
-  expect(write).toHaveBeenCalledOnce();
-  await engine.close();
+  expect((await evaluate(tree)).ended).toEqual({});
+  expect(tree.write).toHaveBeenCalledOnce();
 });
 
 it("reserves provider attempts before two children can spend the last request", async () => {
-  const attempt = vi.fn();
-  const { engine } = fixture(
+  const requested = vi.fn();
+  const tree = taskTree(
     async (handle, name) => {
       if (name === "root") {
         await Promise.all([handle.call("child", {}), handle.call("child", {})]);
       } else {
         handle.reserveModelRequest?.();
-        attempt();
+        requested();
       }
       return {};
     },
-    { maxModelRequests: 1 },
+    { host: { maxModelRequests: 1 } },
   );
-  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
-  await engine.close();
-  expect(attempt).toHaveBeenCalledOnce();
+  expect((await evaluate(tree)).ended).toMatchObject({ code: codes.limit });
+  expect(requested).toHaveBeenCalledOnce();
 });
 
 it("charges each reported token once, including partial usage, even when a driver catches the error", async () => {
-  const onEvent = vi.fn();
-  const { engine } = fixture(
+  const left: number[] = [];
+  const tree = taskTree(
     async (handle, name) => {
       if (name === "child") {
         handle.emit({
@@ -109,57 +120,58 @@ it("charges each reported token once, including partial usage, even when a drive
         });
       } else {
         await handle.call("child", {});
+        left.push(handle.limits.maxTokens);
         handle.emit({ type: "usage", usage: { complete: false, input: 2, output: 2, reasoning: 2, cacheWrite1h: 1 } });
-        expect(handle.limits.maxTokens).toBe(0);
+        left.push(handle.limits.maxTokens);
         expect(() => {
           handle.emit({ type: "usage", usage: { complete: false, input: 1 } });
         }).toThrow();
       }
       return {};
     },
-    { maxTokens: 10 },
+    { host: { maxTokens: 10 } },
   );
-  await expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
-  await engine.close();
-  expect(onEvent).toHaveBeenCalledTimes(3);
+  expect((await evaluate(tree)).ended).toMatchObject({ code: codes.limit });
+  expect(left).toEqual([5, 0]);
 });
 
 it("counts compact UTF-8 JSON and progress once across root, task and host boundaries", async () => {
   const data = { "🔑": [true, null, -1, { q: '"' }] };
   const bytes = Buffer.byteLength(JSON.stringify(data)) * 6 + 4;
   for (const maxBytes of [bytes, bytes - 1]) {
-    const { engine } = fixture(
+    const tree = taskTree(
       (handle, name, input) => {
         if (name === "root") {
           handle.emit({ type: "progress", text: "📦" });
         }
         return handle.call(name === "root" ? "child" : "write", input);
       },
-      { maxBytes },
+      { host: { maxBytes } },
     );
-    const running = engine.invoke("root", data);
+    const { ended } = await evaluate(tree, data);
     if (maxBytes === bytes) {
-      await expect(running).resolves.toMatchObject({ output: data });
+      expect(ended).toEqual(data);
     } else {
-      await expect(running).rejects.toMatchObject({ code: codes.limit });
+      expect(ended).toMatchObject({ code: codes.limit });
     }
-    await engine.close();
   }
 });
 
 it("rejects an oversized repeated subtree before opening without expanding it", async () => {
-  const { engine, open } = fixture(() => Promise.resolve({}));
-  let data: JsonObject = {};
-  for (let i = 0; i < 45; i++) {
-    data = { a: data, b: data };
-  }
-  await expect(engine.invoke("root", data)).rejects.toMatchObject({ code: codes.limit });
-  expect(open).not.toHaveBeenCalled();
-  await engine.close();
+  // The root's input is named before it is charged, so what bounds the text of a name is the journal. This one has none.
+  const journal: Journal = {
+    saved: new Map(),
+    name: ({ kind, path }) => `${kind} ${path}`,
+    record: async (_position, _name, _step, write) => ({ ...(await write(issuedAt)), at: issuedAt }),
+  };
+  const tree = taskTree(() => Promise.resolve({}));
+  const { result, opened } = attemptOn(tree, journal, { input: doubled(45) });
+  await expect(result).rejects.toMatchObject({ code: codes.limit });
+  expect(opened).toEqual([]);
 });
 
 it("does not spend a parent request when the child cannot reserve it", async () => {
-  const { engine } = fixture(
+  const tree = taskTree(
     async (handle, name) => {
       if (name === "root") {
         await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.limit });
@@ -167,52 +179,25 @@ it("does not spend a parent request when the child cannot reserve it", async () 
       handle.reserveModelRequest?.();
       return {};
     },
-    { maxModelRequests: 1 },
-    { maxModelRequests: 0 },
+    { host: { maxModelRequests: 1 }, child: { maxModelRequests: 0 } },
   );
-  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
-  await engine.close();
+  expect((await evaluate(tree)).ended).toEqual({});
 });
 
-it("a child of a saturated parent makes its own calls up to its own limit", async () => {
-  const entered = Promise.withResolvers<undefined>();
-  let active = 0;
-  const { engine, write } = fixture(
-    async ({ call, limits }, name) => {
-      if (name === "root") {
-        return Promise.all([call("child", {}), call("child", {})]).then(() => ({}));
-      }
-      expect(limits.maxConcurrency).toBe(2);
-      await Promise.all([call("write", {}), call("write", {})]);
-      return {};
-    },
-    { maxConcurrency: 2, timeoutMs: 1000 },
-  );
-  // Each write holds until both children have both of theirs in flight.
-  write.mockImplementation(async input => {
-    if (++active === 4) {
-      entered.resolve(undefined);
-    }
-    await entered.promise;
-    return input;
-  });
-  await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: {} });
-  expect(write).toHaveBeenCalledTimes(4);
-  await engine.close();
-});
-
-it("rejects invalid ceilings at registration and a zero deadline before opening", async () => {
+it("ends a run with invalid ceilings or no time before opening", async () => {
   for (const maxDepth of [NaN, Infinity, -1, 1.5]) {
-    expect(() => fixture(() => Promise.resolve({}), { maxDepth })).toThrow();
+    const { ended, opened } = await evaluate(taskTree(() => Promise.resolve({}), { host: { maxDepth } }));
+    expect(ended).toMatchObject({ code: codes.invalid });
+    expect(opened).toEqual([]);
   }
-  const { engine, open } = fixture(() => Promise.resolve({}), { timeoutMs: 0 });
-  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
-  expect(open).not.toHaveBeenCalled();
-  await engine.close();
+  const { ended, opened, records } = await evaluate(taskTree(() => Promise.resolve({}), { host: { timeoutMs: 0 } }));
+  expect(ended).toMatchObject({ code: codes.timeout });
+  expect(opened).toEqual([]);
+  expect(outline(records)).toEqual(["0 open 0", "1 close 0 failed"]);
 });
 
 it("uses known categories as a floor when the harness fills an absent total with zero", async () => {
-  const { engine } = fixture(
+  const tree = taskTree(
     handle => {
       handle.emit({
         type: "usage",
@@ -220,20 +205,18 @@ it("uses known categories as a floor when the harness fills an absent total with
       });
       return Promise.resolve({});
     },
-    { maxTokens: 10 },
+    { host: { maxTokens: 10 } },
   );
-  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
-  await engine.close();
+  expect((await evaluate(tree)).ended).toMatchObject({ code: codes.limit });
 });
 
 it("gives a root invocation under no limits the default ceilings that count usage", async () => {
   let seen: JsonObject = {};
-  const { engine } = fixture(({ limits }) => {
+  const tree = taskTree(({ limits }) => {
     seen = { ...limits };
     return Promise.resolve({});
   });
-  await engine.invoke("root", {});
-  await engine.close();
+  await evaluate(tree);
   // The root input `{}` has already been charged its 2 bytes.
   expect(seen).toMatchObject({
     maxToolCalls: 100000,
@@ -245,25 +228,23 @@ it("gives a root invocation under no limits the default ceilings that count usag
 
 it("leaves no deadline timer behind for a child call refused for its input's size", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    const { engine, open } = fixture(
-      async ({ call }, name) => {
-        if (name !== "root") {
-          return {};
-        }
-        await expect(call("child", {})).rejects.toMatchObject({ code: codes.limit });
-        return {};
-      },
-      {},
-      { maxBytes: 1 },
-    );
-    await engine.invoke("root", {});
-    await engine.close();
-    expect(open).toHaveBeenCalledOnce();
-    expect(vi.getTimerCount()).toBe(0);
-  } finally {
+  onTestFinished(() => {
     vi.useRealTimers();
-  }
+  });
+  const tree = taskTree(
+    async ({ call }, name) => {
+      if (name !== "root") {
+        return {};
+      }
+      await expect(call("child", {})).rejects.toMatchObject({ code: codes.limit });
+      return {};
+    },
+    { child: { maxBytes: 1 } },
+  );
+  const { ended, opened } = await evaluate(tree);
+  expect(ended).toEqual({});
+  expect(opened).toEqual(["root"]);
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it.each(["the process", "the host"])(

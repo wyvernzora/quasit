@@ -1,77 +1,113 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { codes, type Execution, type Invocation, type JsonObject } from "@quasit/core";
+import { codes, type Invocation, type JsonObject } from "@quasit/core";
 
-import { fixture } from "../support/budget.js";
+import { goOn, latch, settledOf } from "../support/held.js";
+import { attempt, ending, outline } from "../support/journal.js";
+import { callOf, callsOf } from "../support/recording/observations.js";
+import { taskTree } from "../support/task-tree.js";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
-it("reports an uncertain write once, rejects late output and revokes every handle", async () => {
+const written = "storage/write";
+const timedOut = { status: "failed", error: codes.timeout, message: "Invocation timed out", chargedBytes: 0 };
+
+it("leaves a write that was cut off without an answer, rejects late output and revokes every handle", async () => {
   const entered = Promise.withResolvers<AbortSignal>();
   const reply = Promise.withResolvers<JsonObject>();
   const controller = new AbortController();
-  const onUncertainEffect = vi.fn(() => {
-    throw new Error("observer");
-  });
   const handles: Invocation[] = [];
-  const { engine, write, dispose } = fixture((handle, name) => {
+  const tree = taskTree((handle, name) => {
     handles.push(handle);
     return handle.call(name === "root" ? "child" : "write", {});
   });
-  write.mockImplementationOnce((_, signal) => {
+  tree.write.mockImplementationOnce((_, signal) => {
     entered.resolve(signal);
     return reply.promise;
   });
-  const running = engine.invoke("root", {}, { signal: controller.signal, onUncertainEffect });
+  const { result, settled, journal, disposed } = attempt(tree, [], { signal: controller.signal });
   const signal = await entered.promise;
   controller.abort("private");
-  await expect(running).rejects.toMatchObject({ code: codes.cancelled, message: "Invocation cancelled" });
+  await expect(result).rejects.toMatchObject({ code: codes.cancelled, message: "Invocation cancelled" });
   expect(signal.aborted).toBe(true);
-  expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith({ alias: "write", target: "storage/write" });
   for (const handle of handles) {
     expect(handle.signal.aborted).toBe(true);
     await expect(handle.call("write", {})).rejects.toMatchObject({ code: codes.tool });
   }
-  const closing = engine.close();
   reply.resolve({ done: true });
-  await closing;
-  expect(dispose).toHaveBeenCalledTimes(2);
-  expect(write).toHaveBeenCalledOnce();
+  await settled;
+  expect(disposed.toSorted()).toEqual(["child", "root"]);
+  expect(tree.write).toHaveBeenCalledOnce();
+  // That it was sent is all that is known of it, also once the tool has answered.
+  const calls = callsOf(journal.records, written);
+  expect(calls).toMatchObject([{ issue: { step: { subject: { alias: "write" } } } }]);
+  expect(calls[0]?.answer).toBeUndefined();
+  expect(outline(journal.records)).toEqual(["0 open 0", "1 enter 0", "2 open 0/0", "3 enter 0/0", "4 open 0/0/0"]);
 });
 
-it("rejects a timed out provider promptly but drains its late reply before closing", async () => {
+it("rejects every call that waits when the run is cancelled, and begins none of them", async () => {
+  const entered = Promise.withResolvers<undefined>();
+  const held = Promise.withResolvers<JsonObject>();
+  const controller = new AbortController();
+  const ran: unknown[] = [];
+  let waiters: Promise<unknown>[] = [];
+  const tree = taskTree(async ({ call }, name, input) => {
+    if (name === "child") {
+      ran.push(input.n);
+      entered.resolve(undefined);
+      return held.promise;
+    }
+    waiters = [0, 1, 2].map(n => call("child", { n }).catch((error: unknown) => error));
+    await Promise.all(waiters);
+    return {};
+  });
+  const { result, settled, journal } = attempt(tree, [], { signal: controller.signal });
+  await entered.promise;
+  controller.abort();
+  await expect(result).rejects.toMatchObject({ code: codes.cancelled });
+  // They hear of it while the first child still goes on.
+  expect(await Promise.all(waiters)).toMatchObject(Array(3).fill({ code: codes.cancelled }));
+  held.resolve({});
+  await settled;
+  expect(ran).toEqual([0]);
+  expect(callsOf(journal.records, "child").map(({ answer }) => answer)).toEqual(Array(3).fill(undefined));
+});
+
+it("rejects a timed out provider promptly but drains its late reply before it settles", async () => {
   vi.useFakeTimers();
   const provider = Promise.withResolvers<JsonObject>();
   const entered = Promise.withResolvers<Invocation>();
-  const { engine, close, dispose } = fixture(
+  const tree = taskTree(
     handle => {
       handle.reserveModelRequest?.();
       entered.resolve(handle);
       return provider.promise;
     },
-    { timeoutMs: 50 },
+    { host: { timeoutMs: 50 } },
   );
-  const running = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
+  const run = attempt(tree);
   const handle = await entered.promise;
   await vi.advanceTimersByTimeAsync(50);
-  await running;
+  await expect(run.response).rejects.toMatchObject({ code: codes.timeout });
+  await expect(run.result).rejects.toMatchObject({ code: codes.timeout });
   expect(handle.signal.aborted).toBe(true);
-  const closing = engine.close();
-  expect(close).not.toHaveBeenCalled();
-  expect(dispose).not.toHaveBeenCalled();
+  expect(await settledOf(run)).toEqual(["response", "result"]);
+  expect(run.disposed).toEqual([]);
   provider.resolve({ late: true });
-  await closing;
-  expect(dispose).toHaveBeenCalledBefore(close);
+  await run.settled;
+  expect(run.disposed).toEqual(["root"]);
+  expect(callOf(run.journal.records, "root").answer?.body).toMatchObject({ status: "failed", error: codes.timeout });
 });
 
-it("a shorter child timeout wakes the parent but holds the slot until cleanup", async () => {
+it("a shorter child timeout wakes the parent but lets it call nothing until cleanup", async () => {
   vi.useFakeTimers();
   const entered = Promise.withResolvers<Invocation>();
   const provider = Promise.withResolvers<JsonObject>();
   const resumed = Promise.withResolvers<undefined>();
-  const { engine, write } = fixture(
+  const tree = taskTree(
     async (handle, name) => {
       if (name === "child") {
         entered.resolve(handle);
@@ -83,80 +119,56 @@ it("a shorter child timeout wakes the parent but holds the slot until cleanup", 
       await waiting;
       return { recovered: true };
     },
-    { maxConcurrency: 1, timeoutMs: 500 },
-    { timeoutMs: 20 },
+    { host: { maxConcurrency: 1, timeoutMs: 500 }, child: { timeoutMs: 20 } },
   );
-  const running = engine.invoke("root", {});
+  const { result, journal } = attempt(tree);
   const handle = await entered.promise;
   expect(handle.limits.timeoutMs).toBe(20);
   await vi.advanceTimersByTimeAsync(20);
   await resumed.promise;
-  await vi.advanceTimersByTimeAsync(0);
-  expect(write).not.toHaveBeenCalled();
+  await goOn();
+  expect(tree.write).not.toHaveBeenCalled();
   provider.resolve({});
-  await expect(running).resolves.toMatchObject({ output: { recovered: true } });
-  expect(write).toHaveBeenCalledOnce();
-  await engine.close();
-});
-
-it("can cancel a draining engine while open is pending and disposes the late execution", async () => {
-  const entered = Promise.withResolvers<AbortSignal>();
-  const opening = Promise.withResolvers<Execution>();
-  const run = vi.fn(() => Promise.resolve({}));
-  const dispose = vi.fn(() => Promise.resolve());
-  const { engine, open, close } = fixture(run);
-  open.mockImplementationOnce((_, __, handle) => {
-    entered.resolve(handle.signal);
-    return opening.promise;
-  });
-  const running = engine.invoke("root", {});
-  const signal = await entered.promise;
-  const closing = engine.close();
-  expect(signal.aborted).toBe(false);
-  expect(engine.close({ cancel: true })).toBe(closing);
-  await expect(running).rejects.toMatchObject({ code: codes.cancelled });
-  expect(signal.aborted).toBe(true);
-  expect(close).not.toHaveBeenCalled();
-  opening.resolve({ run, dispose });
-  await closing;
-  expect(run).not.toHaveBeenCalled();
-  expect(dispose).toHaveBeenCalledOnce();
-  expect(dispose).toHaveBeenCalledBefore(close);
+  await expect(result).resolves.toEqual({ recovered: true });
+  expect(tree.write).toHaveBeenCalledOnce();
+  expect(callOf(journal.records, "child").answer?.body).toMatchObject({ status: "failed", error: codes.timeout });
 });
 
 it("preserves a validated result and completed write if cancellation arrives during disposal", async () => {
-  const entered = Promise.withResolvers<undefined>();
-  const finish = Promise.withResolvers<undefined>();
-  const onUncertainEffect = vi.fn();
-  const { engine, dispose, write } = fixture(({ call }) => call("write", { done: true }));
-  dispose.mockImplementationOnce(() => {
-    entered.resolve(undefined);
-    return finish.promise;
-  });
-  const running = engine.invoke("root", {}, { onUncertainEffect });
-  await entered.promise;
-  const closing = engine.close({ cancel: true });
-  finish.resolve(undefined);
-  await expect(running).resolves.toMatchObject({ output: { done: true } });
-  await closing;
-  expect(onUncertainEffect).not.toHaveBeenCalled();
-  expect(write).toHaveBeenCalledOnce();
+  const held = latch();
+  const controller = new AbortController();
+  const tree = taskTree(({ call }) => call("write", { done: true }));
+  const run = attempt({ ...tree, disposing: held.pass }, [], { signal: controller.signal });
+  await held.reached;
+  await expect(run.result).resolves.toEqual({ done: true });
+  controller.abort();
+  expect(await settledOf(run)).toEqual(["response", "result"]);
+  held.resolve(undefined);
+  await run.settled;
+  expect(await run.result).toEqual({ done: true });
+  expect(tree.write).toHaveBeenCalledOnce();
+  const ended = callsOf(run.journal.records).map(({ answer }) => answer?.body);
+  expect(ended).toMatchObject(Array(2).fill({ status: "succeeded", output: { done: true } }));
 });
 
 it("rejects already aborted work without opening a driver", async () => {
-  const { engine, open } = fixture(() => Promise.resolve({}));
-  await expect(engine.invoke("root", {}, { signal: AbortSignal.abort() })).rejects.toMatchObject({
-    code: codes.cancelled,
-  });
-  expect(open).not.toHaveBeenCalled();
-  await engine.close();
+  const signal = AbortSignal.abort();
+  const { result, settled, opened, journal } = attempt(
+    taskTree(() => Promise.resolve({})),
+    [],
+    { signal },
+  );
+  await expect(result).rejects.toMatchObject({ code: codes.cancelled });
+  await settled;
+  expect(opened).toEqual([]);
+  expect(journal.records).toEqual([]);
 });
 
-it("propagates child timeout while the engine keeps draining the provider", async () => {
+it("propagates a child's timeout while the child's provider is still drained", async () => {
   vi.useFakeTimers();
   const provider = Promise.withResolvers<JsonObject>();
   const entered = Promise.withResolvers<undefined>();
-  const { engine, close } = fixture(
+  const tree = taskTree(
     (handle, name) => {
       if (name === "root") {
         return handle.call("child", {});
@@ -164,117 +176,105 @@ it("propagates child timeout while the engine keeps draining the provider", asyn
       entered.resolve(undefined);
       return provider.promise;
     },
-    { timeoutMs: 500 },
-    { timeoutMs: 20 },
+    { host: { timeoutMs: 500 }, child: { timeoutMs: 20 } },
   );
-  const running = expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.timeout });
+  const run = attempt(tree);
   await entered.promise;
   await vi.advanceTimersByTimeAsync(20);
-  await running;
-  const closing = engine.close();
-  expect(close).not.toHaveBeenCalled();
+  await expect(run.result).rejects.toMatchObject({ code: codes.timeout });
+  expect(await settledOf(run)).toEqual(["response", "result"]);
+  expect(run.disposed).not.toContain("child");
   provider.resolve({});
-  await closing;
-  expect(close).toHaveBeenCalledOnce();
+  await run.settled;
+  expect(run.disposed.toSorted()).toEqual(["child", "root"]);
+  const ended = callsOf(run.journal.records).map(({ answer }) => answer?.body);
+  expect(ended).toMatchObject(Array(2).fill({ status: "failed", error: codes.timeout }));
 });
 
-it("keeps a known result if the deadline interrupts disposal and still drains on close", async () => {
+it("keeps a known result if the deadline interrupts disposal and still waits for that", async () => {
   vi.useFakeTimers();
-  const finish = Promise.withResolvers<undefined>();
-  const entered = Promise.withResolvers<undefined>();
-  const { engine, dispose, close } = fixture(() => Promise.resolve({ receipt: 17 }), { timeoutMs: 50 });
-  dispose.mockImplementationOnce(() => {
-    entered.resolve(undefined);
-    return finish.promise;
-  });
-  const running = engine.invoke("root", {});
-  await entered.promise;
+  const held = latch();
+  const tree = taskTree(() => Promise.resolve({ receipt: 17 }), { host: { timeoutMs: 50 } });
+  const run = attempt({ ...tree, disposing: held.pass });
+  await held.reached;
   await vi.advanceTimersByTimeAsync(50);
-  await expect(running).resolves.toMatchObject({ output: { receipt: 17 } });
-  const closing = engine.close();
-  expect(close).not.toHaveBeenCalled();
-  finish.resolve(undefined);
-  await closing;
+  await expect(run.result).resolves.toEqual({ receipt: 17 });
+  await expect(run.response).resolves.toEqual({ receipt: 17 });
+  expect(await settledOf(run)).toEqual(["response", "result"]);
+  held.resolve(undefined);
+  await run.settled;
+  expect(run.disposed).toEqual(["root"]);
 });
 
-it.each(["run", "dispose"])(
-  "charges the provider's final usage during %s while ignoring late progress",
-  async phase => {
-    vi.useFakeTimers();
-    const entered = Promise.withResolvers<Invocation>();
-    const reported = Promise.withResolvers<undefined>();
-    const attempt = vi.fn();
-    const onEvent = vi.fn();
-    function report(handle: Invocation) {
-      handle.emit({ type: "progress", text: "late" });
-      handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
-      reported.resolve(undefined);
-    }
-    const { engine, dispose } = fixture(
-      async (handle, name) => {
-        if (name === "root") {
-          await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
-          await reported.promise;
-          handle.reserveModelRequest?.();
-          attempt();
-          return {};
-        }
-        handle.reserveModelRequest?.();
-        entered.resolve(handle);
-        await new Promise<undefined>(resolve => {
-          handle.signal.addEventListener("abort", () => {
-            resolve(undefined);
-          });
-        });
-        if (phase === "run") {
-          report(handle);
-        }
-        return {};
-      },
-      { maxTokens: 10 },
-      { timeoutMs: 20 },
-    );
-    const running = expect(engine.invoke("root", {}, { onEvent })).rejects.toMatchObject({ code: codes.limit });
-    const child = await entered.promise;
-    if (phase === "dispose") {
-      dispose.mockImplementationOnce(async () => {
-        await Promise.resolve();
-        report(child);
-      });
-    }
-    await vi.advanceTimersByTimeAsync(20);
-    await running;
-    await engine.close();
-    report(child);
-    expect(attempt).not.toHaveBeenCalled();
-    expect(onEvent).toHaveBeenCalledExactlyOnceWith({ type: "usage", usage: { complete: false, input: 10 } });
-  },
-);
-
-it.each([true, false])("reports a write crossing the deadline before timers run (throw=%s)", async fail => {
+it.each(["run", "dispose"])("charges the provider's final usage during %s", async phase => {
   vi.useFakeTimers();
-  const onUncertainEffect = vi.fn();
-  const { engine, write } = fixture(({ call }) => call("write", {}), { timeoutMs: 50 });
-  write.mockImplementationOnce(() => {
+  const entered = Promise.withResolvers<Invocation>();
+  const reported = Promise.withResolvers<undefined>();
+  const requested = vi.fn();
+  let left = NaN;
+  function report(handle: Invocation) {
+    handle.emit({ type: "progress", text: "late" });
+    handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
+    reported.resolve(undefined);
+  }
+  const tree = taskTree(
+    async (handle, name) => {
+      if (name === "root") {
+        await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
+        await reported.promise;
+        left = handle.limits.maxTokens;
+        handle.reserveModelRequest?.();
+        requested();
+        return {};
+      }
+      handle.reserveModelRequest?.();
+      entered.resolve(handle);
+      await new Promise<undefined>(resolve => {
+        handle.signal.addEventListener("abort", () => {
+          resolve(undefined);
+        });
+      });
+      if (phase === "run") {
+        report(handle);
+      }
+      return {};
+    },
+    { host: { maxTokens: 10 }, child: { timeoutMs: 20 } },
+  );
+  const disposing = async (name: string) => {
+    if (name === "child" && phase === "dispose") {
+      report(await entered.promise);
+    }
+  };
+  const { result, settled } = attempt({ ...tree, disposing });
+  const child = await entered.promise;
+  await vi.advanceTimersByTimeAsync(20);
+  await expect(result).rejects.toMatchObject({ code: codes.limit });
+  await settled;
+  report(child);
+  expect(left).toBe(0);
+  expect(requested).not.toHaveBeenCalled();
+});
+
+it.each([true, false])("fails a write that crosses the deadline before timers run (throw=%s)", async fail => {
+  vi.useFakeTimers();
+  const tree = taskTree(({ call }) => call("write", {}), { host: { timeoutMs: 50 } });
+  tree.write.mockImplementationOnce(() => {
     vi.spyOn(performance, "now").mockReturnValue(100);
     if (fail) {
       throw new Error("unknown write result");
     }
     return Promise.resolve({ receipt: 17 });
   });
-  try {
-    await expect(engine.invoke("root", {}, { onUncertainEffect })).rejects.toMatchObject({ code: codes.timeout });
-    expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith({ alias: "write", target: "storage/write" });
-  } finally {
-    vi.restoreAllMocks();
-    await engine.close();
-  }
+  const { result, journal } = attempt(tree);
+  await expect(result).rejects.toMatchObject({ code: codes.timeout });
+  expect(callOf(journal.records, written).answer?.body).toMatchObject(timedOut);
 });
 
 it("charges a usage report that detects a child timeout before the timer fires", async () => {
   vi.useFakeTimers();
   const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-  const { engine } = fixture(
+  const tree = taskTree(
     async (handle, name) => {
       if (name === "root") {
         await expect(handle.call("child", {})).rejects.toMatchObject({ code: codes.timeout });
@@ -285,39 +285,28 @@ it("charges a usage report that detects a child timeout before the timer fires",
       handle.emit({ type: "usage", usage: { complete: false, input: 10 } });
       return {};
     },
-    { maxTokens: 10 },
-    { timeoutMs: 20 },
+    { host: { maxTokens: 10 }, child: { timeoutMs: 20 } },
   );
-  try {
-    await expect(engine.invoke("root", {})).resolves.toMatchObject({ output: { left: 0 } });
-  } finally {
-    clock.mockRestore();
-    await engine.close();
-  }
+  expect(await ending(attempt(tree).result)).toEqual({ left: 0 });
 });
 
 it("inherits the exact parent deadline across a fractional millisecond", async () => {
   vi.useFakeTimers();
   const clock = vi.spyOn(performance, "now").mockReturnValue(0);
-  const onUncertainEffect = vi.fn();
-  const { engine, write } = fixture(
+  const tree = taskTree(
     (handle, name) => {
       if (name === "root") {
         clock.mockReturnValue(0.4);
       }
       return handle.call(name === "root" ? "child" : "write", {});
     },
-    { timeoutMs: 100 },
+    { host: { timeoutMs: 100 } },
   );
-  write.mockImplementationOnce(() => {
+  tree.write.mockImplementationOnce(() => {
     clock.mockReturnValue(100.2);
     return Promise.resolve({});
   });
-  try {
-    await expect(engine.invoke("root", {}, { onUncertainEffect })).rejects.toMatchObject({ code: codes.timeout });
-    expect(onUncertainEffect).toHaveBeenCalledOnce();
-  } finally {
-    clock.mockRestore();
-    await engine.close();
-  }
+  const { result, journal } = attempt(tree);
+  await expect(result).rejects.toMatchObject({ code: codes.timeout });
+  expect(callOf(journal.records, written).answer?.body).toMatchObject(timedOut);
 });

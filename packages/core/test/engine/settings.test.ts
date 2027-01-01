@@ -7,18 +7,9 @@ import {
   type Invocation,
   type JsonObject,
   type TaskLimits,
-  type TaskRevision,
 } from "@quasit/core";
 
-const schema = { type: "object" };
-
-function task(name: string, tools: { alias: string; target: string }[] = []): TaskRevision {
-  return {
-    revision: "v1",
-    manifest: { name, driver: "test", description: name, input: schema, output: schema, tools },
-    artifact: { version: 1, payload: {} },
-  };
-}
+import { task } from "../support/test-run.js";
 
 /** What one invocation saw: its remaining tool calls and whether its conversation is recorded. */
 interface Seen {
@@ -42,7 +33,7 @@ function setup() {
   const engine = createEngine({
     tasks: inMemoryCatalog([task("job", [{ alias: "next", target: "inner" }]), task("inner")]),
     drivers: {
-      test: {
+      fake: {
         versions: [1],
         open: (_, { name }, invocation) =>
           Promise.resolve({
@@ -97,4 +88,10 @@ it("reads the ceilings and conversation capture as each run starts, and a run in
     { task: "job", toolCalls: 5, captured: false },
     { task: "inner", toolCalls: 4, captured: false },
   ]);
+});
+
+it("refuses invalid ceilings as it is made", () => {
+  for (const maxDepth of [NaN, Infinity, -1, 1.5]) {
+    expect(() => createEngine({ tasks: inMemoryCatalog([]), drivers: {}, limits: { maxDepth } })).toThrow();
+  }
 });
