@@ -1069,6 +1069,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   live code still names (`packages/server/src/store/saved/collect.ts`). With 99,000 that are kept, it
   held the lock of the workspace for 115 to 155 ms, and without statistics for up to 560 ms. There is at
   least one in each hour. A fix would mark the evidence that is kept.
+- **The first deletion of very many old polls is slow without statistics.** With 200,000 polls that are
+  all due and a table that was never analyzed, each batch of 500 takes about a second
+  (`packages/server/src/store/polls/old.ts`). Nobody waits for it, since it takes only the rows of those
+  polls. It ends after some minutes, and sooner once Postgres has analyzed the table. A fix would
+  analyze the table first.
 - **Commands that were sent while the clock of the database was ahead can refuse later ones.** The
   receipt of such a command has a window in the future. If `retireReceipts` in
   `packages/server/src/store/saved/receipts/store.ts` deletes it before the clock is put right, every
