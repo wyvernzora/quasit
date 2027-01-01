@@ -61,7 +61,7 @@ export interface Opening {
   readonly config: CheckedConfig;
   readonly standing: Standing;
   /** What is open, as it comes to be there. */
-  readonly opened: { -readonly [Part in keyof Opened]?: Opened[Part] };
+  readonly opened: Partial<Opened>;
 }
 
 /** Open one part that the close then knows of, or fail as `failure` if the lock is gone or the part cannot be had. */

@@ -28,8 +28,10 @@ import {
   asOfEarlierRelease,
   claimedByAnother,
   claimedFor,
+  endOf,
   openedServer,
   ownDatabase,
+  placesOfRuns,
   quietInference,
 } from "../../support/server/saved.js";
 
@@ -165,6 +167,47 @@ it("starts what is due, tells of each failure once and shows the runs, also once
   await db.query(`UPDATE quasit_settings_version AS saved SET policy = 'damaged' FROM quasit_activation AS live
     JOIN quasit_workspace AS head ON head.live_activation = live.id WHERE saved.id = live.settings_id`);
   expect(await refusalOf(readSavedRun(failed, { via }))).toEqual({ status: 503, code: "unavailable" });
+});
+
+it("leaves a run that waits at the close to the next server, whatever else holds the close up", async () => {
+  const { url, db } = await ownDatabase();
+  const mail = await mailServer();
+  const first = await openedServer(url, { graceMs: 8_000 });
+  await changed(first.via, [mailAt(mail.url)]);
+  await mail.listed;
+  const { tasks } = await saved(first.via, [sending]);
+  await published(first.via);
+  const { taskId } = there(tasks[0]);
+  const letGo = Promise.withResolvers<undefined>();
+  mail.present.onSend = () => letGo.promise;
+  await Promise.all(
+    Array.from({ length: placesOfRuns }, () => started(first.via, { kind: "task", taskId, input: {} })),
+  );
+  await vi.waitFor(() => {
+    expect(mail.calls).toHaveLength(placesOfRuns);
+  }, 20_000);
+
+  const holder = new Client({ connectionString: url });
+  onTestFinished(() => holder.end());
+  await holder.connect();
+  await holder.query("BEGIN");
+  await holder.query("LOCK TABLE quasit_failure_event IN ACCESS EXCLUSIVE MODE");
+  await changed(first.via, [withServer(null, true)]);
+  await vi.waitFor(async () => {
+    expect((await db.query(waiting)).rows).toEqual([{ place: "quasit_failure_event" }]);
+  }, 10_000);
+  const waits = await started(first.via, { kind: "task", taskId, input: { nth: "last" } });
+  const closing = first.server.close();
+  // Each of the others gives its place back.
+  letGo.resolve(undefined);
+  expect(await closing).toEqual({ status: "stopped" });
+  await holder.query("ROLLBACK");
+  const { rows } = await db.query("SELECT status FROM dbos.workflow_status WHERE workflow_uuid = $1", [waits]);
+  expect(rows).toEqual([{ status: "ENQUEUED" }]);
+
+  await openedServer(url);
+  expect(await endOf(url, waits)).toMatchObject({ status: "SUCCESS" });
+  expect(mail.calls).toHaveLength(placesOfRuns + 1);
 });
 
 it("has live tasks checked again that it prepares otherwise before a schedule starts them", async () => {

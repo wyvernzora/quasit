@@ -19,6 +19,9 @@ import { asAdmin, createDatabase, databaseUrl, randomName } from "../store/datab
 
 export type Line = Readonly<Record<string, unknown>>;
 
+/** How many runs one server carries out at once. */
+export const placesOfRuns = 10;
+
 /** A database of one test, with what asks it from a session that ends with each statement. */
 export async function ownDatabase() {
   const database = randomName("quasit_server");

@@ -22,7 +22,14 @@ import { refusalOf, there } from "../../support/saved/api.js";
 import { changed, published, saved, started, startRequest } from "../../support/saved/commands.js";
 import { token } from "../../support/saved/operations.js";
 import { mailServer } from "../../support/saved/run-host.js";
-import { asOfEarlierRelease, endOf, openedServer, ownDatabase, quietInference } from "../../support/server/saved.js";
+import {
+  asOfEarlierRelease,
+  endOf,
+  openedServer,
+  ownDatabase,
+  placesOfRuns,
+  quietInference,
+} from "../../support/server/saved.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -41,8 +48,6 @@ export default async (input: any, { tools }: Context): Promise<any> => {
 `,
   [{ alias: "send", select: "mail/send" }],
 );
-/** How many runs one server carries out at once. */
-const placesOfRuns = 10;
 /** What a schedule can start. */
 const timed = {
   ...createTask("timed", "export default () => ({});\n"),
