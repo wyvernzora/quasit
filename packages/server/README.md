@@ -519,14 +519,29 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
 
 ## Checks of saved selections
 
-A product says that one task compiles by itself. `src/saved/check/` tells whether the tasks of a snapshot fit
-together, and its cases to them. The server does not use it yet. `SavedChecker` is given reads of the database, a
-`ContractSource` and `check` of the server's one `TaskPreparer`. It stores nothing, prepares nothing and calls no
-tool. Prepare the tasks first: one that was not prepared is `incomplete`.
+A product says that one task compiles by itself. A check tells whether the tasks of one saved snapshot fit
+together, and its cases to them. `src/saved/check/` makes checks, decides who may have one made and stores what
+may be stored of it. It runs no task or case and calls no tool. The server does not open it yet.
 
-`check` takes a `CheckGrant` and the context that the subject names. `CheckGrant.forActor` gives a grant only if the
-actor may see the selection, and `forStoredSave` is for the check that follows a save. Nothing is read without one.
-The scope of the subject says what is looked at:
+`openSavedChecks` in `open.ts` is given the stores, the server's one `TaskPreparer`, a `ContractSource` and the
+`CheckRules`, which say who may ask and what a check is made in now, such as the settings and the generations of
+the connections. It gives two ways to a check, which share one queue:
+
+- `draft.wake()` has the draft checked that waits for it. Pass `onSaved: () => void checks.draft.wake()` and
+  `contextOf: saveContextOf(rules)` to `saveDraft`. Opening wakes it once, for what an earlier server left. A save
+  needs no other permission for its check, and is saved whatever becomes of it. Its row in `quasit_draft_check`
+  stays until a check of that very draft, in the present context and of no fewer tasks, has finished. After a
+  failure the feed tries again by itself, a second later at the earliest, then after 5 and 30 seconds and then
+  every 5 minutes. If the context changed since the save, the check is of every task.
+- `selections.check` answers a test or a review of one exact snapshot, whatever the draft is by then. Equal
+  requests share one check. A caller that goes away leaves its pin until the check has ended.
+
+`close()` ends both. A server that stops calls it first, which starts no other check, then closes its `TaskPreparer`,
+which ends the check that runs, then waits for what `close()` gave, and closes its stores last. No claim of a check
+is left then, unless the database fails as it is given up, and the next server can go on at once. What waited its
+turn is `busy`, and a save stays pending.
+
+The scope says what is looked at:
 
 | Scope    | Tasks                                                                   | Cases           |
 | -------- | ----------------------------------------------------------------------- | --------------- |
@@ -534,69 +549,28 @@ The scope of the subject says what is looked at:
 | `test`   | The root and all that it reaches.                                       | The one, if any |
 | `review` | All, with the names of all connections and built-in tools, used or not. | All             |
 
-Each task is compiled against the types of what it calls now, whatever its product was made with, and sees nothing
-that another task declares. With `// @ts-nocheck` a source turns off the check of its own code, its calls of tools
-included, as `as any` does for one expression. Only its default export is then still held to its contract. `POST /check`
-of the [HTTP API](#http-api) does the same.
+### Order of a check
 
-A result is `checked`, with a report, or `unavailable`, with a reason. Tasks and cases in a report are sorted by ID.
-Each task has one of these verdicts:
+1. `CheckRules.mayCheck` is asked about whoever wants a test or a review. Nothing of a version or a product is
+   read for one who may not. The snapshot is then pinned for that one request.
+2. When its turn comes, the check goes on only if the draft or someone who may still have it made waits for it. The
+   same decision makes a `CheckGrant`, without which no version is read.
+3. The members are counted, and what each task of the snapshot calls is read under that grant. Every task in scope
+   is then prepared that has no stored outcome yet.
+4. The check claims its request in `quasit_check_attempt`. That asks again what step 2 asked, and makes the grant to
+   check.
+5. `SavedChecker` reads the selection under the grant of the claim, asks the `ContractSource` for the tools that are
+   called and for no other, and compiles in the process of the `TaskPreparer`. Each task is compiled against the
+   types of what it calls now, whatever its product was made with.
+6. The answer is held to every task and case that the scope reaches by what the server itself read.
+7. One transaction, under the lock of the workspace, looks whether the claim still holds, someone still waits and
+   the members, their products and the context are what they were. Only then is anything stored.
+8. Each caller is looked at again before it gets the result: its pin has to hold, it has to be allowed still and
+   the context has to be the same.
 
-| Verdict      | Meaning                                                                                                  |
-| ------------ | -------------------------------------------------------------------------------------------------------- |
-| `valid`      | All of it was checked, and nothing stands against it.                                                    |
-| `invalid`    | The author has to correct what the findings name.                                                        |
-| `blocked`    | Nothing is wrong with it, but a task that it reaches cannot be used.                                     |
-| `incomplete` | Not all could be checked: it was not prepared, its record is damaged or a tool's interface is not known. |
+No transaction is open during steps 3, 5 and 6.
 
-- `unavailable` is a failure of the host or a limit. It says nothing of the content and is never to be stored as a
-  verdict. A dead process, a timeout, a full heap, an answer that does not cover the scope and a changed context all
-  come to it.
-- A tool whose server cannot be asked is checked against the interface that the binding expects, or that was seen at
-  the same destination. The report then lists the binding as `unresolved`, with the digest of that interface.
-  In a test, a mock of the case for that tool settles such a binding. Without either interface the task is
-  `incomplete`, whatever is mocked.
-- Where nothing was seen of a tool, all checked tasks have to expect one interface of it. If they do not, each of their
-  bindings to it is `incompatible`, whatever is mocked, and no answer of a case for it is compared with an interface.
-- `ContractSource` is asked for the tools that are called and for no other. An answer for another destination or
-  generation than the context names ends the check with `context_changed`.
-- `storedCalls` reads what each task calls, for `withCalls` of the grant, which then is the one to check. It decodes
-  whole versions, so call it outside a decision. It rejects if the versions of the snapshot are over the limit below.
-
-A selection over a limit is `unavailable`, and never checked in part:
-
-| Limit                                                     | Value              | Reason                |
-| --------------------------------------------------------- | ------------------ | --------------------- |
-| Tasks and cases in the snapshot                           | 10,000             | `selection_too_large` |
-| Versions, products and diagnostics, by length before read | 64 MiB             | `selection_too_large` |
-| Interfaces of outside tools                               | 8 MiB              | `selection_too_large` |
-| Time to ask for them                                      | 10 seconds         | They count as unknown |
-| Time in the process                                       | 30 seconds         | `timeout`             |
-| Heap of the process, and again of its compiler            | 256 MiB            | `out_of_memory`       |
-| Findings of one task or case                              | 20, others counted |                       |
-| Report                                                    | 8 MiB              | `report_too_large`    |
-
-On a laptop with 14 cores, 200 tasks that call four others each took 2 seconds, 200 that call 16 with results of 30
-fields took 4, and 4,000 small ones took 25, or more than the 30 allowed while every core was busy. None of these
-held up the server's thread for more than 20 ms. A single version of 31 MB does so for a quarter of a second, since
-its links are read there.
-
-`src/saved/check/` decides who may have a saved snapshot checked, and when a finished check counts. The
-server does not use it yet, and the checker itself is not there: `savedChecks` is given a function that
-answers for one exact subject, how the tasks of a request are prepared, how evidence is written down, and
-the rules that say who may ask and what a check is made in now. All checks of a server go through one queue.
-
-- `draft.wake()` has the draft checked that waits for it. Call it after each save, and once at the start.
-  It never rejects. The save is saved whatever becomes of its check, and its row in `quasit_draft_check`
-  stays until a check of that very draft, in the present context and of no fewer tasks, has finished. The
-  report then replaces the one in `quasit_draft_feedback`, in the same transaction. After a failure the feed
-  tries again by itself, a second later at the earliest, then after 5 and 30 seconds and then every 5
-  minutes. If the context changed since the save, the check is of every task.
-- `selections.check` answers a test or a review of one exact snapshot, whatever the draft is by then. It
-  first pins the snapshot for that one request, for an hour. Equal requests share one check, which knows
-  none of its callers. Each caller is looked at again before it gets the result: its pin has to hold, it has
-  to be allowed still and the context has to be the same. A caller that goes away leaves its pin until the
-  check has ended. 64 requests may be open, and 8 different ones wait.
+### Answers
 
 | Answer        | Meaning                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------- |
@@ -604,26 +578,100 @@ the rules that say who may ask and what a check is made in now. All checks of a 
 | `refused`     | The actor may not ask, or the snapshot does not have the task, or the task not the case.    |
 | `stale`       | The snapshot is gone, or something that the check was made from has changed.                |
 | `expired`     | The pin of the request ran out.                                                             |
-| `busy`        | Too many wait, or an attempt at the same that nobody ended still holds.                     |
-| `unavailable` | The host failed. Nothing is known of the snapshot.                                          |
+| `busy`        | Too many wait, the checks are closed, or an attempt at the same that nobody ended holds.    |
+| `unavailable` | The host failed or a limit was reached, with a `reason` if it is known.                     |
 
-- An attempt claims its request in `quasit_check_attempt` for two minutes by the database's clock, after
-  its tasks were prepared. To finish, it has to hold that claim still, and the members, their products and
-  the context have to be what they were, under the lock of the workspace. Otherwise nothing is stored.
-  A checker that fails gives the claim up at once. The claim of a server that went away runs out.
-- A test or a review is prepared and claimed only while someone waits for it who may still have it made.
-- What a finished check stores is one transaction. If the connection is lost before Postgres answers its
-  `COMMIT`, nobody is told a result, and either all of it is stored or nothing.
-- A test or a review with nothing wrong is stored in `quasit_validation` under the ID of its attempt. It
-  allows new decisions for an hour from its claim, and `expires_at` repeats until when. Nothing removes it.
-- Evidence names the version of the checkers it was made under, a digest of its whole subject and a checksum
-  of all that it says. `readEvidence` rejects evidence that does not fit these, its row or the snapshot and
-  scope that it is asked for. The checksum detects accidental change. It authenticates nothing.
-- Expired evidence, and what earlier checkers found, stays readable. Whoever decides by evidence asks
-  `stillHolds` under the lock, which answers false for both and for another context.
-- `applyCheckSchema` creates the tables of the attempts and the feedback, and start-up does not call it.
-  Both keep their snapshot from being deleted. Whoever deletes snapshots takes the lock of the workspace and
-  then calls `removeExpiredPins` and `removeExpiredAttempts` first.
+`unavailable` says nothing of the content and is never stored as a verdict. A process that died, a timeout, a full
+heap, a preparation that failed and an answer that does not cover the scope all come to it. Tasks and cases in a
+report are sorted by ID. Each task has one of these verdicts:
+
+| Verdict      | Meaning                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `valid`      | All of it was checked, and nothing stands against it.                                             |
+| `invalid`    | The author has to correct what the findings name.                                                 |
+| `blocked`    | Nothing is wrong with it, but a task that it reaches cannot be used.                              |
+| `incomplete` | Not all could be checked: a part of it was not prepared, or the interface of a tool is not known. |
+
+A tool whose server cannot be asked is checked against the interface that the binding expects, or that was seen at
+the same destination. The report then lists the binding as `unresolved`, with the digest of that interface. In a
+test, a mock of the case for that tool settles such a binding. Without either interface the task is `incomplete`,
+whatever is mocked.
+
+Where nothing was seen of a tool, all checked bindings that expect an interface of it have to expect the same one. If
+they do not, each of them has the finding `incompatible`, whatever is mocked, and no answer of a case for the tool is
+compared with an interface.
+
+With `// @ts-nocheck` a source turns off the check of its own code, its calls of tools included, as `as any` does for
+one expression. Only its default export is then still held to its contract. `POST /check` of the
+[HTTP API](#http-api) does the same.
+
+### Limits
+
+A selection over a limit is not checked in part.
+
+| Limit                                                     | Value                  | Beyond it             |
+| --------------------------------------------------------- | ---------------------- | --------------------- |
+| Open requests for a test or a review                      | 64                     | `busy`                |
+| Different tests and reviews that wait for their turn      | 8                      | `busy`                |
+| Tasks and cases in the snapshot                           | 10,000                 | `selection_too_large` |
+| Versions, products and diagnostics, by length before read | 64 MiB                 | `selection_too_large` |
+| Interfaces of outside tools                               | 8 MiB                  | `selection_too_large` |
+| Time to ask for them                                      | 10 seconds             | See below             |
+| Time in the process                                       | 30 seconds             | `timeout`             |
+| Time from the claim to the answer                         | 100 seconds            | `timeout`             |
+| Claim of an attempt                                       | 2 minutes              | `stale`               |
+| Heap of the process, and again of its compiler            | 256 MiB                | `out_of_memory`       |
+| Findings of one task or case                              | 20, others are counted |                       |
+| Report                                                    | 8 MiB                  | `report_too_large`    |
+| Evidence                                                  | 16 MiB                 | `unavailable`         |
+
+After the 10 seconds a connection counts as one that cannot be asked, while built-in tools end the check as `failed`.
+
+Step 3 reads the versions of all tasks in the snapshot, whatever the scope. If the members are more than 10,000 or
+those versions come to more than the 64 MiB, the check ends there as `selection_too_large`, before anything is
+prepared or claimed. A version over 32 MiB cannot be prepared, and is neither read nor counted there. All cases are
+read too, for their names, and no limit holds for the bytes of those. One that cannot be read ends the check as
+`damaged_record`. A save whose check ends so stays pending, and is tried again like after any other failure.
+
+200 tasks of which each calls four took 10 seconds from the end of the save to the stored feedback, most of it to
+prepare them one after the other, and 5 seconds to review once they were prepared. An edit that concerned 7 of them
+took less than 1. None held up the server's thread for more than 40 ms, on a machine with 64 cores. A single version
+of 31 MB does so for a quarter of a second, since its links are read there.
+
+### What is stored
+
+`applySavedTables` creates all tables of saved versions. Start-up does not call it. All times are by the database's
+clock.
+
+| Table                   | What it holds                                         | For how long                                              |
+| ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
+| `quasit_draft_check`    | The check that the draft waits for.                   | Until it has finished.                                    |
+| `quasit_draft_feedback` | The report on the newest save that was checked.       | Until the next one replaces it.                           |
+| `quasit_selection_pin`  | One request for a test or a review, and its snapshot. | Until it is answered, or an hour.                         |
+| `quasit_check_attempt`  | The claim of a check.                                 | Until it ends, or two minutes.                            |
+| `quasit_validation`     | The evidence of a test or review with nothing wrong.  | For good. It allows decisions for an hour from its claim. |
+
+- What a finished check stores is one transaction. If the connection is lost before Postgres answers its `COMMIT`,
+  nobody is told a result, and either all of it is stored or nothing.
+- A checker that fails gives its claim up at once, as does a check that `close()` waited for. The claim of a server
+  that went away runs out.
+- Feedback is JSON with `form` 1 and the report. Feedback in another form is taken for none, until the next check of
+  a draft replaces it.
+- Evidence is JSON with `form` 1, which `stored-evidence.ts` describes. It has the subject with every task, version,
+  product and call, the context, the version of the checkers, the unresolved bindings and both times.
+  `evidenceCodec` refuses any other form or field. Keep it reading every form that was ever stored.
+- `readEvidence` rejects evidence whose digest or checksum is wrong, or that does not fit its row or the snapshot
+  and scope that it is asked for. The checksum detects accidental change. It authenticates nothing.
+- Expired evidence, and what earlier checkers found, stays readable. Whoever decides by evidence asks `stillHolds`
+  under the lock. It compares the time, the context, which names the version of the checkers, and the ABI that each
+  task of the snapshot was prepared for with that of this server.
+- Pins, attempts and the feedback keep their snapshot from being deleted. Whoever deletes snapshots takes the lock
+  of the workspace and first calls `removeExpiredPins` and `removeExpiredAttempts`.
+
+### Not done at start-up
+
+The server neither calls `openSavedChecks` nor creates the tables. No route asks for a check, `ContractSource` has
+no implementation that asks the connections, and nothing publishes or runs a task by what a check found.
 
 ## Durable runs
 
