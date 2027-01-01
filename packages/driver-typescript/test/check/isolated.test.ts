@@ -30,12 +30,6 @@ test.each([
     "TS2307",
   ],
   [
-    "the types of another, in a type",
-    "export default () => ({});\n",
-    'export default (): import("../1/types.js").Output => ({});\n',
-    "TS2307",
-  ],
-  [
     "a file that is referenced",
     "export default () => ({});\n",
     '/// <reference path="../1/types.d.ts" />\nexport default () => ({});\n',

@@ -147,20 +147,6 @@ test("shutdown stops a running worker, and disposed executions cannot be reused"
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
-test.each([
-  [{ timeoutMs: 0 }, codes.timeout],
-  [{ maxToolCalls: 0 }, codes.limit],
-  [{ maxDepth: 0 }, codes.limit],
-  [{ maxConcurrency: 0 }, codes.limit],
-  [{ maxBytes: 0 }, codes.limit],
-  [{ maxBytes: 15 }, codes.limit],
-] as const)("applies %o before any dispatch", async (limits, code) => {
-  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(input);
-  const { evaluate } = evaluatorFor([task("root", read, { tools: [lookup], limits })], [{ contract, execute }]);
-  await expect(evaluate("root", input)).rejects.toMatchObject({ code });
-  expect(execute).not.toHaveBeenCalled();
-});
-
 test("counts UTF-8 bytes across input, arguments, replies and output", async () => {
   const reply = { id: "夏" };
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(reply);

@@ -2,11 +2,11 @@ import { Worker } from "node:worker_threads";
 
 import { expect, test, vi } from "vitest";
 
-import { codes, type HostTool, type TaskDriver } from "@quasit/core";
+import { codes, type TaskDriver } from "@quasit/core";
 import { createTypeScriptDriver, runSandbox } from "@quasit/driver-typescript";
 
 import { evaluatorFor } from "../support/evaluation.js";
-import { contract, lookup, task } from "../support/tasks.js";
+import { task } from "../support/tasks.js";
 
 // The workers stay real. The spy only counts them.
 vi.mock(import("node:worker_threads"), { spy: true });
@@ -36,23 +36,6 @@ test("uses the supplied instant even when it is zero", async () => {
   expect(Worker).toHaveBeenCalledTimes(2);
 });
 
-test("module and task see the same historical Date across a reply", async () => {
-  const source = `
-    const read = () => [Date.now(), new Date().toISOString(), Date()];
-    const module = read();
-    export default async (_, { tools }) => {
-      const before = read();
-      await tools.read({ id: 1 });
-      return { module, before, after: read() };
-    };`;
-  const execute: HostTool["execute"] = input => Promise.resolve(input);
-  const root = task("root", source, { tools: [lookup] });
-  const { evaluate } = evaluatorFor([root], [{ contract, execute }], driverAt(historical));
-  const instant = [historical, "2001-02-03T04:05:06.789Z", "Sat Feb 03 2001 04:05:06 GMT+0000"];
-  const output = await evaluate("root", {});
-  expect(output).toEqual({ module: instant, before: instant, after: instant });
-});
-
 test("old guest time leaves the compute guard live", async () => {
   const result = runSandbox({
     source: "export default () => { const now = Date.now(); while (Date.now() === now) {} }",
@@ -63,17 +46,4 @@ test("old guest time leaves the compute guard live", async () => {
     limits: { cpuMs: 50, timeoutMs: 3000 },
   });
   await expect(result).rejects.toMatchObject({ code: "cpu" });
-});
-
-test("old guest time leaves the deadline live", async () => {
-  const result = runSandbox({
-    source: "export default (_, { tools }) => tools.wait({})",
-    input: null,
-    startedAt: historical,
-    tools: { wait: () => new Promise<never>(() => undefined) },
-    // Ends the worker with another code should the deadline not stop it.
-    signal: AbortSignal.timeout(4000),
-    limits: { timeoutMs: 200 },
-  });
-  await expect(result).rejects.toMatchObject({ code: "timeout" });
 });

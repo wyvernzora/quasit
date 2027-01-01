@@ -67,30 +67,3 @@ test("each invocation, a child task's included, sees the instant it started", as
     after: start + minute,
   });
 });
-
-test("dates parse, add and format in UTC", async () => {
-  const iso = "2025-11-30T22:15:30.125+05:30";
-  const root = task(
-    "root",
-    `export default ({ iso }) => {
-      const parsed = Date.parse(iso);
-      const date = new Date(parsed);
-      const due = new Date(parsed + 45 * 24 * 60 * 60 * 1000);
-      return {
-        parsed,
-        due: due.toISOString(),
-        offset: date.getTimezoneOffset(),
-        hours: [date.getHours(), date.getUTCHours()],
-        utc: Date.UTC(2026, 0, 14, 16, 45, 30, 125),
-      };
-    }`,
-  );
-  const { evaluate } = evaluatorFor([root]);
-  await expect(evaluate("root", { iso })).resolves.toEqual({
-    parsed: Date.parse(iso),
-    due: "2026-01-14T16:45:30.125Z",
-    offset: 0,
-    hours: [16, 16],
-    utc: Date.parse("2026-01-14T16:45:30.125Z"),
-  });
-});

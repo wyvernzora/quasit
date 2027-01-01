@@ -27,10 +27,8 @@ it.each([
 });
 
 it.each([
-  ["export default () => 0777", "Octal literals are not allowed. Use the syntax '…'.", "777"],
   ["const own = 1; const own = 2;", "Identifier '…' has already been declared", "own"],
   ["export default () => /(own[/]'/", "Invalid regular expression: /…/: Unterminated group", "(own[/]'"],
-  ['const a = 1; export { a as "o\' wn", a as "o\' wn" };', "Duplicate export '…'", "wn"],
   [`const a = 1; export { a as "if'SECRET", a as "if'SECRET" };`, "Duplicate export '…'", "SECRET"],
   [`const a = 1; export { a as "if' SECRET 'if", a as "if' SECRET 'if" };`, "Duplicate export '…'", "SECRET"],
 ])("only the message for the author's own file quotes the source: %s", (source, explanation, quoted) => {

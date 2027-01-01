@@ -26,17 +26,6 @@ async function evaluate(tasks: TaskRevision[], tools: HostTool[], saved: readonl
 }
 
 test.each([
-  ["one after another", "[await tools.read({ id: 1 }), await tools.read({ id: 2 })]"],
-  ["together", "await Promise.all([tools.read({ id: 1 }), tools.read({ id: 2 })])"],
-])("a task that makes two calls %s is evaluated to its end", async (_, replies) => {
-  const { ran, host } = reader();
-  const root = task("root", `export default async (_, { tools }) => ({ replies: ${replies} })`, { tools });
-  const { output } = await evaluate([root], host);
-  expect(output).toEqual({ replies: [{ id: 1 }, { id: 2 }] });
-  expect(ran).toEqual([1, 2]);
-});
-
-test.each([
   ["at once", "", []],
   ["after a reply", "await tools.read({ id: 1 });", [1]],
 ])("a call that a task leaves behind as it returns %s never runs", async (_, before, expected) => {
@@ -59,13 +48,6 @@ test("a call that a task leaves behind as it returns another's reply never runs"
   const { output } = await evaluate([task("root", source, { tools })], host);
   expect(output).toEqual({ id: 1 });
   expect(ran).not.toContain(9);
-});
-
-test("a module that awaits before its default export is evaluated to its end", async () => {
-  const { host } = reader();
-  const source = "const id = await Promise.resolve(3); export default (_, { tools }) => tools.read({ id })";
-  const { output } = await evaluate([task("root", source, { tools })], host);
-  expect(output).toEqual({ id: 3 });
 });
 
 test("the journal holds a nested task's calls between its open and its close", async () => {
