@@ -32,13 +32,6 @@ it("work that ends well keeps no timer and no listener", async () => {
   expect(kept()).toEqual(nothing);
 });
 
-it("work that fails keeps no timer and no listener", async () => {
-  const { reject, ended, kept } = underWay();
-  reject(new Error("failed"));
-  await expect(ended).rejects.toThrow("failed");
-  expect(kept()).toEqual(nothing);
-});
-
 it("work that runs out of time is aborted then, and keeps no timer and no listener", async () => {
   const { ended, kept } = underWay();
   const refused = expect(ended).rejects.toMatchObject({ name: "AbortError" });

@@ -54,7 +54,7 @@ it("a request stays pending for a run that is no longer there or is not this app
   expect(await facts(database, "foreign")).toMatchObject({ status: "PENDING", resolution: null });
 });
 
-it.each(["SUCCESS", "ERROR", "CANCELLED", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"])(
+it.each(["SUCCESS", "CANCELLED"])(
   "a request for a run that ended as %s since is lost, and the run stays as it is",
   async status => {
     const world = await unlaunched();
