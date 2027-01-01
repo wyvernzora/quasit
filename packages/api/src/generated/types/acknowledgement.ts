@@ -6,8 +6,10 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { AcknowledgedReview } from './acknowledgedReview.js';
+import type { UsedReview } from './usedReview.js';
 
 /**
- * Whether the author pinned the interface, or the same server had it before.
+ * What came of it, with the members of the schema that its `state` names.
  */
-export type UnresolvedToolBasis = 'pinned' | 'same destination';
+export type Acknowledgement = AcknowledgedReview | UsedReview;

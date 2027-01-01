@@ -1,11 +1,10 @@
 import { randomUUID } from "node:crypto";
 
-import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import type { ValidateFunction } from "ajv/dist/2020.js";
 
+import { compileWire, wireSchema } from "../../request/wire.js";
 import { requirePrincipal } from "../../store/saved/receipts/request-id.js";
 import type { Command } from "../../store/saved/receipts/store.js";
-import { id, sequence } from "../activate/command/schema.js";
-import { list, object } from "../check/answer.js";
 import { freeze } from "../input/freeze.js";
 import type { BodyInput, BodyReader } from "../input/reader.js";
 import { encodeFields } from "../save/fields.js";
@@ -13,9 +12,6 @@ import { encodeFields } from "../save/fields.js";
 import { ReviewRefusal } from "./refusal.js";
 
 const maxBigint = 2n ** 63n - 1n;
-
-/** As many as a selection that is checked may have members. */
-const maxCases = 10_000;
 
 /** What someone wants to review. What is live, and the draft, are never theirs to say: they are taken as they are. */
 export type ReviewRequest = {
@@ -46,20 +42,7 @@ export interface ReviewCommand extends Accepted<ReviewRequest> {
   readonly newId: string;
 }
 
-const caseIds = { ...list(id), maxItems: maxCases, uniqueItems: true };
-
-const isReviewRequest = new Ajv2020({ discriminator: true }).compile<ReviewRequest>({
-  type: "object",
-  discriminator: { propertyName: "operation" },
-  required: ["operation"],
-  oneOf: [
-    object(
-      { requestId: { type: "string" }, operation: { const: "publication" }, draftSeq: sequence, caseIds },
-      "draftSeq",
-    ),
-    object({ requestId: { type: "string" }, operation: { const: "rollback" }, targetId: id, caseIds }),
-  ],
-});
+const isReviewRequest = compileWire<ReviewRequest>(wireSchema("ReviewRequest"));
 
 /** The request in a body, with the bytes that a retry is compared by. Rejects with a `BodyRefusal` or `ReviewRefusal`. */
 export async function readRequest<Request>(reader: BodyReader, input: BodyInput, isRequest: ValidateFunction<Request>) {

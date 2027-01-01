@@ -3,6 +3,7 @@ import type { Context, Hono } from "hono";
 import type { LookupReceipt } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
 
+import { settledOutcome as settledOpening } from "../../saved/review/open.js";
 import { settledOutcome as settledSave } from "../../saved/save/selection.js";
 import { settledOutcome as settledStart } from "../../saved/start/request.js";
 import { headsAndCheck } from "../../store/saved/draft/check.js";
@@ -12,6 +13,7 @@ import { type FoundCommand, lookUpCommand, type SentCommand } from "../../store/
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
 import { bodyOf } from "./request.js";
+import { toldOpening } from "./reviews.js";
 import { toldStart } from "./runs.js";
 import { told as toldSave } from "./saves.js";
 import type { Right, SavedServices } from "./services.js";
@@ -41,6 +43,14 @@ const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
       right: ({ mayStart }) => mayStart,
       tell: async (c, { saving: { reads } }, sent, recorded) =>
         toldStart(c, settledStart(sent.requestId, recorded), wireHeads(await readHeads(reads))),
+    },
+  ],
+  [
+    "review",
+    {
+      right: ({ reviewing }) => reviewing.mayPublish,
+      tell: async (c, { saving: { reads } }, sent, recorded) =>
+        toldOpening(c, await settledOpening(reads, sent, recorded)),
     },
   ],
 ]);

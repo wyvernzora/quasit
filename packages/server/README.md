@@ -481,26 +481,36 @@ call to be made.
 `savedApi` in `src/api/saved/app.ts` answers these operations. The server does not mount it yet, so they are marked
 `x-internal` in the API document and `GET /openapi.json` leaves them out.
 
-| Operation                  | Answers                                                                                 |
-| -------------------------- | --------------------------------------------------------------------------------------- |
-| `GET /v2/workspace`        | The heads of Draft and Live and whether the last check was of the present draft         |
-| `POST /v2/workspace/read`  | The members of Draft, of Live or of one activation in pages, or named ones in full      |
-| `GET /v2/activations`      | What was live, the latest first, in pages                                               |
-| `POST /v2/draft/saves`     | `200` with the result of the save, `202` while it is not known, `409` with what differs |
-| `GET /v2/draft/check`      | What the last check of the draft found, what it covered, and what waits to be checked   |
-| `POST /v2/checks/draft`    | `200` with the report on all of a snapshot, once its check has ended                    |
-| `POST /v2/checks/test`     | The same for one test, with what its start needs if nothing stands against it           |
-| `POST /v2/runs`            | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
-| `POST /v2/receipts/lookup` | `200` with the answer of the command or `unseen`, `202` while it is not known           |
+| Operation                                      | Answers                                                                                 |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /v2/workspace`                            | The heads of Draft and Live and whether the last check was of the present draft         |
+| `POST /v2/workspace/read`                      | The members of Draft, of Live or of one activation in pages, or named ones in full      |
+| `GET /v2/activations`                          | What was live, the latest first, in pages                                               |
+| `POST /v2/draft/saves`                         | `200` with the result of the save, `202` while it is not known, `409` with what differs |
+| `GET /v2/draft/check`                          | What the last check of the draft found, what it covered, and what waits to be checked   |
+| `POST /v2/checks/draft`                        | `200` with the report on all of a snapshot, once its check has ended                    |
+| `POST /v2/checks/test`                         | The same for one test, with what its start needs if nothing stands against it           |
+| `POST /v2/reviews`                             | The review that was opened of the draft, or of an earlier activation to go back to      |
+| `POST /v2/reviews/{reviewId}/examine`          | What the candidate would change, what stands against it and what has to be accepted     |
+| `POST /v2/reviews/{reviewId}/acknowledgements` | All that was accepted for the review                                                    |
+| `POST /v2/runs`                                | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
+| `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save or a start is bound to the bytes of its body. The same bytes with the same `requestId` get the first result
-  again, and other bytes get `409` with `reused`, also where only white space differs.
-- A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It quotes nothing
-  from the body, and a fault of the server is `internal` without its message.
-- The lookup of a command also asks for the right to the operation that its receipt names.
+- A save, a start and the opening of a review are commands, each bound to the bytes of its body. The same bytes with the
+  same `requestId` get the first result again, and other bytes get `409` with `reused`, also where only white space
+  differs.
+- The lookup of a command carries out nothing. It tells a recorded command as the command itself is answered when it is
+  sent again, and also asks for the right to the operation that its receipt names.
+- A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells
+  IDs and names as they were sent, also where something else was pasted in their place, and no other text of the body.
+  A fault of the server is `internal` without its message.
+- A review is its opener's alone. Another one's, and one that is over, is `404`. Once something that it rests on has
+  changed, the next examination and the publication answer `409`, and the `reason` says what. To accept an item does
+  not look at that and can still answer `200`. To examine a review can take as long as a check of all tasks, and goes on
+  when the caller leaves. It executes nothing.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -1028,7 +1038,7 @@ the lock is lost.
 A review is what one actor looked at and accepted before other code becomes live: a saved draft to publish, or what
 an earlier activation made live to roll back to. `src/saved/review/` opens, examines and acknowledges one.
 `src/saved/publish/` decides under the lock whether it still allows what it was made for, and makes its candidate live.
-Nothing calls either yet.
+Only the [operations that are not mounted yet](#api-of-saved-tasks-and-cases) call them.
 
 ### Order of a review
 

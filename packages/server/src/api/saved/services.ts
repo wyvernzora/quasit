@@ -2,6 +2,7 @@ import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
 import type { BodyReader } from "../../saved/input/reader.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
+import type { Reviewing } from "../../saved/review/reviewing.js";
 import type { Saving } from "../../saved/save/selection.js";
 import type { Requesting } from "../../saved/start/request.js";
 import type { Queryable } from "../../store/queryable.js";
@@ -19,6 +20,7 @@ export interface SavedServices {
   readonly reader: BodyReader;
   readonly mayRead: Right;
   readonly saving: Saving;
+  readonly reviewing: Reviewing;
   readonly rules: CheckRules;
   readonly live: Pick<LiveInstallation, "state">;
   readonly checks: Pick<SelectionChecks, "check">;

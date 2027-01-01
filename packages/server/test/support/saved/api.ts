@@ -124,11 +124,20 @@ export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
 }
 
 /** What the operations of every workspace are given alike, and the calls of its operations. */
-async function served(given: Omit<SavedServices, "principal" | "ready" | "reader" | "mayRead" | "live" | "mayStart">) {
+async function served(
+  given: Omit<SavedServices, "principal" | "ready" | "reader" | "mayRead" | "live" | "mayStart" | "reviewing">,
+) {
+  const { rules, checks } = given;
+  const { decide, reads, receiptKey } = given.saving;
+  const allowing = () => Promise.resolve(true);
   const services: SavedServices = {
     ...{ principal, ready: () => true, reader: new BodyReader() },
-    ...{ mayRead: () => Promise.resolve(true), mayStart: () => Promise.resolve(true) },
+    ...{ mayRead: allowing, mayStart: allowing },
     live: { state: () => ({ isUnread: false, problems: [] }) },
+    reviewing: {
+      ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },
+      caseResults: () => Promise.resolve([]),
+    },
     ...given,
   };
   const appWith = (others: Partial<SavedServices> = {}) => savedApi({ ...services, ...others });
@@ -145,8 +154,10 @@ export async function apiWorkspace(
   given?: Given,
 ) {
   const workspace = await openedWorkspace(url, opening);
-  const { pool, rules, allowed, save, publish, hooks, settled } = workspace;
+  const { pool, session, rules, allowed, save, publish, hooks, settled } = workspace;
   allowed.add(principal);
+  // Decisions go by the clock of Postgres then, as the reads do.
+  await session.query("SELECT set_config('search_path', current_schema(), false)");
   if (given) {
     await seed(pool, given);
   }

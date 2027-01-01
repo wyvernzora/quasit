@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { wholeDocument } from "@quasit/api/internal";
 
 import { find, parametersSchema } from "../../request/schema.js";
-import { parameterValues } from "../../request/values.js";
+import { type CheckedParameters, parameterValues } from "../../request/values.js";
 import { compileWire, wireSchema } from "../../request/wire.js";
 import type { BodyInput, BodyReader } from "../../saved/input/reader.js";
 
@@ -43,8 +43,8 @@ export function bodyOf<Body>(component: string, also: object = {}) {
   };
 }
 
-/** Holds the query of a request to what the document says of its operation. */
-export function queryOf(operationId: string) {
+/** Holds the parameters of a request to what the document says of its operation, and answers those in one place. */
+const parametersOf = (place: keyof CheckedParameters) => (operationId: string) => {
   const found = find(wholeDocument, operationId);
   const areParameters = compileWire(parametersSchema(found));
   return (c: Context) => {
@@ -52,6 +52,9 @@ export function queryOf(operationId: string) {
     if (!areParameters(values)) {
       throw new FormRefusal("malformed");
     }
-    return values.query;
+    return values[place];
   };
-}
+};
+
+export const queryOf = parametersOf("query");
+export const pathOf = parametersOf("path");

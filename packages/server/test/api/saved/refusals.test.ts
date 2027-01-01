@@ -29,6 +29,9 @@ const bodies: Readonly<Record<string, object>> = {
   },
   "/v2/receipts/lookup": { requestId },
   "/v2/runs": { installationId, restoreEpoch, requestId, start: { kind: "workflow", workflowId: "w1" } },
+  "/v2/reviews": { requestId: "1.1.1.w.n", operation: "publication", caseIds: [] },
+  "/v2/reviews/{reviewId}/examine": {},
+  "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
 };
 
 /** What a caller gets for each reason of a service. */
@@ -78,6 +81,14 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   start_closed: [503, "unavailable"],
   start_busy: [409, "conflict", "workflow_busy"],
   start_full: [503, "busy"],
+  changed_meanwhile: [503, "unavailable"],
+  message_too_long: [400, "invalid", "message_too_long"],
+  unknown_target: [404, "not_found", "unknown_target"],
+  unknown_case: [404, "not_found", "unknown_case"],
+  nothing_changed: [409, "conflict", "nothing_changed"],
+  not_found: [404, "not_found"],
+  unfinished: [409, "conflict", "unfinished"],
+  unknown_item: [422, "rejected", "unknown_item"],
 };
 
 test("each reason of a service has its status and its body", async () => {
@@ -110,10 +121,11 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
   it("refuses a caller, a media type and a missing right before it reads the body", async () => {
     const { appWith, services } = await apiWorkspace(url(), opening);
     const never = () => Promise.resolve(false);
-    const { saving, rules } = services;
+    const { saving, reviewing, rules } = services;
     const without = appWith({
       mayRead: never,
       saving: { ...saving, maySave: never },
+      reviewing: { ...reviewing, mayPublish: never },
       rules: { ...rules, mayCheck: never },
       mayStart: never,
     });
@@ -151,6 +163,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     const app = appWith({
       installationId: "i1",
       saving: { ...services.saving, decide: fails, reads: { query: fails }, maySave: yes },
+      reviewing: { ...services.reviewing, decide: fails, reads: { query: fails } },
       rules: { ...services.rules, mayCheck: yes },
       starting: { ...services.starting, transact: fails },
     });
@@ -158,14 +171,14 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     const logged = (["log", "info", "warn", "error"] as const).map(level =>
       vi.spyOn(console, level).mockReturnValue(undefined),
     );
-    const received = [
-      ...(await Promise.all(posts.map(path => posted(app, path, [JSON.stringify(bodies[path])])))).map(
-        ({ body }) => body,
-      ),
-      ...(await Promise.all(
-        gets.map(async path => (await app.request(path, { headers: { Host: "localhost" } })).json()),
-      )),
-    ];
+    const received: unknown[] = [];
+    // One after another, since only so many bodies are read at once.
+    for (const path of posts) {
+      received.push((await posted(app, path, [JSON.stringify(bodies[path])])).body);
+    }
+    for (const path of gets) {
+      received.push(await (await app.request(path, { headers: { Host: "localhost" } })).json());
+    }
     const calls = [...written, ...logged].flatMap(spy => spy.mock.calls);
     vi.restoreAllMocks();
     expect(new Set(received.map(body => JSON.stringify(body)))).toEqual(

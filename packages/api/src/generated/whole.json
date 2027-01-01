@@ -1904,14 +1904,7 @@
             }
           },
           "202": {
-            "description": "A command with this ID has begun and has no result yet. Send the same request again.\n",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandPending"
-                }
-              }
-            }
+            "$ref": "#/components/responses/SavedPending"
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
@@ -2095,6 +2088,211 @@
         }
       }
     },
+    "/v2/reviews": {
+      "post": {
+        "operationId": "openReview",
+        "x-internal": true,
+        "summary": "Open a review of what is to become live",
+        "description": "Freezes one candidate beside what is live: the Draft as it is now, or what an earlier activation made live. Later saves do not change the candidate. A review is its opener's alone and ends an hour later at the latest. Nothing is checked yet: examine the review for that. The same request sent again answers the same review.\n",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The review was opened, now or when the command came first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewOpened"
+                }
+              }
+            }
+          },
+          "202": {
+            "$ref": "#/components/responses/SavedPending"
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "410": {
+            "$ref": "#/components/responses/SavedExpired"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/reviews/{reviewId}/examine": {
+      "post": {
+        "operationId": "examineReview",
+        "x-internal": true,
+        "summary": "Have the candidate of a review checked, and read what it would change",
+        "description": "Waits for a check of the whole candidate, unless an earlier look has proven it. If nothing stands against the candidate, the review is finished with exactly what is answered, and can be published once everything in `required` is acknowledged. Else it stays open and can be examined again. No task, tool or test case is run. Send an empty object.\n",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "description": "The `reviewId` of an opened review.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the candidate would change and what the check found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Examination"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
+    "/v2/reviews/{reviewId}/acknowledgements": {
+      "post": {
+        "operationId": "acknowledgeReview",
+        "x-internal": true,
+        "summary": "Accept what nobody could find out about the candidate of a review",
+        "description": "Each item is accepted by its ID, which is of all that the item says. What was accepted before stays accepted, so to send an item again changes nothing. A finding, a case that did not pass and a broken workflow cannot be accepted.\n",
+        "parameters": [
+          {
+            "name": "reviewId",
+            "in": "path",
+            "required": true,
+            "description": "The `reviewId` of a finished review.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgementRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "All that is accepted by now, or that the review was published already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acknowledgement"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/SavedConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/SavedLimit"
+          },
+          "415": {
+            "$ref": "#/components/responses/SavedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/SavedRejected"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/runs": {
       "post": {
         "operationId": "requestRun",
@@ -2123,14 +2321,7 @@
             }
           },
           "202": {
-            "description": "Nobody knows yet what became of the command.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandPending"
-                }
-              }
-            }
+            "$ref": "#/components/responses/SavedPending"
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
@@ -2193,14 +2384,7 @@
             }
           },
           "202": {
-            "description": "The command is recorded, and nobody knows yet what became of it.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandPending"
-                }
-              }
-            }
+            "$ref": "#/components/responses/SavedPending"
           },
           "400": {
             "$ref": "#/components/responses/SavedInvalid"
@@ -5800,7 +5984,7 @@
       },
       "SavedFailure": {
         "type": "object",
-        "description": "Why a request on the saved workspace gets no result. It quotes nothing of the request and nothing that an exception says.\n",
+        "description": "Why a request on the saved workspace gets no result. It names things by IDs and names as the request or the workspace has them, also where something else was pasted in their place. It quotes no other text of the request and nothing that an exception says.\n",
         "additionalProperties": false,
         "required": [
           "code"
@@ -5826,7 +6010,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "What exactly, where the code alone does not say it.",
+            "description": "What exactly, where the code alone does not say it. Of a `conflict` of a review, these\nleave the review as good as it was:\n\n- `unfinished`: the review has to be examined first.\n- `acknowledgement`: something that it requires is not acknowledged.\n- `operation`: the request is a publication and the review of a rollback, or the reverse.\n- `target`: the request goes back to another activation than the one reviewed.\n\nFor these only a new review helps:\n\n- `live`: something else became live.\n- `context`: the settings, the secrets, the connections or the tools of the server are others.\n- `candidate`: the activation to go back to does not have the reviewed code.\n- `edited`: a save touched something that the review rests on.\n- `replaced`: a save replaced the whole Draft.\n- `missing_stamp`: it is not known when something that it rests on was last saved.\n- `validation`: the check does not hold any more for how this server prepares tasks.\n- `case_proof`: a test case that has to pass has no result for this candidate.\n- `review_expired`: its time is over.\n- `actor`, `installation`, `restore_epoch`: it was made by or for another one.\n",
             "enum": [
               "too_large",
               "too_deep",
@@ -5850,7 +6034,26 @@
               "stale",
               "selection_too_large",
               "report_too_large",
-              "workflow_busy"
+              "workflow_busy",
+              "unknown_target",
+              "unknown_case",
+              "nothing_changed",
+              "unfinished",
+              "unknown_item",
+              "message_too_long",
+              "review_expired",
+              "operation",
+              "actor",
+              "live",
+              "target",
+              "context",
+              "candidate",
+              "validation",
+              "case_proof",
+              "acknowledgement",
+              "missing_stamp",
+              "edited",
+              "replaced"
             ]
           },
           "pointer": {
@@ -6106,12 +6309,7 @@
             "description": "The SHA-256 digest of the interface in hexadecimal."
           },
           "basis": {
-            "type": "string",
-            "description": "Whether the author pinned the interface, or the same server had it before.",
-            "enum": [
-              "pinned",
-              "same destination"
-            ]
+            "$ref": "#/components/schemas/AssumedBasis"
           }
         }
       },
@@ -6702,6 +6900,24 @@
               },
               {
                 "$ref": "#/components/schemas/StartResult"
+              },
+              {
+                "$ref": "#/components/schemas/OpenedReview"
+              }
+            ]
+          },
+          "isOpen": {
+            "type": "boolean",
+            "description": "As `openReview` answers it."
+          },
+          "activationId": {
+            "description": "As `openReview` answers it.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -6711,6 +6927,708 @@
           "check": {
             "$ref": "#/components/schemas/DraftCheckScope"
           }
+        }
+      },
+      "EmptyRequest": {
+        "type": "object",
+        "description": "There is nothing to say.",
+        "additionalProperties": false
+      },
+      "ReviewRequest": {
+        "type": "object",
+        "description": "What to review, with the members of the schema that its `operation` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PublicationReviewRequest"
+          },
+          {
+            "$ref": "#/components/schemas/RollbackReviewRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "operation"
+        }
+      },
+      "PublicationReviewRequest": {
+        "type": "object",
+        "description": "Reviews the Draft as it is when the request is carried out.",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "requestId",
+          "caseIds"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "const": "publication"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/CommandId"
+          },
+          "draftSeq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "The only Draft that will do, if any Draft will not."
+          },
+          "caseIds": {
+            "$ref": "#/components/schemas/ReviewedCaseIds"
+          }
+        }
+      },
+      "RollbackReviewRequest": {
+        "type": "object",
+        "description": "Reviews what an earlier activation made live. The Draft is left alone.",
+        "additionalProperties": false,
+        "required": [
+          "operation",
+          "requestId",
+          "targetId",
+          "caseIds"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "const": "rollback"
+          },
+          "requestId": {
+            "$ref": "#/components/schemas/CommandId"
+          },
+          "targetId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The activation to go back to."
+          },
+          "caseIds": {
+            "$ref": "#/components/schemas/ReviewedCaseIds"
+          }
+        }
+      },
+      "CommandId": {
+        "type": "string",
+        "description": "The `requestWindow` of a read, a dot and a nonce of 1 to 128 letters, digits, `_` and `-`. Each command has a nonce of its own, and a retry has the same.\n"
+      },
+      "ReviewedCaseIds": {
+        "type": "array",
+        "description": "The test cases that have to pass before the candidate can become live.",
+        "maxItems": 10000,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "$ref": "#/components/schemas/SavedId"
+        }
+      },
+      "ReviewOpened": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "requestId",
+          "result",
+          "isOpen",
+          "activationId",
+          "heads"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "completed"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/OpenedReview"
+          },
+          "isOpen": {
+            "type": "boolean",
+            "description": "Whether the review has neither ended nor been published by now. What it rests on can have changed all the same.\n"
+          },
+          "activationId": {
+            "description": "The activation that came of the review by now, or null.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heads": {
+            "$ref": "#/components/schemas/WorkspaceHeads",
+            "description": "As they are now."
+          }
+        }
+      },
+      "OpenedReview": {
+        "type": "object",
+        "description": "What a review is of, which does not change but for when it ends.",
+        "additionalProperties": false,
+        "required": [
+          "reviewId",
+          "operation",
+          "snapshotId",
+          "draftSeq",
+          "targetId",
+          "liveId",
+          "settingsId",
+          "expiresAt"
+        ],
+        "properties": {
+          "reviewId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "operation": {
+            "$ref": "#/components/schemas/ReviewedOperation"
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The candidate."
+          },
+          "draftSeq": {
+            "description": "The Draft that the candidate is, or null for a rollback.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Sequence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "targetId": {
+            "description": "The activation to go back to, or null for a publication.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liveId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The activation that the candidate is compared with."
+          },
+          "settingsId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The settings that the candidate is checked beside."
+          },
+          "expiresAt": {
+            "type": "number",
+            "description": "When the review ends, by the clock of the database, in milliseconds since the Unix epoch.\n"
+          }
+        }
+      },
+      "ReviewedOperation": {
+        "type": "string",
+        "enum": [
+          "publication",
+          "rollback"
+        ]
+      },
+      "Examination": {
+        "type": "object",
+        "description": "How far a review is, with the members of the schema that its `state` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FinishedReview"
+          },
+          {
+            "$ref": "#/components/schemas/UnfinishedReview"
+          },
+          {
+            "$ref": "#/components/schemas/UsedReview"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "state"
+        }
+      },
+      "FinishedReview": {
+        "type": "object",
+        "description": "It can be published once everything that is required is acknowledged.",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "view"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "finished"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ReviewView"
+          }
+        }
+      },
+      "UnfinishedReview": {
+        "type": "object",
+        "description": "Something in the report, a case that did not pass or a broken workflow stands against the candidate. Nobody can accept that.\n",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "view"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "unfinished"
+          },
+          "view": {
+            "$ref": "#/components/schemas/ReviewView"
+          },
+          "report": {
+            "$ref": "#/components/schemas/SavedCheckReport",
+            "description": "Present when the check found something wrong."
+          }
+        }
+      },
+      "UsedReview": {
+        "type": "object",
+        "description": "The candidate became live by the review. Nothing of it can be decided any more.",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "activationId"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "activated"
+          },
+          "activationId": {
+            "$ref": "#/components/schemas/SavedId"
+          }
+        }
+      },
+      "ReviewView": {
+        "type": "object",
+        "description": "All that there is to decide on.",
+        "additionalProperties": false,
+        "required": [
+          "review",
+          "changes",
+          "cases",
+          "workflows",
+          "required",
+          "acknowledged"
+        ],
+        "properties": {
+          "review": {
+            "$ref": "#/components/schemas/OpenedReview"
+          },
+          "changes": {
+            "$ref": "#/components/schemas/ReviewedChanges"
+          },
+          "cases": {
+            "type": "array",
+            "description": "The cases that have to pass.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewedCase"
+            }
+          },
+          "workflows": {
+            "$ref": "#/components/schemas/ReviewedWorkflows"
+          },
+          "required": {
+            "type": "array",
+            "description": "What nobody could find out, each of which has to be accepted.",
+            "items": {
+              "$ref": "#/components/schemas/RequiredItem"
+            }
+          },
+          "acknowledged": {
+            "$ref": "#/components/schemas/AcknowledgedItems"
+          }
+        }
+      },
+      "ReviewedChanges": {
+        "type": "object",
+        "description": "What becomes live with the candidate, in the order of the IDs.",
+        "additionalProperties": false,
+        "required": [
+          "tasks",
+          "cases",
+          "callers",
+          "unselected"
+        ],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedTask"
+            }
+          },
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangedCase"
+            }
+          },
+          "callers": {
+            "type": "array",
+            "description": "The tasks that stay as they are and call one that does not.",
+            "items": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          "unselected": {
+            "type": "array",
+            "description": "The cases of changed tasks that the review does not ask for. Nothing is known of how they end.\n",
+            "items": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        }
+      },
+      "ChangedTask": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "taskId",
+          "before",
+          "after",
+          "fields"
+        ],
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "before": {
+            "description": "What is live, or null for a task that is new.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "description": "What the candidate has, or null for a task that is removed.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ChangedFields"
+          }
+        }
+      },
+      "NamedVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "versionId",
+          "name"
+        ],
+        "properties": {
+          "versionId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ChangedCase": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "caseId",
+          "before",
+          "after",
+          "fields"
+        ],
+        "properties": {
+          "caseId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "before": {
+            "description": "What is live, or null for a case that is new.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "description": "What the candidate has, or null for a case that is removed.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseVersion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ChangedFields"
+          }
+        }
+      },
+      "ChangedFields": {
+        "type": "array",
+        "description": "The fields that differ. Empty where only one side has the member.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "ReviewedCase": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "caseId",
+          "versionId",
+          "outcome",
+          "resultId"
+        ],
+        "properties": {
+          "caseId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "versionId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "outcome": {
+            "type": "string",
+            "description": "It is `no_result` where nothing is stored of this case in this candidate.",
+            "enum": [
+              "passed",
+              "failed",
+              "unsupported",
+              "incomplete",
+              "no_result"
+            ]
+          },
+          "resultId": {
+            "description": "The result that says so, or null.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReviewedWorkflows": {
+        "type": "object",
+        "description": "What the candidate does to the workflows of the settings.",
+        "additionalProperties": false,
+        "required": [
+          "changed",
+          "broken",
+          "blocked"
+        ],
+        "properties": {
+          "changed": {
+            "type": "array",
+            "description": "The workflows that do something else with the candidate.",
+            "items": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          "broken": {
+            "type": "array",
+            "description": "What the candidate newly breaks. It keeps the review from being finished.",
+            "items": {
+              "$ref": "#/components/schemas/Rejection"
+            }
+          },
+          "blocked": {
+            "type": "array",
+            "description": "What could not start before either, which does not.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "workflowId",
+                "blockers"
+              ],
+              "properties": {
+                "workflowId": {
+                  "$ref": "#/components/schemas/StartedBySettings"
+                },
+                "blockers": {
+                  "type": "array",
+                  "description": "The first ten at most.",
+                  "items": {
+                    "$ref": "#/components/schemas/Rejection"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "StartedBySettings": {
+        "description": "A workflow, or null for the task that is run to report a failure.",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "Rejection": {
+        "type": "object",
+        "description": "One thing that is at fault, by its ID, or a secret by its name. An ID of a task and a name of a secret are told as they were sent, also where something else was pasted in their place. No other text of a request is quoted.\n",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "What is wrong. A review and a change of the settings tell of a workflow or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `ambiguous_name`: two things that tasks can call have one name.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the workflow sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the workflow sets.\n- `input_incomplete`: the workflow leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.\n- `workflow_name`, `workflow_folder`: the workflow cannot be called so or filed there.\n- `workflow_name_taken`, `connection_name_taken`: another one has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `invalid_workspace`: a name that the checked tasks use is of more than one thing.\n- `unauthorized`: the caller may not change the settings any more.\n"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "workflow",
+              "connection",
+              "secret",
+              "task",
+              "server"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The ID of what is at fault, or the name of a secret."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool of the connection that may not be called."
+          },
+          "workflowId": {
+            "$ref": "#/components/schemas/StartedBySettings"
+          },
+          "change": {
+            "type": "integer",
+            "description": "The place of the change that is at fault among those of the request."
+          }
+        }
+      },
+      "RequiredItem": {
+        "type": "object",
+        "description": "A tool of a connection that could not be asked for its interface. The types were checked against one that is assumed.\n",
+        "additionalProperties": false,
+        "required": [
+          "itemId",
+          "taskId",
+          "alias",
+          "connectionId",
+          "tool",
+          "contract",
+          "basis"
+        ],
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "description": "Accepts the item. It is another for an item that says anything else."
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The task that has the tool."
+          },
+          "alias": {
+            "type": "string",
+            "description": "What the task calls the tool."
+          },
+          "connectionId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "contract": {
+            "type": "string",
+            "description": "The SHA-256 digest of the interface in hexadecimal."
+          },
+          "basis": {
+            "$ref": "#/components/schemas/AssumedBasis"
+          }
+        }
+      },
+      "AssumedBasis": {
+        "type": "string",
+        "description": "Whether the author pinned the interface, or the same server had it before.",
+        "enum": [
+          "pinned",
+          "same destination"
+        ]
+      },
+      "AcknowledgementRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "itemIds"
+        ],
+        "properties": {
+          "itemIds": {
+            "type": "array",
+            "description": "The `itemId` of each item to accept.",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        }
+      },
+      "Acknowledgement": {
+        "type": "object",
+        "description": "What came of it, with the members of the schema that its `state` names.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AcknowledgedReview"
+          },
+          {
+            "$ref": "#/components/schemas/UsedReview"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "state"
+        }
+      },
+      "AcknowledgedReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "acknowledged"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "acknowledged"
+          },
+          "acknowledged": {
+            "$ref": "#/components/schemas/AcknowledgedItems"
+          }
+        }
+      },
+      "AcknowledgedItems": {
+        "type": "array",
+        "description": "The `itemId` of everything that was accepted for this review.",
+        "items": {
+          "type": "string"
         }
       }
     },
@@ -6805,6 +7723,16 @@
           }
         }
       },
+      "SavedPending": {
+        "description": "A command with this ID has begun and has no result yet. Send the same request again.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/CommandPending"
+            }
+          }
+        }
+      },
       "SavedInvalid": {
         "description": "`invalid`: the body is not read, or the request does not have the form that this document gives it. The `reason` says which, and the `pointer` where.\n",
         "content": {
@@ -6826,7 +7754,7 @@
         }
       },
       "SavedNotFound": {
-        "description": "`not_found`: something that the request names is not there.",
+        "description": "`not_found`: something that the request names is not there. Nor is a review that is over or somebody else's. `unknown_target` is an activation to go back to that never was, and `unknown_case` a test case that the candidate does not have.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -6836,7 +7764,7 @@
         }
       },
       "SavedConflict": {
-        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run: send the request again once that has ended.\n",
+        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run: send the request again once that has ended. `nothing_changed` is a review of what is live already. Any other `reason` is what keeps a review from being used, and its list says whether only a new review helps.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -6876,7 +7804,7 @@
         }
       },
       "SavedRejected": {
-        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts: the Draft has to become smaller. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it.\n",
+        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts, and a review needs one of all tasks: the Draft has to become smaller. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it. `unknown_item` is an item that the review does not require. None of the items is accepted then.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -6896,7 +7824,7 @@
         }
       },
       "SavedUnavailable": {
-        "description": "`unavailable`: the server has not started, cannot reach its database or could not finish a check, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.\n",
+        "description": "`unavailable`: the server has not started, cannot reach its database or could not finish a check, what the check of a review goes by changed meanwhile, or what a start needs is being replaced or changed each time the run was prepared. `busy`: the server does too much at once. Whether a command was carried out is then not known: send the very same request again.\n",
         "content": {
           "application/json": {
             "schema": {

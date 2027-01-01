@@ -44,7 +44,7 @@ export type OpeningOutcome =
     }
   /** The draft is not the one that the sender insists on. */
   | { readonly state: "conflict"; readonly requestId: string; readonly heads: WorkspaceHeads }
-  | { readonly state: "pending"; readonly requestId: string }
+  | { readonly state: "pending"; readonly requestId: string; readonly heads: WorkspaceHeads }
   | {
       readonly state: "refused";
       readonly requestId: string;

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { lookupReceipt, readWorkspace, requestRun, saveDraft } from "@quasit/api/internal";
+import { lookupReceipt, openReview, readWorkspace, requestRun, saveDraft } from "@quasit/api/internal";
 
 import { finishCommand, startCommand } from "../../../src/store/saved/receipts/store.js";
 import { decisions } from "../../support/durable/decisions.js";
@@ -55,6 +55,27 @@ withPostgres("the lookup of a command", (url, databaseName) => {
     expect(await refused(saved.requestId, { principal: "another@example.test" })).toEqual(unknown);
     await pool.query("UPDATE quasit_workspace SET restore_epoch = restore_epoch + 1");
     expect(await refused(saved.requestId)).toEqual(unknown);
+  });
+
+  it("tells of each other command as the command was answered, to whoever may still send it", async () => {
+    const { via, viaOf, services, stamp } = await withCommands();
+    const never = () => Promise.resolve(false);
+    const unpublishing = { reviewing: { ...services.reviewing, mayPublish: never } };
+    const commands = [
+      {
+        send: async () =>
+          openReview({ operation: "publication", requestId: (await stamp()).requestId, caseIds: [] }, { via }),
+        without: unpublishing,
+      },
+    ];
+    for (const { send, without } of commands) {
+      const answered = await send();
+      expect(answered.state).toBe("completed");
+      const { requestId } = answered;
+      expect(await lookupReceipt({ requestId }, { via })).toEqual(answered);
+      const refused = await refusalOf(lookupReceipt({ requestId }, { via: await viaOf(without) }));
+      expect(refused).toEqual({ status: 403, code: "forbidden" });
+    }
   });
 
   it("says what is not decided, and guesses at no result of an operation that it does not know", async () => {

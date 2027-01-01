@@ -7,16 +7,20 @@
  * OpenAPI spec version: 0.0.0
  */
 import type {
+  Acknowledgement
+} from './types/acknowledgement.js';
+
+import type {
+  AcknowledgementRequest
+} from './types/acknowledgementRequest.js';
+
+import type {
   CheckAnswer
 } from './types/checkAnswer.js';
 
 import type {
   CheckDraftRequest
 } from './types/checkDraftRequest.js';
-
-import type {
-  CommandPending
-} from './types/commandPending.js';
 
 import type {
   Draft
@@ -29,6 +33,14 @@ import type {
 import type {
   DraftStamp
 } from './types/draftStamp.js';
+
+import type {
+  EmptyRequest
+} from './types/emptyRequest.js';
+
+import type {
+  Examination
+} from './types/examination.js';
 
 import type {
   FoundReceipt
@@ -127,6 +139,14 @@ import type {
 } from './types/readWorkspaceFilesParams.js';
 
 import type {
+  ReviewOpened
+} from './types/reviewOpened.js';
+
+import type {
+  ReviewRequest
+} from './types/reviewRequest.js';
+
+import type {
   RunStats
 } from './types/runStats.js';
 
@@ -141,6 +161,14 @@ import type {
 import type {
   SaveRequest
 } from './types/saveRequest.js';
+
+import type {
+  SavedId
+} from './types/savedId.js';
+
+import type {
+  SavedPendingResponse
+} from './types/savedPendingResponse.js';
 
 import type {
   SavedWorkspace
@@ -1009,9 +1037,9 @@ export const getSaveDraftUrl = () => {
  * Carries out one command. It says what its author saw, and is refused as `conflict` when that has changed since. Nothing is published or run, and a check of the new Draft begins by itself. Send a request again byte for byte, under the same `requestId`, when it is not known what came of it: a command that was carried out answers its first result. It can have been carried out where the answer is `forbidden`, `expired`, `internal`, `busy`, `unavailable` or `timeout`.
  * @summary Save edits of tasks and test cases to the Draft, all of them or none
  */
-export const saveDraft = async (saveRequest: SaveRequest, options?: Parameters<typeof send>[1]): Promise<SaveCompleted | CommandPending> => {
+export const saveDraft = async (saveRequest: SaveRequest, options?: Parameters<typeof send>[1]): Promise<SaveCompleted | SavedPendingResponse> => {
 
-  return send<SaveCompleted | CommandPending>(getSaveDraftUrl(),
+  return send<SaveCompleted | SavedPendingResponse>(getSaveDraftUrl(),
   {
     ...options,
     ...jsonRequestOptions('POST', saveRequest, options?.headers)
@@ -1091,6 +1119,77 @@ export const checkTest = async (testCheckRequest: TestCheckRequest, options?: Pa
 
 
 
+export const getOpenReviewUrl = () => {
+
+
+
+
+  return `/v2/reviews`
+}
+
+/**
+ * Freezes one candidate beside what is live: the Draft as it is now, or what an earlier activation made live. Later saves do not change the candidate. A review is its opener's alone and ends an hour later at the latest. Nothing is checked yet: examine the review for that. The same request sent again answers the same review.
+ * @summary Open a review of what is to become live
+ */
+export const openReview = async (reviewRequest: ReviewRequest, options?: Parameters<typeof send>[1]): Promise<ReviewOpened | SavedPendingResponse> => {
+
+  return send<ReviewOpened | SavedPendingResponse>(getOpenReviewUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', reviewRequest, options?.headers)
+  }
+);}
+
+
+
+export const getExamineReviewUrl = (reviewId: SavedId,) => {
+
+
+
+
+  return `/v2/reviews/${reviewId}/examine`
+}
+
+/**
+ * Waits for a check of the whole candidate, unless an earlier look has proven it. If nothing stands against the candidate, the review is finished with exactly what is answered, and can be published once everything in `required` is acknowledged. Else it stays open and can be examined again. No task, tool or test case is run. Send an empty object.
+ * @summary Have the candidate of a review checked, and read what it would change
+ */
+export const examineReview = async (reviewId: SavedId,
+    emptyRequest: EmptyRequest, options?: Parameters<typeof send>[1]): Promise<Examination> => {
+
+  return send<Examination>(getExamineReviewUrl(reviewId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', emptyRequest, options?.headers)
+  }
+);}
+
+
+
+export const getAcknowledgeReviewUrl = (reviewId: SavedId,) => {
+
+
+
+
+  return `/v2/reviews/${reviewId}/acknowledgements`
+}
+
+/**
+ * Each item is accepted by its ID, which is of all that the item says. What was accepted before stays accepted, so to send an item again changes nothing. A finding, a case that did not pass and a broken workflow cannot be accepted.
+ * @summary Accept what nobody could find out about the candidate of a review
+ */
+export const acknowledgeReview = async (reviewId: SavedId,
+    acknowledgementRequest: AcknowledgementRequest, options?: Parameters<typeof send>[1]): Promise<Acknowledgement> => {
+
+  return send<Acknowledgement>(getAcknowledgeReviewUrl(reviewId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', acknowledgementRequest, options?.headers)
+  }
+);}
+
+
+
 export const getRequestRunUrl = () => {
 
 
@@ -1103,9 +1202,9 @@ export const getRequestRunUrl = () => {
  * Queues one run and answers with its ID. It never waits for the run. A `workflow` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and a workflow that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.
  * @summary Start a run of a saved task, of a workflow or of a test
  */
-export const requestRun = async (startRequest: StartRequest, options?: Parameters<typeof send>[1]): Promise<StartCompleted | CommandPending> => {
+export const requestRun = async (startRequest: StartRequest, options?: Parameters<typeof send>[1]): Promise<StartCompleted | SavedPendingResponse> => {
 
-  return send<StartCompleted | CommandPending>(getRequestRunUrl(),
+  return send<StartCompleted | SavedPendingResponse>(getRequestRunUrl(),
   {
     ...options,
     ...jsonRequestOptions('POST', startRequest, options?.headers)
@@ -1126,9 +1225,9 @@ export const getLookupReceiptUrl = () => {
  * Answers as the command itself was answered, with the same `result` and with what else holds now. It carries out nothing. `unseen` promises nothing: the command can still be under way, or can have been refused, which leaves no record. Only the very same bytes may be sent again under that `requestId`. An ID of somebody else, or from before the workspace was restored, is refused like one that the server never gave a window for.
  * @summary Look up what became of a command whose answer was lost
  */
-export const lookupReceipt = async (lookupReceiptBody: LookupReceipt, options?: Parameters<typeof send>[1]): Promise<FoundReceipt | CommandPending> => {
+export const lookupReceipt = async (lookupReceiptBody: LookupReceipt, options?: Parameters<typeof send>[1]): Promise<FoundReceipt | SavedPendingResponse> => {
 
-  return send<FoundReceipt | CommandPending>(getLookupReceiptUrl(),
+  return send<FoundReceipt | SavedPendingResponse>(getLookupReceiptUrl(),
   {
     ...options,
     ...jsonRequestOptions('POST', lookupReceiptBody, options?.headers)

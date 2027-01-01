@@ -5,12 +5,20 @@ import type { CheckFailure } from "../../saved/check/result.js";
 import type { SelectionRefusal } from "../../saved/check/selection/decisions.js";
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
 import { BodyRefusal, type BodyRefusalReason } from "../../saved/input/refusal.js";
+import type { AcknowledgementOutcome } from "../../saved/review/acknowledge.js";
+import type { Conflict } from "../../saved/review/basis.js";
+import type { Examination } from "../../saved/review/examine.js";
+import type { OpeningOutcome } from "../../saved/review/opened.js";
+import { ReviewRefusal, type ReviewRefusalReason } from "../../saved/review/refusal.js";
 import type { SaveRejection } from "../../saved/save/outcome.js";
 import type { Hindrance } from "../../saved/start/admit.js";
 import { StartRefusal, type StartRefusalReason } from "../../saved/start/command/refusal.js";
 import { UnknownCommitError } from "../../store/lock/decision.js";
 
 import { FormRefusal } from "./request.js";
+
+type ReasonOf<Outcome> =
+  Extract<Outcome, { readonly state: "refused" }> extends { readonly reason: infer Reason } ? Reason : never;
 
 /** Why an operation is refused, in the words of the services. */
 type Refusal =
@@ -26,8 +34,14 @@ type Refusal =
   | "selection_too_large"
   | Extract<SelectionRefusal, { readonly state: "refused" }>["reason"]
   | `check_${CheckFailure}`
+  /** What a check goes by that is part of a review. Another look goes by what is so then. */
+  | "changed_meanwhile"
   | StartRefusalReason
-  | `start_${Hindrance}`;
+  | `start_${Hindrance}`
+  | ReviewRefusalReason
+  | ReasonOf<OpeningOutcome>
+  | ReasonOf<Examination>
+  | ReasonOf<AcknowledgementOutcome>;
 
 /** What is answered for each reason that a service gives. */
 export const failures = {
@@ -79,7 +93,38 @@ export const failures = {
   start_closed: { code: "unavailable" },
   start_busy: { code: "conflict", reason: "workflow_busy" },
   start_full: { code: "busy" },
+  changed_meanwhile: { code: "unavailable" },
+  message_too_long: { code: "invalid", reason: "message_too_long" },
+  unknown_target: { code: "not_found", reason: "unknown_target" },
+  unknown_case: { code: "not_found", reason: "unknown_case" },
+  nothing_changed: { code: "conflict", reason: "nothing_changed" },
+  not_found: { code: "not_found" },
+  unfinished: { code: "conflict", reason: "unfinished" },
+  unknown_item: { code: "rejected", reason: "unknown_item" },
 } as const satisfies Record<Refusal, SavedFailure>;
+
+/** What is answered where a check that is part of an operation told nothing, so that the same request can come again. */
+export const uncheckedFailure = (reason: CheckFailure = "failed"): SavedFailure =>
+  reason === "context_changed" ? failures.changed_meanwhile : failures[`check_${reason}`];
+
+/** What is answered where a review no longer allows what it was made for, or does not yet. */
+export const reviewConflicts = {
+  operation: { code: "conflict", reason: "operation" },
+  actor: { code: "conflict", reason: "actor" },
+  installation: failures.installation,
+  restoreEpoch: failures.restoreEpoch,
+  live: { code: "conflict", reason: "live" },
+  target: { code: "conflict", reason: "target" },
+  context: { code: "conflict", reason: "context" },
+  candidate: { code: "conflict", reason: "candidate" },
+  expired: { code: "conflict", reason: "review_expired" },
+  validation: { code: "conflict", reason: "validation" },
+  "case proof": { code: "conflict", reason: "case_proof" },
+  acknowledgement: { code: "conflict", reason: "acknowledgement" },
+  "missing stamp": { code: "conflict", reason: "missing_stamp" },
+  edited: { code: "conflict", reason: "edited" },
+  replaced: { code: "conflict", reason: "replaced" },
+} as const satisfies Record<Conflict, SavedFailure>;
 
 /** The codes of what fails below the services, where trying again later can help. Any other is no fault of the caller. */
 const passing: Partial<Record<QuasitError["code"], SavedFailure>> = {
@@ -91,12 +136,18 @@ const passing: Partial<Record<QuasitError["code"], SavedFailure>> = {
   [codes.cancelled]: failures.aborted,
 };
 
+const isPointed = (error: unknown) =>
+  error instanceof FormRefusal ||
+  error instanceof SaveRefusal ||
+  error instanceof StartRefusal ||
+  error instanceof ReviewRefusal;
+
 /** What is answered for something that was thrown. Nothing that it says is told. */
 export function failureOf(error: unknown): SavedFailure {
   if (error instanceof BodyRefusal) {
     return failures[error.reason];
   }
-  if (error instanceof FormRefusal || error instanceof SaveRefusal || error instanceof StartRefusal) {
+  if (isPointed(error)) {
     return { ...failures[error.reason], ...(error.pointer && { pointer: error.pointer }) };
   }
   if (error instanceof UnknownCommitError) {

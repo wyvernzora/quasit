@@ -1,8 +1,13 @@
 import { codes, QuasitError } from "@quasit/core";
 
 import type { Queryable } from "../../store/queryable.js";
-import type { WorkspaceHeads } from "../../store/saved/draft/heads.js";
-import { finishCommand, startCommand } from "../../store/saved/receipts/store.js";
+import { readHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
+import {
+  finishCommand,
+  type SentCommand,
+  type SettledCommand,
+  startCommand,
+} from "../../store/saved/receipts/store.js";
 import {
   activatedCode,
   type ActivatedCode,
@@ -15,7 +20,7 @@ import { contextIdOf } from "../check/context.js";
 
 import type { ReviewCommand, ReviewRequest } from "./command.js";
 import { decodeOpened, encodeOpened, openedOf, type OpeningOutcome } from "./opened.js";
-import { type Lookup, lookUp, type Reviewing } from "./reviewing.js";
+import { lookUp, type Reviewing } from "./reviewing.js";
 import type { ReviewSelection } from "./stored.js";
 
 /** How long a review is kept, if the evidence that it is finished with holds for as long. */
@@ -26,13 +31,17 @@ type Refusal = Extract<OpeningOutcome, { state: "refused" }>["reason"];
 /** What the candidate is, and which draft or which activation it is taken from. */
 type Candidate = Pick<ReviewSelection, "snapshotId" | "draftSeq" | "targetId">;
 
-async function settledOutcome(
+/**
+ * What the receipts say, and what came of the review since. The heads are read last, so that they are never of before the
+ * activation that is told with them.
+ */
+export async function settledOutcome(
   session: Queryable,
-  { receipt: { requestId, principal } }: ReviewCommand,
-  found: Exclude<Lookup, { status: "unseen" }>,
+  { requestId, principal }: Omit<SentCommand, "restoreEpoch">,
+  found: SettledCommand | { readonly status: "unauthorized" },
 ): Promise<OpeningOutcome> {
   if (found.status === "pending") {
-    return { state: "pending", requestId };
+    return { state: "pending", requestId, heads: await readHeads(session) };
   }
   if (found.status !== "finished") {
     return { state: "refused", requestId, reason: found.status };
@@ -41,7 +50,7 @@ async function settledOutcome(
   const review = await readReview(session, result.reviewId, principal);
   const activationId = review?.activationId ?? null;
   const isOpen = review !== undefined && activationId === null;
-  return { state: "completed", requestId, result, isOpen, activationId, heads: found.heads };
+  return { state: "completed", requestId, result, isOpen, activationId, heads: await readHeads(session) };
 }
 
 async function candidateOf(
@@ -116,7 +125,7 @@ async function selected(
 async function open(session: Queryable, reviewing: Reviewing, command: ReviewCommand): Promise<OpeningOutcome> {
   const found = await lookUp(session, reviewing, command);
   if (found.status !== "unseen") {
-    return settledOutcome(session, command, found);
+    return settledOutcome(session, command.receipt, found);
   }
   const { heads, receipt } = found;
   const { requestId } = receipt;
@@ -130,7 +139,7 @@ async function open(session: Queryable, reviewing: Reviewing, command: ReviewCom
   }
   const started = await startCommand(session, reviewing.receiptKey, receipt);
   if (started.status !== "started") {
-    return settledOutcome(session, command, { ...started, heads });
+    return settledOutcome(session, receipt, started);
   }
   await removeExpiredReviews(session);
   const result = openedOf(selection, await insertReview(session, selection, lifetimeMs));

@@ -6,8 +6,8 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { AssumedBasis } from './assumedBasis.js';
 import type { SavedId } from './savedId.js';
-import type { UnresolvedToolBasis } from './unresolvedToolBasis.js';
 
 export interface UnresolvedTool {
   /** What the task calls the tool. */
@@ -17,6 +17,5 @@ export interface UnresolvedTool {
   tool: string;
   /** The SHA-256 digest of the interface in hexadecimal. */
   contract: string;
-  /** Whether the author pinned the interface, or the same server had it before. */
-  basis: UnresolvedToolBasis;
+  basis: AssumedBasis;
 }

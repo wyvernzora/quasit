@@ -13,11 +13,32 @@ import type { StartObstacle } from './startObstacle.js';
 import type { WorkspaceHeads } from './workspaceHeads.js';
 
 /**
- * Why a request on the saved workspace gets no result. It quotes nothing of the request and nothing that an exception says.
+ * Why a request on the saved workspace gets no result. It names things by IDs and names as the request or the workspace has them, also where something else was pasted in their place. It quotes no other text of the request and nothing that an exception says.
  */
 export interface SavedFailure {
   code: SavedFailureCode;
-  /** What exactly, where the code alone does not say it. */
+  /**
+     * What exactly, where the code alone does not say it. Of a `conflict` of a review, these
+     * leave the review as good as it was:
+     *
+     * - `unfinished`: the review has to be examined first.
+     * - `acknowledgement`: something that it requires is not acknowledged.
+     * - `operation`: the request is a publication and the review of a rollback, or the reverse.
+     * - `target`: the request goes back to another activation than the one reviewed.
+     *
+     * For these only a new review helps:
+     *
+     * - `live`: something else became live.
+     * - `context`: the settings, the secrets, the connections or the tools of the server are others.
+     * - `candidate`: the activation to go back to does not have the reviewed code.
+     * - `edited`: a save touched something that the review rests on.
+     * - `replaced`: a save replaced the whole Draft.
+     * - `missing_stamp`: it is not known when something that it rests on was last saved.
+     * - `validation`: the check does not hold any more for how this server prepares tasks.
+     * - `case_proof`: a test case that has to pass has no result for this candidate.
+     * - `review_expired`: its time is over.
+     * - `actor`, `installation`, `restore_epoch`: it was made by or for another one.
+     */
   reason?: SavedFailureReason;
   /** The part of the body at fault, as a JSON Pointer of names that this document declares. */
   pointer?: string;

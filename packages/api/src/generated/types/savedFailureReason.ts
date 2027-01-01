@@ -8,6 +8,25 @@
  */
 
 /**
- * What exactly, where the code alone does not say it.
+ * What exactly, where the code alone does not say it. Of a `conflict` of a review, these
+ * leave the review as good as it was:
+ *
+ * - `unfinished`: the review has to be examined first.
+ * - `acknowledgement`: something that it requires is not acknowledged.
+ * - `operation`: the request is a publication and the review of a rollback, or the reverse.
+ * - `target`: the request goes back to another activation than the one reviewed.
+ *
+ * For these only a new review helps:
+ *
+ * - `live`: something else became live.
+ * - `context`: the settings, the secrets, the connections or the tools of the server are others.
+ * - `candidate`: the activation to go back to does not have the reviewed code.
+ * - `edited`: a save touched something that the review rests on.
+ * - `replaced`: a save replaced the whole Draft.
+ * - `missing_stamp`: it is not known when something that it rests on was last saved.
+ * - `validation`: the check does not hold any more for how this server prepares tasks.
+ * - `case_proof`: a test case that has to pass has no result for this candidate.
+ * - `review_expired`: its time is over.
+ * - `actor`, `installation`, `restore_epoch`: it was made by or for another one.
  */
-export type SavedFailureReason = 'too_large' | 'too_deep' | 'too_many_values' | 'repeated_name' | 'malformed' | 'aborted' | 'duplicate' | 'contradictory' | 'unlisted' | 'unconfirmed' | 'inexact_number' | 'unknown_task' | 'ownerless' | 'reserved_name' | 'installation' | 'restore_epoch' | 'reused' | 'not_one_match' | 'text_too_large' | 'stale' | 'selection_too_large' | 'report_too_large' | 'workflow_busy';
+export type SavedFailureReason = 'too_large' | 'too_deep' | 'too_many_values' | 'repeated_name' | 'malformed' | 'aborted' | 'duplicate' | 'contradictory' | 'unlisted' | 'unconfirmed' | 'inexact_number' | 'unknown_task' | 'ownerless' | 'reserved_name' | 'installation' | 'restore_epoch' | 'reused' | 'not_one_match' | 'text_too_large' | 'stale' | 'selection_too_large' | 'report_too_large' | 'workflow_busy' | 'unknown_target' | 'unknown_case' | 'nothing_changed' | 'unfinished' | 'unknown_item' | 'message_too_long' | 'review_expired' | 'operation' | 'actor' | 'live' | 'target' | 'context' | 'candidate' | 'validation' | 'case_proof' | 'acknowledgement' | 'missing_stamp' | 'edited' | 'replaced';
