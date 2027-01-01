@@ -1328,7 +1328,7 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   is the library's to retry, which it does for the kinds it knows. Any other error of the read ends the
   run.
 - The run's stored tasks are read after that, and tried again after the same pauses when the query lost
-  its connection, was cancelled, met another transaction, found the server out of a resource such as
+  its connection or found no server at its name or socket, was cancelled, met another transaction, found the server out of a resource such as
   memory, disk or connections, or was ended by an operator. The line of such a run says
   `run waiting for its stored tasks` with the code `stored_tasks_unavailable`. A task that is missing or
   cannot be read as stored is not tried again.
@@ -1377,11 +1377,16 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   is under way and for a record that is being written, such as the result of a call that had ended. It
   does not wait for a record that is held back until others are stored, nor for the answer to a check of
   the [owner](#sources-of-tools) that the run itself no longer waits for.
-- The body notices a cancel at its next record or at the next check of its [owner](#sources-of-tools), the
-  last of which comes right before a tool begins. So a call that still waits for its turn, or for its
-  source's list, begins no tool after `cancel` has answered. A tool that has begun by then goes on until the
-  body notices, and so does one that begins just as the check has passed. Nothing may be served from these
-  runs until a cancel stops these too.
+- A run that is stopped for good begins no tool and no list of a source after the attempt learns of it, and what
+  still goes on is told to stop. After a [request to cancel](#requests-to-cancel) the attempt learns of it
+  before the run is cancelled. The library's own `cancel` is noticed within about a second while a step is
+  executing, and otherwise at the next record or at the next check of its [owner](#sources-of-tools), the last
+  of which comes right before a tool begins. A takeover by another process is noticed only at such a record or
+  check, as the library tells of none. A tool that ignores the stop goes on, and its run keeps its place in the
+  queue, and a close waits for it, until the tool has ended. What the tool then answers is not stored. None of
+  this recalls what was sent.
+- None of these stops is a timeout of a step, as no step has one: a time that is over is the run's or a task's own, as
+  above, and is not extended by a later launch.
 - The library's own errors, for a run that was cancelled or that another execution took over, pass
   through the body as they are when the attempt ends with one. Neither is stored as a failure or logged
   by the body.
@@ -1534,13 +1539,20 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   of a source live fails as `unavailable` before its root begins.
 - **The owner** is checked before a source is contacted, once more when it has listed, before each
   call, and with all else before [each request](#a-check-before-each-request). The host has the library compare the claim that this execution took the run with to the one in the
-  database, so it notices a takeover by a process of the same name too. When the check finds the run
+  database, so it notices a takeover by a process of the same name too. Before a call it also looks for a
+  [request to cancel](#requests-to-cancel) the run. When the check finds the run
   cancelled or taken over, the attempt records nothing more, its tasks and tools are stopped, the call has
-  no result, and the run is left as it is or to its new owner. A check that fails for any other reason ends
-  the run as `internal` unless the run had failed or was lost before it, and one that fails while the
-  sources are asked is recorded as that step's failure.
-- **A check that is not answered** is waited for until the run's time is over or the runs close, and is not
-  asked again. A close leaves the run pending. Otherwise the run ends as `timeout`, as one does whose check is
+  no result, and the run is left as it is or to its new owner. A check, the look for a request included, that
+  fails for a reason that can pass, such as a lost connection or a database whose name or socket is gone while it is
+  restarted, is made again after the same pauses as the
+  [read of the stored tasks](#evaluated-runs). The line of a run that waits for that says `run waiting for the
+check of its owner`. A check that fails for any other reason ends the run as `internal`, with its line in the
+  log, unless the run had failed or was lost before it, and one that fails while the sources are asked is
+  recorded as that step's failure.
+- **A check ends with the call that it is for**, or with the discovery: when its task returned, was stopped or has no
+  time left, when the run's time is over, when the run is cancelled or lost, and when the runs close. Until then it
+  waits for an answer, and after that it asks nothing more. A close leaves the run pending. At the end of the run's
+  time the run ends as `timeout`, as one does whose check is
   answered or fails after its time, except that a run found cancelled or taken over is left as it is whenever
   that is told. A late answer changes nothing. If another execution has taken the run over meanwhile, the
   library stores none of this.
@@ -1585,7 +1597,7 @@ request begins. It is given what carries the call out, which gets the source and
    anything is sent.
 4. **`start`** looks at all that can be told without a wait, and begins the request in the same turn: the policy,
    that `recheck` passed less than a second ago and its leases last still by the database's clock, whether the call or its task was stopped,
-   the runs close or a time is over, and that the connection was not replaced or closed since step 1, not even by a
+   somebody asked for the run to be cancelled, the runs close or a time is over, and that the connection was not replaced or closed since step 1, not even by a
    change that was rolled back.
 
 - **The first refusal** of `recheck` or `start` is what the call ends with, also when the driver catches it or makes
@@ -1622,16 +1634,20 @@ The transaction, at `READ COMMITTED`, first waits for all that it needs, always 
 4. the row of the run in `dbos.workflow_status`, which has to have the claim that this very execution took the
    run with and to be `PENDING`
 
-The run's row comes last, since a lock on it makes a cancellation or a takeover wait. When nothing is left to
-wait for, the transaction reads the database's clock, checks that the run still holds each of its leases, and
-writes. Right before the commit is sent, the policy, the times of the run and of its task and whether either was
-stopped are looked at once more, with nothing awaited in between. So whatever ends a run while its change
-waits comes before the change, and a change that is committed stays whoever has the run afterwards.
+The run's row comes last, since a lock on it makes a cancellation or a takeover wait. So does a [request to
+cancel](#requests-to-cancel) the run, which the transaction looks for once it has that lock. When nothing is
+left to wait for, the transaction reads the database's clock, checks that the run still holds each of its
+leases, and writes. Right before the commit is sent, the policy, the times of the run and of its task and
+whether either was stopped, or asked to be, are looked at once more, with nothing awaited in between. So
+whatever ends a run while its change waits comes before the change, and a change that is committed stays whoever
+has the run afterwards.
 
 - **A call that is refused** changes nothing, and its task can catch the refusal: arguments out of bounds, a
   binding that is no longer granted, or a lost lease. So does one whose transaction fails before its commit
   was sent, which fails as `tool`.
-- **A run that has another owner**, or none, makes no change, records nothing more and is left as it is.
+- **A run that has another owner**, or none, makes no change, records nothing more and is left as it is. One that
+  somebody asked to cancel makes none either, and its call ends only with the run. A poll is stopped by its own
+  reservation alone, never by a request for a run of the same ID.
 - **A commit that is not confirmed** can have been made or not. The run ends as `internal`, and the call has no
   result. Nothing is tried again. A commit that nobody waits for any more has a second to be confirmed.
 - **When the runs close or time runs out** while a change waits, its session is ended and the change is never
@@ -1713,7 +1729,8 @@ that has been up for 5 minutes, for a moment.
 ### Requests to cancel
 
 `cancel` of the runs asks the library, which cannot tell whether the operator or the run's own end came
-first. `src/durable/cancellation/` decides that in the database. Nothing uses it yet.
+first. `src/durable/cancellation/` decides that in the database. The process that executes the runs decides the
+requests from before any run begins until it closes. Nothing makes a request yet.
 
 - `askToCancel` commits who asked and when, in `quasit_run_cancellation`, for a run of this application
   that has not ended, whatever its epoch. Any process may ask. The first request stays, whoever asks
@@ -1738,6 +1755,31 @@ first. `src/durable/cancellation/` decides that in the database. Nothing uses it
   `pending cancellations not read`.
 - `refuseRequested` fails for a run that anybody asked to cancel, and also if the database cannot tell.
   It is for right before an action, since the pass may not have come to the run yet.
+
+Each attempt at a run registers before it does anything, and passes the gate of its run right before each action:
+
+- **A closed gate** refuses at once every list, tool and change of the run, and every operation of a test run on its
+  [private state](#sources-of-tools), also by an attempt that begins later, and leaves the other runs alone. A called task can still begin, but reaches nothing. The gate stays
+  closed until the runs are launched anew. An attempt also reads the request from the database and closes the
+  gate itself if it finds one, as it begins and before each action.
+- **A run that would be marked** as [interrupted](#evaluated-runs) gets no mark while a request is not decided. The
+  statement that writes the mark looks for it, and only misses one that is committed while it waits for the run's row,
+  which can then be lost. Otherwise the run waits for the decision and ends by it. A run whose end or
+  mark is stored already keeps that, and a request that is decided keeps no run from its mark, such as one that the
+  library was made to take up again.
+- **A refusal is told to no task**, since a task that failed by it could end the run before the cancellation does.
+  The call waits until the request is decided, holding no connection.
+- **A request that nobody can decide** holds the run's place in the queue no longer than the run's own time, after
+  which the run ends as `timeout`. A run that had saved a step waits until the library cancels it, at the timeout
+  that it was started with.
+- **The decision stops the run.** Once it is committed, the signals of the run's tasks and tools abort. The attempt
+  ends as the library ends a run that was cancelled or that has another end, and stores nothing more.
+- **What ignores the stop goes on**, and the run keeps its place in the queue, its connections and the number of calls
+  it may make at once until that has ended. A close waits for it as for any run.
+
+Who asked first and when, whether that is what ended the run, and whether nothing of it goes on any more in this
+process, which `isUnderWay` of the runs tells, are three facts, and none follows from another. A run that the library cancelled without one, also when its
+timeout had passed, counts as stopped for an unknown reason, as nothing says which of the two it was.
 
 ### Lists and statistics
 
@@ -1861,7 +1903,8 @@ which waits, without a limit, for a query under way, even if the database no lon
 while running does the same. The answer counts the calls that were cut off, and the process can open
 durable runs again once these have ended. A call that a close cuts off rejects unless its query is under
 way, held or running, and whether a cancellation took effect is then not known. `start` and `result` are
-refused with an error that says why the runs are held, and `ready` does nothing. The library does not look
+refused with an error that says why the runs are held, and `ready` does nothing. No [request to
+cancel](#requests-to-cancel) is decided until the next launch. The library does not look
 for passed timeouts either, but they go on counting: a run whose timeout passed meanwhile is cancelled
 after the next launch.
 
