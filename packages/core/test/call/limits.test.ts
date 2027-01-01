@@ -4,6 +4,7 @@ import { codes, type JsonObject, QuasitError, type TaskLimits } from "@quasit/co
 
 import { attempt, ending } from "../support/journal.js";
 import { callsOf } from "../support/recording/observations.js";
+import { fixture } from "../support/served/budget.js";
 import { taskTree } from "../support/task-tree.js";
 
 type Concurrency = Pick<Partial<TaskLimits>, "maxConcurrency">;
@@ -107,4 +108,19 @@ it("charges a child's input once, so a child whose input takes most of the byte 
     host: { maxBytes: 100 },
   });
   await expect(attempt(tree).result).resolves.toEqual({});
+});
+
+it("makes no call of the served engine once a tool has answered with more bytes than are left", async () => {
+  const { engine, write } = fixture(
+    async ({ call }) => {
+      void call("write", {}).catch(() => undefined);
+      await Promise.resolve();
+      return call("write", {});
+    },
+    { maxBytes: 50 },
+  );
+  write.mockResolvedValue({ text: "x".repeat(100) });
+  await expect(engine.invoke("root", {})).rejects.toMatchObject({ code: codes.limit });
+  expect(write).toHaveBeenCalledOnce();
+  await engine.close();
 });
