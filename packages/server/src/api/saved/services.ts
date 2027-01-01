@@ -55,6 +55,7 @@ export interface SavedServices {
      * is told without it then.
      */
     readonly selection: SavedRunReader["selection"];
+    readonly source: SavedRunReader["source"];
     readonly stop: (asking: Asking) => ReturnType<typeof askToCancel>;
   };
 }

@@ -7,7 +7,7 @@ export { listActivations, readSelection, readWorkspace, saveDraft } from "./gene
 export { acknowledgeReview, activateReview, examineReview, openReview } from "./generated/client.js";
 export { checkDraft, checkTest, lookupReceipt, readDraftCheck, requestRun } from "./generated/client.js";
 export { changeSettings, readLiveSettings } from "./generated/client.js";
-export { cancelSavedRun } from "./generated/client.js";
+export { cancelSavedRun, readRunSource } from "./generated/client.js";
 export { listTaskChanges } from "./generated/client.js";
 export { listSavedRuns, readSavedRun, readSavedRunStats, readSpentTokens } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";

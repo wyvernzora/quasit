@@ -1881,6 +1881,38 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/runs/{runId}/source/{taskId}:
+    get:
+      operationId: readRunSource
+      x-internal: true
+      summary: Read one task as a run is carried out with it
+      description: >
+        Answers the version that the run was admitted with, as its author wrote it, whatever the task
+        is called or holds by now. The `selection` of the run names the tasks that it reaches. Any
+        other task is not there, nor is one of a run that is deleted meanwhile.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          description: The `runId` of a run.
+          schema: { $ref: '#/components/schemas/SavedId' }
+        - name: taskId
+          in: path
+          required: true
+          description: The ID of a task that the run reaches.
+          schema: { $ref: '#/components/schemas/SavedId' }
+      responses:
+        '200':
+          description: The task as it was then.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedTask' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
   /v2/runs/{runId}/cancel:
     post:
       operationId: cancelSavedRun

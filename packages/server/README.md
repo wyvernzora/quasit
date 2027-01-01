@@ -501,7 +501,8 @@ call to be made.
 | `GET /v2/runs`                                 | The runs, live and test, the latest first, in pages, with filters and finer statuses    |
 | `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
 | `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, as far as is known  |
-| `GET /v2/runs/{runId}`                         | One run with its calls, its turns and what its models used, and what of it is missing   |
+| `GET /v2/runs/{runId}`                         | One run with its calls, its turns, its models' use and its saved versions               |
+| `GET /v2/runs/{runId}/source/{taskId}`         | One task that the run reaches, as it was written when the run was admitted              |
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
@@ -535,6 +536,12 @@ call to be made.
   [its tree](#the-tree-of-one-run) allows. A run of which a saved step does not open is `500` with `damaged_run`. Two
   runs are read at once, and another is `503` with `busy`. Once the caller has left or 30 seconds are over, a read ends
   with the step that is under way.
+- The saved versions that a run was admitted with are its `selection`, which is read once the calls are. If they
+  [cannot be proven](#order-of-a-read), it has the reason in their place, and the rest of the run is told all the same.
+  A read of them that has begun goes on to its end and holds its place also after the caller has left, as that of a
+  source does.
+- A source is told of the tasks that the run reaches alone, and without the case that the run is a test of. Any other
+  task is `404`, as is every task of a run that the caller may not see or that is deleted meanwhile.
 - To stop a run is a right of its own beside that to read, and who may not see the run gets `404` and stores nothing.
   The answer does not wait for the run, which [stops soon after](#requests-to-cancel) unless it ends before. It tells of
   the first request, whoever asks again and however often, and never who made it. A caller who leaves does not take it

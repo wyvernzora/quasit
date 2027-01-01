@@ -207,6 +207,10 @@ import type {
 } from './types/savedRunStats.js';
 
 import type {
+  SavedTask
+} from './types/savedTask.js';
+
+import type {
   SavedWorkspace
 } from './types/savedWorkspace.js';
 
@@ -1430,6 +1434,33 @@ export const getReadSavedRunUrl = (runId: SavedId,) => {
 export const readSavedRun = async (runId: SavedId, options?: Parameters<typeof send>[1]): Promise<ToldRun> => {
 
   return send<ToldRun>(getReadSavedRunUrl(runId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getReadRunSourceUrl = (runId: SavedId,
+    taskId: SavedId,) => {
+
+
+
+
+  return `/v2/runs/${runId}/source/${taskId}`
+}
+
+/**
+ * Answers the version that the run was admitted with, as its author wrote it, whatever the task is called or holds by now. The `selection` of the run names the tasks that it reaches. Any other task is not there, nor is one of a run that is deleted meanwhile.
+ * @summary Read one task as a run is carried out with it
+ */
+export const readRunSource = async (runId: SavedId,
+    taskId: SavedId, options?: Parameters<typeof send>[1]): Promise<SavedTask> => {
+
+  return send<SavedTask>(getReadRunSourceUrl(runId,taskId),
   {
     ...options,
     method: 'GET'

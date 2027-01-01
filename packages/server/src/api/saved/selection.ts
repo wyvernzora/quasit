@@ -13,7 +13,7 @@ import { windowAfter } from "./workspace.js";
 
 const body = bodyOf<ReadSelection>("ReadSelection");
 
-const wireTask = ({ id, version, tools, ...task }: SelectedMembers["tasks"][number]) => ({
+export const wireTask = ({ id, version, tools, ...task }: SelectedMembers["tasks"][number]) => ({
   ...{ taskId: id, versionId: version, ...task },
   tools: [...tools],
 });
