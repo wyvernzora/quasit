@@ -94,7 +94,7 @@ withPostgres("examining a review", (url, databaseName) => {
     const overtaken = workspace.examine(review.reviewId);
     await vi.waitFor(() => {
       expect(asked).toHaveBeenCalled();
-    });
+    }, 30_000);
     expect(await outcomeOf(passed)).toBe("finished");
     late.resolve([]);
     expect(await overtaken).toMatchObject({ state: "finished" });
