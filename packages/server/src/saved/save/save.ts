@@ -52,5 +52,11 @@ export async function saveDraft(saving: Saving, accepted: SaveCommand): Promise<
   for (let tried = 0; tried < maxPreparations && !("state" in selected); tried += 1) {
     selected = await attempt(saving, command, selected);
   }
-  return "state" in selected ? selected : { state: "busy", requestId: command.receipt.requestId };
+  if (!("state" in selected)) {
+    return { state: "busy", requestId: command.receipt.requestId };
+  }
+  if (selected.state === "completed") {
+    saving.onSaved();
+  }
+  return selected;
 }

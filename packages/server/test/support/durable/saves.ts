@@ -93,6 +93,7 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
       receiptKey: key,
       maySave: () => Promise.resolve(present.maySave),
       contextOf: () => Promise.resolve(present.context),
+      onSaved: () => undefined,
     };
     return { ...opened, saving };
   }
