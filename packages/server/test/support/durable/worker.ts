@@ -7,6 +7,7 @@ import type { StartUpOptions } from "../../../dist/durable/start-up/decision.js"
 import type { RunBody } from "../../../dist/durable/workflow.js";
 import { asAdmin, databaseUrl } from "../store/admin.ts";
 
+import { admissions, admittedBody } from "./admitted.ts";
 import { changingBody, isChangeScript } from "./changing.ts";
 import { evaluatedBody, isEnvelope } from "./evaluated.ts";
 import { recordedBody, recordTables } from "./recorded.ts";
@@ -68,7 +69,8 @@ export async function reopenDurableWorker(
   const changing = changingBody(database);
   const evaluated = evaluatedBody(database, schedule);
   const bodyOf = (input: string) => (isChangeScript(input) ? changing : isEnvelope(input) ? evaluated : recorded);
-  const body: RunBody = (id, input, ...given) => bodyOf(input)(id, input, ...given);
+  const admitted = admittedBody(database);
+  const body: RunBody = (id, input, ...given) => (admissions.has(id) ? admitted : bodyOf(input))(id, input, ...given);
   const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });
   let runs: DurableRuns = await launch();
   return {
