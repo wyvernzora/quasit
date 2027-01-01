@@ -1174,6 +1174,11 @@ input over the run's limit is recorded, and the run then ends as `limit`.
   its driver and all that it does. Its caller goes on at once, also while the task's driver ignores the stop or
   is disposed. What the caller then does is recorded only after the task's close, and it calls nothing before
   the task is closed and all of it has stopped.
+- Calls to connections that a task makes at once are made side by side, as many as its `maxConcurrency` allows. Tasks
+  and the server's own tools, such as `kv/set` and `lease/claim`, have their turns one at a time in the order of
+  the calls, and a call to a connection waits for those before it. The results are stored in that order too, as
+  core's [evaluation](../core/README.md#evaluating-a-run-against-a-journal) says, so a server that is killed can
+  leave several calls without one.
 - `Date.now()` in a task is when its call was issued, by the clock of the attempt that issued it.
 - After each of these pauses, after each saved step that was read, after a mark and once all is read, the body checks that
   the run was not cancelled and that this execution still owns it. One that does not begins nothing and
