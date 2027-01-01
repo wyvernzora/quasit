@@ -680,13 +680,13 @@ no implementation that asks the connections, and nothing publishes or runs a tas
 
 A durable run has one argument, which is sealed. `src/saved/read/` proves that the argument and the saved versions
 of a run are those that it was admitted with, before a source is shown or the body of the run does anything. The
-server does not open it yet, and no run is admitted of saved versions.
+server does not open it yet, and [starts no run of saved versions](#starts-of-runs-of-saved-tasks) either.
 
 `RunSelectors` in `src/durable/admission/selectors.ts` says what an admission selected: the epoch and the origin, the
 activation or the rules and the case of a test, the settings, the snapshot with the digest of its members, the
 evidence of the check, and every task that the root reaches, with its version, digests, ABI and bindings. They are
-sealed in the argument and kept beside the run in the clear, with the SHA-256 of the sealed argument. Nothing keeps
-them yet. `form` is the number of their form. Another set of members is another form.
+sealed in the argument and kept beside the run in the clear, with the SHA-256 of the sealed argument, in
+`quasit_run_admission`. `form` is the number of their form. Another set of members is another form.
 
 ### Order of a read
 
@@ -754,8 +754,8 @@ with anything but one string has no body: it ends as `record_invalid`, without a
 
 ### What a run may use
 
-`runTerms` in `src/saved/admit/` works out what a run of saved tasks may use, before it is admitted. Nothing calls it
-yet. It reads nothing and goes by IDs alone: it is given the tasks of the snapshot under the settings, the tasks of the
+`runTerms` in `src/saved/admit/` works out what a run of saved tasks may use, before it is admitted. It reads nothing
+and goes by IDs alone: it is given the tasks of the snapshot under the settings, the tasks of the
 evidence that the run rests on, and the counts that `authorityRows` reads by `authorityKeys`. Its terms have the tasks
 that the root leads to, with their products and bindings; the connections that the run may call, each with where it
 leads, its header and its account, but neither its name nor that of its secret; the counts of that access; the models
@@ -775,6 +775,50 @@ one never stands in for it. An access that was taken away and given again has an
 the same. So under its lock the admission compares that the selection is still the one that was read, that the count
 of each connection and of each grant is as it was and not revoked, and that each secret in use still has a value: one
 that is set or deleted by its own route moves no count.
+
+## Starts of runs of saved tasks
+
+`src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
+workflow or for a test, the schedule of a workflow, a poll and a failure. Nothing calls it yet, and no engine takes the
+runs that it queues. There are two steps.
+
+`prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
+[the terms](#what-a-run-may-use), checks the input against the schema of the task, and seals the argument. What the
+settings, the tasks or the caller are to blame for is refused here, by IDs. A disabled workflow is started for who asks
+for it, and by nothing else. `admitStart` comes in a transaction of `inTransaction`, in this order:
+
+1. It locks the workspace. What is live has to be the activation that the run was prepared for.
+2. The evidence of a test must not have expired, and must be of what is in force.
+3. It locks the workflow, if there is one, which has to do what it did.
+4. The count of each access has to be the same and not revoked, and each secret in use has to have a value.
+5. Nothing that the run uses may be closed by a change that is being installed.
+6. For who asks for a workflow, nothing may occupy it. For who asks for anything, fewer than 1,000 live runs, or 100
+   tests, of the epoch may be unfinished.
+7. It writes the admission, then what occupies the workflow if somebody asked for it, and then queues the run.
+
+Before the last of these nothing is written, so a caller can commit what it decided itself when the run is not
+admitted. What fails in the last one rejects, and has to roll all of it back. `changed` says that the first step has to
+be made again, which then admits the run or names what refuses it. Nobody gets a run queued of what was live before.
+
+A test is queued apart, in `test-runs`, occupies no workflow, and rests on a check of its own that has the
+[digests](src/saved/admit/test-digests.ts) of what it may do and of its answers. No check is told of these digests yet,
+so no test can be admitted outside the tests of this package.
+
+An answer that a test is given is `recorded` for one input or a `mock` for any. A call gets the one that was recorded for
+its very input, where the order of the members and the sign of a zero count too, or else the `mock`, in whatever order
+they are. Two `mock` answers for one target are refused, as are two that were recorded for the very same input. The
+argument has each of the server's own tools that the tasks bind, whether the test may call it or not, so that an answer
+can be held to its contract. Of a tool of a connection it has none: what its binding expects is in the version of the
+task, which the selectors name.
+
+`requestStart` makes both steps for somebody who asks, with a receipt as for
+[a change of the settings](#changes-of-the-settings-of-saved-tasks). The same request answers the same run, also when
+the server was lost before it answered. It is prepared three times at most. A refusal is not kept, so the same request
+can start the run later. Who asked is kept in `quasit_run_admission` alone: it is not in the argument, in the
+attributes that the library lists runs by, or in any error.
+
+`slotOf` gives a prepared run to the stores of polls and of schedules, which decide about it themselves. They also say
+what occupies the workflow. Whoever starts a run for a failure calls both steps itself.
 
 ## Changes of the settings of saved tasks
 
@@ -820,8 +864,8 @@ that an enabled workflow uses, switch the workflow off, move the connection, and
 3. `resourceGates()` closes each connection and workflow that is affected, and every admission if the rules for all
    runs change. A connection has something to install while it has a known account and a value for its secret, and a
    workflow for as long as it is there. That the gate of a workflow opens does not say that it may start: whoever
-   admits a run has to look at whether it is switched on, whether its task has a product and what it may use. Nothing
-   does so yet.
+   admits a run has to look at whether it is switched on, whether its task has a product and what it may use, as
+   [the start of a run](#starts-of-runs-of-saved-tasks) does.
 4. A second decision locks the workspace, then the counters of the workflows, of the access and of the secrets. It
    asks again all that step 1 asked, whether the same secrets have a value, whether the context is the one
    that it was decided in and whether the decision is younger than ten minutes.
@@ -3619,7 +3663,9 @@ read from the configuration, and no run that it serves goes through them.
   milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
   `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
   refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
-  version, now 9, and a frame of another version does not open. The server adds one member of its own to what
+  version, now 9, and a frame of another version does not open. Only the argument of a
+  [run of saved tasks](#starts-of-runs-of-saved-tasks) has its own, now 1, so that a change of the others leaves
+  it readable. The server adds one member of its own to what
   core records: `timeRefusal: true` in the `open` of a call that was refused because its caller's time was
   over, which core does not get back. Any other `open` lacks it, and no other kind may have it, nor the root.
 - **Receipts.** The server adds one to the `result` of a call that acted on the

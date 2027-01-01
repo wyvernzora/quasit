@@ -8,7 +8,7 @@ import { openSelectors } from "../saved/sealed-runs.ts";
 
 import { isHeld, record } from "./recorded.ts";
 
-/** What is kept in the clear of a run of this process, for which the server has no table yet. */
+/** What is kept in the clear of a run of this process. */
 export const admissions = new Map<string, AdmittedSelection>();
 
 /** The runs that were proven to be what was admitted, with the digest of what each was given, in order. */
