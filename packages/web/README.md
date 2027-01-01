@@ -25,7 +25,7 @@ task's code, though it still changes the workflows, the connections and their se
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
-`/draft`, `/history`, `/settings`, `/tasks`, `/workflows`, `/server` and `/secrets` to
+`/draft`, `/history`, `/settings`, `/tasks`, `/workflows`, `/server`, `/secrets` and `/v2` to
 `127.0.0.1:8081`:
 
 ```sh
@@ -184,6 +184,56 @@ included, is written as soon as it is answered. The editor then shows Published'
 dropped, so Undo does not bring the change back. After **Cancel**, focus goes back to the button
 that asked; once a confirmed **Revert task** button is gone, to the editor, else to the tab in view,
 and once the review's **Revert all** is, to its title.
+
+## Saved tasks
+
+`src/saved/` is what screens build on that go by the
+[API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
+files. No screen does yet. Each store there has `snapshot`, `subscribe` and, for a component,
+`useSnapshot`, and holds the `value` read last and the `error` of a later read that failed. While the
+workspace was never read, each has the error of that.
+
+| Module         | Gives                                                                               |
+| -------------- | ----------------------------------------------------------------------------------- |
+| `workspace.ts` | `workspace`, the one poll of the page, and `onAnotherHistory`                       |
+| `members.ts`   | `draft` and `live` with their tasks whole, `readCases`, and `taskAt` for an address |
+| `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                        |
+| `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                 |
+| `command.ts`   | `saveEdits`, `changeSettings`, `startRun`, and `commandOf` for any other command    |
+| `pending.ts`   | `setPending` for what is typed and not saved, `isPending`, `useIsPending`, `flush`  |
+
+- The workspace is read every 5 seconds while the page is visible, every second while the Draft is
+  checked, and after each command. An answer replaces another by its `visibleSeq`. One of another
+  installation or restore epoch drops all that is shown, but not the versions of tasks and cases that
+  were read, which are the same there.
+- The Draft is read again with another `draftId`, what is live with another `liveSnapshotId`, and the
+  settings with another `liveId` or other connections that could not be built, and after a refused
+  `changeSettings`, since nothing tells the page that the server was started again. What failed, or came
+  too late, is read again with the next poll. A version of a task or a case is read once.
+- `changeSettings` takes the settings that its author saw. `saveEdits` takes the version that the author
+  began from of each member that is edited, and the names that no task had. Of another task that an edit
+  chooses or gives a case to, a screen keeps the ID, and takes its name and its version from `draft` at
+  the moment of the save. If one of these is another by then, the change is refused. After a save its
+  answer has the new versions.
+- `flush` saves one place after the other, and before each one `draft` shows what was saved until then. If
+  the Draft cannot be read, the rest stays typed. A `flush` begun meanwhile waits for the one before. All
+  settings that are typed on a page are one place, since one save of them refuses another.
+- None of these is a key that makes a screen anew, since each can change while somebody types.
+
+A command is sent under the name of what the user does, such as `publish`. While one of that name is not
+settled, another is not sent, and its caller gets nothing. The request is made once and kept, and the same
+bytes are sent each time. After no answer, one that is not in the form of the API, `202`, `403`, `410` or
+a `5xx` the command is looked up by its receipt and sent again, three times. Its state is then `unknown`:
+the screen says that it is not known whether it was carried out, and offers `askAgain`, or `giveUp`,
+which forgets it. It is never told as failed. The promise of the command settles only once the outcome is
+known or given up. `outcome` keeps what came of it until the next one begins, for a screen that was drawn
+anew meanwhile, and the error of the last try while it is unknown. A secret in the request is held
+nowhere else. It goes once the command is settled or given up and the workspace was read again, after a
+refused change also the settings.
+
+A journey through the page is a test under `test/console/` at the root. It calls `openedConsole` first,
+which opens a server on a database of its own and has the page's `fetch` go to it, and imports the
+page's modules after that. Its `restart` closes the server and opens another one on the same database.
 
 ## Draft review
 
