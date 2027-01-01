@@ -72,6 +72,8 @@ export type OperationOutcome =
       readonly state: "conflict";
       readonly requestId: string;
       readonly precondition: "live" | "ownerGeneration";
+      /** As the sender saw it. */
+      readonly expected: string;
       readonly heads: WorkspaceHeads;
     }
   /** The change may not be made as it is. Nothing is stored, and the same request is judged anew. */

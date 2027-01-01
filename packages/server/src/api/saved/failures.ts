@@ -1,6 +1,7 @@
 import type { SavedFailure } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
 
+import { OperationRefusal, type OperationRefusalReason } from "../../saved/activate/command/refusal.js";
 import type { CheckFailure } from "../../saved/check/result.js";
 import type { SelectionRefusal } from "../../saved/check/selection/decisions.js";
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
@@ -35,7 +36,7 @@ type Refusal =
   | "selection_too_large"
   | Extract<SelectionRefusal, { readonly state: "refused" }>["reason"]
   | `check_${CheckFailure}`
-  /** What a check goes by that is part of a review. Another look goes by what is so then. */
+  /** What a check goes by that is part of a review or of a change of the settings. Another one goes by what is so then. */
   | "changed_meanwhile"
   | StartRefusalReason
   | `start_${Hindrance}`
@@ -43,7 +44,8 @@ type Refusal =
   | ReasonOf<OpeningOutcome>
   | ReasonOf<Examination>
   | ReasonOf<AcknowledgementOutcome>
-  | ReasonOf<PublicationOutcome>;
+  | ReasonOf<PublicationOutcome>
+  | OperationRefusalReason;
 
 /** What is answered for each reason that a service gives. */
 export const failures = {
@@ -103,6 +105,8 @@ export const failures = {
   not_found: { code: "not_found" },
   unfinished: { code: "conflict", reason: "unfinished" },
   unknown_item: { code: "rejected", reason: "unknown_item" },
+  secret_name: { code: "invalid", reason: "secret_name" },
+  secret_value: { code: "invalid", reason: "secret_value" },
 } as const satisfies Record<Refusal, SavedFailure>;
 
 /** What is answered where a check that is part of an operation told nothing, so that the same request can come again. */
@@ -142,7 +146,8 @@ const isPointed = (error: unknown) =>
   error instanceof FormRefusal ||
   error instanceof SaveRefusal ||
   error instanceof StartRefusal ||
-  error instanceof ReviewRefusal;
+  error instanceof ReviewRefusal ||
+  error instanceof OperationRefusal;
 
 /** What is answered for something that was thrown. Nothing that it says is told. */
 export function failureOf(error: unknown): SavedFailure {

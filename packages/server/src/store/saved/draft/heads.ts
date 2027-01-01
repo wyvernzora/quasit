@@ -22,6 +22,10 @@ const columns = `installation_id AS "installationId", restore_epoch AS "restoreE
 
 export const readWorkspace = `SELECT ${columns} FROM quasit_workspace`;
 
+/** One statement, since a secret can get a value without other settings. */
+const readWithSecrets = `SELECT ${columns}, ARRAY(SELECT name FROM quasit_secrets ORDER BY name COLLATE "C") AS held
+FROM quasit_workspace`;
+
 /**
  * The workspace alone: after a wait for the lock, Postgres reads this row again, but a table joined to it as it was
  * before the wait.
@@ -55,6 +59,13 @@ export function headsOf(rows: readonly unknown[]): WorkspaceHeads {
 
 /** The heads as they are now, which may be others at once. */
 export const readHeads = async (db: Queryable) => headsOf((await guarded(db.query(readWorkspace))).rows);
+
+/** The heads, and the names of the secrets that had a value then. No value is read. */
+export async function readHeadsWithSecrets(db: Queryable) {
+  const { rows } = await guarded(db.query(readWithSecrets));
+  const [row] = rows as readonly { readonly held: readonly string[] }[];
+  return { heads: headsOf(rows), held: row?.held ?? [] };
+}
 
 /** The heads, which nobody else changes until the transaction of `session` ends. */
 export const lockHeads = async (session: Queryable) => headsOf((await guarded(session.query(lockWorkspace))).rows);

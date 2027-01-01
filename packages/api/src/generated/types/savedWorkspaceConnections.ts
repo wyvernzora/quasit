@@ -9,7 +9,7 @@
 import type { SavedId } from './savedId.js';
 
 /**
- * How far the live connections are ready for use.
+ * How far the server has the live connections ready for use at the moment of the answer. It can be as of an earlier or a later change than the rest, and name a connection that the settings of `settingsId` do not have.
  */
 export type SavedWorkspaceConnections = {
   /** Whether something live is shut because the server could not read it. It tries again soon. */

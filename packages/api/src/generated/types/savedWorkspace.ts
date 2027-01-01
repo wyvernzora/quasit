@@ -24,6 +24,6 @@ export interface SavedWorkspace {
   capabilities: SavedWorkspaceCapabilities;
   /** Whether the check that follows a save has ended for the Draft as it is now. It is `unchecked` where no check is under way and the last one was of something else. */
   draftCheck: SavedWorkspaceDraftCheck;
-  /** How far the live connections are ready for use. */
+  /** How far the server has the live connections ready for use at the moment of the answer. It can be as of an earlier or a later change than the rest, and name a connection that the settings of `settingsId` do not have. */
   connections: SavedWorkspaceConnections;
 }

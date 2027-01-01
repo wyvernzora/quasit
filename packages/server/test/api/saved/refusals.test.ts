@@ -5,8 +5,11 @@ import { type SavedFailure, type StartRequest, wholeDocument } from "@quasit/api
 
 import { failures } from "../../../src/api/saved/failures.js";
 import { refuse } from "../../../src/api/saved/answer.js";
+import type { SavedServices } from "../../../src/api/saved/services.js";
 import { apiServer } from "../../support/api-workspace.js";
-import { apiWorkspace, posted } from "../../support/saved/api.js";
+import { apiWorkspace, posted, watchedLogs } from "../../support/saved/api.js";
+import { operationText } from "../../support/saved/operating.js";
+import { token } from "../../support/saved/operations.js";
 import { requestText } from "../../support/saved/saving.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
@@ -33,7 +36,43 @@ const bodies: Readonly<Record<string, object>> = {
   "/v2/reviews": { requestId: "1.1.1.w.n", operation: "publication", caseIds: [] },
   "/v2/reviews/{reviewId}/examine": {},
   "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
+  "/v2/settings/changes": JSON.parse(operationText({ changes: [token] })) as object,
 };
+
+const never = () => Promise.resolve(false);
+type Without = (services: SavedServices) => Partial<SavedServices>;
+const noReading: Without = () => ({ mayRead: never });
+const noSaving: Without = ({ saving }) => ({ saving: { ...saving, maySave: never } });
+const noPublishing: Without = ({ reviewing }) => ({ reviewing: { ...reviewing, mayPublish: never } });
+const noChecking: Without = ({ rules, reviewing }) => ({
+  rules: { ...rules, mayCheck: never },
+  reviewing: { ...reviewing, rules: { ...reviewing.rules, mayCheck: never } },
+});
+const noOperating: Without = ({ operating }) => ({ operating: { ...operating, mayOperate: never } });
+const noStarting: Without = () => ({ mayStart: never });
+const noCommand: Without = services => ({
+  ...{ ...noSaving(services), ...noPublishing(services), ...noOperating(services), ...noStarting(services) },
+});
+
+/** Each right without which an operation is refused, whatever other rights the caller has. */
+const rights: readonly [method: "GET" | "POST", path: string, without: Without][] = [
+  ["GET", "/v2/workspace", noReading],
+  ["POST", "/v2/workspace/read", noReading],
+  ["GET", "/v2/activations", noReading],
+  ["POST", "/v2/activations", noPublishing],
+  ["POST", "/v2/draft/saves", noSaving],
+  ["GET", "/v2/draft/check", noReading],
+  ["POST", "/v2/checks/draft", noChecking],
+  ["POST", "/v2/checks/test", noChecking],
+  ["POST", "/v2/reviews", noPublishing],
+  ["POST", "/v2/reviews/{reviewId}/examine", noPublishing],
+  ["POST", "/v2/reviews/{reviewId}/examine", noChecking],
+  ["POST", "/v2/reviews/{reviewId}/acknowledgements", noPublishing],
+  ["GET", "/v2/settings", noOperating],
+  ["POST", "/v2/settings/changes", noOperating],
+  ["POST", "/v2/runs", noStarting],
+  ["POST", "/v2/receipts/lookup", noCommand],
+];
 
 /** What a caller gets for each reason of a service. */
 const answers: Record<keyof typeof failures, [status: number, code: string, reason?: string]> = {
@@ -90,6 +129,8 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   not_found: [404, "not_found"],
   unfinished: [409, "conflict", "unfinished"],
   unknown_item: [422, "rejected", "unknown_item"],
+  secret_name: [400, "invalid", "secret_name"],
+  secret_value: [400, "invalid", "secret_value"],
 };
 
 test("each reason of a service has its status and its body", async () => {
@@ -121,29 +162,29 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
 
   it("refuses a caller, a media type and a missing right before it reads the body", async () => {
     const { appWith, services } = await apiWorkspace(url(), opening);
-    const never = () => Promise.resolve(false);
-    const { saving, reviewing, rules } = services;
-    const without = appWith({
-      mayRead: never,
-      saving: { ...saving, maySave: never },
-      reviewing: { ...reviewing, mayPublish: never },
-      rules: { ...rules, mayCheck: never },
-      mayStart: never,
-    });
+    expect([...new Set(rights.map(([method, path]) => `${method} ${path}`))].sort()).toEqual(
+      [...gets.map(path => "GET " + path), ...posts.map(path => "POST " + path)].sort(),
+    );
     for (const path of posts) {
       const text = [JSON.stringify(bodies[path])];
       expect([
         await posted(appWith(), path, text, { Host: "elsewhere.example.test" }),
         await posted(appWith(), path, text, { "Content-Type": "text/plain" }),
-        await posted(without, path, text),
       ]).toEqual([
         { status: 403, body: { code: "forbidden" }, pulls: 0 },
         { status: 415, body: { code: "unsupported_media_type" }, pulls: 0 },
-        { status: 403, body: { code: "forbidden" }, pulls: 0 },
       ]);
     }
-    for (const path of gets) {
-      expect((await without.request(path, { headers: { Host: "localhost" } })).status).toBe(403);
+    for (const [method, path, without] of rights) {
+      const app = appWith(without(services));
+      const answered =
+        method === "GET"
+          ? { status: (await app.request(path, { headers: { Host: "localhost" } })).status, pulls: 0 }
+          : await posted(app, path, [JSON.stringify(bodies[path])]);
+      expect([method, path, without.name, answered]).toMatchObject([
+        ...[method, path, without.name],
+        { status: 403, pulls: 0 },
+      ]);
     }
   });
 
@@ -165,13 +206,11 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       installationId: "i1",
       saving: { ...services.saving, decide: fails, reads: { query: fails }, maySave: yes },
       reviewing: { ...services.reviewing, decide: fails, reads: { query: fails } },
+      operating: { ...services.operating, decide: fails, reads: { query: fails } },
       rules: { ...services.rules, mayCheck: yes },
       starting: { ...services.starting, transact: fails },
     });
-    const written = [process.stdout, process.stderr].map(stream => vi.spyOn(stream, "write").mockReturnValue(true));
-    const logged = (["log", "info", "warn", "error"] as const).map(level =>
-      vi.spyOn(console, level).mockReturnValue(undefined),
-    );
+    const endLogs = watchedLogs();
     const received: unknown[] = [];
     // One after another, since only so many bodies are read at once.
     for (const path of posts) {
@@ -180,11 +219,10 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     for (const path of gets) {
       received.push(await (await app.request(path, { headers: { Host: "localhost" } })).json());
     }
-    const calls = [...written, ...logged].flatMap(spy => spy.mock.calls);
-    vi.restoreAllMocks();
+    const written = endLogs();
     expect(new Set(received.map(body => JSON.stringify(body)))).toEqual(
       new Set(['{"code":"unavailable"}', '{"code":"internal"}']),
     );
-    expect(calls).toEqual([]);
+    expect(written).toEqual([]);
   });
 });

@@ -2,9 +2,11 @@ import { expect, it } from "vitest";
 
 import {
   activateReview,
+  changeSettings,
   examineReview,
   lookupReceipt,
   openReview,
+  readLiveSettings,
   readWorkspace,
   requestRun,
   saveDraft,
@@ -66,7 +68,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
   });
 
   it("tells of each other command as the command was answered, to whoever may still send it", async () => {
-    const { via, viaOf, services, stamp } = await withCommands();
+    const { via, viaOf, services, stamp, workflowId } = await withCommands();
     const never = () => Promise.resolve(false);
     const unpublishing = { reviewing: { ...services.reviewing, mayPublish: never } };
     const review = { operation: "publication" as const, requestId: (await stamp()).requestId, caseIds: [] };
@@ -78,9 +80,16 @@ withPostgres("the lookup of a command", (url, databaseName) => {
       const { requestId } = await stamp();
       return activateReview({ operation: "publication", requestId, reviewId, message: "" }, { via });
     };
+    const change = async () => {
+      const { heads, ownerGeneration } = await readLiveSettings({ via });
+      const seen = { ...(await stamp()), ownerGeneration, liveId: heads.liveId };
+      const changes = [{ op: "switchWorkflow" as const, workflowId, enabled: false }];
+      return changeSettings({ ...seen, intent: "restrict", changes }, { via });
+    };
     for (const [send, without] of [
       [open, unpublishing],
       [publish, unpublishing],
+      [change, { operating: { ...services.operating, mayOperate: never } }],
     ] as const) {
       const answered = await send();
       expect(answered.state).toBe("completed");
@@ -90,7 +99,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
       expect(refused).toEqual({ status: 403, code: "forbidden" });
     }
     const used = await lookupReceipt({ requestId: review.requestId }, { via });
-    expect(used).toMatchObject({ isOpen: false, activationId: used.heads?.liveId });
+    expect(used).toMatchObject({ isOpen: false, activationId: expect.any(String) as string });
     expect(used).toEqual(await open());
   });
 

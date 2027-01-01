@@ -1736,6 +1736,55 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/settings:
+    get:
+      operationId: readLiveSettings
+      x-internal: true
+      summary: Read the settings that are live
+      description: >
+        Is for whoever may change them, since they name accounts and addresses. Of a secret it says
+        the name alone, whose value no operation answers. All but `installation` is of one moment.
+      responses:
+        '200':
+          description: The settings, and how far the server has them in use.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiveSettings' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/settings/changes:
+    post:
+      operationId: changeSettings
+      x-internal: true
+      summary: Change the settings that are live, all that is asked or nothing
+      description: >
+        Makes what it changes live at once, beside the tasks that are live. The Draft is left
+        alone. The same request sent again answers the first result. One with another value of
+        a secret is another request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsChangeRequest' }
+      responses:
+        '200':
+          description: The settings were changed, now or when the command came first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SettingsChanged' }
+        '202': { $ref: '#/components/responses/SavedPending' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '409': { $ref: '#/components/responses/SavedConflict' }
+        '410': { $ref: '#/components/responses/SavedExpired' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '422': { $ref: '#/components/responses/SavedRejected' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
 components:
   parameters:
     RunId:
@@ -2815,7 +2864,10 @@ components:
           enum: [pending, checked, unchecked]
         connections:
           type: object
-          description: How far the live connections are ready for use.
+          description: >
+            How far the server has the live connections ready for use at the moment of the answer.
+            It can be as of an earlier or a later change than the rest, and name a connection that
+            the settings of `settingsId` do not have.
           additionalProperties: false
           required: [isUnread, unbuilt]
           properties:
@@ -3544,6 +3596,7 @@ components:
             - codeSeq
             - draftId
             - liveId
+            - ownerGeneration
             - version
             - read
             - liveVersion
@@ -3664,14 +3717,21 @@ components:
             - missing_stamp
             - edited
             - replaced
+            - secret_name
+            - secret_value
         pointer:
           type: string
           description: >
             The part of the body at fault, as a JSON Pointer of names that this document
             declares.
         requestId:
-          { type: string, description: Of a command that conflicts or leaves too large a text. }
+          type: string
+          description: Of a command that conflicts, has `rejections` or leaves too large a text.
         failed: { $ref: '#/components/schemas/FailedPrecondition' }
+        rejections:
+          type: array
+          description: All that keeps the settings from being changed so.
+          items: { $ref: '#/components/schemas/Rejection' }
         heads: { $ref: '#/components/schemas/WorkspaceHeads' }
         refusals:
           type: array
@@ -4082,6 +4142,7 @@ components:
             - { $ref: '#/components/schemas/StartResult' }
             - { $ref: '#/components/schemas/OpenedReview' }
             - { $ref: '#/components/schemas/PublicationResult' }
+            - { $ref: '#/components/schemas/SettingsChangeResult' }
         isOpen: { type: boolean, description: As `openReview` answers it. }
         activationId:
           description: As `openReview` answers it.
@@ -4528,6 +4589,364 @@ components:
         activatedAt:
           type: number
           description: By the clock of the database, in milliseconds since the Unix epoch.
+    LiveSettings:
+      type: object
+      additionalProperties: false
+      required:
+        - heads
+        - ownerGeneration
+        - requestWindow
+        - settingsId
+        - workflows
+        - connections
+        - server
+        - secrets
+        - installation
+      properties:
+        heads: { $ref: '#/components/schemas/WorkspaceHeads' }
+        ownerGeneration:
+          $ref: '#/components/schemas/Sequence'
+          description: Another one after each server that took the installation over.
+        requestWindow: { $ref: '#/components/schemas/RequestWindow' }
+        settingsId: { $ref: '#/components/schemas/SavedId' }
+        workflows:
+          type: array
+          items: { $ref: '#/components/schemas/LiveWorkflow' }
+        connections:
+          type: array
+          items: { $ref: '#/components/schemas/LiveConnection' }
+        server: { $ref: '#/components/schemas/RunRules' }
+        secrets:
+          type: array
+          description: The names that a value is kept under, whether or not a connection uses it.
+          items: { type: string }
+        installation:
+          type: object
+          description: >
+            How far the server has the live connections ready for use at the moment of the answer.
+            It can be as of an earlier or a later change than the rest, and name a connection that
+            the settings of `settingsId` do not have.
+          additionalProperties: false
+          required: [isUnread, unbuilt]
+          properties:
+            isUnread:
+              type: boolean
+              description: >
+                Whether something live is shut because the server could not read it. It tries
+                again soon.
+            unbuilt:
+              type: array
+              description: The connections that could not be built, whose tools cannot be called.
+              items:
+                type: object
+                additionalProperties: false
+                required: [connectionId, code]
+                properties:
+                  connectionId: { $ref: '#/components/schemas/SavedId' }
+                  code: { type: string, description: Why not. }
+    LiveWorkflow:
+      type: object
+      additionalProperties: false
+      required: [workflowId, name, folder, enabled, taskId, producer, input, overlap]
+      properties:
+        workflowId: { $ref: '#/components/schemas/SavedId' }
+        name: { type: string }
+        folder: { type: [string, 'null'] }
+        enabled: { type: boolean }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        producer: { $ref: '#/components/schemas/WorkflowProducer' }
+        input: { $ref: '#/components/schemas/WorkflowInput' }
+        overlap: { type: boolean }
+    LiveConnection:
+      type: object
+      additionalProperties: false
+      required: [connectionId, name, driver, address, auth, tools]
+      properties:
+        connectionId: { $ref: '#/components/schemas/SavedId' }
+        name: { type: string }
+        driver: { type: string }
+        address: { type: string }
+        auth: { $ref: '#/components/schemas/ConnectionAuth' }
+        tools: { $ref: '#/components/schemas/GrantedTools' }
+    WorkflowProducer:
+      type: object
+      description: What starts a workflow, with the members of the schema that its `kind` names.
+      oneOf:
+        - { $ref: '#/components/schemas/ScheduleProducer' }
+        - { $ref: '#/components/schemas/PollProducer' }
+      discriminator: { propertyName: kind }
+    ScheduleProducer:
+      type: object
+      additionalProperties: false
+      required: [kind, cron]
+      properties:
+        kind: { type: string, const: schedule }
+        cron: { type: string }
+        timezone:
+          type: string
+          description: By its IANA name. `UTC` in a request without it, and always there in a read.
+    PollProducer:
+      type: object
+      additionalProperties: false
+      required: [kind, taskId, everyMs]
+      properties:
+        kind: { type: string, const: poll }
+        taskId:
+          $ref: '#/components/schemas/SavedId'
+          description: The task that is asked for what is new.
+        everyMs:
+          type: integer
+          description: A whole number of seconds.
+          minimum: 1000
+          # The longest interval in whole seconds that a timer of Node.js can wait.
+          maximum: 2147483000
+          multipleOf: 1000
+        settings:
+          type: object
+          description: >
+            What the source is given each time. Empty in a request without it, and always there in
+            a read.
+          additionalProperties: true
+    WorkflowInput:
+      type: object
+      description: The input that each run starts with.
+      additionalProperties: true
+    ConnectionAuth:
+      description: The credential that a connection sends, or null for none.
+      anyOf: [{ $ref: '#/components/schemas/ConnectionCredential' }, { type: 'null' }]
+    ConnectionCredential:
+      type: object
+      additionalProperties: false
+      required: [header, secret, account]
+      properties:
+        header: { type: string, description: The header that it is sent in. }
+        secret: { type: string, description: The name that its value is kept under. }
+        account: { $ref: '#/components/schemas/SecretAccount' }
+    SecretAccount:
+      description: >
+        Whose credential it is, in the words of the operator. Null is not known, and keeps the
+        connection from being used.
+      anyOf:
+        # It is shown to people, so it is no place for a control character.
+        - { type: string, maxLength: 200, pattern: '^(?=[^]*\S)[^\p{Cc}]+$' }
+        - { type: 'null' }
+    GrantedTools:
+      description: The tools that tasks may call, by the names that the server of the connection has.
+      anyOf:
+        - { type: string, const: all }
+        - type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { type: string, $ref: '#/components/schemas/SavedId' }
+    RunRules:
+      type: object
+      description: The rules for every run.
+      additionalProperties: false
+      required: [limits, captureConversation, maxSessions, failureTaskId]
+      properties:
+        limits: { $ref: '#/components/schemas/RunLimits' }
+        captureConversation: { $ref: '#/components/schemas/CaptureConversation' }
+        maxSessions: { $ref: '#/components/schemas/MaxSessions' }
+        failureTaskId: { $ref: '#/components/schemas/FailureTask' }
+    CaptureConversation:
+      type: boolean
+      description: Whether the conversation of an inference task is kept with its run.
+    MaxSessions:
+      description: The most inference sessions at once, or null for the default of the driver.
+      anyOf: [{ type: integer, minimum: 1, maximum: 2147483647 }, { type: 'null' }]
+    FailureTask:
+      description: The task that is run to report a failure, or null for none.
+      anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
+    RunLimits:
+      type: object
+      description: >
+        Ceilings for every run, as `ServerSettings` has them. One that is left out has the default
+        of the server.
+      additionalProperties: false
+      properties:
+        timeoutMs: { $ref: '#/components/schemas/RunLimit' }
+        maxDepth: { $ref: '#/components/schemas/RunLimit' }
+        maxConcurrency: { $ref: '#/components/schemas/RunLimit' }
+        maxToolCalls: { $ref: '#/components/schemas/RunLimit' }
+        maxModelRequests: { $ref: '#/components/schemas/RunLimit' }
+        maxTokens: { $ref: '#/components/schemas/RunLimit' }
+        maxBytes:
+          type: integer
+          minimum: 0
+          # The most that a durable run can have.
+          maximum: 67108864
+    RunLimit: { type: integer, minimum: 0, maximum: 9007199254740991 }
+    SettingsChangeRequest:
+      type: object
+      description: >
+        What to change, and what its sender saw. Something else that is live by then, or another
+        server, is a `conflict`.
+      additionalProperties: false
+      required: [installationId, restoreEpoch, ownerGeneration, requestId, liveId, intent, changes]
+      properties:
+        installationId: { $ref: '#/components/schemas/SavedId' }
+        restoreEpoch: { $ref: '#/components/schemas/Sequence' }
+        ownerGeneration: { $ref: '#/components/schemas/Sequence' }
+        requestId: { $ref: '#/components/schemas/CommandId' }
+        liveId: { $ref: '#/components/schemas/SavedId' }
+        intent:
+          type: string
+          description: >
+            `configure` may not break a workflow that works. `restrict` may only take away, which
+            asks no server and can leave workflows blocked.
+          enum: [configure, restrict]
+        changes:
+          type: array
+          description: Each of something else, so their order does not matter.
+          minItems: 1
+          # With the bounds of a body, it bounds how long the changes take to apply.
+          maxItems: 200
+          items: { $ref: '#/components/schemas/SettingsChange' }
+    SettingsChange:
+      type: object
+      description: One change, with the members of the schema that its `op` names.
+      oneOf:
+        - { $ref: '#/components/schemas/SetWorkflow' }
+        - { $ref: '#/components/schemas/SwitchWorkflow' }
+        - { $ref: '#/components/schemas/RemoveWorkflow' }
+        - { $ref: '#/components/schemas/SetConnection' }
+        - { $ref: '#/components/schemas/RemoveConnection' }
+        - { $ref: '#/components/schemas/SetSecret' }
+        - { $ref: '#/components/schemas/DeleteSecret' }
+        - { $ref: '#/components/schemas/SetServer' }
+      discriminator: { propertyName: op }
+    SetWorkflow:
+      type: object
+      description: All of a workflow. What is left out has its default.
+      additionalProperties: false
+      required: [op, name, enabled, taskId, producer]
+      properties:
+        op: { type: string, const: setWorkflow }
+        workflowId:
+          $ref: '#/components/schemas/SavedId'
+          description: Without it the workflow is a new one.
+        name: { type: string }
+        folder: { type: string }
+        enabled: { type: boolean }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        producer: { $ref: '#/components/schemas/WorkflowProducer' }
+        input: { $ref: '#/components/schemas/WorkflowInput' }
+        overlap: { type: boolean }
+    SwitchWorkflow:
+      type: object
+      additionalProperties: false
+      required: [op, workflowId, enabled]
+      properties:
+        op: { type: string, const: switchWorkflow }
+        workflowId: { $ref: '#/components/schemas/SavedId' }
+        enabled: { type: boolean }
+    RemoveWorkflow:
+      type: object
+      additionalProperties: false
+      required: [op, workflowId]
+      properties:
+        op: { type: string, const: removeWorkflow }
+        workflowId: { $ref: '#/components/schemas/SavedId' }
+    SetConnection:
+      type: object
+      description: >
+        All of a connection. Its secret needs a value in the same request, unless a connection used
+        the secret for the same account before the change.
+      additionalProperties: false
+      required: [op, name, driver, address, auth, tools]
+      properties:
+        op: { type: string, const: setConnection }
+        connectionId:
+          $ref: '#/components/schemas/SavedId'
+          description: >
+            Without it the connection is a new one. One that was removed comes back under its own
+            ID alone.
+        name: { type: string }
+        driver: { type: string }
+        address: { type: string }
+        auth: { $ref: '#/components/schemas/ConnectionAuth' }
+        tools: { $ref: '#/components/schemas/GrantedTools' }
+    RemoveConnection:
+      type: object
+      additionalProperties: false
+      required: [op, connectionId]
+      properties:
+        op: { type: string, const: removeConnection }
+        connectionId: { $ref: '#/components/schemas/SavedId' }
+    SetSecret:
+      type: object
+      description: A new value, and whose it is. Every connection that uses it has to say the same.
+      additionalProperties: false
+      required: [op, name, account, value]
+      properties:
+        op: { type: string, const: setSecret }
+        name: { type: string }
+        account: { $ref: '#/components/schemas/SecretAccount' }
+        value:
+          type: string
+          writeOnly: true
+          description: >
+            1 to 8192 visible ASCII characters and inner spaces. It is kept sealed, and nothing
+            answers it.
+    DeleteSecret:
+      type: object
+      additionalProperties: false
+      required: [op, name]
+      properties:
+        op: { type: string, const: deleteSecret }
+        name: { type: string }
+    SetServer:
+      type: object
+      description: All of the rules for every run.
+      additionalProperties: false
+      required: [op, limits, captureConversation, maxSessions, failureTaskId]
+      properties:
+        op: { type: string, const: setServer }
+        limits: { $ref: '#/components/schemas/RunLimits' }
+        captureConversation: { $ref: '#/components/schemas/CaptureConversation' }
+        maxSessions: { $ref: '#/components/schemas/MaxSessions' }
+        failureTaskId: { $ref: '#/components/schemas/FailureTask' }
+    SettingsChanged:
+      type: object
+      additionalProperties: false
+      required: [state, requestId, actor, result, heads]
+      properties:
+        state: { type: string, const: completed }
+        requestId: { type: string }
+        actor: { type: string, description: Who sent the command. }
+        result: { $ref: '#/components/schemas/SettingsChangeResult' }
+        heads:
+          $ref: '#/components/schemas/WorkspaceHeads'
+          description: As they are now, when something else can be live.
+    SettingsChangeResult:
+      type: object
+      description: What became live. Every retry gets the same, whatever is live by now.
+      additionalProperties: false
+      required: [activationId, activationSeq, settingsId, rule, activatedAt, created, blocked]
+      properties:
+        activationId: { $ref: '#/components/schemas/SavedId' }
+        activationSeq:
+          $ref: '#/components/schemas/Sequence'
+          description: Its number, in the order in which activations became live.
+        settingsId: { $ref: '#/components/schemas/SavedId' }
+        rule:
+          type: string
+          description: >
+            Why it was allowed: a `restriction` only took away, and what a `configuration` reached
+            anew was checked.
+          enum: [restriction, configuration]
+        activatedAt:
+          type: number
+          description: By the clock of the database, in milliseconds since the Unix epoch.
+        created:
+          type: array
+          description: The ID that each change of the request made, or null where it made nothing new.
+          items:
+            anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
+        blocked:
+          type: array
+          description: The enabled workflows that were left unable to start anything.
+          items: { $ref: '#/components/schemas/StartedBySettings' }
   responses:
     Invalid:
       description: '`invalid`: the request breaks a rule.'
@@ -4610,7 +5029,7 @@ components:
         `workflow_busy` is a workflow that still has a run: send the request again once that has
         ended. `nothing_changed` is a review of what is live already. Any other `reason` is what
         keeps a review from being used, and its list says whether only a new review helps. A
-        publication has the heads beside it.
+        publication has the heads beside it, but for `unfinished`.
       content: *savedFailure
     SavedExpired:
       description: >
@@ -4630,13 +5049,15 @@ components:
     SavedRejected:
       description: >
         `rejected`: the request is well-formed, and cannot be carried out for what it asks. A start
-        has `refusals` in place of a `reason`. `selection_too_large` is a read whose tasks and cases
-        have more than 16 MiB together, so ask for fewer at once, or a check with too much to read.
+        has `refusals` in place of a `reason`, and a change of the settings that may not be made as
+        it is has `rejections`. `selection_too_large` is a read whose tasks and cases have more than
+        16 MiB together, so ask for fewer at once, or a check with too much to read.
         `report_too_large` is a check that found too much for one answer. No check can be asked for
-        in parts, and a review needs one of all tasks: the Draft has to become smaller.
-        `text_too_large` is an edit that leaves a text larger than one may be, with the heads as
-        they are now. `reserved_name` is a task that would have the name of a built-in tool or one
-        that begins with the name of a connection and a slash, also where no edit gave it.
+        in parts: what it is of has to become smaller, which is the Draft, or the candidate of a
+        review. A change of the settings checks what is live, as far as it lets workflows reach
+        more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than one may be, with the
+        heads as they are now. `reserved_name` is a task that would have the name of a built-in tool
+        or one that begins with the name of a connection and a slash, also where no edit gave it.
         `unknown_item` is an item that the review does not require. None of the items is accepted
         then.
       content: *savedFailure
@@ -4646,9 +5067,10 @@ components:
     SavedUnavailable:
       description: >
         `unavailable`: the server has not started, cannot reach its database or could not finish a
-        check, what the check of a review goes by changed meanwhile, or what a start needs is being
-        replaced or changed each time the run was prepared. `busy`: the server does too much at
-        once. Whether a command was carried out is then not known: send the very same request again.
+        check, what the check for a review or for a change of the settings goes by changed
+        meanwhile, or what a start needs is being replaced or changed each time the run was
+        prepared. `busy`: the server does too much at once. Whether a command was carried out is
+        then not known: send the very same request again.
       content: *savedFailure
     SavedTimeout:
       description: '`timeout`: the server waited too long for something.'

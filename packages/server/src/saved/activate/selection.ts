@@ -2,7 +2,7 @@ import type { PostgresStores } from "../../store/open/postgres.js";
 import type { Queryable } from "../../store/queryable.js";
 import { lockHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
 import { type ActivatedPair, activatedPair, heldSecrets } from "../../store/saved/operations/live.js";
-import { type Command, findCommand, type SettledCommand } from "../../store/saved/receipts/store.js";
+import { type Command, findCommand, type SentCommand, type SettledCommand } from "../../store/saved/receipts/store.js";
 import type { CheckContext } from "../check/context.js";
 import type { GateCloser } from "../install/gates.js";
 
@@ -43,11 +43,10 @@ export const receiptCommand = ({ receipt }: OperationCommand, { restoreEpoch }: 
 
 /** What the receipt says, with the heads as they are now. */
 export function settledOutcome(
-  { receipt }: OperationCommand,
+  { requestId, principal }: Omit<SentCommand, "restoreEpoch">,
   heads: WorkspaceHeads,
   settled: SettledCommand,
 ): OperationOutcome {
-  const { requestId, principal } = receipt;
   if (settled.status === "pending") {
     return { state: "pending", requestId, heads };
   }
@@ -70,9 +69,11 @@ async function rejection(session: Queryable, operating: Operating, command: Oper
 
 const failedPrecondition = ({ request }: OperationCommand, { liveId, ownerGeneration }: WorkspaceHeads) => {
   if (request.liveId !== liveId) {
-    return "live";
+    return { precondition: "live", expected: request.liveId } as const;
   }
-  return BigInt(request.ownerGeneration) === ownerGeneration ? undefined : "ownerGeneration";
+  return BigInt(request.ownerGeneration) === ownerGeneration
+    ? undefined
+    : ({ precondition: "ownerGeneration", expected: request.ownerGeneration } as const);
 };
 
 /**
@@ -92,11 +93,11 @@ export async function select(
   }
   const found = await findCommand(session, operating.receiptKey, receiptCommand(command, heads));
   if (found.status !== "unseen") {
-    return settledOutcome(command, heads, found);
+    return settledOutcome(command.receipt, heads, found);
   }
-  const precondition = failedPrecondition(command, heads);
-  if (precondition) {
-    return { state: "conflict", requestId, precondition, heads };
+  const failed = failedPrecondition(command, heads);
+  if (failed) {
+    return { state: "conflict", requestId, ...failed, heads };
   }
   return { heads, live: await activatedPair(session, heads.liveId), held: await heldSecrets(session) };
 }

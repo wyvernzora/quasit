@@ -87,7 +87,7 @@ export async function commitOperation(
   const receipt = receiptCommand(command, present.heads);
   const started = await startCommand(session, operating.receiptKey, receipt);
   if (started.status !== "started") {
-    return settledOutcome(command, present.heads, started);
+    return settledOutcome(command.receipt, present.heads, started);
   }
   const heads = await store(session, present, ready, { actor, generations, at });
   const result: OperationResult = { ...ready.result, activatedAt: at };

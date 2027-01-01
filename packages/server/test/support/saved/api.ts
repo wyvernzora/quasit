@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { getRequestListener } from "@hono/node-server";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished, vi } from "vitest";
 
 import type { Sender } from "@quasit/api";
 import type { SavedTask, WorkspaceHeads } from "@quasit/api/internal";
@@ -26,12 +26,13 @@ import { principal } from "../durable/saves.js";
 import { producer } from "./body-streams.js";
 import { installOn } from "./installed.js";
 import { openedWorkspace } from "./opened-checks.js";
+import { operationsOn } from "./operations.js";
 import { stored } from "./saving.js";
 import { startingWorkspace } from "./starting.js";
 
 /** What an answer may leave out, and the test goes on with. */
-export function there<Value>(value: Value | undefined): Value {
-  if (value === undefined) {
+export function there<Value>(value: Value | null | undefined): Value {
+  if (value === undefined || value === null) {
     throw new Error("The answer left it out");
   }
   return value;
@@ -53,6 +54,19 @@ export async function refusalOf(answering: Promise<unknown>) {
   expect(thrown).toBeInstanceOf(Refused);
   const { status, body } = thrown as Refused;
   return { status, ...(body as { code: string; reason?: string; pointer?: string }) };
+}
+
+/** All that the process writes until the function that is answered ends it. */
+export function watchedLogs() {
+  const spies = [
+    ...[process.stdout, process.stderr].map(stream => vi.spyOn(stream, "write").mockReturnValue(true)),
+    ...(["log", "info", "warn", "error"] as const).map(level => vi.spyOn(console, level).mockReturnValue(undefined)),
+  ];
+  return () => {
+    const written = spies.flatMap(spy => spy.mock.calls);
+    vi.restoreAllMocks();
+    return written;
+  };
 }
 
 type App = ReturnType<typeof savedApi>;
@@ -163,22 +177,23 @@ export async function apiWorkspace(
     await seed(pool, given);
   }
   const checks = workspace.open(workspace.saving);
+  const settings = operationsOn(workspace);
   const operations = await served({
     installationId: (await workspace.seen()).installationId,
     saving: { ...workspace.saving, contextOf: saveContextOf(rules), onSaved: () => void checks.draft.wake() },
-    ...{ rules, checks: checks.selections, starting: {} as Requesting },
+    ...{ operating: settings.operating, rules, checks: checks.selections, starting: {} as Requesting },
   });
-  return { ...{ pool, save, publish, hooks, settled }, ...operations };
+  return { ...{ pool, save, publish, hooks, settled, operations: settings }, ...operations };
 }
 
 /** The operations over an installation that can start runs, whose checker finds nothing wrong. */
 export async function apiOfStarts(url: string, opening: ReturnType<typeof decisions>) {
   const workspace = await startingWorkspace(url, opening);
-  const { pool, requesting, checks, saving } = workspace;
+  const { pool, requesting, checks, saving, operating } = workspace;
   const { installationId } = await readHeads(pool);
   const rules = { mayCheck: () => Promise.resolve(true), contextOf: requesting.contextOf };
   const operations = await served({
-    ...{ installationId, saving, rules, checks: checks.selections, starting: requesting },
+    ...{ installationId, saving, operating, rules, checks: checks.selections, starting: requesting },
   });
   return { ...workspace, ...operations };
 }

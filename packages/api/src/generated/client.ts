@@ -71,6 +71,10 @@ import type {
 } from './types/listSecrets200.js';
 
 import type {
+  LiveSettings
+} from './types/liveSettings.js';
+
+import type {
   LookupReceipt
 } from './types/lookupReceipt.js';
 
@@ -189,6 +193,14 @@ import type {
 import type {
   SelectionRead
 } from './types/selectionRead.js';
+
+import type {
+  SettingsChangeRequest
+} from './types/settingsChangeRequest.js';
+
+import type {
+  SettingsChanged
+} from './types/settingsChanged.js';
 
 import type {
   StartCompleted
@@ -1262,5 +1274,53 @@ export const lookupReceipt = async (lookupReceiptBody: LookupReceipt, options?: 
   {
     ...options,
     ...jsonRequestOptions('POST', lookupReceiptBody, options?.headers)
+  }
+);}
+
+
+
+export const getReadLiveSettingsUrl = () => {
+
+
+
+
+  return `/v2/settings`
+}
+
+/**
+ * Is for whoever may change them, since they name accounts and addresses. Of a secret it says the name alone, whose value no operation answers. All but `installation` is of one moment.
+ * @summary Read the settings that are live
+ */
+export const readLiveSettings = async ( options?: Parameters<typeof send>[1]): Promise<LiveSettings> => {
+
+  return send<LiveSettings>(getReadLiveSettingsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getChangeSettingsUrl = () => {
+
+
+
+
+  return `/v2/settings/changes`
+}
+
+/**
+ * Makes what it changes live at once, beside the tasks that are live. The Draft is left alone. The same request sent again answers the first result. One with another value of a secret is another request.
+ * @summary Change the settings that are live, all that is asked or nothing
+ */
+export const changeSettings = async (settingsChangeRequest: SettingsChangeRequest, options?: Parameters<typeof send>[1]): Promise<SettingsChanged | SavedPendingResponse> => {
+
+  return send<SettingsChanged | SavedPendingResponse>(getChangeSettingsUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', settingsChangeRequest, options?.headers)
   }
 );}

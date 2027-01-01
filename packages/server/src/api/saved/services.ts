@@ -1,3 +1,4 @@
+import type { Operating } from "../../saved/activate/selection.js";
 import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
 import type { BodyReader } from "../../saved/input/reader.js";
@@ -21,6 +22,7 @@ export interface SavedServices {
   readonly mayRead: Right;
   readonly saving: Saving;
   readonly reviewing: Reviewing;
+  readonly operating: Omit<Operating, "gates">;
   readonly rules: CheckRules;
   /** Its gates are those of every change of what is live. */
   readonly live: Pick<LiveInstallation, "state" | "gates">;

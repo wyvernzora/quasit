@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { FailedPrecondition } from './failedPrecondition.js';
+import type { Rejection } from './rejection.js';
 import type { SavedFailureCode } from './savedFailureCode.js';
 import type { SavedFailureReason } from './savedFailureReason.js';
 import type { StartObstacle } from './startObstacle.js';
@@ -42,9 +43,11 @@ export interface SavedFailure {
   reason?: SavedFailureReason;
   /** The part of the body at fault, as a JSON Pointer of names that this document declares. */
   pointer?: string;
-  /** Of a command that conflicts or leaves too large a text. */
+  /** Of a command that conflicts, has `rejections` or leaves too large a text. */
   requestId?: string;
   failed?: FailedPrecondition;
+  /** All that keeps the settings from being changed so. */
+  rejections?: Rejection[];
   heads?: WorkspaceHeads;
   /** Why the run may not be started as things are. */
   refusals?: StartObstacle[];

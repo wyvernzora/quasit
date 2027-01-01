@@ -1,17 +1,23 @@
 import { isHeaderValue, isSecretName } from "@quasit/connections";
 import type { Json } from "@quasit/core";
 
+import { compileWire, wireSchema } from "../../../request/wire.js";
 import { isExact } from "../../commands/parse.js";
 
 import { OperationRefusal } from "./refusal.js";
-import type { OperationChange, OperationRequest, SetWorkflow } from "./request.js";
-import { isOperationRequest, type SentRequest } from "./schema.js";
+import type { OperationChange, OperationRequest, SetSecret, SetWorkflow } from "./request.js";
 
 const maxBigint = 2n ** 63n - 1n;
 
 const maxSecretValue = 8192;
 
-type SentChange = SentRequest["changes"][number];
+type SentChange = Exclude<OperationChange, SetSecret> | (SetSecret & { readonly value: string });
+
+interface SentRequest extends Omit<OperationRequest, "changes"> {
+  readonly changes: readonly SentChange[];
+}
+
+const isOperationRequest = compileWire<SentRequest>(wireSchema("SettingsChangeRequest"));
 
 /** What a change is of, or nothing for one that makes something new. */
 function subjectOf(change: OperationChange): string | undefined {
@@ -38,10 +44,15 @@ function refuseRepeated(changes: readonly OperationChange[]) {
   });
 }
 
-function checkSecret(change: Extract<SentChange, { op: "setSecret" | "deleteSecret" }>, pointer: string) {
-  if (!isSecretName(change.name)) {
-    throw new OperationRefusal("secret_name", pointer + "/name");
+/** A credential that was pasted in the place of its name would else be told back as what is at fault. */
+function checkSecretName(name: string, pointer: string) {
+  if (!isSecretName(name)) {
+    throw new OperationRefusal("secret_name", pointer);
   }
+}
+
+function checkSecret(change: Extract<SentChange, { op: "setSecret" | "deleteSecret" }>, pointer: string) {
+  checkSecretName(change.name, pointer + "/name");
   if (change.op === "setSecret" && !(isHeaderValue(change.value) && change.value.length <= maxSecretValue)) {
     throw new OperationRefusal("secret_value", pointer + "/value");
   }
@@ -59,6 +70,8 @@ function checkChange(change: SentChange, pointer: string) {
     checkSecret(change, pointer);
   } else if (change.op === "setWorkflow") {
     checkInputs(change, pointer);
+  } else if (change.op === "setConnection" && change.auth) {
+    checkSecretName(change.auth.secret, pointer + "/auth/secret");
   }
 }
 

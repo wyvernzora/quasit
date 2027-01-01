@@ -494,15 +494,17 @@ call to be made.
 | `POST /v2/reviews`                             | The review that was opened of the draft, or of an earlier activation to go back to      |
 | `POST /v2/reviews/{reviewId}/examine`          | What the candidate would change, what stands against it and what has to be accepted     |
 | `POST /v2/reviews/{reviewId}/acknowledgements` | All that was accepted for the review                                                    |
+| `GET /v2/settings`                             | The live settings, the names of the secrets and the connections that could not be built |
+| `POST /v2/settings/changes`                    | What a change of the settings made and left blocked, or all that stands against it      |
 | `POST /v2/runs`                                | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save, a start, the opening of a review and a publication are commands, each bound to the bytes of its body. The same
-  bytes with the same `requestId` get the first result again, and other bytes get `409` with `reused`, also where only
-  white space differs.
+- A save, a start, the opening of a review, a publication and a change of the settings are commands, each bound to the
+  bytes of its body. The same bytes with the same `requestId` get the first result again, and other bytes get `409` with
+  `reused`, also where only white space differs.
 - The lookup of a command carries out nothing. It tells a recorded command as the command itself is answered when it is
   sent again, and also asks for the right to the operation that its receipt names.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells
@@ -513,6 +515,9 @@ call to be made.
   not look at that and can still answer `200`. To examine a review can take as long as a check of all tasks, and goes on
   when the caller leaves. It executes nothing.
 - A publication goes by one finished review, in which all that is required was accepted, and opens none by itself.
+- The settings are for whoever may change them. A secret is told by its name, and its value is in no answer, no
+  refusal and no log. One with another value is another request, so to learn what came of a change, send the very same
+  bytes again or look the command up.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -918,8 +923,9 @@ what occupies the workflow. `notificationOf` prepares and queues the run that te
 
 The settings of saved tasks are the workflows, the connections and the rules for every run. They are stored as one
 version that never changes, and an activation makes one version live together with a snapshot of the tasks.
-`src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Nothing calls
-either yet, and what the server serves still goes by its own settings.
+`src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Only the
+[operations that are not mounted yet](#api-of-saved-tasks-and-cases) call them, and what the server serves still goes
+by its own settings.
 
 A request has up to 200 changes, each of another thing, and names the activation that its sender saw:
 
