@@ -19,7 +19,6 @@ import { prepareStart } from "../../../dist/saved/start/prepare.js";
 import type { Requesting } from "../../../src/saved/start/request.js";
 import type { PreparedStart, RequestedStart, Start } from "../../../src/saved/start/start.js";
 import { taskFormats } from "../../../src/server/drivers.js";
-import { occupancySchema } from "../../../src/store/occupancy/schema.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { activatedPair, settingsRow } from "../../../src/store/saved/operations/live.js";
@@ -148,7 +147,6 @@ async function publishAll({ save, publish }: Workspace, { selections }: ReturnTy
 export async function startingWorkspace(url: string, opening: Opening) {
   const workspace = await operatingWorkspace(url, opening);
   const { pool, change, offer, isAbsent, isReady } = workspace;
-  await pool.query(occupancySchema);
   const installing = async (...changes: readonly unknown[]) => {
     const { result } = completed(await change(changes));
     await workspace.installed();

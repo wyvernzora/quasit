@@ -1,4 +1,5 @@
 import { applyNoticeSchema } from "../notices/schema.js";
+import { occupancySchema } from "../occupancy/schema.js";
 import { applyPollSchema } from "../polls/schema.js";
 import type { Queryable } from "../queryable.js";
 import { applyScheduleSchema } from "../schedules/schema.js";
@@ -14,12 +15,12 @@ import { applyPinSchema } from "./validation/pins.js";
 import { applyCheckSchema } from "./validation/schema.js";
 
 /**
- * Create all tables of saved versions and of the runs of them, with the cursors and attempts of polls, the decisions of
- * schedules and the failures with their notices, those that others reference first. Idempotent, as each schema is. A
- * poll and a schedule also write to `occupancySchema`, which is not among them: whoever decides either must have created
- * it, and nothing but tests does so yet.
+ * Create all tables of saved versions and of the runs of them, with what occupies a workflow, the cursors and attempts
+ * of polls, the decisions of schedules and the failures with their notices, those that others reference first.
+ * Idempotent, as each schema is.
  */
 export async function applySavedTables(db: Queryable) {
+  await db.query(occupancySchema);
   await applySavedSchema(db);
   await applyRecheckSchema(db);
   await applyReceiptSchema(db);

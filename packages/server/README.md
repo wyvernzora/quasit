@@ -1406,8 +1406,7 @@ session of one `decide`, and locks the workspace, then the workflow. `decideAtte
 of `reconcilePolls` for each poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own
 before those. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls that it deletes, and passes over
 those that are locked already. `lastPolls`, `workflowPolls` and `readBindings` only read, each for many workflows at
-once, and lock nothing, and neither does `readPoll`. `quasit_workflow_occupancy` is not created with the other tables of
-saved versions, and only tests create it yet.
+once, and lock nothing, and neither does `readPoll`.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
