@@ -321,6 +321,16 @@ withPostgres("a change of the settings", (url, databaseName) => {
       { count: 2, revoked: true },
       { count: 2, revoked: true },
     ]);
+    // It was left without a user, so its value has to come with the connection that takes it up.
+    const back = { ...mail, connectionId: mailId };
+    expect(await change([back])).toMatchObject({ rejections: [{ code: "secret_required", id: "token" }] });
+    // Nobody may ask the connection before it is live, so what starts on it has to be off until then.
+    completed(await change([back, token, switched(n, false)]));
+    completed(await change([switched(n, true)]));
+    expect(await access()).toMatchObject([
+      { kind: "connection", count: 3, revoked: false },
+      { kind: "grant", count: 3, revoked: false },
+    ]);
   });
 
   it("names the settings as they are stored where it keeps them", async () => {
