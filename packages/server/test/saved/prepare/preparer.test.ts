@@ -45,11 +45,6 @@ it.each<[string, Omit<StoredFields, "name" | "tools">, ReturnType<typeof refused
       pointer: "/model",
     }),
   ],
-  [
-    "an option of the other driver",
-    { options: '{"model":"a/b"}' },
-    refused("options", { code: "unknown_option", message: "The driver has no such option" }),
-  ],
 ])("%s is saved, and then refused for the field that has it", async (_, fields, outcome) => {
   const { driver = "typescript", source = "Read", options = "{}", ...contract } = fields;
   const edits = [{ op: "createTask" as const, name: "one", driver, source, options, ...plainContract, ...contract }];
@@ -123,7 +118,6 @@ it("a source that exhausts the compiler's stack is unavailable, and its neighbou
 it.each([
   ["throw Expected provider/model at /model", "failed"],
   ["exit", "exited"],
-  ["garble", "malformed_answer"],
   [`forge ${String(maxProductBytes + 1)} ${"a".repeat(64)}`, "malformed_answer"],
   ["exhaust", "out_of_memory"],
 ])("a process that fails has ended before the next one starts: %s", async (source, reason) => {

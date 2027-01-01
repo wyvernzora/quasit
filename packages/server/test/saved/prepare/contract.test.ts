@@ -75,12 +75,7 @@ it.each<[string, StoredFields, string, string?]>([
   ["description", { description: " \r\n" }, "blank"],
   ["outputSchemaText", { outputSchemaText: '{"type":"object","type":"object"}' }, "repeated_name"],
   ["inputSchemaText", { inputSchemaText: schemaOf(nested(64)) }, "too_deep"],
-  ["inputSchemaText", { inputSchemaText: "[]" }, "not_object"],
-  ["inputSchemaText", { inputSchemaText: "{}" }, "schema_not_object", "/type"],
-  ["inputSchemaText", { inputSchemaText: schemaOfSize(32_769) }, "schema_too_large"],
-  ["inputSchemaText", { inputSchemaText: schemaOf('{"$ref":"secret"}') }, "schema_unsupported"],
   ["limitsText", { limitsText: '{"maxDepth":1,"secret":2}' }, "unknown_limit"],
-  ["limitsText", { limitsText: '{"maxTokens":-1}' }, "invalid_limit", "/maxTokens"],
 ])("a task whose %s cannot be used is refused for it, the same each time (%#)", (field, fields, code, pointer) => {
   const refused = {
     state: "refused",

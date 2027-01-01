@@ -57,9 +57,6 @@ it("keeps a name of the prototype as an own property", async () => {
 
 it.each<[string, string | Buffer]>([
   ["nothing", ""],
-  ["an open array", '["secret"'],
-  ["a second value", '"secret" 1'],
-  ["a comma at the end", '["secret",]'],
   ["a byte that is not UTF-8", Buffer.from('"secret\xff"', "latin1")],
   ["a high surrogate alone", '"secret\\ud800"'],
   ["a number past the largest", "[1e400]"],

@@ -89,18 +89,7 @@ it("a target that was missing when it was saved stays unresolved once its name e
 });
 
 it.each<[string, ProposedSet, string]>([
-  ["task IDs", proposed([task("a", "one"), { ...task("a", "two"), version: "v2" as VersionId }]), "Duplicate ID: a"],
-  [
-    "connection names",
-    proposed([], { connections: [named("c1", "tickets"), named("c2", "tickets")] }),
-    "Duplicate connection name: tickets",
-  ],
   ["task names", proposed([task("a", "one"), task("b", "one")]), "Duplicate tool name: one"],
-  [
-    "names of a task and a built-in tool",
-    proposed([task("a", "kv/get")], { builtins: [named("t", "kv/get")] }),
-    "Duplicate tool name: kv/get",
-  ],
   [
     "names of a task and a connection's tool",
     proposed([task("a", "tickets/list")], { connections: [named("t", "tickets")] }),

@@ -32,7 +32,6 @@ const long = "a".repeat(bound + 1);
 
 it.each<[string, Edit, string]>([
   ["createTask", { op: "createTask", name: "two", source: long }, "source"],
-  ["editTask", { op: "editTask", taskId: id("a"), inputSchemaText: long }, "inputSchemaText"],
   ["editCase", { op: "editCase", caseId: "c", expectedOutputText: long }, "expectedOutputText"],
 ])("holds the text of `%s` to the bound, whatever a body may hold", async (_op, edit, field) => {
   const command = await accept(

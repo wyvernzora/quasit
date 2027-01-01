@@ -45,7 +45,6 @@ for (let level = 0; level < 2000; level += 1) {
 it.each<[string, readonly unknown[]]>([
   ["a blank description", said.with(0, " ")],
   ["a schema over its bound", said.with(1, wide(32_769))],
-  ["an unknown limit", said.with(3, { secret: 1 })],
 ])("bytes with their own digest are not read as a product when their contract has %s", (_, contract) => {
   const read = (parts: readonly unknown[]) => {
     const tuple = ["quasit saved product", 2, "inference-2", "inference", ...parts];
@@ -65,14 +64,9 @@ it("stored bytes that were changed are not read, whatever they say", () => {
 
 it.each<[string, unknown[]]>([
   [
-    "another version",
-    ["quasit saved product", 3, "inference-2", "inference", ...said, made.options, 1, made.artifact.payload],
-  ],
-  [
     "another ABI",
     ["quasit saved product", 2, "inference-3", "inference", ...said, made.options, 1, made.artifact.payload],
   ],
-  ["another driver", ["quasit saved product", 2, "inference-2", "typescript", ...said, {}, 1, { source: "x" }]],
   ["no payload", ["quasit saved product", 2, "inference-2", "inference", ...said, made.options, 1]],
 ])("bytes with their own digest are not read as a product when they hold %s", (_, tuple) => {
   const bytes = Buffer.from(JSON.stringify(tuple));

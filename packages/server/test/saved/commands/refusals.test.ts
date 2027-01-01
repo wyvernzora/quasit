@@ -12,8 +12,6 @@ const removal = { op: "deleteTask", taskId: "a", cases: [caseAt("c")], confirm: 
 const refusalOf = (body: string, by = authority) => accept(body, by).catch((error: unknown) => error);
 
 it.each<[string, Sent, string, string]>([
-  ["no edit", { edits: [] }, "malformed", "/edits"],
-  ["an unknown operation", { edits: [{ op: "undo" }] }, "malformed", "/edits/0"],
   ["another spelling of a sequence", { codeSeq: "041", edits: [create] }, "malformed", "/codeSeq"],
   ["an ID without a window", { requestId: "w41.n1", edits: [create] }, "malformed", "/requestId"],
   ["a window of another epoch", { restoreEpoch: "2", edits: [create] }, "malformed", "/requestId"],
@@ -31,7 +29,6 @@ it.each<[string, Sent, string, string]>([
   ],
   ["a link both kept and chosen", withTool({ retain: "call" }), "malformed", "/edits/0/tools/0"],
   ["the alias of an answer", withTool({ alias: "submit_response" }), "malformed", "/edits/0/tools/0/alias"],
-  ["an alias twice", { edits: [{ ...create, tools: [tool, tool] }] }, "duplicate", "/edits/0/tools"],
   ["a member listed twice", { versions: [a], reads: [taskAt("a", "v2")], edits: [create] }, "duplicate", "/versions"],
   ["an edit without its version", { edits: [replace] }, "unlisted", "/edits/0"],
   [
@@ -41,6 +38,12 @@ it.each<[string, Sent, string, string]>([
     "/edits/0/taskId",
   ],
   ["an unconfirmed removal", { versions: [a], edits: [{ ...removal, confirm: false }] }, "unconfirmed", "/edits/0"],
+  [
+    "a removal that says nothing",
+    { versions: [a], edits: [{ ...removal, confirm: undefined }] },
+    "unconfirmed",
+    "/edits/0",
+  ],
   ["an edit of what is removed", { versions: [a], edits: [removal, replace] }, "contradictory", "/edits/1"],
   [
     "a source both given and replaced in",

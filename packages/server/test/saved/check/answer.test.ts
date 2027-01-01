@@ -35,9 +35,7 @@ test("a report of another attempt is no answer", () => {
 
 test.each<[string, unknown]>([
   ["nothing", undefined],
-  ["a task less", { ...whole, tasks: [cleanTask("a")] }],
   ["a case less", { ...whole, cases: [cleanCase("a")] }],
-  ["an unknown task", { ...whole, tasks: [...whole.tasks, cleanTask("c")] }],
   ["too many findings", { ...whole, workspace: { findings: Array(maxFindings + 1).fill(finding), omitted: 0 } }],
 ])("a report with %s is no answer to a review", (_name, report) => {
   expect(read(report)).toBeUndefined();

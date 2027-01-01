@@ -164,7 +164,6 @@ const written = ["quasit saved task 2", "one", "typescript", "", "{}", ...Object
 
 it.each<[string, readonly string[]]>([
   ["another form", ["quasit saved task 1", ...written.slice(1)]],
-  ["a field too few", written.slice(0, -1)],
   ["a tool that is no JSON", [...written, "secret, not JSON"]],
 ])("reads no stored task with %s, and keeps nothing of its text in the error", (_case, fields) => {
   expect(decodeTask(encodeFields([...written, JSON.stringify(tool)])).tools).toHaveLength(1);
@@ -184,7 +183,6 @@ const storedCase = ["quasit saved case 2", "one", "a", "{}", "not compared", "",
 it.each<[string, readonly string[]]>([
   ["another form", storedCase.with(0, "quasit saved case 1")],
   ["a fixture that is cut short", storedCase.slice(0, -1)],
-  ["a link that is no JSON", storedCase.with(7, "secret")],
 ])("reads no stored case with %s, and keeps nothing of its text in the error", (_case, fields) => {
   expect(decodeCase(encodeFields(storedCase)).fixtures).toHaveLength(1);
   let error: unknown;

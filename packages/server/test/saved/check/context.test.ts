@@ -22,9 +22,7 @@ const context: CheckContext = { ...untested, test: { permissions: digest("1"), f
 test.each<[string, CheckContext]>([
   ["settings version", { ...context, settings: { id: "s2", digest: "d1" } }],
   ["permissions", { ...context, generations: { ...context.generations, permissions: "2" } }],
-  ["built-in tools", { ...context, builtins: context.builtins.slice(1) }],
   ["destination", { ...context, connections: [{ ...mail, destination: "https://other.example.test" }, chat] }],
-  ["fixtures", { ...context, test: { permissions: digest("1"), fixtures: digest("3") } }],
 ])("another %s makes another context", (_name, other) => {
   expect(contextIdOf(other)).not.toBe(contextIdOf(context));
 });

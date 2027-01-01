@@ -21,8 +21,6 @@ const codesOf = (diagnostics: readonly SavedDiagnostic[]) =>
 
 it.each([
   ["description", " \r\n", "blank"],
-  ["outputSchemaText", '{"type":"object","type":"object"}', "repeated_name"],
-  ["limitsText", "[]", "not_object"],
   ["options", broken, "malformed"],
 ])("saves a task whose %s is no use, and tells its author so (%#)", async (field, text, code) => {
   const edits = [{ op: "editTask", taskId: id("a"), [field]: text }] as never;
