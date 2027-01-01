@@ -4,6 +4,7 @@ import { randomName } from "../store/database.js";
 
 // The SDK takes no workflow once it is launched, which whichever test file comes first does for all.
 import "./carrying.ts";
+import "./deleting.ts";
 import "./recording.ts";
 import { type DurableWorker, openDurableWorker } from "./worker.ts";
 
