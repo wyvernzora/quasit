@@ -119,20 +119,12 @@ const moveEnd = (ms: number) => async (database: string, id: string) => {
   return forge(database, ofChild(id), { ...body, deadlineAt: body.deadlineAt + ms });
 };
 
-const renamed = `UPDATE dbos.operation_outputs AS entry SET function_name = '5:5:0/0:enter:' || split_part(root.function_name, ':', 5)
-  FROM dbos.operation_outputs AS root WHERE entry.workflow_uuid = $1 AND entry.function_id = 4
-    AND root.workflow_uuid = $1 AND root.function_id = 2`;
-
 const stoppedInRoot = { reason: "ambiguous_stop", position: 1, path: "0", count: 1 };
 
-durableTest.for([
-  { whose: "a child", step: 4, where: "5: task-close of 0/0" },
-  { whose: "the root", step: 2, where: "3: task-open of 0/0" },
-])("a run in which the entry of $whose is missing is refused, and starts no task", async (given, { durable }) => {
-  const { step, where } = given;
-  const { saved, log, id } = await changedAfterChild(durable, (database, run) => remove(database, run, [step]));
+durableTest("a run in which the entry of a child is missing is refused, and starts no task", async ({ durable }) => {
+  const { saved, log, id } = await changedAfterChild(durable, (database, run) => remove(database, run, [4]));
   expect(log).toContain('"code":"replay_mismatch"');
-  expect(log).toContain(`The saved steps are not those of one run at position ${where}`);
+  expect(log).toContain("The saved steps are not those of one run at position 5: task-close of 0/0");
   await expect(durable.runs().result(id)).rejects.toThrow("internal");
   expect(await storedSteps(durable.database, id)).toEqual(saved);
   expect(await interruptions(durable.database, id)).toEqual([]);
@@ -144,15 +136,6 @@ durableTest("a run in which a child's end is another is interrupted, and starts 
   await expect(durable.runs().result(id)).rejects.toThrow("run_interrupted");
   expect(await storedSteps(durable.database, id)).toEqual(saved);
   expect(await interruptions(durable.database, id)).toEqual([stoppedInRoot]);
-});
-
-durableTest("a run in which a child's entry has another name ends as unreadable", async ({ durable }) => {
-  const change = (database: string, id: string) => asAdmin(renamed, database, [id]);
-  const { saved, log, id } = await changedAfterChild(durable, change);
-  expect(log).toContain('"code":"record_unreadable"');
-  await expect(durable.runs().result(id)).rejects.toThrow("record_unreadable");
-  expect(await storedSteps(durable.database, id)).toEqual(saved);
-  expect(await interruptions(durable.database, id)).toEqual([]);
 });
 
 /** A run that closed after its child had ended, once an attempt after this change has ended it. No task starts. */

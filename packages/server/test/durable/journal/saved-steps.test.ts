@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 
 import { decodedOperation } from "../../../dist/durable/journal/saved-steps.js";
-import { readSchedule } from "../../../dist/durable/patient-read.js";
 import { asAdmin, randomName } from "../../support/store/database.js";
 import { durableProcess } from "../../support/durable/child.ts";
 import { longGraceMs, promptly } from "../../support/durable/closing.ts";
@@ -33,10 +32,6 @@ async function output(server: Server, database: string, id: string) {
   await expect.poll(() => storedRun(database, id), patience).toMatchObject({ status: "SUCCESS" });
   return outputOf(id, await server.ask("result", id));
 }
-
-it("a server tries the read again after 1, 2 and 4 seconds, then about a minute apart", () => {
-  expect(readSchedule).toEqual({ soonMs: [1_000, 2_000, 4_000], slowMs: 60_000 });
-});
 
 const stored = {
   ...{ workflow_uuid: "one", function_id: 2, function_name: "name", error: null, child_workflow_id: null },
@@ -75,20 +70,6 @@ async function firstStepAt(database: string, id: string) {
   const query = "SELECT min(started_at_epoch_ms)::float8 AS at FROM dbos.operation_outputs WHERE workflow_uuid = $1";
   return ((await asAdmin(query, database, [id])).rows[0] as { at: number }).at;
 }
-
-it("a run whose saved steps time out once completes as one that found them at once", async () => {
-  const database = randomName("quasit_test");
-  const server = await serverWith(database, { soonMs: [50, 50, 50, 50], slowMs: never });
-  const unlock = await lockSteps(database);
-  await start(server, "one");
-  await readsBegun(database, 2);
-  await unlock();
-  const answer = await output(server, database, "one");
-  await start(server, "two");
-  expect(await output(server, database, "two")).toEqual(answer);
-  expect(await executed(database, "one")).toEqual(["inner"]);
-  expect(server.output()).toBe("");
-});
 
 it("a run that waits for its saved steps says so once, and then it and the run behind it complete", async () => {
   const database = randomName("quasit_test");

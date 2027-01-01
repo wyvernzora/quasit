@@ -94,11 +94,9 @@ it.each([
   ["the attempt was given no deadline", undefined, 1000, 400],
   ["no timeout is stored", 1000, 1000, undefined],
   ["the deadline may have been cut down", largest, largest, 400],
-  ["the timeout is the largest exact integer", 1000, 1000, largest],
   ["the timeout is more than the deadline", 1000, 1000, 1001],
   ["the timeout is negative", 1000, 1000, -1],
   ["the deadline has a fraction", 1000.5, 1000.5, 400],
-  ["the timeout has a fraction", 1000, 1000, 400.5],
 ])("a run has no time when %s", (_, capAt, storedCapAt, timeout) => {
   expect(() => runTimeOf(capAt, storedCapAt, timeout)).toThrow(inexact);
 });

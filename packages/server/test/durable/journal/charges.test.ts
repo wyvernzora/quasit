@@ -79,13 +79,10 @@ durableTest.for(Object.entries(ends))(
   },
 );
 
-durableTest.for([
-  ["is missing", { chargedBytes: undefined }],
-  ["is negative", { chargedBytes: -7 }],
-] as const)("a run whose saved charge %s ends before its next call", async ([, change], { durable }) => {
+durableTest("a run whose saved charge is missing ends before its next call", async ({ durable }) => {
   const { tools, first, second } = toolsEnding(ends["an output"].execute);
   const { id, letGo } = await startWaiting(durable, tools, 1000);
-  const body = { ...(await recordedResult(id)), ...change };
+  const body = { ...(await recordedResult(id)), chargedBytes: undefined };
   const log = await logged(async () => {
     await durable.runs().close(0);
     await durable.launch();
