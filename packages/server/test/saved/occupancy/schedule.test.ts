@@ -5,16 +5,13 @@ import { listClassifiedRuns } from "../../../dist/durable/history/summary/list.j
 import { postgresInterruptionStore } from "../../../dist/store/interruptions/store.js";
 import { scheduleSkips } from "../../../dist/store/schedules/start.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { isFree, scheduledRun, segmentsOf } from "../../support/saved/occupying.js";
+import { isFree, makeLate, scheduledRun, segmentsOf } from "../../support/saved/occupying.js";
 import { carryingOut, runningWorkspace } from "../../support/saved/run-host.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
 const withLetter: unknown = expect.objectContaining({ sent: expect.any(Object) as unknown });
-/** As if it were first claimed a minute from now, which the library knows by the time at which the run is to end. */
-const makeLate = `UPDATE dbos.workflow_status SET workflow_deadline_epoch_ms = workflow_timeout_ms + $2
-WHERE workflow_uuid = $1`;
 
 withPostgres("a run that a schedule started", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -26,7 +23,7 @@ withPostgres("a run that a schedule started", (url, databaseName) => {
     const workspace = await runningWorkspace(url(), opening);
     const { pool, server } = workspace;
     const runId = await scheduledRun(workspace, "errand");
-    await (isLate && pool.query(makeLate, [runId, Date.now() + 60_000]));
+    await (isLate && makeLate(workspace, runId));
     const { log, output } = await carryingOut(workspace);
     expect(await output(runId)).toEqual(expected);
 

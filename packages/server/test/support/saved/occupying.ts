@@ -46,6 +46,14 @@ export async function scheduledRun(workspace: RunningWorkspace, taskName: string
   return runId;
 }
 
+/** As if it were first claimed a minute from now, which the library knows by the time at which the run is to end. */
+export const makeLate = ({ pool }: RunningWorkspace, runId: string) =>
+  pool.query(
+    `UPDATE dbos.workflow_status SET workflow_deadline_epoch_ms = workflow_timeout_ms + $2
+    WHERE workflow_uuid = $1`,
+    [runId, Date.now() + 60_000],
+  );
+
 /** When the run occupied its workflow, in the order of its phases. */
 export async function segmentsOf({ pool }: Pick<RunningWorkspace, "pool">, runId: string) {
   const { rows } = await pool.query(

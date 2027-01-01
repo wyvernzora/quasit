@@ -1400,10 +1400,11 @@ nothing more and waits for what is being prepared or decided.
 
 ## Notices of failures
 
-`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. Nothing calls it
-yet: the served [failure notification](#failure-notification) is as before. `quasit_failure_event` keeps each failure
-with its time, its code, its IDs and the names that the notice says, as they were then. It keeps no message of an error,
-input, cursor or credential. `quasit_notice` keeps what was decided, and a failure without a row there is pending.
+`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. No server that is
+served opens it yet: the served [failure notification](#failure-notification) is as before. `quasit_failure_event` keeps
+each failure with its time, its code, its IDs and the names that the notice says, as they were then. It keeps no message
+of an error, input, cursor or credential. `quasit_notice` keeps what was decided, and a failure without a row there is
+pending.
 
 - `pendingFailures` lists what is pending in pages. Go on after the last of each page, whatever became of it, and start
   again from the first after the last page, since a failure can be stored late.
@@ -1411,6 +1412,29 @@ input, cursor or credential. `quasit_notice` keeps what was decided, and a failu
   live meanwhile it prepares again, three times in all. A failure task that is broken or does not take the notice leaves
   the failure pending, and the answer names what to repair.
 - `dismissNotice` lets an operator decide that nobody is told.
+
+`keepTelling` has all of this done for the runs of saved tasks, whenever the process dies:
+
+1. Each run that has ended is looked at once. Its failure, if it has one, is stored in the transaction that sets
+   `ended_seen_at` of its admission, so nothing depends on anybody having heard that it ended. How it ended is what
+   [a list of runs](#lists-and-statistics) says. The code of a run that failed by itself is that of the sealed end of its
+   root, and the names are those that it was admitted with. A run that is to be deleted is looked at like any other. One
+   whose rows the library does not have any more is only marked, since nothing says how it ended.
+2. Each failure that is pending is decided. One that is blocked holds up none after it, and is decided again once
+   something else is live. Only `notice_mismatch`, `input_refused` and `unrecordable` are of the one notice, which
+   nothing else can change. Anything else blocks them all, so the first that is found blocked by it answers for the
+   rest, and once a minute it is looked for again. `blocked()` answers which wait, and for what.
+
+It looks when it is opened, about once a second, and whenever its `look` is called. `onEnded` of
+[the host of the runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which a workflow may be
+given back, and neither waits for the other. Whoever stores the failure of anything but a run calls `ask`. A second
+finds nothing to do in two short reads. The log has one line for each decision, one when a failure begins to wait for a
+repair, with the codes of what blocks it, and one for what fails, as `notices_unavailable`, which is tried again. A
+listing of the library that has no answer after five seconds fails too, but the next one begins only when it has ended.
+So give it a client whose reads end, as that of `openSealedReads` does. After a commit whose outcome is not known it
+stops, as the lock of the server is lost with it. It needs the library's tables. Open it before the host and close it
+after that, before the stores: `close` waits for the run or the failure that is under way and leaves the rest to the
+next start.
 
 A decision is final: `admitted`, `dismissed` or `suppressed`, which is because there is no failure task (`disabled`) or
 it is the one that failed (`failure_task`). No failure is stored for a test or for a run that told of a failure, so look

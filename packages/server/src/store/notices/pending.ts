@@ -3,16 +3,24 @@ import type { Queryable } from "../queryable.js";
 
 import type { FailureEvent, FailureKey } from "./events.js";
 
-/** A failure that nothing is decided about. What is kept of it is not read, so that none can spoil a page. */
-export type PendingFailure = FailureKey & Pick<FailureEvent, "occurredAt">;
+/** A failure that nothing is decided about, with what a log says of it. */
+export interface PendingFailure extends FailureKey, Pick<FailureEvent, "occurredAt" | "reason"> {
+  /** The name of the task that failed. A workflow or a connection that is broken has none. */
+  readonly task: string | null;
+  /** The ID of the workflow that started the run that failed. */
+  readonly workflowId: string | null;
+}
 
 export interface PendingFailures {
   readonly limit: number;
   /** The last failure of the page before, whatever was decided of it. */
-  readonly after?: PendingFailure;
+  readonly after?: FailureKey & Pick<FailureEvent, "occurredAt">;
 }
 
-const readPending = `SELECT kind, subject, episode, occurred_at AS "occurredAt" FROM quasit_failure_event AS event
+// Only a source that fails has a `source`, and `task` is then its target.
+const readPending = `SELECT kind, subject, episode, occurred_at AS "occurredAt", reason,
+  coalesce(source, task) AS task, workflow_id AS "workflowId"
+FROM quasit_failure_event AS event
 WHERE (occurred_at, kind COLLATE "C", subject COLLATE "C", episode) > ($1::double precision, $2::text, $3::text, $4::bigint)
   AND NOT EXISTS (
     SELECT FROM quasit_notice AS notice

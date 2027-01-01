@@ -85,6 +85,10 @@ const inferenceTask = (name: string, of: string, tools: readonly unknown[] = [])
   ...createTask(name, "Send a letter, then answer.\n", tools),
   ...{ driver: "inference", options: JSON.stringify({ model: of }) },
 });
+/** Hands on the notice of a failure. */
+const notify = `import type { Context } from "./types.js";
+export default (notice: any, { tools }: Context) => tools.send(notice);
+`;
 const inNotes = { with: { namespace: "notes" } };
 const edits = [
   createTask("copy", "export default (input: any) => input;\n"),
@@ -111,6 +115,8 @@ const edits = [
     { alias: "clerk", select: "clerk" },
   ]),
   createTask("single", "export default () => ({ done: true });\n"),
+  { ...createTask("throwing", "export default (): any => { throw new Error('Not today'); };\n"), ...takingItems },
+  createTask("notify", notify, [{ alias: "send", select: "mail/send" }]),
   { op: "createCase", taskName: "errand", name: "sending", inputText: '{"z":1,"a":{"y":2,"b":3}}', fixtures: [] },
   { op: "createCase", taskName: "errand", name: "losing", inputText: "{}", fixtures: [] },
 ];
