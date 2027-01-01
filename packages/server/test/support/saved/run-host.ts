@@ -18,7 +18,7 @@ import { completed as completedSave, createTask, principal as actor } from "../d
 
 import { mail, secretKey } from "./operations.js";
 import { id } from "./saving.js";
-import { epoch, startingWorkspace, type StartingWorkspace } from "./starting.js";
+import { epoch, startingWorkspace, type StartingWorkspace, takingItems } from "./starting.js";
 
 const plain = { type: "object" } as const;
 /** The server's own tools that change something. */
@@ -51,7 +51,8 @@ async function mailServer() {
   return { present, meanwhile, calls, url: server.url, asked: () => server.received.length };
 }
 
-const errand = `export default async (input: object, { tools }: any) => {
+const errand = `import type { Context } from "./types.js";
+export default async (input: any, { tools }: Context) => {
   const child = await tools.child(input);
   const sent = await tools.send(input);
   await tools.keep({ key: "k", value: { n: 1 } });
@@ -73,13 +74,16 @@ const lent = `export default async (input: object, { tools }: any) => {
 `;
 const inNotes = { with: { namespace: "notes" } };
 const edits = [
-  createTask("copy", "export default (input: object) => input;\n"),
-  createTask("errand", errand, [
-    { alias: "child", select: "copy" },
-    { alias: "send", select: "mail/send" },
-    { alias: "keep", select: "kv/set", ...inNotes },
-    { alias: "kept", select: "kv/get", ...inNotes },
-  ]),
+  createTask("copy", "export default (input: any) => input;\n"),
+  {
+    ...createTask("errand", errand, [
+      { alias: "child", select: "copy" },
+      { alias: "send", select: "mail/send" },
+      { alias: "keep", select: "kv/set", ...inNotes },
+      { alias: "kept", select: "kv/get", ...inNotes },
+    ]),
+    ...takingItems,
+  },
   createTask("pair", letters, [{ alias: "send", select: "mail/send" }]),
   createTask("lent", lent, [
     { alias: "claim", select: "lease/claim" },
@@ -100,13 +104,18 @@ type Mail = Readonly<Record<string, unknown>>;
 export async function runningWorkspace(url: string, opening: ReturnType<typeof decisions>) {
   const server = await mailServer();
   const workspace = await startingWorkspace(url, opening);
-  const { answers, installing, mailId, offer, proven, publish, requesting, save, workflowId } = workspace;
+  const { answers, installing, mailId, offer, operating, proven, publish, requesting, save, workflowId } = workspace;
   const more = Object.entries(changingIds).flatMap(([name, toolId]) => {
     const tool = privateTools.get(name);
     return tool ? [{ id: toolId, tool }] : [];
   });
   const tools = [...requesting.tools, ...more];
   Object.assign(requesting, { tools });
+  const contracts = tools.map(({ id: toolId, tool: { contract } }) => ({ ...contract, id: toolId }));
+  Object.assign(operating.contracts, {
+    builtins: (ids: readonly string[]) =>
+      Promise.resolve({ generation: "1", tools: contracts.filter(one => ids.includes(one.id)) }),
+  });
   offer(
     mailId,
     "mail",

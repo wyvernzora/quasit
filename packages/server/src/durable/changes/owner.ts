@@ -59,6 +59,14 @@ export function runOwner(id: string): RunOwner {
   return { kind: "run", id, claim: requireOwnerXid(id) };
 }
 
+/** As `runOwner`, for the run itself between its steps, of which it may have none yet. */
+export function ownerBetweenSteps(id: string): RunOwner {
+  if (!DBOS.isInWorkflow() || DBOS.workflowID !== id) {
+    throw new OutsideRunError("Only the run itself can be asked for its claim, between its steps");
+  }
+  return { kind: "run", id, claim: requireOwnerXid(id) };
+}
+
 /**
  * The lock that the library takes for a step's result. A cancellation or a takeover waits for it, so either it comes
  * first and this finds no row, or the change is committed before it.

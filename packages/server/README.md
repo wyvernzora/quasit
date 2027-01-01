@@ -824,21 +824,22 @@ queue of live runs and that of tests. Nothing opens it yet. It has the one body 
 1. **What the run was asked** is in the argument, but for a test of a saved case, whose case is read for that. A run
    that is marked as interrupted does not need it. One that has saved steps needs nothing else, and ends by them even
    if its admission, its tasks or its settings are gone.
-2. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
-   that is to be deleted end here.
-3. **What started it.** A run of a schedule or of a poll ends here, since nothing decides yet whether the one is too
-   late or takes over the claims of the other.
+2. **What started it.** A run of a poll ends here, since nothing takes over its claims yet.
+3. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
+   that is to be deleted end here. A run of a workflow [is entered there](#what-a-run-occupies-of-its-workflow) in the
+   same transaction. One that a schedule started too late or too early ends here as succeeded, with an empty result: it
+   has no step, asks no connection for its tools and begins no task. The history shows it as skipped.
 4. **Its tasks** are loaded. A run that reaches a task that asks a model ends here.
 
 One process reads for one run at a time, as the saved versions of one can take 96 MiB. A database that is away is
 waited for. What is wrong with one run ends that run alone, with a code for whoever sees it. Its line in the log has the
 kind of [damage](#what-a-run-of-saved-versions-was-made-from) in `damage`, unless the argument does not open:
 
-| Code                                      | Damage                                                                                              |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `record_key_missing`, `record_unreadable` | The argument does not open.                                                                         |
-| `run_unsupported`                         | `unknown_driver`, `unknown_abi`, `other_tool` and, for the third of these steps, `undecided_start`. |
-| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned` and `workflow_mismatch` of the second.            |
+| Code                                      | Damage                                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `record_key_missing`, `record_unreadable` | The argument does not open.                                                                          |
+| `run_unsupported`                         | `unknown_driver`, `unknown_abi`, `other_tool` and, for the second of these steps, `undecided_start`. |
+| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned`, `workflow_mismatch` and `no_place` of the third.  |
 
 A run has each connection by the name that it was admitted with. The connections are those of
 [the live settings](#installation-of-what-is-live), by their IDs. `runConnections` is the one place that knows both, so
@@ -846,6 +847,18 @@ a run goes on when a connection is renamed. They are given by `installGuarded`, 
 [ask before each request](#a-check-before-each-request), and the host takes no others. A call waits while its
 connection is installed anew. One whose connection was removed, lost its secret or cannot be built fails at once, as an
 access that was withdrawn does, and the task can go on.
+
+### What a run occupies of its workflow
+
+Admission gives a run of a workflow a row in `quasit_workflow_occupancy`, as `queued`. `src/saved/occupancy/` keeps it
+from there. A test, a task that somebody ran and a notice of a failure are of no workflow, and have none.
+
+A run that has saved nothing is entered [as its admission is compared](#how-a-run-of-saved-tasks-is-carried-out), and a
+run of a schedule is [told there whether it runs](#decisions-of-schedules): its row becomes `running`. A run that was
+entered already goes on in that row. One that nobody gave a row is damaged, as `no_place`.
+
+Every transaction here locks the workflow before the run. The changes of a run wait for its row while they hold
+what an activation waits for, and an activation has the workflow.
 
 ### What a run may use
 
@@ -1217,9 +1230,10 @@ only tests create it yet.
 
 ## Decisions of schedules
 
-`src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Nothing calls
-it yet: the served [workflows](#workflows) keep the next time of a schedule in memory, and store nothing of it. It has
-two tables, and `discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
+`src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only
+[the entry of a run](#what-a-run-occupies-of-its-workflow) calls it yet: the served [workflows](#workflows) keep the
+next time of a schedule in memory, and store nothing of it. It has two tables, and `discarded_through` in
+`quasit_workflow_guard`, up to which slots were given up:
 
 | Table                      | What it holds                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
@@ -1239,8 +1253,8 @@ writes takes the session of one `decide`.
    was busy or refused until its timer decides a later one. After that, it refuses the slot, for whichever reason then
    applies, and no run comes of it either way.
 2. `decideFirstEntry` compares the slot of a run with the time of its first claim, and tells it to `run`, or to `skip` if
-   the two are too far apart. Asked again, it answers the same. It locks the workflow alone, and leaves the occupancy to
-   its caller, who enters the run there in the same transaction.
+   the two are too far apart. Asked again, it answers the same. It rejects a run that is recorded for another workflow or
+   slot than its argument names. Its caller has locked the workflow, and enters the run there in the same transaction.
 3. `discardSlots` raises `discarded_through`, but never as far as a slot that could still be decided. Only then may
    decisions up to there be deleted. Nothing deletes any yet.
 4. `previewSlots` names the next slots and what holds any of them back after the clock of the database went back.

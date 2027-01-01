@@ -1,4 +1,4 @@
-import { evaluateRun, type EvaluationHost, type TaskCatalog, type TestPlan } from "@quasit/core";
+import { evaluateRun, type EvaluationHost, type JsonObject, type TaskCatalog, type TestPlan } from "@quasit/core";
 
 import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
@@ -38,8 +38,11 @@ export interface PreparedRun {
   readonly envelope: (reading: Reading) => Promise<RunAsked>;
   /** The revision of the root that it was admitted with. */
   readonly revision: string | undefined;
-  /** Read all else of the run. It must record no step, and is called only once the run's saved steps were read. */
-  readonly load: (reading: Reading) => Promise<LoadedRun>;
+  /**
+   * Read all else of the run, or answer nothing for one that is to do nothing, which then ends as succeeded. It must
+   * record no step, and is called only once the run's saved steps were read.
+   */
+  readonly load: (reading: Reading) => Promise<LoadedRun | undefined>;
 }
 
 export interface LoadedRun {
@@ -92,7 +95,12 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
         return result;
       }
       lineOf = preparationLine;
-      const loaded = { envelope: await prepared.envelope(reading), ...(await load(reading)) };
+      const envelope = await prepared.envelope(reading);
+      const carried = await load(reading);
+      if (!carried) {
+        return await sealedEnd({ id, keys, maxBytes: envelope.limits.maxBytes }, {});
+      }
+      const loaded = { envelope, ...carried };
       lineOf = failureLine;
       const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
       await refuseStopped(id, reading);
@@ -106,16 +114,20 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       if (reading.closing.aborted) {
         await park();
       }
-      if (stopsRun(error)) {
-        throw error;
-      }
-      const line = lineOf(id, error);
-      if (line) {
-        log(line);
-      }
-      throw safeFailure(error);
+      throw toldFailure(error, lineOf(id, error), log);
     }
   };
+}
+
+/** What the library is to be given of an error that ended the run, which the log is told of unless the library stops it. */
+function toldFailure(error: unknown, line: LogEntry | undefined, log: Evaluating["log"]) {
+  if (stopsRun(error)) {
+    return error;
+  }
+  if (line) {
+    log(line);
+  }
+  return safeFailure(error);
 }
 
 /** How a run reads, until what leaves it to the next launch. That is the cutoff once the run begins to save its steps. */
@@ -217,6 +229,11 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
       ),
     { stopping, revoke },
   );
+  return sealedEnd({ id, keys, maxBytes }, output);
+}
+
+/** The result of a run that succeeded. */
+function sealedEnd({ id, keys, maxBytes }: Pick<Attempt, "id" | "keys"> & { maxBytes: number }, output: JsonObject) {
   const body = { at: Date.now(), status: "succeeded" as const, output };
   return sealFrame({ kind: "close", path: "0" }, body, { keys, lineage: id, maxBytes: ceilingsFor(maxBytes).frame });
 }

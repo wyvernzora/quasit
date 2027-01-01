@@ -46,7 +46,8 @@ export const clockId = id("b1");
 export const storeId = id("b2");
 const stored = privateTools.get("kv/get") ?? clock;
 
-const takingItems = {
+/** What a task takes that a workflow starts. */
+export const takingItems = {
   inputSchemaText: JSON.stringify({
     type: "object",
     properties: { items: { type: "array", items: plain }, tone: { type: "string" } },

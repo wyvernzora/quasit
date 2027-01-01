@@ -24,6 +24,8 @@ export type RunDamage =
   | "damaged_record"
   /** Nothing was kept beside the run when it was queued, or it is gone. */
   | "not_admitted"
+  /** It is of a workflow and does not occupy it, or does not any more, though it has not ended. */
+  | "no_place"
   /** It was decided that the run goes, whatever is left of it. */
   | "deletion_planned"
   /** It reaches a task of a driver that this server does not carry out. */

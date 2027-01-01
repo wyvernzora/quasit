@@ -1,6 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
+import { principal } from "../../support/durable/saves.js";
 import {
   carryingOut,
   input,
@@ -17,7 +18,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const admission = "quasit_run_admission";
 
 interface Row {
-  /** Which task is the root, or nothing for the scheduled start of the workflow. */
+  /** Which task is the root, or nothing for a start of the workflow. */
   readonly task?: string;
   /** What is done to what is stored once the run is queued, whose ID is the first value. */
   readonly sql?: string;
@@ -47,13 +48,17 @@ const rows: Readonly<Record<string, Row>> = {
   },
   "a task that asks a model": { task: "prompted", code: "run_unsupported", damage: "unknown_driver" },
   "a tool that this server does not have": { task: "ticking", code: "run_unsupported", damage: "other_tool" },
-  "a start by a schedule": { task: "", code: "run_unsupported", damage: "undecided_start" },
+  "no place in its workflow": {
+    task: "",
+    sql: "DELETE FROM quasit_workflow_occupancy WHERE execution_id = $1",
+    ...{ code: "run_damaged", damage: "no_place" },
+  },
 };
 
 /** What the run of this row is started for. */
 const startFor = (workspace: RunningWorkspace, { task = "single" }: Row) =>
   task === ""
-    ? ({ kind: "schedule", workflowId: workspace.workflowId, at: Date.now() } as const)
+    ? ({ kind: "workflow", workflowId: workspace.workflowId, actor: principal } as const)
     : startOf(workspace, task);
 
 withPostgres("a run of saved tasks that cannot be carried out", (url, databaseName) => {

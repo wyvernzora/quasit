@@ -1,24 +1,22 @@
 import type { TaskDriver } from "@quasit/core";
 
-import { digestOf } from "../../durable/admission/catalog.js";
 import type { Evaluating, LoadedRun, RunAsked } from "../../durable/evaluation.js";
 import { openSavedRun } from "../../durable/frames/saved-run/argument.js";
-import type { SavedRunBody } from "../../durable/frames/saved-run/body.js";
 import { askedOf, loadedRun } from "../../durable/host/loaded.js";
 import type { KeyRing } from "../../durable/key-ring.js";
 import { type Reading, readPatiently } from "../../durable/patient-read.js";
 import { oneAtATime, type Queue } from "../../server/one-at-a-time.js";
 import { isPassing } from "../../store/failure.js";
 import type { Queryable } from "../../store/queryable.js";
-import { admissionOf } from "../../store/saved/admitted/runs.js";
 import { savedEnvelope } from "../load/envelope.js";
 import { loadRun } from "../load/run.js";
-import { requireAdmitted } from "../read/argument.js";
+import { enterWorkflow } from "../occupancy/enter.js";
 import { readCase } from "../read/case.js";
 import { refusalIn, RunRefusal } from "../read/refusal.js";
 import type { ServerTool } from "../start/start.js";
 
 import { type ReachedHost, savedOutside } from "./outside.js";
+import { refuseUnadmitted, type TakenRun } from "./taken.js";
 
 /** What the server has now. It can only carry out what a run was admitted with, and has no say in that. */
 export interface SavedPreparingHost extends ReachedHost {
@@ -28,13 +26,6 @@ export interface SavedPreparingHost extends ReachedHost {
   readonly tools: readonly ServerTool[];
   /** The driver of TypeScript tasks. */
   readonly driver: TaskDriver;
-}
-
-/** A run that was taken off its queue. */
-interface TakenRun {
-  readonly id: string;
-  readonly sealed: string;
-  readonly body: SavedRunBody;
 }
 
 const waiting = { msg: "run waiting for its saved versions", code: "saved_versions_unavailable" };
@@ -70,42 +61,38 @@ function askingOnce(host: Preparing, run: TakenRun) {
   return (reading: Reading) => (asked ??= read(reading));
 }
 
-/** Refuse an argument that is not the one by which the run was admitted, and a run that is to be deleted. */
-async function refuseUnadmitted({ id, sealed, body }: TakenRun, db: Queryable) {
-  const admission = await admissionOf(db, id);
-  if (!admission) {
-    throw new RunRefusal("not_admitted");
-  }
-  if (admission.isDeletionPlanned) {
-    throw new RunRefusal("deletion_planned");
-  }
-  requireAdmitted({ digest: digestOf(sealed), selectors: body.selectors }, admission);
-  if (body.workflow !== admission.workflowId) {
-    throw new RunRefusal("workflow_mismatch");
-  }
-}
-
 /**
- * Refuse a run of a schedule, of which it is not decided whether it is too late, and one of a poll, whose claims nobody
- * holds for it. What decides on the one and takes over the other goes in the place of this.
+ * Refuse a run of a poll, whose claims nobody holds for it. What takes them over goes in the place of this.
  */
 function refuseUndecided({ body: { start } }: TakenRun) {
-  if (start.kind === "schedule" || start.kind === "poll") {
+  if (start.kind === "poll") {
     throw new RunRefusal("undecided_start");
   }
 }
 
-/** Read all else of a run that has saved nothing. */
+/** Whether a run that has saved nothing is to do anything. One of a workflow is entered there. */
+async function isToRun(host: Preparing, run: TakenRun, reading: Reading) {
+  const { workflow: workflowId } = run.body;
+  if (workflowId === null) {
+    await readSaved(host, run, () => refuseUnadmitted(run, host.db), reading);
+    return true;
+  }
+  return (await enterWorkflow(host.changes.sessions, { run, workflowId }, reading)) === "run";
+}
+
+/** Read all else of a run that has saved nothing, or nothing if it is not to do anything. */
 async function loaded(
   host: Preparing,
   run: TakenRun,
   { limits, test }: RunAsked,
   reading: Reading,
-): Promise<LoadedRun> {
+): Promise<LoadedRun | undefined> {
   const { db, tools, driver } = host;
   const { id, body } = run;
-  await readSaved(host, run, () => refuseUnadmitted(run, db), reading);
   refuseUndecided(run);
+  if (!(await isToRun(host, run, reading))) {
+    return undefined;
+  }
   const saved = await readSaved(host, run, () => loadRun({ db, tools, drivers: ["typescript"] }, body), reading);
   const outside = savedOutside(host, { id, body, live: test?.live, reading }, saved);
   // Core takes no run with a binding that is not granted, so a test binds also what it may not call.
