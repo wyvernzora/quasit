@@ -67,7 +67,8 @@ it("a host that goes on after a request was made sends nothing more for the run"
   const { acquired, released } = (await server.ask("leases")) as { acquired: number; released: number };
   expect(released).toBe(acquired);
   expect(server.output()).not.toContain('"level":"error"');
-  expect(server.output()).not.toContain("ada");
+  // As a word, since the ID of a run can have these letters.
+  expect(server.output()).not.toMatch(/\bada\b/);
 });
 
 it("a run that is asked to be cancelled while it is queued never begins, and the next one does", async () => {
