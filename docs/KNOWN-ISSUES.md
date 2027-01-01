@@ -917,51 +917,34 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   Only an older server that follows a newer one meets it, and nothing has a second form yet
   (`packages/server/src/store/saved/validation/feedback.ts`). A fix would ask for the check again.
 - **The tree of a durable run is built by recursion over nested calls.** `invocationNode` and
-  `isPending` in `packages/server/src/durable/history/tree/build.ts` call themselves once for each
-  level of nesting, and `isDeepStrictEqual` in `evidence.ts` beside it does so for each level of a
-  repeated payload. A run whose calls nest a thousand or more deep, or a repeated fact with a payload
-  nested that deep, can exceed the stack, and the build then throws. Nothing uses the tree yet. A fix
-  would walk the calls with a loop and bound the depth of a payload that is compared.
+  `isPending` in `packages/server/src/durable/history/tree/build.ts` call themselves once for each level
+  of nesting. A run whose calls nest a thousand or more deep can exceed the stack, and the build then
+  throws. The server does not show the tree yet. A fix would walk the calls with a loop.
 - **The token totals of a run tree can pass the largest safe integer.** `addCounts` in
-  `packages/server/src/durable/history/tree/usage.ts` adds the counts of every attempt as plain
-  numbers. A sum beyond `Number.MAX_SAFE_INTEGER` loses precision, and the total still says that it is
-  complete. Nothing uses the tree yet. A fix would mark such a total incomplete.
-- **A partial usage that a later report corrects flags its invocation.** `takeAttempt` in
-  `packages/server/src/durable/history/tree/usage.ts` takes two reports of one attempt as agreeing
-  only where every count that both state is equal. A turn that states a lower count than the final
-  one, as a stream that was cut off can, makes the invocation incomplete, and the first counts stand.
-  Nothing uses the tree yet. A fix would let a complete report replace a partial one.
-- **The tree of a run does not compare the status of the run with the end of its root call.**
-  `buildRunTree` in `packages/server/src/durable/history/tree/build.ts` shows a summary that says
-  `succeeded` over a root call that ended as failed, and does not mark the run incomplete. Nothing
-  uses the tree yet. A fix would flag a run whose summary and root call disagree.
-- **The name, driver and error code of an invocation are shown whatever the disclosure says.**
-  `invocationNode` in `packages/server/src/durable/history/tree/build.ts` holds back only payloads and
-  conversations. The fields of the run's summary pass in the same way. Nothing uses the tree yet. A
-  fix would decide which of these a viewer may see who may not see payloads.
-- **An invocation with a retry is flagged while it runs unless its first attempt is told too.**
-  `isUnbroken` in `packages/server/src/durable/history/tree/usage.ts` wants the attempts of an
-  invocation to run from zero without a gap, and a retry tells only of the attempt that it leads to. A
-  reader that reports a failed attempt only when the invocation ends makes every retried invocation
-  `incomplete` until then. Nothing reads facts for the tree yet. A fix would have the reader report a
-  failed attempt with its retry.
-- **A turn or retry that is first told after the end of its invocation is added without a flag.**
-  `addTurn` and `addRetry` in `packages/server/src/durable/history/tree/evidence.ts` do not look at
-  whether the invocation has closed. If the close listed the attempt, only a difference in usage
-  shows. Nothing uses the tree yet. A fix would flag an invocation that gets a new turn or retry after
-  its close.
-- **Retries that are told out of order do not flag their invocation.** `addRetry` in
-  `packages/server/src/durable/history/tree/evidence.ts` checks a retry against the turns, not against
-  the retries before it. A turn at attempt 0, retries to attempts 2 and then 1, and a close with the
-  usage of all three give a node without `incomplete` and a complete total. A first turn with the
-  index -1 passes too, since the comparison starts from -1. The totals are what the facts state.
-  Nothing uses the tree yet. A fix would want each retry above the last one, and the first turn at
-  index 0.
-- **Two closes of one invocation that disagree about its attempts do not flag it.**
-  `packages/server/src/durable/history/tree/evidence.ts` compares two closes without their `attempts`,
-  and `takeAttempt` accepts any attempt number that it has not seen. A close without attempts followed
-  by one that lists attempt 0 leaves the run complete, though the first said there were none. Nothing
-  uses the tree yet. A fix would compare the lists of attempts of two closes.
+  `packages/server/src/durable/history/tree/usage.ts` adds the counts of every attempt as plain numbers.
+  A sum beyond `Number.MAX_SAFE_INTEGER` loses precision, and the total still says that it is complete.
+  The server does not show the tree yet. A fix would mark such a total incomplete.
+- **The tree of a durable run does not say when the call of a tool ended.** The saved result has only
+  the time at which its call was issued, so `closeFact` in
+  `packages/server/src/durable/history/tree/steps.ts` leaves `finishedAt` out. Every message has the
+  time of its request. The server does not show the tree yet. A fix would read the times that the
+  library keeps of its steps.
+- **The last answer of an agent looks unanswered in the tree of its run.** That an answer was accepted
+  is in no saved step, so the last turn that `packages/server/src/durable/history/tree/requests.ts`
+  builds ends with the call of `submit_response`. The server does not show the tree yet. A fix would
+  have the console take that call as the end.
+- **No call of a batch has its `callId` in the tree of a run if one of them was refused before it was
+  called.** No saved step says which one that was, so `nameCalls` in
+  `packages/server/src/durable/history/tree/requests.ts` names none. The same holds while only some of
+  them were made. The server does not show the tree yet. A fix would save the ID that the model gave
+  with each call, as a field that older runs do not have.
+- **A call that was going to be refused can be marked as one that may have had an effect.** If the
+  process ends between such a call and its saved refusal, `canReachOutside` in
+  `packages/server/src/durable/history/tree/steps.ts` sees a call without an answer. A change of what
+  the server stores that had its turn, but was not committed when the time of its task ended, as while
+  it waited for a lock in the database, is marked too, since its saved result does not say whether the
+  commit was sent. The mark says too much then and never too little. The server does not show the tree
+  yet. A fix would save the refusal with the call, and with the result whether the commit was sent.
 - **The key-value store on the lock session reads its clock before its statement has its turn.**
   `postgresKeyValueStore` in `packages/server/src/store/key-values/store.ts` takes the time when its
   own queue starts an operation. On the lock session the statement then waits behind a decision, for
@@ -1559,10 +1542,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   task that catches the `timeout` and makes the call again makes the change twice. A lease that such a
   claim won stays with the run though no task was told of it: a claim of the same key answers nothing
   for it, and once it has expired every later write of the run fails with `lease_lost`. A reviewer saw
-  it with a commit slowed to 3 s under a task with 2.5 s. A `timeout` never says that nothing
-  happened, for a call to a connection either, and the server's README says so. A fix that stops the
-  run would have to compare the deadline where core does, since core reads the clock and not the
-  signal.
+  it with a commit slowed to 3 s under a task with 2.5 s. A `timeout` never says that nothing happened,
+  for a call to a connection either, and the server's README says so. A fix that stops the run would
+  have to compare the deadline where core does, since core reads the clock and not the signal. The tree
+  of a run marks such a call.
 - **A run that stored something outside the database is never proven gone.** The library leaves the rows
   of `external_objects` when it deletes a workflow, so `packages/server/src/durable/maintenance/look.ts`
   finds them each time and the workflow is never answered as `gone`. The server configures no external
@@ -2275,12 +2258,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   to.
 - **The tests of the store of model spend leave three things open.** Every case in
   `packages/server/test/store/spend/store.test.ts` passes without any one of the checks of a
-  reservation's input (`validText` on the grant, on the ID and on the path, `validCount` on the
-  attempt, `validAmounts`, the check of `boundTokens`), and with `reserved_at` stored in seconds,
-  which nothing reads yet. And when `untilBlocked` of `sessions.ts` gives up, the cleanup rolls the
-  waiting session back before the one that holds the lock, so the test ends only after the ten seconds
-  of the hook. The code is right in each. A fix would add a row for each refused input, read the
-  column, and release the blocking session first.
+  reservation's input (`validText` on the grant, on the ID and on the path, `validCount` on the attempt,
+  `validAmounts`, the check of `boundTokens`), and with `reserved_at` stored in seconds, where only the
+  sum by hour reads it, whose test writes its records itself. And when `untilBlocked` of `sessions.ts`
+  gives up, the cleanup rolls the waiting session back before the one that holds the lock, so the test
+  ends only after the ten seconds of the hook. The code is right in each. A fix would add a row for each
+  refused input, read the column, and release the blocking session first.
 - **The tests of workflow occupancy leave four things open.** All 20 tests under
   `packages/server/test/store/occupancy` pass with `quasit_workflow_occupancy_open` made an ordinary
   index in place of a unique one (`packages/server/src/store/occupancy/schema.ts`), with a repeated
@@ -2351,13 +2334,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   saved version of a task requires. No test requires the restore epoch to be decimal
   text. A route that needs one of these has to define it first. A fix would add each pair with the
   route that answers it.
-- **Three rules of a run tree have no test of their own.** In
-  `packages/server/test/durable/history/tree/build.test.ts` the case of a retry to the attempt of an
-  earlier turn uses attempt 0, which the rule `retry.attempt > 0` refuses as well: turns 0 and 1 and a
-  retry to attempt 1 would hold the check against earlier turns. No case has a fractional attempt, so
-  `Number.isInteger` in `usage.ts` can go: attempts 0 and 0.5 would hold it. The case of a missing
-  turn also lacks attempt 0, which is what flags it: index 0 with attempt 0 and then index 2 with
-  attempt 1 would hold the rule of the index. With each check removed, every test passes.
 - **No test renders the three field components of a task.** The tests of
   `packages/web/src/task/fields/` cover `link.ts` and `text.ts`. `link-field.tsx`, `text-field.tsx`
   and `versions.tsx` are rendered by none, so a component that passed the wrong text to
