@@ -270,9 +270,9 @@ const untyped = [
 
 /**
  * A line of code, not of a comment, that types something as `unknown`; a map of free values is one such line. A property
- * of that name is none.
+ * of that name is none, nor is the text `'unknown'` as a value.
  */
-const untypedProperty = /^(?!\s*(\/?\*|\/\/)).*\bunknown\b(?!\??:)/;
+const untypedProperty = /^(?!\s*(\/?\*|\/\/)).*(?<!')\bunknown\b(?!\??:)/;
 
 test("a generated type gives each property the type the document gives it", async () => {
   const types = join(import.meta.dirname, "..", "src", "generated", "types");
