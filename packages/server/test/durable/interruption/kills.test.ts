@@ -165,8 +165,8 @@ it("a call without a result is found though a call made beside it was saved afte
   const besideTool = await host.start(both("desk/second"), { before: 4 });
   await host.stopped(besideTool, "4 4:4:0/0:result");
   await host.saved(besideTool, [...begun, "3 4:4:0/0:call", "5 4:4:0/1:call"]);
-  // Both were answered, which no saved step says.
-  expect(calls(desk)).toEqual(["first", "first"]);
+  // All were answered, which no saved step says: the second of two tools was called beside the first.
+  await expect.poll(() => calls(desk).toSorted(), patience).toEqual(["first", "first", "second"]);
   await host.kill();
   expect((await host.decisions()).ends).toEqual([interrupted(mark), interrupted({ ...mark, count: 2 })]);
 });

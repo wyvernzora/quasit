@@ -25,7 +25,7 @@ it("makes the calls of a run one at a time, each to its end, in the order they w
   expect(log).toEqual(["a", "c", "a", "b"].flatMap(name => ["begin " + name, "end " + name]));
 });
 
-it("starts a call only when its open is durable", async () => {
+it("starts a call only when its open is durable, also one that may begin before its turn", async () => {
   const memory = memoryJournal();
   const store = Promise.withResolvers<undefined>();
   const asked = Promise.withResolvers<undefined>();
@@ -40,8 +40,8 @@ it("starts a call only when its open is durable", async () => {
       return body;
     },
   };
-  const made = world({ root: together(["a", {}]) });
-  const { result } = attemptOn(made, journal);
+  const { tools = [], ...made } = world({ root: together(["a", {}]) });
+  const { result } = attemptOn({ ...made, sources: [{ name: "t", list: () => Promise.resolve(tools) }] }, journal);
   await Promise.race([asked.promise, result]);
   await setImmediate();
   await setImmediate();

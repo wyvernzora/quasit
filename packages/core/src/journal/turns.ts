@@ -1,10 +1,23 @@
-import { type Replay, type Taken, unlessAborted } from "./replay.js";
+import { callerOf, type Replay, type Taken, unlessAborted } from "./replay.js";
 
 /** Something that waits to go on, at the place of its call in the run. */
 export interface Turn {
   readonly path: string;
   /** What it needs next is in the journal, so it may go on before every saved position is matched. */
   readonly isSaved: boolean;
+  begin(): void;
+  /** Absent if the call does all in its turn, and those of the same task after it wait for that. */
+  readonly early?: EarlyStart;
+}
+
+interface EarlyStart {
+  /**
+   * How many calls of the task, from the one that has its turn on, may have begun what they do outside of the run. Each
+   * counts, also one that does nothing there, such as one that is saved. So a later evaluation, for which more is saved,
+   * begins nothing that had no place before.
+   */
+  readonly places: number;
+  /** Begin what the call does outside of the run, unless it was begun. */
   begin(): void;
 }
 
@@ -13,8 +26,9 @@ const { compare } = new Intl.Collator("en", { numeric: true });
 
 /**
  * Lets one call of a run go on at a time. Once every call and task that was going on rests, the oldest that may go on
- * has its turn. Nothing new starts while a saved position is unmatched, so calls that need nothing new go first until
- * then. If there are none, nothing can reach what is left.
+ * has its turn, and calls of its task right after it may begin what they do outside of the run. They are answered in
+ * their turns all the same. Nothing new starts while a saved position is unmatched, so calls that need nothing new go
+ * first until then. If there are none, nothing can reach what is left.
  */
 export class Turns {
   #waiting: Turn[] = [];
@@ -70,11 +84,25 @@ export class Turns {
   #pass() {
     const next = this.#waiting.find(({ isSaved }) => isSaved || this.replay.isCaughtUp);
     if (next) {
+      if (this.replay.isCaughtUp) {
+        this.#beginEarly(next);
+      }
       this.#waiting.splice(this.#waiting.indexOf(next), 1);
       this.resume(next.path);
       next.begin();
     } else {
       this.replay.expectAllMatched();
+    }
+  }
+
+  /** All that comes before these calls in the run has ended, and the caller issues nothing until it has an answer. */
+  #beginEarly({ path, early }: Turn) {
+    const caller = callerOf(path);
+    for (const turn of this.#waiting.slice(0, early?.places ?? 0)) {
+      if (!turn.early || callerOf(turn.path) !== caller) {
+        return;
+      }
+      turn.early.begin();
     }
   }
 }

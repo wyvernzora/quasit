@@ -4,10 +4,13 @@ import { deliver } from "./outcome.js";
 import type { CallOutcome } from "./port.js";
 import type { Turn, Turns } from "./turns.js";
 
-export interface PendingCall extends Pick<Turn, "isSaved" | "path"> {
+export interface PendingCall extends Omit<Turn, "begin"> {
   /** `leave` lets the caller go on with what the call of a task then ends with, while the task still stops. */
   readonly answer: (leave: () => void) => Promise<JsonObject>;
-  /** End the call without an effect, since its caller has ended. One that was refused before keeps its refusal. */
+  /**
+   * End the call, since its caller has ended. It has no effect, unless that was begun early, which is then waited for. One
+   * that was refused before keeps its refusal.
+   */
   readonly cancel: () => Promise<unknown>;
   /**
    * Of the call of a task that was stopped, or whose caller was: take all the closes that are left in it at once, its own
@@ -94,7 +97,7 @@ export class CallQueue {
     return reply;
   }
 
-  /** Those that never began end without an effect, in the order they were issued. */
+  /** Those that had no turn end in the order they were issued. */
   async #endCalls() {
     this.turns.withdraw(this.#waiting);
     await this.#allEnded();

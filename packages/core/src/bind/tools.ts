@@ -66,7 +66,7 @@ export function compileContract(tool: HostTool) {
 /** A contract that a source listed is the source's fault. Its error can carry server text, so only the name shows. */
 export function bindHost(tool: HostTool, source: string | undefined) {
   try {
-    return { tool, ...compileContract(tool) };
+    return { tool, ...(source !== undefined && { source }), ...compileContract(tool) };
   } catch (error) {
     if (source === undefined) {
       throw error;

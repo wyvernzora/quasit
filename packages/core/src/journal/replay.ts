@@ -59,7 +59,7 @@ export async function unlessAborted<T>(
   }
 }
 
-const callerOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+export const callerOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
 
 /**
  * Matches the positions of one evaluation with those its journal has saved. A difference, a failure of the journal or

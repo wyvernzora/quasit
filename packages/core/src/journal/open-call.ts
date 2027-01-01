@@ -10,7 +10,7 @@ import { endOf, type TimeBounds } from "./time.js";
 import type { Turns } from "./turns.js";
 
 /** What the journal holds of a task's turn. */
-export interface Entered extends Recorded<"enter"> {
+interface Entered extends Recorded<"enter"> {
   /** An earlier attempt had recorded it. */
   readonly isSaved: boolean;
 }
@@ -29,6 +29,7 @@ export interface OpenedCall {
 type Run = (opened: OpenedCall) => Promise<JsonObject>;
 type Effect = () => Promise<JsonObject>;
 type Place = Pick<JournalStep, "path" | "subject">;
+type Opening = Taken<Recorded<"open">>;
 
 /** What a call sends, or why it was refused before it could run. */
 export interface Sent {
@@ -42,13 +43,20 @@ export interface Sent {
   readonly answer?: AnswerCharge;
 }
 
-type EndCall = (run: Effect) => Promise<CallOutcome>;
+/** Each gets when the call was issued. */
+type EarlyWork = (at: number) => Promise<unknown>;
+type EndCall = (run: (at: number) => Promise<JsonObject>) => Promise<CallOutcome>;
 type Close = (outcome: CallOutcome) => Taken<Recorded<"close">>;
 
 export interface OpenCall {
   /** The journal holds what the call needs to go on: a host tool's result, or a task's open. */
   readonly isSaved: boolean;
-  /** End the call with what `run` does, or with what the journal holds of it. */
+  /** Do this before the call has its turn, as soon as its open is durable. Only the call of a host tool has it. */
+  readonly beginEarly?: (work: EarlyWork) => void;
+  /**
+   * End the call with what `run` does, or with what the journal holds of it. Settles only once what was begun early has
+   * ended, also if the evaluation stopped.
+   */
   readonly end: (run: Run) => Promise<CallOutcome>;
   /** Take the position of a task's close at once, unless that was done. `end` then ends with this outcome. */
   readonly close?: Close;
@@ -77,17 +85,10 @@ export function openCall(
   const why = { ...(pinConflict && { pinConflict }), ...(refusal && { refusal }) };
   const place = { path, subject: { ...versioned, ...(isLeaf && { leaf: true as const }), ...details, ...why } };
   const open = turns.replay.take({ ...place, kind: "open" }, () => Promise.resolve({ ...identity, ...details }));
-  const { isSaved, end, ...closing } = isLeaf
-    ? hostResult(turns, place, answer)
-    : { isSaved: open.isSaved, ...taskClose(turns, place) };
-  return {
-    ...closing,
-    isSaved,
-    end: async run => {
-      const { at } = await turns.settle(path, open);
-      return end(() => run({ at, enter: bounds => enterTask(turns, place, bounds) }));
-    },
-  };
+  const { end, ...call } = isLeaf
+    ? hostResult(turns, place, open, answer)
+    : { isSaved: open.isSaved, ...taskClose(turns, place, open) };
+  return { ...call, end: run => end(at => run({ at, enter: bounds => enterTask(turns, place, bounds) })) };
 }
 
 /** Take the next position for the entry of a task, whose driver may be opened once this resolves. */
@@ -107,29 +108,51 @@ async function enterTask(turns: Turns, { path, subject }: Place, bounds: TimeBou
 }
 
 /** The task runs also when its close is saved. That close has another name if the task now ends otherwise. */
-function taskClose(turns: Turns, { path, subject }: Place) {
+function taskClose(turns: Turns, { path, subject }: Place, open: Opening) {
   let taken: ReturnType<Close> | undefined;
   const close: Close = outcome => {
     const step = { path, kind: "close" as const, subject: { ...subject, outcome } };
     taken ??= turns.replay.take(step, () => Promise.resolve(outcome));
     return taken;
   };
-  const end: EndCall = async run => turns.settle(path, close(await outcomeOf(run)));
+  const end: EndCall = async run => {
+    const { at } = await turns.settle(path, open);
+    return turns.settle(path, close(await outcomeOf(() => run(at))));
+  };
   return { end, close };
 }
 
-/** The effect happens inside the write of its result, so a saved result means that nothing runs, and is only charged. */
-function hostResult(turns: Turns, place: Place, answer: AnswerCharge | undefined) {
+/**
+ * The effect happens inside the write of its result, so a saved result means that nothing runs, and is only charged. It
+ * can begin before the call has its turn, but what it came to is decided and stored only then.
+ */
+function hostResult(turns: Turns, place: Place, open: Opening, answer: AnswerCharge | undefined) {
+  const early = Promise.withResolvers<() => Promise<unknown>>();
   const turn = Promise.withResolvers<Effect>();
-  let effect: Promise<CallOutcome> | undefined;
+  let effect: Promise<unknown> | undefined;
   const result = turns.replay.take({ ...place, kind: "result" }, async () => {
-    effect = outcomeOf(await turn.promise);
-    const outcome = await effect;
+    const begin = await early.promise;
+    effect = Promise.allSettled([begin()]);
+    await effect;
+    const ending = outcomeOf(await turn.promise);
+    effect = ending;
+    const outcome = await ending;
     return { ...outcome, chargedBytes: answer?.chargedBytes() ?? 0 };
   });
+  const beginEarly = (work: EarlyWork) => {
+    // An open that cannot be stored stops the evaluation.
+    open.body.then(
+      ({ at }) => {
+        early.resolve(() => work(at));
+      },
+      () => undefined,
+    );
+  };
   const end: EndCall = async run => {
-    turn.resolve(run);
     try {
+      const { at } = await turns.settle(place.path, open);
+      early.resolve(() => Promise.resolve());
+      turn.resolve(() => run(at));
       const body = await turns.settle(place.path, result);
       if (result.isSaved && !chargeSaved(body, answer)) {
         turns.replay.refuse(`What a saved result was charged is not what its call costs: result of ${place.path}`);
@@ -140,5 +163,5 @@ function hostResult(turns: Turns, place: Place, answer: AnswerCharge | undefined
       await effect;
     }
   };
-  return { isSaved: result.isSaved, end };
+  return { isSaved: result.isSaved, beginEarly, end };
 }

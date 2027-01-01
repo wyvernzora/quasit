@@ -362,15 +362,23 @@ the task that made the call was stopped or its time is over, also when the proce
 signal to abort. It looks at that one task and at those above it, so another task of the run may still call.
 A host that waits for anything before it sends a call asks it right before each time it sends. The fourth,
 `issued`, is the call's path in the run and the recorded time of its open, both the same in every
-evaluation. A call is made in its turn, which can be long after it was issued.
+evaluation. A call can be made long after it was issued.
 
 Every call takes its positions in the journal when the task issues it, in that order: an open and a
 result for a host tool, an open for a task, whose close takes its position when the task ends. The
-root is opened first and closed last. The calls of a run are made one at a time, whatever
-`maxConcurrency` allows. A driver must therefore call `invocation.drained?.()` whenever it has
+root is opened first and closed last. The calls of a run have their turns one at a time, in that order, and
+a task gets one answer at a time. A driver must therefore call `invocation.drained?.()` whenever it has
 issued all it can until it gets a reply, and never while it is returning. A report while none of the
 task's calls is unanswered changes nothing. A task whose driver does not report, or that waits for
 something other than a call, is stopped by its deadline.
+
+Calls of tools that a [source](#tool-sources) listed begin before their turns. Once the task has issued all
+it can, those among its next `maxConcurrency` calls begin together, each as soon as its open is stored. None
+begins before a call of a task, or of one of the host's own `tools`, that was issued earlier has ended. All
+are charged, checked and stored in their turns, whichever ended first, so up to `maxConcurrency` answers wait
+uncharged. A tool must return an answer of its own each time: of one object that two calls under way at once
+return and change, both get what it held last. If the process dies, all calls that had begun and not had
+their turns are left without a result.
 
 A task takes one more position, an `enter`, when it has its turn, and its time begins then. That is
 after its caller has issued all it could, so a child's `enter` can come long after its open. The driver
@@ -487,8 +495,8 @@ When the host aborts the run's `signal`, `result` rejects at once with an ordina
 error. That is no outcome of the run, and a host that lets a durable library store it as the run's
 failure makes the run impossible to take up again. The evaluation gives no outcome to a call that a
 stop cuts off, whether the signal, a difference or the journal stopped it. A write that still waits
-for its turn holds nothing, and it may never settle. What becomes of a write that had begun is up to
-the journal.
+for its turn may never settle, even if it has already run the tool of a source. What becomes of a
+write that had begun is up to the journal.
 
 A task's deadline aborts its signal, and so does going over its `maxBytes`, `maxTokens` or
 `maxModelRequests`. The other limits stop nothing. A call beyond `maxToolCalls` or `maxDepth`, any call
@@ -507,7 +515,8 @@ An evaluation tells three things apart:
 - `settled` resolves once every driver has ended and was disposed and no tool runs any more.
 
 The root is closed once it has returned, failed or been stopped and all its calls have ended. Those that
-never began end without an effect, in the order they were issued, and one that was refused keeps its refusal.
+had no turn end in the order they were issued: one that had begun once its tool has ended, the others without
+an effect, and one that was refused keeps its refusal.
 An output or a failure that came in time stays the outcome, also when the calls, the close or the driver's
 disposal end after the root's time. The close does not wait for the root's driver, so one that ignores its
 signal holds `settled` and not `result`. A tool that ignores its own holds both. The host's own limit on a run
@@ -550,10 +559,11 @@ It does not promise more than that:
   rejects with that stop, in the order the calls were issued and one that had already been refused
   included, where the served engine answers some of them otherwise, though the run ends the same.
 - The record does not tell a write that may have happened from one that never left. Of a tool that was called
-  and whose task ends before it answers, `timeout` is recorded if the time ran out, `limit` if a limit was
-  passed and `cancelled` if the task simply returned. A call that never began is recorded as `cancelled` too,
-  or as `limit` if a limit stopped its task. So `timeout` says that the call had its turn, and no code says that
-  its tool sent anything. If the task simply returned, the run itself can be `succeeded`.
+  and whose task ends before the call has its turn or during that, `timeout` is recorded if the time ran out,
+  `limit` if a limit was passed and `cancelled` if the task simply returned. Each is also recorded of calls
+  whose tool was never called, `timeout` if the time ends while the call's record is being stored or if a run
+  is taken up after its time. So no code tells whether the tool was called. If the task simply returned, the
+  run itself can be `succeeded`.
 - A tool that changes the run's own database inside a transaction is not supported. A result takes
   its position when the call is issued, so a writer that owns a session from then on would hold it
   while the call waits for its turn.

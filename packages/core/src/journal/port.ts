@@ -126,9 +126,9 @@ export interface Journal {
    * once that is durable. That time is when this was called, by the journal's one clock. `write` is called
    * at most once and never rejects. It may take as long as the call, or as long as others before it, and may never
    * settle once the evaluation stopped, which gives a call that it cuts off no outcome. What becomes of a write that had
-   * begun is the journal's affair. Until the call has its turn the write does nothing, so nothing scarce, such as a
-   * session of a database, should be held for it. Rejects only when the journal itself fails, which stops the
-   * evaluation.
+   * begun is the journal's affair. Before the call begins the write does nothing, and after the call has ended it can
+   * wait for those before it, so nothing scarce, such as a session of a database, should be held for it. Rejects only
+   * when the journal itself fails, which stops the evaluation.
    */
   record<K extends StepKind>(
     position: number,

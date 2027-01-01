@@ -1,11 +1,19 @@
-import { setImmediate } from "node:timers/promises";
-
 import { expect, it } from "vitest";
 
-import { codes, type HostTool, type JournalStep, type JsonObject, ReplayError } from "@quasit/core";
+import {
+  codes,
+  type HostTool,
+  type JournalStep,
+  type JsonObject,
+  ReplayError,
+  reportedError,
+  ToolError,
+} from "@quasit/core";
 
+import { goOn, settledOf } from "../support/held.js";
 import { limited } from "../support/journal-world.js";
-import { attempt, ending, hostTool, type JournalRecord } from "../support/journal.js";
+import { attempt, ending, hostTool, type JournalRecord, only, outline, type World } from "../support/journal.js";
+import { runTime } from "../support/run-time.js";
 import { type Handler, task } from "../support/test-run.js";
 
 import {
@@ -27,6 +35,9 @@ const calls = [0, 1, 2].map(id => ({ path: pathOf(id), input: inputOf(id), answe
 
 const caller = task("root", [{ alias: "a", target: "t/a" }]);
 
+/** A source of these tools. Calls of them are made outside of the run. */
+const sourceOf = (...tools: HostTool[]) => [{ name: "t", list: () => Promise.resolve(tools) }];
+
 /** Evaluate a task that makes all of `calls` at once and waits for them, to the end of all of it. */
 async function evaluate(saved: readonly JournalRecord[] = []) {
   const entered: string[] = [];
@@ -44,7 +55,10 @@ async function evaluate(saved: readonly JournalRecord[] = []) {
     entered.push(pathOf(id));
     return Promise.resolve(answerTo(id));
   });
-  const { result, settled, journal } = attempt({ revisions: [caller], handlers: { root }, tools: [tool] }, saved);
+  const { result, settled, journal } = attempt(
+    { revisions: [caller], handlers: { root }, sources: sourceOf(tool) },
+    saved,
+  );
   const end = await ending(result);
   await settled;
   return { end, entered, answers, spent, records: journal.records };
@@ -63,57 +77,10 @@ async function savedOf(...paths: string[]) {
 
 it("enters none of the calls issued in one turn when the saved steps of one of them are of another call", async () => {
   const saved = await savedOf("0/1");
-  const matching = await evaluate(saved);
-  expectEntries(matching.entered, ["0/0", "0/2"]);
-  expect(matching.end).toEqual({});
-
   const other = saved.map(record => ({ ...record, name: record.name.replace('"input":{"id":1,', '"input":{"id":9,') }));
   const differing = await evaluate(other);
   expectEntries(differing.entered, []);
   expect(differing.end).toBeInstanceOf(ReplayError);
-});
-
-it("enters nothing that still waits when its caller returns, and waits for what was entered", async () => {
-  const log: string[] = [];
-  const begun = Promise.withResolvers<undefined>();
-  const stopped = Promise.withResolvers<undefined>();
-  const answer = Promise.withResolvers<undefined>();
-  const execute: HostTool["execute"] = async ({ id }, signal) => {
-    log.push("enter " + pathOf(id));
-    signal.addEventListener("abort", () => {
-      stopped.resolve(undefined);
-    });
-    begun.resolve(undefined);
-    await answer.promise;
-    log.push("leave " + pathOf(id));
-    return answerTo(id);
-  };
-  const root: Handler = async ({ call }) => {
-    for (const { input } of calls) {
-      void call("a", input);
-    }
-    await begun.promise;
-    return { early: true };
-  };
-  // With room for one call at a time the first one made has it and the others wait, however calls are scheduled.
-  const revisions = [limited(caller, { maxConcurrency: 1 })];
-  const made = { revisions, handlers: { root }, tools: [hostTool("t/a", execute)] };
-  const { result, settled, journal } = attempt(made);
-  const ended = result.finally(() => log.push("end"));
-  await stopped.promise;
-  // Time for the run to end, if it did not wait for the tool.
-  await setImmediate();
-  await setImmediate();
-  expect(log).toEqual(["enter 0/0"]);
-
-  answer.resolve(undefined);
-  expect(await ending(ended)).toEqual({ early: true });
-  await settled;
-  expect(log).toEqual(["enter 0/0", "leave 0/0", "end"]);
-  expectIssueOrder(journal.records, calls);
-  expect(chargesByPath(journal.records)).toEqual(
-    calls.map(({ path }) => ({ path, status: "cancelled", error: codes.cancelled, chargedBytes: 0 })),
-  );
 });
 
 it.each<[string, string[], string[]]>([
@@ -129,4 +96,238 @@ it.each<[string, string[], string[]]>([
   expectOwnAnswers(answers, calls);
   expectEntries(entered, fresh);
   expectChargedOnce(records, spent, calls);
+});
+
+/** Evaluate `root`, each call of which that is entered waits until the test lets it go, whatever its signal says. */
+function holding(
+  world: Omit<World, "decorateEdge">,
+  run: Parameters<typeof attempt>[2] = {},
+  saved: readonly JournalRecord[] = [],
+) {
+  const held = new Map<string, () => void>();
+  const entered: string[] = [];
+  const decorateEdge: World["decorateEdge"] = (_caller, _binding, tool) => ({
+    ...tool,
+    execute: async (input, signal, _refuseStopped, issued) => {
+      const path = issued?.path ?? "";
+      entered.push(path);
+      await new Promise<void>(letGo => held.set(path, letGo));
+      return tool.execute(input, signal);
+    },
+  });
+  const release = async (...paths: string[]) => {
+    for (const path of paths) {
+      held.get(path)?.();
+      held.delete(path);
+      await goOn();
+    }
+  };
+  return { ...attempt({ ...world, decorateEdge }, saved, run), entered, held, release };
+}
+
+const answering = hostTool("t/a", ({ id }) => Promise.resolve(answerTo(id)));
+
+it("enters nothing that has no place when its caller returns, and waits for the rest", async () => {
+  const returned = Promise.withResolvers<JsonObject>();
+  const root: Handler = ({ call }) => {
+    for (const { input } of calls) {
+      void call("a", input);
+    }
+    return returned.promise;
+  };
+  const revisions = [limited(caller, { maxConcurrency: 2 })];
+  const run = holding({ revisions, handlers: { root }, sources: sourceOf(answering) });
+  await goOn();
+  returned.resolve({ early: true });
+  expect(await settledOf(run)).toEqual([]);
+  await run.release("0/0", "0/1");
+  expect(run.entered).toEqual(["0/0", "0/1"]);
+  expect(await ending(run.result)).toEqual({ early: true });
+  expectIssueOrder(run.journal.records, calls);
+  expect(chargesByPath(run.journal.records)).toEqual(
+    calls.map(({ path }) => ({ path, status: "cancelled", error: codes.cancelled, chargedBytes: 0 })),
+  );
+});
+
+/** What it answered or reported before changes with each call. */
+function changing() {
+  const answer: JsonObject = {};
+  const failure = new ToolError("");
+  return hostTool("t/a", ({ id }) => {
+    Object.assign(answer, answerTo(id));
+    failure.message = "no " + pathOf(id);
+    return id === 1 ? Promise.reject(failure) : Promise.resolve(answer);
+  });
+}
+
+it("settles calls that were entered together in the order they were issued, whichever ends first", async () => {
+  async function observe(...order: string[]) {
+    const heard: unknown[] = [];
+    const root: Handler = async invocation => {
+      const call = async (id: number) => {
+        const answered = await invocation.call("a", inputOf(id)).then(answer => answer.id, reportedError);
+        heard.push([answered, invocation.limits.maxBytes]);
+      };
+      // The first is followed by another call as soon as it is answered.
+      await Promise.all([call(0).then(() => call(3)), call(1), call(2)]);
+      return {};
+    };
+    const run = holding({ revisions: [caller], handlers: { root }, sources: sourceOf(changing()) });
+    await goOn();
+    expect(run.entered).toEqual(["0/0", "0/1", "0/2"]);
+    await run.release(...order);
+    await run.release("0/3");
+    expect(await ending(run.result)).toEqual({});
+    return { heard, entered: run.entered, records: run.journal.records };
+  }
+  const inOrder = await observe("0/0", "0/1", "0/2");
+  expect(inOrder.heard.map(one => (one as unknown[])[0])).toEqual([0, "no 0/1", 2, 3]);
+  const all = [...calls, { path: "0/3", input: inputOf(3), answer: answerTo(3) }];
+  expectIssueOrder(inOrder.records, all);
+  expect(await observe("0/2", "0/1", "0/0")).toEqual(inOrder);
+});
+
+it("gives the room for one answer to the call issued first, also if that ends last", async () => {
+  const size = JSON.stringify(answerTo(0)).length;
+  const root: Handler = async ({ call }) => ({ out: await Promise.all([call("a", { id: 0 }), call("a", { id: 0 })]) });
+  const maxBytes = 2 * JSON.stringify({ id: 0 }).length + 2 * size;
+  const world = { revisions: [limited(caller, { maxBytes })], handlers: { root }, sources: sourceOf(answering) };
+  const run = holding(world);
+  await goOn();
+  expect(run.entered).toEqual(["0/0", "0/1"]);
+  await run.release("0/1", "0/0");
+  expect(await ending(run.result)).toMatchObject({ code: codes.limit });
+  const { records } = run.journal;
+  // The input of the root takes two bytes, so the second answer finds too little.
+  expect(chargesByPath(records)).toEqual([
+    { path: "0/0", status: "succeeded", chargedBytes: size },
+    { path: "0/1", status: "failed", error: codes.limit, chargedBytes: size },
+  ]);
+  // Taken up again without its end, it is charged the same and enters nothing.
+  const again = attempt(world, records.slice(0, -1));
+  expect(await ending(again.result)).toMatchObject({ code: codes.limit });
+  expect(again.journal.records).toEqual(records);
+});
+
+it.each([
+  ["passed a limit", 20],
+  ["returned", 10_000],
+])("begins no call in a replay that had no place before the task %s", async (_, maxBytes) => {
+  const root: Handler = ({ call }) => {
+    const first = call("a", { id: 0 });
+    void call("a", { id: 1 });
+    return first;
+  };
+  const world = {
+    revisions: [limited(caller, { maxBytes, maxConcurrency: 1 })],
+    handlers: { root },
+    sources: sourceOf(answering),
+  };
+  const run = holding(world);
+  await goOn();
+  await run.release("0/0");
+  expect(run.entered).toEqual(["0/0"]);
+  const end = await ending(run.result);
+
+  const again = holding(world, {}, only(run.journal.records, 0, 1, 2, 3, 4));
+  await goOn();
+  expect(again.entered).toEqual([]);
+  expect(await ending(again.result)).toEqual(end);
+  expect(outline(again.journal.records)).toEqual(outline(run.journal.records));
+});
+
+const own = ["claim", "set"].map(name => hostTool("own/" + name, () => Promise.resolve({})));
+const far = { alias: "a", target: "t/a" };
+const bound = [
+  far,
+  { alias: "child", target: "child" },
+  ...["claim", "set"].map(alias => ({ alias, target: "own/" + alias })),
+];
+
+it.each<[string, number, string[], string[][]]>([
+  [
+    "two places",
+    2,
+    ["a", "a", "a", "a"],
+    [
+      ["0/0", "0/1"],
+      ["0/2", "0/3"],
+    ],
+  ],
+  [
+    "a lease and writes",
+    8,
+    ["claim", "a", "a", "set", "set", "a"],
+    [["0/0"], ["0/1", "0/2"], ["0/3"], ["0/4"], ["0/5"]],
+  ],
+  ["a task that calls", 8, ["a", "child", "a", "a"], [["0/0"], ["0/1/0", "0/1/1"], ["0/2", "0/3"]]],
+  ["a refused call that has one of three places", 3, ["a", "nothing", "a", "a"], [["0/0", "0/2"], ["0/3"]]],
+])("enters together only what follows on no other, with %s", async (_, maxConcurrency, aliases, waves) => {
+  const callingAll =
+    (...names: string[]): Handler =>
+    async ({ call }) => {
+      await Promise.allSettled(names.map(alias => call(alias, { id: 0 })));
+      return {};
+    };
+  const run = holding({
+    revisions: [limited(task("root", bound), { maxConcurrency }), task("child", [far])],
+    handlers: { root: callingAll(...aliases), child: callingAll("a", "a") },
+    sources: sourceOf(answering),
+    tools: own,
+  });
+  const seen: string[][] = [];
+  await goOn();
+  while (run.held.size > 0) {
+    const wave = [...run.held.keys()];
+    seen.push(wave);
+    await run.release(...wave);
+  }
+  expect(seen).toEqual(waves);
+  expect(await ending(run.result)).toEqual({});
+});
+
+it("begins nothing after a task whose time is over until all that it had begun has ended", async () => {
+  const time = runTime(60_000);
+  // The third is refused for its input once it begins, and the last has no place.
+  const aliases = ["a", "a", "picky", "a"];
+  const child: Handler = async ({ call }) => ({ out: await Promise.all(aliases.map(alias => call(alias, { id: 0 }))) });
+  const taking = hostTool("t/picky", () => Promise.resolve({}));
+  const picky = { ...taking, contract: { ...taking.contract, input: { type: "object", maxProperties: 0 } } };
+  const root: Handler = async ({ call }) => {
+    const code = await call("child", {}).catch((error: unknown) => (error as { code: string }).code);
+    return { code, ...(await call("a", { id: 0 })) };
+  };
+  const tools = [far, { alias: "picky", target: "t/picky" }];
+  const revisions = [task("root", bound), limited(task("child", tools), { timeoutMs: 100, maxConcurrency: 3 })];
+  const world = { revisions, handlers: { root, child }, sources: sourceOf(answering, picky), tools: own };
+  const run = holding(world, { clock: time.clock });
+  await goOn();
+  await time.pass(200);
+  await run.release("0/0/0");
+  expect(run.entered).toEqual(["0/0/0", "0/0/1"]);
+  await run.release("0/0/1");
+  expect(run.entered).toEqual(["0/0/0", "0/0/1", "0/1"]);
+  await run.release("0/1");
+  expect(await ending(run.result)).toMatchObject({ code: codes.timeout });
+  expect(chargesByPath(run.journal.records).map(({ status, error }) => error ?? status)).toEqual([
+    codes.timeout,
+    codes.timeout,
+    codes.cancelled,
+    codes.cancelled,
+    "succeeded",
+  ]);
+});
+
+it("is over only once every call has ended that was entered before the host stopped it", async () => {
+  const host = new AbortController();
+  const root: Handler = async ({ call }) => ({ out: await Promise.all([call("a", { id: 0 }), call("a", { id: 1 })]) });
+  const world = { revisions: [caller], handlers: { root }, sources: sourceOf(answering) };
+  const run = holding(world, { signal: host.signal });
+  await goOn();
+  host.abort();
+  await run.release("0/0");
+  expect(await settledOf(run)).toEqual(["response", "result"]);
+  await run.release("0/1");
+  await run.settled;
+  expect(chargesByPath(run.journal.records)).toEqual([]);
 });

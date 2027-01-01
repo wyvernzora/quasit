@@ -4,7 +4,6 @@ import type { BoundTask, BoundTool } from "../bind/tools.js";
 import { pinCall, type PinnedCall } from "../bind/pin.js";
 import type { RunBudget } from "../budget/run.js";
 import { refuseOversized } from "../call/child-scope.js";
-import { hostRun } from "../call/dispatch.js";
 import type { RunContext } from "../engine/run-setup.js";
 import { codes, QuasitError } from "../errors.js";
 import { executeTask, type TaskCall, type TaskCalls } from "../invocation/execute.js";
@@ -15,7 +14,8 @@ import { describeTool } from "../tools/describe.js";
 import { byteCharge } from "./byte-charge.js";
 import { CallQueue, type PendingCall } from "./call-queue.js";
 import { calledTask, taskFailure, unstarted } from "./called-task.js";
-import { openCall, type OpenedCall, type Sent } from "./open-call.js";
+import { hostCall } from "./host-call.js";
+import { type OpenCall, openCall, type OpenedCall, type Sent } from "./open-call.js";
 import { deliver, describeFailure, failedOutcome, failureOf } from "./outcome.js";
 import type { CallOutcome } from "./port.js";
 import { stopOf, unlessAborted } from "./replay.js";
@@ -115,7 +115,7 @@ function taskCalls(evaluation: Evaluation, caller: Caller, queue: CallQueue): Ta
     }
     const path = [caller.path, issued++].join("/");
     return queue.add(
-      bound ? grantedCall(evaluation, caller, path, { alias, bound, args }) : ungrantedCall(path, alias),
+      bound ? grantedCall(evaluation, caller, path, { alias, bound, args }) : ungrantedCall(caller, path, alias),
     );
   }
 
@@ -139,8 +139,10 @@ function taskCalls(evaluation: Evaluation, caller: Caller, queue: CallQueue): Ta
 const ungranted = (alias: string) => new QuasitError(codes.tool, "Tool not granted: " + alias);
 
 /** It has no position in the journal, but its refusal waits for its turn, as any reply does. */
-function ungrantedCall(path: string, alias: string): PendingCall {
-  return { path, isSaved: true, answer: () => Promise.reject(ungranted(alias)), cancel: () => Promise.resolve() };
+function ungrantedCall({ budget }: Caller, path: string, alias: string): PendingCall {
+  const answer = () => Promise.reject(ungranted(alias));
+  const early = { places: budget.maxConcurrency, begin: () => undefined };
+  return { path, isSaved: true, early, answer, cancel: () => Promise.resolve() };
 }
 
 interface Request {
@@ -150,9 +152,12 @@ interface Request {
 }
 
 function grantedCall(evaluation: Evaluation, caller: Caller, path: string, request: Request): PendingCall {
-  const { target, run, stop, failure: refusal, ...sent } = admit(evaluation, caller, path, request);
-  const { isSaved, end, close } = openCall(evaluation.turns, path, target, { ...sent, alias: request.alias });
-  const failure = () => refusal ?? unstarted(caller.budget);
+  const { target, run, stop, failure: refusal, ...admitted } = admit(evaluation, caller, path, request);
+  const { beginEarly, hasBegun, ...sent } = admitted;
+  const call = openCall(evaluation.turns, path, target, { ...sent, alias: request.alias });
+  const { isSaved, end, close } = call;
+  const { budget } = caller;
+  const failure = () => refusal ?? (hasBegun?.() ? stopOf(budget.deadline) : undefined) ?? unstarted(budget);
   let hasTurn = false;
   const closeNow = (take: NonNullable<typeof close>) => {
     const outcome = hasTurn && stop ? stop() : failedOutcome(failure());
@@ -162,6 +167,7 @@ function grantedCall(evaluation: Evaluation, caller: Caller, path: string, reque
   return {
     path,
     isSaved,
+    ...(beginEarly && { early: { places: budget.maxConcurrency, begin: beginEarly.bind(undefined, call) } }),
     answer: async leave => {
       hasTurn = true;
       return deliver(await end(opened => run(opened, leave)));
@@ -177,6 +183,10 @@ interface Admitted extends Omit<Sent, "alias"> {
   readonly run: (opened: OpenedCall, leave: () => void) => Promise<JsonObject>;
   /** How a task that had its turn ended, which this stops. */
   readonly stop?: () => CallOutcome;
+  /** What `Turn.early` begins. Absent if the call follows on those before it, or those after it can follow on it. */
+  readonly beginEarly?: (call: OpenCall) => void;
+  /** Whether what it does was begun, early or not. */
+  readonly hasBegun?: () => boolean;
   /** Of a call that was refused. */
   readonly failure?: QuasitError;
 }
@@ -209,7 +219,11 @@ function admit(evaluation: Evaluation, caller: Caller, path: string, { alias, bo
   }
 }
 
-const refused = (failure: QuasitError) => ({ failure, run: () => Promise.reject(failure) });
+const refused = (failure: QuasitError) => ({
+  failure,
+  run: () => Promise.reject(failure),
+  beginEarly: () => undefined,
+});
 
 type AdmittedCall = PinnedCall & { readonly alias: string };
 
@@ -227,15 +241,7 @@ function oversized({ alias, target, input }: AdmittedCall, chargedBytes: number)
 function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, target, input }: AdmittedCall) {
   const { budget } = caller;
   if (!("task" in target)) {
-    const { charge, chargedBytes } = byteCharge();
-    // An answered task has an account of its own, which its input was charged to as well.
-    const ownRoom = (target.limits?.maxBytes ?? Infinity) - input.bytes;
-    const debit = (bytes: number) => budget.debit("maxBytes", bytes) && bytes <= ownRoom;
-    return {
-      run: ({ at }: OpenedCall) =>
-        hostRun({ budget, onUncertainEffect: undefined, charge, issued: { path, at } }, alias, target, input)(),
-      answer: { chargedBytes, debit },
-    };
+    return hostCall({ path, alias, target, input }, budget);
   }
   const { limits } = target.task.manifest;
   const { begin, leaveInTime, stop } = calledTask(alias, budget.deadline);

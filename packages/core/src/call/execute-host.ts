@@ -15,6 +15,8 @@ export interface HostCall {
   readonly target: Exclude<BoundTool, BoundTask>;
   readonly input: JsonObject;
   readonly issued?: IssuedCall | undefined;
+  /** Called right before the tool is, once its input was accepted. */
+  readonly onBegin?: () => void;
 }
 
 /** Charges the bytes of an answer to an account. */
@@ -39,7 +41,7 @@ export function askHost(call: HostCall, budget: RunBudget, onUncertainEffect: In
 
 /** `take` has the answer in the same step in which the tool gave it, before the caller can make another call. */
 async function runTool<T>(
-  { alias, target, input, issued }: HostCall,
+  { alias, target, input, issued, onBegin }: HostCall,
   { deadline }: RunBudget,
   onUncertainEffect: InvokeOptions["onUncertainEffect"],
   take: (answer: HostAnswer) => T,
@@ -55,6 +57,7 @@ async function runTool<T>(
     notify(onUncertainEffect, { alias, target: target.tool.contract.name });
   });
   try {
+    onBegin?.();
     ended = { result: await target.tool.execute(input, signal, deadline.check.bind(deadline), issued) };
     // A synchronous operation may have delayed the timer past the deadline.
     deadline.check();
