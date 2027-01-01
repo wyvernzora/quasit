@@ -57,8 +57,9 @@ SELECT workflow_uuid AS "runId" FROM dbos.workflow_status
 WHERE workflow_uuid = ANY($1::text[]) AND workflow_uuid NOT IN (SELECT workflow_uuid FROM free)`;
 
 /**
- * The decision of a failure goes with the failure, and what a schedule was told of a run with its admission. What stays
- * and names the run is the spend, a receipt, the attempt of a poll and the decision of a failure that the run told of.
+ * The decision of a failure goes with the failure, and what a schedule was told of a run with its admission. What can
+ * stay and name the run is the spend, a receipt with its poll and the failure of another run that the run told of. Other
+ * polls and failures mostly went before it, or go soon after.
  */
 const deleteRows = [
   "DELETE FROM quasit_run_cancellation WHERE run_id = ANY($1::text[])",

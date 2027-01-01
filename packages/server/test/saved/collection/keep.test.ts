@@ -3,6 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { keepCollecting } from "../../../src/saved/collection/keep.js";
 import { openReview } from "../../../src/saved/review/open.js";
 import { keepLooking } from "../../../src/server/keep-looking.js";
+import { occupancySchema } from "../../../src/store/occupancy/schema.js";
 import type { LogEntry } from "../../../src/triggers/run.js";
 import { decisions, processOf } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
@@ -33,8 +34,14 @@ const snapshotIds = async ({ rowsOf }: ReviewWorkspace) =>
 withPostgres("the collection of saved records", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  it("goes on until nothing is left, with a save in between", async () => {
+  async function collectedWorkspace() {
     const workspace = await reviewWorkspace(url(), opening);
+    await workspace.pool.query(occupancySchema);
+    return workspace;
+  }
+
+  it("goes on until nothing is left, with a save in between", async () => {
+    const workspace = await collectedWorkspace();
     // Each draft leaves the one before it to nobody.
     for (const name of ["a", "b", "c", "d", "e", "f"]) {
       await workspace.edit(createTask(name));
@@ -50,16 +57,15 @@ withPostgres("the collection of saved records", (url, databaseName) => {
       return connecting();
     });
     open();
-    await expect
-      .poll(logged)
-      .toEqual([{ level: "info", msg: "saved records collected", evidence: 0, snapshots: 6, receipts: 0 }]);
+    const counts = { evidence: 0, snapshots: 6, receipts: 0, failures: 0, polls: 0 };
+    await expect.poll(logged).toEqual([{ level: "info", msg: "saved records collected", ...counts }]);
     const kept = await workspace.rowsOf(`SELECT draft_snapshot AS id FROM quasit_workspace
       UNION SELECT snapshot_id FROM quasit_activation`);
     expect((await snapshotIds(workspace)).toSorted()).toEqual(kept.map(({ id }) => id).toSorted());
   });
 
   it("removes a receipt a day after its window, and refuses its command from then on", async () => {
-    const workspace = await reviewWorkspace(url(), opening);
+    const workspace = await collectedWorkspace();
     await workspace.edit(createTask("reviewed"));
     const send = async (command: Awaited<ReturnType<typeof workspace.reviewCommand>>) => {
       const outcome = await openReview(workspace.reviewing, command);
@@ -79,7 +85,7 @@ withPostgres("the collection of saved records", (url, databaseName) => {
 
   it("tries again a minute after a failure, and tells the log once until it works", async () => {
     vi.mocked(keepLooking).mockReturnValueOnce({ look: () => undefined, stop: () => Promise.resolve() });
-    const { connect, open, logged } = collectionOf(await reviewWorkspace(url(), opening));
+    const { connect, open, logged } = collectionOf(await collectedWorkspace());
     open();
     const look = vi.mocked(keepLooking).mock.lastCall?.[0];
     const pauses: (number | undefined)[] = [];
@@ -97,7 +103,7 @@ withPostgres("the collection of saved records", (url, databaseName) => {
     { ends: "as soon as it can", isInTime: true, told: [] },
     { ends: "at its limit", isInTime: false, told: [failure] },
   ])("closes after the transaction under way, which ends $ends", async ({ isInTime, told }) => {
-    const workspace = await reviewWorkspace(url(), opening);
+    const workspace = await collectedWorkspace();
     const limit = new AbortController();
     const limited = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(limit.signal);
     onTestFinished(() => {

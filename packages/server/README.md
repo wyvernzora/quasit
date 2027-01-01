@@ -787,15 +787,24 @@ every hour:
 3. Receipts of finished commands whose window closed more than a day ago, the oldest first. Such a command is refused
    with `expired` from then on, also if the clock is put back. No window after the last of theirs is closed by that.
    All receipts of an earlier restore epoch go too, since commands are looked up only in that of the workspace.
+4. Failures of a source, a target, a connection or a workflow whose [notice](#notices-of-failures) was decided more than
+   30 days ago, with the decision. One that is pending stays, and so does the count of the failures of each subject. The
+   failure of a run is not among them.
+5. [Polls](#progress-of-polls) that were decided more than 30 days ago, with what they occupied of their workflow. One
+   whose source still goes on stays, and so does one that let go of its workflow since then: a slot of a schedule that
+   is decided late asks whether the workflow was occupied at its time. One whose command has a receipt stays too. No
+   interval is as long as 30 days, so a timer whose last poll went is due at once, as it would be with it.
 
-What names a row is read from the foreign keys of the database, so a new table keeps what it references. Each
-transaction deletes a few rows under the lock of the workspace, and a save, a publication or a start can come before
-the next one. After a failure it begins again a minute later. The log is told of the first failure in a row, without its
+What names evidence or a snapshot is read from the foreign keys of the database, so a new table keeps what it
+references. Each transaction deletes a few rows, and those of the first three kinds lock the workspace, so a save, a
+publication or a start can come before the next one. Failures and polls go without that lock, since nothing changes them
+any more. After a failure it begins again a minute later. The log is told of the first failure in a row, without its
 text, and how many of each kind were deleted. `close` leaves the rest. It waits for the transaction under way, for 30
 seconds at most, and then up to a second for the answer to a commit that was sent.
 
-Give it sessions with a limit for a statement. The 30 seconds end only the wait in this process: a statement that waits
-for a lock of somebody else goes on in the database, with the workspace locked.
+Give it sessions with a limit for a statement, and a database that has `occupancySchema` too. The 30 seconds end only
+the wait in this process: a statement that waits for a lock of somebody else goes on in the database, with the workspace
+locked.
 
 ### Not done at start-up
 
@@ -1369,16 +1378,21 @@ publication and is. It never puts two together, and a full check that nobody acc
 | `quasit_cursor`       | For each source of a workflow its cursor, the stream that the cursor belongs to and a revision.     |
 | `quasit_poll_attempt` | Every poll that was reserved: what asked for it, all that it was decided to do and what came of it. |
 
+An attempt is [deleted](#what-is-deleted-again) once it was decided and let go of its workflow 30 days ago.
+`reservePoll` would then reserve its ID as a new one. Nobody asks for that: a timer makes another ID each time, and a
+command whose receipt is gone is refused before.
+
 Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has a row in `quasit_workflow_occupancy`
 for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
 in `quasit_failure_episode`.
 
-Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll`, `lastPolls` and `readPoll` takes the session of one
-`decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of
-`reconcilePolls` for each poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own
-before those. `holdPoll` locks the poll alone. `lastPolls` and `readPoll` only read and lock nothing, the first by an
-index on the timer of each poll. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and
-only tests create it yet.
+Every function but `takeOverPolls`, `reconcilePolls`, `holdPoll`, `lastPolls`, `readPoll` and `deleteOldPolls` takes the
+session of one `decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction
+of `reconcilePolls` for each poll then lock the poll. `takeOverPolls` locks the workspace in a transaction of its own
+before those. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls that it deletes, and passes over
+those that are locked already. `lastPolls` and `readPoll` only read and lock nothing, the first by an index on the timer
+of each poll. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and only tests create
+it yet.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
@@ -2450,9 +2464,11 @@ A run goes as a whole, at most 100 in one batch and those that ended first befor
 3. For those that are proven gone one transaction deletes the request to cancel, the mark of an interruption, what the
    run occupied, its failure with the decision, what a schedule was told of it, and its admission.
 
-A run that was left out or is not proven gone stays as it is after the first of these, and is tried again. What it spent, a receipt, the
-decision of a slot and the attempt of a poll are kept with its ID, as is the decision of a failure that it told of. Each
-of them answers for the run that there was, and none starts it again.
+A run that was left out or is not proven gone stays as it is after the first of these, and is tried again.
+What it spent, a receipt and the decision of a slot are kept with its ID. Each of them answers for the run that there
+was, and none starts it again. The attempt of a poll that started it and the decision of a failure that it told of
+go [after 30 days](#what-is-deleted-again), mostly before the run. A poll that a receipt names stays, and so does the
+failure of another run.
 
 It looks when it is opened, first for what an earlier process left, and then once an hour. A failure is told once in the
 log, as `expiry_unavailable`, and tried again after a minute. Each batch that deleted something has one line with the
