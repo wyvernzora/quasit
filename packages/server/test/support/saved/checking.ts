@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 import { removeExpiredAttempts } from "../../../src/store/saved/validation/attempts.js";
 import { readFeedback } from "../../../src/store/saved/validation/feedback.js";
@@ -65,9 +65,13 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
     /** A session on the clock of the test that deletes snapshots, once it holds the workspace. */
     collector: async () => {
       const client = await pool.connect();
+      onTestFinished(() => {
+        client.release(true);
+      });
       const ownProcess = await processOf(client);
       await client.query("SELECT set_config('search_path', current_schema() || ', pg_catalog', false); BEGIN");
       return {
+        session: client,
         lock: async () => {
           await client.query("SELECT FROM quasit_workspace FOR UPDATE");
           await removeExpiredPins(client);
@@ -82,10 +86,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
         isWaiting: () => isBlocked(ownProcess),
         /** Whether the server that the workspace opened with waits for this session. */
         isWaitedFor: () => isBlocked(serverProcess),
-        end: async () => {
-          await client.query("COMMIT");
-          client.release(true);
-        },
+        end: () => client.query("COMMIT"),
       };
     },
   };

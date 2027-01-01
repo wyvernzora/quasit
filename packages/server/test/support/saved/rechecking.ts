@@ -80,16 +80,22 @@ export async function recheckWorkspace(
     reviewed.checks(check, { saving, rules, preparation: reviewed.coordinator(prepare, { saving }) }).selections;
   const reviewing = { ...reviewed.reviewing, rules };
 
-  /** Review the draft, or go back to what an activation made live, accept all that is required, and make it live. */
-  async function makeLive(sent: Readonly<Record<string, unknown>> = {}, check?: Check) {
+  /** Review the draft, or go back to what an activation made live. Answers what has to be accepted. */
+  async function review(sent: Readonly<Record<string, unknown>> = {}, check?: Check) {
     const { reviewId } = opened(await openReview(reviewing, await reviewed.reviewCommand(sent)));
     const reference = { reviewId, actor: "ann" };
     const examined = await examineReview({ ...reviewing, checks: checksOf(check) }, reference, staying());
     if (examined.state !== "finished") {
       throw new Error("Not finished: " + JSON.stringify(examined));
     }
-    const required = examined.view.required.map(({ id }) => id);
+    return { reference, required: examined.view.required.map(({ id }) => id) };
+  }
+
+  /** Do so, accept all that is required, and make it live. */
+  async function makeLive(sent: Readonly<Record<string, unknown>> = {}, check?: Check) {
+    const { reference, required } = await review(sent, check);
     await acknowledge(reviewing, reference, required);
+    const { reviewId } = reference;
     const command = await reviewed.publicationCommand({ ...sent, reviewId, caseIds: undefined });
     return published(await publish({ ...reviewing, gates: workspace.operating.gates }, command)).result;
   }
@@ -131,7 +137,9 @@ export async function recheckWorkspace(
     mailId: objectId(mailId),
     /** The publication that the tasks became live by. */
     first,
+    review,
     makeLive,
+    admitting,
     admission,
     /** The selectors of a run that is admitted. Any other answer fails the test. */
     admitted: async (root?: ObjectId) => {

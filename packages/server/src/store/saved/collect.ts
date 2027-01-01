@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
+import { nowMs } from "../database-clock.js";
 import { guarded } from "../failure.js";
 import type { Queryable } from "../queryable.js";
 
@@ -16,9 +17,35 @@ export interface Collected {
   readonly caseVersions: number;
 }
 
-const memberTables = ["quasit_snapshot_task", "quasit_snapshot_case"];
+/** How long evidence that has expired is kept, and the receipt of a command whose window has closed. */
+export const keptMs = 24 * 60 * 60_000;
 
-type VersionTable = "quasit_task_version" | "quasit_case_version";
+const memberTables = ["quasit_snapshot_task", "quasit_snapshot_case"];
+/** What goes with the last of its references, in the order in which a collection of snapshots locks them. */
+const collectedTables = ["quasit_snapshot", ...memberTables, "quasit_task_version", "quasit_case_version"];
+
+type SharedTable = "quasit_task_version" | "quasit_case_version" | "quasit_validation";
+
+/**
+ * Delete up to `limit` pieces of evidence that expired a day ago and that no row references, after the expired reviews,
+ * which could be all that does. Answers how many. What is said of `collectSnapshots` below on the session, the locks,
+ * the foreign keys and fewer than `limit` holds here too.
+ */
+export async function collectEvidence(session: Queryable, limit: number): Promise<number> {
+  await beginCollection(session, limit, ["quasit_validation"]);
+  await removeExpiredReviews(session);
+  const unreferenced = await unreferencedCondition(session, ["quasit_validation"]);
+  // Not at once: whoever read its review or named its ID while it was good may look for it a moment later.
+  // The clock is read in a query of its own, since Postgres looks up no index by a function that is volatile.
+  const expired = await selectedIds(
+    session,
+    `SELECT id FROM quasit_validation AS saved
+     WHERE expires_at <= (SELECT ${nowMs} - ${String(keptMs)}) AND ${unreferenced}
+     ORDER BY expires_at LIMIT $1::bigint`,
+    limit,
+  );
+  return deleteUnreferenced(session, "quasit_validation", expired);
+}
 
 /**
  * Delete up to `limit` snapshots that nothing references, with their members and those versions of the members that
@@ -37,12 +64,7 @@ type VersionTable = "quasit_task_version" | "quasit_case_version";
  * of snapshots, members or versions can be added, so the keys that are read then are all there are until this ends.
  */
 export async function collectSnapshots(session: Queryable, limit: number): Promise<Collected> {
-  if (!Number.isSafeInteger(limit) || limit < 1) {
-    throw new QuasitError(codes.invalid, "The limit of a collection must be a positive integer");
-  }
-  await refuseOldView(session);
-  await lockHead(session);
-  await lockTables(session);
+  await beginCollection(session, limit, collectedTables);
   // After the tables, since whoever applies the schema locks these first and the table of pins later.
   await removeExpiredPins(session);
   await removeExpiredAttempts(session);
@@ -55,9 +77,19 @@ export async function collectSnapshots(session: Queryable, limit: number): Promi
   const caseMembers = await deleteOf("quasit_snapshot_case", "snapshot_id");
   const taskMembers = await deleteOf("quasit_snapshot_task", "snapshot_id");
   const snapshots = await deleteOf("quasit_snapshot", "id");
-  const caseVersions = await deleteUnreferencedVersions(session, "quasit_case_version", caseVersionIds);
-  const taskVersions = await deleteUnreferencedVersions(session, "quasit_task_version", taskVersionIds);
+  const caseVersions = await deleteUnreferenced(session, "quasit_case_version", caseVersionIds);
+  const taskVersions = await deleteUnreferenced(session, "quasit_task_version", taskVersionIds);
   return { snapshots, taskMembers, caseMembers, taskVersions, caseVersions };
+}
+
+async function beginCollection(session: Queryable, limit: number, tables: readonly string[]) {
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new QuasitError(codes.invalid, "The limit of a collection must be a positive integer");
+  }
+  await refuseOldView(session);
+  await lockHead(session);
+  // The mode of a `DELETE`, which keeps foreign keys to these tables from being added and holds up neither saves nor pins.
+  await guarded(session.query(`LOCK TABLE ${tables.join(", ")} IN ROW EXCLUSIVE MODE`));
 }
 
 /** At a stricter level the second look at the references would not see one that was committed since the first. */
@@ -66,18 +98,6 @@ async function refuseOldView(session: Queryable) {
   if ((rows[0] as { isolation: string }).isolation !== "read committed") {
     throw new QuasitError(codes.invalid, "Snapshots are collected in a read committed transaction only");
   }
-}
-
-/**
- * The mode that a `DELETE` takes. It conflicts with the lock that adding a foreign key takes on the table it
- * references, and holds up neither a save, which takes the same mode, nor a pin. Postgres refuses it outside a
- * transaction.
- */
-async function lockTables(session: Queryable) {
-  await guarded(
-    session.query(`LOCK TABLE quasit_snapshot, quasit_snapshot_task, quasit_snapshot_case, quasit_task_version,
-      quasit_case_version IN ROW EXCLUSIVE MODE`),
-  );
 }
 
 /** Changes nothing for a caller that holds the row already. Without a head nothing tells which snapshot is the draft. */
@@ -121,7 +141,7 @@ function memberVersions(session: Queryable, table: string, snapshotIds: string[]
   );
 }
 
-async function deleteUnreferencedVersions(session: Queryable, table: VersionTable, ids: string[]) {
+async function deleteUnreferenced(session: Queryable, table: SharedTable, ids: string[]) {
   const unreferenced = `id = ANY($1::text[]) AND ${await unreferencedCondition(session, [table])}`;
   // As for snapshots, the lock may wait for a reference that only the next statement sees.
   const locked = await selectedIds(
@@ -133,8 +153,8 @@ async function deleteUnreferencedVersions(session: Queryable, table: VersionTabl
 }
 
 /**
- * Each foreign key to one of the tables $1, by its column for the ID of the snapshot or version. One that cascades its
- * delete says itself that its rows go with what they reference, so it is left out.
+ * Each foreign key to one of the tables $1, by its column for the ID of the snapshot, version or evidence. One that
+ * cascades its delete says itself that its rows go with what they reference, so it is left out.
  */
 const readReferences = `SELECT key.conrelid::regclass::text AS "table", quote_ident(own.attname) AS "column"
 FROM pg_constraint AS key
