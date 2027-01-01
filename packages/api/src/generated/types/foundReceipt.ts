@@ -12,6 +12,7 @@ import type { FoundReceiptState } from './foundReceiptState.js';
 import type { OpenedReview } from './openedReview.js';
 import type { PublicationResult } from './publicationResult.js';
 import type { SavedId } from './savedId.js';
+import type { SavedPoll } from './savedPoll.js';
 import type { SaveResult } from './saveResult.js';
 import type { SettingsChangeResult } from './settingsChangeResult.js';
 import type { StartResult } from './startResult.js';
@@ -26,7 +27,7 @@ export interface FoundReceipt {
   /** Who sent the command, where its answer says so. */
   actor?: string;
   /** What the command did, in the form of its own operation. */
-  result?: SaveResult | StartResult | OpenedReview | PublicationResult | SettingsChangeResult | DismissalResult;
+  result?: SaveResult | StartResult | OpenedReview | PublicationResult | SettingsChangeResult | DismissalResult | SavedPoll;
   /** As `openReview` answers it. */
   isOpen?: boolean;
   /** As `openReview` answers it. */

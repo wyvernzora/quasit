@@ -5,6 +5,7 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { settledOutcome as settledDismissal } from "../../runs/notices/dismissal/outcome.js";
 import { settledOutcome as settledChange } from "../../saved/activate/selection.js";
+import { recordedPoll } from "../../saved/polls/command/result.js";
 import { settledOutcome as settledPublication } from "../../saved/publish/select.js";
 import { settledOutcome as settledOpening } from "../../saved/review/open.js";
 import { settledOutcome as settledSave } from "../../saved/save/selection.js";
@@ -17,6 +18,7 @@ import { told as toldPublication } from "./activations.js";
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
 import { toldDismissal } from "./notices.js";
+import { begunPoll } from "./polls.js";
 import { bodyOf } from "./request.js";
 import { toldOpening } from "./reviews.js";
 import { toldStart } from "./runs.js";
@@ -54,6 +56,18 @@ const dismissal: Operation = {
     toldDismissal(c, settledDismissal(requestId, { ...recorded, heads: await readHeads(reads) })),
 };
 
+const start: Operation = {
+  right: ({ mayStart }) => mayStart,
+  tell: async (c, { saving: { reads } }, { requestId }, recorded) =>
+    toldStart(c, settledStart(requestId, recorded), wireHeads(await readHeads(reads))),
+};
+
+const poll: Operation = {
+  right: ({ mayStart }) => mayStart,
+  tell: async (c, services, { requestId }, recorded) =>
+    answer(c, await begunPoll(services, requestId, await recordedPoll(services.saving.reads, recorded))),
+};
+
 /** By the name that the receipts have for each. A result is read by the operation that made it and by nothing else. */
 const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
   [
@@ -64,14 +78,8 @@ const operations: ReadonlyMap<string, Operation> = new Map<string, Operation>([
         toldSave(c, settledSave(sent, await headsAndCheck(reads), recorded)),
     },
   ],
-  [
-    "start",
-    {
-      right: ({ mayStart }) => mayStart,
-      tell: async (c, { saving: { reads } }, sent, recorded) =>
-        toldStart(c, settledStart(sent.requestId, recorded), wireHeads(await readHeads(reads))),
-    },
-  ],
+  ["start", start],
+  ["poll", poll],
   [
     "review",
     {

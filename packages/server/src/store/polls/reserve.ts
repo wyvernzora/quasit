@@ -16,7 +16,7 @@ import { bindCursor, readCursor } from "./cursor.js";
 import { encodeStream, type SourceKey } from "./encoded.js";
 import { type LivePoll, type Present, streamOf } from "./live.js";
 
-/** What asked for a poll: a timer, by the count it was started under, or a command, whose receipt is stored already. */
+/** What asked for a poll: a timer, by the count it was started under, or a command, whose receipt the poll refers to. */
 export type PollOrigin =
   { readonly kind: "timer"; readonly timerGeneration: bigint } | ({ readonly kind: "request" } & PollReceipt);
 
@@ -116,9 +116,15 @@ async function confirmed(session: Queryable, key: SourceKey, live: LivePoll, act
 /**
  * Reserve a poll, once however often it is asked for. Only `reserved` lets the caller begin it, and only once the
  * transaction of `session` is confirmed. Whoever asks again, also after a commit that nobody knows the end of, learns
- * how the poll stands. Nothing is written unless it is reserved.
+ * how the poll stands. Nothing is written unless it is reserved. A command whose receipt is not stored yet gives
+ * `storeReceipt`, which is called once nothing keeps the poll from being reserved.
  */
-export async function reservePoll(session: Queryable, request: PollRequest, present: Present): Promise<Reserving> {
+export async function reservePoll(
+  session: Queryable,
+  request: PollRequest,
+  present: Present,
+  storeReceipt?: () => Promise<unknown>,
+): Promise<Reserving> {
   const { decisionId, workflowId } = request;
   validText(decisionId, workflowId);
   const { liveId: activationId, ownerGeneration } = await lockHeads(session);
@@ -144,6 +150,7 @@ export async function reservePoll(session: Queryable, request: PollRequest, pres
     return { state: "unconfirmed", reuse };
   }
   const { progress } = reuse;
+  await storeReceipt?.();
   const owner = await open(session, request, { live, activationId, generation: String(ownerGeneration), progress });
   return { state: "reserved", owner, ...(progress.cursor !== undefined && { cursor: progress.cursor }) };
 }

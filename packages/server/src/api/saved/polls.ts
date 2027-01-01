@@ -1,13 +1,16 @@
 import type { Context, Hono } from "hono";
 
-import type { SavedPoll } from "@quasit/api/internal";
+import type { PollBegun, SavedPoll } from "@quasit/api/internal";
 
+import { acceptPoll } from "../../saved/polls/command/accept.js";
+import { requestPoll } from "../../saved/polls/command/request.js";
 import { type PollStatus, readPoll } from "../../store/polls/attempt.js";
+import { readHeads } from "../../store/saved/draft/heads.js";
 
-import { allowed, answer, refuse } from "./answer.js";
+import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { inTime } from "./deadline.js";
 import { failures } from "./failures.js";
-import { pathOf } from "./request.js";
+import { bodyInput, pathOf } from "./request.js";
 import type { SavedServices } from "./services.js";
 
 const wirePoll = ({ id: decisionId, workflowId, disposition, reason, runId }: PollStatus): SavedPoll => ({
@@ -27,8 +30,38 @@ async function tellPoll(c: Context, services: SavedServices) {
   return told ? answer(c, told) : refuse(c, failures.unknown);
 }
 
+/** How the poll of a command stands, as of now. */
+export const begunPoll = async (services: SavedServices, requestId: string, poll: PollStatus): Promise<PollBegun> => ({
+  ...{ state: "completed", requestId, result: wirePoll(poll) },
+  heads: wireHeads(await readHeads(services.saving.reads)),
+});
+
+const workflowPath = pathOf("pollWorkflow");
+
+async function beginPoll(c: Context, services: SavedServices) {
+  const { reader, principal, starting, polls } = services;
+  const { workflowId } = workflowPath(c) as { readonly workflowId: string };
+  const command = await acceptPoll(reader, bodyInput(c), { principal, workflowId });
+  const outcome = await requestPoll({ ...starting, polls }, command);
+  switch (outcome.state) {
+    case "recorded":
+      return answer(c, await begunPoll(services, command.receipt.requestId, outcome.poll), 202);
+    case "unconfirmed":
+      return refuse(c, failures.poll_unconfirmed);
+    case "refused":
+      return refuse(c, failures[`poll_${outcome.reason}`]);
+    case "rejected":
+      return refuse(c, failures[outcome.reason]);
+  }
+}
+
 export function pollRoutes(app: Hono, services: SavedServices): [string, string][] {
   const path = "/v2/polls/:decisionId";
   app.get(path, allowed(services, services.mayRead), c => tellPoll(c, services));
-  return [[path, "GET, HEAD"]];
+  const begin = "/v2/workflows/:workflowId/poll";
+  app.post(begin, allowed(services, services.mayStart), c => beginPoll(c, services));
+  return [
+    [path, "GET, HEAD"],
+    [begin, "POST"],
+  ];
 }

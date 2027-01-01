@@ -8,6 +8,7 @@ import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
 import type { BodyReader } from "../../saved/input/reader.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
+import type { Polls } from "../../saved/polls/timed.js";
 import type { SavedRunReader } from "../../saved/read/reader.js";
 import type { Reviewing } from "../../saved/review/reviewing.js";
 import type { Saving } from "../../saved/save/selection.js";
@@ -43,6 +44,8 @@ export interface SavedServices {
   /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
   readonly mayStart: Right;
   readonly starting: Requesting;
+  /** Those of `openPolls`. Whoever closes them has answered every request before. */
+  readonly polls: Pick<Polls, "poll">;
   /** Whether the principal may have runs stopped that they may see. */
   readonly mayStop: Right;
   /** What reads the durable runs, or asks for one to stop, each bound to what it does that with. */

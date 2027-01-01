@@ -111,6 +111,14 @@ import type {
 } from './types/pendingNoticePage.js';
 
 import type {
+  PollBegun
+} from './types/pollBegun.js';
+
+import type {
+  PollRequest
+} from './types/pollRequest.js';
+
+import type {
   PublicationCompleted
 } from './types/publicationCompleted.js';
 
@@ -1544,6 +1552,30 @@ export const cancelSavedRun = async (runId: SavedId,
 
 
 
+export const getPollWorkflowUrl = (workflowId: SavedId,) => {
+
+
+
+
+  return `/v2/workflows/${workflowId}/poll`
+}
+
+/**
+ * Begins one poll and answers with its ID. It never waits for the source: read the poll to learn what became of it. A workflow that is switched off is polled all the same. The same bytes with the same `requestId` begin one poll, however often they are sent, and each later answer tells how that one stands by then. A refusal is not kept, so the same request can begin the poll later. After a `503` or a `504` send it again, or look the command up.
+ * @summary Poll the source of a workflow now
+ */
+export const pollWorkflow = async (workflowId: SavedId,
+    pollRequest: PollRequest, options?: Parameters<typeof send>[1]): Promise<PollBegun> => {
+
+  return send<PollBegun>(getPollWorkflowUrl(workflowId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', pollRequest, options?.headers)
+  }
+);}
+
+
+
 export const getReadPollUrl = (decisionId: SavedId,) => {
 
 
@@ -1578,7 +1610,7 @@ export const getLookupReceiptUrl = () => {
 }
 
 /**
- * Answers as the command itself was answered, with the same `result` and with what else holds now. It carries out nothing. `unseen` promises nothing: the command can still be under way, or can have been refused, which leaves no record. Only the very same bytes may be sent again under that `requestId`. An ID of somebody else, or from before the workspace was restored, is refused like one that the server never gave a window for.
+ * Answers as the command itself was answered, with the same `result` and with what else holds now. It carries out nothing. The `result` of a request to poll is the poll as it stands now. `unseen` promises nothing: the command can still be under way, or can have been refused, which leaves no record. Only the very same bytes may be sent again under that `requestId`. An ID of somebody else, or from before the workspace was restored, is refused like one that the server never gave a window for.
  * @summary Look up what became of a command whose answer was lost
  */
 export const lookupReceipt = async (lookupReceiptBody: LookupReceipt, options?: Parameters<typeof send>[1]): Promise<FoundReceipt | SavedPendingResponse> => {

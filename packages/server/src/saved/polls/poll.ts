@@ -3,7 +3,9 @@ import type { Json } from "@quasit/core";
 import type { PollOwner } from "../../durable/changes/owner.js";
 import type { Queue } from "../../server/one-at-a-time.js";
 import type { LeaseAcquisition } from "../../store/leases/acquisition.js";
+import type { Present } from "../../store/polls/live.js";
 import type { PollRequest } from "../../store/polls/reserve.js";
+import type { Queryable } from "../../store/queryable.js";
 import type { PollResult } from "../../triggers/progress/outcome.js";
 import type { LogEntry } from "../../triggers/run.js";
 import type { CarryingHost } from "../host/carried.js";
@@ -11,6 +13,7 @@ import type { Requesting } from "../start/request.js";
 import type { Admitting } from "../start/start.js";
 
 import type { PolledSource, PolledWorkflow } from "./polled.js";
+import type { Reservation } from "./reserve.js";
 
 /** What polls are carried out with. The transactions are those of the session with the server's lock. */
 export interface PollHost extends Admitting, CarryingHost, Pick<Requesting, "transact"> {
@@ -18,6 +21,14 @@ export interface PollHost extends Admitting, CarryingHost, Pick<Requesting, "tra
   readonly loading: Queue;
   /** Never throws. */
   readonly log: (entry: LogEntry) => void;
+}
+
+/** A poll as it is asked for, by a timer or by a command. */
+export interface AskedPoll extends PollRequest {
+  /** Who sent the command, which is kept beside the run that the poll starts and told nowhere else. */
+  readonly actor?: string;
+  /** In place of `reservePoll`, for a command whose receipt is stored in the same transaction. */
+  readonly reserve?: (session: Queryable, request: PollRequest, present: Present) => Promise<Reservation>;
 }
 
 export interface Reserved {
@@ -29,7 +40,7 @@ export interface Reserved {
 /** One poll that was reserved here, and that nobody else carries out. */
 export interface Poll extends Reserved {
   readonly host: PollHost;
-  readonly request: PollRequest;
+  readonly request: AskedPoll;
   readonly workflow: PolledWorkflow;
   /** Of the run that takes what the source returns. It is the same at each try, so there is never a second. */
   readonly runId: string;

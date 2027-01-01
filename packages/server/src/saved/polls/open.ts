@@ -1,11 +1,10 @@
 import { codes, QuasitError } from "@quasit/core";
 
 import { oneAtATime } from "../../server/one-at-a-time.js";
-import type { PollRequest } from "../../store/polls/reserve.js";
 import { requestStop } from "../../store/polls/stop.js";
 
 import { type CarriedPoll, carryOutPoll } from "./carry-out.js";
-import type { PollHost } from "./poll.js";
+import type { AskedPoll, PollHost } from "./poll.js";
 
 interface Running {
   readonly id: string;
@@ -25,7 +24,7 @@ export function savedPolls(given: Omit<PollHost, "loading">) {
   };
   return {
     /** Carry out a poll, once however often it is asked for. Only the first answer tells of the whole poll. */
-    poll(request: PollRequest): CarriedPoll {
+    poll(request: AskedPoll): CarriedPoll {
       if (isClosed) {
         throw new QuasitError(codes.closed, "The polls are closed");
       }

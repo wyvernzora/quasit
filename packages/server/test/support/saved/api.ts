@@ -152,6 +152,13 @@ export const noRuns: SavedServices["runs"] = {
   stop: unreadable,
 };
 
+/** Polls that fail, likewise. */
+const noPolls: SavedServices["polls"] = {
+  poll: () => {
+    throw new Error("Nothing is polled here");
+  },
+};
+
 /** What the operations of every workspace are given alike, and the calls of its operations. */
 async function served(
   given: Pick<SavedServices, "installationId" | "saving" | "operating" | "rules" | "checks" | "starting">,
@@ -161,7 +168,7 @@ async function served(
   const allowing = () => Promise.resolve(true);
   const services: SavedServices = {
     ...{ principal, ready: () => true, reader: new BodyReader() },
-    ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns },
+    ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns, polls: noPolls },
     notices: { blockers: () => undefined },
     live: await installOn(given.saving),
     reviewing: {

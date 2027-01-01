@@ -30,9 +30,13 @@ async function targetOf(poll: Poll, { result, leases: claims, isSuperseded }: So
     const target = withoutRun(isSuperseded ? { kind: "closed", waitUntil: 0 } : { kind: "open" });
     return () => target;
   }
-  const { workflowId } = request;
+  const { workflowId, actor } = request;
   const { items } = result;
-  const prepared = await prepareStart(host, runId, { kind: "poll", workflowId, items, claims, origin: originOf(poll) });
+  const prepared = await prepareStart(host, runId, {
+    ...{ kind: "poll", workflowId, items, claims },
+    origin: originOf(poll),
+    ...(actor !== undefined && { actor }),
+  });
   return (transaction: Transaction): Omit<PollTarget, "runId"> => slotOf(transaction, host, prepared, waitUntil);
 }
 

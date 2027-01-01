@@ -510,16 +510,18 @@ call to be made.
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `GET /v2/notices`                              | Failures that nobody was told of yet, the oldest first, in pages, and what blocks each  |
 | `POST /v2/notices/dismiss`                     | What is decided of the failure: that nobody is told, or what was decided before         |
+| `POST /v2/workflows/{workflowId}/poll`         | `202` with how the poll stands that the request began, `409` with what keeps it from it |
 | `GET /v2/polls/{decisionId}`                   | What became of one poll of a workflow, with the ID of the run that it started           |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save, a start, the opening of a review, a publication, a change of the settings and the dismissal of a failure are
-  commands, each bound to the bytes of its body. The same bytes with the same `requestId` get the first result again, and
-  other bytes get `409` with `reused`, also where only white space differs. Once its
-  [receipt is deleted](#what-is-deleted-again), either gets `410` with `expired`, unless the workspace was restored since.
+- A save, a start, a poll, the opening of a review, a publication, a change of the settings and the dismissal of a
+  failure are commands, each bound to the bytes of its body. The same bytes with the same `requestId` get the first
+  result again, or how the poll stands by then, and other bytes get `409` with `reused`, also where only white space
+  differs. Once its [receipt is deleted](#what-is-deleted-again), either gets `410` with `expired`, unless the workspace
+  was restored since.
 - The lookup of a command carries out nothing. It tells a recorded command as the command itself is answered when it is
   sent again, and also asks for the right to the operation that its receipt names.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells
@@ -562,6 +564,8 @@ call to be made.
 - To dismiss a failure takes the right to read and the right to change the settings, and so does the lookup of it. One
   of a run that the caller may not see is `404`, as one that never was. An answer never says who dismissed the failure
   or why, and neither does the receipt.
+- Whoever may start a workflow may have it polled, also while it is switched off. The answer comes once the poll is
+  reserved, and does not wait for its source. The same request tells how that poll stands by then, and begins none.
 - One poll is told with the ID of its run to whoever has the right to read at all. Nothing tells of the cursor, of what
   the source returned or of the text of an error.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
@@ -1376,7 +1380,7 @@ only tests create it yet.
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
    `reserved`, once it is committed, lets the caller begin. Asked again, it answers how the poll stands, also if the
-   workflow changed since.
+   workflow changed since. A command has its receipt stored just before the poll, in the same transaction.
 2. `decideAttempt` stores in one transaction what the poll came to: the cursor, the time, the failure that begins or
    ends, the run and who occupies the workflow. It answers `pending`, and writes nothing, until the source has ended or
    while the target cannot start. Only a checked failure is stored before the source has ended, and then the workflow
@@ -1394,7 +1398,11 @@ only tests create it yet.
 ### How a poll is carried out
 
 `savedPolls` in `src/saved/polls/` carries out one poll of a saved workflow for each `decisionId` that it is asked for.
-[A timer](#when-a-workflow-is-polled) asks it, which no server opens yet.
+[A timer](#when-a-workflow-is-polled) asks it, which no server opens yet, and so does `requestPoll` in `command/` for
+whoever sends a request. `requestPoll` asks the receipts first, so that a request that was carried out is told of its
+poll also while what is live cannot be read. It asks them again as the poll is reserved, and answers once that is done,
+which `begun` tells. The receipt has the ID of the poll. The run that such a poll starts is admitted with who sent the
+request.
 
 1. **The workflow** is worked out from what is live, before each transaction and again in it if something else is live by
    then. A source that [may not run](#what-a-run-may-use) or declares no array `items` cannot be polled. Nor can one

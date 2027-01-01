@@ -1,26 +1,32 @@
-import { type PollRequest, reservePoll, type Reserving } from "../../store/polls/reserve.js";
+import { reservePoll, type Reserving } from "../../store/polls/reserve.js";
+import type { SaveRejection } from "../save/outcome.js";
 
-import type { PollHost, Reserved } from "./poll.js";
+import type { AskedPoll, PollHost, Reserved } from "./poll.js";
 import type { PolledWorkflow } from "./polled.js";
 
 const stopped = { state: "refused", reason: "stopped" } as const;
 
+/** What comes of a reservation. A command can also be rejected itself, whatever there is to poll. */
+export type Reservation =
+  Reserving | { readonly state: "rejected"; readonly reason: Exclude<SaveRejection, "installation" | "restoreEpoch"> };
+
 /** Why a call begins nothing. */
-export type Unreserved = Exclude<Reserving, { state: "reserved" }> | typeof stopped;
+export type Unreserved = Exclude<Reservation, { state: "reserved" }> | typeof stopped;
 
 /** An `UnknownCommitError` comes out as it is: the lock is lost with it, so the next server lets go of what arrived. */
 export async function reserve(
   host: PollHost,
-  request: PollRequest,
+  asked: AskedPoll,
   workflow: PolledWorkflow,
   stopping: AbortSignal,
 ): Promise<Unreserved | Reserved> {
+  const { reserve: reserveIn = reservePoll } = asked;
   await workflow.ahead();
   return host.transact(async ({ db }) => {
     if (stopping.aborted) {
       return stopped;
     }
-    const reserving = await reservePoll(db, request, workflow.presentOpen);
+    const reserving = await reserveIn(db, asked, workflow.presentOpen);
     if (reserving.state !== "reserved") {
       return reserving;
     }

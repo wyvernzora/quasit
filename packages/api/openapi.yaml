@@ -1967,6 +1967,44 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/workflows/{workflowId}/poll:
+    post:
+      operationId: pollWorkflow
+      x-internal: true
+      summary: Poll the source of a workflow now
+      description: >
+        Begins one poll and answers with its ID. It never waits for the source: read the poll to
+        learn what became of it. A workflow that is switched off is polled all the same. The same
+        bytes with the same `requestId` begin one poll, however often they are sent, and each later
+        answer tells how that one stands by then. A refusal is not kept, so the same request can
+        begin the poll later. After a `503` or a `504` send it again, or look the command up.
+      parameters:
+        - name: workflowId
+          in: path
+          required: true
+          description: The ID of a workflow in the live settings.
+          schema: { $ref: '#/components/schemas/SavedId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PollRequest' }
+      responses:
+        '202':
+          description: The poll has begun, now or by an earlier request with the same ID.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PollBegun' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '409': { $ref: '#/components/responses/SavedConflict' }
+        '410': { $ref: '#/components/responses/SavedExpired' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
   /v2/polls/{decisionId}:
     get:
       operationId: readPoll
@@ -2001,10 +2039,11 @@ paths:
       summary: Look up what became of a command whose answer was lost
       description: >
         Answers as the command itself was answered, with the same `result` and with what else holds
-        now. It carries out nothing. `unseen` promises nothing: the command can still be under way,
-        or can have been refused, which leaves no record. Only the very same bytes may be sent again
-        under that `requestId`. An ID of somebody else, or from before the workspace was restored,
-        is refused like one that the server never gave a window for.
+        now. It carries out nothing. The `result` of a request to poll is the poll as it stands now.
+        `unseen` promises nothing: the command can still be under way, or can have been refused,
+        which leaves no record. Only the very same bytes may be sent again under that `requestId`.
+        An ID of somebody else, or from before the workspace was restored, is refused like one that
+        the server never gave a window for.
       requestBody:
         required: true
         content:
@@ -3855,6 +3894,28 @@ components:
       required: [state]
       properties:
         state: { type: string, const: ended }
+    PollRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, actionGeneration]
+      properties:
+        requestId: { $ref: '#/components/schemas/CommandId' }
+        actionGeneration:
+          $ref: '#/components/schemas/Sequence'
+          description: That of the workflow as the caller saw it. It grows with each change of what the workflow does.
+    PollBegun:
+      type: object
+      additionalProperties: false
+      required: [state, requestId, result, heads]
+      properties:
+        state: { type: string, const: completed }
+        requestId: { type: string }
+        result:
+          $ref: '#/components/schemas/SavedPoll'
+          description: The poll as it is now. Only its `decisionId` and its `workflowId` are the same each time.
+        heads:
+          $ref: '#/components/schemas/WorkspaceHeads'
+          description: As they are now.
     SavedPoll:
       type: object
       description: One poll of a workflow. It tells nothing of the cursor or of what the source returned.
@@ -4583,6 +4644,8 @@ components:
             - selection_too_large
             - report_too_large
             - workflow_busy
+            - workflow_unavailable
+            - cursor_unconfirmed
             - unknown_target
             - unknown_case
             - nothing_changed
@@ -5031,6 +5094,7 @@ components:
             - { $ref: '#/components/schemas/PublicationResult' }
             - { $ref: '#/components/schemas/SettingsChangeResult' }
             - { $ref: '#/components/schemas/DismissalResult' }
+            - { $ref: '#/components/schemas/SavedPoll' }
         isOpen: { type: boolean, description: As `openReview` answers it. }
         activationId:
           description: As `openReview` answers it.
@@ -6033,10 +6097,16 @@ components:
         `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both
         have the heads as they are now. The others have none: `installation` and `restore_epoch` are
         requests for another one, `reused` is an ID that was used for another command, and
-        `workflow_busy` is a workflow that still has a run: send the request again once that has
-        ended. `nothing_changed` is a review of what is live already. Any other `reason` is what
-        keeps a review from being used, and its list says whether only a new review helps. A
-        publication has the heads beside it, but for `unfinished`.
+        `workflow_busy` is a workflow that still has a run or a poll: send the request again once
+        that has ended. Of a request to poll, `stale` has no heads and is an `actionGeneration` that
+        the workflow no longer has, `workflow_unavailable` is a workflow without a source, or whose
+        source declares no array `items`, may not use what it needs or has a connection that is
+        being replaced, and `cursor_unconfirmed` is a source that changed since its cursor was
+        saved, which somebody has to keep or clear first. Whether the task that takes the items may
+        run is not asked before: that poll begins, and ends as `refused`. `nothing_changed` is a
+        review of what is live already. Any other `reason` is what keeps a review from being used,
+        and its list says whether only a new review helps. A publication has the heads beside it,
+        but for `unfinished`.
       content: *savedFailure
     SavedExpired:
       description: >

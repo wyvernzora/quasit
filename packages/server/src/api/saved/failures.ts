@@ -7,6 +7,7 @@ import type { CheckFailure } from "../../saved/check/result.js";
 import type { SelectionRefusal } from "../../saved/check/selection/decisions.js";
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
 import { BodyRefusal, type BodyRefusalReason } from "../../saved/input/refusal.js";
+import type { Unreserved } from "../../saved/polls/reserve.js";
 import type { PublicationOutcome } from "../../saved/publish/select.js";
 import type { AcknowledgementOutcome } from "../../saved/review/acknowledge.js";
 import type { Conflict } from "../../saved/review/basis.js";
@@ -44,6 +45,7 @@ type Refusal =
   | `run_${TraceFailure["failure"]}`
   | StartRefusalReason
   | `start_${Hindrance}`
+  | `poll_${ReasonOf<Unreserved> | "unconfirmed"}`
   | ReviewRefusalReason
   | ReasonOf<OpeningOutcome>
   | ReasonOf<Examination>
@@ -109,6 +111,15 @@ export const failures = {
   start_closed: { code: "unavailable" },
   start_busy: { code: "conflict", reason: "workflow_busy" },
   start_full: { code: "busy" },
+  poll_unknown: { code: "not_found" },
+  poll_stale: { code: "conflict", reason: "stale" },
+  /** Only a timer is refused so. */
+  poll_disabled: { code: "conflict", reason: "workflow_unavailable" },
+  poll_unavailable: { code: "conflict", reason: "workflow_unavailable" },
+  poll_busy: { code: "conflict", reason: "workflow_busy" },
+  poll_unconfirmed: { code: "conflict", reason: "cursor_unconfirmed" },
+  /** The server is closing. */
+  poll_stopped: { code: "unavailable" },
   changed_meanwhile: { code: "unavailable" },
   message_too_long: { code: "invalid", reason: "message_too_long" },
   unknown_target: { code: "not_found", reason: "unknown_target" },
