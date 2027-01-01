@@ -1,22 +1,11 @@
-import { randomUUID } from "node:crypto";
-
 import { expect, it } from "vitest";
 
-import type { Sender } from "@quasit/api";
-import {
-  acknowledgeReview,
-  activateReview,
-  examineReview,
-  listActivations,
-  openReview,
-  readWorkspace,
-  saveDraft,
-  type SaveRequest,
-} from "@quasit/api/internal";
+import { acknowledgeReview, activateReview, examineReview, listActivations, readWorkspace } from "@quasit/api/internal";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { apiWorkspace, refusalOf, there } from "../../support/saved/api.js";
+import { commandId, finished, opened, saved, settled } from "../../support/saved/commands.js";
 import { withPostgres } from "../../support/store/database.js";
 
 /** A tool of the one connection that there is. Its server cannot be asked, so its author pins what it takes. */
@@ -26,38 +15,6 @@ const unasked = {
 };
 
 const sound = "export default () => ({});\n";
-
-/** The ID for a command that is sent now. */
-const commandId = async (via: Sender) => `${(await readWorkspace({ via })).requestWindow}.${randomUUID()}`;
-
-/** What a command came to. One that is pending fails the test. */
-function settled<Outcome extends { readonly state: string }>(outcome: Outcome) {
-  if (outcome.state !== "completed") {
-    throw new Error("The command is " + outcome.state);
-  }
-  return outcome as Extract<Outcome, { readonly state: "completed" }>;
-}
-
-/** Save these edits, by an author who has just read. */
-async function saved(via: Sender, edits: readonly object[], versions: readonly object[] = []) {
-  const { installationId, restoreEpoch, draftSeq, codeSeq } = (await readWorkspace({ via })).heads;
-  const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions, reads: [], absentNames: [] };
-  const request = { ...seen, requestId: await commandId(via), edits } as unknown as SaveRequest;
-  return settled(await saveDraft(request, { via })).result;
-}
-
-type Candidate = { readonly operation: "publication" } | { readonly operation: "rollback"; readonly targetId: string };
-
-const opened = async (via: Sender, candidate: Candidate = { operation: "publication" }) =>
-  settled(await openReview({ ...candidate, requestId: await commandId(via), caseIds: [] }, { via })).result;
-
-async function finished(via: Sender, reviewId: string) {
-  const outcome = await examineReview(reviewId, {}, { via });
-  if (outcome.state !== "finished") {
-    throw new Error("Not finished: " + JSON.stringify(outcome));
-  }
-  return outcome.view;
-}
 
 withPostgres("the reviews of the saved workspace", (url, databaseName) => {
   const opening = decisions(url, databaseName);

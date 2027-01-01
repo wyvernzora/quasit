@@ -1,35 +1,16 @@
-import { randomUUID } from "node:crypto";
-
 import { expect, it } from "vitest";
 
 import type { Sender } from "@quasit/api";
-import { changeSettings, readLiveSettings, type SettingsChangeRequest } from "@quasit/api/internal";
+import { changeSettings, readLiveSettings } from "@quasit/api/internal";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { apiWorkspace, posted, there, watchedLogs } from "../../support/saved/api.js";
+import { changed, requestBy } from "../../support/saved/commands.js";
 import { mail, token } from "../../support/saved/operations.js";
 import { withPostgres } from "../../support/store/database.js";
 
 const object = { type: "object" };
-
-/** A request by an operator who has just read. */
-async function requestBy(via: Sender, changes: readonly object[], given: Partial<SettingsChangeRequest> = {}) {
-  const { heads, ownerGeneration, requestWindow } = await readLiveSettings({ via });
-  const { installationId, restoreEpoch, liveId } = heads;
-  const seen = { installationId, restoreEpoch, ownerGeneration, liveId };
-  const requestId = `${requestWindow}.${randomUUID()}`;
-  return { ...seen, requestId, intent: "configure", changes, ...given } as SettingsChangeRequest;
-}
-
-/** Change the settings as they are now. One that is not carried out fails the test. */
-async function changed(via: Sender, changes: readonly object[], intent: SettingsChangeRequest["intent"] = "configure") {
-  const outcome = await changeSettings(await requestBy(via, changes, { intent }), { via });
-  if (outcome.state !== "completed") {
-    throw new Error("The change is " + outcome.state);
-  }
-  return outcome;
-}
 
 withPostgres("the settings of the saved workspace", (url, databaseName) => {
   const opening = decisions(url, databaseName);
