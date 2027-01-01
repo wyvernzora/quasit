@@ -76,9 +76,12 @@ function mcpServer(tools: McpTool[], pageSize: number, onList: () => Promise<voi
 
 /**
  * An SDK server over Streamable HTTP on 127.0.0.1, one session per client. It closes when the test finishes. Each page of
- * its tools is answered once `onList` has.
+ * its tools is answered once `onList` has, and each new client once `onConnect` has.
  */
-export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0, onList = () => Promise.resolve() } = {}) {
+export async function serveMcp(
+  tools: McpTool[],
+  { pageSize = 100, port = 0, onList = () => Promise.resolve(), onConnect = () => Promise.resolve<unknown>(0) } = {},
+) {
   const sessions = new Map<string, WebStandardStreamableHTTPServerTransport>();
   const received: IncomingMessage["headers"][] = [];
   const disconnected = Promise.withResolvers<boolean>();
@@ -91,6 +94,7 @@ export async function serveMcp(tools: McpTool[], { pageSize = 100, port = 0, onL
         return void out.writeHead(404).end();
       }
       if (!transport) {
+        await onConnect();
         const created = new WebStandardStreamableHTTPServerTransport({
           sessionIdGenerator: () => crypto.randomUUID(),
           onsessioninitialized: session => void sessions.set(session, created),

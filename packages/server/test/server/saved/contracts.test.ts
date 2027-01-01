@@ -20,6 +20,7 @@ const holding = (connection: () => SavedConnection, list: () => Promise<readonly
   ...{ using: {}, broken: new Set<string>(), isCurrent: () => true, isReady: () => true },
   ...{ start: () => undefined, release: () => undefined },
 });
+const installed = (prepare: ReturnType<typeof holding>) => ({ prepare, gates: { isAbsent: () => false } });
 const mail: SavedConnection = {
   ...{ id: id("c1"), name: "mail", driver: "mcp", address: "https://one.example.test/", auth: null, tools: "all" },
 };
@@ -31,7 +32,7 @@ it("has another context once a connection tells other tools or leads elsewhere, 
     () => connection,
     () => Promise.resolve([tool]),
   );
-  const contracts = new InstalledContracts({ prepare }, () => undefined, new AbortController().signal);
+  const contracts = new InstalledContracts(installed(prepare), () => undefined, new AbortController().signal);
   const { under } = contextsOf(contracts);
   const db = { query: () => Promise.resolve({ rows: [], rowCount: 0 }) };
   const contextOf = async () =>
@@ -57,7 +58,7 @@ it("tells that a connection failed in between, also once it answers again", asyn
     () => mail,
     () => list(),
   );
-  const contracts = new InstalledContracts({ prepare }, () => undefined, new AbortController().signal);
+  const contracts = new InstalledContracts(installed(prepare), () => undefined, new AbortController().signal);
   const asked = async () => {
     await contracts.ask(mail.id, AbortSignal.timeout(5_000));
     return contracts.answeringSince(mail);
@@ -82,4 +83,36 @@ it("says nothing of whether a tool only reads in what checks go by", async () =>
   expect([marked?.reading, marked?.generation]).toEqual([new Set(["find"]), before?.generation]);
   source.description = "Another";
   expect((await listed())?.generation).not.toBe(before?.generation);
+});
+
+type Source = ReturnType<typeof heldSource>["source"];
+const fail = () => Promise.reject(new Error("fake secret"));
+/** What keeps a connection from telling its tools, and whether the log is told. */
+const obstacles: [what: string, lines: 0 | 1, arrange: (source: Source) => unknown, signal?: AbortSignal][] = [
+  ["fails", 1, source => (source.before = fail)],
+  ["is late", 1, source => (source.before = () => new Promise(() => undefined)), AbortSignal.timeout(1)],
+  ["cannot be used", 1, source => Object.assign(source, { isInstalled: false, isAbsent: true })],
+  ["is not installed yet", 0, source => (source.isInstalled = false)],
+  ["is replaced meanwhile", 0, source => (source.before = () => ((source.isSame = false), fail()))],
+  ["is closed meanwhile", 0, source => (source.before = () => ((source.isInstalled = false), fail()))],
+  ["is asked by nobody any more", 0, () => undefined, AbortSignal.abort()],
+];
+
+it.each(obstacles)("tells the log once of a connection that %s: %i", async (_, lines, arrange, signal) => {
+  const { live, connection, source } = heldSource("c1");
+  const log: unknown[] = [];
+  const contracts = new InstalledContracts(live, entry => log.push(entry), new AbortController().signal);
+  arrange(source);
+  const ask = (given = new AbortController().signal) => contracts.ask(connection.id, given);
+  expect([await ask(signal), log.length]).toEqual([undefined, lines]);
+  // Its server really fails now, which is told unless it was before.
+  Object.assign(source, { isInstalled: true, isAbsent: false, isSame: true, before: fail });
+  await ask();
+  const told = { level: "error", msg: "tools not listed", connectionId: "c1", code: "unavailable" };
+  expect(log).toEqual([told]);
+  source.before = () => Promise.resolve();
+  await ask();
+  source.before = fail;
+  await ask();
+  expect(log).toEqual([told, told]);
 });

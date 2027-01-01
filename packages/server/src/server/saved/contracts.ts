@@ -15,6 +15,10 @@ import type { LogEntry } from "../../triggers/run.js";
 
 import { ownTools, ownToolsGeneration } from "./tools.js";
 
+interface Installed extends Pick<GuardedInstallation, "prepare"> {
+  readonly gates: Pick<GuardedInstallation["gates"], "isAbsent">;
+}
+
 /** What the server of a connection last said that it has. */
 interface Listing {
   /** Of the connection that was asked: where it led, and as whom. */
@@ -28,6 +32,10 @@ interface Listing {
 }
 
 const unseen = "unseen";
+
+/** Whether whoever asked went away, which says nothing of the server. One that is late is aborted by its time. */
+const isGivenUp = ({ aborted, reason }: AbortSignal) =>
+  aborted && !(reason instanceof DOMException && reason.name === "TimeoutError");
 
 /** The same whatever the order of the members of a schema, which a server may write in another one each time. */
 const generationOf = (tools: readonly ToolInterface[]) =>
@@ -51,7 +59,7 @@ function interfaceOf(prefix: string, { contract, schemaTier }: HostTool): ToolIn
  * asked, and is what the context of a check says of the connection.
  */
 export class InstalledContracts implements ContractSource {
-  readonly #live: Pick<GuardedInstallation, "prepare">;
+  readonly #live: Installed;
   readonly #log: (entry: LogEntry) => void;
   readonly #closing: AbortSignal;
   readonly #listings = new Map<ObjectId, Listing>();
@@ -59,7 +67,7 @@ export class InstalledContracts implements ContractSource {
   readonly #failing = new Set<ObjectId>();
 
   /** With `closing` whatever is asked ends, and nothing is asked any more. */
-  constructor(live: Pick<GuardedInstallation, "prepare">, log: (entry: LogEntry) => void, closing: AbortSignal) {
+  constructor(live: Installed, log: (entry: LogEntry) => void, closing: AbortSignal) {
     this.#live = live;
     this.#log = log;
     this.#closing = closing;
@@ -101,15 +109,19 @@ export class InstalledContracts implements ContractSource {
 
   /** Ask the server of a connection, and tell the log the first time that it cannot be. */
   async ask(id: ObjectId, signal: AbortSignal): Promise<Listing | undefined> {
+    const ending = AbortSignal.any([signal, this.#closing]);
     try {
-      const told = await this.#list(id, AbortSignal.any([signal, this.#closing]));
+      const told = await this.#list(id, ending);
+      if (!told) {
+        return undefined;
+      }
       const before = this.#failing.delete(id) ? undefined : this.#listings.get(id);
       const listing = { ...told, since: before?.since ?? Symbol(id) };
       this.#listings.set(id, listing);
       return listing;
     } catch {
       // What the source says can have a URL or a credential.
-      if (!this.#closing.aborted && !this.#failing.has(id)) {
+      if (!isGivenUp(ending) && !this.#failing.has(id)) {
         this.#failing.add(id);
         this.#log({ level: "error", msg: "tools not listed", connectionId: id, code: codes.unavailable });
       }
@@ -117,12 +129,16 @@ export class InstalledContracts implements ContractSource {
     }
   }
 
-  async #list(id: ObjectId, signal: AbortSignal): Promise<Omit<Listing, "since">> {
+  /** Nothing of a connection that is not installed yet, was replaced or closes, which is no failure of its server. */
+  async #list(id: ObjectId, signal: AbortSignal): Promise<Omit<Listing, "since"> | undefined> {
     const held = this.#live.prepare([gateIds.connection(id)]);
     const source = held?.sources.find(({ name }) => name === id);
     if (!held || !source) {
       held?.release();
-      throw new QuasitError(codes.unavailable, "The connection is not installed");
+      if (this.#live.gates.isAbsent(gateIds.connection(id))) {
+        throw new QuasitError(codes.unavailable, "The connection cannot be used");
+      }
+      return undefined;
     }
     const requireReady = () => {
       if (!held.isReady()) {
@@ -130,19 +146,28 @@ export class InstalledContracts implements ContractSource {
       }
     };
     const scope = { connection: id, signal, setUp: () => Promise.resolve(requireReady) };
-    const { result, settled } = within(scope, async ending => {
-      const listed = await listTools(source, ending);
-      requireReady();
-      return listed;
-    });
-    void settled.finally(() => {
+    const { result, settled } = within(scope, ending => listTools(source, ending));
+    const isStillThere = () => held.isReady() && this.#isInstalled(id);
+    // Before the hold is let go of, since it is never ready after that.
+    const wasThere = result.then(isStillThere, isStillThere);
+    void Promise.all([settled, wasThere]).finally(() => {
       held.release();
     });
+    if (!(await wasThere)) {
+      return undefined;
+    }
     const prefix = `${id}/`;
     const given = [...(await result).values()];
     const tools = given.map(tool => interfaceOf(prefix, tool));
     tools.sort((one, other) => (one.tool < other.tool ? -1 : 1));
     const reading = new Set(given.flatMap(one => (one.readOnly ? [one.contract.name.slice(prefix.length)] : [])));
     return { identity: held.identity(id), generation: generationOf(tools), tools, reading };
+  }
+
+  /** Nothing is once the server closes. */
+  #isInstalled(id: ObjectId) {
+    const held = this.#live.prepare([gateIds.connection(id)]);
+    held?.release();
+    return held !== undefined;
   }
 }
