@@ -751,6 +751,86 @@ all arguments of the run to refuse one that has more than one. The body is hande
 registers it has to count them before.
 `provenRun` then reads the saved versions as for the reader.
 
+## Changes of the settings of saved tasks
+
+The settings of saved tasks are the workflows, the connections and the rules for every run. They are stored as one
+version that never changes, and an activation makes one version live together with a snapshot of the tasks.
+`src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Nothing calls
+either yet, and what the server serves still goes by its own settings.
+
+A request has up to 200 changes, each of another thing, and names the activation that its sender saw:
+
+| Change                                            | What it does                                                          |
+| ------------------------------------------------- | --------------------------------------------------------------------- |
+| `setWorkflow`, `switchWorkflow`, `removeWorkflow` | Writes all of a workflow, switches it on or off, or takes it out.     |
+| `setConnection`, `removeConnection`               | Writes all of a connection with its account and tools, or removes it. |
+| `setSecret`, `deleteSecret`                       | Gives a secret a new value and says whose it is, or deletes it.       |
+| `setServer`                                       | Writes the limits, what is kept, the sessions and the failure task.   |
+
+The value of a secret has at most 8,192 characters, and settings have at most 1 MiB. A request is told apart by its
+ID like a save, and its receipt is bound to the values of its secrets by a keyed digest.
+
+- `configure` may do all of it. It is rejected if a workflow that is enabled, or the failure task, would be broken
+  that is not broken now, or would be broken in another way. What one of them reaches anew is checked first. Another
+  schedule, interval or overlap reaches nothing anew. While a task is not prepared for this server, or a built-in tool
+  is missing, a workflow that needs it keeps its connections, access and input, since nobody would check another one
+  when that ends. A failure task has to be one that can take a notice.
+- `restrict` may only take away: switch off, remove, take tools from a connection, delete a secret, lower a limit,
+  or renew a secret for the same known account. This is told from the two settings alone, so it needs no server and
+  no check, and it can leave workflows blocked. Any other difference is rejected as `not_a_restriction`, whatever
+  else is in the request.
+
+An account is the operator's own name for whose credential a secret is. It can only be given with the value. A
+connection whose account is `null` may not be used. Another account is another access, and a new value of the same
+account is none. A connection is not asked for its tools while only a proposal leads it where it does. So to move one
+that an enabled workflow uses, switch the workflow off, move the connection, and switch the workflow on again.
+
+### Order of a change
+
+1. A decision locks the workspace. It refuses another installation, another epoch and who may not change settings,
+   answers what the receipt of the ID says, and then compares the activation and the owner that the sender saw.
+2. Outside any decision the change is made to a copy of the settings, compared with what is live, checked where it
+   has to be, and its secrets are sealed. The draft is not read.
+3. `resourceGates()` closes each connection and workflow that is affected, and every admission if the rules for all
+   runs change. A connection has something to install while it has a known account and a value for its secret, and a
+   workflow for as long as it is there. That the gate of a workflow opens does not say that it may start: whoever
+   admits a run has to look at whether it is switched on, whether its task has a product and what it may use. Nothing
+   does so yet.
+4. A second decision locks the workspace, then the counters of the workflows, of the access and of the secrets. It
+   asks again all that step 1 asked, whether the same secrets have a value, whether the context is the one
+   that it was decided in and whether the decision is younger than ten minutes.
+5. It stores the secrets, the settings, the evidence, the activation, the counters, what is live and the receipt.
+6. The gates are told that it was committed, or that nothing was changed. After an `UnknownCommitError` they are told
+   nothing and stay shut, and the next owner learns the outcome by the same command. Nothing installs what was
+   closed yet.
+
+Of two changes that saw the same activation one is made, and the other one is a `conflict`.
+
+### What a change stores
+
+| Table                      | What it holds                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `quasit_settings_version`  | The settings as JSON with `form` 1. The first version has no bytes.                    |
+| `quasit_secrets`           | The value of each secret, sealed under its name.                                       |
+| `quasit_secret_generation` | How often a secret was given a value or deleted, and whether it is deleted.            |
+| `quasit_authority`         | How often the access of a connection or of one tool has changed, and whether it holds. |
+| `quasit_workflow_guard`    | How often what a workflow does and when it fires have changed, and since when.         |
+| `quasit_validation`        | Why the change was allowed, with the scope `operation`.                                |
+| `quasit_activation`        | What became live after what, by whom and when.                                         |
+| `quasit_command_receipt`   | What its sender was told, as JSON with `form` 1.                                       |
+
+- Counters only go up, and their rows stay when what they count is gone. So nothing that was decided about a
+  workflow or an access holds again because it looks as it did before.
+- `quasit_authority` has a row for each tool that was granted by its name, and one for all tools of a connection. Once
+  a list of tools becomes `all`, the rows of its tools say that they are revoked, though they may be called. So
+  whoever admits a run has to read the row for all tools beside that of the tool, and that of the connection.
+- A new value of a secret alone keeps the version of the settings, and moves only the counter of the secret.
+- The evidence of a change is JSON with `operation` 1, which `decide/evidence.ts` describes. It names the rule, what was
+  taken away, added and checked, and the IDs of what was left blocked, without the reasons. It is never read as the
+  evidence of a check, nor is that as this. The database holds an activation by an operator to evidence of the scope
+  `operation`, and every other to `full`.
+- Nobody is told a value of a secret, and none is in the settings, the evidence, the receipt or an error.
+
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
