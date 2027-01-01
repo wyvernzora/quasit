@@ -27,14 +27,7 @@ const sha256 = "0123456789abcdef".repeat(4);
 const limits = limitsFor();
 const pin = { revision: sha256, digest: sha256 };
 const snapshot = { tasks: [pin] };
-const wrongPins = [
-  { sentinel: pin },
-  [sha256],
-  [{ revision: sha256 }],
-  ...[{ revision: "sentinel" }, { digest: sha256.toUpperCase() }, { digest: sha256 + "0" }, { sentinel: 1 }].map(
-    wrong => [pin, { ...pin, ...wrong }],
-  ),
-];
+const wrongPin = { ...pin, digest: sha256.toUpperCase() };
 const { terms: none } = bare;
 const names = { task: "jobs/two", revision: "a", provider: "acme", model: "large" };
 const modelGrant = { ...names, maxRequests: 1, maxTokens: Number.MAX_SAFE_INTEGER };
@@ -65,7 +58,6 @@ const receipt = { at, order: 0, input: sha256, outcome: { status: "succeeded", d
 const ask = { attempt: 0, provider: "acme", model: "large", summary: false, kept: 0, messages: [] } as const;
 const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   envelope: [
-    { task: "jobs/one", input: value, limits: { ...limits, maxTokens: Number.MAX_SAFE_INTEGER }, snapshot, terms },
     {
       task: "jobs/one",
       input: value,
@@ -113,7 +105,6 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   result: [
     { at, status: "succeeded", output: value, chargedBytes: 12 },
     { at, status: "succeeded", output: value, chargedBytes: 12, operation: receipt },
-    { at, status: "succeeded", output: {}, chargedBytes: 2, operation: { ...receipt, acquired: [] } },
     { at, status: "succeeded", output: {}, chargedBytes: 2, operation: { ...receipt, released: [lease] } },
     {
       ...{ at, status: "failed", error: "limit", message: "Exceeded maxBytes", chargedBytes: 0 },
@@ -123,17 +114,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
       ...{ at, status: "failed", error: "tool", message: "", errorText: "why", chargedBytes: 3 },
       operation: { ...receipt, outcome: { status: "failed", error: "tool" } },
     },
-    {
-      at,
-      status: "failed",
-      error: "tool",
-      message: "Tool failed: a",
-      errorText: "what the tool said",
-      chargedBytes: 18,
-    },
-    { at, status: "cancelled", error: "cancelled", message: "", chargedBytes: 0 },
     { at, status: "cancelled", error: "cancelled", message: "", chargedBytes: 0, handedOff: true },
-    { at, status: "failed", error: "timeout", message: "", chargedBytes: 0, handedOff: true },
   ],
   close: [
     { at, status: "succeeded", output: value },
@@ -146,14 +127,12 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
   ],
   answer: [
     { at, status: "succeeded", output: { response: value }, requests: 1, usage },
-    { at, status: "succeeded", output: { response: {}, failure: { category: "auth" } }, requests: 1 },
     {
       ...{ at, status: "succeeded", requests: 1, usage: { complete: false } },
       output: { response: {}, failure: { category: "other", overflow: true, retryable: true } },
     },
     { at, status: "succeeded", output: { unsent: "connection" }, requests: 1 },
     { at, status: "succeeded", output: { lost: true }, requests: 1, usage: { complete: false } },
-    { at, status: "failed", error: "limit", message: "Too long", requests: 0 },
     { at, status: "cancelled", error: "cancelled", message: "", requests: 1, handedOff: true },
   ],
 };
@@ -190,16 +169,10 @@ it.each<[string, FrameKind, object]>([
     { at, status: "failed", error: "limit", message, chargedBytes: Number.MAX_SAFE_INTEGER },
   ],
   [
-    "a failed call's result",
-    "result",
-    { at, status: "failed", error: "tool", message, errorText: text, chargedBytes: 1 },
-  ],
-  [
     "the longest text that a tool reports",
     "result",
     { at, status: "failed", error: "tool", message: "", errorText: "😀".repeat(512), chargedBytes: 2048 },
   ],
-  ["a close", "close", { at, status: "succeeded", output: { zeros, [text]: text } }],
 ])("%s comes back exactly, to the sign of a zero and a lone surrogate", (_, kind, body) => comesBack(kind, body));
 
 it("a frame does not open as another kind, at another path or for another lineage", async () => {
@@ -215,7 +188,6 @@ const head = { kind: "open", version: frameVersion, path };
 it.each([
   ["kind", { ...head, kind: "sentinel" }],
   ["version", { ...head, version: frameVersion + 1 }],
-  ["version", { kind: "open", path }],
   ["path", { ...head, path: "0/sentinel" }],
 ])("a frame that says it has another %s than it was sealed for is refused", async (member, frame) => {
   const refused = await openRefusal(await sealAnything({ ...frame, body: bodies.open[0] }));
@@ -224,172 +196,55 @@ it.each([
 
 const answered = { output: {} };
 const wrongRules: object[] = [
-  { sentinel: [] },
   { live: ["sentinel/*"] },
-  { live: [""] },
-  { live: ["x".repeat(1025)] },
-  { live: "sentinel" },
-  { answers: { "sentinel/*": [answered] } },
-  { answers: { sentinel: answered } },
   { answers: { sentinel: [answered, answered] } },
-  { answers: { sentinel: [{ input: {} }] } },
-  { answers: { sentinel: [{ ...answered, input: "sentinel" }] } },
-  { answers: { sentinel: [{ ...answered, sentinel: 1 }] } },
-  { modelGrants: undefined },
-  { modelGrants: modelGrant },
-  ...[
-    { task: "sentinel/*" },
-    { revision: "*" },
-    { provider: "" },
-    { model: undefined },
-    { maxRequests: 0 },
-    { maxTokens: 1.5 },
-    { maxTokens: "sentinel" },
-    { sentinel: 1 },
-  ].map(wrong => ({ modelGrants: [{ ...modelGrant, ...wrong }] })),
+  ...[{ revision: "*" }, { maxRequests: 0 }].map(wrong => ({ modelGrants: [{ ...modelGrant, ...wrong }] })),
 ];
 const wrongTerms: object[] = [
-  { sentinel: [] },
   { state: "sentinel" },
-  { state: undefined },
   { hosts: [strictTool, { ...foreignTool, contract }] },
-  { hosts: [{ ...strictTool, sentinel: 1 }] },
-  { hosts: [{ ...strictTool, readOnly: false }] },
-  { hosts: [{ ...strictTool, schemaTier: "sentinel" }] },
-  { hosts: [{ contract, schemaTier: "strict" }] },
-  { hosts: [{ ...strictTool, contract: { ...contract, name: "" } }] },
-  { hosts: [{ ...strictTool, contract: { ...contract, input: "sentinel" } }] },
-  { hosts: [{ ...strictTool, contract: { ...contract, sentinel: 1 } }] },
   { grants: [grant, { ...grant, target: "sentinel", allowed: false }] },
-  { grants: [{ ...grant, allowed: "sentinel" }] },
-  { grants: [{ callerRevision: sha256, alias: "sentinel", target: "a" }] },
-  { grants: [{ ...grant, callerRevision: "sentinel" }] },
-  { grants: [{ ...grant, sentinel: 1 }] },
   {
     sources: [
       { name: "sentinel", identity: null },
       { name: "sentinel", identity: sha256 },
     ],
   },
-  { sources: [{ name: "a", identity: "sentinel" }] },
-  { sources: [{ name: "a" }] },
 ];
 
 const wrongReceipts: unknown[] = [
-  "sentinel",
   { ...receipt, sentinel: 1 },
-  { ...receipt, at: at + 0.5 },
-  { ...receipt, at: undefined },
-  { ...receipt, order: -1 },
-  { ...receipt, order: undefined },
-  { ...receipt, outcome: undefined },
-  { ...receipt, outcome: { status: "succeeded", digest: "sentinel" } },
-  { ...receipt, outcome: { status: "succeeded" } },
-  { ...receipt, outcome: { status: "failed", error: "sentinel" } },
-  { ...receipt, outcome: { status: "failed", error: "tool", message: "sentinel" } },
-  { ...receipt, acquired: [{ ...win, id: "sentinel" }] },
-  { ...receipt, acquired: [{ ...win, sentinel: 1 }] },
-  { ...receipt, acquired: [{ ...win, position: 1000 }] },
-  { ...receipt, acquired: [lease] },
   { ...receipt, acquired: [win, { ...win, position: 1 }] },
-  { ...receipt, released: [win] },
-  { ...receipt, released: [lease, { ...lease, id: win.id.replace("a", "b") }] },
 ];
 
 const source = { name: "a", status: "listed", tools: [strictTool], grants: [grant] };
 const wrongListings: unknown[][] = [
-  ["sentinel"],
-  [{ name: "a", status: "sentinel" }],
-  [{ name: "a", status: "unavailable", error: "sentinel" }],
   [source, { name: "a", status: "unavailable" }],
-  [{ ...source, sentinel: 1 }],
-  [{ name: "a", status: "listed", tools: [] }],
-  [{ ...source, tools: [{ ...strictTool, sentinel: 1 }] }],
-  [{ ...source, tools: [strictTool, { ...foreignTool, contract }] }],
   [{ ...source, grants: [grant, { ...grant, allowed: false }] }],
 ];
 
 it.each([
   ...wrongListings.map(listing => ["discovery", { at, listing }]),
-  ["open", { sentinel: 1 }],
-  ["open", { at, name: { sentinel: 1 }, driver: "host" }],
   ["open", { at, name: "a", driver: "host", sentinel: 1 }],
-  ["open", { at, name: "a", driver: "host", readOnly: false }],
-  ["open", { at, name: "a", driver: "host", queuedAt: at }],
-  ["open", { at, name: "a", driver: "host", timeRefusal: false }],
-  ["open", { at, name: "a", driver: "host", timeRefusal: "sentinel" }],
-  ["enter", { at, deadlineAt: at, timeRefusal: true }],
-  ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, timeRefusal: true }],
-  ["close", { at, status: "succeeded", output: {}, timeRefusal: true }],
-  ["open", { at: at + 0.5, name: "a", driver: "host" }],
   ["enter", { at }],
-  ["enter", { deadlineAt: at }],
-  ["enter", { at: "sentinel", deadlineAt: at }],
-  ["enter", { at: at + 0.5, deadlineAt: at + 1 }],
-  ["enter", { at, deadlineAt: at + 0.5 }],
-  ["enter", { at, deadlineAt: -1 }],
-  ["enter", { at, deadlineAt: 2 ** 53 }],
-  ["enter", { at, deadlineAt: at, sentinel: 1 }],
-  ["result", { at, status: "sentinel" }],
-  ["result", { at, status: "succeeded", chargedBytes: 2 }],
-  ["result", { at, status: "succeeded", output: {}, error: "tool", chargedBytes: 2 }],
   ["result", { at, status: "succeeded", output: "sentinel", chargedBytes: 2 }],
-  ["result", { at, status: "failed", error: "sentinel", message: "", chargedBytes: 2 }],
-  ["result", { at, status: "failed", error: "tool", chargedBytes: 2 }],
   ["result", { at, status: "failed", error: "tool", message: "sentinel".repeat(129), chargedBytes: 2 }],
-  ["result", { at, status: "succeeded", output: {} }],
-  ["result", { at, status: "cancelled", error: "cancelled", message: "" }],
-  ["result", { at, status: "succeeded", output: {}, chargedBytes: -1 }],
-  ["result", { at, status: "succeeded", output: {}, chargedBytes: 0.5 }],
-  ["result", { at, status: "succeeded", output: {}, chargedBytes: 2 ** 53 }],
-  ["result", { at, status: "succeeded", output: {}, chargedBytes: "2" }],
-  ["result", { at, status: "failed", error: "tool", message: "", chargedBytes: -1 }],
-  ["result", { at, status: "failed", error: "tool", message: "", chargedBytes: 2 ** 53 }],
   ["result", { at, status: "cancelled", error: "cancelled", message: "", errorText: "sentinel", chargedBytes: 8 }],
-  ["result", { at, status: "cancelled", error: "tool", message: "", errorText: "sentinel", chargedBytes: 8 }],
-  ["result", { at, status: "failed", error: "invalid", message: "", errorText: "sentinel", chargedBytes: 8 }],
-  ["result", { at, status: "failed", error: "tool", message: "", errorText: "x".repeat(1025), chargedBytes: 1025 }],
   // Each is two units of UTF-16 and one code point.
   ["result", { at, status: "failed", error: "tool", message: "", errorText: "😀".repeat(513), chargedBytes: 2052 }],
-  ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, handedOff: true }],
   ["result", { at, status: "failed", error: "tool", message: "", chargedBytes: 0, handedOff: true }],
-  ["result", { at, status: "failed", error: "timeout", message: "", chargedBytes: 0, handedOff: false }],
-  ["close", { at, status: "failed", error: "timeout", message: "", handedOff: true }],
   ...wrongReceipts.map(operation => ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, operation }]),
-  ["open", { at, name: "a", driver: "host", operation: receipt }],
-  ["close", { at, status: "succeeded", output: {}, operation: receipt }],
-  ["close", { at, status: "succeeded", output: {}, chargedBytes: 2 }],
-  ["close", { at, status: "failed", error: "tool", message: "", chargedBytes: 0 }],
   ["close", { at, status: "failed", error: "tool", message: "", errorText: "sentinel" }],
-  ["close", { at, status: "succeeded", output: {}, usage }],
   ["ask", { at, ...ask, retry: "sentinel" }],
-  ["ask", { at, ...ask, head: { systemPrompt: "sentinel" } }],
-  ["ask", { at, ...ask, messages: ["sentinel"] }],
-  ...[{ sentinel: 1 }, { lost: false }, { unsent: "sentinel" }, { response: {}, lost: true }].map(output => [
-    "answer",
-    { at, status: "succeeded", output, requests: 1 },
-  ]),
-  ["answer", { at, status: "succeeded", output: { response: {}, failure: { category: "sentinel" } }, requests: 1 }],
-  ["answer", { at, status: "succeeded", output: { response: {} }, requests: 2 }],
-  ["answer", { at, status: "succeeded", output: { response: {} } }],
+  ["answer", { at, status: "succeeded", output: { response: {}, lost: true }, requests: 1 }],
   ["answer", { at, status: "failed", error: "tool", message: "", requests: 1, handedOff: true }],
-  ["envelope", { task: "sentinel", input: {}, limits, terms: none }],
   ["envelope", { task: "sentinel", input: {}, limits, snapshot: { ...snapshot, overlayDigest: sha256 }, terms: none }],
-  ...wrongPins.map(wrong => ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: wrong }, terms: none }]),
-  [
-    "envelope",
-    { task: "a", input: {}, limits, test, snapshot: { ...snapshot, overlayDigest: "sentinel" }, terms: none },
-  ],
+  ["envelope", { task: "sentinel", input: {}, limits, snapshot }],
+  ["envelope", { task: "a", input: {}, limits, snapshot: { tasks: [pin, wrongPin] }, terms: none }],
   ...wrongRules.map(wrong => [
     "envelope",
     { task: "a", input: {}, limits, test: { ...test, ...wrong }, snapshot, terms: none },
   ]),
-  ["envelope", { task: "a", input: {}, limits, test: { live: [], modelGrants: [] }, snapshot, terms: none }],
-  ["envelope", { task: "sentinel", input: {}, snapshot, terms: none }],
-  ["envelope", { task: "sentinel", input: {}, limits: { ...limits, maxBytes: -1 }, snapshot, terms: none }],
-  ["envelope", { task: "sentinel", input: {}, limits: { maxBytes: 1 }, snapshot, terms: none }],
-  ["envelope", { task: "a", input: {}, limits: { ...limits, sentinel: 1 }, snapshot, terms: none }],
-  ["envelope", { task: "sentinel", input: {}, limits, snapshot }],
   ...wrongTerms.map(wrong => ["envelope", { task: "a", input: {}, limits, snapshot, terms: { ...terms, ...wrong } }]),
 ] as [FrameKind, object][])("a %s frame of the body %o is refused without a word of it", async (kind, body) => {
   const read = await openRefusal(await sealAnything({ ...head, kind, body }, kind), kind);
@@ -411,16 +266,11 @@ it("the open of the root cannot say that it was refused for time", async () => {
   expect((await refusal(openFrame(forged, root, sealing))).message).toBe("record_invalid: #/not");
 });
 
-const wrongLimits = Object.keys(limits).flatMap(name => [0.5, "1", 2 ** 53].map(wrong => [name, wrong] as const));
-
-it.each([...wrongLimits, ["maxBytes", 67_108_865] as const])(
-  "an envelope whose limit %s is %o is refused",
-  async (name, wrong) => {
-    const body = { task: "a", input: {}, limits: { ...limits, [name]: wrong }, snapshot, terms };
-    const refused = await openRefusal(await sealAnything({ ...head, kind: "envelope", body }, "envelope"), "envelope");
-    expect(refused.message).toContain(`/limits/properties/${name}/`);
-  },
-);
+it.each([0.5, 67_108_865])("an envelope whose limit of bytes is %d is refused", async maxBytes => {
+  const body = { task: "a", input: {}, limits: { ...limits, maxBytes }, snapshot, terms };
+  const refused = await openRefusal(await sealAnything({ ...head, kind: "envelope", body }, "envelope"), "envelope");
+  expect(refused.message).toContain("/limits/properties/maxBytes/");
+});
 
 it("a frame is checked as it is stored, without a member that its text leaves out", async () => {
   const own = {

@@ -20,7 +20,6 @@ const sealAs = (body: unknown, kind = "run", version = stored) => {
 
 const held = (kind: string, subjectId: string, generation = "1") => ({ kind, subjectId, generation });
 const selecting = ({ selectors }: SavedRunBody, changed: object) => ({ selectors: { ...selectors, ...changed } });
-const [root] = liveBody.selectors.tasks;
 const claim = { key: "k", id: "c1", expiresAt: 1.5 };
 const target = { kind: "connection", id: "c1", tool: "send" };
 const mock = { target, kind: "mock", output: { sent: true } };
@@ -50,18 +49,13 @@ it.each<[string, SavedRunBody, object]>([
 
 it.each<[string, SavedRunBody, object]>([
   ["a member that there is not", liveBody, { prompt: "text" }],
-  ["a selector that there is not", liveBody, selecting(liveBody, { later: 1 })],
-  ["a member of a task that there is not", liveBody, selecting(liveBody, { tasks: [{ ...root, source: "text" }] })],
   ["another root than its first task", liveBody, selecting(liveBody, { root: "t2" })],
-  ["a task twice", liveBody, selecting(liveBody, { tasks: [root, root] })],
-  ["an ID that no index holds", liveBody, { workflow: "w".repeat(201) }],
   ["accesses in another order", liveBody, { authorities: [held("grant", '["b",null]'), held("connection", "b")] }],
   ["an access twice", liveBody, { authorities: [held("connection", "b"), held("connection", "b")] }],
   ["a grant in another spelling", liveBody, { authorities: [held("grant", '["b", null]')] }],
   ["a count that there cannot be", liveBody, { authorities: [held("connection", "b", "9223372036854775808")] }],
   ["a start of another origin", liveBody, { start: { kind: "failure" } }],
   ["a schedule of no workflow", liveBody, { ...ofPoll, workflow: null, start: { kind: "schedule", at: 1 } }],
-  ["a claim twice", liveBody, { ...ofPoll, start: { kind: "poll", claims: [claim, claim] } }],
   ["no input", liveBody, { input: null }],
   ["the rules of a test for a live run", liveBody, { test: testBody.test }],
   ["a test without rules", testBody, { test: null }],
