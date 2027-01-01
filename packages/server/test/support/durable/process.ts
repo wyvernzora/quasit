@@ -17,7 +17,7 @@ import { cancellationsOf } from "./deciding.ts";
 import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
 import { begun } from "./recorded.ts";
-import { openSavedWorker, type SavedHosting } from "./saved-hosting.ts";
+import { openSavedWorker, openStalledSchedules, type SavedHosting } from "./saved-hosting.ts";
 import { type LaunchOptions, log, openDurableWorker, reopenDurableWorker } from "./worker.ts";
 import { events } from "./world.ts";
 
@@ -89,6 +89,8 @@ const commands = {
   savedHost: async (_: string, options: SavedHosting) => {
     worker = await openSavedWorker(options);
   },
+  /** Decide the slots of an installation that another process has opened, and go no further. */
+  stalledSchedules: (at: string, options: Omit<SavedHosting, "tools">) => openStalledSchedules(options, at),
   cut: (id: string, cut: Cut = {}) => {
     cutRun(id, cut);
   },

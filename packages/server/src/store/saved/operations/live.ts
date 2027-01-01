@@ -37,6 +37,15 @@ WHERE id = $1 AND octet_length(policy) <= ${String(maxSettingsBytes)}`;
 /** One version of the settings, none for a longer one. It never changes, so read it before a decision. */
 export const settingsRow = (db: Queryable, settingsId: string) => onlyRow<SettingsRow>(db, readSettings, settingsId);
 
+const readNames =
+  "SELECT task_id AS id, name FROM quasit_snapshot_task WHERE snapshot_id = $1 AND task_id = ANY($2::text[])";
+
+/** What those of the tasks that the snapshot has are called in it, by their IDs. */
+export async function taskNames(db: Queryable, snapshotId: string, ids: readonly string[]) {
+  const { rows } = await guarded(db.query(readNames, [snapshotId, ids]));
+  return new Map((rows as { readonly id: string; readonly name: string }[]).map(({ id, name }) => [id, name]));
+}
+
 const readHeld = 'SELECT name FROM quasit_secrets ORDER BY name COLLATE "C"';
 
 /** The names of the secrets that there are. No value is read. */

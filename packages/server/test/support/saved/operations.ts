@@ -146,6 +146,15 @@ export function operationsOn(workspace: SavedWorkspace) {
     closed,
     /** Whether work could start on a dependency now. */
     isReady: (id: string) => gates.prepare([id], () => ({ release: () => undefined })) !== undefined,
+    /** As for the live installation, where what could not be built stays so until it is changed or tried again. */
+    isAbsent: (id: string) => gates.isAbsent(id) || gates.failed().includes(id),
+    /** Have nothing of what the last change closed built. */
+    notInstalled: async () => {
+      const { affected, replacement } = closed.at(-1) ?? {};
+      for (const id of affected?.keys() ?? []) {
+        await replacement?.install(id, () => Promise.reject(new Error("It cannot be built")));
+      }
+    },
     /** Install all that a change closed, or else the last one. Answers what was opened. */
     installed: async (change = closed.at(-1)) => {
       const { affected, replacement } = change ?? {};

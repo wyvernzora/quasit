@@ -69,6 +69,7 @@ const edits = [
   createTask("told", source),
   {
     ...createTask("letters", source),
+    ...takingItems,
     outputSchemaText: '{"type":"object","properties":{"items":{"type":"array"}}}',
   },
   createTask("timed", source, [
@@ -146,7 +147,7 @@ async function publishAll({ save, publish }: Workspace, { selections }: ReturnTy
  */
 export async function startingWorkspace(url: string, opening: Opening) {
   const workspace = await operatingWorkspace(url, opening);
-  const { pool, change, offer, isReady } = workspace;
+  const { pool, change, offer, isAbsent, isReady } = workspace;
   await pool.query(occupancySchema);
   const installing = async (...changes: readonly unknown[]) => {
     const { result } = completed(await change(changes));
@@ -180,7 +181,7 @@ export async function startingWorkspace(url: string, opening: Opening) {
   const requestingOn = ({ decide }: Pick<Stores, "decide">): Requesting => ({
     ...{ reads: pool, keys: builtRing, epoch, receiptKey: key, contextOf },
     tools,
-    gates: { prepare: gates => (gates.every(isReady) ? { release: () => undefined } : undefined) },
+    gates: { prepare: gates => (gates.every(isReady) ? { release: () => undefined } : undefined), isAbsent },
     transact: work => inTransaction({ client: opening.library(), decide }, work),
     mayStart: (_, actor) => Promise.resolve(actor === principal),
   });

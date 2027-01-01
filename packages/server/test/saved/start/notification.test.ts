@@ -25,7 +25,7 @@ withPostgres("the run that tells of a failure", (url, databaseName) => {
       decideNotice({ ...requesting, builtins: () => Promise.resolve([]), prepare }, failure);
     const prepare = notificationOf(requesting);
 
-    const closed = notificationOf({ ...requesting, gates: { prepare: () => undefined } });
+    const closed = notificationOf({ ...requesting, gates: { ...requesting.gates, prepare: () => undefined } });
     const blocker = { code: "closed", kind: "task", id: taskOf("told") };
     expect(await decide(closed)).toEqual({ state: "pending", blockers: [blocker] });
 

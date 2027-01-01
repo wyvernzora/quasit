@@ -85,7 +85,10 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
     const release = vi.fn();
     const closing = (closed: string) => ({
       ...requesting,
-      gates: { prepare: (gates: readonly string[]) => (gates.includes(closed) ? undefined : { release }) },
+      gates: {
+        ...requesting.gates,
+        prepare: (gates: readonly string[]) => (gates.includes(closed) ? undefined : { release }),
+      },
     });
     const admitted = (closed: string) =>
       requesting.transact(transaction => admitStart(transaction, closing(closed), run));

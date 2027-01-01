@@ -45,7 +45,8 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
     const unfit = await prepare([1]);
     const unknown = await prepare([], "another");
     expect(await offered(ready)).toEqual({ kind: "open" });
-    expect(await offered(ready, { ...requesting, gates: { prepare: () => undefined } })).toEqual(closed);
+    const shut = { ...requesting.gates, prepare: () => undefined };
+    expect(await offered(ready, { ...requesting, gates: shut })).toEqual(closed);
     expect(await offered(unfit)).toEqual({ kind: "refused", error: "invalid" });
     expect(await offered(unknown)).toEqual({ kind: "refused", error: "unavailable" });
 

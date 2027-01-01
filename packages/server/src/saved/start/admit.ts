@@ -64,7 +64,7 @@ async function isAsPrepared(session: Queryable, admitting: Admitting, run: Prepa
  * before it waits for the lock of the workspace. The run is then one from before that change: it is queued for what is
  * live, which was compared under the lock and stays so until the run is committed.
  */
-function areOpen({ gates }: Admitting, run: PreparedStart) {
+export function areOpen({ gates }: Pick<Admitting, "gates">, run: Pick<PreparedStart, "gates">) {
   const preparation = gates.prepare(run.gates);
   preparation?.release();
   return preparation !== undefined;

@@ -941,9 +941,10 @@ that is set or deleted by its own route moves no count.
 ## Starts of runs of saved tasks
 
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
-workflow or for a test, the schedule of a workflow, a poll and a failure. The server does not use it yet, and
-[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues is not opened. Whoever calls it has to open
-that first, also if the runs are then held: nothing is admitted before, since only then do the unfinished runs have
+workflow or for a test, the schedule of a workflow, a poll and a failure.
+[The schedules](#schedules-of-saved-workflows) and the API of saved tasks call it. No server opens either yet, nor
+[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues. Whoever does has to open that first, also
+if the runs are then held: nothing is admitted before, since only then do the unfinished runs have
 [their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
@@ -982,7 +983,9 @@ can start the run later. Who asked is kept in `quasit_run_admission` alone: it i
 attributes that the library lists runs by, or in any error.
 
 `slotOf` gives a prepared run to the stores of polls and of schedules, which decide about it themselves. They also say
-what occupies the workflow. `notificationOf` prepares and queues the run that tells of a failure for
+what occupies the workflow. A run that waits for a gate that [may never open](#installation-of-what-is-live) is
+`unavailable` to them. A poll with items is then `refused` and keeps its cursor, so that its items come again.
+`notificationOf` prepares and queues the run that tells of a failure for
 [the decision of its notice](#notices-of-failures).
 
 ## Changes of the settings of saved tasks
@@ -1284,9 +1287,10 @@ only tests create it yet.
 ## Decisions of schedules
 
 `src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only
-[the entry of a run](#what-a-run-occupies-of-its-workflow) calls it yet: the served [workflows](#workflows) keep the
-next time of a schedule in memory, and store nothing of it. It has two tables, and `discarded_through` in
-`quasit_workflow_guard`, up to which slots were given up:
+[the schedules of saved workflows](#schedules-of-saved-workflows) and
+[the entry of a run](#what-a-run-occupies-of-its-workflow) call it, and no server opens these yet: the served
+[workflows](#workflows) keep the next time of a schedule in memory, and store nothing of it. It has two tables, and
+`discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
 
 | Table                      | What it holds                                                                            |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
@@ -1313,6 +1317,38 @@ writes takes the session of one `decide`.
 4. `previewSlots` names the next slots and what holds any of them back after the clock of the database went back.
    Those up to the last slot that was decided stay so until the clock is past it, and neither a new activation nor
    `discardSlots` lets them go. `lastDecision` tells the latest decision, and `scheduleSkips` the reasons of skipped runs.
+
+### Schedules of saved workflows
+
+`openSchedules` in `src/saved/schedules/` starts the runs that the schedules of the live settings name. No server opens
+it yet. It has one loop and no timer for a workflow, so a change of the settings has none to find. Each look reads what
+is live, and takes the workflows that are switched on and whose time has come, by the clock of the database. The next
+look comes at the nearest time that any schedule names, when `look` says that what is live has changed, once a slot is
+settled, and after ten seconds at the latest. So a clock that was set or a change that nobody told of is noticed within
+ten seconds. A look, the first one too, takes a time of the last 30 seconds. One that no look reaches by then, as while
+the process slept or when the clock was set forward, is gone without a line in the log.
+
+The run of a slot is prepared outside a transaction, and the slot is decided in one. If nothing could be decided, it is
+asked for again every second until it is more than 30 seconds old: while a connection is being installed, when something
+else has become live, when the database failed, and after a commit that nobody knows the end of. The run is prepared
+again each time, unless all that the slot waits for is an installation. A connection that cannot be built is not waited
+for, and its slot is refused. Slots do not wait for each other, but at most four are prepared and decided at once. One
+that waits for an installation is not among them.
+
+The log has one line for each slot that a look takes, with the ID of its workflow in `workflow` and the time in `at`:
+
+| `msg`          | What it says                                                                       |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `run started`  | The run of `runId` was queued.                                                     |
+| `run refused`  | The run may not be started as things are, by the code in `error`.                  |
+| `tick skipped` | The workflow was occupied (`busy`), or the slot became too old undecided (`late`). |
+
+A slot that is no longer for its timer to decide has no line, as after a change of its schedule. `schedules not read`
+says once that what is live cannot be read, which is tried again every second, and `schedule not read` that one
+workflow has a schedule that this server does not understand.
+
+Open it after the installation of what is live and the host of the runs, and close it before them. `close` decides
+nothing more and waits for what is being prepared or decided.
 
 ## Notices of failures
 

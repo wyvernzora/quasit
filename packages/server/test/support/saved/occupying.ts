@@ -57,7 +57,7 @@ export async function segmentsOf({ pool }: Pick<RunningWorkspace, "pool">, runId
 }
 
 /** A start of the workflow by a person. */
-export const startOfWorkflow = ({ workflowId }: RunningWorkspace): Start => ({
+export const startOfWorkflow = ({ workflowId }: Pick<RunningWorkspace, "workflowId">): Start => ({
   ...{ kind: "workflow", workflowId, actor: principal },
 });
 

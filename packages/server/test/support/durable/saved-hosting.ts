@@ -1,8 +1,12 @@
-import { Pool } from "pg";
+import { Cron } from "croner";
+import { Pool, type PoolClient } from "pg";
 
 import { installGuarded } from "../../../dist/durable/discovery/sending/drivers.js";
+import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import { openSavedHost } from "../../../dist/durable/host/open.js";
+import { openDatabase } from "../../../dist/durable/start-up/database.js";
 import { privateTools } from "../../../dist/engine/tools/private/state.js";
+import { openSchedules } from "../../../dist/saved/schedules/open.js";
 import type { ServerTool } from "../../../dist/saved/start/start.js";
 import { sealedSecretStore } from "../../../dist/sealing/secret-store.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
@@ -32,7 +36,8 @@ const withoutLock = (pool: Pool) =>
     const session = await pool.connect();
     try {
       await session.query("BEGIN");
-      const answer = await work({ db: session } as never);
+      const onSession = (operation: (session: PoolClient) => unknown) => operation(session);
+      const answer = await work({ db: session, onSession } as never);
       await session.query("COMMIT");
       return answer;
     } finally {
@@ -68,4 +73,25 @@ export async function openSavedWorker({ url, epoch, tools }: SavedHosting) {
     },
     shutdown: () => runs.close(0),
   };
+}
+
+/**
+ * Start the runs that the schedules of an installation name, each of which names this one time. Nothing comes after the
+ * commit of a slot.
+ */
+export async function openStalledSchedules({ url, epoch }: Omit<SavedHosting, "tools">, at: string) {
+  const pool = new Pool({ connectionString: url });
+  pool.on("error", () => undefined);
+  const { client } = await openDatabase({ url, sessions: 2 });
+  const decide = withoutLock(pool);
+  const scheduling: Parameters<typeof openSchedules>[0] = {
+    ...{ reads: pool, keys: builtRing, epoch, tools: [], log },
+    gates: { prepare: () => ({ release: () => undefined }), isAbsent: () => false },
+    contextOf: () => Promise.reject(new Error("No test is started here")),
+    transact: async work => {
+      await inTransaction({ client, decide }, work);
+      return new Promise(() => undefined);
+    },
+  };
+  openSchedules(scheduling, () => new Cron(at));
 }

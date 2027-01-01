@@ -58,7 +58,11 @@ export interface Admitting {
   readonly epoch: string;
   readonly tools: readonly ServerTool[];
   /** That of the live installation. */
-  readonly gates: { readonly prepare: (gates: readonly string[]) => Pick<Preparation, "release"> | undefined };
+  readonly gates: {
+    readonly prepare: (gates: readonly string[]) => Pick<Preparation, "release"> | undefined;
+    /** Whether a gate that is shut may never open, as that of a connection that cannot be built. */
+    readonly isAbsent: (gate: string) => boolean;
+  };
   readonly contextOf: CheckRules["contextOf"];
 }
 

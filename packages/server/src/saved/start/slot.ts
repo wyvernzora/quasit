@@ -26,7 +26,12 @@ export function slotOf({ enqueue }: Transaction, admitting: Admitting, prepared:
       if (prepared.state === "refused") {
         return prepared.activationId === activationId ? { kind: "refused", error: errorOf(prepared) } : closed;
       }
-      return (await hindranceOf(session, admitting, prepared.run)) ? closed : { kind: "open" };
+      const hindrance = await hindranceOf(session, admitting, prepared.run);
+      if (!hindrance) {
+        return { kind: "open" };
+      }
+      const isInVain = hindrance === "closed" && prepared.run.gates.some(admitting.gates.isAbsent);
+      return isInVain ? { kind: "refused", error: codes.unavailable } : closed;
     },
     /** Rejects unless the run is queued, which rolls back what was decided. */
     async enqueue(session: Queryable) {
