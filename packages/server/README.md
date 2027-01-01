@@ -1261,8 +1261,9 @@ Saved records are sized by the envelope's `maxBytes`, or by the root's input whe
 input over the run's limit is recorded, and the run then ends as `limit`.
 
 - A run that fails ends with its code, once its tasks and tools have stopped.
-- A call of a tool whose result says `timeout`, `limit` or `cancelled` may have been sent or not. The record
-  [does not tell](../core/README.md#evaluating-a-run-against-a-journal), also in a run that succeeded.
+- A call of a tool whose result says `timeout`, `limit` or `cancelled` may have been sent or not, also in a run that
+  succeeded. Core [is not told](../core/README.md#evaluating-a-run-against-a-journal). The stored result of a `timeout`
+  or `cancelled` [says whether the request was handed over](#durable-journal-records).
 - A run that is taken up and whose root had ended has that end, whatever else its steps say of a time that was over
   or of a cancellation, and also if its own time is over by now. A root that succeeded gives the run its output, with
   the time at which it ended, sealed as any result. One that failed or was cancelled gives it the code alone. No

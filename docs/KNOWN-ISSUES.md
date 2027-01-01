@@ -328,10 +328,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A takeover stops a tool of a durable run only at the run's next check or record.** The library gives
   no signal for it, so a long tool of the old execution goes on until then
   (`packages/server/src/durable/journal/step-stops.ts`). Nothing of it is stored. The server does not
-  use this code yet. A local change that finds the owner lost stops the attempt at once, but not if its
-  own call ends while the library is asked which error that is (`change` in
-  `packages/server/src/durable/discovery/dispatch.ts`). The change is not made. A fix would ask for the
-  owner now and then while a step is carried out.
+  use this code yet. A local change that finds the owner lost stops the attempt at once. A fix would ask
+  for the owner now and then while a step is carried out.
 - **A request to cancel can be lost to the mark of an interrupted run.** The statement that writes the
   mark (`packages/server/src/durable/interruption/mark.ts`) writes none while a request is not decided,
   but it sees what was committed when it began. A request that is committed while it waits for the lock
@@ -354,15 +352,16 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   stored: the library refuses an outcome from an execution that is not the owner and follows the
   outcome that is stored. The server does not use this code yet. A fix would keep the library's error
   apart from any other that the attempt is stopped with.
-- **A source that never ends keeps an attempt at a durable run from ending.** A source that ignores
-  its signal goes on after the time that it has to list its tools, over a connection that the
-  attempt holds. The run goes on without it, but its outcome is stored only once the source has
-  ended (`packages/server/src/durable/evaluation.ts`). Until then the run is pending, unless the
-  library cancels it because the timeout that it was started with has passed. A run whose tasks ended
-  in time may still commit as a success then, however late the source ends and also once the server
-  closes. That is meant, since a run ends once it holds nothing any more, and bites only a source
-  without a time of its own. The server does not use this code yet. A fix would end the connection of
-  such a source by force.
+- **A source that never ends keeps an attempt at a durable run from ending.** A source that ignores its
+  signal goes on after the time that it has to list its tools, over a connection that the attempt holds.
+  A call that was stopped holds its connection in the same way until its socket has closed. The run goes
+  on without it, but its outcome is stored only once the source has ended
+  (`packages/server/src/durable/evaluation.ts`). Until then the run is pending, unless the library
+  cancels it because the timeout that it was started with has passed. A run whose tasks ended in time
+  may still commit as a success then, however late the source ends and also once the server closes. That
+  is meant, since a run ends once it holds nothing any more, and bites only a source without a time of
+  its own. The server does not use this code yet. A fix would end the connection of such a source by
+  force.
 - **The library logs the text of a database error when it tries a query again.** The DBOS SDK writes
   `Database connection failed:` with the message of the error to its own logger, at the level of a
   warning, each time it repeats one of its queries (`retriablePostgresException` in its
@@ -1390,29 +1389,56 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `DELETE` when it closes, so the server keeps the session until its own limit. A fix would send one on
   close, which the guard refuses outside a call today
   (`packages/server/src/durable/discovery/sending/scope.ts`).
-- **A durable run ends when one check of a request fails or comes a second late.** Each message to a
-  connection is checked in the database first, and a check whose commit was sent a second ago counts no
-  more (`packages/server/src/durable/discovery/sending/handoff.ts`). A process that stalls, a database
-  that takes a second to confirm, or a connection to it that is lost during the check ends the run as
-  `internal`, in a discovery as in a call (`recheck.ts` beside it). Nothing is sent wrongly, but an
-  effect of an earlier call stays. No host of durable runs is opened yet. A fix would make such a check
-  again within the time of the call.
-- **An MCP call lasts until its time is over if the answer to its server is refused.** A server can ask
-  something while it carries out a call, such as a `ping`, and wait for the answer. If the connection
-  was replaced or a lease was lost meanwhile, the answer is not sent
-  (`packages/server/src/durable/discovery/sending/handoff.ts`). The server then waits, and the call ends
-  with its time, recorded as handed off. Nothing is sent wrongly. No host of durable runs is opened yet.
-  A fix would end the call at the refusal, or let the answer go out on the connection that the call
-  began on.
-- **A durable call whose connection was replaced hears of a stop only once its driver has answered.**
-  `carryOutOn` in `packages/server/src/durable/discovery/sending/once.ts` waits for the driver's result
-  before it listens for a stop, so a call that is stopped while its driver still waits is told when the
-  driver gives up. Core gives a call the signal of its task, which aborts when the time of the task or
-  of the run is over, so a driver that heeds its signal ends in time; one that ignores it holds the
-  answer back. No request begins after the stop. What tells of the stop (`onStop` in `stop-check.ts`)
-  can call its work up to three times where the signal, the close and the end of time come together, and
-  the answer is rejected once. No host of durable runs is opened yet. A fix would tell the caller apart
-  from the clean-up of the connection.
+- **A server that closes its idle connections ends a durable call whose check takes long.** The request
+  waits for its check with its connection reserved and nothing written on it. Node's own server closes
+  one some 6 seconds after its last answer, and a check goes on for longer while the database is away.
+  The request then fails, although nothing was sent and the database may be back
+  (`packages/connections/src/send/exchange.ts`). A fix would take another connection and check again
+  there.
+- **A process that stalls between the check of a request and the request ends the run as `internal`.** A
+  check counts for a second. It is made again while it can still hold, but not once it has passed
+  (`packages/server/src/durable/discovery/sending/handoff.ts`). Nothing is sent, but an effect of an
+  earlier call stays. No host of durable runs is opened yet. A fix would check again there too.
+- **A revoked binding or a lost lease interrupts a durable run whose MCP server asks something during a
+  call.** The answer to the server, as to a `ping`, is refused and ends the call
+  (`packages/server/src/durable/discovery/sending/scope.ts`). Nobody knows then what the server did, so
+  the run ends as interrupted. No host of durable runs is opened yet. A fix would let such answers go
+  out for as long as the run has its owner.
+- **An answer that an MCP server never acknowledges can hold up the end of a durable run.** The
+  connection is held until each request has let go of its socket, here for as long as the driver waits
+  for the headers, 60 seconds (`packages/server/src/durable/discovery/sending/scope.ts`). A fix would
+  give such answers a shorter limit.
+- **Many questions from one MCP server still open one socket each.** Only their checks go one after
+  another (`packages/server/src/durable/discovery/sending/scope.ts`). A fix would send the answers one
+  after another too.
+- **A durable run that is stopped for another reason during an unanswered call is not told as
+  interrupted.** The run ends by that reason (`packages/server/src/durable/evaluation.ts`), and its
+  history alone shows the open call. No such reason was seen in a test. A fix would read the saved steps
+  for each such stop.
+- **The log does not say that a durable run was interrupted while it went on, nor by what.** Its line is
+  that of a run that was taken up and found interrupted (`packages/server/src/durable/evaluation.ts`). A
+  fix would add a code.
+- **The notification that cancels an MCP call is not part of what its call holds.** It can take up to 5
+  seconds, and only the close of the connection waits for it (`packages/driver-mcp`). A fix would count
+  it with the call.
+- **Some whole answers count as lost, and one that was cut off counts as an answer.** These interrupt a
+  durable run although the server answered, and also after a request that only reads: an HTTP body that
+  is wrongly encoded, one that only the close of its connection ends, which the driver refuses for every
+  call, an HTTP status of 600 or more, an MCP answer of another content type or that is no JSON, and an
+  MCP error with a wrongly encoded body. An MCP error without a length counts as an answer, even if it
+  was cut off, and so does an HTTP answer or a JSON answer over MCP that grows over the largest size. A
+  fix would tell the framing and the content of an answer apart in the drivers.
+- **A driver that never tells the end of a request holds its durable run.** The call keeps its
+  connection, and the run its place, until each request has told its `ended`
+  (`packages/server/src/durable/discovery/sending/scope.ts`). Both drivers of this repository tell it
+  once the socket has closed. A fix would bound the wait and give the connection up after it.
+- **A durable call that ends while a connection is being made for it gives its place back before the
+  socket has closed.** The requests of a call are counted from their check on, which comes after the
+  connection and its TLS handshake (`packages/server/src/durable/discovery/sending/scope.ts`). The
+  client destroys the socket of the call's own request as soon as the call is stopped. One for an answer
+  to an MCP server belongs to the session, so it can stay for up to 10 seconds, also after a call that
+  succeeded. Nothing is sent on either, but more connections than allowed can be open meanwhile. A fix
+  would tell the host when a driver asks for a connection.
 - **A check before a durable call that waits for a row is not ended by the run's time.** `recheck` gives
   its transaction the signal of the call alone
   (`packages/server/src/durable/discovery/sending/recheck.ts`). The signal that core gives a call aborts
