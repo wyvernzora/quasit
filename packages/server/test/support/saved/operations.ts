@@ -74,7 +74,7 @@ export const watching = (operating: Operating, before: (statement: string) => un
 });
 
 /** What one change closed. */
-interface Closed {
+export interface Closed {
   readonly activation: number;
   readonly affected: ReadonlyMap<string, Target>;
   readonly replacement: Replacement;
