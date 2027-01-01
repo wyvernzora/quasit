@@ -2208,6 +2208,24 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/workflows/state:
+    get:
+      operationId: readSavedWorkflowStates
+      x-internal: true
+      summary: Read whether each live workflow can run, what occupies it and what came of its last time
+      description: >
+        Answers every workflow of the settings that are live, in their order. All that is stored is
+        told as it was at one moment. What is `closed` can open meanwhile. It asks no connection.
+      responses:
+        '200':
+          description: The state of each workflow.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedWorkflowStates' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
 components:
   parameters:
     RunId:
@@ -6052,6 +6070,229 @@ components:
           type: array
           description: The enabled workflows that were left unable to start anything.
           items: { $ref: '#/components/schemas/StartedBySettings' }
+    SavedWorkflowStates:
+      type: object
+      additionalProperties: false
+      required: [activationId, workflows]
+      properties:
+        activationId:
+          $ref: '#/components/schemas/SavedId'
+          description: The activation that is live, which all of the answer is of.
+        workflows:
+          type: array
+          items: { $ref: '#/components/schemas/SavedWorkflowState' }
+    SavedWorkflowState:
+      type: object
+      description: >
+        How one workflow stands. It has a `schedule` or a `source`, by what starts it. Times are in
+        milliseconds since the Unix epoch, by the clock of the database.
+      additionalProperties: false
+      required: [workflowId, enabled, actionGeneration, timerGeneration, isReady, blockers, omitted]
+      properties:
+        workflowId: { $ref: '#/components/schemas/SavedId' }
+        enabled:
+          type: boolean
+          description: Whether its schedule or its source may start it. Somebody can, in any case.
+        actionGeneration:
+          $ref: '#/components/schemas/Sequence'
+          description: How often what it does has changed.
+        timerGeneration:
+          $ref: '#/components/schemas/Sequence'
+          description: How often its timer was set anew.
+        isReady:
+          type: boolean
+          description: >
+            Whether it has no `blockers`. What occupies it is told apart, and so is a cursor that waits
+            for a choice.
+        blockers:
+          type: array
+          description: >
+            What keeps it from being started or polled, the first 20. Beside what refuses a start, a
+            `code` can be what the settings of the workflow itself have wrong, or `closed` for what is
+            being replaced and opens by itself. Of a connection it can also be why its secret cannot be
+            sent, or `connection_refused` by its driver. One that is switched off is also told what would
+            keep it from being switched on, though somebody may be able to start it.
+          maxItems: 20
+          items: { $ref: '#/components/schemas/StartObstacle' }
+        omitted:
+          type: integer
+          minimum: 0
+          description: How many blockers are left out.
+        occupiedBy: { $ref: '#/components/schemas/WorkflowOccupant' }
+        schedule: { $ref: '#/components/schemas/WorkflowSchedule' }
+        source: { $ref: '#/components/schemas/WorkflowSource' }
+    WorkflowOccupant:
+      type: object
+      description: >
+        What keeps another start of the workflow out now, the earliest. Where runs may overlap, one
+        that is `running` does not.
+      additionalProperties: false
+      required: [phase, since]
+      properties:
+        phase:
+          type: string
+          description: >
+            A `poll` of its source, or a run that is `queued`, `running` or, once it was cancelled,
+            `draining`.
+          enum: [poll, queued, running, draining]
+        since: { type: number, description: When this phase began. }
+        runId: { $ref: '#/components/schemas/SavedId' }
+        pollId: { $ref: '#/components/schemas/SavedId' }
+    WorkflowSchedule:
+      type: object
+      additionalProperties: false
+      required: [next]
+      properties:
+        last: { $ref: '#/components/schemas/SlotDecision' }
+        next:
+          type: array
+          description: The next three times that the schedule names. None while it is switched off.
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [at]
+            properties:
+              at: { type: number }
+              suppressedBy:
+                type: string
+                description: >
+                  Why it will not start anything for this time. `not_in_effect`: the schedule was set
+                  later than that. `passed`: a later time was decided already, before the clock was
+                  set back. `discarded`: it was given up.
+                enum: [not_in_effect, passed, discarded]
+    SlotDecision:
+      type: object
+      description: What came of the latest time of a schedule that was decided.
+      additionalProperties: false
+      required: [slot, decidedAt, disposition]
+      properties:
+        slot: { type: number, description: The time that the schedule names. }
+        decidedAt: { type: number }
+        disposition: { type: string, enum: [admitted, busy, refused] }
+        reason: { type: string, description: Why it was refused. }
+        runId:
+          $ref: '#/components/schemas/SavedId'
+          description: The run that it started. It can be gone.
+    WorkflowSource:
+      type: object
+      additionalProperties: false
+      required: [everyMs, cursor]
+      properties:
+        everyMs: { type: integer, minimum: 1, description: How often it is polled. }
+        last:
+          $ref: '#/components/schemas/WorkflowPoll'
+          description: >
+            The last poll that is over, of those that its timer asked for and that were not cancelled.
+        current:
+          $ref: '#/components/schemas/WorkflowPoll'
+          description: The poll that goes on, also once what comes of it is stored.
+        cursor: { $ref: '#/components/schemas/SourceCursor' }
+    WorkflowPoll:
+      type: object
+      additionalProperties: false
+      required: [pollId, disposition]
+      properties:
+        pollId: { $ref: '#/components/schemas/SavedId' }
+        disposition:
+          type: string
+          enum:
+            - running
+            - failed
+            - interrupted
+            - cancelled
+            - superseded
+            - busy
+            - empty
+            - refused
+            - admitted
+        reason: { type: string, description: Why it failed or its run was refused. }
+        runId:
+          $ref: '#/components/schemas/SavedId'
+          description: The run that it started.
+    SourceCursor:
+      type: object
+      description: >
+        Whether the source can be read on from where it was. What its cursor is, no operation tells.
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          description: |
+            - `bound`: it can.
+            - `none`: it gave no cursor yet, so there is nothing to go on from.
+            - `unproven`: what is `missing` of it is not known, and it is not polled until it is.
+            - `changed`: it is not polled until somebody chooses what becomes of the cursor.
+          enum: [bound, none, unproven, changed]
+        missing:
+          type: array
+          items: { $ref: '#/components/schemas/StreamPart' }
+        changed:
+          type: array
+          items: { $ref: '#/components/schemas/StreamPart' }
+        requires:
+          type: string
+          description: >
+            With `clear` the source reads something else now, for which the cursor means nothing. With
+            `choice` somebody may also say that it can still read the cursor.
+          enum: [clear, choice]
+        observed:
+          $ref: '#/components/schemas/CursorObservation'
+          description: >
+            With `changed`, and only for somebody who may change the settings. Send it back as it is
+            with the choice.
+    StreamPart:
+      type: string
+      description: A part of what tells one source of data from another.
+      enum:
+        - workflowId
+        - sourceId
+        - account
+        - destination
+        - sourceClosureDigest
+        - format
+        - contract
+        - settingsDigest
+    CursorObservation:
+      type: object
+      description: What a choice about a cursor is made about.
+      additionalProperties: false
+      required: [live, actionGeneration, cursorRevision, savedStream, currentStream]
+      properties:
+        live: { $ref: '#/components/schemas/SavedId' }
+        actionGeneration: { $ref: '#/components/schemas/Sequence' }
+        cursorRevision: { $ref: '#/components/schemas/Sequence' }
+        savedStream:
+          $ref: '#/components/schemas/StreamEvidence'
+          description: What the cursor was returned by.
+        currentStream:
+          $ref: '#/components/schemas/StreamEvidence'
+          description: What the source is now.
+    StreamEvidence:
+      type: object
+      description: >
+        What tells one source of data from another. Each part is opaque and only compared. `account`
+        and `destination` name accounts and addresses, and no secret.
+      additionalProperties: false
+      required:
+        - workflowId
+        - sourceId
+        - account
+        - destination
+        - sourceClosureDigest
+        - format
+        - contract
+        - settingsDigest
+      properties:
+        workflowId: { type: string, minLength: 1 }
+        sourceId: { type: string, minLength: 1 }
+        account: { type: string, minLength: 1 }
+        destination: { type: string, minLength: 1 }
+        sourceClosureDigest: { type: string, minLength: 1 }
+        format: { type: string, minLength: 1 }
+        contract: { type: string, minLength: 1 }
+        settingsDigest: { type: string, minLength: 1 }
   responses:
     Invalid:
       description: '`invalid`: the request breaks a rule.'

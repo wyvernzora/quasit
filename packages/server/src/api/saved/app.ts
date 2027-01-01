@@ -22,6 +22,7 @@ import { settingsRoutes } from "./settings.js";
 import { sourceRoutes } from "./source.js";
 import { taskChangeRoutes } from "./task-changes.js";
 import { testResultRoutes } from "./test-result.js";
+import { workflowRoutes } from "./workflows.js";
 import { workspaceRoutes } from "./workspace.js";
 
 /**
@@ -44,6 +45,7 @@ export function savedApi(services: SavedServices) {
     ...noticeRoutes(app, services),
     testResultRoutes(app, services),
     ...pollRoutes(app, services),
+    ...workflowRoutes(app, services),
   ];
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));

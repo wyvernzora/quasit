@@ -9,6 +9,7 @@ import type { Sender } from "@quasit/api";
 import type { SavedTask, WorkspaceHeads } from "@quasit/api/internal";
 
 import { savedApi } from "../../../dist/api/saved/app.js";
+import { inView } from "../../../dist/durable/history/read-pool.js";
 import { BodyReader } from "../../../dist/saved/input/reader.js";
 import type { SavedServices } from "../../../src/api/saved/services.js";
 import { saveContextOf } from "../../../src/saved/check/rules.js";
@@ -162,7 +163,7 @@ const noPolls: SavedServices["polls"] = {
 
 /** What the operations of every workspace are given alike, and the calls of its operations. */
 async function served(
-  given: Pick<SavedServices, "installationId" | "saving" | "operating" | "rules" | "checks" | "starting">,
+  given: Pick<SavedServices, "installationId" | "saving" | "operating" | "rules" | "checks" | "starting" | "readView">,
 ) {
   const { rules, checks } = given;
   const { decide, reads, receiptKey } = given.saving;
@@ -205,6 +206,7 @@ export async function apiWorkspace(
     installationId: (await workspace.seen()).installationId,
     saving: { ...workspace.saving, contextOf: saveContextOf(rules), onSaved: () => void checks.draft.wake() },
     ...{ operating: settings.operating, rules, checks: checks.selections, starting: {} as Requesting },
+    readView: read => inView(pool, read),
   });
   return { ...{ pool, save, publish, hooks, settled, operations: settings }, ...operations };
 }
@@ -222,6 +224,7 @@ export async function apiOn<
   const rules = { mayCheck: () => Promise.resolve(true), contextOf: requesting.contextOf };
   const operations = await served({
     ...{ installationId, saving, operating, rules, checks: checks.selections, starting: requesting },
+    readView: read => inView(pool, read),
   });
   return { ...workspace, ...operations };
 }

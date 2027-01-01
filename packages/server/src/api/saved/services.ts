@@ -1,6 +1,7 @@
 import type { Asking, askToCancel } from "../../durable/cancellation/request.js";
 import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
 import type { ClassifiedStatsQuery, readClassifiedStats } from "../../durable/history/summary/stats.js";
+import type { SealedReads } from "../../durable/history/read-pool.js";
 import type { runTreeReader } from "../../durable/history/tree/read.js";
 import type { keepTelling } from "../../runs/notices/telling.js";
 import type { Operating } from "../../saved/activate/selection.js";
@@ -29,6 +30,8 @@ export interface SavedServices {
   /** The one of the process, which all that read bodies share. */
   readonly reader: BodyReader;
   readonly mayRead: Right;
+  /** That of `openSealedReads`, for what has to be told of one moment. */
+  readonly readView: SealedReads["readView"];
   /**
    * Whether the principal may see all of this one run. One that they may not see is told as one that never was, so
    * say no to an ID that has no run. Asked beside `mayRead`, but not for a list or a figure, which tell of every run.

@@ -239,6 +239,10 @@ import type {
 } from './types/savedTask.js';
 
 import type {
+  SavedWorkflowStates
+} from './types/savedWorkflowStates.js';
+
+import type {
   SavedWorkspace
 } from './types/savedWorkspace.js';
 
@@ -1746,5 +1750,30 @@ export const changeSettings = async (settingsChangeRequest: SettingsChangeReques
   {
     ...options,
     ...jsonRequestOptions('POST', settingsChangeRequest, options?.headers)
+  }
+);}
+
+
+
+export const getReadSavedWorkflowStatesUrl = () => {
+
+
+
+
+  return `/v2/workflows/state`
+}
+
+/**
+ * Answers every workflow of the settings that are live, in their order. All that is stored is told as it was at one moment. What is `closed` can open meanwhile. It asks no connection.
+ * @summary Read whether each live workflow can run, what occupies it and what came of its last time
+ */
+export const readSavedWorkflowStates = async ( options?: Parameters<typeof send>[1]): Promise<SavedWorkflowStates> => {
+
+  return send<SavedWorkflowStates>(getReadSavedWorkflowStatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}

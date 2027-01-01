@@ -85,7 +85,8 @@ export async function openSealedReads(options: SealedReadsOptions): Promise<Seal
   }
 }
 
-async function inView<T>(pool: Pool, read: (db: Queryable) => Promise<T>) {
+/** As `readView`, on a session of this pool. */
+export async function inView<T>(pool: Pool, read: (db: Queryable) => Promise<T>) {
   const session = await pool.connect();
   try {
     await session.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");

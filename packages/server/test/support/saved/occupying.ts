@@ -15,6 +15,7 @@ import type { Start } from "../../../src/saved/start/start.js";
 import { principal } from "../durable/saves.js";
 
 import { launched, otherProcess, queued, type RunningWorkspace, runningWorkspace } from "./run-host.js";
+import type { StartingWorkspace } from "./starting.js";
 
 const patience = { timeout: 20_000, interval: 20 };
 
@@ -25,7 +26,7 @@ const everySecond = (taskId: string) => ({
 });
 
 /** Have the timer of the workflow start a run of this task for the present second. Answers its ID. */
-export async function scheduledRun(workspace: RunningWorkspace, taskName: string) {
+export async function scheduledRun(workspace: StartingWorkspace, taskName: string) {
   const { pool, requesting, setWorkflow, taskOf, workflowId } = workspace;
   const taskId = taskOf(taskName);
   await setWorkflow({ taskId });

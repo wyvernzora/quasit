@@ -7,6 +7,7 @@ import { sealSavedRun } from "../../durable/frames/saved-run/argument.js";
 import type { SavedRunBody, SavedTestRules } from "../../durable/frames/saved-run/body.js";
 import { authorityOrder } from "../../durable/frames/saved-run/rules.js";
 import { RecordRefusal } from "../../durable/refusal.js";
+import { rememberedFault } from "../activate/effect/input.js";
 import type { Situation } from "../activate/effect/situation.js";
 import type { Refusal } from "../admit/refusal.js";
 import type { RunTerms } from "../admit/terms.js";
@@ -29,10 +30,13 @@ export interface AllowedStart {
   readonly terms: RunTerms;
 }
 
-const ofRoot = (code: string, { root: id }: Given): Refusal => ({ code, kind: "task", id });
+/** What a task is to be evaluated with. */
+type Evaluated = Pick<Given, "root" | "input">;
+
+const ofRoot = (code: string, { root: id }: Evaluated): Refusal => ({ code, kind: "task", id });
 
 /** A copy of the input, as the root takes it. */
-function acceptedInput({ given, situation }: Pick<AllowedStart, "given" | "situation">): JsonObject | null {
+function acceptedInput(situation: Situation, given: Evaluated): JsonObject | null {
   const schema = situation.tasks.get(given.root)?.contract?.input;
   if (!schema) {
     throw new QuasitError(codes.internal, "A task without a contract has terms");
@@ -50,6 +54,23 @@ function acceptedInput({ given, situation }: Pick<AllowedStart, "given" | "situa
     throw new RefusedStart(ofRoot("input_refused", given));
   }
   return input;
+}
+
+/** Why a start would refuse this input of a task that has terms. */
+export function inputRefusals(situation: Situation, given: Evaluated): readonly Refusal[] {
+  const schema = situation.tasks.get(given.root)?.contract?.input ?? {};
+  const code = rememberedFault(["start", schema, given.input], () => {
+    try {
+      acceptedInput(situation, given);
+      return undefined;
+    } catch (error) {
+      if (error instanceof RefusedStart) {
+        return error.refusals[0]?.code;
+      }
+      throw error;
+    }
+  });
+  return code === undefined ? [] : [ofRoot(code, given)];
 }
 
 function selectorsOf(
@@ -89,7 +110,7 @@ export const bodyOf = (
   authorities: allowed.terms.authorities.toSorted(authorityOrder),
   workflow: allowed.given.workflow?.id ?? null,
   start: allowed.given.start,
-  input: acceptedInput(allowed),
+  input: acceptedInput(allowed.situation, allowed.given),
   limits: allowed.terms.limits,
   tools: boundTools(tools, allowed.terms),
   test,

@@ -513,6 +513,7 @@ call to be made.
 | `POST /v2/workflows/{workflowId}/poll`         | `202` with how the poll stands that the request began, `409` with what keeps it from it |
 | `GET /v2/polls/{decisionId}`                   | What became of one poll of a workflow, with the ID of the run that it started           |
 | `POST /v2/polls/{decisionId}/stop`             | How the poll stands that is to stop now, or that had ended before                       |
+| `GET /v2/workflows/state`                      | Whether each live workflow can run, what occupies it, its last time and its next ones   |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -571,6 +572,15 @@ call to be made.
   tells of the cursor, of what the source returned or of the text of an error.
 - To stop a poll takes the right to stop runs beside that to read. The answer does not wait for the source, so a poll
   that is to stop can still be `running`. One that was decided before stays as it is, and so does the run that it started.
+- The state of the workflows is read in one view of the database, by `readView` of `openSealedReads`, so that all of it
+  is of one moment and of the one activation that it names. Only what is being installed is looked at after that. What
+  keeps a workflow from being started is told by IDs, the first 20 of it, and is found as
+  [a start](#starts-of-runs-of-saved-tasks) finds it, its input included. Of a poll, what its source will return is not
+  known. It makes about 20 queries for 200 workflows together. Its runs are named to whoever may read, as the list of
+  runs names them. The last poll that it tells is one that the timer asked for and that was not cancelled.
+- What a cursor holds is in no answer. Where [a changed source](#progress-of-polls) waits for a choice, any reader
+  learns which parts changed, and only whoever may change the settings what they were, since that names accounts and
+  addresses.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 

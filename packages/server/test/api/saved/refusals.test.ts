@@ -93,6 +93,7 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["POST", "/v2/polls/{decisionId}/stop", noStopping],
   ["POST", "/v2/polls/{decisionId}/stop", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
+  ["GET", "/v2/workflows/state", noReading],
 ];
 
 /** What a caller gets for each reason of a service. */
@@ -244,6 +245,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       operating: { ...services.operating, decide: fails, reads: { query: fails } },
       rules: { ...services.rules, mayCheck: yes },
       starting: { ...services.starting, transact: fails },
+      readView: fails,
     });
     const endLogs = watchedLogs();
     const received: unknown[] = [];
