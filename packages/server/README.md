@@ -668,7 +668,7 @@ clock.
   under the lock. It compares the time, the context, which names the version of the checkers, and the ABI that each
   task of the snapshot was prepared for with that of this server.
 - Pins, attempts and the feedback keep their snapshot from being deleted. `collectSnapshots`, which deletes the
-  snapshots that nothing refers to, first removes the pins and attempts that have expired.
+  snapshots that nothing refers to, first removes the pins, attempts and reviews that have expired.
 
 ### Not done at start-up
 
@@ -866,6 +866,69 @@ the lock is lost.
   evidence of a check, nor is that as this. The database holds an activation by an operator to evidence of the scope
   `operation`, and every other to `full`.
 - Nobody is told a value of a secret, and none is in the settings, the evidence, the receipt or an error.
+
+## Reviews of saved tasks
+
+A review is what one actor looked at and accepted before other code becomes live: a saved draft to publish, or what
+an earlier activation made live to roll back to. `src/saved/review/` opens, examines and acknowledges one.
+`src/saved/publish/` decides under the lock whether it still allows what it was made for. Nothing calls either yet,
+and nothing writes the activation.
+
+### Order of a review
+
+1. `acceptReview` reads the request, and `openReview` freezes the selection in one decision with the receipt. For a
+   publication that is the draft as it is then, with its sequence. For a rollback it is the snapshot of the
+   activation that is named. Both stand beside the settings that are live now. `draftSeq` lets a sender insist on
+   one draft. Sending the command again gives the same review, and says whether it is still open.
+2. `examineReview` has the whole candidate checked, whatever the draft is by then. It answers the members that
+   differ with their fields, the unchanged tasks that call a changed one, how each case ended that was asked for, the
+   cases of changed tasks that were not, and what has to be accepted.
+3. With nothing found and every case that was asked for passed, one decision looks at all of it again and finishes
+   the review. Otherwise it stays open as `unfinished`, and can be examined again. A check that found nothing wrong is
+   kept with the review, so a later look checks again only if that no longer holds. Before it checks anything, each
+   look compares what the last decision compares, though without the lock, and answers `conflict` where that would. So
+   nothing is checked for a review that something contradicts already.
+4. `acknowledge` takes the IDs of what the review requires: each tool that could not be asked and was only checked
+   against an assumed interface. A finding, or a case without a pass, is never among them.
+5. `acceptPublication` reads the command to publish or to roll back, with a message that may be empty and has at
+   most 65,536 bytes. `readBasis` reads what never changes, and `selectReviewed` then decides.
+
+### What the last decision compares
+
+It locks the workspace, asks whether the actor may publish, and asks for the receipt. Only without one it reads the
+review and the clock, the context, the snapshot of the activation to go back to, and the stamps of the draft.
+
+| Answer      | When                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------- |
+| `ready`     | The candidate may become live, beside the settings that are live.                                    |
+| `completed` | The command was carried out. The result is that of then, and the heads are those of now.             |
+| `pending`   | The command was begun and has no result yet.                                                         |
+| `conflict`  | The `reason` is what differs: what is live, the target, the context, an item that was not accepted.  |
+| `conflict`  | `edited`: a save touched something that the review rests on. `replaced`: one replaced all the draft. |
+| `conflict`  | `validation`: what the check looked at was prepared otherwise than this server prepares it.          |
+| `refused`   | `unauthorized`: the actor may not publish. Nothing else is said of the command then.                 |
+| `refused`   | `expired`: the window of the command has closed, and it has no receipt.                              |
+| `refused`   | `conflict`, `invalid`: the ID was used for another command, or was not issued to this actor.         |
+| `refused`   | `not_found`: the review never was, is over or is another actor's, without a word of which.           |
+| `refused`   | `unfinished`: nothing was read that this review was finished with, and mostly it is not finished.    |
+
+A review rests on every member that it changes, under the old and the new name and with all cases of the task, on the
+owners of the cases that it shows or that ran, and on the callers that it shows. An edit that is undone is a
+conflict all the same. Any other save is none, a broken one included. A rollback looks at no draft.
+
+### What a review stores
+
+`quasit_review` has a row for each review. Its selection is written when it is opened, its basis once when it is
+finished, and what was accepted is only added to. Its evidence can be there before the basis and be replaced until
+then. The basis is JSON with `review` 1 and a checksum over it and the selection, and has at most 16 MiB. Of what was
+blocked before it has only the IDs of the workflows, and null for the failure task. `quasit_activation` names the
+review of each publication and each rollback, which the database holds to the same operation, snapshot, settings and
+evidence of a finished review, and each review to one.
+
+A review holds its snapshot for an hour, or until the evidence of its check expires if that is before. It ends when
+its row is deleted. `removeExpiredReviews` does so at each opening, and leaves those that an activation used. Whoever
+deletes stamps of the draft calls it first, and keeps every stamp above the lowest `draft_seq` of the reviews
+without an activation. Nothing deletes stamps yet.
 
 ## Durable runs
 
