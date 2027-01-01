@@ -1327,6 +1327,22 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   happened, for a call to a connection either, and the server's README says so. A fix that stops the
   run would have to compare the deadline where core does, since core reads the clock and not the
   signal.
+- **A run that stored something outside the database is never proven gone.** The library leaves the rows
+  of `external_objects` when it deletes a workflow, so `packages/server/src/durable/maintenance/look.ts`
+  finds them each time and the workflow is never answered as `gone`. The server configures no external
+  store, so there are no such rows today. A fix would have the library's external storage delete the
+  objects and their rows first.
+- **A deletion waits as long as the library repeats its query.** The library tries a deletion whose
+  connection was lost again without an end. The signal given to `deleteWorkflows` in
+  `packages/server/src/durable/maintenance/delete.ts` ends only the wait, so the workflows may still be
+  deleted later. Nothing calls it yet, and its caller must accept that. A fix would need a limit on the
+  library's own retries.
+- **A migration of the library during a deletion can hide rows from the proof.** `lookForRows` in
+  `packages/server/src/durable/maintenance/look.ts` compares the tables with those that it knows and
+  looks for rows in a second statement. If a later release of the library moves rows out of a known
+  table between the two, and its deletion has left them, the workflow is answered as `gone`. The release
+  that is pinned moves none. A fix would compare the tables again after the rows and answer `undecided`
+  if they differ.
 
 ## Console
 
