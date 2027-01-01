@@ -963,14 +963,38 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   millisecond, and every read fails. The stores' own pool passes its limits in the same way. It takes
   an operator who writes these parameters, and nothing opens that pool yet. A fix would strip or
   refuse these parameters when the URL is read.
-- **Only a read by ID is safe on the sessions for sealed arguments.** For any other listing the DBOS
-  SDK checks a session out itself and gives it back without an error, also when the watchdog has ended
-  its query, so a session with a silent peer would stay in the pool of
-  `packages/server/src/durable/history/read-pool.ts`. It does the same for one more query that it
-  makes when a read fails with SQLSTATE `40001`, which a read by ID on a primary does not get; that
-  read can then take longer than the two limits together. Inside a run the SDK also ignores the signal
-  that keeps it from repeating a read. The reader of sealed arguments does neither, and nothing else
-  uses the pool. A fix would have the pool take one ID instead of the library's whole filter.
+- **A large early value hides the rest of a durable run's trace.** `traceOf` in
+  `packages/server/src/durable/history/inspect/trace.ts` shows the saved steps up to the first one that
+  is over the limit for opened steps, and `readStored` beside it does the same for stored ones. A run
+  whose input is over about 16 MiB shows only its discovery, and the answer says `limit`. Nothing serves
+  the trace yet. A fix would show such a step by its name alone and go on.
+- **The steps of a durable run that were saved in an older form are shown as damaged or contradictory.**
+  `openStep` in `packages/server/src/durable/interruption/scan.ts` knows one version of the step names
+  and one of the frames. A run that is kept from before a change of either would be shown so. No version
+  was deployed yet. A fix would keep the older ones for reading.
+- **The trace of a durable run is not compared with what the run was admitted with.** `traceOf` in
+  `packages/server/src/durable/history/inspect/trace.ts` does not hold the root's task and input to the
+  run's sealed argument, nor the end of a cancelled run to its code, nor the receipts of private
+  operations to the calls that made them. Nor does it see that what one step says contradicts itself,
+  such as a failed result marked as cancelled or a successful private operation in a live call of a test
+  run without a receipt. Only a holder of the key could save such steps. A fix would give the reader the
+  opened argument and apply the rules of recovery.
+- **What the library has stored of a durable run's status is taken as it is by the reader of its
+  steps.** `readStored` in `packages/server/src/durable/history/inspect/stored.ts` fetches the name, the
+  application and the epoch of the run without a limit before it compares them, and tells a status of
+  null as it is, though its type says text. The library writes neither. It takes a database that
+  something else has changed. A fix would compare the three in the statement and call a run without a
+  status damaged.
+- **Only a read by ID is safe on the sessions for sealed arguments.** For any other listing the DBOS SDK
+  checks a session out itself and gives it back without an error, also when the watchdog has ended its
+  query, so a session with a silent peer would stay in the pool of
+  `packages/server/src/durable/history/read-pool.ts`. It does the same for one more query that it makes
+  when a read fails with SQLSTATE `40001`, which a read by ID on a primary does not get; that read can
+  then take longer than the two limits together. Inside a run the SDK also ignores the signal that keeps
+  it from repeating a read. The reader of sealed arguments does neither. The reader of a run's saved
+  steps makes no query through the SDK: `readView` takes a session itself and destroys it after any
+  failure. Nothing else uses the pool. A fix would have the pool take one ID instead of the library's
+  whole filter.
 - **Opening the reads of sealed arguments can fail on a database that stops answering.** The DBOS
   SDK's client looks at the schema when it is made. A refused connection passes there, and so does a
   wrong or missing password, which then shows only at the first read. A query that fails or is not
@@ -979,11 +1003,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   without it, since the server is to start without its database's help in this. A fix would make the
   client at the first read.
 - **A read that waits for a session when the pool for sealed arguments closes is not ended by the
-  close.** The database driver's pool serves no waiting read once it ends, so the read is rejected
-  only at its own connection timeout, five seconds by default
-  (`packages/server/src/durable/history/read-pool.ts`). The timer of that wait keeps no process alive,
-  so in a process that has nothing else to do the read never settles. The server has. A fix would
-  reject the waiting reads when the pool closes.
+  close.** That holds for the read of a run's saved steps too, which uses the same pool. The database
+  driver's pool serves no waiting read once it ends, so the read is rejected only at its own connection
+  timeout, five seconds by default (`packages/server/src/durable/history/read-pool.ts`). The timer of
+  that wait keeps no process alive, so in a process that has nothing else to do the read never settles.
+  The server has. A fix would reject the waiting reads when the pool closes.
 - **The stores' own pool keeps the socket of a connection attempt that failed.** The database driver's
   pool forgets a session that failed to connect without closing its socket. With a URL that lacks its
   password, 20 reads on the pool of `storesOnPool` (`packages/server/src/store/open/`) left 20 sockets
