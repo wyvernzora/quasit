@@ -161,26 +161,15 @@ withPostgres("reads of sealed arguments on sessions of their own", (url, databas
   const becomes = (count: () => Promise<number>, expected: number) =>
     expect.poll(count, { timeout: 8_000, interval: 20 }).toBe(expected);
 
-  it("reads with the defaults, and one read after another on one session", async () => {
-    const { opening, sessions } = open({}, {});
+  it("reads with the defaults, on one session until that has ended", async () => {
+    const { opening, name, sessions } = open({}, {});
     const read = sealedInputReader(await opening, { maxConcurrent: 2, timeoutMs: 5_000 });
     expect(await read(run)).toEqual({ sealed });
     expect(await read(run)).toEqual({ sealed });
     expect(await sessions()).toBe(1);
-  });
-
-  it("has the server end a statement that is blocked, which frees its place and its session", async () => {
-    const { opening, blocked } = open({ sessions: 1, statementTimeoutMs: 500, watchdogMs: 10_000 });
-    const library = watched(await opening);
-    const read = sealedInputReader(library, patient);
-    const unlock = await lock();
-    expect(await read(run)).toEqual(unavailable);
-    // 57014 is the server's own, so the statement has ended there although the lock is still held.
-    await expect(library.calls[0]).rejects.toMatchObject({ code: "57014" });
-    expect(await blocked()).toBe(0);
-    await unlock();
+    await endSessions(name);
+    await becomes(sessions, 0);
     expect(await read(run)).toEqual({ sealed });
-    expect(library.calls).toHaveLength(2);
   });
 
   it("opens no session beyond its limit, and frees none before a call has settled", async () => {
@@ -238,15 +227,6 @@ withPostgres("reads of sealed arguments on sessions of their own", (url, databas
     expect(await reading).toEqual(unavailable);
     await expect(library.calls[0]).rejects.toMatchObject({ code: "57P01" });
     expect(sockets()).toHaveLength(1);
-    expect(await read(run)).toEqual({ sealed });
-  });
-
-  it("reads again after a session that was idle has ended", async () => {
-    const { opening, name, sessions } = open({ sessions: 1 });
-    const read = sealedInputReader(await opening, patient);
-    expect(await read(run)).toEqual({ sealed });
-    await endSessions(name);
-    await becomes(sessions, 0);
     expect(await read(run)).toEqual({ sealed });
   });
 
@@ -309,17 +289,20 @@ withPostgres("reads of sealed arguments on sessions of their own", (url, databas
     expect(sockets()).toHaveLength(21);
   });
 
-  it("replaces a session that it ends, also when the peer does not hear the end", async () => {
+  it("has the server end a blocked statement, and replaces its session though the peer does not hear the end", async () => {
     const deaf = await openDeafRelay(url());
     const sockets = socketsTo(deaf);
-    const { opening, sessions } = open({ url: deaf, sessions: 1, statementTimeoutMs: 500 });
+    const { opening, sessions, blocked } = open({ url: deaf, sessions: 1, statementTimeoutMs: 500 });
     const library = watched(await opening);
     const read = sealedInputReader(library, patient);
     const unlock = await lock();
     expect(await read(run)).toEqual(unavailable);
+    // 57014 is the server's own, so the statement has ended there although the lock is still held.
     await expect(library.calls[0]).rejects.toMatchObject({ code: "57014" });
+    expect(await blocked()).toBe(0);
     await unlock();
     expect(await read(run)).toEqual({ sealed });
+    expect(library.calls).toHaveLength(2);
     expect(sockets()).toHaveLength(2);
     expect(openOf(sockets())).toHaveLength(1);
     await becomes(sessions, 1);
