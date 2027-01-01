@@ -4,15 +4,19 @@ import { fileURLToPath } from "node:url";
 
 import { onTestFinished } from "vitest";
 
-const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
+export const main = fileURLToPath(new URL("../../dist/main.js", import.meta.url));
 
 /**
- * Start the built server on the workspace with the environment given. `next(msg)` resolves with the first line of that
+ * Start the built server on the workspace with the environment given, or on saved tasks with `args`. `next(msg)` resolves with the first line of that
  * `msg` from now on, `exit()` with the exit status once the process has ended. Any server still running when the test
  * finishes is killed.
  */
-export function serveProcess(workspace: string, env: Record<string, string>) {
-  const child = spawn(process.execPath, [main, "serve", "--workspace", workspace, "--grace-seconds", "0"], {
+export function serveProcess(
+  workspace: string,
+  env: Record<string, string>,
+  args: readonly string[] = ["--workspace", workspace, "--grace-seconds", "0"],
+) {
+  const child = spawn(process.execPath, [main, "serve", ...args], {
     env: { HOME: workspace, ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });

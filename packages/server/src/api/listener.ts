@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 
 import { getRequestListener } from "@hono/node-server";
+import { Hono } from "hono";
 
 import { codes } from "@quasit/core";
 
@@ -9,7 +10,8 @@ import { pendingWork } from "../server/pending-work.js";
 import type { Pull } from "../pull/answer.js";
 
 import { apiApp, type ApiRoutes, type CommitSource } from "./app.js";
-import { pageDirectory } from "./page-route.js";
+import { apiGuard } from "./guard.js";
+import { pageDirectory, pageRoute } from "./page-route.js";
 
 /** The API is unauthenticated and starts runs, so it listens on the loopback interface only, whatever the host asks. */
 const loopback = "127.0.0.1";
@@ -37,10 +39,27 @@ export function apiListener(
   pull?: Pull,
   source?: CommitSource,
 ): ApiListener {
-  const pending = pendingWork();
+  const { track, drain } = pendingWork();
+  const listener = loopbackListener(port, ready =>
+    apiApp({ ...routes, track, page: pageDirectory() }, ready, pull, source),
+  );
+  return Object.assign(listener, { drain });
+}
+
+/** Serve the operations on saved tasks and the page in the same way, once `api` is there and the listener is opened. */
+export function savedListener(port: number | undefined, api: Promise<Pick<Hono, "fetch">>) {
+  return loopbackListener(port, ready => {
+    const app = new Hono();
+    app.use(apiGuard(ready));
+    pageRoute(app, pageDirectory());
+    app.all("*", async c => (await api).fetch(c.req.raw));
+    return app;
+  });
+}
+
+function loopbackListener(port: number | undefined, appOf: (ready: () => boolean) => Hono): Omit<ApiListener, "drain"> {
   let ready = false;
-  const app = apiApp({ ...routes, track: pending.track, page: pageDirectory() }, () => ready, pull, source);
-  const server = nodeServer(app);
+  const server = nodeServer(appOf(() => ready));
   return {
     async listen() {
       if (port === undefined) {
@@ -66,11 +85,10 @@ export function apiListener(
       server.closeAllConnections();
       return closed;
     },
-    drain: pending.drain,
   };
 }
 
-function nodeServer(app: ReturnType<typeof apiApp>) {
+function nodeServer(app: Hono) {
   const listener = getRequestListener(app.fetch, {
     // Task code runs in this process, so the adapter must leave the global `Request` and `Response` alone.
     overrideGlobalObjects: false,

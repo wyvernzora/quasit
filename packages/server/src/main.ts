@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { setTimeout } from "node:timers/promises";
+
 import { checkCommand, listCommand, publishCommand, runCommand, settingsCommand, testCommand } from "@quasit/client";
 
 /** The commands of the client, by the first argument. Anything else is the server's, which prints its usage. */
@@ -37,6 +39,17 @@ async function runClient(command: (args: readonly string[]) => Promise<number>) 
   process.exitCode ??= status;
 }
 
+/** End the process once stdout and stderr have what was written to them, or after 2 seconds if a reader is behind. */
+async function exitOnceWritten(status: number) {
+  const written = [process.stdout, process.stderr].map(stream => {
+    // A reader that has gone away has nothing to wait for.
+    stream.on("error", () => undefined);
+    return new Promise(resolve => stream.write("", resolve));
+  });
+  await Promise.race([Promise.all(written), setTimeout(2000)]);
+  process.exit(status);
+}
+
 /** The server is loaded only to serve, so a client command does not pay for the inference driver. */
 async function runServer() {
   const authPath = process.env.QUASIT_AUTH_PATH;
@@ -51,6 +64,7 @@ async function runServer() {
       env: process.env,
       encryptionKey,
       signals: process,
+      exit: status => void exitOnceWritten(status),
       inference: options => createInferenceDriver({ ...options, ...(authPath && { authPath }) }),
     });
   } catch {

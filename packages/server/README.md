@@ -9,6 +9,7 @@ from outside the process and reads them back.
 
 ```sh
 quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
+quasit serve [--hold] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit list [--server <url>]
 quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
 quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] ...
@@ -19,16 +20,16 @@ quasit publish --message <text> [--server <url>] [--workspace <dir>]
 ```
 
 The package's `quasit` executable has these commands. `serve`, described here, runs the
-server. `list`, `check`, `run`, `test`, `settings` and `publish` are the [client's](../client/README.md): `list` asks a running server's
+server, for a workspace or, without `--workspace`, for the [tasks that are saved in a database](#serve-saved-tasks). `list`, `check`, `run`, `test`, `settings` and `publish` are the [client's](../client/README.md): `list` asks a running server's
 [HTTP API](#http-api) for everything its workspace can call, `check` asks it to check its
 workspace, `run` starts a [test run](#test-runs) and waits for it, `test` replays the saved
 cases, `settings` exports or applies the [settings document](#settings) and `publish`
 [publishes](#publish-a-draft) a checkout's changes, and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
-as `node packages/server/dist/main.js serve ...`. The `--workspace` of `serve` is required, and the server writes
-nothing under it unless `--publish` lets it, so without it the workspace can be read-only. Without `--ref` it is a working tree, which the server
+as `node packages/server/dist/main.js serve ...`. The server writes
+nothing under its `--workspace` unless `--publish` lets it, so without it the workspace can be read-only. Without `--ref` it is a working tree, which the server
 only reads. With `--ref` it is
 a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole
-number of seconds and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
+number of seconds, at most 2147423, and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
 [HTTP API](#http-api). `--overlays` lets a request to the API carry an overlay, changed task files
 that the server loads in place of the workspace's for that request alone; without it a request that
 carries one is refused before anything is loaded. `--publish` lets the
@@ -42,8 +43,8 @@ start-up with `--publish moves a branch, and --ref "<name>" names none`, and a `
 no commit fails as it does without `--publish`, with `Not a commit: "<name>": …`.
 `--settings` stores a
 [settings file](#settings) at start-up and needs `--memory`. No command, any other command, and for `serve` an unknown flag, a repeated
-flag, a bad value, a value that starts with `--` or `--publish` without `--ref` print the usage line of `serve` to stderr and exit
-with status 2.
+flag, a bad value, a value that starts with `--`, `--publish` without `--ref` or an option of the one kind of server beside one of the other
+print the usage of `serve` to stderr and exit with status 2.
 
 Run history, workflow state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
 one of two places, and the server writes no file for any of them:
@@ -113,6 +114,73 @@ changes nothing. Over a working tree the tasks are read again for every run, so 
 works as soon as the files are right, and the settings are worked out again at the next settings
 write that is checked against the tasks, stored or refused as `invalid`. A
 tree that stops loading while the server runs is found at the next of these in the same way.
+
+## Serve saved tasks
+
+Without `--workspace`, `serve` opens a [server of saved tasks](#opening-of-a-server-of-saved-tasks): its tasks, settings
+and runs are all in one database, and nothing of it is read from a directory. Give it a database of its own, which no
+server of a workspace has used.
+
+Make the key once, for as long as the database lives:
+
+```sh
+(umask 077 && set -C && openssl rand -base64 32 >quasit.key)
+```
+
+Each start is given that same key:
+
+```sh
+export DATABASE_URL=postgres://... QUASIT_ENCRYPTION_KEY="$(cat quasit.key)"
+quasit serve --health-port 8080 --api-port 8081
+```
+
+- `DATABASE_URL` and `QUASIT_ENCRYPTION_KEY` are required. The [key](#secrets) is the base64 of 32 random bytes. Keep a
+  copy of it apart from the database: without it no stored secret and no record of a run can be read again.
+- `--hold` carries out no run, so that an operator can [look first](#while-the-runs-are-held).
+- `--grace-seconds`, `--health-port` and `--api-port` are as with a workspace, and so is `QUASIT_AUTH_PATH`. Without
+  `--api-port` nothing serves the API.
+- The API's port has the [operations on saved tasks](#api-of-saved-tasks-and-cases), behind the
+  [same two checks](#http-api). The other operations of the [HTTP API](#http-api), such as `/runs` and `/tasks`, are `404`.
+- The [web page](#web-page) is not for this server yet. It is served, but all that it asks for is `404` here.
+- There is no login. Whoever reaches the port may do everything, which is why it listens on `127.0.0.1` alone.
+- `/metrics` has the [metrics](#metrics) that begin with `quasit_inference_`, and no count of runs.
+
+Three keys are derived from the one in the variable, by HKDF (RFC 5869) with SHA-256, no salt and a name for each use:
+`quasit secrets 1` seals the values of secrets, `quasit receipts 1` authenticates commands and `quasit runs 1` seals what
+runs are given, do and answer. The server does not notice at its start that a database was written with another key. It
+says `ready`, and then `connection not built` with `secret_unreadable` for each connection with a secret. A run of the
+other key that had not ended **fails for good** with `record_unreadable`, and one that had ended is answered
+`500` with `damaged_run`. Start with `--hold` after a change of the variable: no run is taken up then, and those
+lines and answers tell whether the key is the right one.
+
+Both ports are bound first and answer `503`, so a port that is taken fails the start before the database is opened. They
+answer once all is open, and the log then has `{"level":"info","msg":"ready","runs":"running",...}` with `healthPort` and
+`apiPort`, or with `"runs":"held"`. A start that fails prints one `start-up failed` line that names what could not be
+opened, closes what it had opened and exits with 1.
+
+The server can hold its runs without `--hold`, [most often](#held-runs) after two starts within 15 minutes that did not
+stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then. Only
+`"runs":"held"` in the `ready` line and the `runs held` line with its `reason` tell it. If that is `failed_launches` and
+no run is to blame, start once with `--hold`, stop, and start without it. [Held runs](#held-runs) says what else to do.
+
+The first `SIGTERM` or `SIGINT` closes both ports and gives the runs the grace. The second ends the grace. A signal during
+the start is acted on once the server is open. What is cut off is [taken up or marked](#evaluated-runs) by the next start.
+The time in which the process has to end counts from the signal all the same, also if the start never comes to its end.
+
+| Status | When                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| 0      | Everything was closed                                                                                        |
+| 1      | The start failed, a run did not stop, a part did not close, or the [lock](#one-server-per-database) was lost |
+| 1      | The process was not done 60 seconds after the grace, the second signal or a start that failed                |
+| 2      | The arguments were wrong                                                                                     |
+
+With 1 the process ends at once, whatever still goes on in it, but for the 2 seconds at most that a slow reader of its
+output has to take the last lines. A server that could not close everything keeps the lock
+until then, so no other server has the database while a tool of this one still runs. A second signal while a run goes on
+usually ends with 1, since that leaves the run no time to stop.
+
+A supervisor must wait longer than the grace and those 60 seconds before it kills the process: 90 seconds with the
+default grace of 25.
 
 ## Run a commit
 
@@ -264,6 +332,17 @@ that both containers join. It needs two mounts:
 | `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it unless it publishes, so mount it `ro` |
 | `/credentials` | The provider credential file `auth.json`, which the server refreshes in place                              |
 
+To [serve saved tasks](#serve-saved-tasks), replace the command and leave out the mount of `/workspace`. The stop timeout
+has to be longer than the grace and 60 seconds, so 90 with the default grace in place of 35:
+
+```sh
+docker run --detach --name quasit --stop-timeout 90 --read-only --tmpfs /tmp \
+  --volume quasit-credentials:/credentials \
+  --publish 127.0.0.1:8080:8080 \
+  --env DATABASE_URL --env QUASIT_ENCRYPTION_KEY \
+  example/quasit-server serve --health-port 8080 --api-port 8081
+```
+
 A new named volume takes the owner and mode of the image's directory, `node` and `0700`.
 
 A server that [publishes](#publish-a-draft) writes its repository, so mount it read-write and owned
@@ -298,7 +377,7 @@ read does not stop start-up either. In each case a run whose provider has no cre
 The container runtime's stop timeout must exceed `--grace-seconds`, with room for cancellation and
 the history flush. Docker's default of 10 seconds is below the default grace of 25 seconds, so set
 `--stop-timeout 35` with `docker run`, `stop_grace_period: 35s` in Compose or
-`terminationGracePeriodSeconds: 35` in Kubernetes.
+`terminationGracePeriodSeconds: 35` in Kubernetes, and 90 in each of them for saved tasks.
 
 Port 8080 is the [health check](#health-check) and [metrics](#metrics). It listens on all
 interfaces of the container, and once start-up has completed it serves the constant `ok` and the
@@ -445,8 +524,8 @@ closed, so cancelled runs and notifications record their outcomes.
 
 ## Saved tasks and cases
 
-`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. The server that is
-served does not use it yet, only the [opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks). A
+`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. Only a
+[server of saved tasks](#serve-saved-tasks) uses it. A
 text that an author writes is stored as the bytes that were sent. It need not be right: a version with a broken text
 is saved, so that a later edit can repair it. The result names a field that is blank or has a fault in its JSON, but
 never `source`. The preparation tells the rest, such as a `source` that does not compile, a schema whose type is not
@@ -482,8 +561,9 @@ call to be made.
 
 ### API of saved tasks and cases
 
-`savedApi` in `src/api/saved/app.ts` answers these operations. The server does not mount it yet, so they are marked
-`x-internal` in the API document and `GET /openapi.json` leaves them out.
+`savedApi` in `src/api/saved/app.ts` answers these operations. Only a
+[server of saved tasks](#serve-saved-tasks) has them. They are marked `x-internal` in the API document, so the
+`GET /openapi.json` of a server with a workspace leaves them out.
 
 | Operation                                      | Answers                                                                                 |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -599,7 +679,7 @@ call to be made.
 ## Preparation of saved tasks
 
 `src/saved/prepare/` turns a version of a task that is stored in Postgres into what a run executes, and
-keeps it. The server does not use it yet: nothing it serves saves tasks to Postgres.
+keeps it. Only a [server of saved tasks](#serve-saved-tasks) uses it.
 
 `PreparationCoordinator` is given `decide` of the stores, reads of the same database and `prepare` of a
 `TaskPreparer`, which compiles in a process of its own. `prepare` takes the ID of a snapshot and the IDs of
@@ -834,11 +914,13 @@ locked.
 
 `openSavedServer` in `src/server/saved/open.ts` opens all that the sections from [Saved tasks and
 cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, but for polls, with what
-reads and deletes the runs, and answers `api`, `runs`, `lost` and `close`. Only tests call it. The server that is
-served opens none of it, and the two cannot have one database at once.
+reads and deletes the runs, and answers `api`, `runs`, `lost` and `close`. [`quasit serve` without a
+workspace](#serve-saved-tasks) calls it. A server with a workspace opens none of it.
 
 It is given the URL of the database, the key of the receipts, that of the secrets and those of the sealed records, the
-log, the grace of a shutdown, whether to hold the runs, and what opens the one inference driver. It serves nothing by
+log, the grace of a shutdown, whether to hold the runs, and what opens the one inference driver. Since an opening can
+wait for a database without end, `onLost` and `onFailure` tell of a lost lock and of a failed opening while it goes on,
+the latter before anything is closed. It serves nothing by
 itself. Whoever calls it serves `api`, and stops to do so before `close`.
 
 ### Order of the opening
@@ -923,8 +1005,8 @@ resolves. Runs that were cut off are [taken up or marked](#evaluated-runs) by th
 ## What a run of saved versions was made from
 
 A durable run has one argument, which is sealed. `src/saved/read/` proves that the argument and the saved versions
-of a run are those that it was admitted with, before a source is shown or a task of the run begins. The server that
-is served does not open it yet, and [starts no run of saved versions](#starts-of-runs-of-saved-tasks) either.
+of a run are those that it was admitted with, before a source is shown or a task of the run begins. Only a
+[server of saved tasks](#serve-saved-tasks) opens it.
 
 `RunSelectors` in `src/durable/admission/selectors.ts` says what an admission selected: the epoch and the origin, the
 activation or the rules and the case of a test, the settings, the snapshot with the digest of its members, the
@@ -1159,7 +1241,7 @@ so the order of their keys counts.
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
 workflow or for a test, the schedule of a workflow, a poll and a failure.
 [The schedules](#schedules-of-saved-workflows) call it, and so do [the polls](#how-a-poll-is-carried-out) and the API of
-saved tasks. The server that is served does not use it yet. Whoever calls it has to open
+saved tasks. Whoever calls it has to open
 [what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues first, also if the runs are then held:
 nothing is admitted before, since only then do the unfinished runs have
 [their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
@@ -1210,8 +1292,8 @@ what occupies the workflow. A run that waits for a gate that [may never open](#i
 The settings of saved tasks are the workflows, the connections and the rules for every run. They are stored as one
 version that never changes, and an activation makes one version live together with a snapshot of the tasks.
 `src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Only the
-[operations that are not mounted yet](#api-of-saved-tasks-and-cases) call them, and what the server serves still goes
-by its own settings.
+[operations on saved tasks](#api-of-saved-tasks-and-cases) call them, and a server with a workspace goes by
+[its own settings](#settings).
 
 A request has up to 200 changes, each of another thing, and names the activation that its sender saw:
 
@@ -1333,7 +1415,7 @@ the lock is lost.
 A review is what one actor looked at and accepted before other code becomes live: a saved draft to publish, or what
 an earlier activation made live to roll back to. `src/saved/review/` opens, examines and acknowledges one.
 `src/saved/publish/` decides under the lock whether it still allows what it was made for, and makes its candidate live.
-Only the [operations that are not mounted yet](#api-of-saved-tasks-and-cases) call them.
+Only the [operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
 
 ### Order of a review
 
@@ -1618,8 +1700,8 @@ the polls that go on and resolves once nothing of them does.
 
 `src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only [the
 schedules of saved workflows](#schedules-of-saved-workflows) and [the entry of a
-run](#what-a-run-occupies-of-its-workflow) call it, and no server that is served opens these yet: the served
-[workflows](#workflows) keep the next time of a schedule in memory, and store nothing of it. It has two tables, and
+run](#what-a-run-occupies-of-its-workflow) call it, in a [server of saved tasks](#serve-saved-tasks). The
+[workflows](#workflows) of a workspace keep the next time of a schedule in memory, and store nothing of it. It has two tables, and
 `discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
 
 | Table                      | What it holds                                                                            |
@@ -1685,8 +1767,8 @@ nothing more and waits for what is being prepared or decided.
 
 ## Notices of failures
 
-`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. No server that is
-served opens it yet: the served [failure notification](#failure-notification) is as before. `quasit_failure_event` keeps
+`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. Only a
+[server of saved tasks](#serve-saved-tasks) opens it, and not the [failure notification](#failure-notification) of a workspace. `quasit_failure_event` keeps
 each failure with its time, its code, its IDs and the names that the notice says, as they were then. It keeps no message
 of an error, input, cursor or credential. `quasit_notice` keeps what was decided, and a failure without a row there is
 pending.
@@ -1738,8 +1820,8 @@ Four things differ from the served notifier:
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
-its journal in Postgres, so that a run outlives the process that started it. The server does not
-use it yet: every run described in this document is started as before.
+its journal in Postgres, so that a run outlives the process that started it. The runs
+of a [server of saved tasks](#serve-saved-tasks) go through it, and those of a workspace do not.
 
 `openDurableRuns` launches the library on a database, unless it [holds the runs](#held-runs) instead.
 It is given one function, the body of every run, which gets the run's ID and its input, a string, and
@@ -2565,7 +2647,7 @@ deleted can wait for ever, as it does after a restart.
 
 `keepExpiring` in `src/saved/expiry/` deletes each run of saved tasks that ended more than 61 days ago by the clock of
 the database, so that the [statistics](#lists-and-statistics) can compare 30 days with the 30 before. The day more is for
-the time that they count back from, which is by another clock. No server that is served opens it yet. A run waits, and holds up no other, while
+the time that they count back from, which is by another clock. A run waits, and holds up no other, while
 
 - it was not yet looked at [for its failure](#notices-of-failures), or nobody decided who is told of that,
 - a request to cancel it is pending, or
@@ -4436,8 +4518,8 @@ connection at a URL of its choosing and receive the value in the connection's he
 A durable execution library stores whatever a workflow receives, what each of its steps returns and
 what either throws, in the clear, in its own tables and so in the database's log and backups.
 `src/durable/` holds what a run has to hand it instead: one sealed string, or a small value that
-says nothing of the run's content. Nothing in the server uses these modules yet: no key for them is
-read from the configuration, and no run that it serves goes through them.
+says nothing of the run's content. Only a [server of saved
+tasks](#serve-saved-tasks) uses these modules, with a key derived from `QUASIT_ENCRYPTION_KEY`.
 
 - **Sealing.** A record is sealed as a [secret](#secrets) is, as the JSON text of a Flattened JWE. A
   ring holds the keys by name: its current key seals, and any older one it still has opens what it
@@ -4675,7 +4757,8 @@ start-up read when its files do not load, as `commit`, or `undefined` without on
 `healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and
 `close({ graceMs })`,
 which stops the workflows and drains as described above. Each call returns the same promise, and a
-later call can only shorten the grace. `serveCommand` is the command above. `taskFormats` and
+later call can only shorten the grace. `serveCommand` is the command above. Give it
+`exit`, which ends the process, if it may serve saved tasks: after a status of 1 something can still go on and hold the lock. `taskFormats` and
 `connectionDrivers` are the driver registrations the server uses.
 
 ## Store

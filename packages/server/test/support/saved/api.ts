@@ -82,18 +82,21 @@ export async function listening(app: App) {
     server.close();
     server.closeAllConnections();
   });
-  const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
-  const via: Sender = async (url, request) => {
-    const method = request.method ?? "GET";
-    const response = await heldResponse(method, url, await fetch(origin + url, request));
+  return senderTo((server.address() as AddressInfo).port);
+}
+
+/** Sends to this port of the loopback interface, and holds each answer to the document. */
+export const senderTo =
+  (port: number): Sender =>
+  async (url, request) => {
+    const answer = await fetch(`http://127.0.0.1:${String(port)}${url}`, request);
+    const response = await heldResponse(request.method ?? "GET", url, answer);
     const body: unknown = await response.json();
     if (!response.ok) {
       throw new Refused(response.status, body);
     }
     return body;
   };
-  return via;
-}
 
 interface Given {
   readonly heads: WorkspaceHeads;

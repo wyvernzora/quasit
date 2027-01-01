@@ -85,6 +85,8 @@ export async function openStored(opening: Opening) {
   const stores = await part(opening, "stores", "The database could not be opened", () => openPostgres(given.url));
   void stores.lost.then(() => {
     standing.isLost = true;
+    config.log({ level: "error", msg: "database lost" });
+    given.onLost?.();
   });
   const sessions = await part(opening, "sessions", "The sessions could not be opened", () => openSessions(given.url));
   const sealed = await part(opening, "sealed", "The reads of sealed records could not be opened", () =>

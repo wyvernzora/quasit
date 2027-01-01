@@ -11,8 +11,16 @@ import type { LogEntry } from "../../triggers/run.js";
 import { logSink } from "../log-sink.js";
 import { stage } from "../stages.js";
 
+/** What whoever opens the server has to know before it is open. */
+export interface OpeningEvents {
+  /** The lock is lost, also while the server is still being opened. */
+  readonly onLost?: (() => void) | undefined;
+  /** The server cannot be opened for this, and what is open of it is closed next. */
+  readonly onFailure?: ((failure: unknown) => void) | undefined;
+}
+
 /** What a server of saved tasks is opened with. The URL and the keys are secrets, which nothing here quotes. */
-export interface SavedServerConfig {
+export interface SavedServerConfig extends OpeningEvents {
   /** The one database, with everything that the server stores. */
   readonly url: string;
   /** At least 32 bytes, the same ones for as long as the installation lives. */

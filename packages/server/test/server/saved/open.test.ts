@@ -24,6 +24,7 @@ import { token } from "../../support/saved/operations.js";
 import { mailServer } from "../../support/saved/run-host.js";
 import {
   asOfEarlierRelease,
+  endLockSession,
   endOf,
   openedServer,
   ownDatabase,
@@ -89,11 +90,6 @@ async function installed(db: Queryable) {
   );
   return rows as { readonly live: string; readonly owner: number }[];
 }
-
-/** End the session of this database alone that holds the lock of its server. */
-const endLockSession = `SELECT pg_terminate_backend(pid) FROM pg_locks
-  WHERE locktype = 'advisory' AND (classid::bigint << 32 | objid::bigint) = 124748960065908
-    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
 
 it("saves, checks, publishes and runs tasks, and goes on with all of it once it is opened again", async () => {
   const { url, db } = await ownDatabase();

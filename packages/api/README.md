@@ -45,13 +45,14 @@ check can leave `.generate-check/` behind, which Git and ESLint ignore and the n
 
 ## Operations that are not served yet
 
-An operation marked `x-internal: true` is linted and generated like any other, but no server serves
-it. Redocly's decorators in [`redocly.yaml`](redocly.yaml) leave it out of `openapi.json`, with every
-component that nothing else there uses. `openapi.json` is `apiDocument` and what `GET /openapi.json`
-answers. The tests of this package hold only what is in it to the rules below, so an operation meets
-them when its mark goes. Its function and types are exported from `@quasit/api/internal`, with
-the document that has all operations as `wholeDocument`. When the server serves the operation, its
-mark goes and its exports move to `src/index.ts`.
+An operation marked `x-internal: true` is linted and generated like any other, but only a server of
+saved tasks serves it, which has no `GET /openapi.json`. Redocly's decorators in
+[`redocly.yaml`](redocly.yaml) leave it out of `openapi.json`, with every component that nothing
+else there uses. `openapi.json` is `apiDocument` and what `GET /openapi.json` answers. The tests of
+this package hold only what is in it to the rules below, so an operation meets them when its mark
+goes. Its function and types are exported from `@quasit/api/internal`, with the document that has
+all operations as `wholeDocument`. When the server serves the operation, its mark goes and its
+exports move to `src/index.ts`.
 
 ## Adding an operation
 

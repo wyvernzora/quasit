@@ -1,11 +1,13 @@
 import type { ApiOptions } from "../api/options.js";
 import { openServer } from "../server/open.js";
 import type { Server, ServerHost } from "../server/host.js";
+import type { OpeningEvents } from "../server/saved/config.js";
 import { describe } from "../server/stages.js";
 
 import { jsonLines } from "./json-lines.js";
-import { parse, type ServeOptions, usage } from "./arguments.js";
+import { parse, type SavedOptions, usage, type WorkspaceOptions } from "./arguments.js";
 import { endings } from "./endings.js";
+import { forcedEnd } from "./forced-end.js";
 import { type Signal, signalReactor } from "./signals.js";
 
 export interface ServeHost extends Omit<
@@ -17,6 +19,11 @@ export interface ServeHost extends Omit<
     on(signal: Signal, listener: () => void): unknown;
     off(signal: Signal, listener: () => void): unknown;
   };
+  /**
+   * Ends the process, whatever still goes on in it. Called at the end of a server of saved tasks, which keeps the
+   * lock of its database until then if something of it did not stop.
+   */
+  readonly exit?: (status: number) => void;
   /** Each event is one JSON line on `log`. Usage errors go to `error`. */
   readonly output?: Pick<Console, "log" | "error">;
 }
@@ -29,23 +36,60 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     error(usage);
     return 2;
   }
-  const { workspace, graceSeconds, ...settings } = options;
   const write = jsonLines(log);
+  if ("workspace" in options) {
+    return untilStopped(options, host, write);
+  }
+  const end = forcedEnd(host.signals, options.graceSeconds);
+  const ended = Promise.race([untilStopped(options, host, write, end), end.over]);
+  const status = await ended.catch((failure: unknown) => shutdownFailed(write, failure));
+  end.stopListening();
+  host.exit?.(status);
+  return status;
+}
+
+type Write = ReturnType<typeof jsonLines>;
+type Options = WorkspaceOptions | SavedOptions;
+
+/** Open what the options ask for. `entry` is the line that tells that it is ready. */
+async function open(options: Options, host: ServeHost, log: Write, opening: OpeningEvents) {
+  if ("workspace" in options) {
+    const { env, encryptionKey, inference } = host;
+    const server = await openServer({ ...options, env, encryptionKey, inference, log });
+    return { server, entry: () => readyEntry(server, options) };
+  }
+  // Loaded only here, since a server with a workspace needs nothing of the library of durable runs.
+  const { openSavedTasks } = await import("./saved.js");
+  const server = await openSavedTasks(options, host, log, opening);
+  const { runs, healthPort, apiPort } = server;
+  return { server, entry: () => ({ level: "info", msg: "ready", runs: runs.status, healthPort, apiPort }) };
+}
+
+/** Serve until a signal or the loss of the database, and give the exit status. */
+async function untilStopped(options: Options, host: ServeHost, write: Write, end?: ReturnType<typeof forcedEnd>) {
+  const { signals } = host;
+  const { graceSeconds } = options;
   const stop = Promise.withResolvers<undefined>();
-  let server: Server | undefined;
+  let server: Pick<Server, "lost" | "close"> | undefined;
   const { onTerm, onInt, opened } = signalReactor(write, graceSeconds, stop, () => server);
-  listen(host.signals, onTerm, onInt);
+  listen(signals, onTerm, onInt);
   // A signal listener does not keep Node running, so hold the event loop until shutdown ends.
   const aliveTimer = setInterval(() => undefined, 1 << 30);
   try {
+    let entry;
+    const startFailed = failedStart(write, options);
+    const onFailure = (failure: unknown) => {
+      end?.onFailedStart();
+      startFailed(failure);
+    };
     try {
-      const { env, encryptionKey, inference } = host;
-      server = await openServer({ workspace, ...settings, env, encryptionKey, inference, log: write });
+      ({ server, entry } = await open(options, host, write, { onLost: end?.onLost, onFailure }));
     } catch (failure) {
-      return startFailed(write, workspace, failure);
+      startFailed(failure);
+      return 1;
     }
     try {
-      write(readyEntry(server, workspace, settings));
+      write(entry());
       const database = endings(server, stop);
       opened(server);
       await stop.promise;
@@ -61,11 +105,9 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     }
   } finally {
     clearInterval(aliveTimer);
-    unlisten(host.signals, onTerm, onInt);
+    unlisten(signals, onTerm, onInt);
   }
 }
-
-type Write = ReturnType<typeof jsonLines>;
 
 function listen(signals: ServeHost["signals"], onTerm: () => void, onInt: () => void) {
   signals.on("SIGTERM", onTerm);
@@ -77,10 +119,17 @@ function unlisten(signals: ServeHost["signals"], onTerm: () => void, onInt: () =
   signals.off("SIGINT", onInt);
 }
 
-/** Log why start-up failed, and give the exit status. */
-function startFailed(write: Write, workspace: string, failure: unknown) {
-  write({ level: "error", msg: "start-up failed", workspace, error: describe(failure, "The server could not start") });
-  return 1;
+/** Log why start-up failed, once, though a failure is told of before what is open is closed and comes out after it. */
+function failedStart(write: Write, options: Options) {
+  let isTold = false;
+  return (failure: unknown) => {
+    if (!isTold) {
+      const named = "workspace" in options && { workspace: options.workspace };
+      const error = describe(failure, "The server could not start");
+      write({ level: "error", msg: "start-up failed", ...named, error });
+    }
+    isTold = true;
+  };
 }
 
 /** Log why shutdown failed, and give the exit status. */
@@ -96,9 +145,8 @@ function stopped(write: Write, database: { readonly lost: boolean }) {
 }
 
 /** A listener that is not asked for has an undefined port, which is left out of the line. */
-function readyEntry(server: Server, workspace: string, settings: Pick<ServeOptions, "ref" | "overlays" | "publish">) {
+function readyEntry(server: Server, { workspace, ref, overlays, publish }: WorkspaceOptions) {
   const { commit, tasks, workflows, history, healthPort, apiPort } = server;
-  const { ref, overlays, publish } = settings;
   const ready = { level: "info", msg: "ready", workspace, ref, commit, tasks, workflows, history, overlays };
   return { ...ready, publish, healthPort, apiPort };
 }

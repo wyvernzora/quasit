@@ -9,7 +9,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { codes, QuasitError, type RunHandle, type TaskDriver } from "@quasit/core";
 
 import type { Server } from "../../src/server/host.js";
-import { parse } from "../../src/serve/arguments.js";
+import { parse, usage } from "../../src/serve/arguments.js";
 import { serveCommand } from "../../src/serve/command.js";
 import { heldResponse } from "../support/api-document.js";
 import { echoing, repository } from "../support/ref-workspace.js";
@@ -484,12 +484,12 @@ test.each(["0", "65535"])("--api-port %s is accepted as is", port => {
 });
 
 test("--overlays turns overlays on, and without it they are off", () => {
-  expect(parse(["serve", "--overlays", "--workspace", "w"])?.overlays).toBe(true);
+  expect(parse(["serve", "--overlays", "--workspace", "w"])).toHaveProperty("overlays", true);
   expect(parse(["serve", "--workspace", "w"])).not.toHaveProperty("overlays");
 });
 
 test("--publish beside --ref keeps a draft and the ready line says so, and without it the draft is off", async () => {
-  expect(parse(["serve", "--publish", "--workspace", "w", "--ref", "main"])?.publish).toBe(true);
+  expect(parse(["serve", "--publish", "--workspace", "w", "--ref", "main"])).toHaveProperty("publish", true);
   expect(parse(["serve", "--workspace", "w", "--ref", "main"])).not.toHaveProperty("publish");
   const { root, head } = await repository(echoing("commit"));
   const serving = start(["serve", "--workspace", root, "--ref", "main", "--memory", "--publish"]);
@@ -692,7 +692,7 @@ test.each([
   [["serve", "--workspace", "w", "--workspace", "v"]],
   [["serve", "--workspace", "w", "--verbose", "1"]],
   [["serve", "--workspace", "w", "--grace-seconds", "1.5"]],
-  [["serve", "--workspace", "w", "--grace-seconds", "2147484"]],
+  [["serve", "--workspace", "w", "--grace-seconds", "2147424"]],
   [["serve", "w"]],
   [["serve", "--workspace", "--grace-seconds"]],
   [["serve", "--memory"]],
@@ -701,12 +701,12 @@ test.each([
   [["serve", "--workspace", "w", "--health-port", "65536"]],
   [["serve", "--workspace", "w", "--api-port", "65536"]],
   [["serve", "--workspace", "w", "--publish"]],
+  [["serve", "--workspace", "w", "--hold"]],
+  [["serve", "--hold", "--ref", "main"]],
 ])("usage errors exit 2: %j", async args => {
   const serving = start(args);
   await expect(serving.code).resolves.toBe(2);
-  expect(serving.errors).toEqual([
-    "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]",
-  ]);
+  expect(serving.errors).toEqual([usage]);
   expect(serving.lines).toEqual([]);
   expect(serving.source.count()).toBe(0);
 });

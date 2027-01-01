@@ -1,15 +1,19 @@
 import { resolve } from "node:path";
 
+/** Without a workspace the server serves the tasks that are saved in its database. */
 export const usage =
-  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
+  "Usage: quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]\n" +
+  "       quasit serve [--hold] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]";
 
-/** The longest grace in whole seconds that a Node timer can wait. */
-const maxGraceSeconds = 2147483;
+/** The longest that a Node timer can wait, in whole seconds, less the minute that a close may take after the grace. */
+const maxGraceSeconds = 2147483 - 60;
 
-const valued = ["--workspace", "--ref", "--settings", "--grace-seconds", "--health-port", "--api-port"];
-const bare = ["--memory", "--overlays", "--publish"];
+const shared = ["--grace-seconds", "--health-port", "--api-port"];
+const valued = ["--workspace", "--ref", "--settings", ...shared];
+const bare = ["--memory", "--overlays", "--publish", "--hold"];
 
-export type ServeOptions = NonNullable<ReturnType<typeof parse>>;
+export type WorkspaceOptions = ReturnType<typeof workspaceOptions>;
+export type SavedOptions = Exclude<ReturnType<typeof parse>, WorkspaceOptions | undefined>;
 
 /** Read the `serve` arguments shown in `usage`, or undefined for a usage error. */
 export function parse(args: readonly string[]) {
@@ -44,19 +48,29 @@ function readFlags(rest: readonly string[]) {
 }
 
 function serveOptions(flags: ReadonlyMap<string, string>) {
+  const numbers = sharedOptions(flags);
+  if (!numbers) {
+    return undefined;
+  }
   const workspace = flags.get("--workspace");
-  const ref = flags.get("--ref");
-  const settings = flags.get("--settings");
+  if (workspace === undefined) {
+    const isOwn = [...flags.keys()].every(flag => flag === "--hold" || shared.includes(flag));
+    return isOwn ? { ...numbers, hold: flags.has("--hold") } : undefined;
+  }
   // A server with a database keeps the settings it was given, so a file is only for one that keeps them in memory.
-  if (settings !== undefined && !flags.has("--memory")) {
-    return undefined;
-  }
+  const isFileRead = !flags.has("--settings") || flags.has("--memory");
   // Drafts are made on the deployed commit, which only a server that runs a commit has.
-  if (flags.has("--publish") && ref === undefined) {
-    return undefined;
-  }
+  const isCommitRun = !flags.has("--publish") || flags.has("--ref");
+  const fits = isFileRead && isCommitRun && !flags.has("--hold");
+  return fits ? workspaceOptions(workspace, flags, numbers) : undefined;
+}
+
+type SharedOptions = NonNullable<ReturnType<typeof sharedOptions>>;
+
+/** The options of either kind of server. */
+function sharedOptions(flags: ReadonlyMap<string, string>) {
   const grace = flags.get("--grace-seconds") ?? "25";
-  if (!workspace || !/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) {
+  if (!/^\d+$/.test(grace) || Number(grace) > maxGraceSeconds) {
     return undefined;
   }
   const port = flags.get("--health-port");
@@ -64,28 +78,23 @@ function serveOptions(flags: ReadonlyMap<string, string>) {
   if ([port, apiPort].some(value => value !== undefined && (!/^\d+$/.test(value) || Number(value) > 65535))) {
     return undefined;
   }
-  return optionsOf(flags, { workspace, grace, ref, settings, port, apiPort });
+  return {
+    graceSeconds: Number(grace),
+    ...(port !== undefined && { healthPort: Number(port) }),
+    ...(apiPort !== undefined && { apiPort: Number(apiPort) }),
+  };
 }
 
-interface FlagValues {
-  readonly workspace: string;
-  readonly grace: string;
-  readonly ref: string | undefined;
-  readonly settings: string | undefined;
-  readonly port: string | undefined;
-  readonly apiPort: string | undefined;
-}
-
-function optionsOf(flags: ReadonlyMap<string, string>, { workspace, grace, ref, settings, port, apiPort }: FlagValues) {
+function workspaceOptions(workspace: string, flags: ReadonlyMap<string, string>, numbers: SharedOptions) {
+  const ref = flags.get("--ref");
+  const settings = flags.get("--settings");
   return {
     workspace: resolve(workspace),
-    graceSeconds: Number(grace),
+    ...numbers,
     ...(ref !== undefined && { ref }),
     ...(flags.has("--memory") && { memory: true }),
     ...(settings !== undefined && { settings: resolve(settings) }),
     ...(flags.has("--overlays") && { overlays: true }),
     ...(flags.has("--publish") && { publish: true }),
-    ...(port !== undefined && { healthPort: Number(port) }),
-    ...(apiPort !== undefined && { apiPort: Number(apiPort) }),
   };
 }

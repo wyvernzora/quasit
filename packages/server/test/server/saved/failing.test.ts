@@ -7,7 +7,7 @@ import { createTask } from "../../support/durable/saves.js";
 import { sessions } from "../../support/durable/sessions.js";
 import { fakeKey } from "../../support/fake-key.js";
 import { saved } from "../../support/saved/commands.js";
-import { configured, openedServer, ownDatabase, quietInference } from "../../support/server/saved.js";
+import { configured, endLockSession, openedServer, ownDatabase, quietInference } from "../../support/server/saved.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -58,7 +58,11 @@ it.each(failing)("leaves nothing open when it fails at $depth", async ({ sql, me
   await (sql && db.query(sql));
   const inference = quietInference();
   const opened = vi.fn(() => Promise.resolve(inference));
-  await expect(openSavedServer(configured(url, { inference: opened }).config)).rejects.toThrow(message);
+  const closedBefore: number[] = [];
+  const onFailure = () => closedBefore.push(inference.close.mock.calls.length);
+  const open = openSavedServer(configured(url, { inference: opened, onFailure }).config);
+  await expect(open).rejects.toThrow(message);
+  expect(closedBefore, "the failure is told before anything is closed").toEqual([0]);
   expect(inference.close).toHaveBeenCalledTimes(opened.mock.calls.length);
   await other?.close();
   await vi.waitFor(async () => {
@@ -67,4 +71,20 @@ it.each(failing)("leaves nothing open when it fails at $depth", async ({ sql, me
   expect(process.getActiveResourcesInfo()).not.toContain("ProcessWrap");
   const stores = await openPostgres(url);
   await stores.close();
+});
+
+it("tells of a lost lock while it is being opened", async () => {
+  const { url, db } = await ownDatabase();
+  const lost = Promise.withResolvers<undefined>();
+  const inference = async () => {
+    await db.query(endLockSession);
+    await lost.promise;
+    return quietInference();
+  };
+  const onLost = () => {
+    lost.resolve(undefined);
+  };
+  const { config, log } = configured(url, { inference, onLost });
+  await expect(openSavedServer(config)).rejects.toThrow("Lost the database lock");
+  expect(log).toEqual([{ level: "error", msg: "database lost" }]);
 });

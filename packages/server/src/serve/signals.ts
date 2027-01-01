@@ -2,6 +2,8 @@ import type { Server } from "../server/host.js";
 
 import type { jsonLines } from "./json-lines.js";
 
+type Closing = Pick<Server, "close">;
+
 export type Signal = "SIGTERM" | "SIGINT";
 
 /**
@@ -13,11 +15,11 @@ export function signalReactor(
   write: ReturnType<typeof jsonLines>,
   graceSeconds: number,
   stop: { resolve(value: undefined): void },
-  server: () => Server | undefined,
+  server: () => Closing | undefined,
 ) {
   const received: Signal[] = [];
   let handled = 0;
-  function react(open: Server) {
+  function react(open: Closing) {
     for (; handled < Math.min(received.length, 2); handled++) {
       const signal = received[handled];
       const graceMs = handled ? 0 : graceSeconds * 1000;
@@ -41,7 +43,7 @@ export function signalReactor(
       onSignal("SIGINT");
     },
     /** Act on the signals received so far over `open`. Each one after is acted on over the server `server` gives. */
-    opened: (open: Server) => {
+    opened: (open: Closing) => {
       react(open);
     },
   };

@@ -33,6 +33,11 @@ export async function ownDatabase() {
   return { database, db, url: databaseUrl(database) };
 }
 
+/** End the session of this database alone that holds the lock of its server. */
+export const endLockSession = `SELECT pg_terminate_backend(pid) FROM pg_locks
+  WHERE locktype = 'advisory' AND (classid::bigint << 32 | objid::bigint) = 124748960065908
+    AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
+
 /** An inference driver that is asked for nothing but its limit and its close. */
 export const quietInference = () => ({
   versions: [1],

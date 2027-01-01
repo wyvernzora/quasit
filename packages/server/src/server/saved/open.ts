@@ -98,13 +98,13 @@ export async function openSavedServer(given: SavedServerConfig): Promise<SavedSe
     return {
       ...served,
       lost: lost.then(() => {
-        config.log({ level: "error", msg: "database lost" });
         // Another server may have the lock now, and with it the runs.
         void closeNow().catch(() => undefined);
       }),
       close,
     };
   } catch (error) {
+    given.onFailure?.(error);
     await closeNow().catch(() => undefined);
     throw error;
   }
