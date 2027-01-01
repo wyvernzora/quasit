@@ -6,7 +6,7 @@ import type { CheckSubject, SubjectTask } from "./subject.js";
 type Scoped = Pick<CheckSubject, "scope" | "tasks" | "cases">;
 
 /** Every one of these tasks that `roots` lead to, themselves included, and whether the calls of one are not known. */
-function reached(roots: readonly ObjectId[], tasks: readonly SubjectTask[]) {
+export function reached(roots: readonly ObjectId[], tasks: readonly SubjectTask[]) {
   const callsOf = new Map(tasks.map(({ id, calls }) => [id, calls]));
   const found = new Set(roots.filter(id => callsOf.has(id)));
   let isKnown = true;

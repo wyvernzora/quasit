@@ -2,7 +2,7 @@ import { onTestFinished, vi } from "vitest";
 
 import { TaskPreparer } from "../../../dist/saved/prepare/worker/preparer.js";
 import { openSavedChecks } from "../../../src/saved/check/open.js";
-import type { ConnectionAnswer } from "../../../src/saved/check/read/contracts.js";
+import type { ContractSource } from "../../../src/saved/check/read/contracts.js";
 import { saveContextOf } from "../../../src/saved/check/rules.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import { saveDraft } from "../../../src/saved/save/save.js";
@@ -32,7 +32,7 @@ const bytesIn = (rows: readonly unknown[]) =>
 export async function openedWorkspace(
   url: string,
   opening: Pick<ReturnType<typeof decisions>, "openStores">,
-  answers?: Readonly<Record<string, ConnectionAnswer>>,
+  contracts: ContractSource = answering(),
 ) {
   const workspace = await checkingWorkspace(url, opening);
   const { rules } = workspace;
@@ -67,7 +67,7 @@ export async function openedWorkspace(
       },
     };
     const onFailure = (cause: unknown) => failures.push(cause);
-    const checks = openSavedChecks({ decide, reads: watched, rules, tasks, contracts: answering(answers), onFailure });
+    const checks = openSavedChecks({ decide, reads: watched, rules, tasks, contracts, onFailure });
     onTestFinished(() => {
       void checks.close();
     });
