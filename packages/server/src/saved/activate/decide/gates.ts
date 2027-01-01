@@ -1,3 +1,4 @@
+import type { WorkflowMove } from "../../../store/saved/operations/generations.js";
 import type { Target } from "../../install/gates.js";
 import { accessFault } from "../effect/access.js";
 import { sameConnection, sameServer } from "../settings/form.js";
@@ -36,15 +37,18 @@ function affectedConnections(change: Change): (readonly [string, Target])[] {
 }
 
 /**
+ * The gates of the workflows that move. One that is there has something to install even where it cannot start: whether
+ * it can is another thing once its task is prepared again, which nothing here tells. Whoever admits a run looks at that.
+ */
+export const workflowGates = (moves: readonly WorkflowMove[]): (readonly [string, Target])[] =>
+  moves.map(({ workflowId, retired }) => [gateIds.workflow(workflowId), retired ? "missing" : "present"]);
+
+/**
  * What has to be closed until the change is installed, with whether there is anything to install. What is left out goes
- * on as it was. A workflow that is there has something to install even where it cannot start: whether it can is another
- * thing once its task is prepared again, which no change of the settings tells. Whoever admits a run looks at that.
+ * on as it was.
  */
 export function affectedGates(change: Change): ReadonlyMap<string, Target> {
-  const affected = new Map(affectedConnections(change));
-  for (const { workflowId, retired } of change.judgement.moves) {
-    affected.set(gateIds.workflow(workflowId), retired ? "missing" : "present");
-  }
+  const affected = new Map([...affectedConnections(change), ...workflowGates(change.judgement.moves)]);
   const { before, after } = change;
   if (!sameServer(before.settings.server, after.settings.server)) {
     affected.set(gateIds.server, "present");
