@@ -705,8 +705,8 @@ no implementation that asks the connections, and nothing publishes or runs a tas
 ## What a run of saved versions was made from
 
 A durable run has one argument, which is sealed. `src/saved/read/` proves that the argument and the saved versions
-of a run are those that it was admitted with, before a source is shown or the body of the run does anything. The
-server does not open it yet, and [starts no run of saved versions](#starts-of-runs-of-saved-tasks) either.
+of a run are those that it was admitted with, before a source is shown or a task of the run begins. The server does
+not open it yet, and [starts no run of saved versions](#starts-of-runs-of-saved-tasks) either.
 
 `RunSelectors` in `src/durable/admission/selectors.ts` says what an admission selected: the epoch and the origin, the
 activation or the rules and the case of a test, the settings, the snapshot with the digest of its members, the
@@ -773,13 +773,13 @@ No answer and no error quotes what is stored.
 
 ### In the body of a run
 
-The body of a run is given its argument, and must not ask the library for it, which would record a step. It calls
-`openedArgument`, which reads nothing, and `requireAdmitted` once the admission is read. A run that the library calls
+The body of a run is given its argument, and must not ask the library for it, which would record a step. It opens the
+argument, which reads nothing, and calls `requireAdmitted` once the admission is read. A run that the library calls
 with anything but one string has no body: it ends as `record_invalid`, without a step.
 
 `src/saved/load/` then makes what the run is carried out with, from the argument and the versions and settings that it
-names. Nothing calls it yet. The first two look up no name, setting or grant of today, and nothing is compiled. An error
-that is not a `RunRefusal` says nothing of the run.
+names. [The host of these runs](#how-a-run-of-saved-tasks-is-carried-out) calls it. The first two look up no name,
+setting or grant of today, and nothing is compiled. An error that is not a `RunRefusal` says nothing of the run.
 
 1. `readCase` reads the saved case that the run is a test of, and nothing else. With it `savedEnvelope` gives the task,
    the input, the limits and the rules of a test as an envelope has them, also of a run whose tasks cannot be read.
@@ -790,6 +790,39 @@ that is not a `RunRefusal` says nothing of the run.
    takes no run otherwise: its `live` targets and the policy keep it from the other calls.
 3. `savedPermission` is the `holdPermission` of the changes that the run makes. It locks the counts of
    [the access that the run was given](#what-a-run-may-use) and compares them.
+
+### How a run of saved tasks is carried out
+
+`openSavedHost` in `src/durable/host/open.ts` opens durable runs whose arguments are those of saved tasks, for the
+queue of live runs and that of tests. Nothing opens it yet. It has the one body of
+[all durable runs](#evaluated-runs), and a launch has either this way to prepare a run or that of `openDurableHost`.
+`src/saved/host/` prepares them:
+
+1. **What the run was asked** is in the argument, but for a test of a saved case, whose case is read for that. A run
+   that is marked as interrupted does not need it. One that has saved steps needs nothing else, and ends by them even
+   if its admission, its tasks or its settings are gone.
+2. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
+   that is to be deleted end here.
+3. **What started it.** A run of a schedule or of a poll ends here, since nothing decides yet whether the one is too
+   late or takes over the claims of the other.
+4. **Its tasks** are loaded. A run that reaches a task that asks a model ends here.
+
+One process reads for one run at a time, as the saved versions of one can take 96 MiB. A database that is away is
+waited for. What is wrong with one run ends that run alone, with a code for whoever sees it. Its line in the log has the
+kind of [damage](#what-a-run-of-saved-versions-was-made-from) in `damage`, unless the argument does not open:
+
+| Code                                      | Damage                                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `record_key_missing`, `record_unreadable` | The argument does not open.                                                                         |
+| `run_unsupported`                         | `unknown_driver`, `unknown_abi`, `other_tool` and, for the third of these steps, `undecided_start`. |
+| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned` and `workflow_mismatch` of the second.            |
+
+A run has each connection by the name that it was admitted with. The connections are those of
+[the live settings](#installation-of-what-is-live), by their IDs. `runConnections` is the one place that knows both, so
+a run goes on when a connection is renamed. They are given by `installGuarded`, whose drivers
+[ask before each request](#a-check-before-each-request), and the host takes no others. A call waits while its
+connection is installed anew. One whose connection was removed, lost its secret or cannot be built fails at once, as an
+access that was withdrawn does, and the task can go on.
 
 ### What a run may use
 
@@ -821,8 +854,8 @@ that is set or deleted by its own route moves no count.
 ## Starts of runs of saved tasks
 
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
-workflow or for a test, the schedule of a workflow, a poll and a failure. Nothing calls it yet, and no engine takes the
-runs that it queues. There are two steps.
+workflow or for a test, the schedule of a workflow, a poll and a failure. Nothing calls it yet, and
+[what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues is not opened. There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
 [the terms](#what-a-run-may-use), checks the input against the schema of the task, and seals the argument. What the
@@ -1585,7 +1618,9 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its
   connection says it only reads makes it none. The server has no such reader, and giving it one is not enough: a test
   run of `openDurableHost` is given no way to its sources, so one whose plan makes a tool of a source live fails as
-  `unavailable` before its root begins. Given a `callSource`, a test calls such a tool by that, as a live run does.
+  `unavailable` before its root begins. Only [a test of saved tasks](#how-a-run-of-saved-tasks-is-carried-out) is given
+  a way to call such a tool as a live run does. As there, no such call is made, not even one that only reads, once the
+  test has lost a lease.
 - **The owner** is checked before a source is contacted, once more when it has listed, before each
   call, and with all else before [each request](#a-check-before-each-request). The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. Before a call it also looks for a

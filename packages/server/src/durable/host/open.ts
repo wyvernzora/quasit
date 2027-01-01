@@ -2,17 +2,23 @@ import { requestSender } from "@quasit/connections";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { unbounded } from "../../engine/open.js";
+import { preparingSaved, type SavedPreparingHost } from "../../saved/host/prepare.js";
 import { logSink } from "../../server/log-sink.js";
 import type { CloseResult } from "../closing.js";
 import { type Evaluating, evaluatingBody } from "../evaluation.js";
-import type { LibraryOptions } from "../library.js";
+import { type LibraryOptions, runQueue, testQueue } from "../library.js";
 import { type DurableRuns, openDurableRuns } from "../runs.js";
 import type { StartUpOptions } from "../start-up/decision.js";
 
 import { type PreparingHost, preparingOn } from "./prepare.js";
 
+type RunningHost = Pick<Evaluating, "keys" | "db" | "log" | "schedule">;
+
 /** What the runs are carried out with. None of it says what a run may do or use: that is in its envelope. */
-export interface DurableHost extends Omit<PreparingHost, "driver" | "sender">, Pick<Evaluating, "log" | "schedule"> {}
+export interface DurableHost extends Omit<PreparingHost, "driver" | "sender">, RunningHost {}
+
+/** As `DurableHost`, for runs of saved tasks, whose arguments say it. */
+export interface SavedDurableHost extends Omit<SavedPreparingHost, "driver">, RunningHost {}
 
 /** What the host opens and closes. */
 const opening = {
@@ -27,8 +33,19 @@ const opening = {
  * close also ends the sandboxes and the connections to models, once the runs have stopped or its grace is over. The
  * inference driver stays open, and whoever opened it closes it after that. `replaced` is for tests.
  */
-export async function openDurableHost(
-  { log, schedule, ...host }: DurableHost,
+export const openDurableHost = (
+  host: DurableHost,
+  options: LibraryOptions & StartUpOptions,
+  replaced?: Partial<typeof opening>,
+) => openHost(host, opened => preparingOn({ ...host, ...opened }), options, replaced);
+
+/** As `openDurableHost`, for the live runs and the tests of saved tasks, each resumed from its argument. */
+export const openSavedHost = (host: SavedDurableHost, options: LibraryOptions & StartUpOptions) =>
+  openHost(host, ({ driver }) => preparingSaved({ ...host, driver }), { ...options, queues: [runQueue, testQueue] });
+
+async function openHost(
+  { keys, db, log, schedule }: RunningHost,
+  prepareOn: (opened: Pick<PreparingHost, "driver" | "sender">) => Evaluating["prepare"],
   options: LibraryOptions & StartUpOptions,
   replaced: Partial<typeof opening> = {},
 ): Promise<DurableRuns> {
@@ -38,8 +55,8 @@ export async function openDurableHost(
   const closeOwn = async () => {
     await Promise.all([driver.close(), sender.close()]);
   };
-  const prepare = preparingOn({ ...host, driver, sender });
-  const body = evaluatingBody({ keys: host.keys, db: host.db, prepare, log, ...(schedule && { schedule }) });
+  const prepare = prepareOn({ driver, sender });
+  const body = evaluatingBody({ keys, db, prepare, log, ...(schedule && { schedule }) });
   try {
     const runs = await open.runs({ ...options, body, log: logSink(log) });
     let closing: Promise<CloseResult> | undefined;

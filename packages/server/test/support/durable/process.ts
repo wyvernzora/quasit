@@ -21,6 +21,7 @@ import { greeting } from "./greeting.ts";
 import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
 import { begun } from "./recorded.ts";
+import { openSavedWorker, type SavedHosting } from "./saved-hosting.ts";
 import { type LaunchOptions, log, openDurableWorker, reopenDurableWorker } from "./worker.ts";
 import { events } from "./world.ts";
 
@@ -93,6 +94,10 @@ const commands = {
   /** Open the server's own host of durable runs on a database that has the server's tables. */
   host: async (database: string, options?: HostedOptions) => {
     worker = await openHostedWorker(database, options);
+  },
+  /** Open the server's own host of saved runs on an installation that another process has opened. */
+  savedHost: async (_: string, options: SavedHosting) => {
+    worker = await openSavedWorker(options);
   },
   cut: (id: string, cut: Cut = {}) => {
     cutRun(id, cut);

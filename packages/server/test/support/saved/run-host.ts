@@ -1,0 +1,181 @@
+import { expect, onTestFinished } from "vitest";
+
+import type { JsonObject } from "@quasit/core";
+
+import { serveMcp } from "../../../../driver-mcp/test/mcp-server.js";
+import { installGuarded } from "../../../dist/durable/discovery/sending/drivers.js";
+import { openSavedHost, type SavedDurableHost } from "../../../dist/durable/host/open.js";
+import { sealedSecretStore } from "../../../dist/sealing/secret-store.js";
+import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
+import type { Queryable } from "../../../dist/store/queryable.js";
+import { postgresSecretStore } from "../../../dist/store/secrets/store.js";
+import { privateTools } from "../../../src/engine/tools/private/state.js";
+import type { Start } from "../../../src/saved/start/start.js";
+import { builtRing } from "../durable/built-ring.js";
+import type { decisions } from "../durable/decisions.js";
+import { outputOf } from "../durable/evaluated.js";
+import { completed as completedSave, createTask, principal as actor } from "../durable/saves.js";
+
+import { mail, secretKey } from "./operations.js";
+import { id } from "./saving.js";
+import { epoch, startingWorkspace, type StartingWorkspace } from "./starting.js";
+
+const plain = { type: "object" } as const;
+/** The server's own tools that change something. */
+export const changingIds = { "kv/set": id("b4"), "lease/claim": id("b5") } as const;
+
+/** A server on loopback with the tool `send`, which answers with what it was sent once `onSend` has settled. */
+async function mailServer() {
+  const present = { onList: () => Promise.resolve(), onSend: () => Promise.resolve() };
+  const calls: { readonly input: JsonObject; readonly credential: string | undefined }[] = [];
+  const send = {
+    definition: { name: "send", description: "", inputSchema: plain, outputSchema: plain },
+    call: async (input: JsonObject) => {
+      calls.push({ input, credential: server.received.at(-1)?.authorization });
+      await present.onSend();
+      return { content: [], structuredContent: { got: input } };
+    },
+  };
+  const server = await serveMcp([send], { onList: () => present.onList() });
+  /** Do this while the tools are listed or a letter is sent for that time. */
+  const meanwhile = (
+    work: () => Promise<unknown>,
+    [event, nth]: readonly [keyof typeof present, number] = ["onSend", 1],
+  ) => {
+    let seen = 0;
+    present[event] = async () => {
+      seen += 1;
+      await (seen === nth && work());
+    };
+  };
+  return { present, meanwhile, calls, url: server.url, asked: () => server.received.length };
+}
+
+const errand = `export default async (input: object, { tools }: any) => {
+  const child = await tools.child(input);
+  const sent = await tools.send(input);
+  await tools.keep({ key: "k", value: { n: 1 } });
+  return { child, sent, kept: await tools.kept({ key: "k" }) };
+};
+`;
+/** Answers with what came of two letters, also of one that could not be sent. */
+const letters = `export default async (input: object, { tools }: any) => {
+  const sent = () => tools.send(input).then(() => "sent", (error: Error) => error.message);
+  return { first: await sent(), second: await sent() };
+};
+`;
+/** As `letters`, with a lease of three seconds that it never gives back. */
+const lent = `export default async (input: object, { tools }: any) => {
+  await tools.claim({ entries: [{ key: "work" }], ttlSeconds: 3 });
+  const sent = () => tools.send(input).then(() => "sent", (error: any) => error.code);
+  return { first: await sent(), second: await sent() };
+};
+`;
+const inNotes = { with: { namespace: "notes" } };
+const edits = [
+  createTask("copy", "export default (input: object) => input;\n"),
+  createTask("errand", errand, [
+    { alias: "child", select: "copy" },
+    { alias: "send", select: "mail/send" },
+    { alias: "keep", select: "kv/set", ...inNotes },
+    { alias: "kept", select: "kv/get", ...inNotes },
+  ]),
+  createTask("pair", letters, [{ alias: "send", select: "mail/send" }]),
+  createTask("lent", lent, [
+    { alias: "claim", select: "lease/claim" },
+    { alias: "send", select: "mail/send" },
+  ]),
+  createTask("ticking", "export default (_: object, { tools }: any) => tools.clock({});\n", [
+    { alias: "clock", select: "time/now" },
+  ]),
+  createTask("single", "export default () => ({ done: true });\n"),
+  { op: "createCase", taskName: "errand", name: "sending", inputText: '{"z":1,"a":{"y":2,"b":3}}', fixtures: [] },
+  { op: "createCase", taskName: "errand", name: "losing", inputText: "{}", fixtures: [] },
+];
+
+/** What the settings of the mail connection are changed to. */
+type Mail = Readonly<Record<string, unknown>>;
+
+/** An installation whose runs send letters to a server on loopback, with tasks for them, all of it live. */
+export async function runningWorkspace(url: string, opening: ReturnType<typeof decisions>) {
+  const server = await mailServer();
+  const workspace = await startingWorkspace(url, opening);
+  const { answers, installing, mailId, offer, proven, publish, requesting, save, workflowId } = workspace;
+  const more = Object.entries(changingIds).flatMap(([name, toolId]) => {
+    const tool = privateTools.get(name);
+    return tool ? [{ id: toolId, tool }] : [];
+  });
+  const tools = [...requesting.tools, ...more];
+  Object.assign(requesting, { tools });
+  offer(
+    mailId,
+    "mail",
+    tools.map(({ id: toolId, tool }) => ({ id: toolId, name: tool.contract.name })),
+  );
+  const connection: Mail = { ...mail, connectionId: mailId, driver: "mcp", address: server.url };
+  const listed = { tool: "send", description: "", input: plain, output: plain };
+  answers.set(mailId, { state: "listed", destination: server.url, contracts: "1", tools: [listed] });
+  await installing({ op: "switchWorkflow", workflowId, enabled: false }, connection);
+  const { result } = completedSave(await save({ edits }));
+  await publish(await proven(undefined, result.draftId));
+  const taskIds = new Map(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
+  const versionOf = (name: string) => result.tasks.find(task => task.name === name)?.versionId ?? "";
+  const taskOf = (name: string) => taskIds.get(name) ?? workspace.taskOf(name);
+  const cases = new Map(result.cases.map(({ name, caseId, versionId }) => [name, { caseId, versionId }]));
+  const caseOf = (name: string) => cases.get(name) ?? { caseId: "", versionId: "" };
+  const provenHere = (scope?: Parameters<typeof proven>[0], snapshotId = result.draftId) => proven(scope, snapshotId);
+  const saved = { draftId: result.draftId, caseOf, taskOf, versionOf };
+  const own = { ...saved, connection, proven: provenHere };
+  // The library looks for the tables of the server where its URL leads.
+  const { connectionString = "" } = workspace.pool.options;
+  return { ...workspace, ...own, server, url: connectionString, keyValues: postgresKeyValueStore(workspace.pool) };
+}
+
+export type RunningWorkspace = Awaited<ReturnType<typeof runningWorkspace>>;
+
+/** Its members are in an order of their own. */
+export const input = { z: 1, a: { y: 2, b: 3 } };
+
+export const startOf = ({ taskOf }: Pick<StartingWorkspace, "taskOf">, name = "errand"): Start => ({
+  ...{ kind: "task", taskId: taskOf(name), input, actor },
+});
+
+/** Admit a run and queue it, as the server does. Answers its ID. */
+export async function queued({ admit, prepared }: StartingWorkspace, start: Start) {
+  const run = await prepared(start);
+  expect(await admit(run)).toMatchObject({ state: "admitted" });
+  return run.admission.id;
+}
+
+const secretsOf = (session: Queryable) => sealedSecretStore(postgresSecretStore(session), secretKey);
+
+/** What the server with the lock of these stores carries out saved runs with, and what its log has. */
+async function savedHost({ operating, pool, keyValues, requesting }: RunningWorkspace) {
+  const installation = await installGuarded({ decide: operating.decide, secretsOf });
+  // As in the server, so that a change of the settings is installed here.
+  Object.assign(operating, { gates: installation.gates });
+  onTestFinished(() => installation.close());
+  const log: unknown[] = [];
+  const host: SavedDurableHost = {
+    ...{ keys: builtRing, db: pool, connections: installation, keyValues, tools: requesting.tools },
+    changes: { sessions: pool },
+    log: entry => log.push(entry),
+  };
+  return { host, log };
+}
+
+/** Carry out the runs of an installation in this process, which takes them off the queues at once. */
+export async function carryingOut(workspace: RunningWorkspace, given: Partial<SavedDurableHost> = {}) {
+  const { host, log } = await savedHost(workspace);
+  const options = { url: workspace.url, epoch, pollingIntervalMs: 20 };
+  const runs = await openSavedHost({ ...host, ...given }, options);
+  onTestFinished(async () => {
+    await runs.close(0);
+  });
+  runs.ready();
+  return {
+    runs,
+    log,
+    output: async (runId: string) => outputOf(runId, await runs.result(runId)),
+  };
+}
