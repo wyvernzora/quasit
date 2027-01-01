@@ -1,3 +1,5 @@
+import { type Json, matchedText } from "@quasit/core";
+
 import { type AuthoredField, authoredFields, caseTextFields } from "../commands/bounds.js";
 import type { ObjectId } from "../identity/ids.js";
 import { targetTuple } from "../link/target.js";
@@ -38,6 +40,11 @@ const targetFaults = {
   repeated_mock: "An earlier fixture already answers every call of this target",
 } as const;
 
+const contradiction = {
+  code: "contradictory_answer",
+  message: "An earlier fixture has another answer to this input of this target",
+} as const;
+
 /** What is wrong with the target of each fixture. Two names of one target are still one target. */
 function targetFaultsOf(fixtures: StoredCase["fixtures"]): readonly (keyof typeof targetFaults | undefined)[] {
   const mocked = new Set<string>();
@@ -54,15 +61,41 @@ function targetFaultsOf(fixtures: StoredCase["fixtures"]): readonly (keyof typeo
   });
 }
 
+type FixtureSubject = Omit<Extract<SavedDiagnostic["subject"], { field: "fixtures" }>, "part">;
+
+const fixtureTextDiagnostics = (subject: FixtureSubject, one: StoredCase["fixtures"][number]) => [
+  ...(one.kind === "recorded" ? objectDiagnostics({ ...subject, part: "inputText" }, one.inputText) : []),
+  ...objectDiagnostics({ ...subject, part: "outputText" }, one.outputText),
+];
+
+/** Equal for two texts that a run of a saved case takes for the same. */
+const exactText = (text: string) => matchedText(JSON.parse(text) as Json, "exact");
+
+type Recorded = Extract<StoredCase["fixtures"][number], { kind: "recorded" }>;
+
+/** Whether an earlier answer to the input of this one is another. Each text has to be JSON. */
+function isContradicting(earlier: Map<string, string>, { link, inputText, outputText }: Recorded) {
+  const call = JSON.stringify(targetTuple(link.target)) + exactText(inputText);
+  const output = exactText(outputText);
+  const known = earlier.get(call) ?? output;
+  earlier.set(call, known);
+  return known !== output;
+}
+
 function fixtureDiagnostics(caseId: string, fixtures: StoredCase["fixtures"]): SavedDiagnostic[] {
   const faults = targetFaultsOf(fixtures);
+  const recorded = new Map<string, string>();
   return fixtures.flatMap((one, fixture) => {
     const subject = { kind: "case", caseId, field: "fixtures", fixture } as const;
     const code = faults[fixture];
+    const found = fixtureTextDiagnostics(subject, one);
+    const isCompared = one.kind === "recorded" && !code && found.length === 0;
     return [
       ...(code ? [{ subject: { ...subject, part: "target" } as const, code, message: targetFaults[code] }] : []),
-      ...(one.kind === "recorded" ? objectDiagnostics({ ...subject, part: "inputText" }, one.inputText) : []),
-      ...objectDiagnostics({ ...subject, part: "outputText" }, one.outputText),
+      ...found,
+      ...(isCompared && isContradicting(recorded, one)
+        ? [{ subject: { ...subject, part: "outputText" } as const, ...contradiction }]
+        : []),
     ];
   });
 }

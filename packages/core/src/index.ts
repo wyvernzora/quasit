@@ -48,7 +48,7 @@ export type {
   RequestResult,
   SavedStep,
 } from "./journal/port.js";
-export type { Answer, CallMode, TestPlan } from "./test-run/plan.js";
+export { type Answer, type CallMode, matchedText, type TestPlan } from "./test-run/plan.js";
 export { compileContract, type EdgeDecorator, type EdgeTool, type IssuedCall } from "./bind/tools.js";
 export type { ToolPolicy, ToolTarget } from "./bind/tools.js";
 export { type BindingCheck, type BindingChecks, checkBindings } from "./bind/check.js";

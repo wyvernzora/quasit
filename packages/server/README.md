@@ -472,6 +472,9 @@ call to be made.
 
 - `select` chooses by name what a fixture stands in for, and the version keeps the ID. `retain` keeps what the
   fixture at that index of the version that was seen stands in for, also where another task has the name by now.
+- Two `recorded` fixtures for one input of one target may be there if their outputs are the same. If these differ,
+  the case is saved with the diagnostic `contradictory_answer`, and its check does not pass. Here, as in a run, the
+  order of the keys counts, and so does the sign of a zero.
 - An edit replaces only the fields that it has. `fixtures` is the whole list.
 - The result has at most 20 diagnostics of one task or case, and `omittedDiagnostics` counts the others. None of
   them quotes what was written.
@@ -1018,9 +1021,9 @@ makes them for the check and for the start, which is refused as `other_test` whe
 An answer that a test is given is `recorded` for one input or a `mock` for any. A call gets the one that was recorded for
 its very input, where the order of the members and the sign of a zero count too, or else the `mock`, in whatever order
 they are. Two `mock` answers for one target are refused, as are two that were recorded for the very same input. A saved
-case can have two of the latter, and the first counts. The argument has each of the server's own tools that the tasks
-bind, whether the test may call it or not, so that an answer can be held to its contract. Of a tool of a connection it
-has none: what its binding expects is in the version of the task, which the selectors name.
+case can have two of the latter if their answers are equal too. The argument has each of the server's own tools that the
+tasks bind, whether the test may call it or not, so that an answer can be held to its contract. Of a tool of a
+connection it has none: what its binding expects is in the version of the task, which the selectors name.
 
 `requestStart` makes both steps for somebody who asks, with a receipt as for
 [a change of the settings](#changes-of-the-settings-of-saved-tasks). The same request answers the same run, also when

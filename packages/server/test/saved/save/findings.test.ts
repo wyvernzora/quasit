@@ -73,6 +73,29 @@ it("allows one answer to every call of a target, by whatever names it was chosen
   ]);
 });
 
+const earlier = { input: '{"a":{"x":1,"y":0}}', output: '{"n":0}' };
+
+it.each([
+  ["another output for one input", earlier.input, '{"n":-0}', [["fixtures 2 outputText", "contradictory_answer"]]],
+  ["one answer written twice", '{ "a": {"x": 1.0, "y": 0} }', '{"n": 0}', []],
+  ["an input with its nested keys in another order", '{"a":{"y":0,"x":1}}', "{}", []],
+  ["an input with the other zero", '{"a":{"x":1,"y":-0}}', "{}", []],
+  ["an output that is no JSON", earlier.input, broken, [["fixtures 2 outputText", "malformed"]]],
+])("saves a case that has a second recorded answer, with %s", async (_, inputText, outputText, found) => {
+  const fixtures = [
+    { kind: "recorded", select: "tickets/get", inputText, outputText: "{}" },
+    { kind: "recorded", select: "fetch", inputText: earlier.input, outputText: earlier.output },
+    { kind: "recorded", select: "fetch", inputText, outputText },
+  ] as const;
+  const observed = observe({
+    ...{ tasks, cases: [{ id: "c", taskId: "a", name: "x" }] },
+    context: { connections: [{ id: id("n"), name: "tickets" }] },
+  });
+  const saved = await prepared({ versions: [caseAt("c")], edits: [answering(...fixtures)] }, observed);
+  expect(saved.newCases).toHaveLength(1);
+  expect(codesOf(saved.diagnostics)).toEqual(found);
+});
+
 it("says nothing of a field that no edit wrote", async () => {
   const fixtures = [
     { kind: "mock", link: { spelling: "gone", target: { kind: "unresolved" } }, outputText: "" },

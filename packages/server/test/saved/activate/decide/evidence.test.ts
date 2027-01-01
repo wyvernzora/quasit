@@ -48,7 +48,7 @@ test("the evidence of a change is written as it always was, and read back as it 
 });
 
 test("no evidence of a change passes for that of a check, nor one of a check for that of a change", () => {
-  const subject = { ...subjectParts({ kind: "review" }), contextId: contextIdOf(plainContext) };
+  const subject = { ...subjectParts({ kind: "review" }), contextId: contextIdOf(plainContext, 1) };
   const checked = evidenceCodec.encode(
     sealed({
       ...{ subject, subjectDigest: digestOfSubject(subject), checkersVersion: 1, context: plainContext },

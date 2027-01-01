@@ -24,13 +24,14 @@ import { withPostgres } from "../../support/store/database.js";
 // A process that loads the real formats can take seconds to start on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
-const checkers = vi.hoisted(() => ({ version: 1 }));
+const checkers = vi.hoisted(() => ({ newer: 0 }));
 
 vi.mock(import("../../../src/saved/check/context.js"), async importOriginal => {
   const actual = await importOriginal();
   return {
     ...actual,
-    contextIdOf: (context, version?: number) => actual.contextIdOf(context, version ?? checkers.version),
+    contextIdOf: (context, version?: number) =>
+      actual.contextIdOf(context, version ?? actual.checkersVersion + checkers.newer),
   };
 });
 
@@ -192,10 +193,10 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
         setContext({ settings: { ...context().settings, digest: "other" } });
       },
     ],
-    ["checkers", () => (checkers.version = 2)],
+    ["checkers", () => (checkers.newer = 1)],
     ["hour", ({ setClock }) => setClock(leaseMs)],
   ])("store no evidence of what was checked before there were other %s", async (_, change) => {
-    onTestFinished(() => void (checkers.version = 1));
+    onTestFinished(() => void (checkers.newer = 0));
     const { workspace, result, review } = await checkedCaller();
     workspace.hooks.checked = async () => {
       await change(workspace);

@@ -24,7 +24,7 @@ export type CallMode = "pinned" | "mocked" | "live" | "refused";
 type InputMatch = "byValue" | "exact";
 
 /** A text that two JSON values share if they match. */
-function matchedText(value: Json, match: InputMatch): string {
+export function matchedText(value: Json, match: InputMatch): string {
   if (typeof value === "number") {
     return match === "exact" && Object.is(value, -0) ? "-0" : String(value);
   }

@@ -98,6 +98,11 @@ it.each<[string, Partial<GivenCase>, object]>([
     { code: "repeated_mock", field: "fixtures", fixture: 1 },
   ],
   [
+    "another answer to one input",
+    { fixtures: [mock('{"sent":true}'), recorded('{"to":"a"}'), recorded('{"to":"a"}', '{"sent":false}')] },
+    { code: "contradictory_answer", field: "fixtures", fixture: 2 },
+  ],
+  [
     "an answer for what is gone",
     {
       fixtures: [

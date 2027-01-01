@@ -17,7 +17,7 @@ const context: CheckContext = {
   test: scope.test,
 };
 const parts = subjectParts(scope, { a: ["b"], b: null });
-const subject = { ...parts, contextId: contextIdOf(context) };
+const subject = { ...parts, contextId: contextIdOf(context, 1) };
 const evidence = sealed({
   ...{ subject, subjectDigest: digestOfSubject(subject), checkersVersion: 1, context },
   ...{ outstanding: [{ taskId: id("a"), ...unasked }], checkedAt: 1, expiresAt: 2 },
