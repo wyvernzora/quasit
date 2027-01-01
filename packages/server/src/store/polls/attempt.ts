@@ -1,0 +1,84 @@
+import type { PollOwner } from "../../durable/changes/owner.js";
+import type { SafeCode } from "../../durable/safe-failure.js";
+import type { Disposition } from "../../triggers/progress/outcome.js";
+import { guarded } from "../failure.js";
+import type { Queryable } from "../queryable.js";
+
+import type { SourceKey } from "./encoded.js";
+
+/** A poll as it was reserved, and what came of it. Every count comes as text, as Postgres has a `bigint`. */
+export interface Attempt extends SourceKey {
+  readonly id: string;
+  readonly reservation: string;
+  readonly action: string;
+  readonly timer: string | null;
+  readonly binding: string;
+  readonly cursor: string;
+  readonly generation: string;
+  readonly reservedAt: number;
+  readonly isStopped: boolean;
+  readonly disposition: Disposition | null;
+  readonly reason: SafeCode | null;
+  readonly runId: string | null;
+}
+
+/** What anybody may be told of a poll, which lets nobody carry it out. */
+export interface PollStatus {
+  readonly id: string;
+  readonly workflowId: string;
+  readonly disposition: Disposition | "running";
+  /** Why it failed or its target was refused. */
+  readonly reason?: SafeCode;
+  /** The run that it started. */
+  readonly runId?: string;
+}
+
+const columns = `decision_id AS id, reservation, workflow_id AS "workflowId", source_id AS "sourceId",
+  action_generation AS action, timer_generation AS timer, binding, cursor_revision AS cursor,
+  owner_generation AS generation, reserved_at AS "reservedAt", stop_requested AS "isStopped", disposition, reason,
+  run_id AS "runId"`;
+
+const readRow = `SELECT ${columns} FROM quasit_poll_attempt WHERE decision_id = $1`;
+
+const insertRow = `INSERT INTO quasit_poll_attempt (decision_id, reservation, workflow_id, source_id, target_id, origin,
+  activation_id, action_generation, timer_generation, binding, stream, cursor_revision, owner_generation, restore_epoch,
+  request_id, reserved_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)`;
+
+export async function readAttempt(session: Queryable, decisionId: string) {
+  return ((await guarded(session.query(readRow, [decisionId]))).rows as Attempt[])[0];
+}
+
+/** The command that asked for a poll, by its receipt. */
+export interface PollReceipt {
+  readonly restoreEpoch: string;
+  readonly requestId: string;
+}
+
+/** What a poll is reserved for, beside what its owner has to show. */
+export interface Reserved extends SourceKey {
+  readonly owner: PollOwner;
+  readonly targetId: string;
+  readonly activationId: string;
+  readonly stream: Uint8Array;
+  readonly receipt: PollReceipt | undefined;
+  readonly at: number;
+}
+
+export async function insertAttempt(session: Queryable, { owner, receipt, ...reserved }: Reserved) {
+  const { workflowId, sourceId, targetId, activationId, stream, at } = reserved;
+  const { id, reservation, origin, action, binding, cursor, generation } = owner;
+  const timer = owner.origin === "timer" ? owner.timer : null;
+  const asked = [receipt?.restoreEpoch, receipt?.requestId];
+  const values = [
+    ...[id, reservation, workflowId, sourceId, targetId, origin],
+    ...[activationId, action, timer, binding, stream, cursor, generation, ...asked, at],
+  ];
+  await guarded(session.query(insertRow, values));
+}
+
+export const statusOf = ({ id, workflowId, disposition, reason, runId }: Attempt): PollStatus => ({
+  ...{ id, workflowId, disposition: disposition ?? "running" },
+  ...(reason !== null && { reason }),
+  ...(runId !== null && { runId }),
+});
