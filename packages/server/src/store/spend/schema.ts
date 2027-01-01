@@ -17,4 +17,5 @@ CREATE TABLE IF NOT EXISTS quasit_model_spend (
   reserved_at double precision NOT NULL,
   PRIMARY KEY (execution_kind, execution_id, path, attempt)
 );
+CREATE INDEX IF NOT EXISTS quasit_model_spend_reserved ON quasit_model_spend (reserved_at);
 `;

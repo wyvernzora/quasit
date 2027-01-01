@@ -14,6 +14,9 @@ export const tokensTtlSeconds = 40 * 24 * 60 * 60;
 
 export const hourMs = 3_600_000;
 
+/** The most whole UTC hours that are told at once: eight days, which hold today and the six days before in any zone. */
+export const tokenHours = 192;
+
 export type TokensKeeper = ReturnType<typeof tokensKeeper>;
 
 /**

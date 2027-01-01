@@ -5,13 +5,10 @@ import { codes, type RunReader, type RunSummary } from "@quasit/core";
 import { fail } from "../api/failure.js";
 import { checked } from "../request/check.js";
 import { checkedParameters } from "../request/values.js";
-import { hourMs, type TokensKeeper } from "../engine/token-counts.js";
+import { hourMs, tokenHours, type TokensKeeper } from "../engine/token-counts.js";
 
 import { statsQuery, statsTally } from "./stats.js";
 import { listQuery, runPage } from "./list.js";
-
-/** The whole UTC hours `GET /runs/tokens` answers, eight days, which hold today and the six days before in any zone. */
-const tokenHours = 192;
 
 /**
  * `GET /runs`, `GET /runs/stats` and `GET /runs/<runId>` only read history, and `GET /runs/tokens` the counts `tokens`

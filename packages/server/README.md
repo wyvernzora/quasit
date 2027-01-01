@@ -1934,6 +1934,17 @@ Who asked first and when, whether that is what ended the run, and whether nothin
 process, which `isUnderWay` of the runs tells, are three facts, and none follows from another. A run that the library cancelled without one, also when its
 timeout had passed, counts as stopped for an unknown reason, as nothing says which of the two it was.
 
+### Tokens by the hour
+
+`spentHours` in `src/store/spend/hours.ts` answers what the requests to models used, by task and by the whole UTC hour
+in which each was [charged](#requests-to-models). Nothing serves it yet. It is asked for the hours between two that it is
+given, eight days at most, and answers those that have a request, oldest first. The requests of test runs and of polls
+count as any other.
+
+An hour has the form that `GET /runs/tokens` gives it, with one member more. `tokens` has what is known to be used. How
+many requests of a task have a use that nobody knows is in `unknown`, which is left out if there are none. So a task
+that is only in `unknown` used something or nothing, and one with `0` in `tokens` used nothing.
+
 ### Lists and statistics
 
 `src/durable/history/summary/` lists the durable runs and counts them. Nothing serves it yet. It reads the
