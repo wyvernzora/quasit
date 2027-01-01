@@ -1,7 +1,7 @@
 import type { Queryable } from "../queryable.js";
 
 /**
- * How far each source of a workflow was read, and every poll that was ever reserved.
+ * How far each source of a workflow was read, and every poll that was reserved, until it is old.
  *
  * A cursor belongs to the stream that its row is bound to, by the activation whose settings and tasks gave the evidence
  * of it. A cursor that is NULL is none, and one that holds an encoded null is the null that a source returned. The
@@ -65,6 +65,8 @@ CREATE INDEX IF NOT EXISTS quasit_poll_attempt_timer
   WHERE timer_generation IS NOT NULL AND disposition IS DISTINCT FROM 'cancelled';
 CREATE UNIQUE INDEX IF NOT EXISTS quasit_poll_attempt_running ON quasit_poll_attempt (workflow_id)
   WHERE disposition IS NULL;
+CREATE INDEX IF NOT EXISTS quasit_poll_attempt_decided ON quasit_poll_attempt (decided_at)
+  WHERE decided_at IS NOT NULL AND request_id IS NULL;
 `;
 
 /** One simple query, so Postgres applies it in one implicit transaction if the caller has none. */

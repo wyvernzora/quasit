@@ -21,8 +21,8 @@ export const encodePollResult = (decisionId: string): Uint8Array =>
   Buffer.from(JSON.stringify({ form: 1, decisionId } satisfies PollResult));
 
 /**
- * How the poll stands that a command has begun. Its receipt always has a result, and its poll is never deleted. Rejects
- * for what is damaged.
+ * How the poll stands that a command has begun. Its receipt always has a result, and keeps its poll. Rejects for what is
+ * damaged.
  */
 export async function recordedPoll(
   db: Queryable,
