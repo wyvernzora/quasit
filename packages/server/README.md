@@ -1363,10 +1363,10 @@ Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has
 for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
 in `quasit_failure_episode`.
 
-Every function but `reconcilePolls` and `holdPoll` takes the session of one `decide`, and locks the workspace, then the
-workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each poll then lock the poll.
-`holdPoll` locks the poll alone. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and
-only tests create it yet.
+Every function but `takeOverPolls`, `reconcilePolls` and `holdPoll` takes the session of one `decide`, and locks the
+workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each poll then
+lock the poll. `takeOverPolls` locks the workspace in a transaction of its own before those. `holdPoll` locks the poll
+alone. `quasit_workflow_occupancy` is not created with the other tables of saved versions, and only tests create it yet.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
@@ -1383,8 +1383,8 @@ only tests create it yet.
 5. `holdPoll` tells [local writes](#local-writes) whether a change still belongs to its poll. It locks the poll's row,
    so a decision and a stop wait for the change.
 6. `reconcilePolls` lets go of the polls that an earlier server left. One that was not decided becomes `interrupted`,
-   also if it was to stop. It relies on `owner_generation` in `quasit_workspace`, which every server has to raise once
-   it holds the database lock and before it reserves a poll. No server does so yet.
+   also if it was to stop. It tells them by `owner_generation` in `quasit_workspace`. `takeOverPolls` raises that and
+   then calls it. Every server has to do so once it holds the database lock and before it reserves a poll.
 
 ### How a poll is carried out
 
