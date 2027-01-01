@@ -16,8 +16,11 @@ export interface Conditions {
   readonly clock: RunClock;
   /** Gets what may go on after the attempt has stopped waiting for it, and ends only once it holds nothing any more. */
   readonly late: Set<Promise<unknown>>;
-  /** Rejects in a step of the run when another execution owns it, its time is over or the runs close. */
-  readonly checkOwner: () => Promise<void>;
+  /**
+   * Rejects in a step of the run when another execution owns it, somebody asked for it to be cancelled or its time is
+   * over. It ends with the signal of the call or the discovery that it is for, and asks nothing after that.
+   */
+  readonly checkOwner: (signal: AbortSignal) => Promise<void>;
   /** Leaves the run pending for the next launch. Called once nothing of the attempt can still act. */
   readonly park: Park;
   /** What each action of the attempt has to pass. */

@@ -3,7 +3,7 @@ import { expect } from "vitest";
 import { asAdmin, databaseUrl, randomName } from "../support/store/database.js";
 import { openDurableRuns } from "../../dist/durable/runs.js";
 import { durableTest } from "../support/durable/test.ts";
-import { openDurableWorker } from "../support/durable/worker.ts";
+import { log, openDurableWorker } from "../support/durable/worker.ts";
 
 durableTest("a process that has a worker refuses a second and creates nothing for it", async ({ durable }) => {
   const second = randomName("quasit_test");
@@ -13,6 +13,6 @@ durableTest("a process that has a worker refuses a second and creates nothing fo
 });
 
 durableTest("durable runs are refused a second time while they are open", async ({ durable }) => {
-  const second = openDurableRuns({ url: databaseUrl(durable.database), body: () => Promise.resolve("") });
+  const second = openDurableRuns({ url: databaseUrl(durable.database), body: () => Promise.resolve(""), log });
   await expect(second).rejects.toThrow("This process already has durable runs open");
 });

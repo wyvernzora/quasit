@@ -10,7 +10,9 @@ export function failure(error: unknown, message = "Database request failed") {
 
 /** What a query fails with when it may succeed later, by the code of the system call or Postgres's. */
 const passingCodes = new Set([
-  ...["ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EAI_AGAIN"],
+  ...["ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH"],
+  // A server that is being restarted can have no name or socket meanwhile.
+  ...["EAI_AGAIN", "ENOTFOUND", "ENOENT"],
   // A serialization failure, an unknown completion, a deadlock, a lock timeout and the two timeouts of a transaction.
   ...["40001", "40003", "40P01", "55P03", "25P03", "25P04"],
 ]);

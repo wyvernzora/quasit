@@ -6,7 +6,7 @@ import { decide, edgesUnder, storedTool } from "../admission/terms.js";
 import type { Fence } from "../cancellation/attempts.js";
 import { unlessRequested } from "../cancellation/undecided.js";
 import type { Listing, SourcePin, Terms } from "../frames/kinds.js";
-import { refuseOver, type RunClock } from "../host/clock.js";
+import { refuseOver, type RunClock, timeOver } from "../host/clock.js";
 import { stopsRun } from "../library.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 import type { Park } from "../workflow.js";
@@ -25,8 +25,11 @@ export interface Discovering {
   /** How the sources are asked. Without it none is, and each is unavailable. */
   readonly reach: Reach | undefined;
   readonly policy: ToolPolicy;
-  /** Rejects when another execution owns the run, its time is over or the runs close. */
-  readonly checkOwner: () => Promise<void>;
+  /**
+   * Rejects when another execution owns the run, somebody asked for it to be cancelled, its time is over or the signal
+   * aborts.
+   */
+  readonly checkOwner: (signal: AbortSignal) => Promise<void>;
   /** What is left of the run's time. */
   readonly clock: RunClock;
   /** Gets each request to a source, which can go on after the time that the sources have. */
@@ -47,16 +50,21 @@ export interface Discovering {
  * with a private state asks no source, whose server would hear of it, and has each as unavailable.
  *
  * Once somebody has asked for the run to be cancelled no source is asked any more. That fails nothing until it is
- * decided what comes of the run, by whose reason this then rejects.
+ * decided what comes of the run, by whose reason this then rejects, or until the run's time is over.
  */
 export async function discover(discovering: Discovering, closing: AbortSignal): Promise<readonly Listing[]> {
+  const { clock, fence, stopping } = discovering;
+  const over = new AbortController();
+  const callOff = clock.onEnd(() => {
+    over.abort(timeOver());
+  });
   try {
-    const { fence, stopping } = discovering;
     const ending = AbortSignal.any([closing, stopping]);
-    const listing = await unlessRequested(fence, ending, () => listAll(discovering, ending));
+    const undecided = AbortSignal.any([ending, over.signal]);
+    const listing = await unlessRequested(fence, undecided, () => listAll(discovering, ending));
     if (!closing.aborted) {
       // The policy and the names of the tools have been asked for since the owner was.
-      refuseOver(discovering.clock);
+      refuseOver(clock);
       return listing;
     }
   } catch (error) {
@@ -66,10 +74,12 @@ export async function discover(discovering: Discovering, closing: AbortSignal): 
     if (!closing.aborted) {
       // A record that is refused stays why the run ends, as it does once the run's tasks have begun.
       if (!(error instanceof RecordRefusal)) {
-        refuseOver(discovering.clock);
+        refuseOver(clock);
       }
       throw error;
     }
+  } finally {
+    callOff();
   }
   await Promise.allSettled(discovering.late);
   return discovering.park();
@@ -84,7 +94,7 @@ async function listAll(discovering: Discovering, ending: AbortSignal) {
     // Core binds stand-ins for what a test run needs of them, which its plan answers or refuses.
     return listingsOf(discovering, []);
   }
-  await checkOwner();
+  await checkOwner(ending);
   const { end, stops } = timeFor(discovering, ending);
   const { unresolved } = edgesUnder(graph, terms);
   const ask = (pin: SourcePin) => askSource(pin, { reach, edges: edgesInto(pin.name, unresolved), stops, late });
@@ -94,7 +104,7 @@ async function listAll(discovering: Discovering, ending: AbortSignal) {
     ending.throwIfAborted();
     fence.refuse();
     // Again, since another execution may own the run by now.
-    await checkOwner();
+    await checkOwner(ending);
     return listingsOf(discovering, found);
   } finally {
     // Also once one of them has rejected, or the run would wait for the others.

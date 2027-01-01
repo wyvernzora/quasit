@@ -144,6 +144,45 @@ it.each([
   expect(await taken.old.ask("asked")).toEqual({ tasks, saved: 1, begun: 0 });
 });
 
+/** What goes wrong as it is looked whether the run is to be cancelled, before its first tool begins. */
+const faults = {
+  "loses its connection": async (database: string, goOn: () => void) => {
+    const unlock = await holdLock(database, "BEGIN; LOCK TABLE quasit_run_cancellation");
+    goOn();
+    // That of the run and that of the pass over all requests.
+    const waiting = `FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+      AND query LIKE '%quasit_run_cancellation%'`;
+    await expect.poll(async () => (await asAdmin(`SELECT ${waiting}`, database)).rowCount, patience).toBe(2);
+    await asAdmin(`SELECT pg_terminate_backend(pid) ${waiting}`, database);
+    await unlock();
+  },
+  "finds no table": async (database: string, goOn: () => void) => {
+    await asAdmin("ALTER TABLE quasit_run_cancellation RENAME TO away", database);
+    goOn();
+  },
+};
+
+it.each([
+  { fault: "loses its connection", end: "SUCCESS", made: ["first", "second"] },
+  { fault: "finds no table", end: "ERROR", made: [] },
+] as const)("a look for a request to cancel the run that $fault ends it as $end", async ({ fault, end, made }) => {
+  const { database, desk, id, old } = await begun({ schedule: { soonMs: [10], slowMs: 100 } }, (_, desk) => {
+    // The first is that of the discovery.
+    desk.hold("list", 2);
+    return Promise.resolve();
+  });
+  await expect.poll(() => desk.entries, patience).toEqual(["list", "list"]);
+  await faults[fault](database, () => {
+    desk.release("list", 2);
+  });
+  const isFailed = end === "ERROR";
+  const ended = old.ask("result", id);
+  await (isFailed ? expect(ended).rejects.toThrow("internal") : expect(ended).resolves.toBeDefined());
+  expect(await storedRun(database, id)).toMatchObject({ status: end });
+  expect(calls(desk)).toEqual(made);
+  expect(old.output().includes('"code":"evaluation_failed"')).toBe(isFailed);
+});
+
 it("a run taken over while an attempt lists a connection for a call is interrupted by the other", async () => {
   const taken = await begun({}, (_, desk) => {
     // The first is that of the discovery.

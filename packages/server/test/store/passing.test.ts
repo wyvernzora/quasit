@@ -7,7 +7,8 @@ import { failure, isPassing } from "../../src/store/failure.js";
 const withCode = (code: unknown, message = "sentinel") => Object.assign(new Error(message), { code });
 
 it.each([
-  ...["ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "EAI_AGAIN"],
+  ...["ECONNREFUSED", "ECONNRESET", "ECONNABORTED", "EPIPE", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH"],
+  ...["EAI_AGAIN", "ENOTFOUND", "ENOENT"],
   ...["08000", "08001", "08003", "08004", "08006", "08007", "08P01"],
   ...["25P03", "25P04", "40001", "40003", "40P01", "55P03"],
   ...["53000", "53100", "53200", "53300", "53400"],

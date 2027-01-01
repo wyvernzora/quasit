@@ -53,7 +53,7 @@ function discovering(tasks: TaskRevision[], { connections }: Scripted, given: Pa
     policy,
     clock,
     late: new Set(),
-    checkOwner: () => checkInTime(checkOwner, { clock, closing: open }),
+    checkOwner: signal => checkInTime(checkOwner, { clock, signal }),
     park: () => new Promise(() => undefined),
     fence,
     stopping: fence.decided,
@@ -403,7 +403,8 @@ it("a run that another execution took is left to it, also when the lists are clo
   const owned = Promise.withResolvers<undefined>();
   const checkOwner = vi.fn<() => Promise<void>>().mockResolvedValueOnce().mockReturnValueOnce(owned.promise);
   const settled = vi.fn();
-  discover(discovering(both, twoSources(), { checkOwner }), closing.signal).then(settled, settled);
+  // Not through `checkInTime`, which the close would end first.
+  discover({ ...discovering(both, twoSources()), checkOwner }, closing.signal).then(settled, settled);
   await vi.waitFor(() => {
     expect(checkOwner).toHaveBeenCalledTimes(2);
   });
@@ -484,10 +485,11 @@ const confirmed = expect.any(ConfirmedCancellationError) as unknown;
 const allAsked = ["list a.sentinel sentinel-1", "list b.sentinel sentinel-1"];
 
 it.each([
-  { when: "before the first check of its owner", nth: 1, requests: [] },
-  { when: "while its sources answer", nth: undefined, requests: allAsked },
-  { when: "as its owner is checked again", nth: 2, requests: allAsked },
-])("a run that is asked to be cancelled $when has no listing and no failure until that is decided", async given => {
+  { when: "before the first check of its owner", until: "that is decided", nth: 1, requests: [] },
+  { when: "while its sources answer", until: "that is decided", nth: undefined, requests: allAsked },
+  { when: "as its owner is checked again", until: "that is decided", nth: 2, requests: allAsked },
+  { when: "as its owner is checked again", until: "its time is over", nth: 2, requests: allAsked },
+])("a run that is asked to be cancelled $when has no listing and no failure until $until", async given => {
   const { fence, close, decide } = fenced();
   let checks = 0;
   const checkOwner = () =>
@@ -499,14 +501,19 @@ it.each([
     return [toolOf("b/one")];
   });
   const settled = vi.fn();
-  discover(discovering(both, world, { checkOwner, fence }), open).then(settled, settled);
+  discover(discovering(both, world, { clock: timed(8_000), checkOwner, fence }), open).then(settled, settled);
   await setImmediate();
   expect(settled).not.toHaveBeenCalled();
   expect(world.requests).toEqual(given.requests);
   expect(world.leases.acquired).toBe(world.leases.released);
-  decide();
+  const isDecided = given.until === "that is decided";
+  if (isDecided) {
+    decide();
+  } else {
+    clock.advance(8_000);
+  }
   await setImmediate();
-  expect(settled.mock.calls).toEqual([[confirmed]]);
+  expect(settled.mock.calls).toEqual([[isDecided ? confirmed : expect.objectContaining(timeOver)]]);
 });
 
 it("no source is asked once the gate of its run has closed", async () => {

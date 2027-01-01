@@ -27,14 +27,15 @@ afterEach(() => {
 /** A check in a run with 8 seconds left, over a query that the test answers. */
 function checking() {
   const query = Promise.withResolvers<undefined>();
-  const ask = vi.fn(async () => {
+  const ask = vi.fn(async (ended: AbortSignal) => {
+    expect(ended.aborted).toBe(false);
     await query.promise;
   });
   const limits = { hostMs: 8_000, rootTaskMs: 8_000 };
   const clock = runClock({ claimedAt: 0, capAt: 8_000 }, limits, { ...time, monotonic: () => time.now() });
   const settled = vi.fn();
   const check = () => {
-    checkInTime(ask, { clock, closing: closing.signal }).then(settled, settled);
+    checkInTime(ask, { clock, signal: closing.signal }).then(settled, settled);
   };
   return { query, ask, settled, check };
 }
@@ -50,6 +51,8 @@ it("a check is waited for until the run's time is over, and what is said later c
     time.advance(1);
     await setImmediate();
     expect(settled.mock.calls).toEqual([[timeOver]]);
+    // It is to ask nothing more.
+    expect(ask.mock.calls[0]?.[0].aborted).toBe(true);
     // One that nobody hears would end the process.
     query[say](failure as never);
     await setImmediate();

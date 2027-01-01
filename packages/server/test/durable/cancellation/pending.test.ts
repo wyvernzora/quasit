@@ -152,7 +152,7 @@ it("requests that cannot be read are told once, stay pending, and are decided on
   const world = await pending("one");
   const { database } = world;
   await asAdmin("ALTER TABLE quasit_run_cancellation RENAME TO away", database);
-  await expect(refuseRequested(world.pool, "one")).rejects.toMatchObject({ code: codes.unavailable });
+  await expect(refuseRequested(world.pool, "one")).rejects.toMatchObject({ cause: { code: codes.unavailable } });
   const { decided, log } = passing(world);
   await expect.poll(() => log.mock.calls.length, patience).toBe(1);
   await new Promise(resolve => setTimeout(resolve, 500));

@@ -80,7 +80,7 @@ async function readOutside(isolating: Isolating, call: IsolatedCall) {
 
 /** The caller has still to refuse a call that was stopped, right before it begins. */
 async function mayBegin(isolating: Isolating, call: Call) {
-  await stayOwner(isolating);
+  await stayOwner(isolating, call);
   refuseRevoked(isolating, call);
 }
 

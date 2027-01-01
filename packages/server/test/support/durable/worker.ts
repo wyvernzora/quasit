@@ -25,6 +25,11 @@ const graceMs = 5_000;
 export type LaunchOptions = Pick<LibraryOptions, "epoch" | "concurrency" | "queryTimeoutMs"> &
   StartUpOptions & { readonly schedule?: ReadSchedule };
 
+/** The log of the runs, on the console. */
+export const log = (entry: object) => {
+  console.log(JSON.stringify(entry));
+};
+
 /** Why this process opens no worker: the library keeps its runtime in globals, so it has one, or failed to launch one. */
 let refusal: Error | undefined;
 
@@ -71,7 +76,7 @@ export async function reopenDurableWorker(
   const bodyOf = (input: string) => (isChangeScript(input) ? changing : isEnvelope(input) ? evaluated : recorded);
   const admitted = admittedBody(database);
   const body: RunBody = (id, input, ...given) => (admissions.has(id) ? admitted : bodyOf(input))(id, input, ...given);
-  const launch = () => open({ url, body, pollingIntervalMs: 20, sessions: librarySessions, ...options });
+  const launch = () => open({ url, body, log, pollingIntervalMs: 20, sessions: librarySessions, ...options });
   let runs: DurableRuns = await launch();
   return {
     database,

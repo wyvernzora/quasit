@@ -12,6 +12,7 @@ import {
 } from "@quasit/core";
 
 import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
+import { OwnerLostError } from "../../../dist/durable/changes/owner.js";
 import { changingTools } from "../../../dist/durable/changes/tools.js";
 import { CancellationRequestedError } from "../../../dist/durable/cancellation/requested.js";
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
@@ -277,6 +278,24 @@ it.each([
   expect(execute).not.toHaveBeenCalled();
   expect(world.requests).toEqual(requests);
   expect(world.leases.released).toBe(world.leases.acquired);
+});
+
+it("a change that finds its owner lost stops the run, also if its call is stopped before the library is asked", async () => {
+  const own = toolOf("own/read");
+  const ownerLost = new OwnerLostError("the run has another owner");
+  const stopping = new AbortController();
+  const checkOwner = async (signal: AbortSignal) => {
+    await new Promise(setImmediate);
+    signal.throwIfAborted();
+  };
+  const change = () => {
+    stopping.abort(new Error("stopped by the test"));
+    return Promise.reject(ownerLost);
+  };
+  const changes = { tools: [{ ...own, change }], held: () => [] };
+  const world = calling(toolOf("a/one"), { checkOwner, changes, registered: new Map([["own/read", "change"]]) }, own);
+  await expect(world.call("own_read", stopping.signal)).rejects.toThrow("stopped by the test");
+  expect(world.stop.mock.calls).toEqual([[ownerLost]]);
 });
 
 /** The source, which tells when it is looked for among those that a lease holds. */

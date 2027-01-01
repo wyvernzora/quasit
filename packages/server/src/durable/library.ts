@@ -200,7 +200,8 @@ export const readStoredValue = (text: string | null, format: string | null) => d
 /** As `readStoredValue`, what a step threw. */
 export const readStoredError = (text: string | null, format: string | null) => reviveResError(text, format, DBOSJSON);
 
-function launchedDatabase() {
+/** The library's own access to its database, for what has no public way. */
+export function launchedDatabase() {
   const database = DBOSExecutor.globalInstance?.systemDatabase;
   if (!database) {
     throw new Error("The library is not launched");

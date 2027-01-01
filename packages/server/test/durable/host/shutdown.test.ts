@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { HostTool } from "@quasit/core";
 
 import { longGraceMs, promptly, shutDowns } from "../../support/durable/closing.ts";
+import { deafTool } from "../../support/durable/deaf-tool.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
   admitted,
@@ -121,22 +122,6 @@ it.each([
   expect(await interruptions(database, run.id)).toEqual([stopped]);
   expect(calls(desk)).toEqual(made);
 });
-
-/** A tool whose calls end when the test says, whatever their signal does, and the calls that heard theirs abort. */
-function deafTool(name = "desk/first") {
-  const waiting: PromiseWithResolvers<undefined>[] = [];
-  const aborted: string[] = [];
-  const execute: HostTool["execute"] = async (_, signal) => {
-    signal.addEventListener("abort", () => {
-      aborted.push(name);
-    });
-    const gate = Promise.withResolvers<undefined>();
-    waiting.push(gate);
-    await gate.promise;
-    return { from: name };
-  };
-  return { tool: toolOf(name, { execute }), waiting, aborted };
-}
 
 /** A run of a task that calls this one tool, once the call has reached it. */
 async function runCalling(durable: DurableWorker, stored: Hosted, { connections }: Scripted, target: string) {

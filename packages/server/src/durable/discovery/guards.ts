@@ -9,6 +9,7 @@ import { CancellationRequestedError } from "../cancellation/requested.js";
 import type { StoredTool, Terms } from "../frames/kinds.js";
 import type { Stop } from "../host/attempt.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
+import { stopsRun } from "../library.js";
 
 import { unavailable } from "./sources.js";
 
@@ -16,8 +17,11 @@ import { unavailable } from "./sources.js";
 export interface Guards {
   readonly terms: Terms;
   readonly policy: ToolPolicy;
-  /** Rejects when another execution owns the run, its time is over or the runs close. */
-  readonly checkOwner: () => Promise<void>;
+  /**
+   * Rejects when another execution owns the run, somebody asked for it to be cancelled, its time is over or the signal
+   * aborts, which is that of the call.
+   */
+  readonly checkOwner: (signal: AbortSignal) => Promise<void>;
   /** What is left of the run's time. */
   readonly clock: RunClock;
   readonly stop: Stop;
@@ -83,13 +87,14 @@ export function execute(guards: Guards, call: Call, tool: HostTool | undefined) 
 
 /**
  * Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. One
- * that was only asked to be cancelled goes on, without this call.
+ * that was only asked to be cancelled goes on, without this call, and so does one whose call has ended before it is told.
  */
-export async function stayOwner({ checkOwner, stop }: Guards) {
+export async function stayOwner({ checkOwner, stop }: Guards, { signal }: Pick<Call, "signal">) {
   try {
-    await checkOwner();
+    await checkOwner(signal);
   } catch (error) {
-    if (!(error instanceof CancellationRequestedError)) {
+    const isUntold = signal.aborted && !stopsRun(error);
+    if (!isUntold && !(error instanceof CancellationRequestedError)) {
       stop(error);
     }
     throw error;

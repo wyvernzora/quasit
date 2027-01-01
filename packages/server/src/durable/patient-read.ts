@@ -40,19 +40,12 @@ const waitingForChecks = { msg: "run waiting for the check of its owner", code: 
  * Rejects if the runs close, or if the run was cancelled or taken over. Waits, however long, for a database that cannot
  * tell. The run must not have recorded a step.
  */
-export async function refuseStopped(id: string, reading: Reading) {
-  for (let failures = 1; ; failures += 1) {
-    try {
-      await checkStopped(id, reading.closing);
-      return;
-    } catch (error) {
-      if (!isPassingCheck(error)) {
-        throw error;
-      }
-    }
-    await pauseAfter(failures, { ...waitingForChecks, runId: id }, reading);
-  }
-}
+export const refuseStopped = (id: string, reading: Reading) =>
+  checkPatiently(id, () => checkStopped(id, reading.closing), reading);
+
+/** Resolves once the check does, however long the database takes, and rejects if the check tells of anything else. */
+export const checkPatiently = (id: string, check: () => Promise<void>, reading: Reading) =>
+  patiently(id, { read: check, isPassing: isPassingCheck, waiting: waitingForChecks }, reading);
 
 /**
  * A cancellation clears the claim, so it is asked for first: it would otherwise look like a run that was taken over. The
@@ -67,13 +60,18 @@ async function checkStopped(id: string, closing: AbortSignal) {
 }
 
 /** A check fails with an error that has the error of its query as its cause. */
-const isPassingCheck = (error: unknown) => error instanceof Error && isPassing(failure(error.cause));
+export const isPassingCheck = (error: unknown) => error instanceof Error && isPassing(failure(error.cause));
 
 /** What `read` answers, however long the database takes. The run must not have recorded a step. */
-export async function readPatiently<T>(
+export const readPatiently = <T>(id: string, asked: PatientRead<T>, reading: Reading) =>
+  patiently(id, asked, reading, () => refuseStopped(id, reading));
+
+/** `refuse` comes between two tries, and what it throws is not tried again. */
+async function patiently<T>(
   id: string,
   { read, isPassing: isPassingRead, waiting }: PatientRead<T>,
   reading: Reading,
+  refuse?: () => Promise<void>,
 ): Promise<T> {
   for (let failures = 1; ; failures += 1) {
     try {
@@ -84,7 +82,7 @@ export async function readPatiently<T>(
       }
     }
     await pauseAfter(failures, { ...waiting, runId: id }, reading);
-    await refuseStopped(id, reading);
+    await refuse?.();
   }
 }
 

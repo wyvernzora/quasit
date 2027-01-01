@@ -3,6 +3,8 @@ import { evaluateRun, type EvaluationHost, type TaskCatalog, type TestPlan } fro
 import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
 
+import { refuseAsked } from "./cancellation/before-attempt.js";
+import { refuseRequested } from "./cancellation/requested.js";
 import { encodeJson } from "./encode-json.js";
 import { failureLine, preparationLine } from "./failure-line.js";
 import type { EnvelopeBody, Listing } from "./frames/kinds.js";
@@ -16,7 +18,7 @@ import { openJournal } from "./journal/open.js";
 import { awaitRunTime } from "./journal/workflow-time.js";
 import type { KeyRing } from "./key-ring.js";
 import { refuseLostInStep, stopsRun } from "./library.js";
-import { type Reading, type ReadSchedule, readSchedule, refuseStopped } from "./patient-read.js";
+import { checkPatiently, type Reading, type ReadSchedule, readSchedule, refuseStopped } from "./patient-read.js";
 import { privateOperations } from "./private/operations.js";
 import { safeFailure } from "./safe-failure.js";
 import { sealingKeyId } from "./sealed-record.js";
@@ -45,7 +47,10 @@ export interface LoadedRun {
 
 export interface Evaluating {
   readonly keys: KeyRing;
-  /** The database with the library's tables, in which a run that cannot go on is marked. */
+  /**
+   * The database with the library's tables and the server's, in which a run that cannot go on is marked and the requests
+   * to cancel runs are found.
+   */
   readonly db: Queryable;
   /** Open a run by its ID and its sealed envelope. It must record no step and read nothing else. */
   readonly prepare: (id: string, envelope: string) => Promise<PreparedRun>;
@@ -72,7 +77,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const { envelope, revision, load } = await prepare(id, sealed);
       const keyId = sealingKeyId(sealed);
       lineOf = failureLine;
-      const result = await answeredSteps({ id, keys, keyId, envelope, revision }, db, reading);
+      const result = await answeredSteps({ id, keys, keyId, envelope, revision }, { db, fence }, reading);
       if (result !== undefined) {
         return result;
       }
@@ -82,7 +87,9 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const clock = runClock(runTime, await timeoutsOf(loaded), time, enteredAt);
       const run = { ...loaded, now: clock.now, deadlineAt: clock.deadlineAt, endsAt: clock.endsAt };
       await refuseStopped(id, reading);
-      const conditions = conditionsOf(id, { closing, clock, park, fence });
+      const asked = (ended: AbortSignal) => refuseAsked(id, { db, fence }, { ...reading, closing: ended });
+      await checkInTime(asked, { clock, signal: closing });
+      const conditions = conditionsOf(id, { db, reading }, { closing, clock, park, fence });
       const attempt = { ...conditions, id, keys, keyId, steps: noSteps, storing };
       return await evaluate(run, attempt).finally(() => Promise.allSettled(attempt.late));
     } catch (error) {
@@ -103,13 +110,25 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
 }
 
 /** What holds for an attempt that is about to begin, and how a step of it says that the library stops it. */
-function conditionsOf(id: string, given: Pick<Conditions, "closing" | "clock" | "park" | "fence">) {
+function conditionsOf(
+  id: string,
+  { db, reading }: Pick<Evaluating, "db"> & { readonly reading: Reading },
+  given: Pick<Conditions, "closing" | "clock" | "park" | "fence">,
+) {
   const library = new AbortController();
+  const stopping = AbortSignal.any([given.fence.decided, library.signal]);
+  const mayAct = async (ended: AbortSignal) => {
+    await refuseRequested(db, id);
+    ended.throwIfAborted();
+    // Last, since nothing else tells of a takeover.
+    await refuseLostInStep(id);
+  };
+  const actPatiently = (ended: AbortSignal) => checkPatiently(id, () => mayAct(ended), { ...reading, closing: ended });
   return {
     ...given,
     late: new Set<Promise<unknown>>(),
-    checkOwner: () => checkInTime(() => refuseLostInStep(id), given),
-    stopping: AbortSignal.any([given.fence.decided, library.signal]),
+    checkOwner: (signal: AbortSignal) => checkInTime(actPatiently, { clock: given.clock, signal }),
+    stopping,
     stopStep: (reason: unknown) => {
       library.abort(reason);
     },

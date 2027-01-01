@@ -1,10 +1,15 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import type { JsonObject } from "@quasit/core";
+
 import { asAdmin } from "../../support/store/admin.ts";
+import { asking } from "../../support/durable/asking.ts";
 import { runsTime } from "../../support/durable/clock.ts";
 import { longGraceMs, promptly, unhandledRejections } from "../../support/durable/closing.ts";
-import { outputOf } from "../../support/durable/evaluated.ts";
+import { marking, outputOf } from "../../support/durable/evaluated.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
   admitted,
@@ -23,7 +28,7 @@ import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
-import { events } from "../../support/durable/world.ts";
+import { driverOf, events, type Handler } from "../../support/durable/world.ts";
 import { repository } from "../../support/ref-workspace.js";
 
 const wholeMs = 600_000;
@@ -68,6 +73,70 @@ async function waiting(durable: DurableWorker, nth: number) {
   await expect.poll(() => owner.asked, patience).toHaveLength(nth);
   return { id, world, owner };
 }
+
+interface Ended {
+  readonly id: string;
+  readonly database: string;
+  /** Lets the root return. */
+  readonly leave: () => void;
+}
+
+/** What ends a call while the check of its owner pauses, and what becomes of the run. */
+const endings: readonly { ended: string; status: string; end: (ended: Ended) => unknown }[] = [
+  {
+    ended: "its root returns",
+    status: "SUCCESS",
+    end: ({ leave }) => {
+      leave();
+    },
+  },
+  {
+    ended: "the time of its run is over",
+    status: "ERROR",
+    end: () => {
+      runsTime.skip(wholeMs);
+    },
+  },
+  {
+    ended: "its run is asked to be cancelled",
+    status: "CANCELLED",
+    end: ({ id, database }) => asking(database).ask(id),
+  },
+];
+
+durableTest.for(endings)(
+  "a check that fails for a reason that can pass is not made again once $ended",
+  async ({ status, end }, { durable }) => {
+    const stored = await hostedDatabase();
+    const { connections } = scripted({ desk: [toolOf("desk/first")] });
+    const files = await repository(scriptOf("jobs/root", "return {};", { first: "desk/first" }));
+    const run = await admitted(stored, files, { identity: connections.identity });
+    const left = Promise.withResolvers<JsonObject>();
+    const leave = () => {
+      left.resolve({});
+    };
+    const root: Handler = ({ call }) => Promise.race([call("first", {}), left.promise]);
+    const owner = holdOwner(run.id, 6);
+    onTestFinished(runsTime.reset);
+    await startHere(durable, run, {
+      revisions: stored.revisions,
+      connections,
+      driver: driverOf({ "jobs/root": root }),
+    });
+    await expect.poll(() => owner.asked, patience).toHaveLength(6);
+    owner.reject(Object.assign(new Error("the connection was lost"), { code: "ECONNRESET" }));
+    await new Promise(setImmediate);
+    await end({ id: run.id, database: durable.database, leave });
+    await expect.poll(() => durable.runs().isUnderWay(run.id), patience).toBe(false);
+    expect(await statusOf(durable.database, run.id)).toBe(status);
+    const reads = vi.spyOn(marking, "read");
+    // Longer than the first pause.
+    await sleep(1_500);
+    expect(reads).not.toHaveBeenCalled();
+    reads.mockRestore();
+    expect(owner.asked).toHaveLength(6);
+  },
+);
 
 /** What the evaluation then records of the call and of the root. */
 const timedOut = ["4 4:4:0/0:result", "5 4:4:0:close"];
@@ -147,6 +216,21 @@ durableTest.for([
     await restart(durable);
   },
 );
+
+durableTest.for([
+  { when: "once the sources have answered", nth: 5, lists: 1 },
+  { when: "once the source of a call has listed", nth: 7, lists: 2 },
+])("a run cancelled as it waits for its owner $when lets go of all without the answer", async (given, { durable }) => {
+  const { nth, lists } = given;
+  const { id, world, owner } = await waiting(durable, nth);
+  const { ask, resolution } = asking(durable.database);
+  await ask(id);
+  expect(await resolution(id)).toBe("confirmed");
+  await expect.poll(() => durable.runs().isUnderWay(id), patience).toBe(false);
+  expect(world.leases).toEqual({ acquired: lists, released: lists });
+  expect(world.requests).toHaveLength(lists);
+  owner.resolve(undefined);
+});
 
 durableTest.for(
   [

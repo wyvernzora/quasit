@@ -9,6 +9,7 @@ import { asAdmin } from "../../support/store/admin.ts";
 import { builtRing } from "../../support/durable/built-ring.ts";
 import { runsTime } from "../../support/durable/clock.ts";
 import { marking } from "../../support/durable/evaluated.ts";
+import { fenced } from "../../support/durable/fence.ts";
 import { toolOf } from "../../support/durable/graph.ts";
 import {
   admitted,
@@ -240,7 +241,7 @@ durableTest.for([
   const before = async (id: string, run: PreparedRun) => {
     watch();
     // Asked for itself, since the library stores nothing that a stopped run answers.
-    const asked = answeredSteps({ id, keys: builtRing, keyId: "fake", ...run }, db, reading);
+    const asked = answeredSteps({ id, keys: builtRing, keyId: "fake", ...run }, { db, fence: fenced().fence }, reading);
     answers.push(...(await Promise.allSettled([asked])));
   };
   const output = { made: "sentinel" };

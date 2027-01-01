@@ -68,7 +68,7 @@ async function callOwn(dispatching: Dispatching, call: Call) {
   if (!effect) {
     throw unavailable();
   }
-  await stayOwner(dispatching);
+  await stayOwner(dispatching, call);
   refuseRevoked(dispatching, call);
   const named = ({ contract }: DescribedTool) => contract.name === target;
   return effect === "change"
@@ -94,15 +94,21 @@ async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["
     if (error instanceof PermissionLostError) {
       throw unavailable();
     }
-    return stopIfLost(dispatching, error);
+    return stopIfLost(dispatching, call, error);
   }
 }
 
 /** Throws the error, and stops a run that may have another owner, could not be checked or may have made its change. */
-async function stopIfLost(dispatching: Dispatching, error: unknown): Promise<never> {
+async function stopIfLost(dispatching: Dispatching, call: Call, error: unknown): Promise<never> {
   if (error instanceof OwnerLostError) {
     // The library says which of its errors this is.
-    await stayOwner(dispatching);
+    await stayOwner(dispatching, call).catch((reason: unknown) => {
+      // A check that ended with the call says nothing of the run.
+      if (call.signal.aborted) {
+        dispatching.stop(error);
+      }
+      throw reason;
+    });
   }
   if (endsRun(error) || error instanceof UnknownCommitError) {
     dispatching.stop(error);
@@ -116,7 +122,7 @@ async function callSource(dispatching: Dispatching, call: Call) {
   if (!pin) {
     throw unavailable();
   }
-  await stayOwner(dispatching);
+  await stayOwner(dispatching, call);
   refuseRevoked(dispatching, call);
   refuseEnded(dispatching, call);
   const { result, released } = sendOnce(sendingOf(dispatching, call, pin), held =>
@@ -140,9 +146,9 @@ function noteHandOff({ handedOff }: Dispatching, { path }: Call) {
 }
 
 /** Stops the run as soon as a check of its request fails, since a driver can make another error of that or wait on. */
-function stoppingRun(dispatching: Dispatching, authorize: Authorize): Authorize {
+function stoppingRun(dispatching: Dispatching, call: Call, authorize: Authorize): Authorize {
   return async signal => {
-    const start = await authorize(signal).catch((error: unknown) => stopIfLost(dispatching, error));
+    const start = await authorize(signal).catch((error: unknown) => stopIfLost(dispatching, call, error));
     return () => {
       try {
         start();
@@ -158,13 +164,13 @@ function stoppingRun(dispatching: Dispatching, authorize: Authorize): Authorize 
 
 /** List and call over the connection of this name. */
 function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connection: string): Carrying<JsonObject> {
-  const scope = { connection, setUp: stoppingRun(dispatching, held.setUp) };
+  const scope = { connection, setUp: stoppingRun(dispatching, call, held.setUp) };
   const listAndCall = async () => {
     const tools = await within(scope, () => listTools(held.source, call.signal)).catch(() => {
       throw unavailable();
     });
     // Again, since the run and the policy can have changed while the source answered.
-    await stayOwner(dispatching);
+    await stayOwner(dispatching, call);
     refuseRevoked(dispatching, call);
     const tool = tools.get(call.binding.target);
     const send: Authorize = async signal => {
@@ -175,7 +181,9 @@ function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connecti
         });
       };
     };
-    return within({ ...scope, call: stoppingRun(dispatching, send) }, async () => execute(dispatching, call, tool));
+    return within({ ...scope, call: stoppingRun(dispatching, call, send) }, async () =>
+      execute(dispatching, call, tool),
+    );
   };
   const result = listAndCall();
   return { result, settled: result };

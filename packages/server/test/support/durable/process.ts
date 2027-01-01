@@ -21,7 +21,7 @@ import { greeting } from "./greeting.ts";
 import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
 import { begun } from "./recorded.ts";
-import { type LaunchOptions, openDurableWorker, reopenDurableWorker } from "./worker.ts";
+import { type LaunchOptions, log, openDurableWorker, reopenDurableWorker } from "./worker.ts";
 import { events } from "./world.ts";
 
 /** The other end of `child.ts`: a process with a durable worker of its own, which does what its parent sends. */
@@ -114,7 +114,7 @@ const commands = {
     const after = () => {
       throw new Error("The clock is broken");
     };
-    const options = { url: databaseUrl(database), body: () => Promise.resolve(""), pollingIntervalMs: 20 };
+    const options = { url: databaseUrl(database), body: () => Promise.resolve(""), log, pollingIntervalMs: 20 };
     const failing = openDurableRuns({ ...options, clock: { ...clock, after } });
     const failure = await failing.then(() => undefined, String);
     await openDurableRuns({ ...options, hold: true });
@@ -146,7 +146,7 @@ const commands = {
     }),
   /** Launch the library as a login the server refuses. */
   openRefused: async (url: string, options?: LaunchOptions) => {
-    await openDurableRuns({ url, body: () => Promise.resolve(""), ...options });
+    await openDurableRuns({ url, body: () => Promise.resolve(""), log, ...options });
   },
   /** Launch while the server that local changes connect to accepts connections and stays silent. */
   openStalled: async (database: string) => {
@@ -155,7 +155,7 @@ const commands = {
     const url = `postgres://nobody@127.0.0.1:${String((silent.address() as AddressInfo).port)}/none`;
     // The launch would set the URL it is given.
     Object.defineProperty(localChangePool, "connectionString", { get: () => url, set: () => undefined });
-    await openDurableRuns({ url: databaseUrl(database), body: () => Promise.resolve("") });
+    await openDurableRuns({ url: databaseUrl(database), body: () => Promise.resolve(""), log });
   },
   ready: () => {
     runs().ready();

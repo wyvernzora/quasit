@@ -1,7 +1,10 @@
+import { setTimeout as sleep } from "node:timers/promises";
+
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { expect, onTestFinished, vi } from "vitest";
 
 import { asAdmin } from "../../support/store/admin.ts";
+import { asking, holdingDecisions } from "../../support/durable/asking.ts";
 import { marking, preparing } from "../../support/durable/evaluated.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { statusOf } from "../../support/durable/hosted.ts";
@@ -83,6 +86,44 @@ const takeOver = (database: string, id: string) =>
   asAdmin("UPDATE dbos.workflow_status SET owner_xid = 'another' WHERE workflow_uuid = $1", database, [id]);
 
 const lost = (id: string) => `threw Error: Workflow ${id} is no longer owned by this execution`;
+
+/** Somebody asks before the mark is tried, or as its first try loses its connection. */
+const requests = [
+  { when: "before it is marked", tries: 1 },
+  { when: "between two tries of its mark", tries: 2 },
+];
+
+durableTest.for(requests)("a run that is asked to be cancelled $when has no mark", async ({ tries }, { durable }) => {
+  const id = await closedInCall(durable);
+  await durable.launch();
+  const { ask, resolution } = asking(durable.database);
+  const decisions = holdingDecisions();
+  const askHeld = async () => {
+    await ask(id);
+    await expect.poll(decisions.come, patience).toBe(1);
+  };
+  const marks = vi.spyOn(marking, "send");
+  onTestFinished(() => {
+    marks.mockRestore();
+  });
+  if (tries === 1) {
+    await askHeld();
+  } else {
+    marks.mockImplementationOnce(async () => {
+      await askHeld();
+      throw Object.assign(new Error("the connection was lost"), { code: "ECONNRESET" });
+    });
+  }
+  durable.runs().ready();
+  await expect.poll(() => marks.mock.calls, patience).toHaveLength(tries);
+  // Longer than it takes to end a run that is marked.
+  await sleep(500);
+  expect(await statusOf(durable.database, id)).toBe("PENDING");
+  decisions.open();
+  expect(await resolution(id)).toBe("confirmed");
+  await expect(durable.runs().result(id)).rejects.toThrow("cancelled");
+  expect(await interruptions(durable.database, id)).toEqual([]);
+});
 
 durableTest("a run that closes while its steps are read is not marked until the next launch", async ({ durable }) => {
   const id = await closedInCall(durable);

@@ -1,25 +1,26 @@
+import { unlessAborted } from "../cancellation/gate.js";
 import { stopsRun } from "../library.js";
 
-import type { Conditions } from "./attempt.js";
-import { refuseOver } from "./clock.js";
+import { refuseOver, type RunClock, timeOver } from "./clock.js";
 
 /**
- * Asks once who owns the run and waits no longer than until its time is over, for which this throws a `timeout`, or
- * until the runs close. The query itself cannot be ended, and what it says after that changes nothing.
+ * Wait for the check no longer than until the run's time is over, for which this throws a `timeout`, or until `signal`
+ * aborts, which is that of whatever the check is for. `ended` tells the check of both, after which it is to ask nothing
+ * more. A query that is under way cannot be ended, and what it says after that changes nothing.
  */
-export async function checkInTime(ask: () => Promise<void>, { clock, closing }: Pick<Conditions, "clock" | "closing">) {
+export async function checkInTime(
+  check: (ended: AbortSignal) => Promise<void>,
+  { clock, signal }: { readonly clock: RunClock; readonly signal: AbortSignal },
+) {
   refuseOver(clock);
-  closing.throwIfAborted();
-  const { promise: ended, resolve, reject } = Promise.withResolvers<undefined>();
+  const over = new AbortController();
+  const ended = AbortSignal.any([signal, over.signal]);
+  ended.throwIfAborted();
   const callOff = clock.onEnd(() => {
-    resolve(undefined);
+    over.abort(timeOver());
   });
-  const close = () => {
-    reject(new Error("The runs close"));
-  };
-  closing.addEventListener("abort", close, { once: true });
   try {
-    await Promise.race([ask(), ended]);
+    await unlessAborted(ended, check(ended));
   } catch (error) {
     // The library's own errors come first, since another execution may own the run and its time.
     if (stopsRun(error)) {
@@ -29,7 +30,6 @@ export async function checkInTime(ask: () => Promise<void>, { clock, closing }: 
     throw error;
   } finally {
     callOff();
-    closing.removeEventListener("abort", close);
   }
   // Also when the process was too busy for the timer.
   refuseOver(clock);

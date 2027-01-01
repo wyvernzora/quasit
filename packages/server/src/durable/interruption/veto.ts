@@ -1,7 +1,8 @@
 import { QuasitError } from "@quasit/core";
 
 import type { FoundInterruption } from "../../store/interruptions/store.js";
-import type { Queryable } from "../../store/queryable.js";
+import { type Asking, refuseAsked } from "../cancellation/before-attempt.js";
+import { CancellationRequestedError } from "../cancellation/requested.js";
 import { sealFrame } from "../frames/seal.js";
 import { stopsRun } from "../library.js";
 import { type Reading, refuseStopped } from "../patient-read.js";
@@ -29,13 +30,13 @@ export class MarkFailed extends Error {
 /**
  * Decide what becomes of the run by what it has saved, before anything else of it is read. One whose root has ended
  * ends as that did. Any other that has saved something ends here too, once it has its mark. A mark that it has already
- * is not worked out again. Answers the result of a run whose root had succeeded, and nothing only if the run has saved
- * nothing, so that it begins.
+ * is not worked out again, and comes before a request to cancel the run, as its end does. Answers the result of a run
+ * whose root had succeeded, and nothing only if the run has saved nothing, so that it begins.
  */
-export async function answeredSteps(run: FoundRun, db: Queryable, reading: Reading): Promise<string | undefined> {
+export async function answeredSteps(run: FoundRun, asking: Asking, reading: Reading): Promise<string | undefined> {
   const { id } = run;
   await refuseStopped(id, reading);
-  const mark = await readMark(db, id, reading);
+  const mark = await readMark(asking.db, id, reading);
   if (mark) {
     await refuseStopped(id, reading);
     throw new RunInterrupted(mark);
@@ -45,7 +46,7 @@ export async function answeredSteps(run: FoundRun, db: Queryable, reading: Readi
     return undefined;
   }
   const { close, interruption } = history;
-  return close ? finish(run, close, reading) : interrupt(id, interruption, db, reading);
+  return close ? finish(run, close, reading) : interrupt(id, interruption, asking, reading);
 }
 
 /** End the run as its root did, of whose failure only the code is told. */
@@ -60,9 +61,17 @@ async function finish({ id, keys, envelope }: FoundRun, close: RootClose, readin
   return result;
 }
 
-/** Mark the run and end it. */
-async function interrupt(id: string, interruption: FoundInterruption, db: Queryable, reading: Reading): Promise<never> {
-  await markInterrupted(db, id, interruption, reading).catch((error: unknown) => {
+/** Mark the run and end it, unless it is not decided what comes of a request to cancel it, which then ends it. */
+async function interrupt(
+  id: string,
+  interruption: FoundInterruption,
+  asking: Asking,
+  reading: Reading,
+): Promise<never> {
+  await markInterrupted(asking.db, id, interruption, reading).catch(async (error: unknown) => {
+    if (error instanceof CancellationRequestedError) {
+      await refuseAsked(id, asking, reading);
+    }
     throw stopsRun(error) ? error : new MarkFailed(interruption);
   });
   await refuseStopped(id, reading);
