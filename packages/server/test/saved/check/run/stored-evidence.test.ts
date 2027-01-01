@@ -4,20 +4,19 @@ import { type CheckContext, contextIdOf } from "../../../../src/saved/check/cont
 import { type EvidenceRow, isEvidenceOf, sealed } from "../../../../src/saved/check/run/evidence.js";
 import { evidenceCodec } from "../../../../src/saved/check/run/stored-evidence.js";
 import { digestOfSubject } from "../../../../src/saved/check/run/subject.js";
-import type { Digest } from "../../../../src/saved/identity/ids.js";
 import { evidenceBytes } from "../../../../src/store/saved/validation/evidence.js";
 import { id } from "../../../support/saved/saving.js";
-import { subjectParts, unasked } from "../../../support/saved/subjects.js";
+import { subjectParts, testOf, unasked } from "../../../support/saved/subjects.js";
 
-const rules = { permissions: "1".repeat(64) as Digest, fixtures: "2".repeat(64) as Digest };
+const scope = testOf("a", "case of a");
 const context: CheckContext = {
   settings: { id: "s1", digest: "d1" },
   generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
   builtins: [{ id: id("b1"), name: "clock" }],
   connections: [{ id: id("c1"), name: "mail", destination: "https://mail.example.test", contracts: "1" }],
-  test: rules,
+  test: scope.test,
 };
-const parts = subjectParts({ kind: "test", root: id("a"), caseId: "case of a" }, { a: ["b"], b: null });
+const parts = subjectParts(scope, { a: ["b"], b: null });
 const subject = { ...parts, contextId: contextIdOf(context) };
 const evidence = sealed({
   ...{ subject, subjectDigest: digestOfSubject(subject), checkersVersion: 1, context },
@@ -78,7 +77,7 @@ function* alterations(value: unknown, place = ""): Generator<[string, unknown]> 
 
 function isRead(stored: unknown) {
   try {
-    return isEvidenceOf(evidenceCodec.decode(Buffer.from(JSON.stringify(stored))), row, subject);
+    return isEvidenceOf(evidenceCodec.decode(Buffer.from(JSON.stringify(stored))), row, { ...subject, scope });
   } catch {
     return false;
   }

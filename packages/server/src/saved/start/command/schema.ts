@@ -1,10 +1,9 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { closed, distinct, json, tagged, text } from "../../../durable/frames/parts.js";
-import { answers, modelGrant } from "../../../durable/frames/saved-run/schema.js";
-import { id, target } from "../../../durable/frames/saved-run/selectors.js";
-import { maxModelGrants } from "../../../durable/frames/test-rules.js";
+import { id } from "../../../durable/frames/saved-run/selectors.js";
 import { sequence } from "../../activate/command/schema.js";
+import { askedTest } from "../../admit/asked-form.js";
 import type { RequestedStart } from "../start.js";
 
 /** A request to start one run, by the installation that its sender saw and by nothing else of what is live. */
@@ -16,18 +15,10 @@ export interface StartRequest {
   readonly start: RequestedStart;
 }
 
-const may = closed({
-  live: { type: "array", items: target },
-  modelGrants: { type: "array", maxItems: maxModelGrants, items: modelGrant },
-});
-
 const start = tagged("kind", [
   closed({ kind: { const: "task" }, taskId: id, input: json }),
   closed({ kind: { const: "workflow" }, workflowId: id }),
-  closed({
-    ...{ kind: { const: "test" }, snapshotId: id, validationId: id, root: id, may },
-    given: { anyOf: [closed({ caseId: id }), closed({ input: json, answers })] },
-  }),
+  closed({ kind: { const: "test" }, snapshotId: id, validationId: id, ...askedTest }),
 ]);
 
 /** Whether a value has the form of a request. */

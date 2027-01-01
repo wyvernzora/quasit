@@ -1,4 +1,4 @@
-import type { ExplicitScope } from "../../../saved/check/queue.js";
+import type { TestedMembers } from "../../../saved/check/queue.js";
 import { CheckRefusal } from "../../../saved/check/read/refusal.js";
 import type { SubjectTask } from "../../../saved/check/subject.js";
 import type { Digest, VersionId } from "../../../saved/identity/ids.js";
@@ -9,19 +9,42 @@ import { guarded, validText } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
 import { readContents, type SizedVersion } from "../draft/contents.js";
 
-const readScope = `SELECT ($2::text IS NULL OR EXISTS (
-    SELECT FROM quasit_snapshot_task WHERE snapshot_id = saved.id AND task_id = $2
-  )) AND ($3::text IS NULL OR EXISTS (
-    SELECT FROM quasit_snapshot_case WHERE snapshot_id = saved.id AND case_id = $3 AND task_id = $2
-  )) AS "isInside"
-FROM quasit_snapshot AS saved WHERE id = $1`;
+const readTested = `SELECT root.task_id IS NOT NULL AS "hasRoot", one.case_id AS "caseId", one.version_id AS version,
+  saved.digest
+FROM quasit_snapshot AS snapshot
+LEFT JOIN quasit_snapshot_task AS root ON root.snapshot_id = snapshot.id AND root.task_id = $2
+LEFT JOIN quasit_snapshot_case AS one
+  ON one.snapshot_id = snapshot.id AND one.task_id = root.task_id AND one.case_id = $3
+LEFT JOIN quasit_case_version AS saved ON saved.id = one.version_id
+WHERE snapshot.id = $1`;
 
-/** Whether the snapshot has the task to test, and the case as one of that task. Nothing if there is no snapshot. */
-export async function holdsScope(db: Queryable, snapshotId: string, scope: ExplicitScope) {
-  const { root = null, caseId = null } = scope.kind === "test" ? scope : {};
-  validText(snapshotId, root ?? "", caseId ?? "");
-  const { rows } = await guarded(db.query(readScope, [snapshotId, root, caseId]));
-  return (rows as { readonly isInside: boolean }[])[0]?.isInside;
+interface TestedRow {
+  readonly hasRoot: boolean;
+  readonly caseId: string | null;
+  readonly version: VersionId;
+  readonly digest: Digest;
+}
+
+/**
+ * Whether the snapshot has the root, and the case as one of the root where a case is tested, with the case as the
+ * snapshot has it. Nothing if there is no such snapshot.
+ */
+export async function testedRows(
+  db: Queryable,
+  snapshotId: string,
+  { root, caseId }: Pick<TestedMembers, "root" | "caseId">,
+) {
+  validText(snapshotId, root, caseId ?? "");
+  const { rows } = await guarded(db.query(readTested, [snapshotId, root, caseId]));
+  const [row] = rows as TestedRow[];
+  if (!row) {
+    return undefined;
+  }
+  const { hasRoot, caseId: id, version, digest } = row;
+  return {
+    isInside: hasRoot && (caseId === undefined || id !== null),
+    case: id === null ? null : { id, taskId: root, version, digest },
+  };
 }
 
 /**

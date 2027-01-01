@@ -32,8 +32,11 @@ const answer = tagged("kind", [
 /** For one target at most one answer to any input, and at most one recorded for the very same input. */
 export const answers = listOf(answer, "target/kind", "target/id", "target/tool", "kind", "input");
 
+/** Postgres stores no NUL, and what a grant has spent is counted by its names. */
+const grantName = { ...exactName, pattern: "^[^*\\u0000]+$" };
+
 export const modelGrant = closed({
-  ...{ taskId: id, version: id, provider: exactName, model: exactName },
+  ...{ taskId: id, version: id, provider: grantName, model: grantName },
   ...{ maxRequests: ceiling, maxTokens: ceiling },
 } satisfies Record<keyof SavedModelGrant, Schema>);
 

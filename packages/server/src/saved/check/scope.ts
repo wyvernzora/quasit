@@ -1,9 +1,13 @@
 import type { ObjectId } from "../identity/ids.js";
 import { sortedById } from "../save/membership.js";
 
+import type { ReviewScope, SaveScope, TestedMembers } from "./queue.js";
 import type { CheckSubject, SubjectTask } from "./subject.js";
 
-type Scoped = Pick<CheckSubject, "scope" | "tasks" | "cases">;
+/** Members of a snapshot, and which of them to look at. */
+export interface Scoped extends Pick<CheckSubject, "tasks" | "cases"> {
+  readonly scope: SaveScope | TestedMembers | ReviewScope;
+}
 
 /** Every one of these tasks that `roots` lead to, themselves included, and whether the calls of one are not known. */
 export function reached(roots: readonly ObjectId[], tasks: readonly SubjectTask[]) {
@@ -19,7 +23,7 @@ export function reached(roots: readonly ObjectId[], tasks: readonly SubjectTask[
   return { found, isKnown };
 }
 
-function rootsOf(scope: CheckSubject["scope"]): readonly ObjectId[] | "all" {
+function rootsOf(scope: Scoped["scope"]): readonly ObjectId[] | "all" {
   switch (scope.kind) {
     case "review":
       return "all";

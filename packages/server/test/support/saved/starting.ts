@@ -6,6 +6,7 @@ import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import type { DescribedTool } from "../../../src/durable/admission/terms.js";
 import { type CheckContext, checkersVersion } from "../../../src/saved/check/context.js";
 import type { ExplicitScope } from "../../../src/saved/check/queue.js";
+import { contextFor } from "../../../src/saved/check/rules.js";
 import { sealed } from "../../../src/saved/check/run/evidence.js";
 import { digestOfSubject } from "../../../src/saved/check/run/subject.js";
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
@@ -77,19 +78,12 @@ type Workspace = Awaited<ReturnType<typeof operatingWorkspace>>;
 
 /** What a check is made in now, which a test can change but for the settings. */
 function checkedIn({ operating }: Workspace) {
-  const present = {
-    generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
-    /** Of the one test that a check is told of. */
-    test: undefined as CheckContext["test"],
-  };
-  const contextOf = async (session: Queryable, { kind }: Pick<ExplicitScope, "kind"> | { kind: "save" }) => {
+  const present = { generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" } };
+  const contextOf = async (session: Queryable) => {
     const { settingsId } = await activatedPair(session, (await readHeads(session)).liveId);
     const stored = await settingsRow(session, settingsId);
     const context = await operating.contextOf(session, decodeSettings(stored));
-    return {
-      ...{ ...context, generations: present.generations, settings: { id: stored.id, digest: stored.digest } },
-      ...(kind === "test" && present.test && { test: present.test }),
-    };
+    return { ...context, generations: present.generations, settings: { id: stored.id, digest: stored.digest } };
   };
   return { present, contextOf };
 }
@@ -120,7 +114,7 @@ async function publishAll(workspace: Workspace, contextOf: ReturnType<typeof che
     ...{ snapshotId: draftId, tasks: "all" },
   });
   const scope = { kind: "review" } as const;
-  await publish(await keepEvidence({ pool, draftId }, await contextOf(pool, scope), scope));
+  await publish(await keepEvidence({ pool, draftId }, await contextOf(pool), scope));
   const taskIds = Object.fromEntries(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
   const versions = Object.fromEntries(result.tasks.map(({ name, versionId }) => [name, versionId]));
   return { draftId, taskIds, versions, caseId: result.cases[0]?.caseId ?? "" };
@@ -194,8 +188,9 @@ export async function startingWorkspace(url: string, opening: Opening) {
       draftId,
     },
     checked: { present, contextOf },
-    /** Evidence that a test of this scope was checked with what `checked.present` has. */
-    proven: async (scope: ExplicitScope) => keepEvidence({ pool, draftId }, await contextOf(pool, scope), scope),
+    /** Evidence that this test was checked with what `checked.present` has. */
+    proven: async (scope: ExplicitScope) =>
+      keepEvidence({ pool, draftId }, await contextFor({ contextOf }, pool, scope), scope),
     setWorkflow: (given: Readonly<Record<string, unknown>>) =>
       installing({ ...daily, workflowId, taskId: taskOf("greet"), ...given }),
     admit: (run: PreparedStart) => requesting.transact(transaction => admitStart(transaction, requesting, run)),

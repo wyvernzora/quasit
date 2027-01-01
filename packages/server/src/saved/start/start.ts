@@ -10,7 +10,7 @@ import type { LeaseAcquisition } from "../../store/leases/acquisition.js";
 import type { NewAdmission } from "../../store/saved/admitted/runs.js";
 import type { TestMay } from "../admit/asked.js";
 import type { Refusal } from "../admit/refusal.js";
-import type { ExplicitScope } from "../check/queue.js";
+import type { TestScope } from "../check/queue.js";
 import type { CheckRules } from "../check/rules.js";
 import type { CheckEvidence } from "../check/run/evidence.js";
 import type { ObjectId } from "../identity/ids.js";
@@ -70,7 +70,7 @@ export interface Admitting {
 /** The check that a test rests on, which has to hold until the test is admitted. */
 export interface TestBasis {
   readonly evidence: CheckEvidence;
-  readonly scope: ExplicitScope;
+  readonly scope: TestScope;
 }
 
 /** A run that only has to be compared with what is live, and then queued. */

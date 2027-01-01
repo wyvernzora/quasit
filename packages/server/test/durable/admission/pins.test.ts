@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 
 import { acquirePin, readPin, releasePin } from "../../../src/store/saved/validation/pins.js";
-import type { ObjectId } from "../../../src/saved/identity/ids.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { completed, createTask, principal, savedWorkspace } from "../../support/durable/saves.js";
+import { testOf } from "../../support/saved/subjects.js";
 import { withPostgres } from "../../support/store/database.js";
 
 withPostgres("a pinned selection", (url, databaseName) => {
@@ -12,7 +12,7 @@ withPostgres("a pinned selection", (url, databaseName) => {
   it("keeps the snapshot that was asked for when a save moves the draft to another", async () => {
     const { pool, save, saving, seen } = await savedWorkspace(url(), opening);
     const { result } = completed(await save({ edits: [createTask("greet")] }));
-    const scope = { kind: "test", root: String(result.tasks[0]?.taskId) as ObjectId } as const;
+    const scope = testOf(String(result.tasks[0]?.taskId));
     const pin = { request: { snapshotId: result.draftId, contextId: "x1", scope }, actor: principal };
     const acquired = await saving.decide(({ db }) => acquirePin(db, pin, 3_600_000));
     const pinId = acquired.status === "pinned" ? acquired.pinId : "";

@@ -8,7 +8,7 @@ import type { ObjectId, VersionId } from "../../identity/ids.js";
 import { fitsRecord } from "../../prepare/limits.js";
 import { CheckGrant } from "../grant.js";
 import type { CaseRecord, TaskRecord } from "../job.js";
-import { requiredCases, requiredTasks } from "../scope.js";
+import { requiredCases, requiredTasks, type Scoped } from "../scope.js";
 import type { CheckSubject, SubjectTask } from "../subject.js";
 
 import { type SelectionLimits, selectionLimits } from "./limits.js";
@@ -18,7 +18,7 @@ import { CheckRefusal } from "./refusal.js";
 const totalOf = (...lists: (readonly { readonly bytes: number }[])[]) =>
   lists.flat().reduce((sum, { bytes }) => sum + bytes, 0);
 
-function refuseTooMany({ tasks, cases }: CheckSubject, members: number) {
+function refuseTooMany({ tasks, cases }: Pick<CheckSubject, "tasks" | "cases">, members: number) {
   if (tasks.length + cases.length > members) {
     throw new CheckRefusal("selection_too_large");
   }
@@ -124,7 +124,7 @@ export interface SelectedRecords {
  */
 export async function selectedRecords(
   db: Queryable,
-  subject: CheckSubject,
+  subject: Scoped,
   { members, recordBytes }: Pick<SelectionLimits, "members" | "recordBytes">,
 ): Promise<SelectedRecords> {
   refuseTooMany(subject, members);

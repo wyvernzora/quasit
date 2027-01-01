@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import type { PreparationOutcome, PreparationRequest } from "../../../../src/saved/prepare/outcome.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask } from "../../../support/durable/saves.js";
-import { selectionOf } from "../../../support/saved/checking.js";
+import { askedTest, selectionOf } from "../../../support/saved/checking.js";
 import { checkedAs, checkWorkspace, staying } from "../../../support/saved/checks.js";
 import type { CheckSubject } from "../../../../src/saved/check/subject.js";
 import { productOf, runner } from "../../../support/saved/preparations.js";
@@ -40,7 +40,7 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     const { workspace, checks, requests, subjects, taskOf, snapshotId } = await checking();
     const ask = (scope?: Parameters<typeof selectionOf>[2]) =>
       checks.selections.check(selectionOf("ann", snapshotId, scope), staying());
-    expect(await ask({ kind: "test", root: taskOf("a") })).toMatchObject({ state: "checked" });
+    expect(await ask(askedTest(taskOf("a")))).toMatchObject({ state: "checked" });
     expect(requests.map(({ name }) => name).toSorted()).toEqual(["a", "b"]);
     const digests = Object.fromEntries(requests.map(request => [request.name, productOf(request).digest]));
     expect(products(subjects[0])).toEqual({ ...digests, c: null });
@@ -83,7 +83,7 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     // Each is one that could be prepared, and together they are over what one check may read.
     await workspace.pool.query("UPDATE quasit_task_version SET authored = convert_to(repeat('x', 30000000), 'UTF8')");
     const refused = { state: "unavailable", reason: "selection_too_large" };
-    for (const scope of [{ kind: "test", root: taskOf("b") }, { kind: "review" }] as const) {
+    for (const scope of [askedTest(taskOf("b")), { kind: "review" }] as const) {
       expect(await checks.selections.check(selectionOf("ann", snapshotId, scope), staying())).toEqual(refused);
     }
     await checks.draft.wake();

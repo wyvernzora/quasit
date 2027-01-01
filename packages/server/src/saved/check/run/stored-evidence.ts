@@ -3,6 +3,8 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { codes, QuasitError } from "@quasit/core";
 
 import { list, object } from "../answer.js";
+import type { ReviewScope, TestedMembers } from "../queue.js";
+import type { CheckSubject } from "../subject.js";
 
 import type { CheckEvidence } from "./evidence.js";
 
@@ -51,14 +53,19 @@ const evidence = object({
   ...{ outstanding: list(outstanding), checkedAt: time, expiresAt: time, checksum: digest },
 });
 
+interface StoredSubject extends Omit<CheckSubject, "scope"> {
+  readonly scope: TestedMembers | ReviewScope;
+}
+
+/** What a test may do is written once, in the context. */
 interface StoredEvidence {
   readonly form: typeof formVersion;
-  readonly evidence: CheckEvidence;
+  readonly evidence: Omit<CheckEvidence, "subject"> & { readonly subject: StoredSubject };
 }
 
 const hasForm = new Ajv2020().compile<StoredEvidence>(object({ form: { const: formVersion }, evidence }));
 
-const namesItsRules = ({ subject: { scope: ofScope }, context: { test } }: CheckEvidence) =>
+const namesItsRules = ({ subject: { scope: ofScope }, context: { test } }: StoredEvidence["evidence"]) =>
   (ofScope.kind === "test") === (test !== undefined);
 
 /** What has the fields of the form and no others, and names the rules of a test for a test alone. */
@@ -69,6 +76,23 @@ function requireForm(stored: unknown): StoredEvidence {
   return stored;
 }
 
+function asWritten({ subject, ...others }: CheckEvidence) {
+  const { scope: made } = subject;
+  if (made.kind !== "test") {
+    return { ...others, subject };
+  }
+  const { kind, root, caseId } = made;
+  return { ...others, subject: { ...subject, scope: { kind, root, ...(caseId !== undefined && { caseId }) } } };
+}
+
+function asMade({ evidence }: StoredEvidence): CheckEvidence {
+  const { scope } = evidence.subject;
+  const { test } = evidence.context;
+  // `requireForm` has seen that a test has both.
+  const made = scope.kind === "test" && test ? { ...scope, test } : ({ kind: "review" } as const);
+  return { ...evidence, subject: { ...evidence.subject, scope: made } };
+}
+
 /**
  * Evidence as the UTF-8 of its JSON text, beside the version of this form, which is no concern of the checkers' version
  * in it. It holds no credential, no error of a provider and nothing that allows anything.
@@ -76,8 +100,8 @@ function requireForm(stored: unknown): StoredEvidence {
 export const evidenceCodec = {
   // Checked too, so that nothing is stored that nobody could read or that a host put into the context beside its fields.
   encode: (given: CheckEvidence): Uint8Array =>
-    Buffer.from(JSON.stringify(requireForm({ form: formVersion, evidence: given }))),
+    Buffer.from(JSON.stringify(requireForm({ form: formVersion, evidence: asWritten(given) }))),
   /** Reads every form that was ever stored, since evidence can be behind what is live, and throws for any other bytes. */
   decode: (bytes: Uint8Array): CheckEvidence =>
-    requireForm(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))).evidence,
+    asMade(requireForm(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)))),
 };

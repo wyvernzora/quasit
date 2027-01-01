@@ -1,4 +1,4 @@
-import type { ExplicitScope, SaveScope } from "../../../src/saved/check/queue.js";
+import type { ExplicitScope, SaveScope, TestScope } from "../../../src/saved/check/queue.js";
 import type { CaseReport, TaskReport, UnresolvedEdge } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { Digest } from "../../../src/saved/identity/ids.js";
@@ -7,6 +7,12 @@ import { membershipDigest } from "../../../src/saved/save/membership.js";
 import { id, version } from "./saving.js";
 
 const digest = "0".repeat(64) as Digest;
+
+/** A test of a task, or of one case of it, always with the same permissions and answers. */
+export const testOf = (root: string, caseId?: string): TestScope => ({
+  ...{ kind: "test", root: id(root), ...(caseId !== undefined && { caseId }) },
+  test: { permissions: "1".repeat(64) as Digest, fixtures: "2".repeat(64) as Digest },
+});
 
 /** What each task calls, by its name. */
 export type Calls = Readonly<Record<string, readonly string[] | null>>;

@@ -37,6 +37,7 @@ export interface CheckContext {
   };
   readonly builtins: readonly Named[];
   readonly connections: readonly ConnectionContext[];
+  /** Of the scope, by `contextFor`. */
   readonly test?: TestContext;
 }
 

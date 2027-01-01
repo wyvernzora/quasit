@@ -9,10 +9,23 @@ export interface CheckRules {
   /** Whether the actor may have saved selections checked. */
   readonly mayCheck: (session: Queryable, actor: string) => Promise<boolean>;
   /**
-   * What a check of this scope is made in now. It names the test's permissions and fixtures for a test alone, and its
-   * `settings.id` is that of a stored version of the settings, which evidence refers to.
+   * What a check of this scope is made in now, but for what a test may do, which `contextFor` adds. Its `settings.id`
+   * is that of a stored version of the settings, which evidence refers to.
    */
-  readonly contextOf: (session: Queryable, scope: ExplicitScope | Pick<SaveScope, "kind">) => Promise<CheckContext>;
+  readonly contextOf: (
+    session: Queryable,
+    scope: ExplicitScope | Pick<SaveScope, "kind">,
+  ) => Promise<Omit<CheckContext, "test">>;
+}
+
+/** All that a check of this scope is made in now. What a test may do is in it just as the scope has it. */
+export async function contextFor(
+  { contextOf }: Pick<CheckRules, "contextOf">,
+  session: Queryable,
+  scope: ExplicitScope | SaveScope,
+): Promise<CheckContext> {
+  const context = await contextOf(session, scope);
+  return scope.kind === "test" ? { ...context, test: scope.test } : context;
 }
 
 /**

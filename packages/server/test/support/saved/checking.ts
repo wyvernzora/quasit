@@ -6,14 +6,12 @@ import { removeExpiredPins } from "../../../src/store/saved/validation/pins.js";
 import { pendingCheck } from "../../../src/store/saved/draft/check.js";
 import { emptySettingsDigest } from "../../../src/saved/activate/settings/form.js";
 import { type CheckContext, contextIdOf } from "../../../src/saved/check/context.js";
-import type { ExplicitScope } from "../../../src/saved/check/queue.js";
 import type { CheckRules } from "../../../src/saved/check/rules.js";
-import type { Digest, ObjectId } from "../../../src/saved/identity/ids.js";
+import type { CheckSelection } from "../../../src/saved/check/selection/decisions.js";
+import type { ObjectId } from "../../../src/saved/identity/ids.js";
 import { type decisions, processOf } from "../durable/decisions.js";
 
 import { preparationWorkspace } from "./preparations.js";
-
-const digest = (digit: string) => digit.repeat(64) as Digest;
 
 /** An installation whose saves and checks go by one context, which a test can change, as it can who may check. */
 export async function checkingWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
@@ -34,10 +32,9 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
   };
   setContext({});
   const allowed = new Set(["ann", "ben"]);
-  const test = { permissions: digest("1"), fixtures: digest("2") };
   const rules: CheckRules = {
     mayCheck: (_, actor) => Promise.resolve(allowed.has(actor)),
-    contextOf: (_, { kind }) => Promise.resolve({ ...context, ...(kind === "test" && { test }) }),
+    contextOf: () => Promise.resolve(context),
   };
 
   /** Resolves once the session waits for a lock that another one has. */
@@ -105,7 +102,15 @@ export async function collected({ collector }: Pick<CheckingWorkspace, "collecto
   return isGone;
 }
 
-export const selectionOf = (actor: string, snapshotId: string, scope: ExplicitScope = { kind: "review" }) => ({
+type AskedScope = CheckSelection["scope"];
+
+/** A test of the task that may do nothing and is given no answers, or this. */
+export const askedTest = (root: ObjectId, asked: Partial<Extract<AskedScope, { kind: "test" }>> = {}): AskedScope => ({
+  ...{ kind: "test", root, may: { live: [], modelGrants: [] }, given: { input: {}, answers: [] } },
+  ...asked,
+});
+
+export const selectionOf = (actor: string, snapshotId: string, scope: AskedScope = { kind: "review" }) => ({
   actor,
   snapshotId,
   scope,

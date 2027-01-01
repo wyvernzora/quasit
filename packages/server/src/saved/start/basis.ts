@@ -8,7 +8,8 @@ import { type ActivatedPair, databaseNow } from "../../store/saved/operations/li
 import { readEvidence } from "../../store/saved/validation/evidence.js";
 import type { Asked } from "../admit/asked.js";
 import { testDigests } from "../admit/test-digests.js";
-import type { ExplicitScope } from "../check/queue.js";
+import type { TestedMembers } from "../check/queue.js";
+import { contextFor } from "../check/rules.js";
 import { type CheckEvidence, stillHolds } from "../check/run/evidence.js";
 import type { ObjectId } from "../identity/ids.js";
 
@@ -34,15 +35,15 @@ export const liveBasis = (live: ActivatedPair, root: ObjectId): StartBasis => ({
 /** Whether the check of the test still says something, by what is in force in the transaction of `session`. */
 export async function holdsNow(
   session: Queryable,
-  { contextOf }: Pick<Admitting, "contextOf">,
+  admitting: Pick<Admitting, "contextOf">,
   { evidence, scope }: TestBasis,
 ) {
-  const context = await contextOf(session, scope);
+  const context = await contextFor(admitting, session, scope);
   return stillHolds(evidence, context, await databaseNow(session));
 }
 
 /** Nobody who names a check has to know whether it is another's, damaged or not there. */
-async function namedEvidence(db: Queryable, { validationId, snapshotId }: TestStart, scope: ExplicitScope) {
+async function namedEvidence(db: Queryable, { validationId, snapshotId }: TestStart, scope: TestedMembers) {
   try {
     return await readEvidence(db, validationId, { snapshotId, scope });
   } catch (error) {
@@ -76,7 +77,7 @@ export async function testBasis(
   if (!isDeepStrictEqual(evidence.context.test, digests)) {
     throw refused("other_test");
   }
-  const test = { evidence, scope };
+  const test = { evidence, scope: { ...scope, test: digests } };
   if (!(await holdsNow(admitting.reads, admitting, test))) {
     throw refused("outdated_check");
   }

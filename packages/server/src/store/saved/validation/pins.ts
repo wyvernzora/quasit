@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { codes, QuasitError } from "@quasit/core";
 
 import type { CheckRequest, ExplicitScope } from "../../../saved/check/queue.js";
-import type { ObjectId } from "../../../saved/identity/ids.js";
+import type { Digest, ObjectId } from "../../../saved/identity/ids.js";
 import { guarded, validText } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
 import { lockHeads } from "../draft/heads.js";
@@ -11,7 +11,8 @@ import { lockHeads } from "../draft/heads.js";
 /**
  * Selections that someone asked a test or a review of, each kept until its check has run or its pin has expired. The
  * reference keeps the snapshot from being deleted for as long as the row is there. An expired row is no longer
- * answered, but only its removal lets the snapshot go, so `collectSnapshots` removes the expired pins first.
+ * answered, but only its removal lets the snapshot go, so `collectSnapshots` removes the expired pins first. The pin of
+ * a test has the digests of what the test may do and of its answers, so that it is of that test alone.
  */
 const schema = `
 CREATE TABLE IF NOT EXISTS quasit_selection_pin (
@@ -22,10 +23,12 @@ CREATE TABLE IF NOT EXISTS quasit_selection_pin (
   scope text NOT NULL,
   root_task text,
   case_id text,
+  permissions text,
+  fixtures text,
   expires_at timestamptz NOT NULL,
   CONSTRAINT quasit_selection_pin_scope CHECK (CASE scope
-    WHEN 'test' THEN root_task IS NOT NULL
-    WHEN 'review' THEN root_task IS NULL AND case_id IS NULL
+    WHEN 'test' THEN num_nulls(root_task, permissions, fixtures) = 0
+    WHEN 'review' THEN num_nonnulls(root_task, case_id, permissions, fixtures) = 0
     ELSE false
   END)
 );
@@ -50,6 +53,8 @@ interface PinRow {
   readonly kind: string;
   readonly root: ObjectId | null;
   readonly caseId: string | null;
+  readonly permissions: Digest | null;
+  readonly fixtures: Digest | null;
 }
 
 /**
@@ -59,12 +64,12 @@ interface PinRow {
  */
 const insertPin = `WITH held AS MATERIALIZED (SELECT id FROM quasit_snapshot WHERE id = $2 FOR KEY SHARE)
 INSERT INTO quasit_selection_pin
-  (id, snapshot_id, actor, context_id, scope, root_task, case_id, expires_at)
-SELECT $1, id, $3, $4, $5, $6, $7, clock_timestamp() + $8::double precision * interval '1 millisecond'
+  (id, snapshot_id, actor, context_id, scope, root_task, case_id, permissions, fixtures, expires_at)
+SELECT $1, id, $3, $4, $5, $6, $7, $8, $9, clock_timestamp() + $10::double precision * interval '1 millisecond'
 FROM held`;
 
 const selectPin = `SELECT actor, snapshot_id AS "snapshotId", context_id AS "contextId", scope AS kind,
-  root_task AS root, case_id AS "caseId"
+  root_task AS root, case_id AS "caseId", permissions, fixtures
 FROM quasit_selection_pin WHERE id = $1 AND expires_at > clock_timestamp()`;
 
 /** After the schema of the saved tables. One simple query, as that one. */
@@ -72,14 +77,23 @@ export async function applyPinSchema(db: Queryable) {
   await db.query(schema);
 }
 
-function scopeOf({ kind, root, caseId }: PinRow): ExplicitScope {
-  if (kind === "test" && root !== null) {
-    return { kind, root, ...(caseId !== null && { caseId }) };
+function scopeOf({ kind, root, caseId, permissions, fixtures }: PinRow): ExplicitScope {
+  if (kind === "test" && root !== null && permissions !== null && fixtures !== null) {
+    return { kind, root, ...(caseId !== null && { caseId }), test: { permissions, fixtures } };
   }
-  if (kind === "review" && root === null && caseId === null) {
+  if (kind === "review") {
     return { kind };
   }
   throw new QuasitError(codes.internal, "A stored pin cannot be read");
+}
+
+/** The root, the case and both digests of a test, as their columns have them. */
+function testedOf(scope: ExplicitScope) {
+  if (scope.kind === "review") {
+    return [null, null, null, null];
+  }
+  const { root, caseId = null, test } = scope;
+  return [root, caseId, test.permissions, test.fixtures];
 }
 
 /**
@@ -92,15 +106,14 @@ export async function acquirePin(
   lifetimeMs: number,
 ): Promise<AcquiredPin> {
   const { snapshotId, contextId, scope } = request;
-  const { kind } = scope;
-  const { root = null, caseId = null } = kind === "test" ? scope : {};
-  validText(actor, snapshotId, contextId, root ?? "", caseId ?? "");
+  const tested = testedOf(scope);
+  validText(actor, snapshotId, contextId, ...tested.filter(value => value !== null));
   if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1) {
     throw new QuasitError(codes.invalid, "The lifetime of a pin must be a positive number of whole milliseconds");
   }
   await lockHeads(session);
   const pinId = randomUUID();
-  const values = [pinId, snapshotId, actor, contextId, kind, root, caseId, lifetimeMs];
+  const values = [pinId, snapshotId, actor, contextId, scope.kind, ...tested, lifetimeMs];
   const { rowCount } = await guarded(session.query(insertPin, values));
   return rowCount === 1 ? { status: "pinned", pinId } : { status: "stale" };
 }
@@ -118,12 +131,12 @@ export async function readPin(db: Queryable, pinId: string): Promise<Pin | undef
 
 const selectActors = `SELECT DISTINCT actor FROM quasit_selection_pin
 WHERE snapshot_id = $1 AND context_id = $2 AND scope = $3 AND root_task IS NOT DISTINCT FROM $4
-  AND case_id IS NOT DISTINCT FROM $5 AND expires_at > clock_timestamp()`;
+  AND case_id IS NOT DISTINCT FROM $5 AND permissions IS NOT DISTINCT FROM $6
+  AND fixtures IS NOT DISTINCT FROM $7 AND expires_at > clock_timestamp()`;
 
 /** Everyone who still waits for exactly this check. */
 export async function waitingActors(db: Queryable, { snapshotId, contextId, scope }: Pin["request"]) {
-  const { root = null, caseId = null } = scope.kind === "test" ? scope : {};
-  const { rows } = await guarded(db.query(selectActors, [snapshotId, contextId, scope.kind, root, caseId]));
+  const { rows } = await guarded(db.query(selectActors, [snapshotId, contextId, scope.kind, ...testedOf(scope)]));
   return (rows as Pick<Pin, "actor">[]).map(({ actor }) => actor);
 }
 

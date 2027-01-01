@@ -4,6 +4,7 @@ import { isClean, isSound } from "../../../../src/saved/check/result.js";
 import type { StoredCase } from "../../../../src/saved/save/authored.js";
 import { check, checkJob, verdicts } from "../../../support/saved/reports.js";
 import { id } from "../../../support/saved/saving.js";
+import { testOf } from "../../../support/saved/subjects.js";
 import {
   type GivenCase,
   type GivenTask,
@@ -38,10 +39,10 @@ const recorded = (inputText: string, outputText = '{"sent":true}'): Fixture => (
   outputText,
 });
 const whole: GivenCase = { of: "a", inputText: '{"id":"1"}', fixtures: [mock('{"sent":true}')] };
-const testOf = { kind: "test", root: id("a"), caseId: "one" } as const;
+const ownTest = testOf("a", "one");
 
 const reportOn = (one: Partial<GivenCase>, tasks: Record<string, GivenTask> = { a: caller }) =>
-  check({ tasks, cases: { one: { ...whole, ...one } }, connections: [offline], scope: testOf });
+  check({ tasks, cases: { one: { ...whole, ...one } }, connections: [offline], scope: ownTest });
 
 it("a test whose every outside call is mocked passes with the server away", async () => {
   const report = await reportOn({ expectedOutputText: '{"done":true}' });
@@ -81,7 +82,7 @@ it("one check takes one interface for a tool that nobody can ask for, and a test
   ]);
   expect(review.cases.map(({ findings }) => findings)).toEqual([[], []]);
   expect(review.workspace.findings).toEqual([]);
-  expect(isClean(await check({ ...given, scope: testOf }))).toBe(true);
+  expect(isClean(await check({ ...given, scope: ownTest }))).toBe(true);
 });
 
 it.each<[string, Partial<GivenCase>, object]>([
@@ -130,7 +131,7 @@ it("a test looks at what its root reaches and at its own case alone, and a revie
   const tasks = { a: caller, b: { source: "export default () => {" } };
   const cases = { one: whole, two: { ...whole, inputText: "{}" } };
   const given = { tasks, cases, connections: [offline] };
-  expect(isClean(await check({ ...given, scope: testOf }))).toBe(true);
+  expect(isClean(await check({ ...given, scope: ownTest }))).toBe(true);
   const review = await check(given);
   expect(verdicts(review)).toEqual({ a: "incomplete", b: "invalid TS1005" });
   expect(review.cases.map(({ findings }) => findings.length)).toEqual([0, 1]);
@@ -141,7 +142,7 @@ it("a case, a task or a product that is not what the snapshot has is never passe
     tasks: { a: caller },
     cases: { one: whole, two: whole },
     connections: [offline],
-    scope: testOf,
+    scope: ownTest,
   });
   const { tasks, cases } = selection({ tasks: { a: {} }, cases: { one: { ...whole, inputText: "{}" } } });
   const other = { ...job, cases: [...cases, ...job.cases.slice(1)] };

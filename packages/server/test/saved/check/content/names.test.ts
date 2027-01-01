@@ -3,13 +3,13 @@ import { expect, it, vi } from "vitest";
 import { isSound } from "../../../../src/saved/check/result.js";
 import { check, verdicts } from "../../../support/saved/reports.js";
 import { id } from "../../../support/saved/saving.js";
+import { testOf } from "../../../support/saved/subjects.js";
 import { type GivenSelection, interfaceOf, objectOf } from "../../../support/saved/selections.js";
 
 // Each check starts a compiler, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
 const connection = (name: string) => ({ id: id("c1"), name, basis: null, tools: [] });
-const testOf = (root: string) => ({ kind: "test", root: id(root) }) as const;
 
 it.each<[string, GivenSelection, string]>([
   [

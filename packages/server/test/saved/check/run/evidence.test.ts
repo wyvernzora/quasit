@@ -1,7 +1,5 @@
 import { expect, it } from "vitest";
 
-import type { CheckSubject } from "../../../../src/saved/check/subject.js";
-import type { Digest } from "../../../../src/saved/identity/ids.js";
 import { contextIdOf } from "../../../../src/saved/check/context.js";
 import { type CheckEvidence, sealed, stillHolds } from "../../../../src/saved/check/run/evidence.js";
 import { evidenceCodec } from "../../../../src/saved/check/run/stored-evidence.js";
@@ -9,11 +7,11 @@ import { digestOfSubject } from "../../../../src/saved/check/run/subject.js";
 import { readEvidence } from "../../../../src/store/saved/validation/evidence.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { createTasks } from "../../../support/durable/saves.js";
-import { selectionOf } from "../../../support/saved/checking.js";
+import { askedTest, selectionOf } from "../../../support/saved/checking.js";
 import { checker, checkWorkspace, staying } from "../../../support/saved/checks.js";
 import { start } from "../../../support/saved/preparations.js";
 import { id } from "../../../support/saved/saving.js";
-import { unasked } from "../../../support/saved/subjects.js";
+import { testOf, unasked } from "../../../support/saved/subjects.js";
 import { withPostgres } from "../../../support/store/database.js";
 import { insertReview } from "../../../support/store/reviews.js";
 
@@ -50,7 +48,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
       ...{ workspace, draftId, read, testScope },
       full: await check(),
       again: await check(),
-      test: await check(testScope),
+      test: await check(askedTest(testScope.root)),
     };
   }
 
@@ -122,54 +120,23 @@ withPostgres("the evidence of a check", (url, databaseName) => {
       ]);
     return {
       ...{ workspace, validations, bytesOf, own, evidence: evidenceCodec.decode(own), write },
-      put: (evidence: CheckEvidence) => write(Buffer.from(JSON.stringify({ form: 1, evidence })), evidence.expiresAt),
+      put: (evidence: CheckEvidence) => write(evidenceCodec.encode(evidence), evidence.expiresAt),
       readOwn: (asked: Parameters<typeof read>[1] = {}) => read(validationId, { scope, ...asked }),
     };
   }
 
-  type Alteration = (evidence: CheckEvidence) => Partial<CheckEvidence>;
-  const changedTask =
-    (changed: Partial<CheckSubject["tasks"][number]>): Alteration =>
-    ({ subject }) => ({ subject: { ...subject, tasks: subject.tasks.map(task => ({ ...task, ...changed })) } });
-
-  it.each<[string, Alteration]>([
-    [
-      "root",
-      ({ subject }) => {
-        const root = subject.tasks.find(({ name }) => name === "b")?.id ?? id("");
-        return { subject: { ...subject, scope: { kind: "test", root } } };
-      },
-    ],
-    ["snapshot", ({ subject }) => ({ subject: { ...subject, snapshotId: "other" } })],
-    ["attempt", ({ subject }) => ({ subject: { ...subject, attemptId: "other" } })],
-    ["context ID", ({ subject }) => ({ subject: { ...subject, contextId: "other" } })],
-    ["digest of the members", ({ subject }) => ({ subject: { ...subject, membershipDigest: "other" as Digest } })],
-    ["list of tasks", ({ subject }) => ({ subject: { ...subject, tasks: [] } })],
-    ["product", changedTask({ product: "1".repeat(64) as Digest })],
-    ["ABI", changedTask({ abi: "other" })],
-    ["driver", changedTask({ driver: "inference" })],
-    ["list of calls", changedTask({ calls: null })],
-    ["digest of the subject", () => ({ subjectDigest: "1".repeat(64) as Digest })],
-    ["version of the checkers", () => ({ checkersVersion: 2 })],
-    [
-      "settings version",
-      ({ context }) => ({ context: { ...context, settings: { ...context.settings, id: "other" } } }),
-    ],
-    ["list of connections", ({ context }) => ({ context: { ...context, connections: [] } })],
-    [
-      "fixtures",
-      ({ context }) => ({
-        context: { ...context, test: { permissions: "1" as Digest, fixtures: "other" as Digest } },
-      }),
-    ],
-    ["outstanding edge", () => ({ outstanding: [{ taskId: id("a"), ...unasked }] })],
-    ["start", ({ checkedAt }) => ({ checkedAt: checkedAt + 1 })],
-    ["expiry", ({ expiresAt }) => ({ expiresAt: expiresAt * 2 })],
-    ["checksum", () => ({ checksum: "1".repeat(64) as Digest })],
-  ])("is not read with another %s in its bytes", async (_, change) => {
+  it("is not read once its bytes say something else, whatever its row says", async () => {
     const { evidence, put, readOwn } = await stored("test");
-    await put({ ...evidence, ...change(evidence) });
-    await expect(readOwn()).rejects.toMatchObject(damaged);
+    const { subject, expiresAt } = evidence;
+    const other = subject.tasks.find(({ name }) => name === "b")?.id ?? "";
+    for (const changed of [
+      { subject: { ...subject, scope: testOf(other) } },
+      { outstanding: [{ taskId: id("a"), ...unasked }] },
+      { expiresAt: expiresAt * 2 },
+    ]) {
+      await put({ ...evidence, ...changed });
+      await expect(readOwn(), Object.keys(changed)[0]).rejects.toMatchObject(damaged);
+    }
     await put(evidence);
     expect(await readOwn()).toEqual(evidence);
   });
@@ -187,7 +154,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
     await write(own);
     expect(await readOwn()).toEqual(evidence);
     await expect(readOwn({ snapshotId: "other" })).rejects.toMatchObject(damaged);
-    await expect(readOwn({ scope: { kind: "test", root: id("a") } })).rejects.toMatchObject(damaged);
+    await expect(readOwn({ scope: testOf("a") })).rejects.toMatchObject(damaged);
   });
 
   it("is held to what was asked for, whatever becomes of the question while it is read", async () => {

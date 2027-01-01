@@ -14,7 +14,7 @@ import { waitingActors } from "../../../store/saved/validation/pins.js";
 import { type CheckContext, contextIdOf } from "../context.js";
 import { CheckGrant } from "../grant.js";
 import type { CheckExecution, CheckRequest } from "../queue.js";
-import type { CheckRules } from "../rules.js";
+import { type CheckRules, contextFor } from "../rules.js";
 import type { CheckSubject } from "../subject.js";
 
 import { type PreparedRun, unreadSubject } from "./subject.js";
@@ -99,7 +99,7 @@ export async function grantRead(
 
 /** The context, if all that a check was made from is as it was. */
 async function unchangedContext(session: Queryable, rules: CheckRules, { subject, rows }: PreparedRun) {
-  const context = await rules.contextOf(session, subject.scope);
+  const context = await contextFor(rules, session, subject.scope);
   if (contextIdOf(context) !== subject.contextId) {
     return undefined;
   }

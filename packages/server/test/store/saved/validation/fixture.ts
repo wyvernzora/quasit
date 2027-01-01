@@ -1,8 +1,8 @@
 import type { Client } from "pg";
 import { vi } from "vitest";
 
-import type { ObjectId } from "../../../../src/saved/identity/ids.js";
 import { acquirePin, applyPinSchema, type Pin } from "../../../../src/store/saved/validation/pins.js";
+import { testOf } from "../../../support/saved/subjects.js";
 import { draftTables, storeSnapshot } from "../draft/fixture.js";
 import { inTransaction } from "../fixture.js";
 
@@ -13,7 +13,7 @@ export const pinOf = (scope: Pin["request"]["scope"]): Pin => ({
   actor: "someone@example.test",
 });
 export const reviewPin = pinOf({ kind: "review" });
-export const testPin = pinOf({ kind: "test", root: "task-a" as ObjectId, caseId: "case-1" });
+export const testPin = pinOf(testOf("task-a", "case-1"));
 
 /** An installation with a snapshot `selected`, which nothing references. */
 export async function pinTables(url: string) {

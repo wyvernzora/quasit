@@ -4,7 +4,7 @@ import type { ExplicitScope, SaveCoverage, SaveScope } from "../../../../src/sav
 import { preparedRun } from "../../../../src/saved/check/run/subject.js";
 import type { MemberRows } from "../../../../src/store/saved/validation/membership.js";
 import { id } from "../../../support/saved/saving.js";
-import { subjectParts } from "../../../support/saved/subjects.js";
+import { subjectParts, testOf } from "../../../support/saved/subjects.js";
 
 function runOf(scope: SaveScope | ExplicitScope) {
   const subject = subjectParts(scope);
@@ -33,10 +33,10 @@ test("attempts at one draft share a key whatever they cover, which their subject
 test("a review and the test of each task and case have a key of their own", () => {
   const scopes: ExplicitScope[] = [
     { kind: "review" },
-    { kind: "test", root: id("a") },
-    { kind: "test", root: id("b") },
-    { kind: "test", root: id("a"), caseId: "case of a" },
-    { kind: "test", root: id("b"), caseId: "case of b" },
+    testOf("a"),
+    testOf("b"),
+    testOf("a", "case of a"),
+    testOf("b", "case of b"),
   ];
   const runs = scopes.map(runOf);
   expect(new Set(runs.map(({ requestKey }) => requestKey)).size).toBe(scopes.length);

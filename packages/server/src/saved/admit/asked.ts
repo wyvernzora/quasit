@@ -1,8 +1,9 @@
-import { codes, QuasitError, type TaskLimits } from "@quasit/core";
+import { codes, type JsonObject, QuasitError, type TaskLimits } from "@quasit/core";
 
 import { readModelGrants } from "../../durable/admission/model-grants.js";
 import type { SelectedCase } from "../../durable/admission/selectors.js";
 import type { ModelGrant } from "../../durable/frames/kinds.js";
+import type { GivenAnswer } from "../../durable/frames/saved-run/body.js";
 import type { ObjectId, VersionId } from "../identity/ids.js";
 import type { Target } from "../link/target.js";
 
@@ -17,6 +18,15 @@ export interface TestMay {
   /** A tool of the server's own acts on a state of the run alone. */
   readonly live: readonly Target[];
   readonly modelGrants: readonly SavedModelGrant[];
+}
+
+/** A test of one root, as whoever asks for it says it, for its check as for its start. */
+export interface AskedTest {
+  readonly root: ObjectId;
+  readonly may: TestMay;
+  /** A saved case, which has its own input and answers, or both of them. */
+  readonly given:
+    { readonly caseId: string } | { readonly input: JsonObject; readonly answers: readonly GivenAnswer[] };
 }
 
 /** What a run is asked for, by IDs alone. */

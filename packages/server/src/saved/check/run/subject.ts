@@ -7,6 +7,7 @@ import type { Digest } from "../../identity/ids.js";
 import type { CheckGrant } from "../grant.js";
 import type { CheckExecution, CheckRequest } from "../queue.js";
 import { storedCalls } from "../read/selection.js";
+import type { Scoped } from "../scope.js";
 import { type CheckSubject, subjectOf } from "../subject.js";
 
 const maxTextBytes = 64 * 1024 * 1024;
@@ -57,8 +58,11 @@ export interface PreparedRun {
 
 export const digestOf = (text: string) => createHash("sha256").update(text).digest("hex") as Digest;
 
-/** Two attempts at one draft have the same key whatever tasks they cover, since only one of them can count. */
-export function keyOf({ snapshotId, contextId, scope }: CheckRequest) {
+/**
+ * Two attempts at one draft have the same key whatever tasks they cover, since only one of them can count. What a test
+ * may do is in the context that the ID is of.
+ */
+export function keyOf({ snapshotId, contextId, scope }: CheckRequest<Scoped["scope"]>) {
   const selected = scope.kind === "test" ? [scope.root, scope.caseId ?? null] : [];
   const what = scope.kind === "save" ? [String(scope.draft)] : selected;
   return digestOf(JSON.stringify(["quasit saved check", snapshotId, contextId, scope.kind, ...what]));

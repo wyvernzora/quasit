@@ -536,7 +536,8 @@ the connections. It gives two ways to a check, which share one queue:
   again too, unless it still has to wait after its last failure. If the context changed since the save, the check is
   of every task.
 - `selections.check` answers a test or a review of one exact snapshot, whatever the draft is by then. Equal
-  requests share one check. A caller that goes away leaves its pin until the check has ended.
+  requests share one check. A caller that goes away leaves its pin until the check has ended. A test is asked for
+  by its `root`, what it `may` really do and what it is `given`, as for [its start](#starts-of-runs-of-saved-tasks).
 
 `close()` ends both. A server that stops calls it first, which starts no other check, then closes its `TaskPreparer`,
 which ends the check that runs, then waits for what `close()` gave, and closes its stores last. No claim of a check
@@ -577,11 +578,14 @@ No transaction is open during steps 3, 5 and 6.
 | Answer        | Meaning                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------- |
 | `checked`     | The report. With nothing wrong it has a `validation`, whose `outstanding` is yet to accept. |
-| `refused`     | The actor may not ask, or the snapshot does not have the task, or the task not the case.    |
+| `refused`     | The actor may not ask, or there can be no such test: see below.                             |
 | `stale`       | The snapshot is gone, or something that the check was made from has changed.                |
 | `expired`     | The pin of the request ran out.                                                             |
 | `busy`        | Too many wait, the checks are closed, or an attempt at the same that nobody ended holds.    |
 | `unavailable` | The host failed or a limit was reached, with a `reason` if it is known.                     |
+
+A test is `refused` as an `unknown member` where the snapshot does not have the task, or the task not the case, and as
+`malformed` where no request to start it could say the same.
 
 `unavailable` says nothing of the content and is never stored as a verdict. A process that died, a timeout, a full
 heap, a preparation that failed and an answer that does not cover the scope all come to it. Tasks and cases in a
@@ -645,14 +649,14 @@ of 31 MB does so for a quarter of a second, since its links are read there.
 `applySavedTables` creates all tables of saved versions. Start-up does not call it. All times are by the database's
 clock.
 
-| Table                   | What it holds                                         | For how long                                              |
-| ----------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
-| `quasit_draft_check`    | The check that the draft waits for.                   | Until it has finished.                                    |
-| `quasit_draft_feedback` | The report on the newest save that was checked.       | Until the next one replaces it.                           |
-| `quasit_selection_pin`  | One request for a test or a review, and its snapshot. | Until it is answered, or an hour.                         |
-| `quasit_check_attempt`  | The claim of a check.                                 | Until it ends, or two minutes.                            |
-| `quasit_validation`     | The evidence of a test or review with nothing wrong.  | For good. It allows decisions for an hour from its claim. |
-| `quasit_abi_recheck`    | Which check was accepted for code that is live.       | For good, and the evidence of that check with it.         |
+| Table                   | What it holds                                        | For how long                                              |
+| ----------------------- | ---------------------------------------------------- | --------------------------------------------------------- |
+| `quasit_draft_check`    | The check that the draft waits for.                  | Until it has finished.                                    |
+| `quasit_draft_feedback` | The report on the newest save that was checked.      | Until the next one replaces it.                           |
+| `quasit_selection_pin`  | One request for one exact test or a review.          | Until it is answered, or an hour.                         |
+| `quasit_check_attempt`  | The claim of a check.                                | Until it ends, or two minutes.                            |
+| `quasit_validation`     | The evidence of a test or review with nothing wrong. | For good. It allows decisions for an hour from its claim. |
+| `quasit_abi_recheck`    | Which check was accepted for code that is live.      | For good, and the evidence of that check with it.         |
 
 - What a finished check stores is one transaction. If the connection is lost before Postgres answers its `COMMIT`,
   nobody is told a result, and either all of it is stored or nothing.
@@ -801,8 +805,7 @@ admitted. What fails in the last one rejects, and has to roll all of it back. `c
 be made again, which then admits the run or names what refuses it. Nobody gets a run queued of what was live before.
 
 A test is queued apart, in `test-runs`, occupies no workflow, and rests on a check of its own that has the
-[digests](src/saved/admit/test-digests.ts) of what it may do and of its answers. No check is told of these digests yet,
-so no test can be admitted outside the tests of this package.
+[digests](src/saved/admit/test-digests.ts) of what it may do and of its answers.
 
 An answer that a test is given is `recorded` for one input or a `mock` for any. A call gets the one that was recorded for
 its very input, where the order of the members and the sign of a zero count too, or else the `mock`, in whatever order

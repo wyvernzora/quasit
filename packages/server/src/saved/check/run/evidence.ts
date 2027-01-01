@@ -2,7 +2,7 @@ import { encodeJson } from "../../../durable/encode-json.js";
 import type { Digest, ObjectId } from "../../identity/ids.js";
 import { preparationAbis } from "../../prepare/product.js";
 import { type CheckContext, checkersVersion, contextIdOf } from "../context.js";
-import type { CheckRequest } from "../queue.js";
+import type { ReviewScope, TestedMembers } from "../queue.js";
 import { type CheckReport, isSound, type UnresolvedEdge } from "../result.js";
 import type { CheckSubject } from "../subject.js";
 
@@ -79,8 +79,11 @@ export interface EvidenceRow {
   readonly expiresAt: number;
 }
 
-/** What someone wants evidence of. */
-export type AskedSubject = Pick<CheckRequest, "snapshotId" | "scope">;
+/** What someone wants evidence of. What a test may do is not asked here: the context of the evidence says it. */
+export interface AskedSubject {
+  readonly snapshotId: string;
+  readonly scope: TestedMembers | ReviewScope;
+}
 
 const saysOfRow = ({ subject, context, expiresAt }: CheckEvidence, row: EvidenceRow) =>
   subject.attemptId === row.id &&

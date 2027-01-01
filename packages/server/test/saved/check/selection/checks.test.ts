@@ -4,9 +4,9 @@ import { codes } from "@quasit/core";
 
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
-import { collected, selectionOf } from "../../../support/saved/checking.js";
+import { askedTest, collected, selectionOf } from "../../../support/saved/checking.js";
 import { checkedAs, checker, checkWorkspace, heldChecker, staying } from "../../../support/saved/checks.js";
-import { id } from "../../../support/saved/saving.js";
+import { id, version } from "../../../support/saved/saving.js";
 import { withPostgres } from "../../../support/store/database.js";
 
 const hourMs = 3_600_000;
@@ -76,6 +76,32 @@ withPostgres("the checks of selections", (url, databaseName) => {
     expect(held.subjects[0]?.snapshotId).toBe(snapshotId);
   });
 
+  it("are of one test alone, by what it may really do and the answers that it is given", async () => {
+    const { workspace, snapshotId, tasks } = await withTasks("a");
+    const root = tasks[0] ?? id("");
+    const send = { kind: "connection", id: id("c1"), tool: "send" } as const;
+    const grant = { provider: "a", model: "b", maxRequests: 1, maxTokens: 1 };
+    const tests = [
+      askedTest(root),
+      askedTest(root, { may: { live: [send], modelGrants: [] } }),
+      askedTest(root, { may: { live: [], modelGrants: [{ taskId: root, version: version("v1"), ...grant }] } }),
+      askedTest(root, { given: { input: {}, answers: [{ target: send, kind: "mock", output: {} }] } }),
+    ];
+    const held = heldChecker();
+    const { selections } = workspace.checks(held.check);
+    const waiting = [...tests, ...tests].map(test => selections.check(selectionOf("ann", snapshotId, test), staying()));
+    await pinned(workspace, waiting.length);
+    for (const at of tests.keys()) {
+      void held.begun(at).then(subject => {
+        held.answer(at, checkedAs(subject));
+      });
+    }
+    const results = await Promise.all(waiting);
+    const made = results.map(result => (result.state === "checked" ? result.validation?.validationId : result.state));
+    expect(new Set(made).size).toBe(tests.length);
+    expect(made.slice(0, tests.length)).toEqual(made.slice(tests.length));
+  });
+
   it("give a result to nobody who may not have it by then, whoever shares the check", async () => {
     const { workspace, snapshotId } = await withTasks("a");
     const held = heldChecker();
@@ -122,7 +148,7 @@ withPostgres("the checks of selections", (url, databaseName) => {
     const held = heldChecker();
     const prepare = vi.fn(() => Promise.resolve());
     const { selections } = workspace.checks(held.check, { prepare });
-    const scope = { kind: "test", root: tasks[0] ?? id("") } as const;
+    const scope = askedTest(tasks[0] ?? id(""));
     const before = selections.check(selectionOf("ben", snapshotId, scope), staying());
     const subject = await held.begun(0);
     const waiting = selections.check(selectionOf("ann", snapshotId), staying());
@@ -187,7 +213,7 @@ withPostgres("the checks of selections", (url, databaseName) => {
     const { selections } = workspace.checks(held.check);
     const ask = (at: number) => {
       const root = tasks[at] ?? id("");
-      return selections.check(selectionOf("ann", snapshotId, { kind: "test", root }), staying());
+      return selections.check(selectionOf("ann", snapshotId, askedTest(root)), staying());
     };
     const first = ask(0);
     await held.begun(0);

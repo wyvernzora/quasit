@@ -7,6 +7,7 @@ import type { CheckJob } from "../../../src/saved/check/job.js";
 import { preparer, startedProcesses } from "../../support/processes.js";
 import { reportOf, verdicts } from "../../support/saved/reports.js";
 import { id } from "../../support/saved/saving.js";
+import { testOf } from "../../support/saved/subjects.js";
 import { callOf, type GivenSelection, interfaceOf, selection, toolCall } from "../../support/saved/selections.js";
 import { stored } from "../../support/saved/stored-task.js";
 
@@ -104,7 +105,7 @@ it.each<[string, GivenSelection, string, string]>([
 
 it("a report is held to the subject that the caller keeps", async () => {
   const tasks = preparer();
-  const { subject, ...sent } = selection({ tasks: { a: {}, b: {} }, scope: { kind: "test", root: "a" as never } });
+  const { subject, ...sent } = selection({ tasks: { a: {}, b: {} }, scope: testOf("a") });
   expect(await tasks.check({ ...sent, subject })).toMatchObject({ report: { tasks: [{ taskId: "a" }] } });
   const asked = { ...subject, tasks: subject.tasks.map(task => ({ ...task })) };
   const result = tasks.check({ ...sent, subject: asked });

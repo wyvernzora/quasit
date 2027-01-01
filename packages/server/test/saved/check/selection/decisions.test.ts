@@ -8,7 +8,13 @@ import {
 } from "../../../../src/saved/check/selection/decisions.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask } from "../../../support/durable/saves.js";
-import { checkingWorkspace, type CheckingWorkspace, collected, selectionOf } from "../../../support/saved/checking.js";
+import {
+  askedTest,
+  checkingWorkspace,
+  type CheckingWorkspace,
+  collected,
+  selectionOf,
+} from "../../../support/saved/checking.js";
 import { id } from "../../../support/saved/saving.js";
 import { withPostgres } from "../../../support/store/database.js";
 
@@ -49,7 +55,7 @@ withPostgres("a selection that someone wants checked", (url, databaseName) => {
 
   it("is pinned once for each request, and never follows the draft", async () => {
     const { workspace, snapshotId, a, caseId } = await withSelection();
-    const scope = { kind: "test", root: a, caseId } as const;
+    const scope = askedTest(a, { given: { caseId } });
     const first = await held(workspace, selectionOf("ann", snapshotId, scope));
     const second = await held(workspace, selectionOf("ben", snapshotId, scope));
     expect(second.request).toEqual(first.request);
@@ -66,10 +72,10 @@ withPostgres("a selection that someone wants checked", (url, databaseName) => {
     const { workspace, snapshotId, a, b, caseId } = await withSelection();
     const unknown = { state: "refused", reason: "unknown member" };
     for (const scope of [
-      { kind: "test", root: id("gone") },
-      { kind: "test", root: b, caseId },
-      { kind: "test", root: a, caseId: "gone" },
-    ] as const) {
+      askedTest(id("gone")),
+      askedTest(b, { given: { caseId } }),
+      askedTest(a, { given: { caseId: "gone" } }),
+    ]) {
       expect(await hold(workspace, selectionOf("ann", snapshotId, scope))).toEqual(unknown);
     }
     expect(await hold(workspace, selectionOf("eve", "gone"))).toEqual({ state: "refused", reason: "unauthorized" });

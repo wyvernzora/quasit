@@ -78,7 +78,7 @@ const prepareHeld = `
   INSERT INTO quasit_task_attempt (version_id, abi, failures, reason) VALUES ('held version', 'other', 1, 'failed')`;
 
 const pinUntil = (expiry: string) =>
-  `INSERT INTO quasit_selection_pin VALUES ('pin', 'actor', 'held', 'context', 'review', NULL, NULL, ${expiry})`;
+  `INSERT INTO quasit_selection_pin VALUES ('pin', 'actor', 'held', 'context', 'review', NULL, NULL, NULL, NULL, ${expiry})`;
 
 const checkUntil = (expiry: number) =>
   `INSERT INTO quasit_check_attempt VALUES ('key', 'id', 'held', '', ${String(expiry)})`;

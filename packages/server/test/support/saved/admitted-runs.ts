@@ -7,16 +7,16 @@ import type { RunSelectors, SelectedTask } from "../../../dist/durable/admission
 import { inTransaction } from "../../../dist/durable/admission/transaction.js";
 import { sealedInputReader } from "../../../dist/durable/history/input.js";
 import { openSealedReads } from "../../../dist/durable/history/read-pool.js";
-import type { ExplicitScope } from "../../../dist/saved/check/queue.js";
 import type { CheckEvidence } from "../../../dist/saved/check/run/evidence.js";
 import { evidenceCodec } from "../../../dist/saved/check/run/stored-evidence.js";
+import type { CheckSelection } from "../../../dist/saved/check/selection/decisions.js";
 import { SavedRunReader, type SavedRunReaderOptions } from "../../../dist/saved/read/reader.js";
 import type { Queryable } from "../../../dist/store/queryable.js";
 import { admissionOf, insertAdmission } from "../../../dist/store/saved/admitted/runs.js";
 import type { decisions } from "../durable/decisions.js";
 import { createTask } from "../durable/saves.js";
 
-import { selectionOf } from "./checking.js";
+import { askedTest, selectionOf } from "./checking.js";
 import { staying } from "./checks.js";
 import { openedWorkspace } from "./opened-checks.js";
 import { id } from "./saving.js";
@@ -86,7 +86,7 @@ export async function admittingWorkspace(
   const caseId = result.cases.find(({ name }) => name === "one")?.caseId ?? "";
 
   /** The evidence of a real check of this scope. */
-  async function checked(scope: ExplicitScope) {
+  async function checked(scope: CheckSelection["scope"]) {
     const answer = await server.selections.check(selectionOf("ann", result.draftId, scope), staying());
     expect(answer).toMatchObject({ state: "checked" });
     const rows = (await workspace.evidence()).map(({ evidence }) => evidenceCodec.decode(evidence as Uint8Array));
@@ -127,7 +127,7 @@ export async function admittingWorkspace(
 
   /** What a test of the root with its first case is admitted with. */
   async function testSelectors() {
-    const evidence = await checked({ kind: "test", root, caseId });
+    const evidence = await checked(askedTest(root, { given: { caseId } }));
     const one = evidence.subject.cases.find(member => member.id === caseId);
     const { test } = evidence.context;
     if (!one || !test) {

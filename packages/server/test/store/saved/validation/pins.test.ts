@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { codes } from "@quasit/core";
 
-import type { ObjectId } from "../../../../src/saved/identity/ids.js";
+import { testOf } from "../../../support/saved/subjects.js";
 import { acquirePin, readPin, releasePin, removeExpiredPins } from "../../../../src/store/saved/validation/pins.js";
 import { withPostgres } from "../../../support/store/database.js";
 import { inTransaction } from "../fixture.js";
@@ -127,11 +127,17 @@ withPostgres("the pins of selected snapshots", url => {
   it("reject when what is stored cannot be read", async () => {
     const { session } = await pinTables(url());
     const pinId = await acquired(session, testPin);
-    const update = "UPDATE quasit_selection_pin SET scope = 'save'";
-    await expect(session.query(update)).rejects.toMatchObject({ constraint: "quasit_selection_pin_scope" });
+    const updates = ["scope = 'save'", "permissions = NULL", "fixtures = NULL"].map(
+      change => `UPDATE quasit_selection_pin SET ${change}`,
+    );
+    for (const update of updates) {
+      await expect(session.query(update)).rejects.toMatchObject({ constraint: "quasit_selection_pin_scope" });
+    }
     await session.query("ALTER TABLE quasit_selection_pin DROP CONSTRAINT quasit_selection_pin_scope");
-    await session.query(update);
-    await expect(readPin(session, pinId)).rejects.toMatchObject({ code: codes.internal });
+    for (const update of updates.toReversed()) {
+      await session.query(update);
+      await expect(readPin(session, pinId)).rejects.toMatchObject({ code: codes.internal });
+    }
   });
 
   it("refuse a lifetime of nothing", async () => {
@@ -143,7 +149,7 @@ withPostgres("the pins of selected snapshots", url => {
 
   it.each([
     ["actor", { ...testPin, actor: lone }],
-    ["case", pinOf({ kind: "test", root: "task-a" as ObjectId, caseId: lone })],
+    ["case", pinOf(testOf("task-a", lone))],
   ])("refuse a pin whose %s would not be stored as it was given", async (_, pin) => {
     const { session } = await pinTables(url());
     await expect(acquire(session, pin)).rejects.toMatchObject({ code: codes.invalid });

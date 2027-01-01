@@ -11,6 +11,7 @@ import {
   SavedCheckQueue,
 } from "../../../src/saved/check/queue.js";
 import type { ObjectId } from "../../../src/saved/identity/ids.js";
+import { testOf } from "../../support/saved/subjects.js";
 
 const never = new AbortController().signal;
 const id = (name: string) => name as ObjectId;
@@ -29,10 +30,10 @@ const review = (snapshotId: string, contextId = "context"): CheckRequest => ({
   contextId,
   scope: { kind: "review" },
 });
-const testOf = (root: string, caseId?: string): CheckRequest => ({
+const testRequest = (root: string, caseId?: string): CheckRequest => ({
   snapshotId: "tested",
   contextId: "context",
-  scope: { kind: "test", root: id(root), ...(caseId !== undefined && { caseId }) },
+  scope: testOf(root, caseId),
 });
 
 /** A queue whose worker holds every execution until the test ends it. */
@@ -118,11 +119,11 @@ test("only an exact duplicate shares an execution", async () => {
     review("one"),
     review("one", "changed context"),
     review("two"),
-    testOf("one"),
-    testOf("one", ""),
-    testOf("one", "null"),
-    testOf("one", "case"),
-    testOf("two", "case"),
+    testRequest("one"),
+    testRequest("one", ""),
+    testRequest("one", "null"),
+    testRequest("one", "case"),
+    testRequest("two", "case"),
     { ...save(1, tasks(["a", "b"])), snapshotId: "one" },
   ];
   const reordered = { ...save(1, tasks(["b", "a", "b"])), snapshotId: "one" };
@@ -188,7 +189,7 @@ test("a full queue refuses new tests and reviews until the running check has end
   const second = ask(review("two"));
   const joined = ask(review("two"));
   await expect(ask(review("three"))).resolves.toEqual({ status: "busy" });
-  await expect(ask(testOf("root"))).resolves.toEqual({ status: "busy" });
+  await expect(ask(testRequest("root"))).resolves.toEqual({ status: "busy" });
   expect(order()).toEqual(["one"]);
   running().resolve("checked");
   await first;

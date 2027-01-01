@@ -5,6 +5,8 @@ import { codes, QuasitError } from "@quasit/core";
 
 import type { ObjectId } from "../identity/ids.js";
 
+import type { TestContext } from "./context.js";
+
 /** The tasks that a save asks feedback on, or `all` where which ones it affects is not known. */
 export type SaveCoverage =
   | "all"
@@ -18,11 +20,22 @@ export interface SaveScope {
   readonly coverage: SaveCoverage;
 }
 
-export type ExplicitScope =
-  /** Everything that `root` reaches, for one test case where `caseId` is given. */
-  | { readonly kind: "test"; readonly root: ObjectId; readonly caseId?: string }
-  /** The whole snapshot. */
-  | { readonly kind: "review" };
+/** Everything that `root` reaches, for one test case where `caseId` is given. */
+export interface TestedMembers {
+  readonly kind: "test";
+  readonly root: ObjectId;
+  readonly caseId?: string;
+}
+
+/** The whole snapshot. */
+export type ReviewScope = Readonly<Record<"kind", "review">>;
+
+/** One exact test. Another that may do something else, or is given other answers, needs a check of its own. */
+export interface TestScope extends TestedMembers {
+  readonly test: TestContext;
+}
+
+export type ExplicitScope = TestScope | ReviewScope;
 
 export interface CheckRequest<Scope = SaveScope | ExplicitScope> {
   readonly snapshotId: string;
@@ -82,8 +95,9 @@ function ownScope(scope: SaveScope | ExplicitScope): SaveScope | ExplicitScope {
       return { kind: "save", draft, coverage: { changed, callers } };
     }
     case "test": {
-      const { root, caseId } = scope;
-      return { kind: "test", root, ...(caseId !== undefined && { caseId }) };
+      const { root, caseId, test } = scope;
+      const { permissions, fixtures } = test;
+      return { kind: "test", root, ...(caseId !== undefined && { caseId }), test: { permissions, fixtures } };
     }
     case "review":
       return { kind: "review" };

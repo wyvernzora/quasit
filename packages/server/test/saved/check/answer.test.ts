@@ -5,7 +5,7 @@ import type { ExplicitScope, SaveScope } from "../../../src/saved/check/queue.js
 import { type CheckReport, isClean, isSound, taskVerdict } from "../../../src/saved/check/result.js";
 import type { Digest } from "../../../src/saved/identity/ids.js";
 import { id } from "../../support/saved/saving.js";
-import { type Calls, cleanCase, cleanTask, subjectParts } from "../../support/saved/subjects.js";
+import { type Calls, cleanCase, cleanTask, subjectParts, testOf } from "../../support/saved/subjects.js";
 
 const none = { findings: [], omitted: 0 };
 const whole: CheckReport = {
@@ -52,7 +52,7 @@ test("a save is answered by its tasks that the snapshot still has, or by more", 
 });
 
 test("a test is answered by its root and its case", () => {
-  const scope = { kind: "test", root: id("a"), caseId: "case of a" } as const;
+  const scope = testOf("a", "case of a");
   const report = { ...whole, tasks: [cleanTask("a")], cases: [cleanCase("a")] };
   expect(read(report, scope)).toEqual(report);
   expect(read({ ...report, tasks: [cleanTask("b")] }, scope)).toBeUndefined();
@@ -67,7 +67,7 @@ test.each<[string, Calls, readonly string[]]>([
 ])("a report has every task that its roots reach over %s", (_name, calls, names) => {
   const [root = ""] = names;
   for (const scope of [
-    { kind: "test", root: id(root) },
+    testOf(root),
     { kind: "save", draft: 2n, coverage: { changed: [id(root)], callers: [] } },
   ] as const) {
     const subject = subjectParts(scope, calls);
@@ -94,7 +94,7 @@ test("where the calls of a task are not known a save covers all, and the task is
   expect(answer(reportOn("a", "b", "c"))).toBeUndefined();
   expect(answer({ ...reported, tasks: [cleanTask("a"), unread] })).toBeUndefined();
   const tested = { ...reported, tasks: [cleanTask("a"), unread] };
-  expect(answer(tested, subjectParts({ kind: "test", root: id("a") }, calls))).toEqual(tested);
+  expect(answer(tested, subjectParts(testOf("a"), calls))).toEqual(tested);
 });
 
 test("a report that is too large as a whole is no answer", () => {

@@ -13,7 +13,7 @@ import { readEvidence } from "../../../src/store/saved/validation/evidence.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { startedProcesses } from "../../support/processes.js";
-import { selectionOf } from "../../support/saved/checking.js";
+import { askedTest, selectionOf } from "../../support/saved/checking.js";
 import { staying } from "../../support/saved/checks.js";
 import { openedWorkspace } from "../../support/saved/opened-checks.js";
 import { verdicts } from "../../support/saved/reports.js";
@@ -164,7 +164,7 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     };
     const first = review(result.draftId);
     await isBegun.promise;
-    const testOfCallee = { kind: "test", root: id(b.taskId) } as const;
+    const testOfCallee = askedTest(id(b.taskId));
     const test = () => server.selections.check(selectionOf("ben", result.draftId, testOfCallee), staying());
     const second = test();
     await vi.waitFor(async () => {
@@ -210,7 +210,7 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     const { pool } = workspace;
     const testOfCaller = { kind: "test", root: id(a.taskId) } as const;
     await review(result.draftId);
-    await server.selections.check(selectionOf("ann", result.draftId, testOfCaller), staying());
+    await server.selections.check(selectionOf("ann", result.draftId, askedTest(testOfCaller.root)), staying());
     const stored = await workspace.evidence();
     const [full, test] = ["full", "test"].map(scope => {
       const row = stored.find(one => one.scope === scope);
@@ -230,7 +230,8 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     const write = (validationId: string, bytes: Uint8Array) =>
       pool.query("UPDATE quasit_validation SET evidence = $2 WHERE id = $1", [validationId, bytes]);
     const damaged = { message: "Stored evidence is not of what it is stored for" };
-    expect(await Promise.all(scopes.map(read))).toEqual([{ kind: "review" }, testOfCaller]);
+    const { test: digests } = evidenceCodec.decode(test.bytes).context;
+    expect(await Promise.all(scopes.map(read))).toEqual([{ kind: "review" }, { ...testOfCaller, test: digests }]);
     await write(full.id, test.bytes);
     await write(test.id, full.bytes);
     for (const one of scopes) {
@@ -279,7 +280,7 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     // Its caller may be told nothing, once the stores are closed.
     const running = Promise.allSettled([review(result.draftId)]);
     await isBegun.promise;
-    const testOfCallee = { kind: "test", root: id(b.taskId) } as const;
+    const testOfCallee = askedTest(id(b.taskId));
     const waiting = server.selections.check(selectionOf("ben", result.draftId, testOfCallee), staying());
     await vi.waitFor(async () => {
       expect(await workspace.pins()).toHaveLength(2);
