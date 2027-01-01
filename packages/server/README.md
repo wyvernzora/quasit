@@ -808,7 +808,8 @@ Of two changes that saw the same activation one is made, and the other one is a 
 ### Installation of what is live
 
 `installLive` in `src/saved/install/` holds the connections of the live settings, by their IDs, and the gates over
-them. Nothing calls it yet. It gets `decide` of the stores that hold the lock, and a change gets its `gates`.
+them. Nothing calls it yet. It gets `decide` of the stores that hold the lock, and a change gets its `gates`. So does a
+publication, which closes workflows alone.
 
 - **At the start** it reads what is live in a decision, with the credentials stored beside it, and opens the rules for
   all runs, every workflow that is there and every connection that may be used. Until then all is shut. Nothing about
@@ -871,8 +872,8 @@ the lock is lost.
 
 A review is what one actor looked at and accepted before other code becomes live: a saved draft to publish, or what
 an earlier activation made live to roll back to. `src/saved/review/` opens, examines and acknowledges one.
-`src/saved/publish/` decides under the lock whether it still allows what it was made for. Nothing calls either yet,
-and nothing writes the activation.
+`src/saved/publish/` decides under the lock whether it still allows what it was made for, and makes its candidate live.
+Nothing calls either yet.
 
 ### Order of a review
 
@@ -893,7 +894,29 @@ and nothing writes the activation.
 4. `acknowledge` takes the IDs of what the review requires: each tool that could not be asked and was only checked
    against an assumed interface. A finding, a broken workflow or a case without a pass is never among them.
 5. `acceptPublication` reads the command to publish or to roll back, with a message that may be empty and has at
-   most 65,536 bytes. `readBasis` reads what never changes, and `selectReviewed` then decides.
+   most 65,536 bytes. `publish` [carries it out](#order-of-a-publication).
+
+Once something became live by a review, it is never over. Opening it again, examining it and acknowledging then name
+the activation that came of it, and another command that goes by it is a `conflict`.
+
+### Order of a publication
+
+A rollback goes the same way. It makes the code of an earlier activation live beside the settings of now.
+
+1. `readBasis` reads what the review rests on, which never changes, and `selectReviewed` decides whether it still
+   allows the command. Whatever it does not allow is answered here, before anything is closed.
+2. Outside any decision the workflows are judged again, which says which of them do something else with the candidate.
+   Just [their gates](#installation-of-what-is-live) close. They open again like those of a change of the settings.
+3. A second decision locks the workspace and selects again, by what is so then. It compares the names of the secrets
+   that have a value, and locks the counters of the workflows. The judgement is not made again: the snapshots and the
+   settings that it rests on never change, and what is live, the context and these names were just compared.
+4. It stores the receipt, the activation, the counters, what is live with the sequence of the code, and the result.
+   The activation names the review, its actor and the message, and has the evidence that the review was finished with.
+   The draft, the settings, the secrets and the work that has started are left alone. After an `UnknownCommitError`
+   the same command tells the next owner what became of it.
+
+Of two commands that go by what is live now one is carried out, be it a publication, a rollback or a change of the
+settings. The other one is a `conflict`.
 
 ### What the last decision compares
 
@@ -902,7 +925,7 @@ review and the clock, the context, the snapshot of the activation to go back to,
 
 | Answer      | When                                                                                                 |
 | ----------- | ---------------------------------------------------------------------------------------------------- |
-| `ready`     | The candidate may become live, beside the settings that are live.                                    |
+| `ready`     | The candidate may become live, beside the settings that are live. `publish` never answers this.      |
 | `completed` | The command was carried out. The result is that of then, and the heads are those of now.             |
 | `pending`   | The command was begun and has no result yet.                                                         |
 | `conflict`  | The `reason` is what differs: what is live, the target, the context, an item that was not accepted.  |
@@ -928,9 +951,9 @@ review of each publication and each rollback, which the database holds to the sa
 evidence of a finished review, and each review to one.
 
 A review holds its snapshot for an hour, or until the evidence of its check expires if that is before. It ends when
-its row is deleted. `removeExpiredReviews` does so at each opening, and leaves those that an activation used. Whoever
-deletes stamps of the draft calls it first, and keeps every stamp above the lowest `draft_seq` of the reviews
-without an activation. Nothing deletes stamps yet.
+its row is deleted, which `removeExpiredReviews` does at each opening. One that an activation used keeps its row, and
+so its snapshot, for good. Whoever deletes stamps of the draft calls it first, and keeps every stamp above the lowest
+`draft_seq` of the reviews without an activation. Nothing deletes stamps yet.
 
 ## Progress of polls
 
