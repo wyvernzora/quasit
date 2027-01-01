@@ -4,21 +4,14 @@ import type { ConnectionDriver, Secrets } from "@quasit/connections";
 
 import { gateIds } from "../../../src/saved/activate/decide/gates.js";
 import { installLive, type LiveInstallation } from "../../../src/saved/install/live.js";
+import type { LiveReads } from "../../../src/saved/install/read.js";
 import { sealedSecretStore } from "../../../src/sealing/secret-store.js";
 import { connectionDrivers } from "../../../src/server/drivers.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { postgresSecretStore } from "../../../src/store/secrets/store.js";
 import type { decisions } from "../durable/decisions.js";
 
-import {
-  completed,
-  madeBy,
-  mail,
-  type OperatingWorkspace,
-  operatingWorkspace,
-  secretKey,
-  token,
-} from "./operations.js";
+import { completed, madeBy, mail, operatingWorkspace, secretKey, token } from "./operations.js";
 
 /** One connection that was built. */
 interface Counted {
@@ -102,9 +95,9 @@ export const isReady = (installation: LiveInstallation, gate: string) => {
 };
 
 /** Install what is live as the server does that holds the lock of these stores. */
-export async function installOn({ operating }: OperatingWorkspace, { decide }: Pick<typeof operating, "decide">) {
+export async function installOn({ decide }: Pick<LiveReads, "decide">) {
   const secretsOf = (session: Queryable) => sealedSecretStore(postgresSecretStore(session), secretKey);
-  const installation = await installLive({ ...operating, decide, secretsOf });
+  const installation = await installLive({ decide, secretsOf });
   onTestFinished(() => installation.close());
   return installation;
 }
@@ -115,6 +108,6 @@ export async function installedWorkspace(url: string, opening: Pick<ReturnType<t
   const workspace = await operatingWorkspace(url, opening);
   const { result } = completed(await workspace.change([mail, { ...mail, name: "open", auth: null }, token]));
   const [mailId = "", openId = ""] = madeBy(result);
-  const installation = await installOn(workspace, workspace.operating);
+  const installation = await installOn(workspace.operating);
   return { ...workspace, transport, mailId, openId, installation };
 }

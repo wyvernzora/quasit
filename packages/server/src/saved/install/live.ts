@@ -5,22 +5,26 @@ import { gateIds } from "../activate/decide/gates.js";
 import { LiveConnections, type UnbuiltConnection } from "./connections.js";
 import {
   type Built,
+  type ChangeOutcome,
+  type GateCloser,
+  type PendingInstallation,
   type Preparation,
-  type Replacement,
   type ResourceGates,
   resourceGates,
   type Target,
 } from "./gates.js";
-import { liveGates, type LiveReads, readLive } from "./read.js";
+import { liveGates, type LiveReads, type LiveSettings, readLive } from "./read.js";
 
 /** What is open, and the connections behind it, of the settings that are live. */
 export interface LiveInstallation {
+  /** What a change of the settings closes its gates with. It is then installed here, once it has committed. */
+  readonly gates: GateCloser;
   /**
    * Prepare work on every dependency of `closure`, which are IDs of `gateIds`. It holds the connections among them, by
    * their IDs, until it is released. Undefined when one of them is not ready.
    */
   readonly prepare: (closure: readonly string[]) => (Preparation & IdentifiedLease) | undefined;
-  /** Install what is still shut, and try each connection again that could not be built. Rejects if nothing was read. */
+  /** Install what is still shut, and try each connection again that could not be built. Rejects if what it needs cannot be read. */
   readonly retry: () => Promise<void>;
   readonly state: () => LiveState;
   /**
@@ -31,25 +35,19 @@ export interface LiveInstallation {
 }
 
 export interface LiveState {
-  /** Whether what is live could not be read when it was last to be installed. What a change closed is then shut. */
+  /** Whether something that has committed is shut because what is live could not be read. It is read again soon. */
   readonly isUnread: boolean;
   /** The connections that may be used and could not be built. */
   readonly problems: readonly UnbuiltConnection[];
 }
 
-/** What was closed for one activation. */
-interface Change {
-  readonly replacement: Replacement;
-  /** What it has not opened yet. */
-  readonly shut: Set<string>;
-  isCommitted: boolean;
-}
+/** How long after a read that failed what is live is read again, for as long as something is shut that needs it. */
+const readAgainMs = 30_000;
 
 const connectionPrefix = gateIds.connection("");
-/** The connection that a gate is of, or nothing for another gate. */
-const connectionIdOf = (gate: string) =>
-  gate.startsWith(connectionPrefix) ? gate.slice(connectionPrefix.length) : undefined;
-const connectionIdsIn = (gates: Iterable<string>) => [...gates].flatMap(gate => connectionIdOf(gate) ?? []);
+const isOfConnection = (gate: string) => gate.startsWith(connectionPrefix);
+const connectionIdsIn = (gates: readonly string[]) =>
+  gates.filter(isOfConnection).map(gate => gate.slice(connectionPrefix.length));
 
 const nothingBuilt = { release: () => undefined };
 
@@ -57,25 +55,50 @@ class Installation implements LiveInstallation {
   readonly #reads: LiveReads;
   readonly #gates: ResourceGates = resourceGates();
   readonly #connections = new LiveConnections();
-  /** Those of which something is shut, the earlier first. */
-  readonly #changes = new Set<Change>();
   /** Two that install at once could each take what the other has built for its own. */
   readonly #queue = oneAtATime();
-  #isUnread = false;
+  readonly gates: GateCloser = { close: (generation, affected) => this.#close(generation, affected) };
+  /** There while what is live could not be read and is still needed. */
+  #readingAgain: NodeJS.Timeout | undefined;
   #isClosed = false;
 
   constructor(reads: LiveReads) {
     this.#reads = reads;
   }
 
-  /** Shut all that is live and have it installed. */
-  async open(affected: ReadonlyMap<string, Target>) {
+  /** Shut all that is live and install it. Nobody has this installation yet, so nothing else is installed meanwhile. */
+  async open(live: LiveSettings) {
     // Nobody is told the generation of a gate here.
-    const replacement = this.#gates.close(0, affected);
-    replacement.committed();
-    const present = [...affected].filter(([, target]) => target === "present");
-    this.#changes.add({ replacement, shut: new Set(present.map(([gate]) => gate)), isCommitted: true });
-    await this.#queue.run(() => this.#install());
+    this.#gates.close(0, liveGates(live)).committed();
+    await this.#install(live);
+  }
+
+  #close(generation: number, affected: ReadonlyMap<string, Target>): ChangeOutcome {
+    const replacement = this.#gates.close(generation, affected);
+    return {
+      committed: () => {
+        const gates = replacement.committed();
+        // Nothing goes back to what was before, so what is left without a target can go.
+        connectionIdsIn(gates.filter(gate => affected.get(gate) === "missing")).forEach(id => {
+          this.#connections.drop(id);
+        });
+        this.#connections.forgetProblems(connectionIdsIn(gates));
+        if (gates.length > 0) {
+          this.#installSoon();
+        }
+      },
+      // An earlier change can be the only one able to open what this one leaves shut.
+      rolledBack: () => {
+        if (replacement.rolledBack().length > 0) {
+          this.#installSoon();
+        }
+      },
+    };
+  }
+
+  /** Nobody waits for it, and `state` tells what came of it. */
+  #installSoon() {
+    this.#queue.run(() => this.#install()).catch(() => undefined);
   }
 
   prepare(closure: readonly string[]) {
@@ -91,49 +114,42 @@ class Installation implements LiveInstallation {
 
   retry() {
     return this.#queue.run(() => {
-      this.#connections.problems().forEach(({ connectionId }) => {
-        this.#connections.forgetProblem(connectionId);
-      });
+      this.#connections.forgetProblems(this.#connections.problems().map(({ connectionId }) => connectionId));
       return this.#install();
     });
   }
 
   state() {
-    return { isUnread: this.#isUnread, problems: this.#connections.problems() };
+    return { isUnread: this.#readingAgain !== undefined, problems: this.#connections.problems() };
   }
 
   close() {
     this.#isClosed = true;
+    this.#readAgain(false);
     return this.#connections.close();
   }
 
-  /** Open what the committed changes have shut. Each can only open what no later change has shut since. */
-  async #install() {
-    // Not what commits while this waits: that is not in what was read before.
-    const committed = [...this.#changes].filter(({ isCommitted }) => isCommitted);
-    for (const change of committed) {
-      for (const gate of change.shut) {
-        if (connectionIdOf(gate) === undefined) {
-          await this.#open(change, gate, () => nothingBuilt);
-        }
-      }
+  /** Open what has committed and is shut, from `given` or else from what is live now. */
+  async #install(given?: LiveSettings) {
+    // Before the read, since what commits after it is not in it.
+    const pending = this.#gates.pending();
+    for (const one of pending.filter(({ id }) => !isOfConnection(id))) {
+      await this.#open(one, () => nothingBuilt);
     }
-    if (committed.some(({ shut }) => connectionIdsIn(shut).length > 0)) {
-      await this.#installConnections(committed);
+    // One that could not be built is not tried again until a change closes it or somebody asks.
+    const refused = new Set(this.#connections.problems().map(({ connectionId }) => gateIds.connection(connectionId)));
+    const shut = new Map(
+      pending.filter(({ id }) => isOfConnection(id) && !refused.has(id)).map(one => [one.id, one] as const),
+    );
+    if (shut.size === 0) {
+      this.#readAgain(false);
+      return;
     }
-    for (const change of committed.filter(({ shut }) => shut.size === 0)) {
-      this.#changes.delete(change);
-    }
-  }
-
-  async #installConnections(committed: readonly Change[]) {
-    const { settings, secrets } = await this.#read();
-    for (const change of committed) {
-      for (const connection of settings.connections) {
-        const gate = gateIds.connection(connection.id);
-        if (change.shut.has(gate)) {
-          await this.#open(change, gate, () => this.#connections.install(connection, secrets));
-        }
+    const { settings, secrets } = given ?? (await this.#read());
+    for (const connection of settings.connections) {
+      const one = shut.get(gateIds.connection(connection.id));
+      if (one) {
+        await this.#open(one, () => this.#connections.install(connection, secrets));
       }
     }
   }
@@ -141,18 +157,29 @@ class Installation implements LiveInstallation {
   async #read() {
     try {
       const live = await readLive(this.#reads);
-      this.#isUnread = false;
+      this.#readAgain(false);
       return live;
     } catch (error) {
-      this.#isUnread = true;
+      this.#readAgain(true);
       throw error;
     }
   }
 
-  async #open({ replacement, shut }: Change, gate: string, build: () => Built) {
-    // The connection is held before its gate opens, so that nobody who finds it open gets the one before.
-    if (!this.#isClosed && (await replacement.install(gate, async () => Promise.resolve(build())))) {
-      shut.delete(gate);
+  #readAgain(isNeeded: boolean) {
+    clearTimeout(this.#readingAgain);
+    this.#readingAgain = undefined;
+    if (isNeeded && !this.#isClosed) {
+      this.#readingAgain = setTimeout(() => {
+        this.#installSoon();
+      }, readAgainMs);
+      this.#readingAgain.unref();
+    }
+  }
+
+  async #open({ install }: PendingInstallation, build: () => Built) {
+    if (!this.#isClosed) {
+      // The connection is held before its gate opens, so that nobody who finds it open gets the one before.
+      await install(async () => Promise.resolve(build()));
     }
   }
 }
@@ -163,7 +190,8 @@ class Installation implements LiveInstallation {
  * lock. Rejects if what is live cannot be read. A connection that cannot be built stays shut and keeps nothing else so.
  */
 export async function installLive(reads: LiveReads): Promise<LiveInstallation> {
+  const live = await readLive(reads);
   const installation = new Installation(reads);
-  await installation.open(liveGates(await readLive(reads)));
+  await installation.open(live);
   return installation;
 }

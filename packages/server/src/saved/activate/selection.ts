@@ -4,7 +4,7 @@ import { lockHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js
 import { type ActivatedPair, activatedPair, heldSecrets } from "../../store/saved/operations/live.js";
 import { type Command, findCommand, type SettledCommand } from "../../store/saved/receipts/store.js";
 import type { CheckContext } from "../check/context.js";
-import type { ResourceGates } from "../install/gates.js";
+import type { GateCloser } from "../install/gates.js";
 
 import type { OperationCommand } from "./command/accept.js";
 import type { VerifyOptions } from "./decide/verify.js";
@@ -24,7 +24,7 @@ export interface Operating extends VerifyOptions {
    */
   readonly contextOf: (session: Queryable, settings: SavedSettings) => Promise<Omit<CheckContext, "settings" | "test">>;
   /** They close under the number that the activation has if it is stored, before the transaction that makes it. */
-  readonly gates: Pick<ResourceGates, "close">;
+  readonly gates: GateCloser;
 }
 
 /** What is live while a decision holds the workspace, for a command that nothing was decided about. */

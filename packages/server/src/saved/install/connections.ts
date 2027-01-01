@@ -60,11 +60,10 @@ export class LiveConnections {
     this.#hold(new Map([...this.#slots].filter(([other]) => other !== id)));
   }
 
-  /** Have a connection that could not be built tried again, also from what it was to be built from before. */
-  forgetProblem(id: string) {
-    if (this.#slots.get(id)?.built instanceof ConnectionProblem) {
-      this.drop(id);
-    }
+  /** Have those of `ids` that could not be built tried again, also from what they were to be built from before. */
+  forgetProblems(ids: readonly string[]) {
+    const isBroken = (id: string, { built }: Slot) => ids.includes(id) && built instanceof ConnectionProblem;
+    this.#hold(new Map([...this.#slots].filter(([id, slot]) => !isBroken(id, slot))));
   }
 
   /** A lease on those of `ids` that are held now. */

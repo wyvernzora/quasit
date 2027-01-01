@@ -610,15 +610,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   it reads one body at a time, and `bytes: NaN` fails with a `RangeError` at the first body. Only code
   sets them, and no route uses the reader yet. A fix would refuse anything but a whole number that is
   not negative.
-- **A change that could not open a dependency is not told when it can.** `install` of the resource
-  gates (`packages/server/src/saved/install/gates.ts`) answers `false` alike for a dependency that a
-  later change has closed, for a failed build, a missing target and one that is open already. When the
-  later change then rolls back, the first is again the only one that can open the dependency, and it
-  stays closed until its caller tries again. `failed()` lists it only once a build of the first change
-  has failed. The comment on `install` tells the caller to keep the change and try again. Only the
-  guard before a durable call uses the gates, through `prepare`
-  (`packages/server/src/durable/discovery/sending/hold.ts`), and nothing calls that guard yet. A fix
-  would say why in the answer, or tell the waiting change of the rollback.
 - **The gates keep every change of a dependency while its changes always overlap.** Each closing keeps
   the one before it, so that a rollback can restore it
   (`packages/server/src/saved/install/closing.ts`). A commit lets the earlier ones go. A rollback of

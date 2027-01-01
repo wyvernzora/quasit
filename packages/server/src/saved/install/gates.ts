@@ -1,4 +1,4 @@
-import { type Closing, committedGeneration, type Dependencies, restore, type Transition } from "./closing.js";
+import { type Closing, type Dependencies, latestCommitted, restore, type Transition } from "./closing.js";
 import { type Held, prepare } from "./preparation.js";
 
 export type { Held, Preparation } from "./preparation.js";
@@ -12,19 +12,39 @@ export interface Built {
   readonly release: () => void | Promise<void>;
 }
 
-/**
- * A change of the dependencies it closed. Each of which it is still the latest change stays closed until its outcome is
- * told, for as long as that takes. One that a later change has closed is ready again once the later one has committed
- * and installed it, though the outcome of this one is still unknown.
- */
-export interface Replacement {
-  /** Tell that the transaction is known to have committed. The first outcome told is final. */
+/** What a change is told of its transaction. The first outcome told is final, and any other does nothing. */
+export interface ChangeOutcome {
+  /** Tell that the transaction is known to have committed. */
   readonly committed: () => void;
   /**
    * Tell that the transaction is known to have changed nothing; an error or a lost connection is no such knowledge.
    * Each dependency that no later change has closed is as ready as before, but what was prepared stays revoked.
    */
   readonly rolledBack: () => void;
+}
+
+/** What closes the gates for a change, which tells the outcome. */
+export interface GateCloser {
+  readonly close: (generation: number, affected: ReadonlyMap<string, Target>) => ChangeOutcome;
+}
+
+/** A dependency that can be installed, for the change that was the latest of it when this was made. */
+export interface PendingInstallation {
+  readonly id: string;
+  /** As `install` of the change does. */
+  readonly install: (build: () => Promise<Built>) => Promise<boolean>;
+}
+
+/**
+ * A change of the dependencies it closed. Each of which it is still the latest change stays closed until its outcome is
+ * told, for as long as that takes. One that a later change has closed is ready again once the later one has committed
+ * and installed it, though the outcome of this one is still unknown.
+ */
+export interface Replacement extends ChangeOutcome {
+  /** Answers the dependencies of which this is now the latest change that has committed. */
+  readonly committed: () => readonly string[];
+  /** Answers the dependencies that went back to what they were. */
+  readonly rolledBack: () => readonly string[];
   /**
    * Install a dependency with `build` and open it, and tell whether it was opened. The change may open a dependency
    * when it has committed, is the latest change of it, has a target for it and has not opened it yet. That is checked
@@ -33,8 +53,8 @@ export interface Replacement {
    * The answer waits for that release, and never comes if the release never ends.
    *
    * `false` does not tell why. A change that answered `false` while a later change of the dependency was open can be
-   * the only one able to open it once the later one rolls back. So keep the change, and try again when the outcome of
-   * the later one is known. It can be tried again after a failure too.
+   * the only one able to open it once the later one rolls back. So try again when the outcome of the later one is
+   * known: `pending` of the gates then has it. It can be tried again after a failure too.
    */
   readonly install: (id: string, build: () => Promise<Built>) => Promise<boolean>;
 }
@@ -71,20 +91,27 @@ function close(dependencies: Dependencies, generation: number, affected: Readonl
     closings.set(id, closing);
     dependencies.set(id, closing);
   }
+  const idsWhere = (holds: (id: string, closing: Closing) => boolean) =>
+    [...closings].filter(([id, closing]) => holds(id, closing)).map(([id]) => id);
   return {
     committed() {
-      transition.outcome ??= "committed";
-      if (transition.outcome === "committed") {
-        closings.forEach(closing => (closing.before = undefined));
+      if (transition.outcome) {
+        return [];
       }
+      transition.outcome = "committed";
+      closings.forEach(closing => (closing.before = undefined));
+      return idsWhere((id, closing) => latestCommitted(dependencies.get(id)) === closing);
     },
     rolledBack() {
-      transition.outcome ??= "rolled back";
-      if (transition.outcome === "rolled back") {
-        closings.forEach((closing, id) => {
-          restore(dependencies, id, closing);
-        });
+      if (transition.outcome) {
+        return [];
       }
+      transition.outcome = "rolled back";
+      const latest = idsWhere((id, closing) => dependencies.get(id) === closing);
+      closings.forEach((closing, id) => {
+        restore(dependencies, id, closing);
+      });
+      return latest;
     },
     async install(id, build) {
       const closing = closings.get(id);
@@ -107,7 +134,15 @@ export function resourceGates() {
     close: (generation: number, affected: ReadonlyMap<string, Target>) => close(dependencies, generation, affected),
     prepare: (closure: readonly string[], acquire: () => Held) => prepare(dependencies, closure, acquire),
     /** The generation of the last change of `id` that is known to have committed. */
-    generation: (id: string) => committedGeneration(dependencies.get(id)),
+    generation: (id: string) => latestCommitted(dependencies.get(id))?.transition.generation,
+    /**
+     * Each dependency that its latest change has committed and not opened yet. Ask before reading what to build from:
+     * a change that commits later is not among them, and was not read.
+     */
+    pending: (): readonly PendingInstallation[] =>
+      [...dependencies]
+        .filter(([id, closing]) => awaitsInstall(dependencies, id, closing))
+        .map(([id, closing]) => ({ id, install: build => install(dependencies, id, closing, build) })),
     /** The dependencies that are closed and for which an installation of their latest change has failed. */
     failed: () => [...dependencies].filter(([, closing]) => closing.failed).map(([id]) => id),
   };

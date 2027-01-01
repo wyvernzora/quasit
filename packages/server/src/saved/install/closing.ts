@@ -20,13 +20,13 @@ export interface Closing {
 /** The latest closing of each dependency. One that was never closed is not ready. */
 export type Dependencies = Map<string, Closing>;
 
-/** The generation in force for a dependency, whatever an unsettled transition intends. */
-export function committedGeneration(closing: Closing | undefined): number | undefined {
+/** The closing in force for a dependency, whatever an unsettled transition intends. */
+export function latestCommitted(closing: Closing | undefined): Closing | undefined {
   let latest = closing;
   while (latest && latest.transition.outcome !== "committed") {
     latest = latest.before;
   }
-  return latest?.transition.generation;
+  return latest;
 }
 
 /** Go back to what was before `closing`, unless a later transition has closed the dependency since. */
