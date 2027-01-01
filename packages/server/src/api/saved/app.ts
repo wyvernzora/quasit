@@ -9,6 +9,7 @@ import { refuse } from "./answer.js";
 import { checkDraftRoutes, checkTestRoutes, draftCheckRoutes } from "./checks.js";
 import { failureOf } from "./failures.js";
 import { cursorRoutes } from "./cursor.js";
+import { toldFaults } from "./faults.js";
 import { figureRoutes } from "./figures.js";
 import { noticeRoutes } from "./notices.js";
 import { pollRoutes } from "./polls.js";
@@ -28,11 +29,11 @@ import { workspaceRoutes } from "./workspace.js";
 
 /**
  * The operations on saved tasks that the document marks as internal, behind the same checks as those that are served.
- * An answer quotes nothing of what was thrown.
+ * An answer quotes nothing of what was thrown, and neither does the log.
  */
 export function savedApi(services: SavedServices) {
   const app = new Hono();
-  app.use(apiGuard(services.ready));
+  app.use(apiGuard(services.ready), toldFaults(services.log));
   const paths = [
     ...[
       ...[workspaceRoutes, selectionRoutes, activationRoutes, saveRoutes],

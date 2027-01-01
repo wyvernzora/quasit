@@ -17,6 +17,7 @@ import type { testResultReader } from "../../saved/tested/result.js";
 import type { Requesting } from "../../saved/start/request.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { spentHours } from "../../store/spend/hours.js";
+import type { LogEntry } from "../../triggers/run.js";
 
 /** Whether the principal may do one kind of thing, by what `session` reads. */
 export type Right = (session: Queryable, principal: string) => Promise<boolean>;
@@ -27,6 +28,8 @@ export interface SavedServices {
   readonly principal: string;
   readonly installationId: string;
   readonly ready: () => boolean;
+  /** Hears of each request that the server itself is to blame for. It never throws. */
+  readonly log: (entry: LogEntry) => void;
   /** The one of the process, which all that read bodies share. */
   readonly reader: BodyReader;
   readonly mayRead: Right;

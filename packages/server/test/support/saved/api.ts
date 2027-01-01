@@ -169,7 +169,7 @@ async function served(
   const { decide, reads, receiptKey } = given.saving;
   const allowing = () => Promise.resolve(true);
   const services: SavedServices = {
-    ...{ principal, ready: () => true, reader: new BodyReader() },
+    ...{ principal, ready: () => true, reader: new BodyReader(), log: () => undefined },
     ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns, polls: noPolls },
     notices: { blockers: () => undefined },
     live: await installOn(given.saving),

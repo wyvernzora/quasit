@@ -529,7 +529,8 @@ call to be made.
   sent again, and also asks for the right to the operation that its receipt names.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It tells
   IDs and names as they were sent, also where something else was pasted in their place, and no other text of the body.
-  A fault of the server is `internal` without its message.
+  A fault of the server is `internal` without its message. It and each `unavailable` have a line in the log, with the
+  method, the pattern of the path and the code. What is asked before the server is ready has none.
 - A review is its opener's alone. Another one's, and one that is over, is `404`. Once something that it rests on has
   changed, the next examination and the publication answer `409`, and the `reason` says what. To accept an item does
   not look at that and can still answer `200`. To examine a review can take as long as a check of all tasks, and goes on

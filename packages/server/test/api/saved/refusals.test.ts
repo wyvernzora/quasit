@@ -246,12 +246,14 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     });
   });
 
-  it("tells nothing of what was thrown, neither in an answer nor in a log", async () => {
+  it("tells the log of each of its own faults, and nobody what was thrown", async () => {
     const { appWith, services } = await apiWorkspace(url(), opening);
     const fails = () => Promise.reject(new Error("fake secret s3cr3t in /home/someone/.config"));
     const yes = () => Promise.resolve(true);
+    const told: unknown[] = [];
     const app = appWith({
       installationId: "i1",
+      log: entry => told.push(entry),
       saving: { ...services.saving, decide: fails, reads: { query: fails }, maySave: yes },
       reviewing: { ...services.reviewing, decide: fails, reads: { query: fails } },
       operating: { ...services.operating, decide: fails, reads: { query: fails } },
@@ -260,18 +262,28 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       readView: fails,
     });
     const endLogs = watchedLogs();
-    const received: unknown[] = [];
+    const received: { readonly code: string }[] = [];
     // One after another, since only so many bodies are read at once.
     for (const path of posts) {
-      received.push((await posted(app, path, [JSON.stringify(bodies[path])])).body);
+      received.push((await posted(app, path, [JSON.stringify(bodies[path])])).body as SavedFailure);
     }
     for (const path of gets) {
-      received.push(await (await app.request(path, { headers: { Host: "localhost" } })).json());
+      received.push((await (await app.request(path, { headers: { Host: "localhost" } })).json()) as SavedFailure);
     }
     const written = endLogs();
     expect(new Set(received.map(body => JSON.stringify(body)))).toEqual(
       new Set(['{"code":"unavailable"}', '{"code":"internal"}']),
     );
     expect(written).toEqual([]);
+    const asked = [...posts.map(path => ["POST", path]), ...gets.map(path => ["GET", path])];
+    expect(told).toEqual(
+      asked.map(([method, path = ""], index) => ({
+        ...{ level: "error", msg: "request failed", method, code: received[index]?.code },
+        route: path.replace("{reviewId}", ":reviewId"),
+      })),
+    );
+    told.length = 0;
+    await posted(app, "/v2/workspace/read", ["{"]);
+    expect(told).toEqual([]);
   });
 });
