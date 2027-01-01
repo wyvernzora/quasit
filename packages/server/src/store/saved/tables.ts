@@ -1,3 +1,4 @@
+import { applyPollSchema } from "../polls/schema.js";
 import type { Queryable } from "../queryable.js";
 
 import { applyDraftSchema } from "./draft/schema.js";
@@ -8,7 +9,11 @@ import { applySavedSchema } from "./schema.js";
 import { applyPinSchema } from "./validation/pins.js";
 import { applyCheckSchema } from "./validation/schema.js";
 
-/** Create all tables of saved versions, those that others reference first. Idempotent, as each schema is. */
+/**
+ * Create all tables of saved versions, with the cursors and attempts of polls, those that others reference first.
+ * Idempotent, as each schema is. A poll also writes to `occupancySchema` and `failureEventTables`, which are not among
+ * them: whoever reserves polls must have created those, and nothing but tests does so yet.
+ */
 export async function applySavedTables(db: Queryable) {
   await applySavedSchema(db);
   await applyReceiptSchema(db);
@@ -17,4 +22,5 @@ export async function applySavedTables(db: Queryable) {
   await applyPinSchema(db);
   await applyCheckSchema(db);
   await applyOperationsSchema(db);
+  await applyPollSchema(db);
 }
