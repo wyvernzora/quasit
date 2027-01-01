@@ -1,4 +1,5 @@
 import type { CheckRules } from "../../saved/check/rules.js";
+import type { SelectionChecks } from "../../saved/check/selection/checks.js";
 import type { BodyReader } from "../../saved/input/reader.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
 import type { Saving } from "../../saved/save/selection.js";
@@ -19,4 +20,5 @@ export interface SavedServices {
   readonly saving: Saving;
   readonly rules: CheckRules;
   readonly live: Pick<LiveInstallation, "state">;
+  readonly checks: Pick<SelectionChecks, "check">;
 }

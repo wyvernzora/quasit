@@ -1,6 +1,8 @@
 import type { SavedFailure } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
 
+import type { CheckFailure } from "../../saved/check/result.js";
+import type { SelectionRefusal } from "../../saved/check/selection/decisions.js";
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
 import { BodyRefusal, type BodyRefusalReason } from "../../saved/input/refusal.js";
 import type { SaveRejection } from "../../saved/save/outcome.js";
@@ -19,7 +21,9 @@ type Refusal =
   /** An edit that does not fit, which reading again does not help. */
   | "oneMatch"
   | "textBytes"
-  | "selection_too_large";
+  | "selection_too_large"
+  | Extract<SelectionRefusal, { readonly state: "refused" }>["reason"]
+  | `check_${CheckFailure}`;
 
 /** What is answered for each reason that a service gives. */
 export const failures = {
@@ -52,6 +56,21 @@ export const failures = {
   oneMatch: { code: "conflict", reason: "not_one_match" },
   textBytes: { code: "rejected", reason: "text_too_large" },
   selection_too_large: { code: "rejected", reason: "selection_too_large" },
+  /** The snapshot does not have the task or the case to test. */
+  "unknown member": { code: "not_found" },
+  check_busy: { code: "busy" },
+  check_timeout: { code: "timeout" },
+  check_unsupported_abi: { code: "unavailable" },
+  check_failed: { code: "unavailable" },
+  check_out_of_memory: { code: "unavailable" },
+  check_exited: { code: "unavailable" },
+  check_malformed_answer: { code: "unavailable" },
+  check_closed: { code: "unavailable" },
+  check_context_changed: { code: "conflict", reason: "stale" },
+  check_record_too_large: { code: "rejected", reason: "selection_too_large" },
+  check_selection_too_large: { code: "rejected", reason: "selection_too_large" },
+  check_report_too_large: { code: "rejected", reason: "report_too_large" },
+  check_damaged_record: { code: "internal" },
 } as const satisfies Record<Refusal, SavedFailure>;
 
 /** The codes of what fails below the services, where trying again later can help. Any other is no fault of the caller. */

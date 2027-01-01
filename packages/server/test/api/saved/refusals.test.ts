@@ -19,6 +19,11 @@ const gets = unserved.flatMap(([path, item]) => ("get" in item ? [path] : []));
 const bodies: Readonly<Record<string, object>> = {
   "/v2/workspace/read": { taskIds: [], caseIds: [], names: [] },
   "/v2/draft/saves": JSON.parse(requestText({ edits: [{ op: "createTask", name: "one", source: "" }] })) as object,
+  "/v2/checks/draft": { snapshotId: "d1" },
+  "/v2/checks/test": {
+    ...{ snapshotId: "d1", root: "t1" },
+    ...{ may: { live: [], modelGrants: [] }, given: { input: {}, answers: [] } },
+  },
 };
 
 /** What a caller gets for each reason of a service. */
@@ -50,6 +55,20 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   oneMatch: [409, "conflict", "not_one_match"],
   textBytes: [422, "rejected", "text_too_large"],
   selection_too_large: [422, "rejected", "selection_too_large"],
+  "unknown member": [404, "not_found"],
+  check_busy: [503, "busy"],
+  check_timeout: [504, "timeout"],
+  check_unsupported_abi: [503, "unavailable"],
+  check_failed: [503, "unavailable"],
+  check_out_of_memory: [503, "unavailable"],
+  check_exited: [503, "unavailable"],
+  check_malformed_answer: [503, "unavailable"],
+  check_closed: [503, "unavailable"],
+  check_context_changed: [409, "conflict", "stale"],
+  check_record_too_large: [422, "rejected", "selection_too_large"],
+  check_selection_too_large: [422, "rejected", "selection_too_large"],
+  check_report_too_large: [422, "rejected", "report_too_large"],
+  check_damaged_record: [500, "internal"],
 };
 
 test("each reason of a service has its status and its body", async () => {

@@ -3,6 +3,8 @@ import type { ObjectId } from "../../../saved/identity/ids.js";
 import { guarded } from "../../failure.js";
 import type { Queryable } from "../../queryable.js";
 
+import { headsOf, readWorkspace, type WorkspaceHeads } from "./heads.js";
+
 /** A check of a draft that nobody has finished. */
 export type PendingCheck = CheckRequest<SaveScope>;
 
@@ -17,6 +19,8 @@ export interface CheckRow {
 
 const readCheck = `SELECT snapshot_id AS "snapshotId", context_id AS "contextId", draft_seq AS draft,
   changed_tasks AS changed, caller_tasks AS callers FROM quasit_draft_check`;
+
+const readHeadsAndCheck = `SELECT * FROM (${readWorkspace}) AS head LEFT JOIN (${readCheck}) AS pending ON true`;
 
 const writeCheck = `INSERT INTO quasit_draft_check (snapshot_id, context_id, draft_seq, changed_tasks, caller_tasks)
 VALUES ($1, $2, $3, $4::text[], $5::text[])
@@ -33,6 +37,18 @@ export function checkOf({ snapshotId, contextId, draft, changed, callers }: Chec
 export async function pendingCheck(db: Queryable): Promise<PendingCheck | undefined> {
   const [row] = (await guarded(db.query(readCheck))).rows as CheckRow[];
   return row && checkOf(row);
+}
+
+/** The heads and what waits to be checked, both of one moment: no save comes between them. */
+export interface HeadsAndCheck {
+  readonly heads: WorkspaceHeads;
+  readonly check: PendingCheck | undefined;
+}
+
+export async function headsAndCheck(db: Queryable): Promise<HeadsAndCheck> {
+  const { rows } = await guarded(db.query(readHeadsAndCheck));
+  const [row] = rows as readonly (CheckRow | { readonly snapshotId: null })[];
+  return { heads: headsOf(rows), check: row && row.snapshotId !== null ? checkOf(row) : undefined };
 }
 
 /**

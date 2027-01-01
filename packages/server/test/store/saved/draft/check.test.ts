@@ -1,7 +1,14 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { SaveCoverage } from "../../../../src/saved/check/queue.js";
-import { isRequested, pendingCheck, removeCheck, requestCheck } from "../../../../src/store/saved/draft/check.js";
+import {
+  headsAndCheck,
+  isRequested,
+  pendingCheck,
+  removeCheck,
+  requestCheck,
+} from "../../../../src/store/saved/draft/check.js";
+import { readHeads } from "../../../../src/store/saved/draft/heads.js";
 import { id } from "../../../support/saved/saving.js";
 import { withPostgres } from "../../../support/store/database.js";
 
@@ -38,6 +45,18 @@ withPostgres("the check that a draft waits for", url => {
       scope: { ...third.scope, draft: 4n },
     });
     expect(await pendingCheck(observer)).toMatchObject({ snapshotId: "d4", scope: { coverage: "all" } });
+  });
+
+  it("is read with the heads in one statement, also where nothing waits", async () => {
+    const { session, observer } = await draftTables(url());
+    await storeSnapshot(session, "d1", {});
+    const heads = await readHeads(session);
+    expect(await headsAndCheck(observer)).toStrictEqual({ heads, check: undefined });
+    const check = asked("d1", "x1", 1n, some(["a"], ["b"]));
+    await requestCheck(session, check);
+    const statements = vi.spyOn(observer, "query");
+    expect(await headsAndCheck(observer)).toStrictEqual({ heads, check });
+    expect(statements).toHaveBeenCalledOnce();
   });
 
   it("is made by one of the same draft in the same context that covers as much, and by no other", async () => {

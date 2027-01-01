@@ -12,7 +12,7 @@ export class FormRefusal extends Error {
   override name = "FormRefusal";
 
   constructor(
-    readonly reason: "malformed",
+    readonly reason: "malformed" | "inexact_number",
     /** The part of the body at fault, as a JSON Pointer without a name of the client's choice. */
     readonly pointer = "",
   ) {
@@ -28,9 +28,12 @@ export const bodyInput = (c: Context): BodyInput => ({
   contentEncoding: c.req.header("content-encoding"),
 });
 
-/** Reads a body and holds it to this component of the document, which never looks into what holds names of a client. */
-export function bodyOf<Body>(component: string) {
-  const isBody = compileWire<Body>(wireSchema(component));
+/**
+ * Reads a body and holds it to this component of the document, which never looks into what holds names of a client, and
+ * to what else is said of it.
+ */
+export function bodyOf<Body>(component: string, also: object = {}) {
+  const isBody = compileWire<Body>({ allOf: [wireSchema(component), also] });
   return async (reader: BodyReader, c: Context): Promise<Body> => {
     const value: unknown = await reader.read(bodyInput(c));
     if (!isBody(value)) {

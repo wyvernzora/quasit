@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { getRequestListener } from "@hono/node-server";
-import { onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vitest";
 
 import type { Sender } from "@quasit/api";
 import type { SavedTask, WorkspaceHeads } from "@quasit/api/internal";
@@ -33,6 +33,24 @@ export function there<Value>(value: Value | undefined): Value {
   return value;
 }
 
+/** An answer that is no success, which a generated call does not give a type. */
+export class Refused extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(`Answered ${String(status)}: ${JSON.stringify(body)}`);
+  }
+}
+
+/** The status and the whole body of an answer that has to be a refusal. */
+export async function refusalOf(answering: Promise<unknown>) {
+  const thrown: unknown = await answering.catch((error: unknown) => error);
+  expect(thrown).toBeInstanceOf(Refused);
+  const { status, body } = thrown as Refused;
+  return { status, ...(body as { code: string; reason?: string; pointer?: string }) };
+}
+
 type App = ReturnType<typeof savedApi>;
 
 /** Sends over a socket of the loopback interface, and holds each answer to the document. */
@@ -51,8 +69,7 @@ async function listening(app: App) {
     const response = await heldResponse(method, url, await fetch(origin + url, request));
     const body: unknown = await response.json();
     if (!response.ok) {
-      const { status } = response;
-      throw Object.assign(new Error(`Answered ${String(status)}: ${JSON.stringify(body)}`), { status, body });
+      throw new Refused(response.status, body);
     }
     return body;
   };
@@ -110,7 +127,7 @@ export async function apiWorkspace(
   given?: Given,
 ) {
   const workspace = await openedWorkspace(url, opening);
-  const { pool, rules, allowed, save, publish } = workspace;
+  const { pool, rules, allowed, save, publish, hooks, settled } = workspace;
   allowed.add(principal);
   if (given) {
     await seed(pool, given);
@@ -125,12 +142,14 @@ export async function apiWorkspace(
     saving: { ...workspace.saving, contextOf: saveContextOf(rules), onSaved: () => void checks.draft.wake() },
     rules,
     live: { state: () => ({ isUnread: false, problems: [] }) },
+    checks: checks.selections,
   };
   const appWith = (others: Partial<SavedServices> = {}) => savedApi({ ...services, ...others });
   return {
-    ...{ pool, save, publish, services },
+    ...{ pool, save, publish, services, hooks, settled },
     appWith,
     via: await listening(appWith()),
+    viaOf: (others?: Partial<SavedServices>) => listening(appWith(others)),
   };
 }
 

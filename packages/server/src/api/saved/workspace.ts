@@ -3,8 +3,8 @@ import type { Hono } from "hono";
 import type { SavedWorkspace } from "@quasit/api/internal";
 
 import { issueSaveWindow } from "../../saved/commands/accept.js";
-import { type PendingCheck, pendingCheck } from "../../store/saved/draft/check.js";
-import { readHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
+import { type HeadsAndCheck, headsAndCheck, type PendingCheck } from "../../store/saved/draft/check.js";
+import type { WorkspaceHeads } from "../../store/saved/draft/heads.js";
 import { activatedPair, databaseNow } from "../../store/saved/operations/live.js";
 import { lastCheck } from "../../store/saved/validation/feedback.js";
 
@@ -25,14 +25,15 @@ export async function isCurrentCheck({ saving }: SavedServices, heads: Workspace
   return isOfDraft(heads, check) && check.contextId === (await saving.contextOf(saving.reads)).contextId;
 }
 
-async function draftCheck(services: SavedServices, heads: WorkspaceHeads): Promise<SavedWorkspace["draftCheck"]> {
-  const { reads } = services.saving;
-  const pending = await pendingCheck(reads);
+async function draftCheck(
+  services: SavedServices,
+  { heads, check }: HeadsAndCheck,
+): Promise<SavedWorkspace["draftCheck"]> {
   // It is still owed where the context has changed meanwhile, and goes by the new one.
-  if (pending && isOfDraft(heads, pending)) {
+  if (check && isOfDraft(heads, check)) {
     return "pending";
   }
-  const last = await lastCheck(reads);
+  const last = await lastCheck(services.saving.reads);
   return last && (await isCurrentCheck(services, heads, last)) ? "checked" : "unchecked";
 }
 
@@ -40,7 +41,8 @@ async function draftCheck(services: SavedServices, heads: WorkspaceHeads): Promi
 async function workspaceNow(services: SavedServices): Promise<SavedWorkspace> {
   const { saving, rules, live, principal } = services;
   const { reads } = saving;
-  const heads = await readHeads(reads);
+  const now = await headsAndCheck(reads);
+  const { heads } = now;
   const { snapshotId, settingsId } = await activatedPair(reads, heads.liveId);
   const { isUnread, problems } = live.state();
   return {
@@ -52,7 +54,7 @@ async function workspaceNow(services: SavedServices): Promise<SavedWorkspace> {
       save: await saving.maySave(reads, principal),
       check: await rules.mayCheck(reads, principal),
     },
-    draftCheck: await draftCheck(services, heads),
+    draftCheck: await draftCheck(services, now),
     connections: { isUnread, unbuilt: problems.map(({ connectionId }) => connectionId) },
   };
 }

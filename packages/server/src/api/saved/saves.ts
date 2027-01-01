@@ -18,7 +18,7 @@ import { failures } from "./failures.js";
 import { bodyInput } from "./request.js";
 import type { SavedServices } from "./services.js";
 
-function wireCheck({ snapshotId, scope: { draft, coverage } }: PendingCheck): DraftCheckScope {
+export function wireCheck({ snapshotId, scope: { draft, coverage } }: PendingCheck): DraftCheckScope {
   const { changed, callers } = coverage === "all" ? { changed: [], callers: [] } : coverage;
   return {
     ...{ snapshotId, draftSeq: String(draft), isOfAllTasks: coverage === "all" },

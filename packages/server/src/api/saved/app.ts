@@ -6,6 +6,7 @@ import { refuseOtherMethods } from "../methods.js";
 
 import { activationRoutes } from "./activations.js";
 import { refuse } from "./answer.js";
+import { checkDraftRoutes, checkTestRoutes, draftCheckRoutes } from "./checks.js";
 import { failureOf } from "./failures.js";
 import { saveRoutes } from "./saves.js";
 import { selectionRoutes } from "./selection.js";
@@ -19,7 +20,10 @@ import { workspaceRoutes } from "./workspace.js";
 export function savedApi(services: SavedServices) {
   const app = new Hono();
   app.use(apiGuard(services.ready));
-  const paths = [workspaceRoutes, selectionRoutes, activationRoutes, saveRoutes].map(routes => routes(app, services));
+  const paths = [
+    ...[workspaceRoutes, selectionRoutes, activationRoutes, saveRoutes],
+    ...[draftCheckRoutes, checkDraftRoutes, checkTestRoutes],
+  ].map(routes => routes(app, services));
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));
   app.onError((error, c) => refuse(c, failureOf(error)));

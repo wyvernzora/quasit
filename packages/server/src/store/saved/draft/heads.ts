@@ -20,7 +20,7 @@ const columns = `installation_id AS "installationId", restore_epoch AS "restoreE
   live_activation AS "liveId", draft_seq AS "draftSeq", code_seq AS "codeSeq", visible_seq AS "visibleSeq",
   owner_generation AS "ownerGeneration"`;
 
-const readWorkspace = `SELECT ${columns} FROM quasit_workspace`;
+export const readWorkspace = `SELECT ${columns} FROM quasit_workspace`;
 
 /**
  * The workspace alone: after a wait for the lock, Postgres reads this row again, but a table joined to it as it was
@@ -37,18 +37,19 @@ SET live_activation = $1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 const advanceCode = `UPDATE quasit_workspace
 SET live_activation = $1, code_seq = code_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 
-function headsOf(rows: readonly unknown[]): WorkspaceHeads {
+/** The rows can have more than the heads. */
+export function headsOf(rows: readonly unknown[]): WorkspaceHeads {
   const [row] = rows as readonly HeadRow[];
   if (!row) {
     throw new QuasitError(codes.invalid, "The saved installation is not initialized");
   }
-  const { draftSeq, codeSeq, visibleSeq, ownerGeneration, ...ids } = row;
+  const { installationId, restoreEpoch, draftId, liveId } = row;
   return {
-    ...ids,
-    draftSeq: BigInt(draftSeq),
-    codeSeq: BigInt(codeSeq),
-    visibleSeq: BigInt(visibleSeq),
-    ownerGeneration: BigInt(ownerGeneration),
+    ...{ installationId, restoreEpoch, draftId, liveId },
+    draftSeq: BigInt(row.draftSeq),
+    codeSeq: BigInt(row.codeSeq),
+    visibleSeq: BigInt(row.visibleSeq),
+    ownerGeneration: BigInt(row.ownerGeneration),
   };
 }
 

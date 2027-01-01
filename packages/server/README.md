@@ -487,6 +487,9 @@ call to be made.
 | `POST /v2/workspace/read` | The members of Draft, of Live or of one activation in pages, or named ones in full      |
 | `GET /v2/activations`     | What was live, the latest first, in pages                                               |
 | `POST /v2/draft/saves`    | `200` with the result of the save, `202` while it is not known, `409` with what differs |
+| `GET /v2/draft/check`     | What the last check of the draft found, what it covered, and what waits to be checked   |
+| `POST /v2/checks/draft`   | `200` with the report on all of a snapshot, once its check has ended                    |
+| `POST /v2/checks/test`    | The same for one test, with what its start needs if nothing stands against it           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
@@ -495,6 +498,12 @@ call to be made.
   other bytes get `409` with `reused`, also where only white space differs.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It quotes nothing
   from the body, and a fault of the server is `internal` without its message.
+- A check that follows a save covers what the save changed and never a case. Its `scope` says so with `isOfAllTasks`, and
+  `isCurrent` says whether it is of the present draft in the present context.
+- `POST /v2/checks/draft` checks the snapshot that it names, also if the draft is another one by now. The check goes on
+  after `202`, and the same request waits for it again.
+- A test is checked and started by the same `root`, `may` and `given`, which are one component of the document. Where
+  nothing stands against the test, its check has a `validation`, and the start names the ID in it.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
