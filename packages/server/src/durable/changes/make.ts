@@ -12,7 +12,11 @@ import { changeOnce, type Guarding, type Sessions } from "./transaction.js";
 export interface ChangeHost {
   /** Of the database that has both the runs and what they change. */
   readonly sessions: Sessions;
-  /** Lock what grants this binding until the transaction ends, and answer whether it does now. */
+  /**
+   * Lock what grants this binding until the transaction ends, and answer whether it does now. The lock must not be
+   * stronger than `FOR SHARE`: a change holds it while it waits for the poll that it belongs to, and the decision of
+   * that poll takes the two in the other order.
+   */
   readonly holdPermission: (db: Queryable, edge: Edge) => Promise<boolean>;
   readonly holdReservation?: HoldReservation;
 }

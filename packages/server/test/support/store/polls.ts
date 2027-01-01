@@ -87,6 +87,9 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
       const result = await work(session);
       await session.query("COMMIT");
       return result;
+    } catch (error) {
+      await session.query("ROLLBACK");
+      throw error;
     } finally {
       session.release();
     }
