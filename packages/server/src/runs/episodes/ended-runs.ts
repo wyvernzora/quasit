@@ -1,10 +1,9 @@
-import { failedEndCode } from "../../durable/history/failed-end.js";
 import { endedStatuses } from "../../durable/history/inspect/trace.js";
 import { readRunsById } from "../../durable/history/metadata.js";
 import { readFacts } from "../../durable/history/summary/facts.js";
 import { type ClassifiedRun, classifiedRun } from "../../durable/history/summary/run.js";
-import type { KeyRing } from "../../durable/key-ring.js";
-import type { RunLibrary } from "../../durable/records.js";
+import { metadataOfRuns, type RunLibrary } from "../../durable/records.js";
+import { safeFailure } from "../../durable/safe-failure.js";
 import { postgresInterruptionStore } from "../../store/interruptions/store.js";
 import { markEndSeen, type UnseenEnd, unseenEnds } from "../../store/saved/admitted/ended.js";
 import { scheduleSkips } from "../../store/schedules/start.js";
@@ -16,8 +15,6 @@ import { type EndedRun, recordEndedRun } from "./ended-run.js";
 
 export interface SeeingEnds extends Pick<Deciding, "reads" | "transact"> {
   readonly library: Pick<RunLibrary, "listWorkflows">;
-  /** What the saved steps of the runs are sealed with. */
-  readonly keys: KeyRing;
 }
 
 /** A page of the runs that ended unseen, each with how it ended as a list of runs says it. */
@@ -34,11 +31,17 @@ async function classifiedEnds({ reads, library }: SeeingEnds, after: string | un
   return ends.map(end => ({ end, run: runs.get(end.runId) }));
 }
 
+/** The code that the library was given, which has none for a run that it gave up. */
+async function failedCode({ library }: SeeingEnds, runId: string) {
+  const [run] = await library.listWorkflows({ ...metadataOfRuns, workflowIDs: [runId], loadOutput: true });
+  return run?.error ? safeFailure(run.error).code : undefined;
+}
+
 /** By the names that the run was admitted with, which the library keeps with it. */
-async function endedRun({ reads, keys }: SeeingEnds, end: UnseenEnd, run: ClassifiedRun): Promise<EndedRun> {
+async function endedRun(seeing: SeeingEnds, end: UnseenEnd, run: ClassifiedRun): Promise<EndedRun> {
   const { runId, rootTaskId, origin, isTest: test } = end;
   const { task = rootTaskId, workflow, status, cause } = run;
-  const code = status === "failed" && !cause ? await failedEndCode(reads, keys, runId) : undefined;
+  const code = status === "failed" && !cause ? await failedCode(seeing, runId) : undefined;
   return {
     ...{ runId, test, origin, classification: run },
     ...(code && { code }),

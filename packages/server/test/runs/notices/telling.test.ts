@@ -40,52 +40,6 @@ const never = () => new Promise<never>(() => undefined);
 
 const queuedThrowing = (workspace: RunningWorkspace) => queued(workspace, startOf(workspace, "throwing"));
 
-/** Queue a run that ends in some way once the runs are open. Answers the ID of the run that it is about. */
-const ends: Record<string, (workspace: RunningWorkspace) => Promise<string>> = {
-  throws: queuedThrowing,
-  async "was over in the queue while no process ran"(workspace) {
-    const runId = await queued(workspace, startOf(workspace, "single"));
-    await killPoints["before it is entered"](workspace, runId);
-    const overdue = "UPDATE dbos.workflow_status SET workflow_deadline_epoch_ms = 1 WHERE workflow_uuid = $1";
-    await workspace.pool.query(overdue, [runId]);
-    return runId;
-  },
-  async "was interrupted after a call"(workspace) {
-    const { present, calls } = workspace.server;
-    const runId = await queued(workspace, startOf(workspace));
-    present.onSend = never;
-    const other = await otherProcess(workspace);
-    await other.ask("ready");
-    await expect.poll(() => calls.length, patience).toBe(1);
-    await other.kill();
-    present.onSend = () => Promise.resolve();
-    return runId;
-  },
-  async "was stopped by an operator"(workspace) {
-    const runId = await queuedThrowing(workspace);
-    await askToStop(workspace, runId);
-    return runId;
-  },
-  async "was skipped"(workspace) {
-    const runId = await scheduledRun(workspace, "throwing");
-    await makeLate(workspace, runId);
-    return runId;
-  },
-  async "was a test"(workspace) {
-    const given = { input: {}, answers: [] };
-    return queued(workspace, await provenTest(workspace, { root: workspace.taskOf("throwing"), given }));
-  },
-  async "is gone from the library"(workspace) {
-    const runId = await queued(workspace, startOf(workspace, "single"));
-    await workspace.pool.query("DELETE FROM dbos.workflow_status WHERE workflow_uuid = $1", [runId]);
-    return runId;
-  },
-  async "told of a failure and failed"(workspace) {
-    workspace.server.present.onSend = () => Promise.reject(new Error("No letters"));
-    return notificationIdOf({ kind: "run", subject: await queuedThrowing(workspace), episode: "1" });
-  },
-};
-
 /** Resolves once every run has ended and been looked at, and every failure is decided. */
 const settled = (workspace: RunningWorkspace) =>
   expect
@@ -191,29 +145,85 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
   const workspaceHere = () => tellingWorkspace(url(), opening);
   const tellingHere = ({ requesting }: RunningWorkspace) => tellingWith(requesting, opening.library());
 
-  it.each([
-    { end: "throws", reason: "internal", letters: 1 },
-    { end: "was over in the queue while no process ran", reason: "stopped_unknown", letters: 1 },
-    { end: "was interrupted after a call", reason: "interrupted", letters: 1 },
-    { end: "was stopped by an operator", reason: undefined, letters: 0 },
-    { end: "was skipped", reason: undefined, letters: 0 },
-    { end: "was a test", reason: undefined, letters: 0 },
-    { end: "is gone from the library", reason: undefined, letters: 0 },
-    { end: "told of a failure and failed", reason: undefined, letters: 0 },
-  ])("is told $letters times if the run $end", async ({ end, reason, letters }) => {
-    const workspace = await workspaceHere();
-    const runId = await ends[end]?.(workspace);
-    const { look } = telling(tellingHere(workspace));
-    const { runs } = await launched(workspace, { onEnded: look });
-    if (reason === "stopped_unknown") {
-      // Before any run may begin, since this one could otherwise still find out by itself that its time is over.
-      await expect.poll(() => libraryRow(workspace, runId ?? ""), patience).toMatchObject({ status: "CANCELLED" });
-    }
-    runs.ready();
-    await settled(workspace);
-    expect(await reasonOf(workspace, runId ?? "")).toBe(reason);
+  /** That of a run which ends so, queued before the runs are open, what is told has this reason, or nothing is told. */
+  const isTold = (
+    end: string,
+    { status, reason }: { readonly status?: string; readonly reason?: string },
+    queue: (workspace: RunningWorkspace) => Promise<string>,
+  ) => {
+    it(`is ${reason ? "told once" : "not told"} if the run ${end}`, async () => {
+      const workspace = await workspaceHere();
+      const runId = await queue(workspace);
+      const { look } = telling(tellingHere(workspace));
+      const { runs } = await launched(workspace, { onEnded: look });
+      if (reason === "stopped_unknown") {
+        // Before any run may begin, since this one could otherwise still find out by itself that its time is over.
+        await expect.poll(() => libraryRow(workspace, runId), patience).toMatchObject({ status });
+      }
+      runs.ready();
+      await settled(workspace);
+      expect((await libraryRow(workspace, runId))?.status).toBe(status);
+      expect(await reasonOf(workspace, runId)).toBe(reason);
 
-    expect(lettersOf(workspace, runId ?? "")).toHaveLength(letters);
+      expect(lettersOf(workspace, runId)).toHaveLength(reason ? 1 : 0);
+    });
+  };
+
+  isTold("throws", { status: "ERROR", reason: "internal" }, queuedThrowing);
+
+  isTold("was refused before it began", { status: "ERROR", reason: "run_damaged" }, async workspace => {
+    const runId = await queued(workspace, startOf(workspace, "single"));
+    await workspace.pool.query("UPDATE quasit_run_admission SET digest = repeat('0', 64)");
+    return runId;
+  });
+
+  const unknown = { status: "CANCELLED", reason: "stopped_unknown" };
+  isTold("was over in the queue while no process ran", unknown, async workspace => {
+    const runId = await queued(workspace, startOf(workspace, "single"));
+    await killPoints["before it is entered"](workspace, runId);
+    const overdue = "UPDATE dbos.workflow_status SET workflow_deadline_epoch_ms = 1 WHERE workflow_uuid = $1";
+    await workspace.pool.query(overdue, [runId]);
+    return runId;
+  });
+
+  isTold("was interrupted after a call", { status: "ERROR", reason: "interrupted" }, async workspace => {
+    const { present, calls } = workspace.server;
+    const runId = await queued(workspace, startOf(workspace));
+    present.onSend = never;
+    const other = await otherProcess(workspace);
+    await other.ask("ready");
+    await expect.poll(() => calls.length, patience).toBe(1);
+    await other.kill();
+    present.onSend = () => Promise.resolve();
+    return runId;
+  });
+
+  isTold("was stopped by an operator", { status: "CANCELLED" }, async workspace => {
+    const runId = await queuedThrowing(workspace);
+    await askToStop(workspace, runId);
+    return runId;
+  });
+
+  isTold("was skipped", { status: "SUCCESS" }, async workspace => {
+    const runId = await scheduledRun(workspace, "throwing");
+    await makeLate(workspace, runId);
+    return runId;
+  });
+
+  isTold("was a test", { status: "ERROR" }, async workspace => {
+    const given = { input: {}, answers: [] };
+    return queued(workspace, await provenTest(workspace, { root: workspace.taskOf("throwing"), given }));
+  });
+
+  isTold("is gone from the library", {}, async workspace => {
+    const runId = await queued(workspace, startOf(workspace, "single"));
+    await workspace.pool.query("DELETE FROM dbos.workflow_status WHERE workflow_uuid = $1", [runId]);
+    return runId;
+  });
+
+  isTold("told of a failure and failed", { status: "ERROR" }, async workspace => {
+    workspace.server.present.onSend = () => Promise.reject(new Error("No letters"));
+    return notificationIdOf({ kind: "run", subject: await queuedThrowing(workspace), episode: "1" });
   });
 
   it.each(troubles)("is told after all if $trouble", async ({ lines, troubled }) => {

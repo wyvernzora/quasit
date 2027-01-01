@@ -1417,9 +1417,10 @@ pending.
 
 1. Each run that has ended is looked at once. Its failure, if it has one, is stored in the transaction that sets
    `ended_seen_at` of its admission, so nothing depends on anybody having heard that it ended. How it ended is what
-   [a list of runs](#lists-and-statistics) says. The code of a run that failed by itself is that of the sealed end of its
-   root, and the names are those that it was admitted with. A run that is to be deleted is looked at like any other. One
-   whose rows the library does not have any more is only marked, since nothing says how it ended.
+   [a list of runs](#lists-and-statistics) says. The code of a run that failed by itself is the one that the library was
+   given, and the names are those that it was admitted with. A run that the library gave up has no code and is told of
+   as `failed`. A run that is to be deleted is looked at like any other. One whose rows the library does not have any
+   more is only marked, since nothing says how it ended.
 2. Each failure that is pending is decided. One that is blocked holds up none after it, and is decided again once
    something else is live. Only `notice_mismatch`, `input_refused` and `unrecordable` are of the one notice, which
    nothing else can change. Anything else blocks them all, so the first that is found blocked by it answers for the
