@@ -977,14 +977,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **What becomes of a failure of the failure task itself depends on what waits before it.** Such a
   failure is never told. But what blocks all failures is asked of the first one alone, and
   `PendingNotices` in `packages/server/src/runs/notices/pending.ts` takes the answer for those after it.
-  So one that comes after another that is blocked is listed by `blocked()`, and logged as not told yet,
-  until the repair, and is decided as `suppressed` then. If another failure task is chosen meanwhile,
-  that one tells of it. A fix would look for the failure task first.
+  So one that comes after another that is blocked, in a pass that decides both, as the first one after a
+  start, one after an activation and that of each minute, has blockers in `GET /v2/notices`, and is
+  logged as not told yet, until the repair, and is decided as `suppressed` then. If another failure task
+  is chosen meanwhile, that one tells of it. A fix would look for the failure task first.
 - **A failure that waits is logged again after its decision failed.** `#note` in
   `packages/server/src/runs/notices/pending.ts` forgets what blocked a failure when nothing could be
-  decided of it, as while the database is away. `blocked()` leaves it out until it is decided again,
-  within a minute, and the log then says once more that it is not told yet. A fix would keep what
-  blocked it beside that it is to be tried again.
+  decided of it, as while the database is away. `blockers` answers nothing for it until it is decided
+  again, within a minute, and the log then says once more that it is not told yet, for up to 100
+  failures at once. A fix would keep what blocked it beside that it is to be tried again.
 - **Failures that come faster than they are decided keep ended runs from being looked at.** A pass of
   `PendingNotices` in `packages/server/src/runs/notices/pending.ts` goes on until no page is left, and
   one decision took about 17 ms. It takes more than about 50 failures in each second that can be told,
@@ -1012,12 +1013,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `packages/server/src/runs/episodes/ended-runs.ts` has no longer pause for a run whose transaction
   always fails. The log is told once, and no other run is held up. Nothing is known that causes it. A
   fix would leave such a run for a minute, as a failure that cannot be decided.
+- **A failure whose run is gone cannot be dismissed.** `mayReadRun` says no to an ID that has no run, so
+  `dismissNotice` in `packages/server/src/runs/notices/dismiss.ts` answers that there is no such
+  failure, though `GET /v2/notices` lists it. It stays listed until the failure task can be told of it
+  or there is none. It takes somebody who deletes the run by hand: no run is deleted while nothing is
+  decided of its failure. A fix would have the right tell a run that is gone from one that is hidden.
 - **The scan for failures that nobody was told of takes longer the more failures are kept.**
   `pendingFailures` in `packages/server/src/store/notices/pending.ts` compares every failure that is
   kept with its decision. With 100,000 failures, of which 10 were pending, one page took 87 ms. What
   tells of failures reads it when one was stored, when something else is live and once a minute, and
-  only the failures of saved runs are ever deleted, with their run. A fix would delete old failures that
-  are decided, or keep an index of those that are pending.
+  `GET /v2/notices` for each page. Only the failures of saved runs are ever deleted, with their run. A
+  fix would delete old failures that are decided, or keep an index of those that are pending.
 - **The outcome of a failed check shares its coverage with the queue of checks.** In
   `packages/server/src/saved/check/queue.ts` the `execution.scope.coverage` of an outcome is the
   object that the queue keeps for the saves it has not checked, and the worker is handed the same one.
@@ -2557,9 +2563,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   A fix would add the cases.
 - **No test inserts a row against the constraints on the notices of failures.** They are in
   `packages/server/src/store/notices/schema.ts` and `events.ts` and refuse a decision or a failure
-  without the members of its kind. They were tried by hand. The code writes nothing that they refuse,
-  but for a dismissal by an actor without a name, which would be answered as `unavailable`. A fix would
-  be a table of refused rows and a check of the actor in `packages/server/src/runs/notices/dismiss.ts`.
+  without the members of its kind. They were tried by hand. The code writes nothing that they refuse. A
+  fix would be a table of refused rows.
 - **No test inserts a row against the constraints on the decisions of schedules.** That covers the
   foreign keys, the checks and the two unique keys in `packages/server/src/store/schedules/schema.ts`.
   The code keeps to them by its locks. A fix would insert a row against each one.
