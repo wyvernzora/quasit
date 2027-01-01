@@ -625,6 +625,22 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and does not enter the run, but lets it go on to where a request is decided. So its tasks are loaded
   for nothing. If they cannot be loaded, it ends by that failure, and the request is recorded as `lost`.
   Nothing of a task is carried out either way. A fix would end the run as cancelled at its entry.
+- **One damaged place of a run keeps every saved run from starting.** `takeOver` in
+  `packages/server/src/saved/occupancy/take-over.ts` goes through all open places and stops at the first
+  that cannot be read, and the launch fails with it. Nothing of this server writes such a row. Postgres
+  does accept `NaN` in `start_at` from whoever writes to the database by hand
+  (`packages/server/src/store/occupancy/schema.ts`). A fix would refuse what is not finite in the
+  schema, and leave such a place busy, with a line in the log, while the others go on.
+- **The entry of a scheduled run does not look at the generation of its timer.** `decideFirstEntry` in
+  `packages/server/src/store/schedules/start.ts` finds the recorded start by the run, the workflow and
+  the slot. If the generation in that row was changed by hand, the run is still carried out, though its
+  ID was made with another generation. Nothing of this server changes a recorded start in that way. A
+  fix would work out the ID from the row with `scheduledRunId` and refuse a run that has another.
+- **A run whose place was given back without an answer leaves its ID in memory.** If the commit in
+  `packages/server/src/saved/occupancy/release.ts` is stored but its answer is lost, and the retry fails
+  too, the run stays among those that the log was told of (`failed`). No later pass sees it, so it is
+  never taken out. Each such case costs one ID until the server ends. A fix would forget at each pass
+  the runs that the read no longer finds.
 - **The trace of a skipped run says that its end is missing.** A scheduled run that came too late or too
   early ends as it should and has no steps. `#endOf` in
   `packages/server/src/durable/history/inspect/trace.ts` answers `missing_end` for it, as for a run with
@@ -1587,11 +1603,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `quasit_lease_acquisitions` and the second `quasit_leases`, so neither sees the other's claim.
   Nothing serves durable runs yet. A fix would move the served tools to the new table when the engine
   is switched.
-- **A durable run that lost a lease cannot release its others.** Every change of a run checks the
-  leases that the run holds first, and a lost one refuses the change with `lease_lost`
-  (`packages/server/src/durable/changes/`), a release included. The others then run out by their time.
-  A handoff of leases does not exist yet. A fix would let a release through, or release what is left
-  when the run ends.
+- **A durable run that lost a lease cannot release its others.** Every change of a run checks the leases
+  that the run holds first, and a lost one refuses the change with `lease_lost`
+  (`packages/server/src/durable/changes/`), a release included. The others then run out by their time. A
+  fix would let a release through, or release what is left when the run ends.
 - **A local change of a durable run can be committed though its call ends as a timeout.** `changeOnce`
   in `packages/server/src/durable/changes/transaction.ts` gives a commit that was sent a second to be
   confirmed after the time of its task has run out, and core then fails the call as `timeout`
