@@ -11,6 +11,7 @@ import { failureOf } from "./failures.js";
 import { figureRoutes } from "./figures.js";
 import { receiptRoutes } from "./receipts.js";
 import { reviewRoutes } from "./reviews.js";
+import { oneRunRoutes } from "./run.js";
 import { runRoutes } from "./runs.js";
 import { saveRoutes } from "./saves.js";
 import { selectionRoutes } from "./selection.js";
@@ -33,6 +34,7 @@ export function savedApi(services: SavedServices) {
     ...reviewRoutes(app, services),
     ...settingsRoutes(app, services),
     ...figureRoutes(app, services),
+    ...oneRunRoutes(app, services),
   ];
   refuseOtherMethods(app, paths);
   app.notFound(c => fail(c, "not_found"));

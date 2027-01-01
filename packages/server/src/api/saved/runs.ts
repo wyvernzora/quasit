@@ -1,8 +1,7 @@
 import type { Context, Hono } from "hono";
 
-import type { ListSavedRunsParams, SavedRun, SavedRunPage, StartCompleted, WorkspaceHeads } from "@quasit/api/internal";
+import type { ListSavedRunsParams, SavedRunPage, StartCompleted, WorkspaceHeads } from "@quasit/api/internal";
 
-import type { ClassifiedRun } from "../../durable/history/summary/run.js";
 import { readCursor, writeCursor } from "../../runs/list.js";
 import { acceptStart } from "../../saved/start/command/accept.js";
 import type { StartOutcome } from "../../saved/start/outcome.js";
@@ -13,6 +12,7 @@ import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { failures } from "./failures.js";
 import { bodyInput, FormRefusal, queryOf } from "./request.js";
 import type { SavedServices } from "./services.js";
+import { wireRun } from "./wire/run.js";
 
 type Obstacle = Extract<StartOutcome, { readonly state: "rejected" }>["refusals"][number];
 
@@ -38,8 +38,6 @@ export function toldStart(c: Context, outcome: StartOutcome, heads: WorkspaceHea
 }
 
 const listParameters = queryOf("listSavedRuns");
-
-export const wireRun = ({ id, ...run }: ClassifiedRun): SavedRun => ({ runId: id, ...run });
 
 /** What a `Date` holds, in milliseconds. */
 const latestTime = 8.64e15;

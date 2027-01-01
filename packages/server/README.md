@@ -500,6 +500,7 @@ call to be made.
 | `GET /v2/runs`                                 | The runs, live and test, the latest first, in pages, with filters and finer statuses    |
 | `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
 | `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, as far as is known  |
+| `GET /v2/runs/{runId}`                         | One run with its calls, its turns and what its models used, and what of it is missing   |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
@@ -524,6 +525,9 @@ call to be made.
 - A page of runs can be short of its limit, or empty, and still have a `next`, since one request reads a bounded
   number of them. Figures of more runs than that are `422` with `too_many_runs`. Neither reads on once the caller has
   left. Both tell of every run to whoever has the right to read at all.
+- One run is told to whoever may see that very run, which is asked before anything of it is read and again before the
+  answer. To others it is `404`, as one that never was. Its conversation is told only as
+  [its tree](#the-tree-of-one-run) allows. A run of which a saved step does not open is `500` with `damaged_run`.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -2073,10 +2077,10 @@ with `limit` if there are more, since a part would pass for a total.
 ### The saved steps of one run
 
 `runTraceReader` in `src/durable/history/inspect/` answers what one run has saved so far, opened, for a
-person to see. Nothing serves it yet, and it is no ground to go on with a run or to end it.
+person to see, as [its tree](#the-tree-of-one-run) does. It is no ground to go on with a run or to end it.
 
-- The caller gives the run's ID and the epoch it was admitted in, and a function that says whether this ID
-  may be seen. It is asked before anything of the run is read. A caller who may not see the run is answered
+- The caller gives the run's ID, the epoch it was admitted in if that matters, and a function that says whether
+  this ID may be seen. It is asked before anything of the run is read. A caller who may not see the run is answered
   `denied`, also when there is no such run. A function that fails or takes longer than 10 seconds makes the
   answer `unavailable`, and keeps no other read from its place.
 - The status and the steps are of one moment, since both are read in one view of the database that can write
@@ -2086,9 +2090,9 @@ person to see. Nothing serves it yet, and it is no ground to go on with a run or
   `active` for a run that has not ended, whatever its steps say, `limit` if there is more than is read,
   `contradiction` if the steps do not fit each other or the status, and `missing_end` if the end of the root
   or of a call is not saved. A run that did nothing, or failed before its root began, has a `missing_end`.
-- Instead of a trace there can be a `failure`: `unavailable` if the database fails or is late or too many
-  reads are under way, `damaged` if a step does not open, `missing_status` for no run, and `wrong_scope` for
-  one of another application, workflow or epoch.
+- Instead of a trace there can be a `failure`: `busy` if too many reads are under way, `unavailable` if the
+  database fails or is late or nobody waits any more, `damaged` if a step does not open, `missing_status` for
+  no run, and `wrong_scope` for one of another application, workflow or epoch than the one given.
 - By default it reads up to 5,000 steps, 32 MiB as they are stored and 16 MiB once they are open, and shows
   the first ones of a larger run. A value that goes over the stored limit is refused by its length and not
   fetched. One that is under that limit and too large once it is open is fetched, and left out unopened. How
@@ -2102,9 +2106,10 @@ person to see. Nothing serves it yet, and it is no ground to go on with a run or
 ### The tree of one run
 
 `runTreeReader` in `src/durable/history/tree/` answers one run as a tree, for a person to see: its calls and the
-turns of its agents in their order, each within the call that made it, and what its models used. Nothing serves it
-yet. It reads [the saved steps](#the-saved-steps-of-one-run) within the limits above, and once more if the run went on
-before its status was listed. It answers the run as [the lists](#lists-and-statistics) show it, the tree, and why it is
+turns of its agents in their order, each within the call that made it, and what its models used. The
+[API of saved tasks](#api-of-saved-tasks-and-cases) tells it. It reads
+[the saved steps](#the-saved-steps-of-one-run) within the limits above, and once more if the run went on before its
+status was listed. It answers the run as [the lists](#lists-and-statistics) show it, the tree, and why it is
 `incomplete`, or the `failure`.
 
 - **Status.** If the status is still another than that of the steps, the run is shown as it was when they were read. A

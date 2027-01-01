@@ -2,10 +2,9 @@ import { ceilingsFor, maxRunBytes } from "../../journal/ceilings.js";
 import type { KeyRing } from "../../key-ring.js";
 import { RecordRefusal } from "../../refusal.js";
 import { answerWithin, boundedReads, type ReadLimits } from "../bounded-reads.js";
-import type { AdmittedRun } from "../input.js";
 import type { SealedReads } from "../read-pool.js";
 
-import { readStored, type StoredBounds, type Unfit } from "./stored.js";
+import { type AskedRun, readStored, type StoredBounds, type Unfit } from "./stored.js";
 import { type RunTrace, traceOf } from "./trace.js";
 
 /** What one answer about a run may take at most, and how many are worked out at once. */
@@ -34,7 +33,9 @@ export const traceLimits: TraceLimits = {
 export type TraceFailure =
   /** The caller may not see the run, of which nothing was read, so this does not say whether there is one. */
   | { readonly failure: "denied" }
-  /** Too many reads are under way, or the check or the read failed or took too long. It says nothing of the run. */
+  /** Too many reads are under way. */
+  | { readonly failure: "busy" }
+  /** The check or the read failed or took too long. It says nothing of the run. */
   | { readonly failure: "unavailable" }
   | Unfit
   /** A saved step does not open, for this reason. */
@@ -48,8 +49,6 @@ export type TraceAnswer = { readonly trace: RunTrace } | TraceFailure;
  */
 export type MayRead = (id: string) => Promise<boolean>;
 
-type Run = Pick<AdmittedRun, "id" | "epoch">;
-
 /**
  * What reads what a run has saved so far, as it was at one moment, for a person to see. It is no ground to go on with
  * the run or to end it. Within its limits it shows the steps from the first on. The check of the caller and the read
@@ -62,7 +61,7 @@ export function runTraceReader(
   limits: TraceLimits = traceLimits,
 ) {
   const bounded = boundedReads(limits);
-  const read = async (run: Run): Promise<TraceAnswer> => {
+  const read = async (run: AskedRun): Promise<TraceAnswer> => {
     const late = AbortSignal.timeout(limits.timeoutMs);
     const stored = await sessions.readView(db => readStored(db, run, limits));
     if ("failure" in stored) {
@@ -73,13 +72,13 @@ export function runTraceReader(
     return traceOf(stored, sealing, limits.decodedBytes, late).then(trace => ({ trace }), damaged);
   };
   // Taken from the caller's object once, so that no other run is read than the one that was asked about.
-  return async ({ id, epoch }: Run, mayRead: MayRead): Promise<TraceAnswer> => {
+  return async ({ id, epoch }: AskedRun, mayRead: MayRead): Promise<TraceAnswer> => {
     const ask = async () => mayRead(id);
     const isAllowed = await answerWithin(ask(), limits.timeoutMs);
     if (isAllowed === false) {
       return { failure: "denied" };
     }
-    const answer = isAllowed ? await bounded(() => read({ id, epoch })) : undefined;
+    const answer = isAllowed ? await bounded(() => read({ id, epoch }), { failure: "busy" }) : undefined;
     return answer ?? { failure: "unavailable" };
   };
 }

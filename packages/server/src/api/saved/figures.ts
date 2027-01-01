@@ -12,9 +12,7 @@ import type { SavedServices } from "./services.js";
 
 const statsParameters = queryOf("readSavedRunStats");
 
-const areTooMany = (error: unknown) => error instanceof QuasitError && error.code === codes.limit;
-
-/** They answer before the route of one run does, whose ID none of their names is. */
+/** They come before the route of one run, which would answer them otherwise. No run has such an ID. */
 export function figureRoutes(app: Hono, services: SavedServices): [string, string][] {
   const stats = "/v2/runs/stats";
   app.get(stats, allowed(services, services.mayRead), async c => {
@@ -22,7 +20,7 @@ export function figureRoutes(app: Hono, services: SavedServices): [string, strin
     try {
       return answer(c, await services.runs.stats({ asked, to: Date.now(), signal: c.req.raw.signal }));
     } catch (error) {
-      if (areTooMany(error)) {
+      if (error instanceof QuasitError && error.code === codes.limit) {
         return refuse(c, failures.too_many_runs);
       }
       throw error;

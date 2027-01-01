@@ -74,6 +74,7 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["GET", "/v2/runs", noReading],
   ["GET", "/v2/runs/stats", noReading],
   ["GET", "/v2/runs/tokens", noReading],
+  ["GET", "/v2/runs/{runId}", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
 ];
 
@@ -121,6 +122,12 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   check_selection_too_large: [422, "rejected", "selection_too_large"],
   check_report_too_large: [422, "rejected", "report_too_large"],
   check_damaged_record: [500, "internal"],
+  run_denied: [404, "not_found"],
+  run_missing_status: [404, "not_found"],
+  run_wrong_scope: [404, "not_found"],
+  run_busy: [503, "busy"],
+  run_unavailable: [503, "unavailable"],
+  run_damaged: [500, "internal", "damaged_run"],
   start_changed: [503, "unavailable"],
   start_closed: [503, "unavailable"],
   start_busy: [409, "conflict", "workflow_busy"],

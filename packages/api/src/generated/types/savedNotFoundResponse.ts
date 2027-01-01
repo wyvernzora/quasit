@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `not_found`: something that the request names is not there. Nor is a review that is over or somebody else's. `unknown_target` is an activation to go back to that never was, and `unknown_case` a test case that the candidate does not have.
+ * `not_found`: something that the request names is not there. Nor is a review that is over or somebody else's, or a run that the caller may not see. `unknown_target` is an activation to go back to that never was, and `unknown_case` a test case that the candidate does not have.
  */
 export type SavedNotFoundResponse = SavedFailure;

@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `internal`: something unexpected failed.
+ * `internal`: something unexpected failed. `damaged_run` is a run of which something that is stored does not open, which trying again does not help.
  */
 export type SavedInternalResponse = SavedFailure;

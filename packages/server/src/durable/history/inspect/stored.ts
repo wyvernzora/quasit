@@ -1,7 +1,12 @@
 import type { Queryable } from "../../../store/queryable.js";
 import type { StoredOperation } from "../../library.js";
 import { metadataOfRuns } from "../../records.js";
-import type { AdmittedRun } from "../input.js";
+
+/** The run that is asked for, which is not there if it is of another epoch than the one that is named. */
+export interface AskedRun {
+  readonly id: string;
+  readonly epoch?: string | undefined;
+}
 
 /** What is read of a run's saved steps at most. Both are positive integers. */
 export interface StoredBounds {
@@ -59,7 +64,7 @@ interface StoredRun {
 /** What is stored of the run and its steps. `db` is in a transaction that shows one moment and is for this alone. */
 export async function readStored(
   db: Queryable,
-  { id, epoch }: Pick<AdmittedRun, "id" | "epoch">,
+  { id, epoch }: AskedRun,
   { rows: maxRows, encodedBytes }: StoredBounds,
 ): Promise<StoredSteps | Unfit> {
   const [run] = (await db.query(readRun, [id])).rows as StoredRun[];
@@ -67,8 +72,9 @@ export async function readStored(
     return { failure: "missing_status" };
   }
   const { applicationName, workflowName } = metadataOfRuns;
+  const isOfEpoch = epoch === undefined || run.epoch === epoch;
   // The ID too, since the database can have been asked for another: it has no lone surrogate.
-  if (run.id !== id || run.epoch !== epoch || run.application !== applicationName || run.name !== workflowName) {
+  if (run.id !== id || !isOfEpoch || run.application !== applicationName || run.name !== workflowName) {
     return { failure: "wrong_scope" };
   }
   // A bitmap scan of a long run reads and sorts all of its rows before the limit, which the index alone stops at.

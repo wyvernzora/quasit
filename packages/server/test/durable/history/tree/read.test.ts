@@ -2,14 +2,20 @@ import type { GetWorkflowsInput } from "@dbos-inc/dbos-sdk";
 import { expect, it } from "vitest";
 
 import { classifiedWorld } from "../../../support/durable/classified.ts";
-import { type CraftedStep, saveSteps, stepsOf } from "../../../support/durable/crafted.ts";
+import { type CraftedStep, saveSteps } from "../../../support/durable/crafted.ts";
+import {
+  at,
+  conversation,
+  entered,
+  operation,
+  payload,
+  steps,
+  telling,
+  unanswered,
+  used,
+} from "../../../support/durable/telling.ts";
 import { everything, treesOf } from "../../../support/durable/tree-reading.ts";
 
-import { start as at, tokens } from "./facts.js";
-
-const steps = stepsOf({ target: "root", revision: "root", input: { note: "sentinel-payload" } });
-const entered = { 1: steps.task("0"), 2: steps.enter("0") };
-const unanswered = { ...entered, 3: steps.call("0/0") };
 const whole = { ...unanswered, 4: steps.result("0/0", {}), 5: steps.close("0", {}) };
 
 const epoch = "present";
@@ -23,34 +29,6 @@ async function saved(status: string, saved: Readonly<Record<number, CraftedStep>
   return world;
 }
 
-const asking = { path: "0/0", subject: { target: "p/m", leaf: true, input: {} } } as const;
-const request = { attempt: 0, provider: "p", model: "m", summary: false, kept: 0 };
-const call = { type: "toolCall", id: "sentinel-conversation", name: "look", arguments: {} };
-const response = { role: "assistant", stopReason: "toolUse", content: [call] };
-const operation = {
-  ...{ at, order: 0, input: "a".repeat(64) },
-  outcome: { status: "succeeded", digest: "b".repeat(64) },
-};
-const report = { status: "failed", error: "tool", message: "sentinel-private", errorText: "sentinel-payload" };
-
-/** One of each that is recorded of content. */
-const telling: Record<number, CraftedStep> = {
-  ...entered,
-  3: {
-    ...{ kind: "ask", ...asking },
-    body: { at, ...request, messages: [{ role: "user", content: "sentinel-conversation" }] },
-  },
-  4: {
-    ...{ kind: "answer", ...asking },
-    body: { at, status: "succeeded", requests: 1, usage: tokens(1, 1), output: { response } },
-  },
-  5: steps.call("0/1"),
-  6: { ...steps.result("0/1", {}), body: { at, chargedBytes: 0, operation, ...report } },
-  7: steps.close("0", { note: "sentinel-payload" }),
-};
-
-const conversation = "sentinel-conversation";
-const payload = "sentinel-payload";
 const { disclosure } = everything;
 
 it("the tree of a run holds only what may be shown of it", async () => {
@@ -58,7 +36,7 @@ it("the tree of a run holds only what may be shown of it", async () => {
   const found = async (atAdmission: boolean, now: boolean, shown = disclosure) => {
     const read = await treesOf(world.database, { atAdmission: () => Promise.resolve(atAdmission), now: () => now });
     const answer = await read(run, { ...everything, disclosure: shown });
-    expect(answer).toMatchObject({ incomplete: [], tree: { usage: tokens(1, 1), calls: [{ name: "root" }] } });
+    expect(answer).toMatchObject({ incomplete: [], tree: { usage: used, calls: [{ name: "root" }] } });
     const text = JSON.stringify(answer);
     for (const kept of [operation.input, operation.outcome.digest, "fake", "5:5:0"]) {
       expect(text).not.toContain(kept);

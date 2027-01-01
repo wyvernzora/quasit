@@ -6,8 +6,9 @@ export interface ReadLimits {
 }
 
 /**
- * What makes a read if there is a place for it, and answers nothing if there is none or if the read fails or is late. A
- * read keeps its place until it has settled, also when its caller has given up, so it must end by a limit of its own.
+ * What makes a read if there is a place for it, and otherwise answers what it is given as `full`. It answers nothing if
+ * the read fails or is late. A read keeps its place until it has settled, also when its caller has given up, so it must
+ * end by a limit of its own.
  */
 export function boundedReads({ maxConcurrent, timeoutMs }: ReadLimits) {
   let underWay = 0;
@@ -19,8 +20,8 @@ export function boundedReads({ maxConcurrent, timeoutMs }: ReadLimits) {
       underWay -= 1;
     }
   };
-  return async <T>(read: () => Promise<T>): Promise<T | undefined> =>
-    underWay < maxConcurrent ? answerWithin(placed(read), timeoutMs) : undefined;
+  return async <T>(read: () => Promise<T>, full?: T): Promise<T | undefined> =>
+    underWay < maxConcurrent ? answerWithin(placed(read), timeoutMs) : full;
 }
 
 /** Undefined if the answer is late or an error, which can quote what the database holds. */

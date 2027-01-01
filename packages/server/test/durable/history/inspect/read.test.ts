@@ -192,7 +192,7 @@ withPostgres("the saved steps of one run", (url, database) => {
     const [first, second] = await Promise.all([read(run, mayRead), read(run, mayRead)]);
     expect(first).toMatchObject(complete);
     // The place of the read that hangs is not free yet.
-    expect(second).toEqual(unavailable);
+    expect(second).toEqual({ failure: "busy" });
     users.length = 0;
     await expect(hanging?.end).rejects.toMatchObject({ code: "57014" });
     expect(await Promise.all([read(run, mayRead), read(run, mayRead)])).toMatchObject([complete, complete]);

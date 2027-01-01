@@ -261,8 +261,12 @@ test("every object says what else it may hold, except the ones that hold what th
   expect(leftOpen(apiDocument, "").sort()).toEqual([...closedByItsParts, ...open, ...closedAround].sort());
 });
 
-/** The properties a schema names again beside a `oneOf` that requires one of them, without a type. */
-const untyped = ["publishDraftBody.ts version: unknown;", "publishDraftBody.ts overlay: unknown;"];
+const untyped = [
+  // A schema names these again beside a `oneOf` that requires one of them, without a type.
+  ...["publishDraftBody.ts version: unknown;", "publishDraftBody.ts overlay: unknown;"],
+  // Any JSON value, since a task can call a tool with one that the tool refuses.
+  "runCall.ts input?: unknown;",
+];
 
 /**
  * A line of code, not of a comment, that types something as `unknown`; a map of free values is one such line. A property

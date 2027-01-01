@@ -2,6 +2,7 @@ import { rootPath } from "../../interruption/tree.js";
 import type { KeyRing } from "../../key-ring.js";
 import { answerWithin } from "../bounded-reads.js";
 import { type MayRead, runTraceReader, type TraceFailure, traceLimits } from "../inspect/read.js";
+import type { AskedRun } from "../inspect/stored.js";
 import type { RunTrace } from "../inspect/trace.js";
 import { readRun, type RunMetadata } from "../metadata.js";
 import type { SealedReads } from "../read-pool.js";
@@ -53,8 +54,6 @@ interface Seen {
   readonly facts: RunFacts;
 }
 
-type Run = Pick<Parameters<ReturnType<typeof runTraceReader>>[0], "id" | "epoch">;
-
 /**
  * What reads a run as a tree, for a person to see. It reads the steps as `runTraceReader` does, within these limits, and
  * each further look at the run has the limit of time too. `library` is asked for this one run alone, so it can be that
@@ -64,7 +63,7 @@ export function runTreeReader({ sessions, keys, rule, ...sources }: TreeSources,
   const readTrace = runTraceReader({ sessions, keys }, limits);
   const within = <T>(answer: Promise<T>) => answerWithin(answer, limits.timeoutMs);
 
-  async function look(run: Run, mayRead: MayRead): Promise<Seen | TraceFailure> {
+  async function look(run: AskedRun, mayRead: MayRead): Promise<Seen | TraceFailure> {
     const answer = await readTrace(run, mayRead);
     if ("failure" in answer) {
       return answer;
@@ -77,7 +76,7 @@ export function runTreeReader({ sessions, keys, rule, ...sources }: TreeSources,
     return metadata ? { ...answer, metadata, facts } : { failure: "missing_status" };
   }
 
-  return async ({ id, epoch }: Run, { mayRead, disclosure }: Viewer): Promise<ToldRun | TraceFailure> => {
+  return async ({ id, epoch }: AskedRun, { mayRead, disclosure }: Viewer): Promise<ToldRun | TraceFailure> => {
     const first = await look({ id, epoch }, mayRead);
     const hasMoved = !("failure" in first) && first.trace.status !== first.metadata.status;
     const seen = hasMoved ? await look({ id, epoch }, mayRead) : first;

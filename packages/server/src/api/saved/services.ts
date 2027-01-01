@@ -1,5 +1,6 @@
 import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
 import type { ClassifiedStatsQuery, readClassifiedStats } from "../../durable/history/summary/stats.js";
+import type { runTreeReader } from "../../durable/history/tree/read.js";
 import type { Operating } from "../../saved/activate/selection.js";
 import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
@@ -20,6 +21,7 @@ export interface RunServices {
   readonly stats: (query: ClassifiedStatsQuery) => ReturnType<typeof readClassifiedStats>;
   /** What was spent in the whole UTC hours between two. */
   readonly tokens: (from: number, to: number) => ReturnType<typeof spentHours>;
+  readonly read: ReturnType<typeof runTreeReader>;
 }
 
 /** What the routes of saved tasks are made of. Nothing of it comes from a request. */
@@ -31,6 +33,11 @@ export interface SavedServices {
   /** The one of the process, which all that read bodies share. */
   readonly reader: BodyReader;
   readonly mayRead: Right;
+  /**
+   * Whether the principal may see all of this one run. One that they may not see is told as one that never was. Asked
+   * beside `mayRead`, but not for a list or a figure, which tell of every run.
+   */
+  readonly mayReadRun: (session: Queryable, principal: string, runId: string) => Promise<boolean>;
   readonly saving: Saving;
   readonly reviewing: Reviewing;
   readonly operating: Omit<Operating, "gates">;

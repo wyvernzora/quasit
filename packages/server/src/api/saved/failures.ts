@@ -1,6 +1,7 @@
 import type { SavedFailure } from "@quasit/api/internal";
 import { codes, QuasitError } from "@quasit/core";
 
+import type { TraceFailure } from "../../durable/history/inspect/read.js";
 import { OperationRefusal, type OperationRefusalReason } from "../../saved/activate/command/refusal.js";
 import type { CheckFailure } from "../../saved/check/result.js";
 import type { SelectionRefusal } from "../../saved/check/selection/decisions.js";
@@ -40,6 +41,7 @@ type Refusal =
   | `check_${CheckFailure}`
   /** What a check goes by that is part of a review or of a change of the settings. Another one goes by what is so then. */
   | "changed_meanwhile"
+  | `run_${TraceFailure["failure"]}`
   | StartRefusalReason
   | `start_${Hindrance}`
   | ReviewRefusalReason
@@ -96,6 +98,13 @@ export const failures = {
   check_selection_too_large: { code: "rejected", reason: "selection_too_large" },
   check_report_too_large: { code: "rejected", reason: "report_too_large" },
   check_damaged_record: { code: "internal" },
+  /** The next three are told alike, so that nobody learns of a run that they may not see. */
+  run_denied: { code: "not_found" },
+  run_missing_status: { code: "not_found" },
+  run_wrong_scope: { code: "not_found" },
+  run_busy: { code: "busy" },
+  run_unavailable: { code: "unavailable" },
+  run_damaged: { code: "internal", reason: "damaged_run" },
   start_changed: { code: "unavailable" },
   start_closed: { code: "unavailable" },
   start_busy: { code: "conflict", reason: "workflow_busy" },

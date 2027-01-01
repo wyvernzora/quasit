@@ -2638,6 +2638,55 @@
         }
       }
     },
+    "/v2/runs/{runId}": {
+      "get": {
+        "operationId": "readSavedRun",
+        "x-internal": true,
+        "summary": "Read one run with the calls that it made and what its models were told",
+        "description": "Tells a run that can go on meanwhile. Its calls and turns are of one moment, and what is told of the run itself is read after them. The `messages` of its turns and the `callId` of its calls are there only if the run was started with its conversation to be shown, and the server still shows any. A test run always shows its own. Nothing else is hidden with them: the input and the output of every call stay, also where a model chose the input or an agent gave the output. Of a long run only the beginning is told. Why something is missing is in `incomplete`.\n",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "description": "The `runId` of a run.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The run and its calls.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToldRun"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/SavedInvalid"
+          },
+          "403": {
+            "$ref": "#/components/responses/SavedForbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/SavedNotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/SavedInternal"
+          },
+          "503": {
+            "$ref": "#/components/responses/SavedUnavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/SavedTimeout"
+          }
+        }
+      }
+    },
     "/v2/receipts/lookup": {
       "post": {
         "operationId": "lookupReceipt",
@@ -5349,6 +5398,248 @@
           }
         }
       },
+      "ToldRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "run",
+          "tree",
+          "incomplete"
+        ],
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/SavedRun"
+          },
+          "tree": {
+            "$ref": "#/components/schemas/RunTree"
+          },
+          "incomplete": {
+            "type": "array",
+            "description": "Why this is not all of a run that ended. Empty if it is.\n\n- `active`: the run has not ended.\n- `limit`: it did more than is told at once.\n- `missing_end`: it has ended, and it is not known how it or one of its calls did.\n- `contradiction`: what is stored of it does not agree with itself.\n",
+            "items": {
+              "type": "string",
+              "enum": [
+                "active",
+                "limit",
+                "contradiction",
+                "missing_end"
+              ]
+            }
+          }
+        }
+      },
+      "RunTree": {
+        "type": "object",
+        "description": "What a run did.",
+        "additionalProperties": false,
+        "required": [
+          "calls"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The code of the failure, of a run that did not succeed."
+          },
+          "incomplete": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Something is missing here or does not agree with the rest. What still goes on is not missing.\n"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage",
+            "description": "What all requests to models used. Absent if the run is known to have made none."
+          },
+          "calls": {
+            "type": "array",
+            "description": "The call of the run's own task, and any call of which it is not known what made it. None of a run that did not begin.\n",
+            "items": {
+              "$ref": "#/components/schemas/RunCall"
+            }
+          }
+        }
+      },
+      "RunCall": {
+        "type": "object",
+        "description": "A call of a task or of a tool. Times are in milliseconds since the Unix epoch.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "path",
+          "name",
+          "driver",
+          "status",
+          "startedAt",
+          "retries",
+          "children"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "invocation"
+          },
+          "path": {
+            "type": "string",
+            "description": "Its place in the run. No other call of the run has it."
+          },
+          "callId": {
+            "type": "string",
+            "description": "The `id` by which the answer of a model asked for it. Absent if that is not known, and if the conversation of the run may not be shown.\n"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the task or of the tool."
+          },
+          "driver": {
+            "type": "string",
+            "description": "What carries it out."
+          },
+          "status": {
+            "type": "string",
+            "description": "`unfinished` is a call whose end is not known. It still goes on, unless it is `incomplete` too.\n",
+            "enum": [
+              "succeeded",
+              "failed",
+              "cancelled",
+              "unfinished"
+            ]
+          },
+          "startedAt": {
+            "type": "integer"
+          },
+          "finishedAt": {
+            "type": "integer",
+            "description": "Absent also where only the time is not known."
+          },
+          "error": {
+            "type": "string",
+            "description": "The code of the failure, of a call that did not succeed."
+          },
+          "incomplete": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "Something of the call is missing or does not agree with the rest."
+          },
+          "uncertainEffect": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The call may have changed something outside of the run, though no result says so."
+          },
+          "input": {
+            "description": "What it was given, with what its binding pins: any JSON value, since a task can give one that the tool then refuses. Absent of a call that was refused before it had one.\n"
+          },
+          "output": {
+            "type": "object",
+            "description": "What a call that succeeded answered."
+          },
+          "errorText": {
+            "type": "string",
+            "description": "What a tool reported with its failure."
+          },
+          "retries": {
+            "type": "array",
+            "description": "The requests to its model that were made again, and those for a summary of the conversation.\n",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "attempt",
+                "at",
+                "reason"
+              ],
+              "properties": {
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "at": {
+                  "type": "integer"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why it was made again, or `compaction`."
+                }
+              }
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage",
+            "description": "What its own requests to models used, without those of the calls that it made. Absent if it is known to have made none.\n"
+          },
+          "children": {
+            "type": "array",
+            "description": "The requests to its model and the calls that it made, in their order.",
+            "items": {
+              "type": "object",
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RunCall"
+                },
+                {
+                  "$ref": "#/components/schemas/RunTurn"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind"
+              }
+            }
+          }
+        }
+      },
+      "RunTurn": {
+        "type": "object",
+        "description": "One request to a model and its answer.",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "index",
+          "attempt",
+          "at"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "turn"
+          },
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Its place among the turns of the call, from 0. A request that is made again has the same one, and another `attempt`.\n"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "at": {
+            "type": "integer"
+          },
+          "messages": {
+            "type": "array",
+            "description": "What is new since the turn before: what the model was told, its answer, and what the tools replied. Absent if the conversation of the run may not be shown.\n",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "at",
+                "message"
+              ],
+              "properties": {
+                "at": {
+                  "type": "integer"
+                },
+                "message": {
+                  "$ref": "#/components/schemas/ConversationMessage"
+                }
+              }
+            }
+          }
+        }
+      },
       "SavedRunPage": {
         "type": "object",
         "additionalProperties": false,
@@ -6776,7 +7067,8 @@
               "replaced",
               "secret_name",
               "secret_value",
-              "too_many_runs"
+              "too_many_runs",
+              "damaged_run"
             ]
           },
           "pointer": {
@@ -9409,7 +9701,7 @@
         }
       },
       "SavedNotFound": {
-        "description": "`not_found`: something that the request names is not there. Nor is a review that is over or somebody else's. `unknown_target` is an activation to go back to that never was, and `unknown_case` a test case that the candidate does not have.\n",
+        "description": "`not_found`: something that the request names is not there. Nor is a review that is over or somebody else's, or a run that the caller may not see. `unknown_target` is an activation to go back to that never was, and `unknown_case` a test case that the candidate does not have.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -9469,7 +9761,7 @@
         }
       },
       "SavedInternal": {
-        "description": "`internal`: something unexpected failed.",
+        "description": "`internal`: something unexpected failed. `damaged_run` is a run of which something that is stored does not open, which trying again does not help.\n",
         "content": {
           "application/json": {
             "schema": {
