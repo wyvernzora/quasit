@@ -114,7 +114,7 @@ async function insertEmpty(
     [validationId, snapshotId, settingsId],
   );
   await session.query(
-    "INSERT INTO quasit_activation (id, snapshot_id, settings_id, validation_id) VALUES ($1, $2, $3, $4)",
+    "INSERT INTO quasit_activation (id, snapshot_id, settings_id, validation_id, cause) VALUES ($1, $2, $3, $4, 'start')",
     [activationId, snapshotId, settingsId, validationId],
   );
   await session.query(

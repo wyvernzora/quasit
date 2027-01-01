@@ -54,8 +54,8 @@ async function publishDraft(db: Queryable) {
     `WITH head AS (SELECT head.draft_snapshot, live.seq, live.settings_id
         FROM quasit_workspace AS head JOIN quasit_activation AS live ON live.id = head.live_activation),
       checked AS (INSERT INTO quasit_validation SELECT $1, draft_snapshot, settings_id, 'full', '' FROM head),
-      activated AS (INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id)
-        SELECT $1, seq, draft_snapshot, settings_id, $1 FROM head RETURNING id)
+      activated AS (INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+        SELECT $1, seq, draft_snapshot, settings_id, $1, 'publication', 'someone' FROM head RETURNING id)
       SELECT FROM activated`,
     [id],
   );

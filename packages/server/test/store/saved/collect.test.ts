@@ -377,8 +377,8 @@ withPostgres("the collection of saved snapshots", url => {
     await saveSnapshots(session, ["a", "b", "c", "draft", "old", "run"]);
     await session.query(`
       INSERT INTO quasit_validation VALUES ('old', 'old', '${live.settingsId}', 'full', '');
-      INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id)
-        SELECT 'old', seq, 'old', settings_id, 'old' FROM quasit_activation;
+      INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+        SELECT 'old', seq, 'old', settings_id, 'old', 'publication', 'someone' FROM quasit_activation;
       INSERT INTO "Test run" VALUES ('run');
       INSERT INTO product VALUES ('a version');
       UPDATE quasit_workspace SET draft_snapshot = 'draft'`);

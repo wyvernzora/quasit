@@ -258,12 +258,12 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     });
     const [live] = await workspace.rowsOf("SELECT live_activation AS id FROM quasit_workspace");
     await workspace.pool.query(`INSERT INTO quasit_settings_version VALUES ('s2', '', $1)`, [otherDigest]);
-    await workspace.pool.query(`INSERT INTO quasit_validation VALUES ('v2', $1, 's2', 'full', '')`, [
+    await workspace.pool.query(`INSERT INTO quasit_validation VALUES ('v2', $1, 's2', 'operation', '')`, [
       fresh.snapshot.id,
     ]);
     await workspace.pool.query(
-      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id)
-        SELECT 'a2', max(seq), $1, 's2', 'v2' FROM quasit_activation`,
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+        SELECT 'a2', max(seq), $1, 's2', 'v2', 'operation', 'operator' FROM quasit_activation`,
       [fresh.snapshot.id],
     );
     // The settings were changed since the publication, and the run is of that activation.

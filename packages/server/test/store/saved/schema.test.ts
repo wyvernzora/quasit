@@ -47,8 +47,8 @@ withPostgres("the tables of a saved installation", url => {
     const caseVersion = "quasit_snapshot_case_version_id_case_id_task_id_fkey";
     const validation = "quasit_activation_validation_id_snapshot_id_settings_id_va_fkey";
     const activate = (snapshotId: string, settingsId: string, validationId: string) =>
-      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id)
-       SELECT 'next', seq, '${snapshotId}', '${settingsId}', '${validationId}'
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+       SELECT 'next', seq, '${snapshotId}', '${settingsId}', '${validationId}', 'publication', 'someone'
        FROM quasit_activation WHERE id = '${live.activationId}'`;
     await expectRefused(session, observer, [
       ["INSERT INTO quasit_snapshot_task VALUES ('new', 'task a', 'b1', 'b')", foreignKey, taskVersion],
@@ -94,16 +94,47 @@ withPostgres("the tables of a saved installation", url => {
     ]);
   });
 
+  it("hold each activation to who caused it, and to the kind of evidence that its cause needs", async () => {
+    const { session, observer } = await savedTables(url());
+    const { live } = await initialize(session);
+    const pair = `'${live.snapshotId}', '${live.settingsId}'`;
+    await session.query(`INSERT INTO quasit_validation VALUES
+      ('whole', ${pair}, 'full', 'checked', 1), ('one change', ${pair}, 'operation', 'decided', 1)`);
+    const activate = (cause: string, actor: string, validationId: string, predecessor = "seq") =>
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+       SELECT 'next', ${predecessor}, snapshot_id, settings_id, '${validationId}', '${cause}', ${actor}
+       FROM quasit_activation`;
+    const validation = "quasit_activation_validation_id_snapshot_id_settings_id_va_fkey";
+    await expectRefused(session, observer, [
+      // What proves one change of the settings is no check of the tasks, and a check is no such proof.
+      [activate("publication", "'someone'", "one change"), foreignKey, validation],
+      [activate("rollback", "'someone'", "one change"), foreignKey, validation],
+      [activate("operation", "'someone'", "whole"), foreignKey, validation],
+      [activate("operation", "NULL", "one change"), check, "quasit_activation_has_actor"],
+      [activate("operation", "''", "one change"), check, "quasit_activation_has_actor"],
+      [activate("start", "'someone'", "whole", "NULL"), check, "quasit_activation_has_actor"],
+      [activate("start", "NULL", "whole"), check, "quasit_activation_starts_once"],
+      [activate("publication", "'someone'", "whole", "NULL"), check, "quasit_activation_starts_once"],
+      [activate("other", "'someone'", "whole"), check, "quasit_activation_cause_check"],
+    ]);
+    await session.query(activate("operation", "'someone'", "one change"));
+    const written = "SELECT cause, actor, validation_scope AS scope FROM quasit_activation ORDER BY seq";
+    expect((await observer.query(written)).rows).toEqual([
+      { cause: "start", actor: null, scope: "full" },
+      { cause: "operation", actor: "someone", scope: "operation" },
+    ]);
+  });
+
   it("refuse a second first activation, a second successor, a second head and a dangling one", async () => {
     const { session, observer } = await savedTables(url());
     await initialize(session);
-    const activate = (id: string, predecessor: string) =>
-      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id)
-       SELECT '${id}', ${predecessor}, snapshot_id, settings_id, validation_id
+    const activate = (id: string, predecessor: string, provenance = "'publication', 'someone'") =>
+      `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+       SELECT '${id}', ${predecessor}, snapshot_id, settings_id, validation_id, ${provenance}
        FROM quasit_activation WHERE predecessor IS NULL`;
     await session.query(activate("next", "seq"));
     await expectRefused(session, observer, [
-      [activate("other", "NULL"), uniqueKey, "quasit_activation_predecessor_key"],
+      [activate("other", "NULL", "'start', NULL"), uniqueKey, "quasit_activation_predecessor_key"],
       [activate("other", "seq"), uniqueKey, "quasit_activation_predecessor_key"],
       ["INSERT INTO quasit_workspace SELECT * FROM quasit_workspace", uniqueKey, "quasit_workspace_pkey"],
       [
@@ -120,8 +151,8 @@ withPostgres("the tables of a saved installation", url => {
     const { session, observer } = await savedTables(url());
     await initialize(session);
     const activateTwo = (one: string, two: string) =>
-      `INSERT INTO quasit_activation (id, seq, predecessor, snapshot_id, settings_id, validation_id)
-       OVERRIDING SYSTEM VALUE SELECT given.*, snapshot_id, settings_id, validation_id
+      `INSERT INTO quasit_activation (id, seq, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+       OVERRIDING SYSTEM VALUE SELECT given.*, snapshot_id, settings_id, validation_id, 'publication', 'someone'
        FROM quasit_activation AS initial, LATERAL (VALUES ('one', 8, ${one}), ('two', 9, ${two})) AS given
        WHERE initial.predecessor IS NULL`;
     await expectRefused(session, observer, [

@@ -77,8 +77,8 @@ withPostgres("the evidence of a check", (url, databaseName) => {
     const { pool, bootstrapValidation } = workspace;
     const activate = (validationId: string) =>
       pool.query(
-        `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id)
-         SELECT $1, live.seq, saved.snapshot_id, saved.settings_id, saved.id
+        `INSERT INTO quasit_activation (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor)
+         SELECT $1, live.seq, saved.snapshot_id, saved.settings_id, saved.id, 'publication', 'someone'
          FROM quasit_validation AS saved, quasit_activation AS live WHERE saved.id = $1`,
         [validationId],
       );
