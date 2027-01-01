@@ -27,6 +27,8 @@ export interface Call extends Edge {
   readonly signal: AbortSignal;
   /** Throws once the task that calls was stopped or its own time is over, also before `signal` tells. */
   readonly refuseStopped: () => void;
+  /** Where the call is in its run. */
+  readonly path?: string | undefined;
 }
 
 /**

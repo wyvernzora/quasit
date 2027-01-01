@@ -3700,11 +3700,16 @@ read from the configuration, and no run that it serves goes through them.
   milliseconds. A frame is checked against its kind's schema when it is written and when it is read. A
   `result` has a tool's text only if the call failed with `tool`, of at most 1,024 UTF-16 units. A
   refusal names the rule that was broken and quotes nothing of the frame. All kinds share one schema
-  version, now 9, and a frame of another version does not open. Only the argument of a
+  version, now 10, and a frame of another version does not open. Only the argument of a
   [run of saved tasks](#starts-of-runs-of-saved-tasks) has its own, now 1, so that a change of the others leaves
   it readable. The server adds one member of its own to what
   core records: `timeRefusal: true` in the `open` of a call that was refused because its caller's time was
   over, which core does not get back. Any other `open` lacks it, and no other kind may have it, nor the root.
+- **Calls that were handed over.** A `result` with the code `timeout` or `cancelled` has `handedOff: true` if the
+  request of the call to a [connection](#a-check-before-each-request) was handed over to be sent, so that it may have
+  taken effect. That also holds if the whole answer came too late, or if the task returned without waiting for the
+  call. It lacks the mark if only the session was set up, the tools were listed or the call was refused before it was
+  sent. Core does not get the mark back, and a task is told nothing of it.
 - **Receipts.** The server adds one to the `result` of a call that acted on the
   [private state](#sources-of-tools) of a test run, as `operation`, and core does not get it back either. It is
   there whatever the result says, since a call can run out of time or of bytes after it was applied. It has the

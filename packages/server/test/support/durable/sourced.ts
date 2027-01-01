@@ -107,13 +107,13 @@ async function prepare(
     tasks: inMemoryCatalog(tasks),
     discover: ({ closing, clock, late, park }) =>
       discover({ graph, terms, limits, clock, late, park, reach: reachOver(server.connections), ...server }, closing),
-    hostOf: (listing, { clock, closing, late, stop, operations }) => ({
+    hostOf: (listing, { clock, closing, late, stop, operations, handedOff }) => ({
       drivers,
       ...recordedTools(graph, terms, listing, registered),
       decorateEdge: test
         ? isolatedCalls({ terms, clock, stop, operations, live: test.live, ...server })
         : liveCalls({
-            ...{ terms, registered, clock, closing, late, stop },
+            ...{ terms, registered, clock, closing, late, stop, handedOff },
             ...{ reach: reachOver(server.connections), ...server },
           }),
     }),

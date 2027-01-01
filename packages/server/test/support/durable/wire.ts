@@ -95,7 +95,7 @@ export function wiredRun(
       { ...attempt, graph, terms, limits: limitsFor(), policy, reach, park: () => new Promise(() => undefined) },
       never,
     );
-  const decorate = liveCalls({ ...attempt, terms, tools: [], reach, policy, stop });
+  const decorate = liveCalls({ ...attempt, terms, tools: [], reach, policy, stop, handedOff: new Set() });
   /** Calls a tool as it was listed when the run began. */
   const call = (listing: readonly Listing[], target: string, input: JsonObject, signal: AbortSignal = never) => {
     const binding = root.manifest.tools?.find(tool => tool.target === target);

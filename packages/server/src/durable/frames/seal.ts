@@ -10,7 +10,7 @@ import type { FrameBodies, FrameKind } from "./kinds.js";
 import { checkRules } from "./schemas.js";
 
 /** The version of every kind's schema but `run`. Any change to one of these is another version of them all. */
-export const frameVersion = 9;
+export const frameVersion = 10;
 
 /**
  * That of a run of saved tasks, whose argument is read for as long as the run is kept. It changes only with the schema

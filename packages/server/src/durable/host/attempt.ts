@@ -37,6 +37,8 @@ export interface Stoppable extends Conditions {
   readonly stop: Stop;
   /** The private state of this evaluation, which the calls of a test run act on. */
   readonly operations: Pick<PrivateOperations, "apply">;
+  /** Gets the path of each call as its request is handed over to be sent. */
+  readonly handedOff: Set<string>;
 }
 
 const hasCode = (error: unknown, code: QuasitError["code"]) => error instanceof QuasitError && error.code === code;

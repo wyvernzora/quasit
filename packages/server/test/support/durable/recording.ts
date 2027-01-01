@@ -12,6 +12,8 @@ import { savedSteps } from "./library.ts";
 let use: (journal: Journal, operations: PrivateOperations) => Promise<void>;
 let now: () => number;
 let operationsOf: (id: string) => PrivateOperations | Promise<PrivateOperations>;
+/** The paths of the calls that the runs here are said to have sent. */
+export const handedOff = new Set<string>();
 const discover = () => Promise.resolve([]);
 
 /** A run that opens its journal, and ends once `use` has. */
@@ -28,6 +30,7 @@ const recording = DBOS.registerWorkflow(
       steps,
       discover,
       operations,
+      handedOff,
       storing: workUnderWay(),
       now,
     };

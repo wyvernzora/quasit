@@ -41,9 +41,11 @@ const failure = {
 const report = { type: "string", maxUnits: maxToolErrorText };
 /** Only a tool that failed reports a text. */
 const failedTool = { type: "object", properties: { status: { const: "failed" }, error: { const: codes.tool } } };
+/** Only these leave it open what became of the request. */
+const givenUp = { type: "object", properties: { error: { enum: [codes.timeout, codes.cancelled] } } };
 const failedCall = {
-  ...closed({ ...failure, chargedBytes: safeCount }, { errorText: report, operation: receipt }),
-  dependentSchemas: { errorText: failedTool },
+  ...closed({ ...failure, chargedBytes: safeCount }, { errorText: report, operation: receipt, handedOff: flag }),
+  dependentSchemas: { errorText: failedTool, handedOff: givenUp },
 };
 
 const part = tagged("type", [

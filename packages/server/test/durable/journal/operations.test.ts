@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 
-import { expect } from "vitest";
+import { expect, onTestFinished } from "vitest";
 
 import { savedBody } from "../../support/durable/forged.ts";
-import { withJournal } from "../../support/durable/recording.ts";
+import { handedOff, withJournal } from "../../support/durable/recording.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { columnsHolding } from "../../support/durable/traces.ts";
 
@@ -38,3 +38,18 @@ durableTest(
     expect(await columnsHolding("sentinel", durable.database)).toEqual([]);
   },
 );
+
+durableTest("that the request of a call was sent is saved with its result, and core is not told", async () => {
+  const id = randomUUID();
+  const late = { status: "failed", error: "timeout", message: "timeout", chargedBytes: 0 } as const;
+  handedOff.add(step.path);
+  onTestFinished(() => {
+    handedOff.clear();
+  });
+  await withJournal(id, async journal => {
+    const told = await journal.record(0, journal.name(step), step, () => Promise.resolve(late));
+    expect(told).toEqual({ ...late, at: expect.any(Number) as number });
+  });
+  const saved = await savedBody({ id, step: 1, head: { kind: "result", path: step.path } });
+  expect(saved).toMatchObject({ ...late, handedOff: true });
+});

@@ -165,6 +165,11 @@ export interface OperationReceipt extends LeaseRecord {
 export type ResultBody = Recorded<"result"> & {
   /** Absent if the call was not applied to a private state, as one is not that was answered or refused. */
   readonly operation?: OperationReceipt;
+  /**
+   * The request of the call was handed over to be sent before the call ended for its time or was cancelled, so it may
+   * have taken effect. Only of a result that is a `timeout` or `cancelled`. No task is told.
+   */
+  readonly handedOff?: true;
 };
 
 /**

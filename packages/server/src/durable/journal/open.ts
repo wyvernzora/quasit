@@ -39,6 +39,8 @@ export interface RunRecording {
   readonly storing: Storing;
   /** The private state that the run's calls act on, restored to what the saved steps say. */
   readonly operations: PrivateOperations;
+  /** The paths of the calls whose request was handed over to be sent. */
+  readonly handedOff: ReadonlySet<string>;
   /** Whole milliseconds since the epoch, by which each step is timed. */
   readonly now: () => number;
 }
@@ -48,7 +50,7 @@ export interface RunRecording {
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
 export async function openJournal(recording: RunRecording) {
-  const { id, keys, keyId, maxBytes, steps, discover, operations, storing, now } = recording;
+  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, now } = recording;
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -70,7 +72,8 @@ export async function openJournal(recording: RunRecording) {
         const { kind, path } = step;
         const marked = async () => {
           const body = await write(at);
-          return { ...body, at, ...timeRefusalOf(step), ...receiptOf(step, operations) } as FrameBodies[typeof kind];
+          const marks = { ...timeRefusalOf(step), ...receiptOf(step, operations), ...handOffOf(path, body, handedOff) };
+          return { ...body, at, ...marks } as FrameBodies[typeof kind];
         };
         const stored = await recordNew({ kind, path, operation: { position: position + 1, name } }, marked);
         if (kind === "result") {
@@ -98,10 +101,17 @@ function receiptOf({ kind, path }: JournalStep, operations: PrivateOperations) {
   return operation && { operation };
 }
 
+/** The journal's own mark of a call that was given up though its request may have taken effect. */
+const handOffOf = (path: string, body: object, handedOff: ReadonlySet<string>) =>
+  "chargedBytes" in body && "error" in body && isGivenUp(body.error) && handedOff.has(path) ? { handedOff: true } : {};
+
+const isGivenUp = (error: unknown) => error === codes.timeout || error === codes.cancelled;
+
 /** What core gave to be recorded, without what the journal itself adds. */
 function asCores<Body extends object>(body: Body) {
-  const recorded: Body & { timeRefusal?: true; operation?: OperationReceipt } = { ...body };
+  const recorded: Body & { timeRefusal?: true; operation?: OperationReceipt; handedOff?: true } = { ...body };
   delete recorded.timeRefusal;
+  delete recorded.handedOff;
   delete recorded.operation;
   return recorded;
 }

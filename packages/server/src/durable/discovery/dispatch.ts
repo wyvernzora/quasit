@@ -27,6 +27,8 @@ export interface Dispatching extends Guards {
   readonly closing: AbortSignal;
   /** Gets each call to a source, which settles once it holds no connection any more, however late. */
   readonly late: Set<Promise<unknown>>;
+  /** Gets the path of each call as its request is handed over to be sent. */
+  readonly handedOff: Set<string>;
   /** Those of the tools that a run may know. Anything but the server's is for tests. */
   readonly registered?: LocalTools;
 }
@@ -45,7 +47,8 @@ export function liveCalls(dispatching: Dispatching): EdgeDecorator {
     const edge = { caller, binding, recorded: storedTool(tool) };
     return {
       ...tool,
-      execute: (input, signal, refuseStopped) => run(dispatching, { ...edge, input, signal, refuseStopped }),
+      execute: (input, signal, refuseStopped, issued) =>
+        run(dispatching, { ...edge, input, signal, refuseStopped, path: issued?.path }),
     };
   };
 }
@@ -124,6 +127,12 @@ function sendingOf({ reach, policy, closing, clock }: Dispatching, call: Call, p
   return { ...reaching(reach, pin), edge: { caller, binding }, recorded, stops, policy };
 }
 
+function noteHandOff({ handedOff }: Dispatching, { path }: Call) {
+  if (path !== undefined) {
+    handedOff.add(path);
+  }
+}
+
 /** Stops the run as soon as a check of its request fails, since a driver can make another error of that or wait on. */
 function stoppingRun(dispatching: Dispatching, authorize: Authorize): Authorize {
   return async signal => {
@@ -155,7 +164,9 @@ function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connecti
     const send: Authorize = async signal => {
       await held.recheck(tool, signal);
       return () => {
-        held.start(() => undefined);
+        held.start(() => {
+          noteHandOff(dispatching, call);
+        });
       };
     };
     return within({ ...scope, call: stoppingRun(dispatching, send) }, async () => execute(dispatching, call, tool));

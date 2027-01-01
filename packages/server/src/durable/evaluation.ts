@@ -131,12 +131,13 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
   const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
   const operations = privateOperations(now);
-  const recording = { id, keys, keyId, maxBytes, steps, operations, storing, now };
+  const handedOff = new Set<string>();
+  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, now };
   const { journal, discovery, revoke } = await openJournal({ ...recording, discover: () => discover(attempt) });
   const output = await settle(
     (signal, stop) =>
       evaluateRun(
-        { ...hostOf(discovery.listing, { ...attempt, stop, operations }), tasks, limits },
+        { ...hostOf(discovery.listing, { ...attempt, stop, operations, handedOff }), tasks, limits },
         { ...run, signal, deadlineAt, clock: { now, endsAt } },
         journal,
       ),

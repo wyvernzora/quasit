@@ -56,6 +56,7 @@ function calling(
     clock: timeLeft(600_000),
     closing: new AbortController().signal,
     late: new Set(),
+    handedOff: new Set(),
     stop,
     ...given,
   });
@@ -399,7 +400,13 @@ it("a run whose terms are for a private state reaches nothing of the server, wha
   const granting = { tools: own as HostTool[], policy: () => true, connections };
   const terms = currentTerms(graphOf(caller), granting, "private");
   const given = { terms, tools: reads, changes, reach: reachOver(connections), policy: () => true, checkOwner };
-  const attempt = { clock: timeLeft(600_000), closing: signal, late: new Set<Promise<unknown>>(), stop: vi.fn() };
+  const attempt = {
+    clock: timeLeft(600_000),
+    closing: signal,
+    late: new Set<Promise<unknown>>(),
+    handedOff: new Set<string>(),
+    stop: vi.fn(),
+  };
   const decorate = liveCalls({ ...given, ...attempt });
   const recorded = new Map(own.map(tool => [tool.contract.name, tool as HostTool]));
   const bindings = caller.manifest.tools ?? [];
@@ -419,7 +426,12 @@ it("only the server's key-value store has what a run reads, and no call writes t
   const { connections } = scripted({});
   const terms = currentTerms(graphOf(caller), { tools, policy: () => true, connections });
   const attempt = { checkOwner: () => Promise.resolve(), clock: timeLeft(600_000), stop: () => undefined };
-  const reaching = { reach: reachOver(connections), closing: signal, late: new Set<Promise<unknown>>() };
+  const reaching = {
+    reach: reachOver(connections),
+    closing: signal,
+    late: new Set<Promise<unknown>>(),
+    handedOff: new Set<string>(),
+  };
   const decorate = liveCalls({ terms, tools, ...reaching, policy: () => true, ...attempt });
   const live = (name: string, input: JsonObject) => {
     const recorded = tools.find(({ contract }) => contract.name === name) ?? toolOf(name);

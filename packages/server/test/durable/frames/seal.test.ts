@@ -133,6 +133,8 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
       chargedBytes: 18,
     },
     { at, status: "cancelled", error: "cancelled", message: "", chargedBytes: 0 },
+    { at, status: "cancelled", error: "cancelled", message: "", chargedBytes: 0, handedOff: true },
+    { at, status: "failed", error: "timeout", message: "", chargedBytes: 0, handedOff: true },
   ],
   close: [
     { at, status: "succeeded", output: value },
@@ -365,6 +367,10 @@ it.each([
   ["result", { at, status: "failed", error: "tool", message: "", errorText: "x".repeat(1025), chargedBytes: 1025 }],
   // Each is two units of UTF-16 and one code point.
   ["result", { at, status: "failed", error: "tool", message: "", errorText: "😀".repeat(513), chargedBytes: 2052 }],
+  ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, handedOff: true }],
+  ["result", { at, status: "failed", error: "tool", message: "", chargedBytes: 0, handedOff: true }],
+  ["result", { at, status: "failed", error: "timeout", message: "", chargedBytes: 0, handedOff: false }],
+  ["close", { at, status: "failed", error: "timeout", message: "", handedOff: true }],
   ...wrongReceipts.map(operation => ["result", { at, status: "succeeded", output: {}, chargedBytes: 2, operation }]),
   ["open", { at, name: "a", driver: "host", operation: receipt }],
   ["close", { at, status: "succeeded", output: {}, operation: receipt }],
