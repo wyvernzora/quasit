@@ -2,7 +2,7 @@ import type { IdentifiedLease } from "../../connections/offer.js";
 import { oneAtATime } from "../../server/one-at-a-time.js";
 import { gateIds } from "../activate/decide/gates.js";
 
-import { LiveConnections, type UnbuiltConnection } from "./connections.js";
+import { type ConnectionDrivers, LiveConnections, type UnbuiltConnection } from "./connections.js";
 import {
   type Built,
   type ChangeOutcome,
@@ -19,12 +19,14 @@ import { liveGates, type LiveReads, type LiveSettings, readLive } from "./read.j
 export interface LiveInstallation {
   /**
    * What a change of the settings or a publication closes its gates with. What it closed is then installed here, once it
-   * has committed.
+   * has committed. Each is known by an ID of `gateIds`.
    */
-  readonly gates: GateCloser;
+  readonly gates: GateCloser & Pick<ResourceGates, "prepare" | "isAbsent">;
+  /** Hold those of these connections that are there now, by their IDs, whether their gates are open or not. */
+  readonly lease: (ids: readonly string[]) => IdentifiedLease;
   /**
-   * Prepare work on every dependency of `closure`, which are IDs of `gateIds`. It holds the connections among them, by
-   * their IDs, until it is released. Undefined when one of them is not ready.
+   * Prepare work on every dependency of `closure`. It holds the connections among them, by their IDs, until it is
+   * released. Undefined when one of them is not ready.
    */
   readonly prepare: (closure: readonly string[]) => (Preparation & IdentifiedLease) | undefined;
   /** Install what is still shut, and try each connection again that could not be built. Rejects if what it needs cannot be read. */
@@ -57,16 +59,21 @@ const nothingBuilt = { release: () => undefined };
 class Installation implements LiveInstallation {
   readonly #reads: LiveReads;
   readonly #gates: ResourceGates = resourceGates();
-  readonly #connections = new LiveConnections();
+  readonly #connections: LiveConnections;
   /** Two that install at once could each take what the other has built for its own. */
   readonly #queue = oneAtATime();
-  readonly gates: GateCloser = { close: (generation, affected) => this.#close(generation, affected) };
+  readonly gates: LiveInstallation["gates"] = {
+    close: (generation, affected) => this.#close(generation, affected),
+    prepare: (closure, acquire) => this.#prepare(closure, acquire),
+    isAbsent: gate => this.#gates.isAbsent(gate) || this.#isUnbuilt(gate),
+  };
   /** There while what is live could not be read and is still needed. */
   #readingAgain: NodeJS.Timeout | undefined;
   #isClosed = false;
 
-  constructor(reads: LiveReads) {
+  constructor(reads: LiveReads, drivers?: ConnectionDrivers) {
     this.#reads = reads;
+    this.#connections = new LiveConnections(drivers);
   }
 
   /** Shut all that is live and install it. Nobody has this installation yet, so nothing else is installed meanwhile. */
@@ -104,15 +111,33 @@ class Installation implements LiveInstallation {
     this.#queue.run(() => this.#install()).catch(() => undefined);
   }
 
+  #prepare(...given: Parameters<ResourceGates["prepare"]>): Preparation | undefined {
+    const preparation = this.#isClosed ? undefined : this.#gates.prepare(...given);
+    return (
+      preparation && {
+        ...preparation,
+        start: initiate => (this.#isClosed ? undefined : preparation.start(initiate)),
+      }
+    );
+  }
+
+  /** Only another change or `retry` has one built again that could not be. */
+  #isUnbuilt(gate: string) {
+    return this.#connections.problems().some(({ connectionId }) => gateIds.connection(connectionId) === gate);
+  }
+
+  lease(ids: readonly string[]) {
+    return this.#connections.lease(ids);
+  }
+
   prepare(closure: readonly string[]) {
-    const lease = this.#connections.lease(connectionIdsIn(closure));
-    const preparation = this.#isClosed ? undefined : this.#gates.prepare(closure, () => lease);
+    const lease = this.lease(connectionIdsIn(closure));
+    const preparation = this.gates.prepare(closure, () => lease);
     if (!preparation) {
       lease.release();
       return undefined;
     }
-    const start: Preparation["start"] = initiate => (this.#isClosed ? undefined : preparation.start(initiate));
-    return { ...lease, ...preparation, start };
+    return { ...lease, ...preparation };
   }
 
   retry() {
@@ -191,10 +216,11 @@ class Installation implements LiveInstallation {
  * Open what is live: every gate is shut until then, and nothing of it is known from before. So this is also how a
  * process goes on after one that ended between a change and its installation. Give `decide` of the stores that hold the
  * lock. Rejects if what is live cannot be read. A connection that cannot be built stays shut and keeps nothing else so.
+ * `installGuarded` is for durable runs.
  */
-export async function installLive(reads: LiveReads): Promise<LiveInstallation> {
+export async function installLive(reads: LiveReads, drivers?: ConnectionDrivers): Promise<LiveInstallation> {
   const live = await readLive(reads);
-  const installation = new Installation(reads);
+  const installation = new Installation(reads, drivers);
   await installation.open(live);
   return installation;
 }

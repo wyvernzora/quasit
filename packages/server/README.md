@@ -949,8 +949,10 @@ says so, and it is read again every 30 seconds for as long as a connection is sh
 
 "Switched off" means that nothing more starts. From the moment a change is being stored, no work starts on what it
 takes away. Work that has started goes on with the connection that it holds, and can send further requests on it. So
-each request has to be prepared and started on its own if none is to leave after the change. That is for whoever joins
-this to the sending of requests to do. A request that has already left is neither recalled nor repeated: its server
+each request has to be prepared and started on its own if none is to leave after the change. Durable runs
+[do so](#a-check-before-each-request), on what `installGuarded` installs: its drivers send nothing that was not checked.
+`lease` holds connections whatever their gates are, and `isAbsent` says of a gate that waiting for it is of no use, since
+what it stands for is not live or cannot be built. A request that has already left is neither recalled nor repeated: its server
 may still carry it out with the old credential, and its answer is taken. The old connection is closed once the last
 work that holds it releases it, and neither the change nor the new connection waits for that.
 

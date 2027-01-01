@@ -133,6 +133,14 @@ export function resourceGates() {
      */
     close: (generation: number, affected: ReadonlyMap<string, Target>) => close(dependencies, generation, affected),
     prepare: (closure: readonly string[], acquire: () => Held) => prepare(dependencies, closure, acquire),
+    /**
+     * Whether there is nothing to wait for: `id` has no target, and no change is under way that may give it one. So it
+     * is for one that nobody has ever installed.
+     */
+    isAbsent: (id: string) => {
+      const latest = dependencies.get(id);
+      return !latest || (latest.transition.outcome === "committed" && latest.missing);
+    },
     /** The generation of the last change of `id` that is known to have committed. */
     generation: (id: string) => latestCommitted(dependencies.get(id))?.transition.generation,
     /**

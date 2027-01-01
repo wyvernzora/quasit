@@ -1,4 +1,4 @@
-import type { Secrets } from "@quasit/connections";
+import type { ConnectionDriver, Secrets } from "@quasit/connections";
 
 import { leaseOn, offerOf } from "../../connections/offer.js";
 import { ConnectionProblem } from "../../connections/problems.js";
@@ -18,14 +18,16 @@ export interface UnbuiltConnection {
   readonly code: string;
 }
 
+export type ConnectionDrivers = Readonly<Record<string, ConnectionDriver>>;
+
 /** Build a connection under its ID, so that its name is no part of it. Contacts nothing. */
-function slotOf(connection: SavedConnection, secrets: Secrets): Slot {
+function slotOf(connection: SavedConnection, drivers: ConnectionDrivers, secrets: Secrets): Slot {
   const { id } = connection;
   const entry = driverEntry(connection);
   // Neither its name nor that of its secret, so that a run goes on with another credential of the same account.
   const identity = usedIdentity(connection);
   try {
-    return { ...buildSlot(id, entry, { drivers: connectionDrivers, secrets }), identity };
+    return { ...buildSlot(id, entry, { drivers, secrets }), identity };
   } catch {
     // Whatever a driver throws is dropped, since it can quote what it was given.
     const built = new ConnectionProblem(id, "connection_refused", id, "The driver refuses the connection");
@@ -40,6 +42,11 @@ function slotOf(connection: SavedConnection, secrets: Secrets): Slot {
 export class LiveConnections {
   #slots: ReadonlyMap<string, Slot> = new Map();
   readonly #built = builtConnections();
+  readonly #drivers: ConnectionDrivers;
+
+  constructor(drivers: ConnectionDrivers = connectionDrivers) {
+    this.#drivers = drivers;
+  }
 
   /** Hold the connection in the place of the one before, which stays if it was built from the same. */
   install(connection: SavedConnection, secrets: Secrets): Built {
@@ -47,7 +54,7 @@ export class LiveConnections {
     const present = this.#slots.get(id);
     const isSame =
       present?.identity === usedIdentity(connection) && builtFrom(present, driverEntry(connection), secrets);
-    const slot = isSame ? present : slotOf(connection, secrets);
+    const slot = isSame ? present : slotOf(connection, this.#drivers, secrets);
     this.#hold(new Map([...this.#slots, [id, slot]]));
     if (slot.built instanceof ConnectionProblem) {
       throw new Error("The connection cannot be built");
