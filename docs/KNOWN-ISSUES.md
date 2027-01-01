@@ -158,8 +158,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   through a store that can fail will. A fix would keep the error that was thrown.
 - **A durable run cannot ask a model of Amazon Bedrock.** Its client in Pi opens connections of its own,
   so no request could be checked or charged. Admission refuses such a task
-  (`packages/server/src/durable/admission/graph.ts`). A fix would need Pi to take a transport for that
-  client.
+  (`packages/server/src/durable/admission/graph.ts`), and a saved one is refused as it is prepared. A
+  fix would need Pi to take a transport for that client.
 - **Anthropic's workload identity does not work in a durable run.** Its library exchanges a token
   through the same `fetch` as the request. The exchange counts as the one send, and the request after it
   is refused (`packages/server/src/durable/models/transport.ts`). A fix would tell the exchange from the
@@ -401,9 +401,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   value that was parsed from JSON of a bounded size. A direct caller that gives it another can upset it
   with a `toJSON` that changes the run's limits, or with shared references that its JSON text writes out
   many times over. The server has no such caller. The names of a real request are not bounded before
-  their key is made in `allowanceFor`, so a very long one throws a `RangeError`. Requests are charged to
-  the grants of a test run, but the server does not open the host of such runs yet. A fix would bound a
-  request's names where it is charged, and put the limits of a grant into the API document.
+  their key is made in `allowanceFor`, so a very long one throws a `RangeError`. In a run of saved tasks
+  they are bounded by what was saved and by Pi's list of models, so only the host of other durable runs,
+  which the server does not open, could meet that. A fix would bound a request's names where it is
+  charged, and put the limits of a grant into the API document.
 - **The token limit of a model grant holds nothing back for a provider that tells no usage.** A request
   whose tokens are not wholly known is charged as one request and no tokens
   (`packages/server/src/durable/host/model-spend.ts`): one that ends in an error, or whose provider
@@ -761,13 +762,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   the error, as it can for one that is withdrawn later
   (`packages/server/src/durable/discovery/list.ts`). Nothing is sent. A fix would bind a stand-in that
   fails once it is called, as a test has for a source that it only answers for.
-- **A test of a saved case can end without a line in the log.** The case is read where a run's own
-  failures are told apart from the server's (`answeredSteps` in
-  `packages/server/src/durable/interruption/veto.ts`), and an error of the database that is not waited
-  for, such as a missing permission, has the form of the former. The run then ends as `unavailable`, and
-  no line tells why. If another process had begun it, it is not marked as interrupted either, so nothing
-  says that a request may have been sent. It takes a fault of the database at that one read. A fix would
-  give the error no code there, as the read of the mark does.
+- **A test of a saved case that had begun gets no mark if its case cannot be read.** The case is read
+  before the saved steps (`answeredSteps` in `packages/server/src/durable/interruption/veto.ts`). If
+  another process had begun the run, and the database then refuses that one read or the case is damaged,
+  the run ends as `internal` or `run_damaged` with a line in the log, but nothing says that a request
+  may have been sent. It takes a fault of the database or a changed row. A fix would look for an
+  unanswered request first.
 - **A saved run that waits for its turn to be read hears of a cancellation only after the read.**
   `readSaved` in `packages/server/src/saved/host/prepare.ts` looks at each turn only for a close.
   Nothing of the run is sent. A fix would look for the request to cancel too.
