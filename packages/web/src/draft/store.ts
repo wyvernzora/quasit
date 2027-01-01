@@ -71,23 +71,11 @@ export const subscribe = (listener: () => void) => {
 /** The draft, for a component, which renders again when it changes. */
 export const useDraftState = () => useSyncExternalStore(subscribe, draftState);
 
-/** Whether the server is known to keep no draft, for a component that need not render again as the draft changes. */
-export const useDraftsOff = () => useSyncExternalStore(subscribe, () => status === "off");
-
-/** A publish or a rebase is in flight, which alone reads the draft until it has settled. */
-let held = false;
-
-/** Leave the reads of the draft to a flight, or let every screen read it again. */
-export function holdDraft(on: boolean) {
-  held = on;
-}
-
 /**
- * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles,
- * or a publish or a rebase is in flight, which ends with a read of its own.
+ * Read the draft again, unless something typed is not stored, when the writer's own conflict path is what reconciles.
  */
 export async function loadDraft() {
-  if (!held && !writer.state().saving) {
+  if (!writer.state().saving) {
     await readDraftNow();
   }
 }

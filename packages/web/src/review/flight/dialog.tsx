@@ -1,24 +1,23 @@
 import { useEffect, useId, useLayoutEffect, useRef } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
+import { commandOf, type CommandState } from "../../saved/command.js";
 
-import { type Dialog, useFlight } from "./store.js";
 import { dialogWords } from "./words.js";
 
 /**
- * From a publish or a rebase until what it came to is read, a modal dialog that holds the page still: nothing behind it
- * can be typed in, pressed or reached, so the draft cannot change under the request. Escape does not close it.
+ * From a publish until what it came to is known or given up, a modal dialog that holds the page still: nothing behind
+ * it can be typed in, pressed or reached. Escape does not close it.
  */
 export function FlightDialog() {
-  const { dialog } = useFlight();
-  return dialog && <BlockingDialog dialog={dialog} />;
+  const state = commandOf("publish").useSnapshot();
+  return state === "idle" ? null : <BlockingDialog state={state} />;
 }
 
-function BlockingDialog({ dialog }: { readonly dialog: Dialog }) {
+function BlockingDialog({ state }: { readonly state: Exclude<CommandState, "idle"> }) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const { title, body } = dialogWords(dialog);
-  const reading = "reading" in dialog && dialog.reading;
+  const { title, body } = dialogWords[state];
   useLayoutEffect(() => {
     const shown = box.current;
     shown?.showModal();
@@ -29,7 +28,7 @@ function BlockingDialog({ dialog }: { readonly dialog: Dialog }) {
   // A button that turns off or goes would leave the focus on the page behind.
   useEffect(() => {
     (box.current?.querySelector<HTMLElement>("button:enabled") ?? box.current)?.focus();
-  }, [dialog.kind, reading]);
+  }, [state]);
   return (
     <dialog
       ref={box}
@@ -44,28 +43,29 @@ function BlockingDialog({ dialog }: { readonly dialog: Dialog }) {
     >
       <div id={id} aria-live="polite" className="flex flex-col gap-2">
         <strong>{title}</strong>
-        {body !== undefined && <span>{body}</span>}
+        <span>{body}</span>
       </div>
-      {("again" in dialog || "close" in dialog) && dialogButtons(dialog)}
+      {state === "unknown" && dialogButtons}
     </dialog>
   );
 }
 
-/** What the dialog offers, off while a read it began is in flight. */
-const dialogButtons = (dialog: Extract<Dialog, { again: () => void } | { close: () => void }>) => {
-  const reading = "reading" in dialog && dialog.reading;
-  return (
-    <div className="mt-3 flex gap-2">
-      {"again" in dialog && (
-        <ConsoleButton look="publish" disabled={reading} onClick={dialog.again}>
-          {dialog.kind === "unread" ? "Try again" : "Check again"}
-        </ConsoleButton>
-      )}
-      {"close" in dialog && (
-        <ConsoleButton disabled={reading} onClick={dialog.close}>
-          Close
-        </ConsoleButton>
-      )}
-    </div>
-  );
-};
+const dialogButtons = (
+  <div className="mt-3 flex gap-2">
+    <ConsoleButton
+      look="publish"
+      onClick={() => {
+        commandOf("publish").askAgain();
+      }}
+    >
+      Check again
+    </ConsoleButton>
+    <ConsoleButton
+      onClick={() => {
+        commandOf("publish").giveUp();
+      }}
+    >
+      Close
+    </ConsoleButton>
+  </div>
+);

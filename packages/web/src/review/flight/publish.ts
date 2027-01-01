@@ -1,117 +1,91 @@
-import * as api from "@quasit/api";
+import { activateReview, type PublicationCompleted } from "@quasit/api/internal";
 
-import { ApiError, via } from "../../api/client.js";
 import type { ToastKind } from "../../controls/toast.js";
-import type { DraftRead } from "../../draft/server.js";
-import { draftState } from "../../draft/store.js";
-import { followCommit, publishedState } from "../../version/published.js";
+import { commandOf } from "../../saved/command.js";
+import { workspace } from "../../saved/workspace.js";
+import { activationOf, look, reviewDraft } from "../opened/follow.js";
+import { openReviewNow, update } from "../opened/store.js";
+import { publishRefusal, type Refusal } from "../refusals.js";
 
-import { commitNow, draftNow, known, pressed } from "./reads.js";
-import { draftMoved, publishRefusal } from "./refusals.js";
-import { settle, settleRefused } from "./settle.js";
-import { enter, flightState } from "./store.js";
-import { lostWithDraft, publishedText } from "./words.js";
+import { wantFocus } from "./use-focus.js";
+import { publishedText } from "./words.js";
 
-/** What the screen shows as Publish now is pressed, which the request and all that is said of it are about. */
+/** What the screen shows as Publish now is pressed, which all that is said of the publication is about. */
 export interface Shown {
   readonly message: string;
-  /** How many files the draft changes, and the workflows a publish reaches. */
-  readonly files: number;
+  /** How many tasks it changes, and the workflows that do something else with it. */
+  readonly tasks: number;
   readonly workflows: readonly string[];
-  readonly labelOf: (path: string) => string;
   readonly say: (text: string, kind: ToastKind) => void;
 }
 
-/** A publish: what was shown, and the draft's version and the commit the page showed at the click. */
-interface Flight extends Shown {
-  readonly version: number;
-  readonly commit: string | undefined;
+const headsNow = () => workspace.snapshot().value?.heads;
+
+/** What became live, as the answer has it. Somebody can have published another version before the page reads that. */
+function tell({ result, heads }: PublicationCompleted, { say, ...shown }: Shown) {
+  const isLive = [heads, headsNow() ?? heads].every(({ codeSeq }) => BigInt(codeSeq) <= BigInt(result.codeSeq));
+  say(publishedText({ ...shown, version: result.codeSeq, isLive }), "draft");
 }
 
-/** An answer below 500, which says that this request did nothing; any other failure leaves open whether it did. */
-export const refused = (error: unknown): error is ApiError => error instanceof ApiError && error.status < 500;
-
-/** Whether a request on the draft as it stands may start: nothing of it is unsent or failed, and none is in flight. */
-export function mayStart() {
-  const { status, saving, failure } = draftState();
-  return status === "read" && !saving && failure === undefined && flightState().dialog === undefined;
+/** The same without an answer, when only the version that is live has its number told. */
+function tellLate(activationId: string, { say, ...shown }: Shown) {
+  const heads = headsNow();
+  const isLive = heads?.liveId === activationId;
+  say(publishedText({ ...shown, version: isLive ? heads.codeSeq : undefined, isLive }), "draft");
 }
 
-/** Publish the draft at the version it has now. The dialog opens before anything is awaited and holds the page still. */
+/**
+ * Tell why a review was not published, and answer whether it is published all the same: one that was given up before can
+ * have been carried out since, which is then why this one is refused.
+ */
+async function isUsedThough(reviewId: string, refusal: Refusal) {
+  const known = openReviewNow()?.refusal;
+  // A look can have found meanwhile that the review is over, which says more.
+  update(reviewId, { refusal: known?.needsReview ? known : refusal });
+  wantFocus("refusal");
+  showScreen();
+  const isUsed = refusal.needsReview && (await activationOf(reviewId)) !== undefined;
+  // Somebody can have asked for another one meanwhile.
+  if (!isUsed || openReviewNow()?.review.reviewId !== reviewId) {
+    return false;
+  }
+  update(reviewId, { refusal: undefined });
+  return true;
+}
+
+/** Publish what was reviewed. Its dialog goes by the command, and holds the page still until the outcome is known. */
 export async function publish(shown: Shown) {
-  if (!mayStart()) {
+  const reviewId = openReviewNow()?.review.reviewId;
+  if (reviewId === undefined) {
     return;
   }
-  const flight = { ...shown, version: draftState().version, commit: publishedState().answer?.commit };
-  const { version, message } = flight;
-  enter({ dialog: { kind: "publishing" } });
-  await api.publishDraft({ version, message }, { via }).then(
-    async ({ commit }) => {
-      await draftNow(known.published(commit));
-      await published(flight, commit);
-    },
-    (error: unknown) => (refused(error) ? refuse(error, flight) : judge(flight)),
-  );
-}
-
-/** It was published as `commit`, and the draft read since: show the deployed commit, then let the page go. */
-async function published({ files, workflows, say }: Flight, commit: string) {
-  const deployed = await commitNow(known.published(commit), () => followCommit(commit));
-  settle({ focus: "title" });
-  say(publishedText(commit, files, workflows, deployed.commit === commit), "draft");
-}
-
-/**
- * This request published nothing, which does not say that none did: a browser sends a request again whose connection
- * dropped, and the answer is then the second one's. So a draft whose version the server records as published was
- * published; any other is shown why not, over Published as it is now when the draft is behind it.
- */
-async function refuse(error: ApiError, flight: Flight) {
-  const { labelOf, version } = flight;
-  const commit = error.code === "stale" ? (await commitNow(known.publishRefused)).commit : flight.commit;
-  const draft = await draftNow(known.publishRefused);
-  if (draft !== "off" && draft.published?.version === version) {
-    await published(flight, draft.published.commit);
+  update(reviewId, { refusal: undefined });
+  const settled = await commandOf("publish").begin(activateReview, ({ requestId }) => ({
+    ...{ operation: "publication" as const, requestId, reviewId, message: shown.message },
+  }));
+  const refusal = settled?.state === "refused" ? publishRefusal(settled.error) : undefined;
+  if (refusal && !(await isUsedThough(reviewId, refusal))) {
     return;
   }
-  const words = publishRefusal(error, labelOf);
-  settleRefused({ draft, version, commit, title: "Publish refused", words, moved: draftMoved });
-}
-
-/**
- * A publish without an answer, judged by the draft alone: it was published once the server records a publish of its
- * version, and not so far while the draft is still at it, which can be judged again. A draft that has moved on tells
- * neither, and a server that keeps no draft any more has none to judge by.
- */
-async function judge(flight: Flight) {
-  for (;;) {
-    const draft = await draftNow(known.publishLost);
-    if (draft === "off") {
-      settle({});
-      flight.say(lostWithDraft, "draft");
-      return;
-    }
-    const verdict = judged(draft, flight.version);
-    if (typeof verdict === "object") {
-      await published(flight, verdict.commit);
-      return;
-    }
-    const button = await pressed(press =>
-      verdict === "moved"
-        ? { kind: verdict, close: press("close") }
-        : { kind: verdict, reading: false, again: press("again"), close: press("close") },
-    );
-    if (button === "close") {
-      settle({ focus: "title" });
-      return;
-    }
+  wantFocus("title");
+  if (settled?.state === "completed") {
+    update(reviewId, { tellPublished: undefined });
+    tell(settled.answer, shown);
+    await reviewDraft();
+  } else {
+    // Only the server can say whether the review was used.
+    update(reviewId, {
+      tellPublished: activationId => {
+        tellLate(activationId, shown);
+      },
+    });
+    await look();
   }
 }
 
-/** What the draft as read tells of a publish of `version` that got no answer. */
-function judged(draft: DraftRead, version: number) {
-  if (draft.published?.version === version) {
-    return draft.published;
+/** The browser's Back can have left the review meanwhile. */
+function showScreen() {
+  if (location.hash !== "#draft") {
+    location.replace("#draft");
   }
-  return draft.version === version ? "unconfirmed" : "moved";
 }

@@ -50,7 +50,7 @@ export function shownScreens(route: Route, settings: SettingsStore) {
       )}
       {route.view === "draft" && (
         <ViewBoundary at={location.hash}>
-          <DraftReview settings={settings} />
+          <DraftReview />
         </ViewBoundary>
       )}
       <ConnectionsScreen active={route.view === "connections"} at={route} />

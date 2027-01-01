@@ -2,8 +2,8 @@ import { type ReactNode, useRef } from "react";
 
 import { Icon } from "../controls/icon.js";
 
-import type { Refusal } from "./flight/store.js";
 import { useFlightFocus } from "./flight/use-focus.js";
+import type { Refusal } from "./refusals.js";
 
 interface Props {
   readonly refusal: Refusal;
@@ -12,7 +12,7 @@ interface Props {
 }
 
 /**
- * Why a publish or a rebase did not go through, in red. It takes the focus as it appears, and Escape does not clear it.
+ * Why nothing was published or can be, in red. It takes the focus after a publish, and Escape does not clear it.
  */
 export function RefusalBox({ refusal, children }: Props) {
   const box = useRef<HTMLDivElement>(null);

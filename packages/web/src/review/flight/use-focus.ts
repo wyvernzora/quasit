@@ -1,15 +1,22 @@
 import { type RefObject, useEffect } from "react";
 
-import { focused, type FocusTarget, useFlight } from "./store.js";
+import { commandOf } from "../../saved/command.js";
+import { createStore } from "../../saved/store.js";
 
-/** Put the focus on `element` once a publish that wants it on `target` has let the page go. */
+/** What takes the focus once a publication is over and its dialog has closed, until it has. */
+export type FocusTarget = "title" | "refusal";
+
+const { store, set } = createStore<FocusTarget | undefined>(undefined);
+
+export const wantFocus = set;
+
+/** Put the focus on `element` once a publication that wants it on `target` has let the page go. */
 export function useFlightFocus(target: FocusTarget, element: RefObject<HTMLElement | null>) {
-  const { focus, dialog } = useFlight();
-  const wanted = focus === target && dialog === undefined;
+  const isWanted = store.useSnapshot() === target && commandOf("publish").useSnapshot() === "idle";
   useEffect(() => {
-    if (wanted) {
+    if (isWanted) {
       element.current?.focus();
-      focused();
+      wantFocus(undefined);
     }
-  }, [wanted]);
+  }, [isWanted]);
 }

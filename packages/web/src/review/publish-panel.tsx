@@ -1,49 +1,42 @@
-import { type ReactNode, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
-import { ReadFailure, Reading } from "../controls/read-failure.js";
+import { ReadFailure } from "../controls/read-failure.js";
 import { useSay } from "../controls/toast.js";
-import { RevertAll } from "../draft/revert-all.js";
-import type { DraftState } from "../draft/store.js";
-import { blockedText } from "../draft/words.js";
-import type { SettingsStore } from "../settings/use-document.js";
+import { settings } from "../saved/settings.js";
+import { workspace } from "../saved/workspace.js";
+import { shortName } from "../tasks/sets.js";
 
-import { anyFails, type ReviewCase, runnable } from "./cases/listed.js";
+import type { ChangedRow } from "./changed-tasks.js";
 import { publish } from "./flight/publish.js";
-import { rebase } from "./flight/rebase.js";
-import type { Refusal } from "./flight/store.js";
-import { useFlightFocus } from "./flight/use-focus.js";
-import { messagePrefill, type Owned } from "./owners.js";
+import type { Names } from "./names.js";
+import { reviewDraft } from "./opened/follow.js";
+import type { ReviewOpen } from "./opened/store.js";
 import { PublishConfirm } from "./publish-confirm.js";
-import { reachedWorkflows, reachText } from "./reach.js";
+import { reachText } from "./reach.js";
 import { RefusalBox } from "./refusal-box.js";
-import type { Reviewed, TasksRead } from "./reviewed.js";
+import { blockedText } from "./standing.js";
 
 interface Props {
-  readonly review: Reviewed;
-  readonly settings: SettingsStore;
-  readonly tasks: TasksRead;
-  readonly draft: DraftState;
-  readonly ownerOf: (path: string) => Owned;
-  readonly refusal: Refusal | undefined;
-  /** The changed tasks' cases, none until they are read. */
-  readonly cases: readonly ReviewCase[] | undefined;
-  /** Puts the focus on the screen's title, as when the panel goes with the last change. */
-  readonly focusTitle: () => void;
+  readonly open: ReviewOpen;
+  readonly rows: readonly ChangedRow[];
+  readonly names: Names;
 }
 
+/** The message that a publication starts with: the task that it updates, or how many. */
+const messagePrefill = ([first, ...others]: readonly ChangedRow[]) =>
+  "Update " + (first && others.length === 0 ? shortName(first.name) : String(others.length + 1) + " tasks");
+
 /**
- * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that cases fail, which keeps nobody
- * from publishing, how to publish or revert the changes, and why the last publish was refused.
+ * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that the draft was saved again since,
+ * how to publish, and why the last publish was refused or none can go by this review any more.
  */
-export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal, cases = [], focusTitle }: Props) {
-  const { binding, owned } = review;
+export function PublishPanel({ open, rows, names }: Props) {
+  const { examined, refusal } = open;
   const say = useSay();
-  const workflows = reachedWorkflows(settings.state.answer?.settings.workflows ?? [], binding, owned);
-  const blocked = blockedText(draft);
-  const labelOf = (path: string) => ownerOf(path).label;
+  const workflows = examined?.view.workflows.changed.map(names.workflow);
   return (
     <Panel
       role="region"
@@ -51,71 +44,72 @@ export function PublishPanel({ review, settings, tasks, draft, ownerOf, refusal,
       className="border-[1.5px] border-dashed border-draft [overflow-wrap:anywhere]"
     >
       <PanelTitle>Publish</PanelTitle>
-      {reachLine(settings, tasks, workflows)}
-      {anyFails(cases) && casesFail}
+      <SettingsUnread />
+      {workflows && <span className="text-ink-2">{reachText(workflows)}</span>}
+      <NewerChanges open={open} />
       <PublishSteps
-        blocked={blocked}
-        prefill={messagePrefill(owned)}
-        onPublish={message => {
-          void publish({ message, files: owned.length, workflows: workflows ?? [], labelOf, say });
-        }}
-      >
-        <RevertAll count={draft.files.size} close={focusTitle} inPanel />
-      </PublishSteps>
-      {refusal && (
-        <RefusalBox refusal={refusal}>
-          {refusal.rebase && (
-            <ConsoleButton
-              className="self-start"
-              disabled={blocked !== undefined}
-              onClick={() => void rebase(say, runnable(cases).length > 0)}
-            >
-              Rebase on the latest commit
-            </ConsoleButton>
-          )}
-        </RefusalBox>
-      )}
+        blocked={blockedText(open)}
+        prefill={messagePrefill(rows)}
+        onPublish={message => void publish({ message, tasks: rows.length, workflows: workflows ?? [], say })}
+      />
+      {refusal && <RefusalBox refusal={refusal}>{refusal.needsReview && reviewAgain}</RefusalBox>}
     </Panel>
   );
 }
 
-const casesFail = (
-  <span className="flex items-center gap-1.5 font-medium text-bad">
-    <Icon name="failed" />
-    Some cases fail on this draft.
-  </span>
+/** Why workflows and connections are told by their IDs, if the settings that name them could not be read. */
+function SettingsUnread() {
+  const { value, error } = settings.useSnapshot();
+  return value || error === undefined ? null : (
+    <ReadFailure what="The settings" error={error} onRetry={() => void settings.refresh()} />
+  );
+}
+
+/** That something was saved after the review was opened, with a new review unless the refusal below offers it. */
+function NewerChanges({ open: { review, refusal } }: Pick<Props, "open">) {
+  const draftId = workspace.useSnapshot().value?.heads.draftId;
+  if (draftId === undefined || draftId === review.snapshotId) {
+    return null;
+  }
+  return (
+    <>
+      <span role="status">The draft has newer changes, which this review does not have.</span>
+      {!refusal?.needsReview && reviewAgain}
+    </>
+  );
+}
+
+const reviewAgain = (
+  <ConsoleButton className="self-start" onClick={() => void reviewDraft()}>
+    Review again
+  </ConsoleButton>
 );
 
 interface StepsProps {
-  /** Why the draft cannot be published as it stands, or none. */
+  /** Why this cannot be published as it stands, or none. */
   readonly blocked: string | undefined;
   readonly prefill: string;
   readonly onPublish: (message: string) => void;
-  /** The button beside Publish. */
-  readonly children: ReactNode;
 }
 
-/** Publish, off with why while the draft cannot be, and the question it asks first. Cancel puts the focus back on it. */
-function PublishSteps({ blocked, prefill, onPublish, children }: StepsProps) {
+/** Publish, off with why while it cannot be, and the question it asks first. Cancel puts the focus back on it. */
+function PublishSteps({ blocked, prefill, onPublish }: StepsProps) {
   const [asking, setAsking] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  useFlightFocus("publish", button);
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <ConsoleButton
-          ref={button}
-          look="publish"
-          disabled={blocked !== undefined}
-          onClick={() => {
-            setAsking(true);
-          }}
-        >
-          <Icon name="draft" />
-          Publish
-        </ConsoleButton>
-        {children}
-      </div>
+      <ConsoleButton
+        ref={button}
+        look="publish"
+        className="self-start"
+        disabled={blocked !== undefined}
+        onClick={() => {
+          setAsking(true);
+        }}
+      >
+        <Icon name="draft" />
+        Publish
+      </ConsoleButton>
       {blocked !== undefined && <Help>{blocked}</Help>}
       {asking && (
         <PublishConfirm
@@ -131,23 +125,6 @@ function PublishSteps({ blocked, prefill, onPublish, children }: StepsProps) {
           }}
         />
       )}
-    </>
-  );
-}
-
-/** Which workflows a publish reaches, once the settings are read, or what could not be read to tell. */
-function reachLine(
-  { state: { answer, error }, reload }: SettingsStore,
-  tasks: TasksRead,
-  workflows: readonly string[] | undefined,
-) {
-  const again = () => void reload();
-  return (
-    <>
-      {error !== undefined && <ReadFailure what="The settings" error={error} onRetry={again} />}
-      {tasks.error !== undefined && <ReadFailure what="The tasks" error={tasks.error} onRetry={tasks.reload} />}
-      {answer !== undefined && <span className="text-ink-2">{reachText(workflows)}</span>}
-      {answer === undefined && error === undefined && <Reading what="The settings" error={undefined} onRetry={again} />}
     </>
   );
 }

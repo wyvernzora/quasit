@@ -4,7 +4,7 @@ import { ConsoleButton } from "../controls/button.js";
 import { control, fieldId, FormField } from "../controls/form.js";
 
 interface Props {
-  /** The commit message it starts with. */
+  /** The message it starts with. */
   readonly prefill: string;
   /** Whether the draft cannot be published as it stands. */
   readonly blocked: boolean;
@@ -13,7 +13,7 @@ interface Props {
 }
 
 /**
- * The question before a publish, in a draft's violet: the commit message, which takes the focus, then Publish now, off
+ * The question before a publish, in a draft's violet: the message, which takes the focus, then Publish now, off
  * without one, and Cancel, which Escape does too wherever the focus is.
  */
 export function PublishConfirm({ prefill, blocked, onPublish, onCancel }: Props) {
@@ -26,9 +26,9 @@ export function PublishConfirm({ prefill, blocked, onPublish, onCancel }: Props)
       aria-labelledby={id}
       className="flex flex-col gap-2 rounded-md border-[1.5px] border-draft bg-draft-fill p-2.5"
     >
-      <strong id={id}>Publish these changes as one commit?</strong>
-      <span>The server checks it first. If it passes, it becomes the only live version.</span>
-      <FormField name="publish-message" label="Commit message" error={undefined}>
+      <strong id={id}>Publish these changes as one version?</strong>
+      <span>The server looks at the review again first. If it still holds, this becomes the only live version.</span>
+      <FormField name="publish-message" label="Message" error={undefined}>
         <input
           id={fieldId("publish-message")}
           autoFocus
