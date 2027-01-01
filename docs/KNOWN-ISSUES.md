@@ -864,8 +864,9 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   activation, no review and no row of `quasit_abi_recheck` refers, which the index on `expires_at`
   finds.
 - **Nothing bounds how many reviews one actor opens.** Each opening adds a row to `quasit_review` that
-  keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). Nothing serves
-  reviews yet. A fix would refuse an opening while the actor has too many open ones.
+  keeps its snapshot for up to an hour (`packages/server/src/saved/review/open.ts`). The server does not
+  mount the operations that open them yet. A fix would refuse an opening while the actor has too many
+  open ones.
 - **Each opening of a review looks at every review that was ever published.** `removeExpiredReviews`
   (`packages/server/src/store/saved/reviews/store.ts`) finds the rows by `expires_at`, and a published
   review expires within the hour while its row stays for good. So each opening reads them all, under the
@@ -1015,6 +1016,22 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   `unavailable` and is as silent (`guarded` in `packages/server/src/store/failure.ts`). Whoever runs the
   server then cannot learn what failed. The server does not mount it yet. A fix would hand the error
   behind either answer to a log of the server before it is mounted.
+- **The codes of what is wrong with a review or a change of the settings are an open string.**
+  `Rejection.code` in `packages/api/openapi.yaml` lists them in its description, kept by hand from what
+  `packages/server/src/saved/` answers. A code that is added there and not here is not noticed, and a
+  generated client cannot switch over them with the compiler's help. A fix would make it an enum that
+  the producers are typed by, before the console reads it.
+- **That nothing would change is told in two ways.** The opening of a review answers 409 with the reason
+  `nothing_changed`, and a change of the settings answers 422 with a rejection of that code
+  (`packages/server/src/api/saved/`). A client needs both. A fix would choose one.
+- **The workspace tells its reader of two rights alone.** `capabilities` in
+  `packages/server/src/api/saved/workspace.ts` says whether the reader may save and check. Whether they
+  may start, publish or change the settings they learn only from the 403 of a request. A fix would add
+  the three.
+- **The most bytes of a run stand in two places.** They are 67,108,864 in `RunLimits` of
+  `packages/api/openapi.yaml`, which the settings have for every run, and in `maxRunBytes` in
+  `packages/server/src/durable/journal/ceilings.ts`, and nothing compares the two. If one changes alone,
+  either a limit is refused that runs could have, or one is saved with which each run is refused.
 - **No test sees that a save that was begun and not finished is answered with 202.**
   `packages/server/src/api/saved/saves.ts` answers it so when the receipt of the same request is still
   pending. Such a receipt has tests below the API
