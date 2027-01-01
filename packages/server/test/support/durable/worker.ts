@@ -1,7 +1,6 @@
 import { openPostgres } from "../../../dist/store/open/postgres.js";
 import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
 import type { LibraryOptions } from "../../../dist/durable/library.js";
-import { localChangePool } from "../../../dist/durable/local-change.js";
 import { type DurableRuns, openDurableRuns } from "../../../dist/durable/runs.js";
 import type { StartUpOptions } from "../../../dist/durable/start-up/decision.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
@@ -14,9 +13,6 @@ import { recordedBody, recordTables } from "./recorded.ts";
 
 /** The library keeps one of these to listen for notifications and one for its background jobs. */
 const librarySessions = 4;
-
-/** The most sessions one worker holds on its database. */
-export const sessionsPerWorker = librarySessions + localChangePool.max;
 
 /** How long a worker that is shut down lets what is running finish. */
 const graceMs = 5_000;

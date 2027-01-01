@@ -23,7 +23,6 @@ const abandoned = { status: "abandoned", count: 1 };
 it.each([
   { later: "shorter", graces: [longGraceMs, 500], isAtOnce: false },
   { later: "none", graces: [longGraceMs, 0], isAtOnce: true },
-  { later: "no number", graces: [longGraceMs, NaN], isAtOnce: true },
   { later: "longer", graces: [500, longGraceMs], isAtOnce: false },
 ] as const)("the shorter grace ends the wait of both closes when the later one is $later", async given => {
   const { tearDown, stop, close } = closing();

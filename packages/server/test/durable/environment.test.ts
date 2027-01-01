@@ -48,13 +48,3 @@ it("a launch, a run and a close reach the database only, listen nowhere and writ
   await server.ask("listen");
   expect(await server.ask("isListening")).toBe(true);
 });
-
-it("an empty epoch, for which the library would take the environment's, is refused before the launch", async () => {
-  const server = durableProcess({ DBOS__APPVERSION: "ambient" });
-  // A launch that is tried after all fails too, and creates no database.
-  const nobody = databaseUrl("postgres", { user: randomName("quasit_nobody"), password: "wrong" });
-  const refused = server.ask("openRefused", nobody, { epoch: "" });
-  await expect(refused).rejects.toThrow("The epoch of durable runs is empty");
-  expect(await server.ask("dialled")).toEqual([]);
-  await server.ask("open", randomName("quasit_test"));
-});

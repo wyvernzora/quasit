@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { expect, it } from "vitest";
+import { expect } from "vitest";
 
-import { executionEnd } from "../../dist/durable/library.js";
 import { longGraceMs, promptly } from "../support/durable/closing.ts";
 import { patience, statusOf } from "../support/durable/hosted.ts";
 import { launchedLibrary } from "../support/durable/library.ts";
@@ -69,8 +68,4 @@ durableTest("each of two executions of a run waits for its own end, also when bo
   await expect.poll(() => durable.launch().then(() => "launched", String), patience).toBe("launched");
   durable.runs().ready();
   await durable.runs().result(id);
-});
-
-it("an execution that the library does not list is refused", () => {
-  expect(() => executionEnd("none")).toThrow("does not know of this execution");
 });

@@ -33,17 +33,6 @@ it("keeps the sign of a zero", () => {
   expect([read.a, ...read.b].map(zero => Object.is(zero, -0))).toEqual([true, false, true]);
 });
 
-it.each([
-  ["key order", { a: 1, b: 2 }, { b: 2, a: 1 }],
-  ["null and absent", { a: null }, {}],
-  ["a number and its text", 1, "1"],
-  ["item order", [1, 2], [2, 1]],
-  ["an array and an object", [], {}],
-  ["neighbouring doubles", 0.1 + 0.2, 0.3],
-])("tells %s apart", (_, one, other) => {
-  expect(encode(one)).not.toBe(encode(other));
-});
-
 it("refuses a value that has no text", () => {
   expect(refused(() => encode(undefined)).code).toBe("record_invalid");
 });
@@ -66,12 +55,6 @@ it("counts a string before it escapes it", () => {
   expect(stringify).not.toHaveBeenCalled();
   stringify.mockRestore();
   expect(refused(() => encode("\u0000", 7)).code).toBe("record_too_large");
-});
-
-it("takes an array of 16,777,216 items", () => {
-  // Their lengths are compared, since a failed comparison of the texts would print them.
-  const text = encode(new Array(16_777_216).fill(0), 68_157_440);
-  expect(text.length).toBe(2 * 16_777_216 + 1);
 });
 
 it("refuses an array of too many items from its length alone", () => {

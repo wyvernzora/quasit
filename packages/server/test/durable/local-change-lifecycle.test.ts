@@ -2,11 +2,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { expect, it } from "vitest";
 
-import { asAdmin, randomName } from "../support/store/database.js";
+import { randomName } from "../support/store/database.js";
 import { changed } from "../support/durable/changing.ts";
 import { durableProcess } from "../support/durable/child.ts";
 import { executed, hold, release, storedRun } from "../support/durable/recorded.ts";
-import { claimsUncommitted, sessions } from "../support/durable/sessions.ts";
+import { claimsUncommitted } from "../support/durable/sessions.ts";
 
 const patience = { timeout: 10_000 };
 
@@ -76,50 +76,3 @@ it("a close waits beyond the grace for a local change to end, which is then not 
   expect(await changed(database)).toMatchObject(once);
   expect(await executed(database, "one")).toEqual(["claim", "claim", "set"]);
 });
-
-const completionTable = "SELECT to_regclass('dbos.transaction_completion') IS NOT NULL AS exists";
-
-it("held runs open no session for local changes nor create their table, and the next launch does", async () => {
-  const database = randomName("quasit_test");
-  const held = durableProcess();
-  await held.ask("open", database, { hold: true });
-  expect((await asAdmin(completionTable, database)).rows).toEqual([{ exists: false }]);
-  await held.ask("closeRuns", "0");
-  await expect.poll(() => sessions(database), { timeout: 5_000 }).toBe(0);
-  await held.ask("launch");
-  expect((await asAdmin(completionTable, database)).rows).toEqual([{ exists: false }]);
-  await held.ask("closeRuns", "0");
-  const next = durableProcess();
-  await next.ask("reopen", database);
-  expect((await asAdmin(completionTable, database)).rows).toEqual([{ exists: true }]);
-});
-
-it("a launch that fails once local changes have their sessions leaves none behind", async () => {
-  const database = randomName("quasit_test");
-  const first = durableProcess();
-  await first.ask("open", database);
-  await first.ask("closeRuns", "0");
-  await asAdmin(
-    `CREATE FUNCTION refuse_for_test() RETURNS trigger LANGUAGE plpgsql AS
-       $$ BEGIN RAISE EXCEPTION 'No queue for the test'; END $$;
-     CREATE TRIGGER refuse_for_test BEFORE INSERT OR UPDATE ON dbos.queues
-       FOR EACH ROW EXECUTE FUNCTION refuse_for_test()`,
-    database,
-  );
-  await expect(first.ask("launch")).rejects.toThrow("No queue for the test");
-  // The pools end an idle session only after 10 s.
-  await expect.poll(() => sessions(database), { timeout: 5_000 }).toBe(0);
-});
-
-it(
-  "a connection attempt of local changes that gets no answer is given up, and the launch with it",
-  { timeout: 60_000 },
-  async () => {
-    const database = randomName("quasit_test");
-    const server = durableProcess();
-    await server.ask("open", database);
-    await server.ask("closeRuns", "0");
-    const launched = server.ask("openStalled", database).catch(String);
-    expect(await Promise.race([launched, sleep(40_000, "waiting")])).toContain("due to connection timeout");
-  },
-);

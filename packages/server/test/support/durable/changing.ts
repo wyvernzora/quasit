@@ -133,7 +133,6 @@ const scripts = {
     }),
   failThenClaim: (change: Change) => failEach(change, failing),
   failRetryably: (change: Change) => failEach(change, retryable()),
-  letFailureEscape: (change: Change) => change("fail", db => claim(db).then(() => Promise.reject(new Error(sentinel)))),
   /** Use the connection of a change that has ended: at once, and again when `<run> late` is not held. */
   useLate: async (change: Change, database: string, run: string) => {
     const lent: Queryable[] = [];

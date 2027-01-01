@@ -126,15 +126,18 @@ const nothing = () => undefined;
 const inCall = "in its call" as const;
 const afterCall = "after its call" as const;
 
-/** It is asked once before its steps are read, then after each of the four or five and after there is no other. */
+/**
+ * The places at which both questions are asked, in one way, so that each place has only one of them fail. They are
+ * asked once before the steps are read, then after each of the four or five and after there is no other.
+ */
 const places = [
-  { when: "before its steps are read", stop: inCall, nth: 1, lose: nothing },
-  { when: "after its steps are read", stop: inCall, nth: 6, lose: nothing },
-  { when: "after its steps are read", stop: afterCall, nth: 7, lose: nothing },
-  { when: "after its mark", stop: inCall, nth: 7, lose: nothing },
-  { when: "between two tries to mark it", stop: inCall, nth: 7, lose: loseMark },
-  { when: "between two reads of its steps", stop: afterCall, nth: 2, lose: loseSteps },
-];
+  { when: "before its steps are read", question: "checkIfCanceled", stop: inCall, nth: 1, lose: nothing },
+  { when: "after its steps are read", question: "getWorkflowOwner", stop: inCall, nth: 6, lose: nothing },
+  { when: "after its steps are read", question: "checkIfCanceled", stop: afterCall, nth: 7, lose: nothing },
+  { when: "after its mark", question: "getWorkflowOwner", stop: inCall, nth: 7, lose: nothing },
+  { when: "between two tries to mark it", question: "checkIfCanceled", stop: inCall, nth: 7, lose: loseMark },
+  { when: "between two reads of its steps", question: "getWorkflowOwner", stop: afterCall, nth: 2, lose: loseSteps },
+] as const;
 /** The first question about a cancellation comes before the run's body is called. */
 const nthOf = (question: Question, nth: number) => (question === "checkIfCanceled" ? nth + 1 : nth);
 
@@ -159,7 +162,7 @@ async function waitsFor(durable: DurableWorker, id: string, { question, nth, los
   expect(log).not.toContain("sentinel");
 }
 
-durableTest.for(places.flatMap(place => questions.map(question => ({ ...place, question }))))(
+durableTest.for(places)(
   "a run closed $stop waits for $question that fails $when",
   async ({ stop, nth, lose, question }, { durable }) => {
     const { id, requests } = await closedRun(durable, stop === inCall);

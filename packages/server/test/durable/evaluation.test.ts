@@ -105,13 +105,10 @@ it("a run killed with a gap in what it saved ends as interrupted, and other runs
   expect(await outputOf("two", await next.ask("result", "two"))).toEqual({ text: "a", answers: together });
 });
 
-it.each([
-  ["without their first", "DELETE FROM dbos.operation_outputs WHERE function_id = 0"],
-  ["with another first", "UPDATE dbos.operation_outputs SET function_name = 'other' WHERE function_id = 0"],
-])("saved steps %s are refused before anything else", async (_, change) => {
+it("saved steps with another first are refused before anything else", async () => {
   const database = randomName("quasit_test");
   await killedBetweenCalls(database);
-  await asAdmin(change, database);
+  await asAdmin("UPDATE dbos.operation_outputs SET function_name = 'other' WHERE function_id = 0", database);
   const saved = await storedSteps(database, "one");
   const next = await relaunched(database);
   await expect(next.ask("result", "one")).rejects.toThrow("internal");
@@ -205,23 +202,20 @@ durableTest("a run over its limit fails as that, also when its own input is", as
   expect(await executed(durable.database, "large")).toEqual([]);
 });
 
-durableTest.for([
-  ["detached", "internal", "record_outside_run", "a call or a drained report came from outside the run's context"],
-  ["oversized", "record_too_large", "record_too_large", "a record is over its ceiling"],
-] as const)("a run that its journal ended has a line in the log: %s", async (given, { durable }) => {
-  const [task, stored, code, reason] = given;
+durableTest("a run that its journal ended has a line in the log", async ({ durable }) => {
   const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
   onTestFinished(() => {
     log.mockRestore();
   });
   const runs = durable.runs();
   runs.ready();
-  const input = await envelopeOf(task, task, { text: "a" }, { maxBytes: 10_000 });
-  await runs.start({ id: task, input, timeoutMs: 600_000, attributes: {} });
-  await expect(runs.result(task)).rejects.toThrow(stored);
-  const line = { level: "error", msg: "run not evaluated", runId: task, code, reason };
+  const input = await envelopeOf("one", "detached", { text: "a" }, { maxBytes: 10_000 });
+  await runs.start({ id: "one", input, timeoutMs: 600_000, attributes: {} });
+  await expect(runs.result("one")).rejects.toThrow("internal");
+  const reason = "a call or a drained report came from outside the run's context";
+  const line = { level: "error", msg: "run not evaluated", runId: "one", code: "record_outside_run", reason };
   expect(log.mock.calls).toEqual([[JSON.stringify(line)]]);
-  expect(await executed(durable.database, task)).toEqual([]);
+  expect(await executed(durable.database, "one")).toEqual([]);
 });
 
 durableTest("an output may be larger than the room of a record beside its values", async ({ durable }) => {

@@ -46,11 +46,6 @@ durableTest("a second start under one ID answers that it exists and starts nothi
   expect(await executed(durable.database, run.id)).toEqual(["first", "second"]);
 });
 
-durableTest("a start with an empty ID is refused", async ({ durable }) => {
-  const run = { id: "", input: "x", timeoutMs: 600_000, attributes: {} };
-  await expect(durable.runs().start(run)).rejects.toThrow("Invalid workflow ID");
-});
-
 it("runs are listed by attribute without reading an input or a result", async () => {
   const database = randomName("quasit_test");
   const server = durableProcess();

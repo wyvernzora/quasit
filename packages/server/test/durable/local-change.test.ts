@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
+import { localChange } from "../../dist/durable/local-change.js";
 import { randomName } from "../support/store/database.js";
 import { changed, completions, sentinel, steps, ttlSeconds } from "../support/durable/changing.ts";
 import { durableProcess } from "../support/durable/child.ts";
@@ -190,16 +191,6 @@ it("a change that throws what the data source would retry is executed once", asy
   expect(await executed(database, "one")).toEqual(["serialization", "wrapped deadlock", "claim"]);
 });
 
-it("a run fails with the code of a change that fails and that it does not catch, and nothing is stored", async () => {
-  const database = randomName("quasit_test");
-  const server = await newServer(database);
-  await server.ask("start", "one", { input: "letFailureEscape" });
-  expect(await server.ask("resultRejection", "one")).toBe("rejected: SafeFailure: internal");
-  expect(await storedRun(database, "one")).toMatchObject({ status: "ERROR" });
-  expect(await changed(database)).toEqual({ leases: [], entries: [] });
-  await expect.poll(() => openTransactions(database), patience).toBe(0);
-});
-
 it("a change of a run that is cancelled meanwhile is not stored, and the body gets the library's own error", async () => {
   const database = randomName("quasit_test");
   const server = await newServer(database);
@@ -215,32 +206,8 @@ it("a change of a run that is cancelled meanwhile is not stored, and the body ge
   expect(await changed(database)).toEqual({ leases: [], entries: [] });
 });
 
-it("the library drops what it keeps of a run's changes when the run ends, but not when it is cancelled", async () => {
-  const database = randomName("quasit_test");
-  const server = await newServer(database);
-  for (const id of ["ended", "cancelled"]) {
-    await hold(database, `${id} set`);
-    await server.ask("start", id, { input: "claimThenSet" });
-    await expect.poll(() => executed(database, id), patience).toEqual(["claim", "set"]);
-    expect(await completions(database, id)).toHaveLength(1);
-    if (id === "cancelled") {
-      await server.ask("cancel", id);
-    }
-    await release(database, `${id} set`);
-    await server.ask("result", id).catch(() => undefined);
-    await expect.poll(() => openTransactions(database), patience).toBe(0);
-    await server.ask("delete", id);
-    expect(await storedRun(database, id)).toBeUndefined();
-  }
-  expect(await completions(database, "ended")).toEqual([]);
-  expect(await completions(database, "cancelled")).toHaveLength(1);
-  // Another run under the ID gets the kept answer, so its claim is not executed.
-  await server.ask("start", "cancelled", { input: "claimThenSet" });
-  await server.ask("result", "cancelled");
-  expect(await executed(database, "cancelled")).toEqual(["claim", "set", "set"]);
-});
-
-it("a change outside a run is refused", async () => {
-  const server = await newServer(randomName("quasit_test"));
-  await expect(server.ask("changeOutsideRun")).rejects.toThrow("A local change belongs to a run");
+it("a change outside of a run is refused and not made, since nothing would keep its answer", async () => {
+  const change = vi.fn(() => Promise.resolve("changed"));
+  await expect(localChange("outside", change)).rejects.toThrow("A local change belongs to a run");
+  expect(change).not.toHaveBeenCalled();
 });

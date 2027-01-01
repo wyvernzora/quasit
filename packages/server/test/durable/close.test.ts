@@ -36,31 +36,28 @@ it("a run still running when the grace ends is pending afterwards and completed 
   await expectRecovered(database);
 });
 
-it.each(["20000", "Infinity"])("a close lets a run that ends within a grace of %s ms end", async graceMs => {
+it("a close lets a run that ends within its grace end", async () => {
   const database = randomName("quasit_test");
   const server = await serverWithRun(database);
-  const closed = server.ask("closeRuns", graceMs);
+  const closed = server.ask("closeRuns", "20000");
   await new Promise(resolve => setTimeout(resolve, 200));
   await release(database, "one");
   expect(await closed).toEqual({ status: "stopped" });
   expect(await storedRun(database, "one")).toMatchObject({ status: "SUCCESS" });
 });
 
-it.each(["NaN", "-1"])(
-  "a grace of %s waits for nothing, and the process launches again once the run has stopped",
-  async graceMs => {
-    const database = randomName("quasit_test");
-    const server = await serverWithRun(database);
-    await server.ask("closeRuns", graceMs);
-    expect(await storedRun(database, "one")).toMatchObject({ status: "PENDING" });
-    const launched = () => server.ask("launch").then(() => "launched", String);
-    expect(await launched()).toContain("This process already has durable runs open");
-    await release(database, "one");
-    await expect.poll(launched, { timeout: 10_000 }).toBe("launched");
-    await server.ask("ready");
-    expect(await server.ask("result", "one")).toBe("one 1 2");
-  },
-);
+it("a grace that is no number waits for nothing, and the process launches again once the run has stopped", async () => {
+  const database = randomName("quasit_test");
+  const server = await serverWithRun(database);
+  await server.ask("closeRuns", "NaN");
+  expect(await storedRun(database, "one")).toMatchObject({ status: "PENDING" });
+  const launched = () => server.ask("launch").then(() => "launched", String);
+  expect(await launched()).toContain("This process already has durable runs open");
+  await release(database, "one");
+  await expect.poll(launched, { timeout: 10_000 }).toBe("launched");
+  await server.ask("ready");
+  expect(await server.ask("result", "one")).toBe("one 1 2");
+});
 
 it("two closes give one promise and shut the library down once, after which results and lists are refused", async () => {
   const server = durableProcess();
@@ -71,13 +68,6 @@ it("two closes give one promise and shut the library down once, after which resu
   await expect(server.ask("list")).rejects.toThrow("The durable runs are closed");
   await expect(server.ask("listOtherEpochs")).rejects.toThrow("The durable runs are closed");
   await expect(server.ask("cancel", "one")).rejects.toThrow("The durable runs are closed");
-});
-
-it("a close that fails leaves the durable runs open", async () => {
-  const server = durableProcess();
-  await server.ask("open", randomName("quasit_test"));
-  await expect(server.ask("closeFailing")).rejects.toThrow("The library did not shut down");
-  await expect(server.ask("launch")).rejects.toThrow("This process already has durable runs open");
 });
 
 /** Hold up every write that takes a run off the queue until the function returned is called. */

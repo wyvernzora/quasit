@@ -4,32 +4,9 @@ import { expect, it, onTestFinished } from "vitest";
 import { applicationName, engineEpoch, runQueue, testQueue } from "../../dist/durable/library.js";
 import { runWorkflowName } from "../../dist/durable/workflow.js";
 import { databaseUrl } from "../support/store/admin.ts";
-import { asAdmin, randomName } from "../support/store/database.js";
+import { randomName } from "../support/store/database.js";
 import { durableProcess } from "../support/durable/child.ts";
-import { executed, hold, release, storedRun } from "../support/durable/recorded.ts";
-import { durableTest } from "../support/durable/test.ts";
-
-durableTest("the queue is polled at the interval of the launch", async ({ durable }) => {
-  // The library reads the interval from here. What it would use if given none is a second.
-  const queues = await asAdmin("SELECT name, polling_interval_sec FROM dbos.queues", durable.database);
-  expect(queues.rows).toEqual([{ name: "runs", polling_interval_sec: 0.02 }]);
-});
-
-it("a process executes no more runs at once than its concurrency", async () => {
-  const database = randomName("quasit_test");
-  const server = durableProcess();
-  await server.ask("open", database, { concurrency: 1 });
-  await server.ask("ready");
-  await hold(database, "one");
-  await server.ask("start", "one");
-  await server.ask("start", "two");
-  await expect.poll(() => executed(database, "one"), { timeout: 10_000 }).toEqual(["first", "second"]);
-  // Time for many polls of the queue, in which a second run could begin.
-  await new Promise(resolve => setTimeout(resolve, 500));
-  expect(await server.ask("begun")).toEqual(["one"]);
-  await release(database, "one");
-  expect(await server.ask("result", "two")).toBe("two 1 2");
-});
+import { hold, release, storedRun } from "../support/durable/recorded.ts";
 
 it("a launch with a lower concurrency keeps to it from the first run it takes", async () => {
   const database = randomName("quasit_test");

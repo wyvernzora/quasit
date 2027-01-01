@@ -1,14 +1,11 @@
-import { fork } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { flushCompileCache } from "node:module";
-import { type AddressInfo, createServer as createTcpServer, Socket } from "node:net";
-import { fileURLToPath } from "node:url";
+import { Socket } from "node:net";
 
 import { DBOS } from "@dbos-inc/dbos-sdk";
 
-import { asAdmin, databaseUrl } from "../store/admin.ts";
-import { localChange, localChangePool } from "../../../dist/durable/local-change.js";
+import { databaseUrl } from "../store/admin.ts";
 import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
@@ -17,7 +14,6 @@ import { fakeClock } from "./clock.ts";
 import { type Cut, cutRun, reachedCut, skipTime } from "./cutting.ts";
 import type { Fate } from "./commits.ts";
 import { cancellationsOf } from "./deciding.ts";
-import { greeting } from "./greeting.ts";
 import { type HostedOptions, openHostedWorker } from "./hosting.ts";
 import { recordInLent } from "./lent-journals.ts";
 import { begun } from "./recorded.ts";
@@ -26,9 +22,7 @@ import { type LaunchOptions, log, openDurableWorker, reopenDurableWorker } from 
 import { events } from "./world.ts";
 
 /** The other end of `child.ts`: a process with a durable worker of its own, which does what its parent sends. */
-let worker:
-  | (Awaited<ReturnType<typeof reopenDurableWorker>> & { close?: () => Promise<void>; leases?: object; asked?: object })
-  | undefined;
+let worker: (Awaited<ReturnType<typeof reopenDurableWorker>> & { leases?: object; asked?: object }) | undefined;
 
 /** Every socket, of TLS too, connects with this method, and says each address it tries. */
 const dialled: string[] = [];
@@ -46,8 +40,6 @@ let sandboxes = 0;
 process.on("worker", () => {
   sandboxes += 1;
 });
-
-const launchFailure = new Error("The SDK did not launch");
 
 /** The time as the durable runs see it, for a launch that is given a time to begin at. */
 const clock = fakeClock();
@@ -71,8 +63,6 @@ function launchOptions({ beginsAt, ...options }: SentOptions = {}): LaunchOption
   clock.set(beginsAt);
   return { ...options, clock };
 }
-
-const greet = async (id: string) => (await DBOS.startWorkflow(greeting, { workflowID: id })(id)).getResult();
 
 const runs = () => {
   if (!worker) {
@@ -134,33 +124,15 @@ const commands = {
     return Promise.race([cancelled, Promise.resolve("unsettled")]);
   },
   killIn,
-  changeOutsideRun: () => localChange("outside", () => Promise.resolve("changed")),
-  delete: (id: string) => DBOS.deleteWorkflow(id),
   state: () => runs().state,
   cancel: (id: string) => runs().cancel(id),
   /** Commit the request that the run be cancelled. */
   askToCancel: (id: string, fates?: Fate[]) => cancellations().ask(id, fates),
   /** Decide the request that the run be cancelled. */
   decideCancellation: (id: string, fates?: Fate[]) => cancellations().decide(id, fates),
-  openFailing: (database: string) => openDurableWorker(database, {}, () => Promise.reject(launchFailure)),
-  /** The drop that follows this failure fails too: the database is gone. */
-  openFailingWithoutDatabase: (database: string) =>
-    openDurableWorker(database, {}, async () => {
-      await asAdmin(`DROP DATABASE ${database} WITH (FORCE)`);
-      throw launchFailure;
-    }),
   /** Launch the library as a login the server refuses. */
-  openRefused: async (url: string, options?: LaunchOptions) => {
-    await openDurableRuns({ url, body: () => Promise.resolve(""), log, ...options });
-  },
-  /** Launch while the server that local changes connect to accepts connections and stays silent. */
-  openStalled: async (database: string) => {
-    const silent = createTcpServer().listen(0, "127.0.0.1");
-    await once(silent, "listening");
-    const url = `postgres://nobody@127.0.0.1:${String((silent.address() as AddressInfo).port)}/none`;
-    // The launch would set the URL it is given.
-    Object.defineProperty(localChangePool, "connectionString", { get: () => url, set: () => undefined });
-    await openDurableRuns({ url: databaseUrl(database), body: () => Promise.resolve(""), log });
+  openRefused: async (url: string) => {
+    await openDurableRuns({ url, body: () => Promise.resolve(""), log });
   },
   ready: () => {
     runs().ready();
@@ -184,16 +156,6 @@ const commands = {
     const settled = await Promise.allSettled([first, second]);
     return { same: first === second, shutDowns, closes: settled.map(({ status }) => status) };
   },
-  /** Close while the library's shutdown fails before it lets go of anything. */
-  closeFailing: async () => {
-    const shutDown = DBOS.shutdown.bind(DBOS);
-    DBOS.shutdown = () => Promise.reject(new Error("The library did not shut down"));
-    await runs()
-      .close(0)
-      .finally(() => {
-        DBOS.shutdown = shutDown;
-      });
-  },
   /** Whether asking for a result throws, or answers a promise that rejects, and with what. */
   resultRejection: (id: string) => {
     const asked = runs().result(id);
@@ -206,8 +168,6 @@ const commands = {
   begun: () => begun,
   events: () => events,
   latestEpoch: async () => (await DBOS.getLatestApplicationVersion()).versionName,
-  greet,
-  greetMany: (count: string) => Promise.all(Array.from({ length: Number(count) }, (_, index) => greet(String(index)))),
   workflows: async () => (await DBOS.listWorkflows({})).map(({ workflowID, status }) => [workflowID, status]),
   steps: async (id: string) => (await DBOS.listWorkflowSteps(id))?.map(step => step.name),
   /** The addresses the process tried to connect to, each once. */
@@ -220,17 +180,6 @@ const commands = {
   isTiming: () => process.getActiveResourcesInfo().includes("Timeout"),
   launch: () => worker?.launch(),
   shutdown: () => worker?.shutdown(),
-  close: () => worker?.close?.(),
-  /** Start a process like this one, have it open a worker, and answer its process ID. */
-  openInChild: async (database: string) => {
-    const child = fork(fileURLToPath(import.meta.url));
-    child.send({ id: 0, command: "open", argument: database });
-    const [answer] = (await once(child, "message")) as [{ error?: string }];
-    if (answer.error !== undefined) {
-      throw new Error(answer.error);
-    }
-    return child.pid;
-  },
 };
 
 export type Command = keyof typeof commands;

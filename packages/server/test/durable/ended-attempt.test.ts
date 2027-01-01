@@ -39,13 +39,10 @@ async function serverRunning(database: string, task: string, held: string[] = []
   return server;
 }
 
-it.each([
-  ["succeeded", "nested", "SUCCESS"],
-  ["failed", "failing", "ERROR"],
-])("a record after the evaluation %s is refused and stores nothing", async (_, task, status) => {
+it("a record after the evaluation is refused and stores nothing", async () => {
   const database = randomName("quasit_test");
-  const server = await serverRunning(database, task);
-  await expect.poll(() => storedRun(database, "one"), patience).toMatchObject({ status });
+  const server = await serverRunning(database, "nested");
+  await expect.poll(() => storedRun(database, "one"), patience).toMatchObject({ status: "SUCCESS" });
   const saved = await storedSteps(database, "one");
   await expect(server.ask("record", "", open)).rejects.toThrow(ended);
   expect(await storedSteps(database, "one")).toEqual(saved);

@@ -69,10 +69,6 @@ export function durableProcess(variables: Record<string, string | undefined> = {
     if (command === "open") {
       opened = argument;
     }
-    // A close drops the database, and a second drop would be of a name this process no longer owns.
-    if (command === "close") {
-      opened = undefined;
-    }
     return answer.result;
   };
   /** Let the process do nothing until `resume`, whatever it waits for meanwhile. */

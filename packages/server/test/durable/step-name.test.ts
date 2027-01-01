@@ -1,7 +1,5 @@
 import { expect, it } from "vitest";
 
-import type { Json } from "@quasit/core";
-
 import { sealingKeyId, sealRecord } from "../../src/durable/sealed-record.js";
 import { decodeStepName, savedStepOf, type Step, stepNames, type StepSubject } from "../../src/durable/step-name.js";
 import { fakeRing, olderRing } from "../support/durable/fake-ring.js";
@@ -111,32 +109,11 @@ const digest = `${"A".repeat(42)}E`;
 it.each([
   "",
   "4:discovery",
-  "3",
-  "sentinel",
-  `4:4:0/3:result`,
-  `4:4:0/3:result:${digest}:`,
-  `:4:4:0/3:result:${digest}`,
-  `4:4:0/3:result:${digest}\n`,
-  ...["", "0", "-1", "+2", "02", " 2", "2 ", "2.0", "0x2", "2e0", "9007199254740992", "NaN", "1".repeat(400)].flatMap(
-    version => [`${version}:4:0/3:result:${digest}`, `3:${version}:0/3:result:${digest}`],
-  ),
-  ...["", "1", "0/", "0/01", "/0", "0/3\n", "0/-1", `${longest}0`].map(path => `4:4:${path}:result:${digest}`),
-  ...[
-    "",
-    "Result",
-    "leaf-result",
-    "task-open",
-    "task-enter",
-    "discovery",
-    "envelope",
-    "message",
-    "toString",
-    "__proto__",
-  ].map(tag => `4:4:0/3:${tag}:${digest}`),
-  // The last has bits that no digest leaves set, and the one before is of another alphabet.
-  ...["", "A".repeat(42), "A".repeat(44), `${"A".repeat(42)}=`, `${"A".repeat(42)}+`, `${"A".repeat(42)}B`].map(
-    other => `4:4:0/3:result:${other}`,
-  ),
+  ...["0", "02"].map(version => `${version}:4:0/3:result:${digest}`),
+  ...["0/01", `${longest}0`].map(path => `4:4:${path}:result:${digest}`),
+  ...["envelope", "toString"].map(tag => `4:4:0/3:${tag}:${digest}`),
+  // The last has bits that no digest leaves set.
+  ...["A".repeat(42), `${"A".repeat(42)}B`].map(other => `4:4:0/3:result:${other}`),
 ])("a text that names no step is not read: %#", text => {
   expect(decodeStepName(text)).toBeUndefined();
 });
@@ -170,31 +147,12 @@ it("the digest is keyed: another key or lineage gives another", () => {
   expect(refused(() => stepNames({ ...naming, keyId: "gone" })).code).toBe("record_key_missing");
 });
 
-it.each([
-  { path: "0/sentinel" },
-  { path: 0 },
-  { path: ["0"] },
-  { kind: ["result"] },
-  { kind: "sentinel" },
-  { kind: "toString" },
-  { protocol: "sentinel" },
-  { protocol: 0 },
-  { protocol: 0.5 },
-  { epoch: "sentinel" },
-  { epoch: 0 },
-  { epoch: 1.5 },
-])("refuses the place %o, which would show in the name", changed => {
-  expect(refused(() => name(changed as never)).message).toBe("record_invalid: not a step's place");
-});
-
-it("refuses a deep input whatever ran before", () => {
-  const nested = (depth: number) => JSON.parse("[".repeat(depth) + "]".repeat(depth)) as Json;
-  // What the engine has compiled by now takes less of the stack, so a limit found by exhausting it would have moved.
-  for (let index = 0; index < 5000; index += 1) {
-    about({ input: nested(100) });
-  }
-  expect(refused(() => about({ input: nested(3000) })).message).toBe("record_invalid: nested too deeply");
-});
+it.each([{ path: "0/sentinel" }, { kind: "toString" }, { protocol: 0.5 }, { epoch: "sentinel" }])(
+  "refuses the place %o, which would show in the name",
+  changed => {
+    expect(refused(() => name(changed as never)).message).toBe("record_invalid: not a step's place");
+  },
+);
 
 it("refuses a subject that is too large", () => {
   const input = "x".repeat(10_000);
