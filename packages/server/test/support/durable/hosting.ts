@@ -1,6 +1,8 @@
 import { Pool } from "pg";
 
 import type { JsonObject, ToolPolicy } from "@quasit/core";
+import { requestSender, type Sender } from "@quasit/connections";
+import { createInferenceDriver } from "@quasit/driver-inference";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
@@ -21,6 +23,7 @@ import { noting } from "./evaluated.ts";
 import { holdingBefore } from "./holding.ts";
 import { launchedLibrary } from "./library.ts";
 import { readyConnections } from "./ready-connections.ts";
+import { driverOf } from "./world.ts";
 
 /** The ring after another key was made the current one. */
 export const rotatedRing = new KeyRing("fake-new", { fake: fakeKey(1), "fake-new": fakeKey(2) });
@@ -43,6 +46,8 @@ export interface HostedOptions {
   readonly holdsAfterMark?: boolean;
   /** The runs of this host stop at their cuts, and its tasks are hindered by their names. */
   readonly isHindered?: boolean;
+  /** Where each request to a model goes in place of its provider, and the key for Anthropic's, if the host has one. */
+  readonly models?: { readonly url: string; readonly key?: string };
 }
 
 /** How long a query of the host's own stores may take. */
@@ -80,6 +85,26 @@ function countedHost(url: string, { connections = {}, isRotated = false, schedul
   return { host, leases, asked };
 }
 
+/** Pi's own driver, which finds no credential but that key. */
+async function inferenceOf({ models }: HostedOptions) {
+  if (!models) {
+    return driverOf({});
+  }
+  for (const name of Object.keys(process.env).filter(name => name.startsWith("ANTHROPIC_"))) {
+    Reflect.deleteProperty(process.env, name);
+  }
+  if (models.key !== undefined) {
+    process.env.ANTHROPIC_API_KEY = models.key;
+  }
+  return createInferenceDriver({});
+}
+
+/** Sends as the server does, but to this origin. */
+function sendingTo(origin: string): Sender {
+  const sender = requestSender();
+  return { ...sender, send: ({ pathname }, ...given) => sender.send(new URL(pathname, origin), ...given) };
+}
+
 /** What makes the sandboxes, if not the server's own. */
 function sandboxesOf({ isHindered, holdsBefore }: HostedOptions) {
   if (isHindered) {
@@ -95,12 +120,15 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   const { queryTimeoutMs, pollingIntervalMs = 20 } = options;
   const url = databaseUrl(database);
   const { host, leases, asked } = countedHost(url, options);
+  const inference = await inferenceOf(options);
+  const { models } = options;
   const library = { url, pollingIntervalMs, sessions: 4, ...(queryTimeoutMs !== undefined && { queryTimeoutMs }) };
   const sandboxes = sandboxesOf(options);
   const launch = () =>
-    openDurableHost(host, library, {
+    openDurableHost({ ...host, inference }, library, {
       runs: ({ body, ...given }) => openDurableRuns({ ...given, body: noting(body) }),
       ...(sandboxes && { sandboxes }),
+      ...(models && { sender: () => sendingTo(models.url) }),
     });
   let runs = await launch();
   countSteps(asked);

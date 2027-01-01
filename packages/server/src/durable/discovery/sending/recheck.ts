@@ -13,6 +13,7 @@ import type { ChangeHost } from "../../changes/make.js";
 import { type ChangeOwner, holdOwner, OwnerLostError } from "../../changes/owner.js";
 import { changeOnce } from "../../changes/transaction.js";
 import type { StoredTool } from "../../frames/kinds.js";
+import { RepeatedAttemptError } from "../../host/model-spend.js";
 import { checkPatiently, type Reading } from "../../patient-read.js";
 import { unavailable } from "../sources.js";
 
@@ -24,15 +25,15 @@ const longestAgeMs = 1_000;
 /** The middle of the longest pauses. What waits for a request has less time than a run that waits for its owner. */
 const slowMs = 3_000;
 
-/** What a request to a source is checked by, whatever it is for. */
+/** What a request is checked by, whatever it is for. */
 export interface SourceChecking {
   readonly host: ChangeHost;
   /** Who makes the call, as it was when the call began. Whoever has the run by now is never asked for instead. */
   readonly owner: ChangeOwner;
   /** Every lease that the owner won and has not given back, whether the call has to do with it or not. */
   readonly leases: () => readonly LeaseAcquisition[];
-  /** The bindings that the source is asked for, of which one has to be granted. */
-  readonly edges: readonly Edge[];
+  /** The bindings that a source is asked for, of which one has to be granted. A model is asked for none. */
+  readonly edges: readonly Edge[] | undefined;
   readonly stops: StopConditions;
   /** When a check that failed for a reason that can pass is made again. */
   readonly reading: Omit<Reading, "closing">;
@@ -59,7 +60,8 @@ export class FailedCheckError extends Error {
 }
 
 /** Whether a refusal by a check is no answer to one request alone, and no other of the run may be sent after it. */
-export const endsRun = (refusal: unknown) => refusal instanceof FailedCheckError || refusal instanceof OwnerLostError;
+export const endsRun = (refusal: unknown) =>
+  refusal instanceof FailedCheckError || refusal instanceof OwnerLostError || refusal instanceof RepeatedAttemptError;
 
 /** The same, also when that is so since somebody asked for the run to be cancelled, which is not to end it here. */
 export const isOfRun = (refusal: unknown) => endsRun(refusal) || refusal instanceof CancellationRequestedError;
@@ -75,29 +77,38 @@ export async function recheckCall(checking: Checking, found: DescribedTool | und
 }
 
 /**
- * Refuse a request unless the database says that the owner, a grant of the source and all leases of the owner still
- * hold. A check that fails for a reason that can pass, or that is too old once it is confirmed, is made again until the
- * call is stopped. Anything else that goes wrong refuses the request too, with a `FailedCheckError`. The transaction is
- * over when this settles, so none is open while the request is under way.
+ * Refuse a request unless the database says that the owner, a grant of the source if it is for one and all leases of
+ * the owner still hold. A check that is too old once it is confirmed is made again, as one that fails. The transaction
+ * is over when this settles, so none is open while the request is under way.
  */
-export async function checkSource(checking: SourceChecking): Promise<Checked> {
-  const { owner, stops, reading } = checking;
-  let isStopped = false;
-  const refuse = () => {
-    isStopped = true;
-    refuseStoppedCall(stops);
-    isStopped = false;
-  };
-  const check = async () => {
+export const checkSource = (checking: SourceChecking): Promise<Checked> =>
+  askPatiently(checking, async refuse => {
     for (;;) {
       const checked = await checkOnce(checking, refuse);
       if (checked.isFresh()) {
         return checked;
       }
     }
+  });
+
+/**
+ * What the database answers to a question that a request depends on. One that fails for a reason that can pass is asked
+ * again until the call is stopped. Anything else that goes wrong refuses the request too, with a `FailedCheckError`.
+ * `ask` gets what refuses a call that was stopped.
+ */
+export async function askPatiently<Answer>(
+  { owner, stops, reading }: Pick<SourceChecking, "owner" | "stops" | "reading">,
+  ask: (refuse: () => void) => Promise<Answer>,
+): Promise<Answer> {
+  let isStopped = false;
+  const refuse = () => {
+    isStopped = true;
+    refuseStoppedCall(stops);
+    isStopped = false;
   };
   const schedule = { ...reading.schedule, slowMs: Math.min(reading.schedule.slowMs, slowMs) };
-  return checkPatiently(owner.id, check, { ...reading, schedule, closing: stops.signal }).catch((error: unknown) => {
+  const patience = { ...reading, schedule, closing: stops.signal };
+  return checkPatiently(owner.id, () => ask(refuse), patience).catch((error: unknown) => {
     stops.signal.throwIfAborted();
     throw isStopped || isAnswer(error)
       ? error
@@ -127,7 +138,7 @@ async function holdAll(db: Queryable, { host, owner, leases, edges, stops }: Sou
     db,
     held.map(({ key }) => key),
   );
-  if (!(await holdsOne(db, host, edges))) {
+  if (edges && !(await holdsOne(db, host, edges))) {
     throw unavailable();
   }
   await holdOwner(db, owner, host.holdReservation);
@@ -162,9 +173,10 @@ function withoutKeys(error: unknown): never {
   throw error instanceof LeaseLostError ? leaseLost() : error;
 }
 
-/** Whether the database said that the request may not be sent, of the source, the owner or a lease. */
+/** Whether the database said that the request may not be sent, of the source, the owner, a lease or the spend. */
 const isAnswer = (error: unknown) =>
   error instanceof ToolError ||
   error instanceof OwnerLostError ||
   error instanceof CancellationRequestedError ||
-  (error instanceof QuasitError && error.code === codes.lease_lost);
+  error instanceof RepeatedAttemptError ||
+  (error instanceof QuasitError && (error.code === codes.lease_lost || error.code === codes.limit));

@@ -6,7 +6,6 @@ import { allowanceFor, readModelGrants } from "../../../dist/durable/admission/m
 import { type ChangeOwner, OwnerLostError } from "../../../dist/durable/changes/owner.js";
 import { chargeRequest, RepeatedAttemptError } from "../../../dist/durable/host/model-spend.js";
 import type { SpendLimits } from "../../../dist/store/spend/reserve.js";
-import { spendSchema } from "../../../dist/store/spend/schema.js";
 import { patience } from "../../support/durable/hosted.ts";
 import { type OwnedRun, ownedRun, waitingWith } from "../../support/durable/local-changes.ts";
 import { changeHost, reserve, type Send } from "../../support/durable/local-writes.ts";
@@ -29,12 +28,6 @@ function spendOf({ database, pool }: OwnedRun, owner: ChangeOwner, send?: Send) 
   ) => chargeRequest(host, { owner, path: "0", attempt, ...allowance, ...standing, ...given });
 }
 
-async function spendingRun() {
-  const world = await ownedRun();
-  await asAdmin(spendSchema, world.database);
-  return world;
-}
-
 /** What is charged to the runs or to the polls: the tokens of each request, or null while nobody told them. */
 async function charged(database: string, kind: ChangeOwner["kind"]) {
   const query =
@@ -43,7 +36,7 @@ async function charged(database: string, kind: ChangeOwner["kind"]) {
 }
 
 it("a run and a poll of one ID are charged apart, each attempt once, and none after a stop", async () => {
-  const world = await spendingRun();
+  const world = await ownedRun();
   const { database, owner } = world;
   const decision = decisionOf(owner.id);
   await reserve(database, decision);
@@ -71,7 +64,7 @@ it("a run and a poll of one ID are charged apart, each attempt once, and none af
 });
 
 it("of two requests that ask at once for the last one that a run may make, one is charged", async () => {
-  const world = await spendingRun();
+  const world = await ownedRun();
   const { database, owner } = world;
   const commits = holdingCommits();
   const first = spendOf(world, owner, commits.send)(0, granting(1));
@@ -99,7 +92,7 @@ const cases: [string, SpendLimits["tokenCeiling"], Asked[], Asked, string][] = [
 ];
 
 it("the tokens of a run stay charged to its grant until their use is told", async () => {
-  const world = await spendingRun();
+  const world = await ownedRun();
   const charge = spendOf(world, world.owner);
   for (const [what, tokenCeiling, before, { boundTokens }, end] of cases) {
     const { grant, limits } = granting(9);

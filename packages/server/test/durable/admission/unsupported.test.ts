@@ -123,17 +123,24 @@ withRevisions("a run that reaches a tool of the server's own that is not registe
   });
 });
 
-withRevisions("a run that reaches a task of another driver", stored => {
-  const model = { "tasks/jobs/model/task.yaml": inference("faux/faux-1"), "tasks/jobs/model/task.md": "Say hello.\n" };
+withRevisions("a run that reaches a task which asks a model", stored => {
+  const asking = (model: string) => ({
+    "tasks/jobs/model/task.yaml": inference(model),
+    "tasks/jobs/model/task.md": "Say hello.\n",
+  });
   const refusal = {
     name: "QuasitError",
     code: codes.invalid,
-    message: "Task jobs/model runs on the driver inference. A durable run has only typescript",
+    message:
+      "Task jobs/model asks a model of Amazon Bedrock, whose client sends by itself. " +
+      "A durable run could not check or charge its requests",
   };
+  const model = asking("amazon-bedrock/amazon.nova-lite-v1:0");
 
-  it("is refused when it starts with that task", async () => {
+  it("is refused when it starts with that task and its model is of Amazon Bedrock", async () => {
     await expect(admitting(model, stored().store, { task: "jobs/model" })).rejects.toMatchObject(refusal);
     expect(await stored().rows()).toEqual([]);
+    await expect(admitting(asking("faux/faux-1"), stored().store, { task: "jobs/model" })).resolves.toBeDefined();
   });
 
   it("is refused when a task two levels down is one", async () => {
@@ -142,12 +149,12 @@ withRevisions("a run that reaches a task of another driver", stored => {
     expect(await stored().rows()).toEqual([]);
   });
 
-  it("is refused for a driver that the workspace does not know either", async () => {
+  it("is refused for a driver that durable runs do not have", async () => {
     const admission = admittingChanged(task => {
       const driver = task.manifest.name === "jobs/step" ? "python" : task.manifest.driver;
       return { ...task, manifest: { ...task.manifest, driver } };
     }, stored().store);
-    const message = "Task jobs/step runs on the driver python. A durable run has only typescript";
+    const message = "Task jobs/step runs on the driver python. A durable run has only typescript and inference";
     await expect(admission).rejects.toMatchObject({ ...refusal, message });
     expect(await stored().rows()).toEqual([]);
   });

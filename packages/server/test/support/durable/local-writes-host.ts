@@ -13,6 +13,7 @@ import { builtRing } from "./built-ring.ts";
 import { launchedLibrary } from "./library.ts";
 import { atCommit, changeHost, type Send } from "./local-writes.ts";
 import { readyConnections } from "./ready-connections.ts";
+import { driverOf } from "./world.ts";
 
 /** Where the host stops for good: right before it sends a commit, or before or after it stores this step. */
 export type Held = { at: "commit" } | { at: "before" | "after"; step: number };
@@ -61,6 +62,7 @@ async function open(database: string, { held, lost }: Opening) {
     connections: readyConnections({ acquire: never as never }),
     keyValues: postgresKeyValueStore(pool),
     policy: toolPolicy,
+    inference: driverOf({}),
     changes: changeHost(database, pool, send),
     log: (entry: object) => {
       console.log(JSON.stringify(entry));

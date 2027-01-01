@@ -2,15 +2,19 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { HostTool, JsonObject, ToolPolicy } from "@quasit/core";
 
+import { UnknownCommitError } from "../../store/lock/decision.js";
 import type { Edge } from "../admission/graph.js";
 import { decide, type DescribedTool, storedTool } from "../admission/terms.js";
 import type { Fence } from "../cancellation/attempts.js";
 import { CancellationRequestedError } from "../cancellation/requested.js";
+import { OwnerLostError } from "../changes/owner.js";
 import type { StoredTool, Terms } from "../frames/kinds.js";
 import type { Stop } from "../host/attempt.js";
 import { refuseOver, type RunClock } from "../host/clock.js";
+import { LostAnswerError } from "../interruption/lost-answer.js";
 import { stopsRun } from "../library.js";
 
+import { endsRun } from "./sending/recheck.js";
 import { unavailable } from "./sources.js";
 
 /** What each call of an attempt at a run is checked by. */
@@ -67,6 +71,8 @@ export function refuseEnded({ clock, fence }: Guards, { signal, refuseStopped }:
   refuseStopped();
 }
 
+type Owned = Pick<Guards, "checkOwner" | "stop">;
+
 /** Refuse a tool that is not in all what was recorded. */
 export function refuseOther(tool: DescribedTool, recorded: StoredTool) {
   if (!isDeepStrictEqual(storedTool(tool), recorded)) {
@@ -89,7 +95,7 @@ export function execute(guards: Guards, call: Call, tool: HostTool | undefined) 
  * Core would keep what a tool throws as the call's outcome, so a run that may have another owner is stopped as well. One
  * that was only asked to be cancelled goes on, without this call, and so does one whose call has ended before it is told.
  */
-export async function stayOwner({ checkOwner, stop }: Guards, { signal }: Pick<Call, "signal">) {
+export async function stayOwner({ checkOwner, stop }: Owned, { signal }: Pick<Call, "signal">) {
   try {
     await checkOwner(signal);
   } catch (error) {
@@ -99,4 +105,22 @@ export async function stayOwner({ checkOwner, stop }: Guards, { signal }: Pick<C
     }
     throw error;
   }
+}
+
+/** Throws the error, and stops a run that may have another owner, could not be checked or may have acted unknown to it. */
+export async function stopIfLost(run: Owned, call: Pick<Call, "signal">, error: unknown): Promise<never> {
+  if (error instanceof OwnerLostError) {
+    // The library says which of its errors this is.
+    await stayOwner(run, call).catch((reason: unknown) => {
+      // A check that ended with the call says nothing of the run.
+      if (call.signal.aborted) {
+        run.stop(error);
+      }
+      throw reason;
+    });
+  }
+  if (endsRun(error) || error instanceof UnknownCommitError || error instanceof LostAnswerError) {
+    run.stop(error);
+  }
+  throw error;
 }

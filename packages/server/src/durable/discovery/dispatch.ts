@@ -1,21 +1,26 @@
 import { type EdgeDecorator, type HostTool, type JsonObject, namespace } from "@quasit/core";
 
 import { type LocalTools, localTools } from "../../engine/tools/local.js";
-import { UnknownCommitError } from "../../store/lock/decision.js";
 import { type DescribedTool, storedTool } from "../admission/terms.js";
 import { unlessRequested } from "../cancellation/undecided.js";
 import { type LocalChanges, PermissionLostError } from "../changes/make.js";
-import { OwnerLostError } from "../changes/owner.js";
 import type { SourcePin } from "../frames/kinds.js";
-import { LostAnswerError } from "../interruption/lost-answer.js";
 
 import { listTools } from "./ask.js";
-import { type Call, execute, type Guards, refuseEnded, refuseOther, refuseRevoked, stayOwner } from "./guards.js";
+import {
+  type Call,
+  execute,
+  type Guards,
+  refuseEnded,
+  refuseOther,
+  refuseRevoked,
+  stayOwner,
+  stopIfLost,
+} from "./guards.js";
 import { type Reach, reaching } from "./reach.js";
 import type { HeldCall } from "./sending/handoff.js";
 import type { Sending } from "./sending/hold.js";
 import { sendOnce } from "./sending/once.js";
-import { endsRun } from "./sending/recheck.js";
 import { type Authorize, type Carrying, within } from "./sending/scope.js";
 import { unavailable } from "./sources.js";
 
@@ -95,24 +100,6 @@ async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["
     }
     return stopIfLost(dispatching, call, error);
   }
-}
-
-/** Throws the error, and stops a run that may have another owner, could not be checked or may have acted unknown to it. */
-async function stopIfLost(dispatching: Dispatching, call: Call, error: unknown): Promise<never> {
-  if (error instanceof OwnerLostError) {
-    // The library says which of its errors this is.
-    await stayOwner(dispatching, call).catch((reason: unknown) => {
-      // A check that ended with the call says nothing of the run.
-      if (call.signal.aborted) {
-        dispatching.stop(error);
-      }
-      throw reason;
-    });
-  }
-  if (endsRun(error) || error instanceof UnknownCommitError || error instanceof LostAnswerError) {
-    dispatching.stop(error);
-  }
-  throw error;
 }
 
 async function callSource(dispatching: Dispatching, call: Call) {

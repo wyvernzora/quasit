@@ -13,6 +13,7 @@ import { readyConnections } from "../../support/durable/ready-connections.ts";
 import { scripted } from "../../support/durable/scripted.ts";
 import { contentHost } from "../../support/durable/sending.ts";
 import { durableTest } from "../../support/durable/test.ts";
+import { driverOf } from "../../support/durable/world.ts";
 import { databaseUrl, openPool } from "../../support/store/database.js";
 import { repository } from "../../support/ref-workspace.js";
 
@@ -33,9 +34,13 @@ durableTest("a second close of the host cuts off at once what the first one lets
   };
   const { revisions } = stored;
   const reached = { connections: readyConnections(connections), changes: contentHost };
-  const host = { keys: builtRing, db, revisions, ...reached, policy: toolPolicy, log: () => undefined };
+  const host = { keys: builtRing, db, revisions, ...reached, policy: toolPolicy, inference: driverOf({}) };
   const open = () =>
-    openDurableHost({ ...host, keyValues: inMemoryKeyValueStore() }, { url, pollingIntervalMs: 20 }, { sandboxes });
+    openDurableHost(
+      { ...host, keyValues: inMemoryKeyValueStore(), log: () => undefined },
+      { url, pollingIntervalMs: 20 },
+      { sandboxes },
+    );
   const runs = await open();
   runs.ready();
   const files = await repository(scriptOf("jobs/root", "return await tools.only({});", { only: "desk/first" }));

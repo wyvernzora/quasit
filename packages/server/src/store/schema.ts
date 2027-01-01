@@ -3,6 +3,7 @@ import { interruptionReasons } from "./interruptions/store.js";
 import { leaseAcquisitionSchema } from "./leases/acquisition.js";
 import type { Queryable } from "./queryable.js";
 import { secretsTable } from "./secrets/schema.js";
+import { spendSchema } from "./spend/schema.js";
 
 /**
  * Events, trigger states, key-value entries and task revisions are JSON text, not jsonb, which would reject a NUL
@@ -61,6 +62,7 @@ CREATE TABLE IF NOT EXISTS quasit_run_interruption (
   path text NOT NULL,
   count integer NOT NULL CHECK (count > 0)
 );
+${spendSchema}
 ${cancellationTable}`;
 
 /** One simple query, so Postgres applies it in one implicit transaction. Not safe to race without the lock. */

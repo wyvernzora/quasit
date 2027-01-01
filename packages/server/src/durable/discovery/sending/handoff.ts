@@ -100,7 +100,7 @@ function refuseInitiation(sending: Sending, hold: Hold, checked: Checked | undef
 }
 
 /** Refuse a message whose check no longer holds. */
-function refuseOutdated(checked: Checked, stops: SourceChecking["stops"]) {
+export function refuseOutdated(checked: Checked, stops: SourceChecking["stops"]) {
   if (!checked.areLeasesHeld()) {
     throw leaseLost();
   }

@@ -5,12 +5,15 @@ import type { Terms } from "../frames/kinds.js";
 
 export type Tasks = TaskSnapshot["tasks"];
 
-/** The one task driver that the host of durable runs has. */
-const durableDriver = "typescript";
+/** The task drivers that the host of durable runs has. */
+const durableDrivers = ["typescript", "inference"];
+
+/** Pi's client for its models opens connections of its own, so nothing could be asked of its requests. */
+const uncheckedModels = "amazon-bedrock/";
 
 /**
  * The root and every task that its bindings lead to, the root first. A target that is no task is a tool of another
- * source. Refuses a run that can reach a task of a driver that the host of durable runs does not have.
+ * source. Refuses a run that can reach a task that the host of durable runs cannot run.
  */
 export function reachedTasks(tasks: Tasks, name: string): TaskRevision[] {
   const root = tasks.get(name);
@@ -19,12 +22,9 @@ export function reachedTasks(tasks: Tasks, name: string): TaskRevision[] {
   }
   // The walk also visits what is added on the way, each task once.
   const reached = new Set([root]);
-  for (const { manifest } of reached) {
-    const { driver, tools = [] } = manifest;
-    if (driver !== durableDriver) {
-      throw unsupported(`Task ${manifest.name} runs on the driver ${driver}. A durable run has only ${durableDriver}`);
-    }
-    for (const { target } of tools) {
+  for (const task of reached) {
+    refuseUnsupported(task);
+    for (const { target } of task.manifest.tools ?? []) {
       const child = tasks.get(target);
       if (child) {
         reached.add(child);
@@ -32,6 +32,20 @@ export function reachedTasks(tasks: Tasks, name: string): TaskRevision[] {
     }
   }
   return [...reached];
+}
+
+function refuseUnsupported({ manifest: { name, driver }, artifact }: TaskRevision) {
+  if (!durableDrivers.includes(driver)) {
+    throw unsupported(
+      `Task ${name} runs on the driver ${driver}. A durable run has only ${durableDrivers.join(" and ")}`,
+    );
+  }
+  const { model } = artifact.payload as { model?: unknown };
+  if (driver === "inference" && typeof model === "string" && model.startsWith(uncheckedModels)) {
+    throw unsupported(
+      `Task ${name} asks a model of Amazon Bedrock, whose client sends by itself. A durable run could not check or charge its requests`,
+    );
+  }
 }
 
 export const unsupported = (message: string) => new QuasitError(codes.invalid, message);

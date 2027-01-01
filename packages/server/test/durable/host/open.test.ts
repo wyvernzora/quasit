@@ -18,34 +18,39 @@ const host = {
   changes: contentHost,
   keyValues: inMemoryKeyValueStore(),
   policy: toolPolicy,
+  inference: { versions: [1], open: vi.fn(), close: vi.fn() },
   log: () => undefined,
 };
 
-/** A host over these runs, and the close of its sandboxes. */
+/** A host over these runs, and how often it closed its sandboxes and what sends to models. */
 function hostOver(runs: () => Promise<DurableRuns>) {
-  const closeSandboxes = vi.fn(() => Promise.resolve());
-  const sandboxes = () => ({ versions: [1], open: vi.fn(), close: closeSandboxes });
-  return { closeSandboxes, opened: openDurableHost(host, { url: "" }, { runs, sandboxes }) };
+  const close = { sandboxes: vi.fn(() => Promise.resolve()), sender: vi.fn(() => Promise.resolve()) };
+  const sandboxes = () => ({ versions: [1], open: vi.fn(), close: close.sandboxes });
+  const sender = () => ({ send: vi.fn(), close: close.sender });
+  const closed = () => [close.sandboxes.mock.calls.length, close.sender.mock.calls.length];
+  return { closed, opened: openDurableHost(host, { url: "" }, { runs, sandboxes, sender }) };
 }
 
-it("a close ends the sandboxes once the runs have closed, and a later one is that but for its grace", async () => {
+it("a close ends what the host opened once the runs have closed, and a later one is that but for its grace", async () => {
   const closed = Promise.withResolvers<CloseResult>();
   const close = vi.fn(() => closed.promise);
-  const { closeSandboxes, opened } = hostOver(() => Promise.resolve({ close } as unknown as DurableRuns));
+  const { closed: ended, opened } = hostOver(() => Promise.resolve({ close } as unknown as DurableRuns));
   const runs = await opened;
   const first = runs.close(5);
   expect(runs.close(0)).toBe(first);
   expect(close.mock.calls).toEqual([[5], [0]]);
   await new Promise(setImmediate);
-  expect(closeSandboxes).not.toHaveBeenCalled();
+  expect(ended()).toEqual([0, 0]);
   closed.resolve({ status: "abandoned", count: 2 });
   expect(await first).toEqual({ status: "abandoned", count: 2 });
-  expect(closeSandboxes).toHaveBeenCalledOnce();
+  expect(ended()).toEqual([1, 1]);
+  // Whoever opened it closes it.
+  expect(host.inference.close).not.toHaveBeenCalled();
 });
 
-it("a host that cannot open its runs leaves no sandboxes", async () => {
+it("a host that cannot open its runs leaves nothing open that it opened", async () => {
   const failure = new Error("refused");
-  const { closeSandboxes, opened } = hostOver(() => Promise.reject(failure));
+  const { closed, opened } = hostOver(() => Promise.reject(failure));
   await expect(opened).rejects.toBe(failure);
-  expect(closeSandboxes).toHaveBeenCalledOnce();
+  expect(closed()).toEqual([1, 1]);
 });

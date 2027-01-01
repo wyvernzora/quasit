@@ -14,6 +14,7 @@ import { readyConnections } from "./ready-connections.ts";
 import type { Scripted } from "./scripted.ts";
 import { contentHost } from "./sending.ts";
 import type { DurableWorker } from "./worker.ts";
+import { driverOf } from "./world.ts";
 
 type Own = Pick<PreparingHost, "revisions"> &
   Partial<Omit<PreparingHost, "connections"> & { connections: Pick<Scripted["connections"], "acquire"> }>;
@@ -29,6 +30,9 @@ export function preparingHere({ connections = { acquire: vi.fn() }, ...own }: Ow
     keyValues: inMemoryKeyValueStore(),
     policy: toolPolicy,
     driver,
+    inference: driverOf({}),
+    sender: { send: vi.fn() },
+    db: { query: vi.fn() },
     ...own,
   });
 }

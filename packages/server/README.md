@@ -395,7 +395,7 @@ a failed query is answered or logged by its code only.
 
 The database is opened before the engine, after the workspace files have been read, or with `--ref`
 before them, because it holds the [deployed commit](#deploying). At start-up
-the server applies the schema, ten tables whose statements are idempotent, so an empty database
+the server applies the schema, eleven tables whose statements are idempotent, so an empty database
 needs no preparation; the role needs the right to create tables in it. The database must use the
 UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
 fails, the database is closed with everything else, and the server exits with status 1.
@@ -1288,8 +1288,10 @@ interrupted.
 ring, the store of task revisions, the connections, the key-value store, the policy, the log and the
 database in which the runs [write](#local-writes) and their [requests are checked](#a-check-before-each-request). These only carry out what a run was admitted with. The task, the input, the plan of a test run, the terms and
 all seven limits come from the envelope, and the tasks from the stored revisions that it lists, each of
-which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs and ends
-its sandboxes once, when the runs have closed. Nothing opens this host yet.
+which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs, and one
+client that sends their [requests to models](#requests-to-models). It closes both once, when the runs have closed. The
+inference driver it is given, and whoever opened that closes it, after the runs have closed. Nothing opens this host
+yet.
 
 Saved records are sized by the envelope's `maxBytes`, or by the root's input where that is larger. So an
 input over the run's limit is recorded, and the run then ends as `limit`.
@@ -1488,14 +1490,15 @@ run's own limits. The grants are sealed with the plan and core is told none of t
 (`src/durable/host/`) charges the request to it in the table `quasit_model_spend` before it is sent, so what a
 run has spent outlives its process. The charge is committed under the lock on the run or the poll that asks,
 which must still be the one that the host claimed: two requests cannot both take the last one of a grant and
-nothing new is charged to a stopped run. A request that was charged before the stop can still be sent: it is for
-the host to check that right before it sends. The charge comes before the credentials are read and nothing takes
-it back. An attempt that is charged already may have been sent, so it is never charged again, also if it failed
-for want of credentials. The tokens of a request are told once it has ended, also after the run was stopped.
+nothing new is charged to a stopped run. A request that was charged before the stop could still be sent, so the
+host [checks that](#requests-to-models) right before it sends. The charge comes once the request has its
+credentials and its connection, and nothing takes it back. An attempt that is charged already may have been sent,
+so it is never charged again. The tokens of a request are told once it has ended, also after the run was stopped.
 `maxTokens` is no hard cap: requests under way can pass it together, and only then is the next refused. A
 request whose tokens nobody tells counts as one request and no tokens, so `maxTokens` holds nothing back for a
-provider that tells none. Nothing charges a request yet: no durable run has a task that asks a model, and no
-served database has the table.
+provider that tells none. A run that is no test is charged in the same way, with its own `maxModelRequests` and
+`maxTokens` in place of a grant. Core refuses by these first, so the rows never stop such a run. They tell what it may
+have spent, also if it was interrupted.
 
 A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
@@ -1510,7 +1513,9 @@ refused, whatever a test plan would answer, for any of these that it can reach:
 - **A tool of the server's own that is not registered** in `src/engine/tools/local.ts`, which says of each
   whether it reads or changes what the server stores. What the tool itself declares does not count. The same
   registration decides when a run is taken up, for the policy of its records and for each call.
-- **A task of another driver** than `typescript`, inference included, since durable runs have only that one.
+- **A task of another driver** than `typescript` and `inference`, since durable runs have only these.
+- **An inference task whose model is of Amazon Bedrock.** Its client in Pi sends by itself, so nothing could check or
+  charge a request of it.
 - **Names too long for a record**: a call whose path, target, driver and revision could together take more
   than 50,000 bytes of JSON text. The path grows with each level that calls can nest under `maxDepth` and
   the tasks' tools. Of a source's tool only the name counts, since its driver is not known yet.
@@ -1667,8 +1672,9 @@ request begins. It is given what carries the call out, which gets the source and
   a body or a stream is cut. Nobody knows whether the server acted on the call, so no end of it is recorded. Before its
   task can catch anything, the run is stopped: it records nothing more, and none of its tasks can send anything. Once
   all has stopped, the run ends by what it has saved: as [interrupted](#evaluated-runs), since that call is open. It
-  need not be taken up again for that. A call that its task or the run stopped, or whose time is over, even if no timer
-  has told yet, is no such call, but is recorded as [handed over](#durable-journal-records).
+  need not be taken up again for that. The lost answer of a [model](#requests-to-models) does not end its run. A call that
+  its task or the run stopped, or whose time is over, even if no timer has told yet, is no such call, but is recorded as
+  [handed over](#durable-journal-records).
 - **The connection is held** until nothing of the call uses it any more, which can be long after the result, also if
   the call was refused or its credential changed. That is once the driver is done and each request that it sent for the
   call has let go of its socket, a handshake and an answer to the server too. `released` tells when. A call never holds
@@ -1676,6 +1682,48 @@ request begins. It is given what carries the call out, which gets the source and
 - **What changes in the database between `recheck` and `start`** is not seen, such as a takeover by another process.
   So nothing may be awaited between the two. Nothing can recall the request either if the run is lost after that and
   before the server acts on it.
+
+### Requests to models
+
+An inference task asks models in the steps of its run, by `src/durable/models/`. Each request that the driver makes, a
+retry, a summary of the conversation and a repair of an answer included, is one of its own: an `ask` is stored with
+[what it asks](#durable-journal-records) before anything is sent, and an `answer` with what became of it. The next
+request or call of the run waits for that. It goes in this order:
+
+1. **The bounds.** A request whose text takes more than 16 MiB ends its task with `limit`, and one for which a test run
+   has no grant ends it with `unavailable`. Neither has a step. Of any other the `ask` is stored.
+2. **The credentials** are read, and refreshed if they have to be. Without any, nothing is sent, charged or taken from
+   `maxModelRequests`, and the task fails with `provider`.
+3. **The connection** to the provider is made, over HTTP/1.1 and without a proxy.
+4. **The charge** is committed in `quasit_model_spend`, as [Admission](#admission) says.
+5. **The check** is that of [each request](#a-check-before-each-request), without a source: the owner of the run, a
+   request to cancel it and its leases. All that can stop the run or its task is looked at again in the same turn in
+   which the request is sent, so one that is stopped between the charge and the first byte is not sent.
+6. **The tokens** that the answer says it used are added to the charge, and then the `answer` is stored.
+
+The driver's library can send once for each request that it makes. Should it send again by itself, that is refused. If it
+leaves an answer before its end, such as after an error in it, the connection of that answer is ended.
+
+- **A request that could not be sent** since its provider was not reached is recorded as `unsent`, and the driver asks
+  again as after an error that can pass. It is charged if its connection was lost during step 4 or 5, which are then
+  waited for. What refuses it there comes before the loss of its connection.
+- **An answer that is lost does not end the run**, unlike that of [a call](#one-request-for-each-call-to-a-connection).
+  A call may have changed something, and the run then cannot know what. A request to a model changed nothing and has
+  only cost something. So the loss is recorded as `lost`, it stays charged with its tokens not known, and the driver may
+  ask again: in a new request with steps, a charge and a check of its own, no more often than it retries otherwise, and
+  for as long as `maxModelRequests` and the grant last. Nothing of what had arrived is kept, logged, given to the task
+  or sent again. An answer is lost if its request was sent and its connection then failed, its body broke off before the
+  end that it declares, or nothing came for five minutes, be it the start of the answer or more of it, after which the
+  connection is ended. A body that ends as declared in the middle of an answer is an error of the provider, and so is
+  one that declares no end and is just closed.
+- **A process that was killed** before the `answer` was stored leaves a run that ends as [interrupted](#evaluated-runs),
+  and nothing is asked again there. A row in `quasit_model_spend` says that the request may have been sent. If there is
+  none, it was not.
+- **A request that is stopped**, with its task or its run or at the end of their time, is recorded as that and not as
+  lost, and marked as [handed over](#durable-journal-records) if it was sent. It has a second to end and tell its tokens.
+- **A check or a charge that is refused** does what it does for a call. One that finds another owner, or cannot be
+  answered, stops the run, and a request to cancel holds the request back until that is decided. A lost lease or a grant
+  that is spent fails the task.
 
 ### Local writes
 
@@ -4126,7 +4174,7 @@ A trigger source must therefore tolerate seeing items again.
 
 ### Schema
 
-`applySchema(db)` creates ten tables with idempotent statements: `quasit_runs` (run ID, task,
+`applySchema(db)` creates eleven tables with idempotent statements: `quasit_runs` (run ID, task,
 start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
 interrupted flag, an event count, the run's commit, null for a run
 without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
@@ -4143,7 +4191,9 @@ with a string as `text` and the time of its last write in milliseconds since the
 epoch), `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task),
 `quasit_run_interruption` (one row per durable run marked as interrupted, with the time of the mark
 in milliseconds since the Unix epoch, the [reason](#evaluated-runs), the position and the path of the first
-saved step that shows it, and how many do) and
+saved step that shows it, and how many do),
+`quasit_model_spend` (one row per [charged model request](#admission), with its task, its model and the tokens
+that it used, null until they are known) and
 `quasit_run_cancellation` (one row per run that somebody [asked to cancel](#requests-to-cancel), with who
 asked first, the time in milliseconds since the Unix epoch by the database's clock, and `confirmed` or
 `lost`, null while the request is pending).
