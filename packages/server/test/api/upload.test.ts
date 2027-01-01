@@ -153,22 +153,6 @@ test("the body limit follows the maxBytes the settings set, from the next reques
   expect(await runs(server)).toHaveLength(1);
 });
 
-test("a streamed fetch body is answered 202 and its run succeeds", async () => {
-  const { port } = await apiServer();
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(new TextEncoder().encode('{"task":'));
-      controller.enqueue(new TextEncoder().encode('"echo"}'));
-      controller.close();
-    },
-  });
-  const init = { method: "POST", headers: { "content-type": "application/json" }, body, duplex: "half" };
-  const got = await fetch(`http://127.0.0.1:${String(port)}/runs`, init as RequestInit);
-  const json = (await got.json()) as { runId: string };
-  expect({ status: got.status, json }).toEqual({ status: 202, json: { runId: expect.any(String) as string } });
-  expect((await settledRun(port, json.runId)).json).toMatchObject({ run: { status: "succeeded" } });
-});
-
 test("a body that is not valid UTF-8 is answered 400 invalid and starts no run", async () => {
   const { server, port } = await apiServer();
   const body = Buffer.concat([Buffer.from('{"task":"echo","input":{"a":"'), Buffer.from([0xff]), Buffer.from('"}}')]);

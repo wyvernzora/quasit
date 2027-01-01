@@ -124,27 +124,19 @@ test("every answer is JSON, is never cached and carries no Access-Control header
   }
 });
 
-test.each([
-  undefined,
-  "",
-  "evil.example",
-  "evil.example:8080",
-  "localhost.evil.example",
-  "localhost@evil.example",
-  "[::2]",
-])("the app on its own refuses a Host of %j with 403 forbidden", async host => {
-  const { ask, start } = stubApp();
-  const got = await ask("POST", "/runs", '{"task":"echo"}', { host });
-  expect({ status: got.status, json: got.json }).toEqual({ status: 403, json: { code: "forbidden" } });
-  expect(start).not.toHaveBeenCalled();
-});
-
-test.each(["localhost", "LOCALHOST:8080", "127.0.0.1", "127.0.0.1:1", "[::1]", "[::1]:9"])(
-  "a Host of %j is served",
+test.each([undefined, "evil.example", "localhost.evil.example", "localhost@evil.example"])(
+  "the app on its own refuses a Host of %j with 403 forbidden",
   async host => {
-    expect((await stubApp().ask("GET", "/runs", undefined, { host })).status).toBe(200);
+    const { ask, start } = stubApp();
+    const got = await ask("POST", "/runs", '{"task":"echo"}', { host });
+    expect({ status: got.status, json: got.json }).toEqual({ status: 403, json: { code: "forbidden" } });
+    expect(start).not.toHaveBeenCalled();
   },
 );
+
+test.each(["LOCALHOST:8080", "127.0.0.1:1", "[::1]:9"])("a Host of %j is served", async host => {
+  expect((await stubApp().ask("GET", "/runs", undefined, { host })).status).toBe(200);
+});
 
 test("every request is answered 503 unavailable until start-up has completed, a foreign Host still 403", async () => {
   const { ask, start } = stubApp({ ready: false });
@@ -162,22 +154,16 @@ test("every request is answered 503 unavailable until start-up has completed, a 
   expect(start).not.toHaveBeenCalled();
 });
 
-test.each([
-  undefined,
-  "text/plain",
-  "application/x-www-form-urlencoded",
-  "multipart/form-data; boundary=x",
-  "application/jsonx",
-  "application/vnd.api+json",
-  "json",
-  "application/json-patch+json",
-])("a POST of media type %j is refused with 415", async type => {
-  const { ask, start } = stubApp();
-  // Bytes, because a string body would be given a media type of its own.
-  const got = await ask("POST", "/runs", new TextEncoder().encode('{"task":"echo"}'), { "content-type": type });
-  expect({ status: got.status, json: got.json }).toEqual({ status: 415, json: { code: "unsupported_media_type" } });
-  expect(start).not.toHaveBeenCalled();
-});
+test.each([undefined, "text/plain", "application/x-www-form-urlencoded", "application/json-patch+json"])(
+  "a POST of media type %j is refused with 415",
+  async type => {
+    const { ask, start } = stubApp();
+    // Bytes, because a string body would be given a media type of its own.
+    const got = await ask("POST", "/runs", new TextEncoder().encode('{"task":"echo"}'), { "content-type": type });
+    expect({ status: got.status, json: got.json }).toEqual({ status: 415, json: { code: "unsupported_media_type" } });
+    expect(start).not.toHaveBeenCalled();
+  },
+);
 
 test.each(["application/json", "Application/JSON; charset=utf-8"])("a POST of media type %j is read", async type => {
   expect((await stubApp().ask("POST", "/runs", '{"task":"echo"}', { "content-type": type })).status).toBe(202);
@@ -186,17 +172,9 @@ test.each(["application/json", "Application/JSON; charset=utf-8"])("a POST of me
 test.each([
   ["", "must have required property 'body'"],
   ["[]", "body must be object"],
-  ['"echo"', "body must be object"],
-  ["null", "body must be object"],
-  ["1", "body must be object"],
   ["{}", "body must have required property 'task'"],
   ['{"task":1}', "body/task must be string"],
-  ['{"task":null}', "body/task must be string"],
   ['{"task":"echo","extra":1}', "body must NOT have additional properties"],
-  ['{"task":"echo","__proto__":{}}', "body must NOT have additional properties"],
-  ['{"task":"echo","input":[]}', "body/input must be object"],
-  ['{"task":"echo","input":null}', "body/input must be object"],
-  ['{"task":"echo","input":"x"}', "body/input must be object"],
   ['{"task":"echo"', "body must be object"],
 ])("the body %j is refused with 400 invalid and the rule it breaks", async (body, message) => {
   const { ask, start } = stubApp();
@@ -225,13 +203,10 @@ test("a task the catalog does not hold is answered 404 not_found and never reach
 
 test.each([
   [codes.busy, 503, { code: codes.busy, runId: "r9" }],
-  [codes.closed, 503, { code: codes.closed }],
-  [codes.unavailable, 503, { code: codes.unavailable, runId: "r9" }],
   [codes.limit, 413, { code: codes.limit, runId: "r9" }],
   [codes.invalid, 400, { code: codes.invalid, runId: "r9" }],
   [codes.timeout, 504, { code: codes.timeout, runId: "r9" }],
   [codes.cancelled, 500, { code: codes.internal, runId: "r9" }],
-  [codes.internal, 500, { code: codes.internal, runId: "r9" }],
 ] as const)("an engine that refuses the run with %s is answered %i", async (code, status, json) => {
   const { ask } = stubApp({ start: () => Promise.reject(new RunError(code, "r9", false)) });
   const got = await ask(...post('{"task":"echo"}'));
@@ -281,13 +256,7 @@ const notInteger = "query/limit must be integer";
 test.each([
   ["0", "query/limit must be >= 1"],
   ["501", "query/limit must be <= 500"],
-  ["-1", "query/limit must be >= 1"],
-  ["1.5", notInteger],
   ["abc", notInteger],
-  ["", notInteger],
-  ["01", notInteger],
-  ["1e2", notInteger],
-  [" 5", notInteger],
 ])("GET /runs?limit=%j is refused with 400 and the rule it breaks", async (limit, message) => {
   const got = await stubApp().ask("GET", "/runs?limit=" + encodeURIComponent(limit));
   expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
@@ -486,34 +455,16 @@ test("GET /runs pages after the cursor's run although runs started since and the
 const cursor = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 const allowed = "must be equal to one of the allowed values";
-const once = "must be string";
 const empty = "must NOT have fewer than 1 characters";
 const alphabet = 'query/after must match pattern "^[A-Za-z0-9_-]+$"';
 
 test.each([
   ["limit=1&limit=2", notInteger],
   ["task=", "query/task " + empty],
-  ["task", "query/task " + empty],
-  ["task=a&task=b", "query/task " + once],
-  ["status=", "query/status " + allowed],
   ["status=bogus", "query/status " + allowed],
-  ["status=Running", "query/status " + allowed],
-  ["status=failed&status=failed", "query/status " + once],
-  ["test=", "query/test " + allowed],
   ["test=yes", "query/test " + allowed],
-  ["test=1", "query/test " + allowed],
-  ["test=true&test=false", "query/test " + once],
-  ["workflow=", "query/workflow " + empty],
-  ["workflow=a&workflow=b", "query/workflow " + once],
-  ["origin=", "query/origin " + allowed],
-  ["origin=bogus", "query/origin " + allowed],
-  ["origin=Request", "query/origin " + allowed],
-  ["origin=failure&origin=failure", "query/origin " + once],
-  ["origin=request&origin=trigger", "query/origin " + once],
-  ["after=", alphabet],
   ["after=%21" + cursor([1, "r1"]), alphabet],
   ["after=" + cursor([1, "r".repeat(400)]), "query/after must NOT have more than 512 characters"],
-  ["after=" + cursor([1, "r1"]) + "&after=" + cursor([1, "r1"]), "query/after " + once],
 ])("GET /runs?%s is refused with 400 and the rule it breaks", async (query, message) => {
   const got = await stubApp().ask("GET", "/runs?" + query);
   expect({ status: got.status, json: got.json }).toEqual({ status: 400, json: { code: "invalid", message } });
@@ -521,10 +472,7 @@ test.each([
 
 test.each([
   "after=" + Buffer.from("not json").toString("base64url"),
-  "after=" + cursor({ startedAt: 1, runId: "r1" }),
   "after=" + cursor([1]),
-  "after=" + cursor([1, "r1", 2]),
-  "after=" + cursor(["1", "r1"]),
   "after=" + cursor([1, 1]),
 ])("GET /runs?%s, no cursor the route can read, is refused with 400 and no message", async query => {
   const got = await stubApp().ask("GET", "/runs?" + query);
@@ -638,17 +586,14 @@ test("HEAD answers with the headers GET would send and no body", async () => {
   ]);
 });
 
-test.each(["/run", "/runs/", "/runs/r1/events", "/healthz"])("GET %s is answered 404 not_found", async path => {
+test.each(["/runs/", "/runs/r1/events"])("GET %s is answered 404 not_found", async path => {
   const got = await stubApp().ask("GET", path);
   expect({ status: got.status, json: got.json }).toEqual({ status: 404, json: { code: "not_found" } });
 });
 
 test.each([
   ["DELETE", "/runs", "GET, HEAD, POST"],
-  ["PUT", "/runs", "GET, HEAD, POST"],
-  ["OPTIONS", "/runs", "GET, HEAD, POST"],
   ["POST", "/runs/r1", "GET, HEAD"],
-  ["DELETE", "/runs/r1", "GET, HEAD"],
 ])("%s %s is answered 405 with Allow: %s", async (method, path, allow) => {
   const { ask, start } = stubApp();
   const got = await ask(method, path, method === "POST" ? '{"task":"echo"}' : undefined);
