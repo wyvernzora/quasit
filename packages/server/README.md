@@ -824,12 +824,11 @@ queue of live runs and that of tests. Nothing opens it yet. It has the one body 
 1. **What the run was asked** is in the argument, but for a test of a saved case, whose case is read for that. A run
    that is marked as interrupted does not need it. One that has saved steps needs nothing else, and ends by them even
    if its admission, its tasks or its settings are gone.
-2. **What started it.** A run of a poll ends here, since nothing takes over its claims yet.
-3. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
+2. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
    that is to be deleted end here. A run of a workflow [is entered there](#what-a-run-occupies-of-its-workflow) in the
    same transaction. One that a schedule started too late or too early ends here as succeeded, with an empty result: it
    has no step, asks no connection for its tools and begins no task. The history shows it as skipped.
-4. **Its tasks** are loaded. A run that reaches a task that asks a model ends here.
+3. **Its tasks** are loaded. A run that reaches a task that asks a model ends here.
 
 One process reads for one run at a time, as the saved versions of one can take 96 MiB. A database that is away is
 waited for. What is wrong with one run ends that run alone, with a code for whoever sees it. Its line in the log has the
@@ -838,8 +837,8 @@ kind of [damage](#what-a-run-of-saved-versions-was-made-from) in `damage`, unles
 | Code                                      | Damage                                                                                               |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `record_key_missing`, `record_unreadable` | The argument does not open.                                                                          |
-| `run_unsupported`                         | `unknown_driver`, `unknown_abi`, `other_tool` and, for the second of these steps, `undecided_start`. |
-| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned`, `workflow_mismatch` and `no_place` of the third.  |
+| `run_unsupported`                         | `unknown_driver`, `unknown_abi` and `other_tool`.                                                    |
+| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned`, `workflow_mismatch` and `no_place` of the second. |
 
 A run has each connection by the name that it was admitted with. The connections are those of
 [the live settings](#installation-of-what-is-live), by their IDs. `runConnections` is the one place that knows both, so
@@ -847,6 +846,10 @@ a run goes on when a connection is renamed. They are given by `installGuarded`, 
 [ask before each request](#a-check-before-each-request), and the host takes no others. A call waits while its
 connection is installed anew. One whose connection was removed, lost its secret or cannot be built fails at once, as an
 access that was withdrawn does, and the task can go on.
+
+A run that a poll started holds the leases that the poll won for it, as if it had won them itself: every change and
+every check before a request requires them, `lease/release` gives them back, and nothing claims them again. A lease of
+them that was lost by then is an error of that call.
 
 ### What a run occupies of its workflow
 

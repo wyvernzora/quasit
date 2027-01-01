@@ -30,6 +30,10 @@ export interface ReachingRun {
   readonly reading: Reading;
 }
 
+/** The leases that the poll which started the run won for it. A position is only for who answers the claim of a task. */
+const claimsOf = ({ start }: SavedRunBody) =>
+  start.kind === "poll" ? start.claims.map((claim, position) => ({ ...claim, position })) : [];
+
 /**
  * How a run of saved tasks reaches what is outside of them, which is checked by what it was given. A test acts on a
  * private state, which has its leases too, and its calls of a connection are those of a live run.
@@ -42,7 +46,8 @@ export function savedOutside(
   const connections = runConnections(host.connections, body.selectors);
   const changes = { ...host.changes, holdPermission: savedPermission(body) };
   if (!live) {
-    return liveOutside({ connections, keyValues: host.keyValues, policy, changes })(id, terms, reading);
+    const outside = liveOutside({ connections, keyValues: host.keyValues, policy, changes });
+    return outside(id, terms, reading, claimsOf(body));
   }
   const leases = () => [];
   const reach = { connections, host: changes, owner: () => runOwner(id), leases, reading };

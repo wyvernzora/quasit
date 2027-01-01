@@ -49,7 +49,6 @@ const damageCodes: Partial<Record<RunDamage, SafeCode>> = {
   unknown_driver: runRefusalCodes.unsupported,
   unknown_abi: runRefusalCodes.unsupported,
   other_tool: runRefusalCodes.unsupported,
-  undecided_start: runRefusalCodes.unsupported,
 };
 
 function carriedCode(error: unknown): unknown {

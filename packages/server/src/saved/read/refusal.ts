@@ -33,9 +33,7 @@ export type RunDamage =
   /** It reaches a task that was prepared for what this server cannot open, which another one may. */
   | "unknown_abi"
   /** It may call a tool of the server's own that this server does not have, or has in another form. */
-  | "other_tool"
-  /** What started it has still to be decided on or taken over, which this server does not do yet. */
-  | "undecided_start";
+  | "other_tool";
 
 /** It says nothing of what is stored but the name of a selector. */
 export class RunRefusal extends Error {

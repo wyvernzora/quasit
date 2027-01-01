@@ -35,21 +35,28 @@ export interface LocalChanges {
     /** Make the change once, or fail with nothing committed, unless with an `UnknownCommitError`. */
     readonly change: (asking: Asking) => Promise<JsonObject>;
   })[];
-  /** The leases that the execution won and has not given back, lost ones too. For the host alone: a task is told none. */
+  /**
+   * The leases that the execution won, or was given as it began, and has not given back, lost ones too. For the host
+   * alone: a task is told none.
+   */
   readonly held: () => readonly LeaseAcquisition[];
 }
 
 /**
- * The changes of one execution, whose whole tree of tasks shares the leases that it holds. They must be asked for one at
- * a time. `owner` is asked at each, in the step of its call.
+ * The changes of one execution, whose whole tree of tasks shares the leases that it holds, those of `given` from the
+ * start. They must be asked for one at a time. `owner` is asked at each, in the step of its call.
  *
  * Every change locks in one order: the leases, those held and those asked for together, the entry, the permission and
  * the owner. The owner is last, since a lock on it keeps a cancellation or another server waiting, and another change
  * can take long to let go of a lease or an entry. Only then, when it waits for nothing more, does the change check all
  * that it depends on and write.
  */
-export function localChanges(host: ChangeHost, owner: () => ChangeOwner): LocalChanges {
-  let held: readonly LeaseAcquisition[] = [];
+export function localChanges(
+  host: ChangeHost,
+  owner: () => ChangeOwner,
+  given: readonly LeaseAcquisition[] = [],
+): LocalChanges {
+  let held = given;
   const make = async (tool: (typeof changingTools)[number], { input, signal, refuse, caller, binding }: Asking) => {
     const asking = owner();
     const { lock, apply } = tool.change(input);

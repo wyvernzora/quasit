@@ -12,7 +12,7 @@ import { savedEnvelope } from "../load/envelope.js";
 import { loadRun } from "../load/run.js";
 import { enterWorkflow } from "../occupancy/enter.js";
 import { readCase } from "../read/case.js";
-import { refusalIn, RunRefusal } from "../read/refusal.js";
+import { refusalIn } from "../read/refusal.js";
 import type { ServerTool } from "../start/start.js";
 
 import { type ReachedHost, savedOutside } from "./outside.js";
@@ -61,15 +61,6 @@ function askingOnce(host: Preparing, run: TakenRun) {
   return (reading: Reading) => (asked ??= read(reading));
 }
 
-/**
- * Refuse a run of a poll, whose claims nobody holds for it. What takes them over goes in the place of this.
- */
-function refuseUndecided({ body: { start } }: TakenRun) {
-  if (start.kind === "poll") {
-    throw new RunRefusal("undecided_start");
-  }
-}
-
 /** Whether a run that has saved nothing is to do anything. One of a workflow is entered there. */
 async function isToRun(host: Preparing, run: TakenRun, reading: Reading) {
   const { workflow: workflowId } = run.body;
@@ -89,7 +80,6 @@ async function loaded(
 ): Promise<LoadedRun | undefined> {
   const { db, tools, driver } = host;
   const { id, body } = run;
-  refuseUndecided(run);
   if (!(await isToRun(host, run, reading))) {
     return undefined;
   }
