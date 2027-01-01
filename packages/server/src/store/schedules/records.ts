@@ -57,6 +57,16 @@ export async function readBounds(db: Queryable, workflowId: string): Promise<Occ
   };
 }
 
+const readLast = `SELECT workflow_id AS "workflowId", timer_generation AS timer, last_slot::float8 AS at, disposition,
+  reason, decided_at AS "decidedAt" FROM quasit_schedule_decision WHERE workflow_id = $1 ORDER BY last_slot DESC LIMIT 1`;
+
+/** The latest slot of the workflow that any of its timers decided, and when. */
+export async function lastDecision(db: Queryable, workflowId: string) {
+  const { rows } = await guarded(db.query(readLast, [workflowId]));
+  const [row] = rows as (DecisionRow & { readonly decidedAt: number })[];
+  return row && { ...decisionOf(row), decidedAt: row.decidedAt };
+}
+
 const writeRow = `INSERT INTO quasit_schedule_decision AS decided
   (workflow_id, timer_generation, last_slot, action_generation, decided_at, disposition, reason)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
