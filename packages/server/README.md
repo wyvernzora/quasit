@@ -800,10 +800,47 @@ that an enabled workflow uses, switch the workflow off, move the connection, and
    that it was decided in and whether the decision is younger than ten minutes.
 5. It stores the secrets, the settings, the evidence, the activation, the counters, what is live and the receipt.
 6. The gates are told that it was committed, or that nothing was changed. After an `UnknownCommitError` they are told
-   nothing and stay shut, and the next owner learns the outcome by the same command. Nothing installs what was
-   closed yet.
+   nothing and stay shut, and the next owner learns the outcome by the same command.
+7. What was closed is [installed](#installation-of-what-is-live). The answer to the change does not wait for that.
 
 Of two changes that saw the same activation one is made, and the other one is a `conflict`.
+
+### Installation of what is live
+
+`installLive` in `src/saved/install/` holds the connections of the live settings, by their IDs, and the gates over
+them. Nothing calls it yet. It gets `decide` of the stores that hold the lock, and a change gets its `gates`.
+
+- **At the start** it reads what is live in a decision, with the credentials stored beside it, and opens the rules for
+  all runs, every workflow that is there and every connection that may be used. Until then all is shut. Nothing about
+  an installation is stored. So a process that ended between a commit and its installation leaves nothing to repair:
+  the next one opens what it finds live.
+- **After a commit** it reads what is live again, builds the connections that the change closed and opens them.
+  Workflows and the rules for all runs have nothing to build and open without that read. All that the change did not
+  close keeps its connection, its leases and its readiness. A connection that is only renamed is not built again.
+- **After a rollback** what was ready before is ready again, but nothing that was prepared before on what the
+  change closed can start. What an earlier change left shut is then installed.
+- **After a lost commit** the gates stay shut. The process has lost the lock for good and ends, and the next owner
+  opens what is live. It takes the lock only once the database has ended the session before, and with it the
+  transaction, so by then the change is stored or never will be.
+
+`prepare` takes the IDs of all gates that a piece of work depends on. It answers nothing while one of them is shut,
+and else holds their connections until it is released. `start` starts the work once, unless one of the gates was
+closed since.
+
+A connection that cannot be built, because its credential does not decrypt or its driver refuses it, stays shut while
+its neighbours open. `state` names it by its ID with a code. It is tried again when a change closes it and when
+`retry` is called. Building a connection contacts no server. Where what is live cannot be read after a commit, `state`
+says so, and it is read again every 30 seconds for as long as a connection is shut for it.
+
+"Switched off" means that nothing more starts. From the moment a change is being stored, no work starts on what it
+takes away. Work that has started goes on with the connection that it holds, and can send further requests on it. So
+each request has to be prepared and started on its own if none is to leave after the change. That is for whoever joins
+this to the sending of requests to do. A request that has already left is neither recalled nor repeated: its server
+may still carry it out with the old credential, and its answer is taken. The old connection is closed once the last
+work that holds it releases it, and neither the change nor the new connection waits for that.
+
+`close` starts and opens nothing more and closes every connection. Call it once the work has ended, and at once when
+the lock is lost.
 
 ### What a change stores
 
