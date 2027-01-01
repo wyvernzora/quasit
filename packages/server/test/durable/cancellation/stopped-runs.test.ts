@@ -5,6 +5,7 @@ import { runQueue } from "../../../dist/durable/library.js";
 import {
   asking,
   classified,
+  holdingDecidedCommits,
   holdingDecisions,
   holdingPasses,
   holdingStep,
@@ -332,7 +333,11 @@ durableTest.for([
   const run = await ignoring(durable, end);
   const { id, release, aborted, disposed, world } = run;
   const { ask, resolution } = asking(durable.database);
+  const commits = holdingDecidedCommits();
   await ask(id);
+  await expect.poll(commits.come, patience).toBe(1);
+  expect(aborted).toEqual([]);
+  commits.open();
   // It is confirmed while the tool goes on, and only after that the tool is told to stop.
   expect(await resolution(id)).toBe("confirmed");
   await expect.poll(() => aborted, patience).toHaveLength(1);

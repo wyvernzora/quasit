@@ -1,4 +1,5 @@
 import { DBOS } from "@dbos-inc/dbos-sdk";
+import type { PoolClient } from "pg";
 import { expect, onTestFinished, vi } from "vitest";
 
 import { readRunPage } from "../../../dist/durable/history/metadata.js";
@@ -39,6 +40,36 @@ export function holdingDecisions() {
     }
     return isCockroach();
   });
+  onTestFinished(() => {
+    held.open();
+    spy.mockRestore();
+  });
+  return held;
+}
+
+/** Hold the commit of each decision, once all else of it is done, until this opens or the test finishes. */
+export function holdingDecidedCommits() {
+  const held = gate();
+  const { pool } = launchedLibrary();
+  const connect = pool.connect.bind(pool) as (...given: unknown[]) => unknown;
+  const holding = (session: PoolClient) => {
+    let isDecided = false;
+    const query = async (text: string, values?: unknown[]) => {
+      await (isDecided && text === "COMMIT" && held.pass());
+      isDecided ||= text.startsWith("UPDATE quasit_run_cancellation");
+      return session.query(text, values);
+    };
+    const release = (isBroken?: boolean) => {
+      session.release(isBroken);
+    };
+    return Object.assign(Object.create(session) as PoolClient, { query, release });
+  };
+  // The library uses the same sessions for its own work, which goes on.
+  const isDeciding = () => new Error().stack?.includes("reconcileCancellation") === true;
+  const spy = vi
+    .spyOn(pool, "connect")
+    .mockImplementation(((...given: unknown[]) =>
+      isDeciding() ? (connect() as Promise<PoolClient>).then(holding) : connect(...given)) as never);
   onTestFinished(() => {
     held.open();
     spy.mockRestore();
