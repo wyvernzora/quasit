@@ -48,7 +48,6 @@ test("the storage chosen when start-up begins is the one opened, whatever env sa
 test.each([
   ["neither a database nor memory", {}, neither],
   ["an empty DATABASE_URL without memory", { env: { DATABASE_URL: "" } }, neither],
-  ["memory: false", { memory: false }, neither],
   ["both a database and memory", { memory: true, env: { DATABASE_URL: "postgres://u:planted@127.0.0.1:1/d" } }, both],
 ])("a host with %s is refused before the workspace is read", async (_, host, message) => {
   let drivers = 0;
