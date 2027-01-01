@@ -83,6 +83,12 @@ const pinUntil = (expiry: string) =>
 const checkUntil = (expiry: number) =>
   `INSERT INTO quasit_check_attempt VALUES ('key', 'id', 'held', '', ${String(expiry)})`;
 
+/** One that is open, as nothing was checked for it yet. */
+const reviewUntil = (expiry: number) => `INSERT INTO quasit_review (id, operation, actor, installation_id,
+    restore_epoch, live_activation, snapshot_id, settings_id, context_id, draft_seq, case_ids, expires_at)
+  SELECT 'open', 'publication', 'ann', 'i', 0, 'live', 'held', id, 'x', 1, '{}', ${String(expiry)}
+  FROM quasit_settings_version`;
+
 async function waits(session: Client, observer: Client) {
   const { processID } = session as Client & { processID: number };
   const { rowCount } = await observer.query("SELECT FROM pg_locks WHERE pid = $1 AND NOT granted", [processID]);
@@ -172,6 +178,8 @@ withPostgres("the collection of saved snapshots", url => {
     ["a pin held until it expired", pinUntil("now()"), 0],
     ["a check holds", checkUntil(Number.MAX_SAFE_INTEGER), 1],
     ["a check held until its time ran out", checkUntil(0), 0],
+    ["a review holds", reviewUntil(Number.MAX_SAFE_INTEGER), 1],
+    ["a review held until its time ran out", reviewUntil(0), 0],
   ])("decides on a prepared version that %s together with its products", async (_, hold, kept) => {
     const { session, observer } = await installed(url());
     await saveSnapshots(session, ["held"]);
@@ -383,6 +391,7 @@ withPostgres("the collection of saved snapshots", url => {
       INSERT INTO quasit_activation
           (id, predecessor, snapshot_id, settings_id, validation_id, cause, actor, review_id, message)
         SELECT 'old', seq, 'old', settings_id, 'old', 'publication', 'someone', 'old', '' FROM quasit_activation;
+      UPDATE quasit_review SET expires_at = 0;
       INSERT INTO "Test run" VALUES ('run');
       INSERT INTO product VALUES ('a version');
       UPDATE quasit_workspace SET draft_snapshot = 'draft'`);

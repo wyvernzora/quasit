@@ -45,7 +45,7 @@ export const checker =
   (subject: CheckSubject) =>
     Promise.resolve(checkedAs(subject, broken));
 
-interface GivenOptions extends Partial<SavedCheckOptions> {
+export interface GivenOptions extends Partial<SavedCheckOptions> {
   readonly saving?: Saving;
   /** What to do when tasks are to be prepared, of which nothing is stored. */
   readonly prepare?: (selection: TaskSelection) => Promise<void>;
