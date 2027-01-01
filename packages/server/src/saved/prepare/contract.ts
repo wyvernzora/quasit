@@ -21,7 +21,7 @@ export interface TaskContract {
 const maxSchemaBytes = 32_768;
 
 /** In the order in which a product has them. */
-const limitNames = [
+export const limitNames = [
   "timeoutMs",
   "maxDepth",
   "maxConcurrency",

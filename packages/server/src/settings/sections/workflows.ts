@@ -9,7 +9,7 @@ import { isObject } from "../../request/test-plan.js";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A name that reads the same in a list and in a log line: no control character and no white space at either end. */
-function validName(value: Json | undefined): value is string {
+export function validName(value: Json | undefined): value is string {
   if (typeof value !== "string" || value.trim() !== value || /\p{Cc}/u.test(value)) {
     return false;
   }
@@ -18,7 +18,7 @@ function validName(value: Json | undefined): value is string {
 }
 
 /** A folder for people to file the workflow under: one to eight names joined by `/`, each one a workflow could have. */
-function validFolder(value: Json | undefined): value is string {
+export function validFolder(value: Json | undefined): value is string {
   if (typeof value !== "string") {
     return false;
   }
