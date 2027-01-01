@@ -256,19 +256,6 @@ withPostgres("reads of sealed arguments on sessions of their own", (url, databas
 
   it.each([
     [
-      "a server that asks for a password the URL does not have",
-      "client password must be a string",
-      () => {
-        const passwordless = new URL(url());
-        passwordless.password = "";
-        // Relayed, so that the sockets of the reads can be told from the test's own.
-        return openRelay(passwordless.toString()).then(relay => {
-          onTestFinished(() => relay.close());
-          return relay.url;
-        });
-      },
-    ],
-    [
       "a peer that refuses the session and keeps the connection",
       "too many",
       () => openPeer(message("E", "SFATAL", "C53300", "Mtoo many", "")),

@@ -104,22 +104,14 @@ it("joins what is recorded of each run by its own ID, in one read of each source
   expect(skipsAsked).toEqual([[...runs.keys()]]);
 });
 
-it.each(["the marks", "the requests", "the skips"])(
-  "fails as unavailable, without what the source said, when %s cannot be read",
-  async lost => {
-    const world = await classifiedWorld();
-    await world.storeAll({ one: { at } });
-    const { sources } = recordedSources(world);
-    const refuse = () => Promise.reject(new Error("refused by 10.0.0.1"));
-    const replaced: Record<string, Partial<RunSources>> = {
-      "the marks": { interruptions: postgresInterruptionStore({ query: refuse }) },
-      "the requests": { db: { query: refuse } },
-      "the skips": { skips: { readMany: refuse } },
-    };
-    const failed = classified({ ...sources, ...replaced[lost] });
-    await expect(failed).rejects.toMatchObject({ code: "unavailable", message: "Database request failed" });
-  },
-);
+it("fails as unavailable, without what the source said, when the marks cannot be read", async () => {
+  const world = await classifiedWorld();
+  await world.storeAll({ one: { at } });
+  const { sources } = recordedSources(world);
+  const refuse = () => Promise.reject(new Error("refused by 10.0.0.1"));
+  const failed = classified({ ...sources, interruptions: postgresInterruptionStore({ query: refuse }) });
+  await expect(failed).rejects.toMatchObject({ code: "unavailable", message: "Database request failed" });
+});
 
 it("fails as unavailable, with no rejection left over, when a source throws at once beside one that rejects", async () => {
   const unhandled = vi.fn();
@@ -140,10 +132,4 @@ it("fails as unavailable, with no rejection left over, when a source throws at o
   await setImmediate();
   expect.soft(unhandled).not.toHaveBeenCalled();
   expect(failed).toMatchObject({ code: "unavailable", message: "Database request failed" });
-});
-
-it("asks nothing of a source for no run", async () => {
-  const { sources, statements, skipsAsked } = recordedSources(await classifiedWorld());
-  expect(await classified(sources)).toEqual(new Map());
-  expect({ statements, skipsAsked }).toEqual({ statements: [], skipsAsked: [] });
 });

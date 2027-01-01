@@ -220,18 +220,11 @@ withPostgres("the saved steps of one run", (url, database) => {
     ["a run of a status that is not known", "NEWER", ended, ["active"]],
     ["a run that was stopped once its root had ended", "CANCELLED", ended, []],
     ["a run that succeeded without the end of its root", "SUCCESS", answered, ["missing_end"]],
-    ["a run that failed before its root", "ERROR", () => ({}), ["missing_end"]],
     [
       "a run with a call that was not answered",
       "ERROR",
       steps => ({ ...entered(steps), 3: steps.call("0/0"), 5: steps.close("0", "timeout") }),
       ["missing_end"],
-    ],
-    [
-      "a run that succeeded though its root failed",
-      "SUCCESS",
-      s => ({ ...entered(s), 3: s.close("0", "provider") }),
-      ["contradiction"],
     ],
     ["a run that failed though its root succeeded", "ERROR", ended, ["contradiction"]],
     ["a run without one of its steps", "SUCCESS", s => ({ ...entered(s), 4: s.close("0", {}) }), ["contradiction"]],

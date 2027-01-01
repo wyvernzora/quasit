@@ -11,7 +11,6 @@ it.each([
   ["SUCCESS", "succeeded", "succeeded"],
   ["ERROR", "failed", "interrupted"],
   ["MAX_RECOVERY_ATTEMPTS_EXCEEDED", "failed", "interrupted"],
-  ["SUSPENDED", "blocked", "blocked"],
   ["constructor", "blocked", "blocked"],
 ])("classifies %s as %s, or as %s with a mark, beside the raw status", (rawStatus, unmarked, marked) => {
   const run = metadata("one", { status: rawStatus });

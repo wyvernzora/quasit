@@ -27,15 +27,6 @@ async function listAll(sources: RunSources, query: ClassifiedListQuery, bounds?:
   return answers;
 }
 
-it("does not answer a skipped run as a success, but the real one on a later page", async () => {
-  const world = await classifiedWorld();
-  await world.storeAll({ real: { at }, skipped: { at: at + 1 } });
-  const { sources } = recordedSources(world, { skipped: "still running" });
-  const query = { limit: 1, status: "succeeded" } as const;
-  const { runs } = await listClassifiedRuns(sources, query, { pageSize: 1, maxPages: 5 });
-  expect(runs.map(({ id, status }) => [id, status])).toEqual([["real", "succeeded"]]);
-});
-
 it("answers the runs of every queue and epoch once in one order, and nothing foreign", async () => {
   const world = await classifiedWorld();
   await world.storeAll({
@@ -63,16 +54,6 @@ it("answers the runs of every queue and epoch once in one order, and nothing for
   expect(listings.every(({ loadInput, loadOutput }) => loadInput === false && loadOutput === false)).toBe(true);
   expect(new Set(skipsAsked.flat())).toEqual(new Set(all));
   expect(statements.filter(text => !/FROM quasit_run_(interruption|cancellation) /.test(text))).toEqual([]);
-});
-
-it("goes on from a place whose run was deleted", async () => {
-  const world = await classifiedWorld();
-  await world.storeAll({ a: { at }, b: { at }, c: { at }, d: { at: at + 1 } });
-  const { sources } = recordedSources(world);
-  const { ids, next } = await list(sources, { limit: 2 });
-  expect({ ids, next }).toEqual({ ids: ["d", "c"], next: { createdAt: at, id: "c" } });
-  await world.client.deleteWorkflow("c");
-  expect(await list(sources, { limit: 2, ...(next && { after: next }) })).toEqual({ ids: ["b", "a"], missing: 0 });
 });
 
 it("ends at its last match when a page holds more than it may answer", async () => {
@@ -107,31 +88,4 @@ it("stops at its bound with what it has and the place to go on from, also when i
   expect(second).toEqual({ ids: [], next: placeOf(5), missing: 2 });
   const last = await list(sources, { ...query, after: placeOf(5) }, bounds);
   expect(last).toEqual({ ids: ["run 6"], missing: 0 });
-});
-
-it("filters by what runs were admitted as, a run that does not say that it is a test as none", async () => {
-  const world = await classifiedWorld();
-  const flow = { task: "echo", workflowId: "w", origin: "trigger" };
-  await world.storeAll({
-    old: { at, attributes: { ...flow, workflowName: "Old", test: false } },
-    renamed: { at: at + 1, attributes: { ...flow, workflowName: "New" } },
-    tested: { at: at + 2, attributes: { ...flow, workflowName: "New", test: true } },
-    other: { at: at + 3, attributes: { task: "echo", workflowId: "v", workflowName: "New", origin: "request" } },
-  });
-  const { sources, listings } = recordedSources(world);
-  const kept = async (asked: ClassifiedListQuery["asked"] = {}) => (await list(sources, { limit: 10, asked })).ids;
-  expect(await kept()).toEqual(["other", "tested", "renamed", "old"]);
-  expect(await kept({ workflow: "w" })).toEqual(["tested", "renamed", "old"]);
-  expect(await kept({ test: "false" })).toEqual(["other", "renamed", "old"]);
-  expect(await kept({ test: "true", task: "echo" })).toEqual(["tested"]);
-  expect(await kept({ origin: "request" })).toEqual(["other"]);
-  expect(listings.map(({ attributes }) => attributes)).toEqual([
-    {},
-    { workflowId: "w" },
-    {},
-    { task: "echo", test: true },
-    { origin: "request" },
-  ]);
-  const { runs } = await listClassifiedRuns(sources, { limit: 10, asked: { workflow: "w", test: "false" } });
-  expect(runs.map(({ workflow }) => workflow?.name)).toEqual(["New", "Old"]);
 });

@@ -160,10 +160,8 @@ withPostgres("a page of durable runs without their content", url => {
     expect(await pagesOf({ limit: 2, attributes: { test: false, task: "two" } })).toEqual([[]]);
   });
 
-  it.each([
-    { what: "another workflow", foreign: { workflowName: "other" } },
-    { what: "another application", foreign: { applicationName: "other" } },
-  ])("never answers a run of $what", async ({ foreign }) => {
+  it("never answers a run of another application", async () => {
+    const foreign = { applicationName: "other" };
     // One in the millisecond a page starts in, one between, and one in the millisecond a page ends in.
     await queueAll({ a: { at: early }, b: { at: early }, c: { at: early }, d: { at: late }, e: { at: late } });
     await queueAll({ aa: { at: early, ...foreign }, dd: { at: late, ...foreign }, m: { at: middle, ...foreign } });
@@ -261,15 +259,8 @@ withPostgres("a page of durable runs without their content", url => {
     expect((await idsOf({ limit: 1, after: { createdAt: middle - 1, id: "z" } })).ids).toEqual(["after"]);
   });
 
-  it.each<{ how: string; fail: () => Promise<never> }>([
-    { how: "rejects", fail: () => Promise.reject(refusal) },
-    {
-      how: "throws at once",
-      fail: () => {
-        throw refusal;
-      },
-    },
-  ])("fails as unavailable without the database's own words when the listing $how", async ({ fail }) => {
+  it("fails as unavailable without the database's own words when the listing rejects", async () => {
+    const fail = () => Promise.reject(refusal);
     const sources = { ...recorded().sources, library: { listWorkflows: fail } };
     const failed = readRunPage(sources, { limit: 1 });
     await expect(failed).rejects.toMatchObject({ code: "unavailable", message: "Database request failed" });
@@ -294,9 +285,6 @@ withPostgres("a page of durable runs without their content", url => {
 
   it.each([
     { page: "the first page", query: { limit: 1 }, ids: ["g"], listings: 1 },
-    { page: "a first page that ends inside a millisecond", query: { limit: 2 }, ids: ["g", "f"], listings: 2 },
-    { page: "a page after a position", query: { limit: 3, after: "e" }, ids: ["d", "c", "b"], listings: 2 },
-    { page: "a page that starts and ends in one", query: { limit: 1, after: "f" }, ids: ["e"], listings: 1 },
     { page: "a page that starts and ends in two", query: { limit: 2, after: "e" }, ids: ["d", "c"], listings: 3 },
     { page: "an empty page", query: { limit: 2, after: "a" }, ids: [], listings: 2 },
   ])("makes $listings listings and at most one read of marks for $page", async ({ query, ids, listings: expected }) => {

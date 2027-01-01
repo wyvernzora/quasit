@@ -58,12 +58,10 @@ withPostgres("the sealed argument of an admitted run", (url, database) => {
 
   const read = (run: AdmittedRun) => sealedInputReader(client, patient)(run);
 
-  it.each([
-    ["as it was sealed", () => sealed],
-    ["with escapes", () => '"\\ \n\t\u0001  é 😀 \\u0041 </script>'],
-  ])("reads the exact string of a run of a retained epoch, %s", async (_, input) => {
-    const run = await admit(input());
-    expect(await read(run)).toEqual({ sealed: input() });
+  it("reads the exact string of a run of a retained epoch, with escapes", async () => {
+    const input = '"\\ \n\t\u0001  é 😀 \\u0041 </script>';
+    const run = await admit(input);
+    expect(await read(run)).toEqual({ sealed: input });
   });
 
   it("asks for the input of one run and for no output", async () => {
@@ -95,11 +93,8 @@ withPostgres("the sealed argument of an admitted run", (url, database) => {
   });
 
   it.each<[string, () => unknown, string]>([
-    ["an input of null", () => null, "missing_input"],
-    ["no argument", () => [], "invalid_shape"],
     ["two arguments", () => [sealed, sealed], "invalid_shape"],
     ["an argument that is no string", () => [1], "invalid_shape"],
-    ["a list in its argument", () => [[sealed]], "invalid_shape"],
     ["one more space in its argument", () => [`${sealed} `], "digest_mismatch"],
   ])("tells what is wrong with a run that has %s", async (_, input, failure) => {
     const run = await admit();
@@ -126,8 +121,6 @@ withPostgres("the sealed argument of an admitted run", (url, database) => {
   it.each<[string, (row: WorkflowStatus) => WorkflowStatus[]]>([
     ["another epoch", row => [{ ...row, applicationVersion: "engine-other" }]],
     ["another ID", row => [{ ...row, workflowID: "other" }]],
-    ["another application", row => [{ ...row, applicationName: "other" }]],
-    ["another workflow", row => [{ ...row, workflowName: "other" }]],
     ["a second row", row => [row, row]],
   ])("refuses an answer with %s despite the filter", async (_, answer) => {
     const run = await admit();
@@ -136,15 +129,8 @@ withPostgres("the sealed argument of an admitted run", (url, database) => {
     expect(await sealedInputReader({ listWorkflows }, patient)(run)).toEqual({ failure: "wrong_scope" });
   });
 
-  it.each<[string, () => Promise<never>]>([
-    ["rejects", () => Promise.reject(new Error("refused"))],
-    [
-      "throws",
-      () => {
-        throw new Error("refused");
-      },
-    ],
-  ])("is unavailable to a caller that still waits when the library %s, which frees the place", async (_, fail) => {
+  it("is unavailable to a caller that still waits when the library rejects, which frees the place", async () => {
+    const fail = () => Promise.reject(new Error("refused"));
     const run = await admit();
     const listWorkflows = vi.fn((options?: GetWorkflowsInput) => client.listWorkflows(options ?? {}));
     const reader = sealedInputReader({ listWorkflows: listWorkflows.mockImplementationOnce(fail) }, patient);

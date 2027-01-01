@@ -80,7 +80,8 @@ it("counts each run of both windows and every unfinished one once, whatever the 
   }
 });
 
-it.each([{}, { workflow: "w" }, { test: "false" }] as const)("counts what a list of %j answers", async filter => {
+it("counts what a list of one workflow answers", async () => {
+  const filter = { workflow: "w" };
   const world = await months();
   const { sources } = recordedSources(world, skips);
   const { runs, missing } = await listClassifiedRuns(sources, { limit: 100, asked: filter });

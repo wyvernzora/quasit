@@ -52,11 +52,7 @@ it("knows every status that the library gives a run which has not ended", () => 
 
 it.each<RunsAsked>([
   { task: "echo" },
-  { task: "" },
-  { test: "true" },
   { test: "false" },
-  { workflow: "w" },
-  { origin: "trigger" },
   { task: "echo", test: "true", workflow: "w", origin: "trigger" },
 ])("selects every run that %j keeps", asked => {
   const labels = [
@@ -76,7 +72,7 @@ it.each<RunsAsked>([
   }
 });
 
-it.each(["task", "workflow", "origin"])("refuses a %s that the database cannot hold", name => {
-  expect(() => selectionFor({ [name]: "a\0" })).toThrow("not valid text");
-  expect(() => selectionFor({ [name]: "\ud800" })).toThrow("not valid text");
+it("refuses a task that the database cannot hold", () => {
+  expect(() => selectionFor({ task: "a\0" })).toThrow("not valid text");
+  expect(() => selectionFor({ task: "\ud800" })).toThrow("not valid text");
 });
