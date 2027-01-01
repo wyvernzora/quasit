@@ -107,9 +107,18 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   ended as `length` no delta and no end.
 - **`projectResponse` called directly can throw an error with text of the provider.** A message whose
   getter throws, or that lacks its usage, makes it throw what it met, such as a `TypeError`, and not a
-  `ResponseError` (`packages/driver-inference/src/provider/response.ts`). Its one caller,
-  `collectResponse`, replaces every such error, and nothing uses either yet. A fix would catch it in
-  `projectResponse`.
+  `ResponseError` (`packages/driver-inference/src/provider/response.ts`). `collectResponse` replaces
+  every such error. `modelRequest` beside it does not, so under a recorder a request with such an answer
+  in its messages ends the task with that error. Nothing sets a recorder yet, and no answer of Pi is
+  known to do so. A fix would catch it in `projectResponse`.
+- **What a recorder answers is given to the model's session as it is.** `acceptedAnswer` in
+  `packages/driver-inference/src/provider/recording.ts` does not check that an answer has the shape of a
+  response, is of the model that was asked, or is within the recorder's bounds. Only a recorder that
+  answers something else than it was given for that request meets it: a wrong tool call is then executed
+  before the next request shows the difference. The answer to a request that the provider refused also
+  has the kind of its failure added after its size was held to the bound, which is some 30 bytes.
+  Nothing sets a recorder yet. A fix would check a saved answer as a new one is, and the recorder has to
+  leave room for the kind.
 - **A model stream that breaks Pi's event shapes is read loosely in places.** In
   `packages/driver-inference/src/provider/`: a message whose getter throws a `ResponseError` picks the
   reason `collectResponse` rejects with, though its object does not come out; an event's `type` that
@@ -125,19 +134,21 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   that reason. Nothing reorders a schema or saved arguments between two evaluations of one task
   revision today, and nothing sets a recorder yet. A fix would compare the serialized text, with a
   store that keeps that text as it was written.
-- **A model request that failed before anything was sent is saved as the provider's answer.** With a
-  recorder, a stream that ends in a complete error event is an answer
-  (`packages/driver-inference/src/provider/recording.ts`), also when the error is Pi's own, such as a
-  missing API key, and no request left the process. A later evaluation of the same request repeats
-  that failure after the cause is repaired. Nothing sets a recorder yet. A fix would tell an error
-  that was made before the request was sent from one that the provider returned, which Pi's events do
-  not do.
-- **A replay of saved model answers still needs configured credentials.** The recorder reads no
-  credentials for a saved answer, but Pi's own `prompt` refuses a session without them before it asks
-  for anything (`packages/driver-inference/src/provider/recording.ts` sits behind that check). A run
-  that is taken up again after its credentials were removed fails although every answer it needs is
-  saved. Nothing sets a recorder yet. A fix would give Pi a placeholder credential for a turn that
-  only replays.
+- **A model request that failed on its way out is saved as the provider's answer.** With a recorder, a
+  stream that ends in a complete error event is an answer
+  (`packages/driver-inference/src/provider/recording.ts`) once the request was let go, also when the
+  error is Pi's own and no byte left the process, such as a connection that was never made. A request
+  that fails before that, for want of credentials, is not saved. A later evaluation of the same request
+  repeats the failure after its cause is repaired. Nothing sets a recorder yet. A fix would tell an
+  error that was made before the request was written from one that the provider returned, which Pi's
+  events do not do.
+- **A recorder that answers without waiting for its own request still pays for it.** The function that
+  sends refuses a call once the driver has seen `record` settle
+  (`packages/driver-inference/src/provider/recording.ts`). A request that began before that goes on, can
+  still go out if its credentials were being read, and ends the task if it fails, although the turn has
+  its answer. What runs as `record` settles, such as a `then` on its own promise, can also still send or
+  change the answer. Only a recorder that breaks its contract does any of this, and nothing sets one
+  yet. A fix would end an unfinished request when `record` settles.
 - **An answer and a compaction are still ordered by the clock.** Pi compares an answer's time with the
   time of the latest compaction in two places. Under a recorder the driver waits for the next
   millisecond before it gives Pi an answer (`nextMillisecond` in
@@ -391,16 +402,25 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   early. It is never late. The server does not use this code yet. A fix would take both samples again
   when the monotonic clock shows that much passed between them.
 - **The model grants of a test run rest on what their first user must provide.** `readModelGrants`
-  (`packages/server/src/durable/admission/model-grants.ts`) trusts the limits of the run, and the
-  reserver takes only grants that the reader answered. Admission copies the grants as plain JSON first.
-  A direct caller that does not can upset the reader with a `toJSON` that changes the run's limits or
-  with shared references that its JSON text writes out many times over, and a grant handed to the
-  reserver with a ceiling that is no safe count upsets that. The server has no such caller. The names of
-  a real request are not bounded before their key is made, so a very long one throws a `RangeError`. The
-  tokens of a grant can be passed by what all requests under way use, since they are known only
-  afterwards. A request whose usage is never told spends its whole grant, but not before it is settled.
-  Admission reads the grants of a test run, but no request is taken off one yet. A fix would bound a
-  request's names where the reserver is wired, and put the limits of a grant into the API document.
+  (`packages/server/src/durable/admission/model-grants.ts`) trusts the limits of the run and takes a
+  value that was parsed from JSON of a bounded size. A direct caller that gives it another can upset it
+  with a `toJSON` that changes the run's limits, or with shared references that its JSON text writes out
+  many times over. The server has no such caller. The names of a real request are not bounded before
+  their key is made in `allowanceFor`, so a very long one throws a `RangeError`. Admission reads the
+  grants of a test run, but no request is charged to one yet. A fix would bound a request's names where
+  it is charged, and put the limits of a grant into the API document.
+- **The token limit of a model grant holds nothing back for a provider that tells no usage.** A request
+  whose tokens are not wholly known is charged as one request and no tokens
+  (`packages/server/src/durable/host/model-spend.ts`): one that ends in an error, or whose provider
+  reports only zeros. The limit of the run itself counts what an error did report, and nothing where
+  nothing is reported, so `maxRequests` can be the only limit on what a test run spends. The tokens of
+  requests under way can pass the limit together as well, since they are known only afterwards. Nothing
+  charges a request yet. A fix would give such a request a bound on its tokens, which the store already
+  takes as `boundTokens`.
+- **A model request that could not be sent stays charged.** The charge comes before the credentials are
+  read, and nothing takes it back (`packages/server/src/durable/host/model-spend.ts`). So a test run
+  without credentials loses one request of its grant, and that attempt is never charged or sent again.
+  Nothing charges a request yet. A fix would read the credentials before the charge.
 - **No run reaches the reader of a source's tool in a test.** `readOutside` in
   `packages/server/src/durable/discovery/isolated.ts` would run a tool of a source that only reads.
   `packages/server/src/durable/discovery/list.ts` lists no source for a private run, so core fails such
@@ -546,26 +566,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   which ends the caller's transaction. Nothing is won. The lease tool's schema asks for a whole
   number, so no call of a task reaches it. A fix would refuse such a limit as `invalid` where the time
   to live is checked.
-- **Two callers that reserve one attempt of a model request under two grants at once: the second is
-  answered `unavailable`.** `reserveModelSpend` (`packages/server/src/store/spend/reserve.ts`) relies
-  on its caller's locks on the owner and the allowance. Two callers that name different grants for one
-  attempt hold different locks, so both insert its row, and the second fails on the primary key: its
-  transaction is aborted, and it is told of a failure of the database where it should learn that the
-  attempt exists. The first reservation stands and nothing wrong is recorded. One attempt belongs to
-  one grant, so only a caller's fault reaches this, and nothing calls the store yet. A fix would read
-  the row again after the conflict.
-- **A model request whose path is too long for the index is answered `unavailable`.** The primary key
-  of `quasit_model_spend` (`packages/server/src/store/spend/schema.ts`) holds the execution's ID and
-  the path, and Postgres refuses an index row of more than about 2,700 bytes. The store passes that on
-  as a failure of the database, not as an invalid request. Paths are short positions, so it takes a
-  wrong caller, and nothing calls the store yet. A fix would bound the lengths before the insert.
-- **A settlement of model spend that races the commit of its reservation is refused with a false
-  reason.** When the reservation commits between the update and the read that follows it
-  (`packages/server/src/store/spend/settle.ts`), the update matches nothing and the read finds the row
-  without a usage. That is answered as `invalid`, "already settled with another usage", although none
-  is recorded. The row stays reserved, and the same call made again settles it. A caller settles only
-  after its reservation has committed, so only a caller's fault reaches this, and nothing calls the
-  store yet. A fix would tell a row without a usage apart in that read.
+- **A model request whose path is too long for the index is answered `unavailable`.** The primary key of
+  `quasit_model_spend` (`packages/server/src/store/spend/schema.ts`) holds the execution's ID and the
+  path, and Postgres refuses an index row of more than about 2,700 bytes. The store passes that on as a
+  failure of the database, not as an invalid request. Paths are short positions, so it takes a wrong
+  caller, and nothing charges a request yet. A fix would bound the lengths before the insert.
 - **A run that is opened while a poll hands off to it, without the caller's lock: the hand-off is
   answered `unavailable`.** The store (`packages/server/src/store/occupancy`) relies on its caller's
   lock on the workflow. Without that lock an `open` of a run and a `handOff` to the same run can both
