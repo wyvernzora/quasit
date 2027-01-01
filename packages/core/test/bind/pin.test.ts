@@ -3,21 +3,20 @@ import { expect, it, vi } from "vitest";
 import {
   codes,
   compileSchema,
-  createEngine,
-  inMemoryCatalog,
-  inMemoryRunStore,
-  type EngineOptions,
+  type EvaluationHost,
   type HostTool,
+  inMemoryCatalog,
   type Invocation,
   type Json,
   type JsonObject,
-  type RunEvent,
-  type TaskDriver,
   type TaskRevision,
   type ToolBinding,
 } from "@quasit/core";
 
 import { pinBinding } from "../../src/bind/pin.js";
+import { attempt, ending, type World } from "../support/journal.js";
+import { callsOf } from "../support/recording/observations.js";
+import { task } from "../support/test-run.js";
 
 const loose = { type: "object" };
 const storage = {
@@ -31,14 +30,6 @@ const note = { alias: "get_note", target: "storage/get", with: { namespace: "not
 const cooldown = { alias: "get_cooldown", target: "storage/get", with: { namespace: "cooldowns" } };
 const plain = { alias: "get", target: "storage/get" };
 
-function task(name: string, tools: ToolBinding[], input: JsonObject = loose): TaskRevision {
-  return {
-    revision: "v1",
-    manifest: { name, description: name, driver: "fake", input, output: loose, tools },
-    artifact: { version: 1, payload: {} },
-  };
-}
-
 function host(input: JsonObject = storage, execute: HostTool["execute"] = args => Promise.resolve({ args })) {
   const tool = { contract: { name: "storage/get", description: "Read a value", input, output: loose }, execute };
   return { ...tool, execute: vi.fn(tool.execute) };
@@ -46,21 +37,14 @@ function host(input: JsonObject = storage, execute: HostTool["execute"] = args =
 
 type Handler = (invocation: Invocation, name: string, input: JsonObject) => Promise<JsonObject>;
 
-function driver(run: Handler) {
-  const open = vi.fn<TaskDriver["open"]>((_artifact, contract, invocation) =>
-    Promise.resolve({ run: input => run(invocation, contract.name, input), dispose: () => Promise.resolve() }),
-  );
-  return { open, versions: [1], close: () => Promise.resolve() };
-}
-
-async function invoke(revisions: TaskRevision[], run: Handler, options: Partial<EngineOptions> = {}) {
-  const fake = driver(run);
-  const engine = createEngine({ tasks: inMemoryCatalog(revisions), drivers: { fake }, policy: () => true, ...options });
-  try {
-    return await engine.invoke("root", {});
-  } finally {
-    await engine.close();
-  }
+/** Evaluate `root` to its end and give what it answered and recorded. Each task is run by `run`, which gets its name. */
+async function invoke(revisions: TaskRevision[], run: Handler, options: Partial<EvaluationHost> = {}) {
+  const byName = (name: string) => [name, (invocation: Invocation, input: JsonObject) => run(invocation, name, input)];
+  const handlers = Object.fromEntries(["root", "storage/get"].map(byName)) as World["handlers"];
+  const { result, settled, journal } = attempt({ revisions, handlers, ...options });
+  await ending(result);
+  await settled;
+  return { output: await result, records: journal.records };
 }
 
 it("merges each alias's own pins into its calls and leaves an unpinned alias of the same tool alone", async () => {
@@ -102,18 +86,7 @@ it("describes a pinned alias without its pinned properties and an unpinned alias
   ]);
 });
 
-type Started = Extract<RunEvent, { type: "started" }>;
-
-async function calls(store: ReturnType<typeof inMemoryRunStore>, runId: string, name: string) {
-  const events = (await store.read(runId))?.events ?? [];
-  const started = events.filter((event): event is Started => event.type === "started" && event.name === name);
-  const ids = started.map(({ invocationId }) => invocationId);
-  const finished = events.filter(event => event.type === "finished" && ids.includes(event.invocationId));
-  return { started, finished };
-}
-
 it("refuses a call that sends a pinned key like an input the target's schema rejects", async () => {
-  const store = inMemoryRunStore();
   const storageTool = host();
   const errors: unknown[] = [];
   const run = (maxBytes: number) =>
@@ -126,23 +99,29 @@ it("refuses a call that sends a pinned key like an input the target's schema rej
         }
         return {};
       },
-      { tools: [storageTool], limits: { maxBytes }, history: { store, canRead: () => true, capture: () => true } },
+      { tools: [storageTool], limits: { maxBytes } },
     );
   // The root's input and output take 2 bytes each, the arguments as sent 29 and the merged input 29.
   await expect(run(61)).rejects.toMatchObject({ code: codes.limit });
-  const result = run(62);
-  await expect(result).resolves.toBeDefined();
-  const { runId } = await result;
+  const { records } = await run(62);
   expect(storageTool.execute).not.toHaveBeenCalled();
   expect(errors).toEqual(Array(2).fill(expect.objectContaining({ code: codes.invalid })));
   expect(errors[0]).toEqual(errors[1]);
-  const { started, finished } = await calls(store, runId, "storage/get");
-  // The refused call is traced with the arguments as sent; the schema-rejected one with its merged input.
-  expect(started.map(({ input }) => input)).toEqual([
-    { value: { key: "a", namespace: "own" } },
-    { value: { key: 1, namespace: "notes" } },
+  const refused = callsOf(records, "storage/get");
+  // The refused call is recorded with the arguments as sent; the schema-rejected one with its merged input.
+  const inputs = [
+    { key: "a", namespace: "own" },
+    { key: 1, namespace: "notes" },
+  ];
+  expect(refused.map(({ issue }) => issue.body.input)).toEqual(inputs);
+  const subjects = refused.map(({ issue: { step } }) => step.subject);
+  const subject = { alias: "get_note", target: "storage/get", leaf: true };
+  expect(subjects).toEqual([
+    { ...subject, input: inputs[0], pinConflict: true },
+    { ...subject, input: inputs[1] },
   ]);
-  expect(finished).toEqual(Array(2).fill(expect.objectContaining({ status: "failed", error: codes.invalid })));
+  const failed = { status: "failed", error: codes.invalid, message: "Invalid arguments for get_note" };
+  expect(refused.map(({ answer }) => answer?.body)).toMatchObject([failed, failed]);
 });
 
 const modern = "https://json-schema.org/draft/2020-12/schema";
@@ -253,14 +232,6 @@ it("names only the alias when it refuses a pin, never the schema or the value", 
   expect(() => pinBinding(bound, binding, schema)).toThrow(/^Invalid pinned input: get_note$/);
 });
 
-it("merges pins into the input of a child task", async () => {
-  const child = task("storage/get", [], storage);
-  const { output } = await invoke([task("root", [note]), child], ({ call }, name, input) =>
-    name === "root" ? call("get_note", { key: "a" }) : Promise.resolve({ received: input }),
-  );
-  expect(output).toEqual({ received: { key: "a", namespace: "notes" } });
-});
-
 it("gives each alias of one child task its own pins", async () => {
   const child = task("storage/get", [], storage);
   const received: JsonObject[] = [];
@@ -290,7 +261,7 @@ it("refuses a call to a child task that sends a pinned key, and the child never 
   const child = task("storage/get", [], storage);
   const ran: string[] = [];
   const errors: unknown[] = [];
-  await invoke([task("root", [note]), child], async ({ call }, name) => {
+  const { records } = await invoke([task("root", [note]), child], async ({ call }, name) => {
     ran.push(name);
     if (name === "root") {
       errors.push(await call("get_note", { key: "a", namespace: "other" }).catch((error: unknown) => error));
@@ -299,6 +270,9 @@ it("refuses a call to a child task that sends a pinned key, and the child never 
   });
   expect(errors).toEqual([expect.objectContaining({ code: codes.invalid })]);
   expect(ran).toEqual(["root"]);
+  expect(callsOf(records, "storage/get")).toMatchObject([
+    { issue: { step: { subject: { input: { key: "a", namespace: "other" }, pinConflict: true } } } },
+  ]);
 });
 
 it("merges pins into a call to a foreign tool that a source lists", async () => {
@@ -317,8 +291,7 @@ it("merges pins into a call to a foreign tool that a source lists", async () => 
   expect(output).toEqual({ args: { key: "a", namespace: "notes" } });
 });
 
-it("traces and charges the merged input", async () => {
-  const store = inMemoryRunStore();
+it("records and charges the merged input", async () => {
   const tool = host(storage, () => Promise.resolve({}));
   const root = task("root", [note]);
   const run: Handler = ({ call }) => call("get_note", { key: "a" });
@@ -326,10 +299,10 @@ it("traces and charges the merged input", async () => {
   await expect(invoke([root], run, { tools: [tool], limits: { maxBytes: 36 } })).rejects.toMatchObject({
     code: codes.limit,
   });
-  const history = { store, canRead: () => true, capture: () => true };
-  const { runId } = await invoke([root], run, { tools: [tool], limits: { maxBytes: 37 }, history });
-  const { started } = await calls(store, runId, "storage/get");
-  expect(started.map(({ input }) => input)).toEqual([{ value: { key: "a", namespace: "notes" } }]);
+  const { records } = await invoke([root], run, { tools: [tool], limits: { maxBytes: 37 } });
+  const input = { key: "a", namespace: "notes" };
+  const recorded = callsOf(records, "storage/get");
+  expect(recorded.map(({ issue }) => [issue.step.subject.input, issue.body.input])).toEqual([[input, input]]);
 });
 
 it("compares expected schemas with the target's full contract", async () => {
@@ -342,14 +315,14 @@ it("compares expected schemas with the target's full contract", async () => {
   });
 });
 
-const unpinning: [string, NonNullable<EngineOptions["policy"]>][] = [
+const unpinning: [string, NonNullable<EvaluationHost["policy"]>][] = [
   ["the binding", (_, binding) => Reflect.deleteProperty(binding.with ?? {}, "namespace")],
   ["the caller's manifest", caller => Reflect.deleteProperty(caller.manifest.tools?.[0]?.with ?? {}, "namespace")],
 ];
 
 it.each(unpinning)("keeps the pins when the policy deletes one through %s", async (_, policy) => {
   const storageTool = host();
-  // Unlike the in-memory catalog, this one hands the engine objects it does not freeze.
+  // Unlike the in-memory catalog, this one hands out objects that it does not freeze.
   const tasks = {
     snapshot: () => Promise.resolve({ tasks: new Map([["root", task("root", [structuredClone(note)])]]) }),
   };
@@ -384,7 +357,7 @@ it("keeps pins and the described schema out of reach of a driver, a tool and lat
   });
   const binding = { ...note, with: { namespace: { name: "notes" } } };
   const described: JsonObject[] = [];
-  const fake = driver(async ({ call, tools }) => {
+  const run: Handler = async ({ call, tools }) => {
     const input = tools[0]?.input ?? {};
     described.push(structuredClone(input));
     // Reach into a nested schema, which the described schema could otherwise share with the target's.
@@ -396,12 +369,10 @@ it("keeps pins and the described schema out of reach of a driver, a tool and lat
     await call("get_note", args);
     Object.assign(args, { namespace: "own" });
     return call("get_note", { key: "b" });
-  });
+  };
   const tasks = inMemoryCatalog([task("root", [binding])]);
-  const engine = createEngine({ tasks, drivers: { fake }, tools: [tool], policy: () => true });
-  await engine.invoke("root", {});
-  await engine.invoke("root", {});
-  await engine.close();
+  await invoke([], run, { tasks, tools: [tool] });
+  await invoke([], run, { tasks, tools: [tool] });
   expect(received).toEqual(["a", "b", "a", "b"].map(key => ({ key, namespace: { name: "notes" } })));
   expect(described).toEqual(Array(2).fill({ ...scoped, properties: { key: { type: "string" } }, required: ["key"] }));
   expect(binding.with).toEqual({ namespace: { name: "notes" } });

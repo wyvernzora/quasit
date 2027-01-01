@@ -16,7 +16,12 @@ import {
 
 export const object = { type: "object" };
 
-export function task(name: string, tools: ToolBinding[] = [], input = object, output = object): TaskRevision {
+export function task(
+  name: string,
+  tools: ToolBinding[] = [],
+  input: JsonObject = object,
+  output: JsonObject = object,
+): TaskRevision {
   return {
     revision: "r-" + name,
     manifest: { name, description: name, driver: "fake", input, output, tools },

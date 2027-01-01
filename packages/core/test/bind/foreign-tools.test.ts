@@ -2,15 +2,14 @@ import { expect, it, vi } from "vitest";
 
 import {
   codes,
-  createEngine,
-  inMemoryCatalog,
   type HostTool,
   type Invocation,
   type JsonObject,
   type TaskManifest,
   type TaskRevision,
-  type TaskDriver,
 } from "@quasit/core";
+
+import { attempt, ending } from "../support/journal.js";
 
 const id = { type: "object", properties: { id: { type: "integer" } }, required: ["id"], additionalProperties: false };
 const input = {
@@ -46,20 +45,16 @@ function task(manifest: Partial<TaskManifest> = {}): TaskRevision {
   };
 }
 
-function driver(run: (invocation: Invocation) => Promise<JsonObject>) {
-  const open = vi.fn<TaskDriver["open"]>((_artifact, _contract, invocation) =>
-    Promise.resolve({ run: () => run(invocation), dispose: () => Promise.resolve() }),
-  );
-  return { open, versions: [1], close: () => Promise.resolve() };
-}
-
-async function invoke(revision: TaskRevision, tools: HostTool[], fake: TaskDriver) {
-  const engine = createEngine({ tasks: inMemoryCatalog([revision]), drivers: { fake }, tools, policy: () => true });
-  try {
-    return await engine.invoke("root", { id: 1 });
-  } finally {
-    await engine.close();
-  }
+async function invoke(
+  revision: TaskRevision,
+  tools: HostTool[],
+  root: (invocation: Invocation) => Promise<JsonObject>,
+) {
+  const world = { revisions: [revision], handlers: { root }, tools };
+  const { result, settled, opened } = attempt(world, [], { input: { id: 1 } });
+  const ended = await ending(result);
+  await settled;
+  return { ended, opened };
 }
 
 it("binds a foreign host tool and validates its arguments and result against the full schemas", async () => {
@@ -67,7 +62,7 @@ it("binds a foreign host tool and validates its arguments and result against the
     .fn<HostTool["execute"]>()
     .mockResolvedValueOnce({ status: "open", note: null })
     .mockResolvedValueOnce({ status: "pending" });
-  const fake = driver(async ({ call, tools }) => {
+  const root = async ({ call, tools }: Invocation) => {
     expect(tools).toEqual([
       { name: "lookup", description: contract.description, input, output, schemaTier: "foreign" },
     ]);
@@ -84,29 +79,26 @@ it("binds a foreign host tool and validates its arguments and result against the
       message: "Invalid result from lookup",
     });
     return { id: 1 };
-  });
-  await expect(invoke(task(), [{ contract, schemaTier: "foreign", execute }], fake)).resolves.toMatchObject({
-    output: { id: 1 },
-  });
+  };
+  const { ended } = await invoke(task(), [{ contract, schemaTier: "foreign", execute }], root);
+  expect(ended).toEqual({ id: 1 });
   expect(execute.mock.calls.map(([args]) => args)).toEqual([{ target: 7 }, { target: "ord-7" }]);
 });
 
 it("keeps manifests and undeclared host tools on the strict subset", async () => {
   const execute = vi.fn<HostTool["execute"]>(() => Promise.resolve({ status: "open" }));
-  const fake = driver(() => Promise.resolve({ id: 1 }));
   const foreign = { contract, schemaTier: "foreign" as const, execute };
   const manifest = { input, output, tools: [], schemaTier: "foreign" } as Partial<TaskManifest>;
-  await expect(invoke(task(manifest), [], fake)).rejects.toMatchObject({ code: codes.invalid });
-  await expect(invoke(task({ tools: [], input: { ...id, $defs: {} } }), [foreign], fake)).rejects.toMatchObject({
-    code: codes.invalid,
-  });
-  for (const schemaTier of [undefined, "strict" as const]) {
-    await expect(
-      invoke(task(), [{ contract, execute, ...(schemaTier && { schemaTier }) }], fake),
-    ).rejects.toMatchObject({
-      code: codes.invalid,
-    });
+  const refused: [TaskRevision, HostTool[]][] = [
+    [task(manifest), []],
+    [task({ tools: [], input: { ...id, $defs: {} } }), [foreign]],
+    [task(), [{ contract, execute }]],
+    [task(), [{ contract, execute, schemaTier: "strict" }]],
+  ];
+  for (const [revision, tools] of refused) {
+    const { ended, opened } = await invoke(revision, tools, () => Promise.resolve({ id: 1 }));
+    expect(ended).toMatchObject({ code: codes.invalid });
+    expect(opened).toEqual([]);
   }
-  expect(fake.open).not.toHaveBeenCalled();
   expect(execute).not.toHaveBeenCalled();
 });

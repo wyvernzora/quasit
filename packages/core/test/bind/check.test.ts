@@ -3,15 +3,16 @@ import { expect, test, vi } from "vitest";
 import {
   checkBindings,
   codes,
-  createEngine,
   type HostTool,
-  inMemoryCatalog,
   type JsonObject,
-  RunError,
+  QuasitError,
   type TaskRevision,
   type ToolBinding,
   type ToolSource,
 } from "@quasit/core";
+
+import { attempt, ending, outline } from "../support/journal.js";
+import { task } from "../support/test-run.js";
 
 const loose = { type: "object" };
 const keyed = {
@@ -20,14 +21,6 @@ const keyed = {
   required: ["namespace", "key"],
   additionalProperties: false,
 };
-
-function task(name: string, tools: ToolBinding[], input: JsonObject = loose): TaskRevision {
-  return {
-    revision: "rev-" + name,
-    manifest: { name, description: "Task " + name, driver: "fake", input, output: loose, tools },
-    artifact: { version: 1, payload: {} },
-  };
-}
 
 const execute = vi.fn(() => Promise.resolve({}));
 const tool = (name: string, input: JsonObject = keyed, extra: Partial<HostTool> = {}): HostTool => ({
@@ -41,21 +34,17 @@ const tools = [tool("kv/get"), tool("both"), tool("refused")];
 const policy = (_: TaskRevision, binding: ToolBinding) => binding.target !== "refused";
 const listed = [tool("remote/bad", { type: "object", properties: { x: { type: "nope" } } }, { schemaTier: "foreign" })];
 
-/** The code a run of `root` fails with, on an engine that knows the same tasks, tools, sources and policy. */
-async function runCode(revisions: TaskRevision[], root: string) {
+/** How a run of `root` ends for a host that knows the same tasks, tools, sources and policy, and what it records. */
+async function evaluate(revisions: TaskRevision[]) {
   const sources: ToolSource[] = [
     { name: "remote", list: () => Promise.resolve(listed) },
     { name: "down", list: () => Promise.reject(new Error("down")) },
   ];
-  const engine = createEngine({ tasks: inMemoryCatalog(revisions), drivers, tools, sources, policy });
-  try {
-    await engine.invoke(root, {});
-    return "succeeded";
-  } catch (error) {
-    return error instanceof RunError ? error.code : "thrown";
-  } finally {
-    await engine.close();
-  }
+  const run = attempt({ revisions, handlers: {}, drivers, tools, sources, policy });
+  const error = await ending(run.result);
+  await run.settled;
+  const code = error instanceof QuasitError ? error.code : "no failure of the run";
+  return { code, recorded: outline(run.journal.records) };
 }
 
 const cases: [string, ToolBinding, string, boolean][] = [
@@ -91,7 +80,7 @@ test.each(cases)("%s fails the check with the code a run of the task fails with"
     listed: new Map([["remote", listed]]),
   });
   expect(checks.get("root")).toEqual([{ status: "failed", code, message: expect.any(String) as string, pin }]);
-  expect(await runCode(revisions, "root")).toBe(code);
+  expect(await evaluate(revisions)).toEqual({ code, recorded: ["0 open 0", "1 close 0 failed"] });
   expect(execute).not.toHaveBeenCalled();
   expect(fake.open).not.toHaveBeenCalled();
 });
