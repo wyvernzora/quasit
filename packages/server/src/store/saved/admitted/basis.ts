@@ -4,15 +4,17 @@ import type { Queryable } from "../../queryable.js";
 
 /** An activation never changes, so that it is not live any more says nothing against a run that it admitted. */
 const readDiffering = `SELECT CASE
-  WHEN NOT EXISTS (SELECT FROM quasit_settings_version WHERE id = $1 AND digest = $2) THEN 'settings'
+  WHEN NOT EXISTS (
+    SELECT FROM quasit_settings_version WHERE id = $1 AND digest = $2 AND encode(sha256(policy), 'hex') = digest
+  ) THEN 'settings'
   WHEN $3 AND NOT EXISTS (
     SELECT FROM quasit_activation WHERE id = $4 AND snapshot_id = $5 AND settings_id = $1
   ) THEN 'basis'
 END AS differing`;
 
 /**
- * Which of the settings and the activation that a run was admitted by is not stored, or nothing if both are. The
- * settings are held to the digest beside them and not to their bytes, since nothing defines yet how it is made.
+ * Which of the settings and the activation that a run was admitted by is not stored, or nothing if both are. Settings
+ * whose bytes do not have their digest are not.
  */
 export async function differingBasis(
   db: Queryable,

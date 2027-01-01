@@ -177,7 +177,7 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     expect(await workspace.source(id)).toMatchObject({ state: "proven" });
   });
 
-  it("are refused if a row of the members, the case, the prompt or a product was changed since", async () => {
+  it("are refused if a row of the members, the case, the prompt, a product or the settings was changed since", async () => {
     const workspace = await admittingWorkspace(url(), opening);
     const selectors = await workspace.testSelectors();
     const { id } = await workspace.admit(selectors);
@@ -199,6 +199,10 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     expect(await whileStored(workspace, tasks, [prompted, bytes], read)).toEqual(damaged("damaged_record"));
     const products = ["quasit_task_outcome", "version_id", "product"] as const;
     expect(await whileStored(workspace, products, [prompted, bytes], read)).toEqual(damaged("damaged_record"));
+    const settings = ["quasit_settings_version", "id", "policy"] as const;
+    expect(await whileStored(workspace, settings, [selectors.settings.id, bytes], read)).toEqual(
+      damaged("selection_mismatch", "settings"),
+    );
     expect(await read()).toMatchObject({ state: "proven" });
 
     // Also if the one that changed is of a task that the run does not reach.
@@ -257,7 +261,8 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
       case: null,
     });
     const [live] = await workspace.rowsOf("SELECT live_activation AS id FROM quasit_workspace");
-    await workspace.pool.query(`INSERT INTO quasit_settings_version VALUES ('s2', '', $1)`, [otherDigest]);
+    const [changedSettings] = await workspace.rowsOf(`INSERT INTO quasit_settings_version
+      VALUES ('s2', 'changed', encode(sha256('changed'), 'hex')) RETURNING digest`);
     await workspace.pool.query(`INSERT INTO quasit_validation VALUES ('v2', $1, 's2', 'operation', '')`, [
       fresh.snapshot.id,
     ]);
@@ -267,7 +272,7 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
       [fresh.snapshot.id],
     );
     // The settings were changed since the publication, and the run is of that activation.
-    const settings = { id: "s2", digest: otherDigest };
+    const settings = { id: "s2", digest: changedSettings?.digest as Digest };
     const changed = await workspace.admit({ ...selectors, settings, basis: { kind: "live", activationId: "a2" } });
     expect(await workspace.source(changed.id)).toMatchObject({ state: "proven" });
     // One that there never was, none, the one that is live now, which is of other versions, and one of other settings.
