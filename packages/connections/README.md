@@ -65,18 +65,16 @@ other driver shares. It returns `{ send, close }`.
 
 A host that has to decide at the last moment whether a request may leave gives a driver a `HandOff`,
 such as `httpConnectionWith(handOff)` in place of `httpConnection`. The driver calls it with
-`{ connection, method }` for every request it sends, its own handshakes and cancellations included.
+`{ connection, method }` for every request it sends, its own handshakes included. The one exception is
+the message of `mcp` that tells a server to give up a request that it has, which begins nothing.
 
 - It runs after everything asynchronous: the connection is made and free, and the request is written
   as soon as it returns. It is synchronous, and its type refuses an `async` function.
-- It refuses a request by a throw, and only that is sure to keep it from being sent. An abort of the
-  call's signal in it can come too late: `mcp` still sends the request, then a cancellation. A refused
-  call fails as it does when the network does, and the task is not told what was thrown. Its connection,
+- It refuses a request by a throw. An abort of the call's signal in it keeps the request from being
+  sent too. A refused call fails as it does when the network does, and the task is not told what was thrown. Its connection,
   its listeners and its place among the calls in flight are released as for any other failure.
 - It runs in the asynchronous context in which the driver was asked to send, so a host that runs
-  a call inside an `AsyncLocalStorage` finds its call there. A cancellation, such as the
-  `notifications/cancelled` of `mcp`, runs in the context of whoever cancelled, which can be the timer
-  of an `AbortSignal.timeout`, and not in that of the cancelled call. A host tells it by its `method`.
+  a call inside an `AsyncLocalStorage` finds its call there.
 - It cannot change the request, and it does not see the URL, the headers or the body.
 - A request that ends while it waits for its connection is never handed over. One that was handed over
   and not refused counts as sent, whatever becomes of it: the end of the call is the first
