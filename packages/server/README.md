@@ -967,8 +967,8 @@ locked.
 ## Opening of a server of saved tasks
 
 `openSavedServer` in `src/server/saved/open.ts` opens all that the sections from [Saved tasks and
-cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, but for polls, with what
-reads and deletes the runs, and answers `api`, `runs`, `lost` and `close`. [`quasit serve` without a
+cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, with what reads and
+deletes the runs, and answers `api`, `runs`, `lost` and `close`. [`quasit serve` without a
 workspace](#serve-saved-tasks) calls it. A server with a workspace opens none of it.
 
 It is given the URL of the database, the key of the receipts, that of the secrets and those of the sealed records, the
@@ -997,6 +997,9 @@ itself. Whoever calls it serves `api`, and stops to do so before `close`.
 8. The [schedules](#schedules-of-saved-workflows), once a check of the live code has come to an answer or has failed
    four times, which takes half a minute, or longer if a tool server does not answer. What a schedule starts before would
    be refused for good. The opening does not wait for this.
+9. The [polls](#when-a-workflow-is-polled), after the schedules, once those of an earlier server were let go. That is
+   tried again after 1, 5 and 30 seconds and then every minute, and nothing else waits for it. Until then a request for
+   a poll is refused with `503` and `unavailable`. The sources have sandboxes and connections to models of their own.
 
 Only the configuration, the database, its lock and the inference driver fail the opening, which then closes what it had
 opened in the reverse order and rejects with the first failure. What is stored does not, and the log and the API tell
@@ -1023,6 +1026,7 @@ Besides the lines that the sections of its parts name, the log has these:
 | `live task refused`        | The live code was checked again and may not run. `taskId` names the task if one is at fault.   |
 | `live tasks not checked`   | What is live could not be read or checked, four times in a row.                                |
 | `live tasks checked again` | That check was accepted, now or at an earlier start of the release. It is no error.            |
+| `polls not opened`         | The polls of an earlier server could not be let go, four times in a row. Nothing is polled.    |
 | `saved tasks not checked`  | The check of a draft or of a selection failed, and not because the server closes.              |
 | `runs held`                | The server executes no run, for `reason`.                                                      |
 | `database lost`            | The lock is gone.                                                                              |
@@ -1035,26 +1039,31 @@ without them it finds the tools `unknown`.
 `runs` is then `held` with the reason of [held runs](#held-runs). The server answers all reads, saves, checks, reviews,
 publications, changes of the settings and lookups, so that what is wrong can be repaired. A start is refused with `503`
 and `unavailable`, and no run is executed. A request to cancel a run is stored, and decided only once the runs are
-carried out again. No schedule starts anything, no failure is looked for or told, and no old run is deleted. Only old
-records are collected. The next opening decides anew whether to hold the runs, and tells what was not told.
+carried out again. No schedule starts anything, nothing is polled, no failure is looked for or told, and no old run is
+deleted. A request for a poll is refused as a start is. How a poll stands is told, and that it is to stop is stored. Only
+old records are collected. The next opening decides anew whether to hold the runs, and tells what was not told.
 
 ### Order of the close
 
 `close` refuses each new command and read with `503` at once, and ends whatever a tool server is asked for a check. In
 the same moment it has no other run begin, and stops the checks with the checker and all that the server does by itself.
-The runs that go on have until the end of the grace that was given. What else is under way is waited for about 10
-seconds at most on the database, and half a minute for a deletion by the library. After all of that it closes, one after
-the other, the inference driver, the connections, the reads of sealed records, the sessions and, if all of that and the
-runs have stopped, the stores with the lock. Otherwise the lock is kept until the process ends, so that no other server
-has the database while something of this one goes on. A run that ends in the grace is looked at for its failure by the
-next server, since the database has all that this needs. It goes on past what fails, and rejects with the first failure.
-The runs close what they send requests with. A second call ends the grace, and both answer the same. `abandoned` says
-that a run did not stop, for which the process has to end. Nothing bounds the close while another session locks the rows
-of a run that the library deletes, since its shutdown waits for that, so whoever runs the process ends it by force after
-a time of its own.
+The sources of polls are ended then too, and each poll is stored as `cancelled`, which is waited for 10 seconds at most.
+What waits for its turn to be decided after that is given up, and a source that still goes on has not stopped. What a
+source had returned or would have comes again, since its cursor did not move. The runs that go on have until the end of
+the grace that was given. What else is under way is waited for about 10 seconds at most on the database, and half a
+minute for a deletion by the library. After all of that it closes, one after the other, the inference driver, the
+connections, the reads of sealed records, the sessions and, if all of that, the polls and the runs have stopped, the
+stores with the lock. Otherwise the lock is kept until the process ends, so that no other server has the database while
+something of this one goes on. A run that ends in the grace is looked at for its failure by the next server, since the
+database has all that this needs. It goes on past what fails, and rejects with the first failure. The runs close what
+they send requests with. A second call ends the grace, and both answer the same. `abandoned` says that a run did not
+stop, for which the process has to end. Nothing bounds the close while another session locks the rows of a run that the
+library deletes, since its shutdown waits for that, so whoever runs the process ends it by force after a time of its
+own.
 
 If the lock is lost, nothing can be started or stored any more. The server then closes without a grace, and `lost`
-resolves. Runs that were cut off are [taken up or marked](#evaluated-runs) by the next opening.
+resolves. A poll that goes on is ended and stays undecided, which the next opening lets go. Runs that were cut off are
+[taken up or marked](#evaluated-runs) by the next opening.
 
 ## What a run of saved versions was made from
 
@@ -1618,8 +1627,9 @@ publication and is. It never puts two together, and a full check that nobody acc
 ## Progress of polls
 
 `src/store/polls/` keeps how far a source was read, and decides every poll once.
-[What carries out a poll](#how-a-poll-is-carried-out) calls it, and nothing that is served calls that yet: the served
-[workflows](#workflows) keep their cursor in the trigger store as before. It has two tables:
+[What carries out a poll](#how-a-poll-is-carried-out) calls it in a [server of saved
+tasks](#opening-of-a-server-of-saved-tasks). The [workflows](#workflows) that are served keep their cursor in the
+trigger store as before. It has two tables:
 
 | Table                 | What it holds                                                                                       |
 | --------------------- | --------------------------------------------------------------------------------------------------- |
@@ -1636,9 +1646,9 @@ in `quasit_failure_episode`.
 
 Every function but `reconcilePolls`, `holdPoll`, `deleteOldPolls` and those that only read takes the session of one
 `decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of
-`reconcilePolls` for each poll then lock the poll. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls that it deletes, and passes over
-those that are locked already. `lastPolls`, `workflowPolls` and `readBindings` only read, each for many workflows at
-once, and lock nothing, and neither does `readPoll`.
+`reconcilePolls` for each poll then lock the poll. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls
+that it deletes, and passes over those that are locked already. `lastPolls`, `workflowPolls` and `readBindings` only
+read, each for many workflows at once, and lock nothing, and neither does `readPoll`.
 
 1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
@@ -1662,8 +1672,7 @@ once, and lock nothing, and neither does `readPoll`.
 ### How a poll is carried out
 
 `savedPolls` in `src/saved/polls/` carries out one poll of a saved workflow for each `decisionId` that it is asked for.
-[A timer](#when-a-workflow-is-polled) asks it, which no server opens yet, and so does `requestPoll` in `command/` for
-whoever sends a request. `requestPoll` asks the receipts first, so that a request that was carried out is told of its
+[A timer](#when-a-workflow-is-polled) asks it, and so does `requestPoll` in `command/` for whoever sends a request. `requestPoll` asks the receipts first, so that a request that was carried out is told of its
 poll also while what is live cannot be read. It asks them again as the poll is reserved, and answers once that is done,
 which `begun` tells. The receipt has the ID of the poll. The run that such a poll starts is admitted with who sent the
 request.
@@ -1686,7 +1695,7 @@ request.
 
 If the decision still fails after that, the workflow stays occupied until `reconcilePolls`, and the log says `poll not
 decided`. It also says so if nobody knows whether the decision was committed, since the lock of the database is lost
-with it. Each poll that is known to be decided has the one line `poll ended`, with the workflow, the outcome, the code
+with it, or if the lock was lost before, after which nothing is tried again. Each poll that is known to be decided has the one line `poll ended`, with the workflow, the outcome, the code
 of a failure and the ID of the run. `stop` records that a poll is to stop and ends its source. `close` does so for all
 of them, and resolves once nothing of them goes on, however long a tool takes to let go. Whoever asks for a `stop` waits
 for it, since `close` does not.
@@ -1712,10 +1721,10 @@ the same account. They do not give up a cursor. What both tasks execute and are 
 
 ### When a workflow is polled
 
-`openPolls` in `src/saved/polls/` takes over the polls of an earlier server, and then polls each workflow that is live,
-switched on and has a source. It rejects, and polls nothing, if the takeover fails. It has one loop, as
-[the schedules](#schedules-of-saved-workflows) do. A look comes when the next poll is due, when `look` tells of a change
-or an installation, and after ten seconds at the latest. No server opens it yet.
+`openPolls` in `src/saved/polls/` lets go of the polls of an earlier server, and then polls each workflow that is live,
+switched on and has a source. It rejects, and polls nothing, if it cannot let go of them, and
+[the server](#order-of-the-opening) then tries again. It has one loop, as [the schedules](#schedules-of-saved-workflows)
+do. A look comes when the next poll is due, when `look` tells of a change, and after ten seconds at the latest.
 
 A workflow is polled every `everyMs`, from when one poll is asked for to when the next one is. No change of the system
 clock moves that, and what was missed is not made up for.
@@ -1849,15 +1858,16 @@ pending.
 
 It looks when it is opened, about once a second, and whenever its `look` is called. `onEnded` of [the host of the
 runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which a workflow may be given back, and
-neither waits for the other. Whoever stores the failure of anything but a run calls `ask`. A second finds nothing to do
-in two short reads. The log has one line for each decision, one when a failure begins to wait for a repair, with the
-codes of what blocks it, and one for what fails, as `notices_unavailable`, which is tried again. A failure that is
-dismissed while it waits gets no line for that. A listing of the library that has no answer after five seconds fails
-too, but the next one begins only when it has ended. So give it a client whose reads end, as that of `openSealedReads`
-does, with a session for it. After a commit whose outcome is not known it stops, as the lock of the server is lost with
-it. It needs the library's tables, so open it after the host, and have `onEnded` find it once it is there. `close` waits
-for the run or the failure that is under way and leaves the rest to the next start, so it may come before the close of
-the host. It has to come before that of the stores.
+neither waits for the other. Whoever stores the failure of anything but a run calls `ask`, as the polls and the
+schedules do by their `onFailure`. Without that it is found within a minute. A second finds nothing to do in two short
+reads. The log has one line for each decision, one when a failure begins to wait for a repair, with the codes of what
+blocks it, and one for what fails, as `notices_unavailable`, which is tried again. A failure that is dismissed while it
+waits gets no line for that. A listing of the library that has no answer after five seconds fails too, but the next one
+begins only when it has ended. So give it a client whose reads end, as that of `openSealedReads` does, with a session
+for it. After a commit whose outcome is not known it stops, as the lock of the server is lost with it. It needs the
+library's tables, so open it after the host, and have `onEnded` find it once it is there. `close` waits for the run or
+the failure that is under way and leaves the rest to the next start, so it may come before the close of the host. It has
+to come before that of the stores.
 
 A decision is final: `admitted`, `dismissed` or `suppressed`, which is because there is no failure task (`disabled`) or
 it is the one that failed (`failure_task`). No failure is stored for a test or for a run that told of a failure, so look

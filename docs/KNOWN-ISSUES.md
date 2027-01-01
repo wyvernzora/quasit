@@ -1887,10 +1887,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   with the line `poll not decided`. The workflow stays busy until `reconcilePolls`, which a server calls
   once it has the lock, and each time at which it was to be polled leaves the line `poll skipped`. A
   database that is away for so long costs the server its lock as well, so what is left is a fault that
-  only this decision meets. The items are not lost, since the cursor stays. If the lock was lost before
-  the last decision of a poll, as with the commit of an early failure, the tries go on for the 30
-  seconds all the same and `close` waits for them. A fix would try for as long as the server has its
-  lock, and no longer.
+  only this decision meets. The items are not lost, since the cursor stays. A fix would try for as long
+  as the server has its lock.
 - **A source whose request lost its answer fails as `internal`.** `failedWith` in
   `packages/server/src/saved/polls/source.ts` gives a poll only the code of an error, and a request that
   may have been received without an answer has none of its own. So neither the log nor the poll says
