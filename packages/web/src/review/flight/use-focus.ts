@@ -12,7 +12,9 @@ export const wantFocus = set;
 
 /** Put the focus on `element` once a publication that wants it on `target` has let the page go. */
 export function useFlightFocus(target: FocusTarget, element: RefObject<HTMLElement | null>) {
-  const isWanted = store.useSnapshot() === target && commandOf("publish").useSnapshot() === "idle";
+  const wanted = store.useSnapshot();
+  const publishing = commandOf("publish").useSnapshot();
+  const isWanted = wanted === target && publishing === "idle";
   useEffect(() => {
     if (isWanted) {
       element.current?.focus();
