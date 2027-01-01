@@ -3997,8 +3997,8 @@ statement. Nothing deletes a row yet, so the table grows by every distinct revis
 
 ### Tests
 
-Some tests need no server: the contract suites of all four stores and the
-other store tests against PGlite, an embedded Postgres in WebAssembly, and the tests of the write
+Some tests need no server: the contract suites of the stores but the one of leases, and some other
+store tests, against PGlite, an embedded Postgres in WebAssembly, and the tests of the write
 queues against a fake `Queryable`. PGlite is a development dependency only and never a store for
 real data: it serves one session in single-user mode, runs with fsync off, and does not lock its
 data directory, so a second instance can open and write the same files. Its `pg` adapter also

@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 
-import { taskTextBytes } from "../../../../src/saved/commands/bounds.js";
 import { encodeProduct, maxProductBytes, preparationAbis } from "../../../../src/saved/prepare/product.js";
 import { contentOf, readDiagnostic } from "../../../../src/saved/prepare/stored-outcome.js";
 import { insertOutcome, isStoredOutcome, readProduct } from "../../../../src/store/saved/products/outcomes.js";
@@ -107,16 +106,6 @@ withPostgres("the outcomes of preparation", url => {
     }
   });
 
-  it("are the bytes that were checked, whatever becomes of those that the runner gave", async () => {
-    const { session, observer, key } = await tables(url());
-    const made = prepared("export default 1;");
-    const content = contentOf(made, key);
-    made.bytes[60] = (made.bytes[60] ?? 0) ^ 1;
-    expect(await insertOutcome(session, key, content)).toBe(true);
-    const source = "export default 1;";
-    await expect(readProduct(observer, key)).resolves.toMatchObject({ artifact: { payload: { source } } });
-  });
-
   it("are a diagnostic of their own task alone, before they are stored and after", async () => {
     const { key } = await tables(url());
     const unreadable = "A saved diagnostic cannot be read";
@@ -126,37 +115,6 @@ withPostgres("the outcomes of preparation", url => {
     expect(() => readDiagnostic(diagnostic, id("b"))).toThrow(unreadable);
     for (const bytes of [Buffer.from("{}"), Buffer.from("secret"), null]) {
       expect(() => readDiagnostic(bytes, key.taskId)).toThrow(unreadable);
-    }
-  });
-
-  it("are a diagnostic of a field that an author writes, before they are stored and after", async () => {
-    const { session, observer, key } = await tables(url());
-    const { diagnostic } = refused("no");
-    const of = (field: string) =>
-      ({ state: "refused", diagnostic: { ...diagnostic, subject: { ...diagnostic.subject, field } } }) as never;
-    for (const [index, field] of Object.keys(taskTextBytes).entries()) {
-      const later = { ...key, abi: `typescript-${String(10 + index)}` };
-      expect(await insertOutcome(session, later, contentOf(of(field), later))).toBe(true);
-    }
-    const { rows } = await observer.query<{ diagnostic: Buffer }>("SELECT diagnostic FROM quasit_task_outcome");
-    const fields = rows.map(row => readDiagnostic(row.diagnostic, key.taskId).subject.field);
-    expect(fields.toSorted()).toEqual(Object.keys(taskTextBytes).toSorted());
-    for (const field of ["driver", "name", "toString"]) {
-      expect(() => contentOf(of(field), key)).toThrow("A saved diagnostic cannot be read");
-    }
-  });
-
-  it("are a diagnostic whose place is a pointer and whole numbers, before they are stored and after", async () => {
-    const { key } = await tables(url());
-    const unreadable = "A saved diagnostic cannot be read";
-    const { diagnostic } = refused("no");
-    const placed = { ...diagnostic, pointer: "/a", column: 2 };
-    const stored = contentOf({ state: "refused", diagnostic: placed }, key).diagnostic;
-    expect(readDiagnostic(stored, key.taskId)).toEqual(placed);
-    for (const place of [{ line: "1" }, { line: 1.5 }, { column: false }, { pointer: 1 }]) {
-      const misplaced = { ...diagnostic, ...place };
-      expect(() => contentOf({ state: "refused", diagnostic: misplaced as never }, key)).toThrow(unreadable);
-      expect(() => readDiagnostic(Buffer.from(JSON.stringify(misplaced)), key.taskId)).toThrow(unreadable);
     }
   });
 

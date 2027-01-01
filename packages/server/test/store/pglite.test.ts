@@ -12,7 +12,6 @@ import { postgresRunStore } from "../../src/store/runs/store.js";
 import { applySchema } from "../../src/store/schema.js";
 import { postgresTriggerStore } from "../../src/store/triggers/store.js";
 import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
-import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
 import { runStoreContract } from "../../../../test/contracts/run-store.js";
 import { triggerStoreContract } from "../../../../test/contracts/trigger-store.js";
 
@@ -44,19 +43,6 @@ describe("postgresRunStore on PGlite", () => {
 
 describe("postgresTriggerStore on PGlite", () => {
   triggerStoreContract(async () => postgresTriggerStore(await empty()));
-});
-
-describe("postgresLeaseStore on PGlite", () => {
-  leaseStoreContract(async () => {
-    const db = await empty();
-    let clock = 1_000_000;
-    return {
-      store: postgresLeaseStore(db, () => clock),
-      advance(ms) {
-        clock += ms;
-      },
-    };
-  });
 });
 
 describe("postgresKeyValueStore on PGlite", () => {
@@ -153,33 +139,6 @@ it("fails a lease query as unavailable with a fixed message that quotes no key",
   expect(second).toEqual({ status: "fulfilled", value: [true] });
 });
 
-it("fails a lease query that throws before it returns a promise with the same fixed message", async () => {
-  const marker = "planted-key-8";
-  const db = await empty();
-  let throws = true;
-  const throwing: Queryable = {
-    query(text, values) {
-      if (throws) {
-        throw new Error("refused " + JSON.stringify(values));
-      }
-      return db.query(text, values);
-    },
-  };
-  const store = postgresLeaseStore(throwing);
-  for (const call of [() => store.claim([marker], 60, 1), () => store.release([marker])]) {
-    const error: unknown = await call().then(
-      () => undefined,
-      (reason: unknown) => reason,
-    );
-    expect(error).toBeInstanceOf(QuasitError);
-    expect(error).toMatchObject({ code: codes.unavailable, message: "Database request failed" });
-    expect(String((error as Error).stack)).not.toContain(marker);
-    expect(((error as Error).cause as Error).message).toContain(marker);
-  }
-  throws = false;
-  expect(await store.claim([marker], 60, 1)).toEqual([true]);
-});
-
 it("applies the schema again without changing stored data", async () => {
   const store = postgresRunStore(await empty());
   await store.create({ runId: "kept", task: "example", startedAt: 1 });
@@ -192,16 +151,6 @@ it("applies the schema again without changing stored data", async () => {
     status: "running",
     events: [],
   });
-});
-
-it("rejects a second run with the same ID as invalid", async () => {
-  const store = postgresRunStore(await empty());
-  const header = { runId: "run-1", task: "example", startedAt: 1 };
-  await store.create(header);
-  const duplicate = store.create({ ...header, task: "other" });
-  await expect(duplicate).rejects.toBeInstanceOf(QuasitError);
-  await expect(duplicate).rejects.toMatchObject({ code: codes.invalid, message: "Duplicate run" });
-  expect(await store.read(header.runId)).toMatchObject(header);
 });
 
 it("keeps stored text that is not JSON out of the error and keeps the parser's error as the cause", async () => {

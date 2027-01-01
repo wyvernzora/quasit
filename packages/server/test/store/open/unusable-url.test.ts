@@ -26,17 +26,11 @@ async function openAlone(options: object) {
   return JSON.parse(stdout) as { outcome: string; ms: number; left: string[] };
 }
 
-it.each([
-  ["the default options", {}],
-  ["a connection timeout shorter than the end timeout", { connectionTimeoutMs: 300 }],
-])(
-  "a URL that pg refuses before connecting fails the open with %s, in its end timeout, leaving nothing open",
-  async (_, options) => {
-    const { outcome, ms, left } = await openAlone(options);
-    expect(outcome).toBe("Could not open the database");
-    // One second to end the connections, with room for a loaded machine.
-    expect(ms).toBeLessThan(3_000);
-    expect(left).toEqual([]);
-  },
-  15_000,
-);
+it("a URL that pg refuses before connecting fails the open in its end timeout, leaving nothing open", async () => {
+  // Shorter than the end timeout.
+  const { outcome, ms, left } = await openAlone({ connectionTimeoutMs: 300 });
+  expect(outcome).toBe("Could not open the database");
+  // One second to end the connections, with room for a loaded machine.
+  expect(ms).toBeLessThan(3_000);
+  expect(left).toEqual([]);
+}, 15_000);

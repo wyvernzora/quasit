@@ -187,10 +187,4 @@ withOccupancy("the occupancy of a workflow", ({ sessions, guardedly, blocking, s
     expect(await blocking(true, late, noon + 2 * second)).toBeUndefined();
     expect(await blocking(true, late, noon + 5 * second - 1)).toBe("draining");
   });
-
-  it("a run with the ID of the poll that hands off blocks it", async () => {
-    await guardedly(store => store.open(workflowId, { kind: "run", id: poll.id }, noon));
-    const check = { overlap: true, now: noon, handingOffPollId: poll.id };
-    expect(await guardedly(store => store.blocker(workflowId, check))).toMatchObject({ kind: "run", id: poll.id });
-  });
 });

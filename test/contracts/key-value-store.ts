@@ -8,12 +8,24 @@ export interface KeyValueSetup {
   readonly advance: (ms: number) => void;
 }
 
+async function keys(store: KeyValueStore, namespace: string, options: Parameters<KeyValueStore["list"]>[1]) {
+  return (await store.list(namespace, options)).map(entry => entry.key);
+}
+
+/** The part that a database whose collation is not that of code points can fail. */
+export function listsInCodePointOrder(setup: () => KeyValueSetup | Promise<KeyValueSetup>) {
+  it("lists in code point order, which differs from UTF-16 code unit order", async () => {
+    const { store } = await setup();
+    const ordered = ["", "A", "a", "é", "～", "\u{1f600}", "\u{1f600}a"];
+    for (const key of [...ordered].reverse()) await store.set("ns", key, null);
+    expect(await keys(store, "ns", { limit: 10 })).toEqual(ordered);
+    expect(await keys(store, "ns", { after: "～", limit: 10 })).toEqual(["\u{1f600}", "\u{1f600}a"]);
+    expect(await keys(store, "ns", { after: "\u{1f600}", limit: 10 })).toEqual(["\u{1f600}a"]);
+  });
+}
+
 /** Supply a fresh store per test. Adapters may use Vitest cleanup hooks for temporary resources. */
 export function keyValueStoreContract(setup: () => KeyValueSetup | Promise<KeyValueSetup>) {
-  async function keys(store: KeyValueStore, namespace: string, options: Parameters<KeyValueStore["list"]>[1]) {
-    return (await store.list(namespace, options)).map(entry => entry.key);
-  }
-
   it("round-trips every kind of JSON value", async () => {
     const { store } = await setup();
     const values: Json[] = [
@@ -122,14 +134,7 @@ export function keyValueStoreContract(setup: () => KeyValueSetup | Promise<KeyVa
     expect(await store.list("ns", { prefix: "b", limit: 10 })).toEqual([{ key: "b", value: "b" }]);
   });
 
-  it("lists in code point order, which differs from UTF-16 code unit order", async () => {
-    const { store } = await setup();
-    const ordered = ["", "A", "a", "é", "～", "\u{1f600}", "\u{1f600}a"];
-    for (const key of [...ordered].reverse()) await store.set("ns", key, null);
-    expect(await keys(store, "ns", { limit: 10 })).toEqual(ordered);
-    expect(await keys(store, "ns", { after: "～", limit: 10 })).toEqual(["\u{1f600}", "\u{1f600}a"]);
-    expect(await keys(store, "ns", { after: "\u{1f600}", limit: 10 })).toEqual(["\u{1f600}a"]);
-  });
+  listsInCodePointOrder(setup);
 
   it("lists after a key exclusively and up to the limit, so paging yields each key once", async () => {
     const { store } = await setup();

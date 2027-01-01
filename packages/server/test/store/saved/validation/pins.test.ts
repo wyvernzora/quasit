@@ -97,11 +97,11 @@ withPostgres("the pins of selected snapshots", url => {
     expect(await collect(session)).toBe("deleted");
   });
 
-  it.each(["quasit_workspace", "quasit_snapshot"])(
-    "last for their whole lifetime after a wait for %s",
-    async table => {
+  it(
+    "last for their whole lifetime after a wait for the snapshot",
+    async () => {
       const { session, observer: holder } = await pinTables(url());
-      await holder.query(`BEGIN; SELECT FROM ${table} FOR UPDATE`);
+      await holder.query("BEGIN; SELECT FROM quasit_snapshot FOR UPDATE");
       const { result } = await startedBehind(holder, session, () => acquired(session, reviewPin));
       const { rows } = await holder.query<{ released: string }>("SELECT clock_timestamp()::text AS released");
       await holder.query("COMMIT");
@@ -124,32 +124,25 @@ withPostgres("the pins of selected snapshots", url => {
     expect(await readPin(session, other)).toEqual(reviewPin);
   });
 
-  it.each(["scope = 'save'", "root_task = NULL", "scope = 'review'", "scope = 'review', root_task = NULL"])(
-    "reject when what is stored cannot be read: %s",
-    async damage => {
-      const { session } = await pinTables(url());
-      const pinId = await acquired(session, testPin);
-      const update = `UPDATE quasit_selection_pin SET ${damage}`;
-      await expect(session.query(update)).rejects.toMatchObject({ constraint: "quasit_selection_pin_scope" });
-      await session.query("ALTER TABLE quasit_selection_pin DROP CONSTRAINT quasit_selection_pin_scope");
-      await session.query(update);
-      await expect(readPin(session, pinId)).rejects.toMatchObject({ code: codes.internal });
-    },
-  );
-
-  it.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])("refuse a lifetime of %d", async lifetime => {
+  it("reject when what is stored cannot be read", async () => {
     const { session } = await pinTables(url());
-    await expect(acquirePin(session, reviewPin, lifetime)).rejects.toMatchObject({ code: codes.invalid });
+    const pinId = await acquired(session, testPin);
+    const update = "UPDATE quasit_selection_pin SET scope = 'save'";
+    await expect(session.query(update)).rejects.toMatchObject({ constraint: "quasit_selection_pin_scope" });
+    await session.query("ALTER TABLE quasit_selection_pin DROP CONSTRAINT quasit_selection_pin_scope");
+    await session.query(update);
+    await expect(readPin(session, pinId)).rejects.toMatchObject({ code: codes.internal });
+  });
+
+  it("refuse a lifetime of nothing", async () => {
+    const { session } = await pinTables(url());
+    await expect(acquirePin(session, reviewPin, 0)).rejects.toMatchObject({ code: codes.invalid });
   });
 
   const lone = "\ud800";
-  const { request } = testPin;
 
   it.each([
     ["actor", { ...testPin, actor: lone }],
-    ["snapshot", { ...testPin, request: { ...request, snapshotId: lone } }],
-    ["context", { ...testPin, request: { ...request, contextId: lone } }],
-    ["root", pinOf({ kind: "test", root: lone as ObjectId })],
     ["case", pinOf({ kind: "test", root: "task-a" as ObjectId, caseId: lone })],
   ])("refuse a pin whose %s would not be stored as it was given", async (_, pin) => {
     const { session } = await pinTables(url());

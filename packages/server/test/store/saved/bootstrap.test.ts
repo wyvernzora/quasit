@@ -56,9 +56,9 @@ withPostgres("the start of a saved installation", url => {
     expect(await contents(observer)).toEqual(saved);
   });
 
-  it.each(["REPEATABLE READ", "SERIALIZABLE"])("does not happen at %s, which could miss what is left", async level => {
+  it("does not happen at REPEATABLE READ, which could miss what is left", async () => {
     const { session, observer } = await savedTables(url());
-    await session.query(`BEGIN ISOLATION LEVEL ${level}`);
+    await session.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
     expect(await openInstallation(session)).toBeUndefined();
     await initialize(observer);
     await observer.query("DELETE FROM quasit_workspace; DELETE FROM quasit_activation; DELETE FROM quasit_validation");

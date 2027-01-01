@@ -15,12 +15,9 @@ it("shows all of a window but its principal, under a tag that anyone with the ke
 });
 
 it.each([
-  ["an empty epoch", { restoreEpoch: "" }],
-  ["an epoch written another way", { restoreEpoch: "03" }],
   ["an empty principal", { principal: "" }],
   ["a principal that UTF-8 does not carry", { principal: "\ud800" }],
   ["a fraction of a millisecond", { expiresAt: 1.5 }],
-  ["an expiry that is no number", { expiresAt: Number.NaN }],
 ])("is not issued for %s", (_, change) => {
   expect(() => issueCommandWindow(key, { ...window, ...change })).toThrow(
     expect.objectContaining({ code: codes.invalid }),

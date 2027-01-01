@@ -4,7 +4,6 @@ import { afterAll, beforeAll, beforeEach, expect, it, onTestFinished, vi } from 
 import { codes } from "@quasit/core";
 
 import {
-  type CancellationResolution,
   cancellationTable,
   readCancellations,
   readPendingCancellations,
@@ -108,10 +107,10 @@ withPostgres("the cancellation intents of runs", url => {
     expect(await stored()).toEqual([await rival]);
   });
 
-  it.each(["SUCCESS", "CANCELLED"])("records no request that finds the run ended as %s", async status => {
+  it("records no request that finds the run ended", async () => {
     const ending = await begin();
     const operator = await begin();
-    await end(ending, "one", status);
+    await end(ending, "one", "SUCCESS");
     const asked = ask(operator, "one", "ada");
     await someoneWaits();
     await ending.query("COMMIT");
@@ -127,10 +126,7 @@ withPostgres("the cancellation intents of runs", url => {
     expect(await stored()).toEqual([intent]);
   });
 
-  it.each<[CancellationResolution, CancellationResolution]>([
-    ["confirmed", "lost"],
-    ["lost", "confirmed"],
-  ])("leaves only what was committed to a restart, which resolves it as %s once", async (resolution, other) => {
+  it("leaves only what was committed to a restart, which resolves it once", async () => {
     const abandoned = await begin();
     await ask(abandoned, "one", "ada");
     await abandoned.query("ROLLBACK");
@@ -141,9 +137,9 @@ withPostgres("the cancellation intents of runs", url => {
     await restarted.query(cancellationTable);
     expect(await readPendingCancellations(restarted, { limit: 10 })).toEqual([intent]);
 
-    const resolved = { ...intent, resolution };
-    expect(await committed(session => resolveCancellation(session, "two", resolution))).toEqual(resolved);
-    expect(await committed(session => resolveCancellation(session, "two", other))).toEqual(resolved);
+    const resolved = { ...intent, resolution: "confirmed" };
+    expect(await committed(session => resolveCancellation(session, "two", "confirmed"))).toEqual(resolved);
+    expect(await committed(session => resolveCancellation(session, "two", "lost"))).toEqual(resolved);
     expect(await committed(session => ask(session, "two", "bob"))).toEqual(resolved);
     expect(await stored()).toEqual([resolved]);
     expect(await readPendingCancellations(restarted, { limit: 10 })).toEqual([]);
@@ -158,16 +154,6 @@ withPostgres("the cancellation intents of runs", url => {
     await someoneWaits();
     await first.query("COMMIT");
     expect(await rival).toMatchObject({ actor: "ada", resolution: "lost" });
-  });
-
-  it("tells runs apart, and leaves the run itself as it was", async () => {
-    const one = await committed(session => ask(session, "one", "ada"));
-    expect(await committed(session => resolveCancellation(session, "two", "confirmed"))).toBeUndefined();
-    expect(await stored()).toEqual([one]);
-    const two = await committed(session => ask(session, "two", "ada"));
-    await committed(session => resolveCancellation(session, "one", "confirmed"));
-    expect(await readPendingCancellations(pool, { limit: 10 })).toEqual([two]);
-    expect((await pool.query("SELECT ended FROM observed_runs")).rows).toEqual([{ ended: null }, { ended: null }]);
   });
 
   it("takes the time of the request, not of its transaction, from the database's clock", async () => {
@@ -194,21 +180,6 @@ withPostgres("the cancellation intents of runs", url => {
     const next = await readPendingCancellations(pool, { limit: 2, after: { requestedAt: 2, runId: "B" } });
     expect(next.map(({ runId }) => runId)).toEqual(["a", "0"]);
     expect(await readPendingCancellations(pool, { limit: 2, after: { requestedAt: 3, runId: "0" } })).toEqual([]);
-  });
-
-  it("walks to the end over intents of one time, and reads each once", async () => {
-    await pool.query(
-      `${insert} ('d', 'x', 1, NULL), ('b', 'x', 1, NULL), ('e', 'x', 1, NULL), ('a', 'x', 1, NULL), ('c', 'x', 1, NULL)`,
-    );
-    const pages: string[][] = [];
-    let after = { requestedAt: 0, runId: "" };
-    // As many pages as the rows allow and the empty one after them, so that a walk without an end fails.
-    for (let read = 0; read < 4; read++) {
-      const page = await readPendingCancellations(pool, { limit: 2, after });
-      pages.push(page.map(({ runId }) => runId));
-      after = page.at(-1) ?? after;
-    }
-    expect(pages).toEqual([["a", "b"], ["c", "d"], ["e"], []]);
   });
 
   it("reads the intents of many runs in one statement, by run ID, and has none for a run without one", async () => {

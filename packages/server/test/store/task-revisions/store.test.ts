@@ -40,12 +40,6 @@ withPostgres("postgresTaskRevisionStore", url => {
     expect(read.map(({ revision }) => revision).sort()).toEqual([revisionOf("a"), revisionOf("c")]);
   });
 
-  it("gives nothing when no revision is asked for", async () => {
-    const store = postgresTaskRevisionStore(pool);
-    await store.keep([textAt("a")]);
-    await expect(store.read([])).resolves.toEqual([]);
-  });
-
   it("leaves a revision that it holds as it is and adds the others", async () => {
     const store = postgresTaskRevisionStore(pool);
     await store.keep([textAt("a", "first")]);

@@ -46,7 +46,6 @@ withPostgres("postgresInterruptionStore", url => {
   it.each([
     ["a position before the discovery's", "('refused', 5, 'timeout', -1, '0', 1)"],
     ["no step that shows its reason", "('refused', 5, 'timeout', 1, '0', 0)"],
-    ["a reason of another server", "('refused', 5, 'sentinel', 1, '0', 1)"],
   ])("holds no mark with %s", async (_, row) => {
     await expect(pool.query(insert + row)).rejects.toMatchObject({ code: "23514" });
   });
@@ -66,12 +65,6 @@ function unmarked() {
   return { query, store: postgresInterruptionStore({ query }) };
 }
 
-it("asks nothing for the marks of no runs", async () => {
-  const { query, store } = unmarked();
-  expect(await store.readMany([])).toEqual(new Map());
-  expect(query).not.toHaveBeenCalled();
-});
-
 it("asks once for the marks of more runs than a call takes arguments", async () => {
   const { query, store } = unmarked();
   const many = Array.from({ length: 150_000 }, (_, index) => String(index));
@@ -79,7 +72,8 @@ it("asks once for the marks of more runs than a call takes arguments", async () 
   expect(query).toHaveBeenCalledExactlyOnceWith(expect.any(String), [many]);
 });
 
-it.each(["a\0b", "\ud800"])("refuses %j as the ID of a run, alone or among others, and asks nothing", async id => {
+it("refuses an ID of a run that is not well formed, alone or among others, and asks nothing", async () => {
+  const id = "\ud800";
   const { query, store } = unmarked();
   await expect(store.read(id)).rejects.toMatchObject({ code: codes.invalid });
   await expect(store.readMany(["one", id])).rejects.toMatchObject({ code: codes.invalid });

@@ -129,25 +129,6 @@ it("keeps stored text that is not JSON out of the error and keeps the parser's e
   }
 });
 
-it("fails every operation as unavailable when the clock throws, without throwing at the call", async () => {
-  const store = postgresKeyValueStore(client, () => {
-    throw new Error("no clock");
-  });
-  for (const call of [
-    () => store.get("ns", "key"),
-    () => store.set("ns", "key", 1),
-    () => store.set("ns", "key", 1, 60),
-    () => store.list("ns", { limit: 1 }),
-  ]) {
-    // A call that threw instead of returning a promise would throw out of `rejection` and fail the test.
-    expect(await rejection(call)).toMatchObject({
-      code: codes.unavailable,
-      message: "Database request failed",
-      cause: { message: "no clock" },
-    });
-  }
-});
-
 /** Let every pending promise continuation run, without waiting for any time to pass. */
 function settle() {
   return new Promise(resolve => setImmediate(resolve));

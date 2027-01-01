@@ -4,6 +4,19 @@ import type { TriggerStore } from "@quasit/core";
 
 const state = { cursor: { after: [1, 2] }, polledAt: 10 };
 
+/** The part that a store with several connections can fail where one with a single connection cannot. */
+export function keepsTheLastWrite(setup: () => TriggerStore | Promise<TriggerStore>) {
+  it("keeps the last of several set calls for one trigger that were not awaited", async () => {
+    const store = await setup();
+    // Many rounds, so a store that lets the writes race loses the last one at least once.
+    for (let round = 0; round < 50; round++) {
+      const writes = Array.from({ length: 20 }, (_, i) => store.set("flow#claim", { cursor: [round, i], polledAt: i }));
+      await Promise.all(writes);
+      expect(await store.get("flow#claim")).toEqual({ cursor: [round, 19], polledAt: 19 });
+    }
+  });
+}
+
 /** Supply a fresh store per test. Adapters may use Vitest cleanup hooks for temporary resources. */
 export function triggerStoreContract(setup: () => TriggerStore | Promise<TriggerStore>) {
   it("reads an unknown trigger as undefined and round-trips a stored state", async () => {
@@ -40,15 +53,7 @@ export function triggerStoreContract(setup: () => TriggerStore | Promise<Trigger
     expect(await store.get("flow#claim")).toEqual(state);
   });
 
-  it("keeps the last of several set calls for one trigger that were not awaited", async () => {
-    const store = await setup();
-    // Many rounds, so a store that lets the writes race loses the last one at least once.
-    for (let round = 0; round < 50; round++) {
-      const writes = Array.from({ length: 20 }, (_, i) => store.set("flow#claim", { cursor: [round, i], polledAt: i }));
-      await Promise.all(writes);
-      expect(await store.get("flow#claim")).toEqual({ cursor: [round, 19], polledAt: 19 });
-    }
-  });
+  keepsTheLastWrite(setup);
 
   it("keeps each trigger's state separate", async () => {
     const store = await setup();

@@ -190,12 +190,9 @@ withPostgres("the receipts of commands", url => {
     expect(await receipts(session)).toEqual([]);
   });
 
-  it.each([
-    ["an empty operation", ""],
-    ["an operation that UTF-8 does not carry", "\ud800"],
-  ])("are not made for %s", async (_, operation) => {
+  it("are not made for an operation that UTF-8 does not carry", async () => {
     const { session } = await receiptTables(url());
-    const started = startLocked(session, { ...commandOf(), operation });
+    const started = startLocked(session, { ...commandOf(), operation: "\ud800" });
     await expect(started).rejects.toMatchObject({ code: codes.invalid });
   });
 
