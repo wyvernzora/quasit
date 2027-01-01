@@ -14,6 +14,7 @@ import type { SavedServices } from "../../../src/api/saved/services.js";
 import { saveContextOf } from "../../../src/saved/check/rules.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
 import type { PreparedSave } from "../../../src/saved/save/prepare.js";
+import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { draftInserts } from "../../../src/store/saved/draft/write.js";
 import { heldResponse } from "../api-document.js";
@@ -61,16 +62,16 @@ async function listening(app: App) {
 interface Given {
   readonly heads: WorkspaceHeads;
   /** The examples give no driver, and no tools. */
-  readonly tasks: readonly Omit<SavedTask, "driver" | "tools">[];
+  readonly tasks: readonly (Omit<SavedTask, "driver" | "tools"> & { readonly tools?: readonly LinkedBinding[] })[];
   readonly cases?: readonly { readonly caseId: string; readonly versionId: string }[];
 }
 
 /** Put the workspace in the state that an example is given, under the IDs that it has there. */
 export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
   const { members, authored } = stored({
-    tasks: tasks.map(({ taskId, versionId, name, source, options, ...contract }) => ({
+    tasks: tasks.map(({ taskId, versionId, name, source, options, tools = [], ...contract }) => ({
       ...{ id: taskId, version: versionId, name, source, options, contract },
-      tools: [],
+      tools,
     })),
     cases: cases.map(({ caseId, versionId, ...one }) => ({ ...one, id: caseId, version: versionId })) as never,
   });

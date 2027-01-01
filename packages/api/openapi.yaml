@@ -1423,6 +1423,45 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/draft/saves:
+    post:
+      operationId: saveDraft
+      x-internal: true
+      summary: Save edits of tasks and test cases to the Draft, all of them or none
+      description: >
+        Carries out one command. It says what its author saw, and is refused as `conflict` when
+        that has changed since. Nothing is published or run, and a check of the new Draft begins
+        by itself. Send a request again byte for byte, under the same `requestId`, when it is not
+        known what came of it: a command that was carried out answers its first result. It can
+        have been carried out where the answer is `forbidden`, `expired`, `internal`, `busy`,
+        `unavailable` or `timeout`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SaveRequest' }
+      responses:
+        '200':
+          description: The command was carried out, now or when it came first.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SaveCompleted' }
+        '202':
+          description: >
+            A command with this ID has begun and has no result yet. Send the same request again.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandPending' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '409': { $ref: '#/components/responses/SavedConflict' }
+        '410': { $ref: '#/components/responses/SavedExpired' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '422': { $ref: '#/components/responses/SavedRejected' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
 components:
   parameters:
     RunId:
@@ -2749,6 +2788,516 @@ components:
           type: number
           description: By the clock of the database, in milliseconds since the Unix epoch.
         message: { type: string, description: What was said with a publication or a rollback. }
+    SaveRequest:
+      type: object
+      description: Edits of the Draft, with what their author saw.
+      additionalProperties: false
+      required:
+        - installationId
+        - restoreEpoch
+        - requestId
+        - draftSeq
+        - codeSeq
+        - versions
+        - reads
+        - absentNames
+        - edits
+      properties:
+        installationId: { $ref: '#/components/schemas/SavedId' }
+        restoreEpoch: { $ref: '#/components/schemas/Sequence' }
+        requestId:
+          type: string
+          description: >
+            The `requestWindow` of a read, a dot and a nonce of 1 to 128 letters, digits, `_` and
+            `-`. Each command has a nonce of its own, and a retry has the same.
+        draftSeq: { $ref: '#/components/schemas/Sequence' }
+        codeSeq: { $ref: '#/components/schemas/Sequence' }
+        versions:
+          type: array
+          description: The version that was seen of each member that is edited.
+          items: { $ref: '#/components/schemas/SavedOriginal' }
+        reads:
+          type: array
+          description: The version that was seen of each other member that the edits rest on.
+          items: { $ref: '#/components/schemas/SavedOriginal' }
+        absentNames:
+          type: array
+          description: Names that no task had.
+          items: { $ref: '#/components/schemas/SavedId' }
+        edits:
+          type: array
+          description: >
+            They are carried out together. Two that decide the same of one member are refused.
+          minItems: 1
+          # With the bound on each saved text, which an edit reads whole, it bounds how long one
+          # request holds the event loop.
+          maxItems: 200
+          items: { $ref: '#/components/schemas/SaveEdit' }
+    SavedOriginal:
+      oneOf:
+        - { $ref: '#/components/schemas/TaskOriginal' }
+        - { $ref: '#/components/schemas/CaseOriginal' }
+    TaskOriginal:
+      type: object
+      additionalProperties: false
+      required: [taskId, versionId]
+      properties:
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        versionId: { $ref: '#/components/schemas/SavedId' }
+    CaseOriginal:
+      type: object
+      additionalProperties: false
+      required: [caseId, versionId]
+      properties:
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        versionId: { $ref: '#/components/schemas/SavedId' }
+    SaveEdit:
+      type: object
+      description: One edit, with the members of the schema that its `op` names.
+      oneOf:
+        - { $ref: '#/components/schemas/CreateTaskEdit' }
+        - { $ref: '#/components/schemas/EditTaskEdit' }
+        - { $ref: '#/components/schemas/ReplaceEdit' }
+        - { $ref: '#/components/schemas/RenameTaskEdit' }
+        - { $ref: '#/components/schemas/DeleteTaskEdit' }
+        - { $ref: '#/components/schemas/DiscardTaskEdit' }
+        - { $ref: '#/components/schemas/CreateCaseEdit' }
+        - { $ref: '#/components/schemas/EditCaseEdit' }
+        - { $ref: '#/components/schemas/RenameCaseEdit' }
+        - { $ref: '#/components/schemas/MoveCaseEdit' }
+        - { $ref: '#/components/schemas/DeleteCaseEdit' }
+        - { $ref: '#/components/schemas/DiscardCaseEdit' }
+        - { $ref: '#/components/schemas/DiscardDraftEdit' }
+      discriminator: { propertyName: op }
+    CreateTaskEdit:
+      type: object
+      description: Creates a task.
+      additionalProperties: false
+      required: [op, name, source]
+      properties:
+        op: { type: string, const: createTask }
+        name: { $ref: '#/components/schemas/SavedId' }
+        driver: { $ref: '#/components/schemas/TaskDriver' }
+        source: { type: string }
+        options: { type: string }
+        description: { type: string }
+        inputSchemaText: { type: string }
+        outputSchemaText: { type: string }
+        limitsText: { type: string }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/ToolEdit' }
+    EditTaskEdit:
+      type: object
+      description: Replaces each field that is given. The tools are the whole list.
+      additionalProperties: false
+      required: [op, taskId]
+      minProperties: 3
+      properties:
+        op: { type: string, const: editTask }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        driver: { $ref: '#/components/schemas/TaskDriver' }
+        source: { type: string }
+        options: { type: string }
+        description: { type: string }
+        inputSchemaText: { type: string }
+        outputSchemaText: { type: string }
+        limitsText: { type: string }
+        tools:
+          type: array
+          items: { $ref: '#/components/schemas/ToolEdit' }
+    ReplaceEdit:
+      type: object
+      description: Puts a text in place of the only `oldText` in the source. Each is taken as it is written.
+      additionalProperties: false
+      required: [op, taskId, oldText, newText]
+      properties:
+        op: { type: string, const: replace }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        oldText: { type: string, minLength: 1 }
+        newText: { type: string }
+    RenameTaskEdit:
+      type: object
+      description: Gives a task another name.
+      additionalProperties: false
+      required: [op, taskId, name]
+      properties:
+        op: { type: string, const: renameTask }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        name: { $ref: '#/components/schemas/SavedId' }
+    # `confirm` is not required in an edit, so that its absence has a reason of its own.
+    DeleteTaskEdit:
+      type: object
+      description: Removes a task with its cases.
+      additionalProperties: false
+      required: [op, taskId, cases]
+      properties:
+        op: { type: string, const: deleteTask }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        cases:
+          type: array
+          description: Every case that the task has in the Draft.
+          items: { $ref: '#/components/schemas/CaseOriginal' }
+        confirm:
+          type: boolean
+          description: Has to be true. What was never published can be impossible to recover.
+    DiscardTaskEdit:
+      type: object
+      description: Puts the live version of a task in place of its own, or removes it where none is live.
+      additionalProperties: false
+      required: [op, taskId, liveVersionId, cases]
+      properties:
+        op: { type: string, const: discardTask }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        liveVersionId:
+          description: The version that is live, or null where nothing is.
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
+        cases:
+          type: array
+          description: Every case that the task has in the Draft.
+          items: { $ref: '#/components/schemas/CaseOriginal' }
+        confirm:
+          type: boolean
+          description: Has to be true. What was never published can be impossible to recover.
+    CreateCaseEdit:
+      type: object
+      description: Creates a test case.
+      additionalProperties: false
+      required: [op, name, inputText]
+      oneOf:
+        - { required: [taskId], properties: { taskId: { $ref: '#/components/schemas/SavedId' } } }
+        - {
+            required: [taskName],
+            properties: { taskName: { $ref: '#/components/schemas/SavedId' } },
+          }
+      properties:
+        op: { type: string, const: createCase }
+        taskId:
+          $ref: '#/components/schemas/SavedId'
+          description: The task that owns the case from now on.
+        taskName:
+          $ref: '#/components/schemas/SavedId'
+          description: The name of an owner that the same request creates, in place of its ID.
+        name: { $ref: '#/components/schemas/CaseName' }
+        inputText: { type: string }
+        expectedOutputText: { type: string }
+        fixtures:
+          type: array
+          description: The whole list.
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/FixtureEdit' }
+    EditCaseEdit:
+      type: object
+      description: Replaces each field that is given.
+      additionalProperties: false
+      required: [op, caseId]
+      minProperties: 3
+      properties:
+        op: { type: string, const: editCase }
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        inputText: { type: string }
+        expectedOutputText:
+          type: [string, 'null']
+          description: Null to compare no output.
+        fixtures:
+          type: array
+          description: The whole list.
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/FixtureEdit' }
+    RenameCaseEdit:
+      type: object
+      description: Gives a case another name.
+      additionalProperties: false
+      required: [op, caseId, name]
+      properties:
+        op: { type: string, const: renameCase }
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        name: { $ref: '#/components/schemas/CaseName' }
+    MoveCaseEdit:
+      type: object
+      description: Gives a case to another task.
+      additionalProperties: false
+      required: [op, caseId]
+      oneOf:
+        - { required: [taskId], properties: { taskId: { $ref: '#/components/schemas/SavedId' } } }
+        - {
+            required: [taskName],
+            properties: { taskName: { $ref: '#/components/schemas/SavedId' } },
+          }
+      properties:
+        op: { type: string, const: moveCase }
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        taskId:
+          $ref: '#/components/schemas/SavedId'
+          description: The task that owns the case from now on.
+        taskName:
+          $ref: '#/components/schemas/SavedId'
+          description: The name of an owner that the same request creates, in place of its ID.
+    DeleteCaseEdit:
+      type: object
+      description: Removes a case.
+      additionalProperties: false
+      required: [op, caseId]
+      properties:
+        op: { type: string, const: deleteCase }
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        confirm:
+          type: boolean
+          description: Has to be true. What was never published can be impossible to recover.
+    DiscardCaseEdit:
+      type: object
+      description: Puts the live version of a case in place of its own, or removes it where none is live.
+      additionalProperties: false
+      required: [op, caseId, liveVersionId]
+      properties:
+        op: { type: string, const: discardCase }
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        liveVersionId:
+          description: The version that is live, or null where nothing is.
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
+        confirm:
+          type: boolean
+          description: Has to be true. What was never published can be impossible to recover.
+    DiscardDraftEdit:
+      type: object
+      description: Makes the Draft what is live. It is the only edit of its request.
+      additionalProperties: false
+      required: [op, draftId, liveId]
+      properties:
+        op: { type: string, const: discardDraft }
+        draftId: { $ref: '#/components/schemas/SavedId' }
+        liveId: { $ref: '#/components/schemas/SavedId' }
+        confirm:
+          type: boolean
+          description: Has to be true. What was never published can be impossible to recover.
+    CaseName:
+      type: string
+      description: Not blank, and without control characters.
+      maxLength: 120
+      pattern: '^(?=[^]*\S)[^\p{Cc}]+$'
+    ToolEdit:
+      type: object
+      description: >
+        A tool that a task has. `select` chooses what has this name now. `retain` keeps what the
+        tool of this alias led to in the version that was seen.
+      additionalProperties: false
+      required: [alias]
+      oneOf:
+        - { required: [select], properties: { select: { $ref: '#/components/schemas/SavedId' } } }
+        - { required: [retain], properties: { retain: { $ref: '#/components/schemas/SavedId' } } }
+      properties:
+        alias: { type: string, pattern: '^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$' }
+        select: { $ref: '#/components/schemas/SavedId' }
+        retain: { $ref: '#/components/schemas/SavedId' }
+        expected: { $ref: '#/components/schemas/ToolInterface' }
+        with: { $ref: '#/components/schemas/PinnedInput' }
+    FixtureEdit:
+      type: object
+      description: An answer that stands in for calls, with the members that its `kind` names.
+      oneOf:
+        - { $ref: '#/components/schemas/RecordedEdit' }
+        - { $ref: '#/components/schemas/MockEdit' }
+      discriminator: { propertyName: kind }
+    RecordedEdit:
+      type: object
+      description: An answer to this very input.
+      additionalProperties: false
+      required: [kind, inputText, outputText]
+      oneOf:
+        - { required: [select], properties: { select: { $ref: '#/components/schemas/SavedId' } } }
+        - {
+            required: [retain],
+            properties: { retain: { $ref: '#/components/schemas/FixturePlace' } },
+          }
+      properties:
+        kind: { type: string, const: recorded }
+        select:
+          $ref: '#/components/schemas/SavedId'
+          description: Stands in for what has this name now.
+        retain:
+          $ref: '#/components/schemas/FixturePlace'
+          description: Stands in for what the fixture at this place did in the version that was seen.
+        inputText: { type: string }
+        outputText: { type: string }
+    MockEdit:
+      type: object
+      description: An answer to any input that has none recorded.
+      additionalProperties: false
+      required: [kind, outputText]
+      oneOf:
+        - { required: [select], properties: { select: { $ref: '#/components/schemas/SavedId' } } }
+        - {
+            required: [retain],
+            properties: { retain: { $ref: '#/components/schemas/FixturePlace' } },
+          }
+      properties:
+        kind: { type: string, const: mock }
+        select:
+          $ref: '#/components/schemas/SavedId'
+          description: Stands in for what has this name now.
+        retain:
+          $ref: '#/components/schemas/FixturePlace'
+          description: Stands in for what the fixture at this place did in the version that was seen.
+        outputText: { type: string }
+    FixturePlace: { type: integer, minimum: 0, maximum: 999 }
+    SaveCompleted:
+      type: object
+      additionalProperties: false
+      required: [state, requestId, actor, result, heads]
+      properties:
+        state: { type: string, const: completed }
+        requestId: { type: string }
+        actor: { type: string, description: Who sent the command. }
+        result: { $ref: '#/components/schemas/SaveResult' }
+        heads:
+          $ref: '#/components/schemas/WorkspaceHeads'
+          description: As they are now, which can be after later saves.
+        check:
+          $ref: '#/components/schemas/DraftCheckScope'
+          description: The check that is under way, which can be of a later Draft.
+    CommandPending:
+      type: object
+      additionalProperties: false
+      required: [state, requestId, heads]
+      properties:
+        state: { type: string, const: pending }
+        requestId: { type: string }
+        heads: { $ref: '#/components/schemas/WorkspaceHeads' }
+    SaveResult:
+      type: object
+      description: >
+        What the save did. Every retry gets the same, whatever was saved since. It has nothing of
+        what was written but the names.
+      additionalProperties: false
+      required:
+        - draftId
+        - tasks
+        - cases
+        - removedTasks
+        - removedCases
+        - diagnostics
+        - omittedDiagnostics
+      properties:
+        draftId:
+          $ref: '#/components/schemas/SavedId'
+          description: The Draft as the save left it, also where it changed nothing.
+        tasks:
+          type: array
+          description: Those that the save changed, under their new versions.
+          items:
+            type: object
+            additionalProperties: false
+            required: [taskId, versionId, name]
+            properties:
+              taskId: { $ref: '#/components/schemas/SavedId' }
+              versionId: { $ref: '#/components/schemas/SavedId' }
+              name: { type: string }
+        cases:
+          type: array
+          items: { $ref: '#/components/schemas/CaseVersion' }
+        removedTasks:
+          type: array
+          items: { $ref: '#/components/schemas/SavedId' }
+        removedCases:
+          type: array
+          items: { $ref: '#/components/schemas/SavedId' }
+        diagnostics:
+          type: array
+          description: What the author still has to correct. It did not keep the save back.
+          items: { $ref: '#/components/schemas/SavedDiagnostic' }
+        omittedDiagnostics: { type: integer, description: How many more there are. }
+    SavedDiagnostic:
+      type: object
+      additionalProperties: false
+      required: [subject, code, message]
+      properties:
+        subject:
+          type: object
+          description: The field of a task or a case that it is about, or the workspace.
+          additionalProperties: false
+          required: [kind]
+          properties:
+            kind: { type: string, enum: [task, case, workspace] }
+            taskId: { $ref: '#/components/schemas/SavedId' }
+            caseId: { $ref: '#/components/schemas/SavedId' }
+            field: { type: string }
+            fixture: { type: integer, description: Its place among the fixtures of the case. }
+            part: { type: string, enum: [target, inputText, outputText] }
+        code: { type: string }
+        message: { type: string, description: It quotes nothing of what was written. }
+        pointer: { type: string, description: 'Where in the JSON of the field, as a JSON Pointer.' }
+        line: { type: integer }
+        column: { type: integer }
+    DraftCheckScope:
+      type: object
+      description: >
+        What the check that follows a save looks at. It is no check of the whole Draft unless
+        `isWhole` says so.
+      additionalProperties: false
+      required: [snapshotId, draftSeq, isWhole, changed, callers]
+      properties:
+        snapshotId: { $ref: '#/components/schemas/SavedId' }
+        draftSeq: { $ref: '#/components/schemas/Sequence' }
+        isWhole:
+          { type: boolean, description: Whether it is of every task. The lists are then empty. }
+        changed:
+          type: array
+          description: The tasks that saves changed since the last check.
+          items: { $ref: '#/components/schemas/SavedId' }
+        callers:
+          type: array
+          description: The tasks that call those.
+          items: { $ref: '#/components/schemas/SavedId' }
+    FailedPrecondition:
+      type: object
+      description: >
+        The first thing that is not as the author saw it, or that an edit cannot be applied to as
+        it is.
+      additionalProperties: false
+      required: [precondition]
+      properties:
+        precondition:
+          type: string
+          description: >
+            A head, or the `version` of a member that is edited, `read` or live. `absentName` and
+            `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a
+            replacement whose `oldText` is not there exactly once. `textBytes` is a text that is
+            too large. `unchanged` is something that was changed since, though it can look the
+            same again.
+          enum:
+            - draftSeq
+            - codeSeq
+            - draftId
+            - liveId
+            - version
+            - read
+            - liveVersion
+            - absentName
+            - absentCaseName
+            - caseInventory
+            - oneMatch
+            - textBytes
+            - unchanged
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        caseId: { $ref: '#/components/schemas/SavedId' }
+        name: { type: string }
+        edit: { type: integer, description: The place of the edit in the request. }
+        matches: { type: integer }
+        field: { type: string }
+        guard:
+          type: array
+          description: What was changed, as its kind and then its IDs and its name.
+          items: { type: string }
+        expected:
+          type: [string, 'null']
+          description: What the author saw. Null is a member that is not there.
+        actual:
+          type: [string, 'null']
+          description: What is there now, or for a name what has it.
+        cases:
+          type: array
+          description: The cases that the task has now.
+          items: { $ref: '#/components/schemas/CaseOriginal' }
     SavedFailure:
       type: object
       description: >
@@ -2765,6 +3314,7 @@ components:
             - not_found
             - method_not_allowed
             - conflict
+            - expired
             - limit
             - unsupported_media_type
             - rejected
@@ -2782,6 +3332,19 @@ components:
             - repeated_name
             - malformed
             - aborted
+            - duplicate
+            - contradictory
+            - unlisted
+            - unconfirmed
+            - inexact_number
+            - unknown_task
+            - ownerless
+            - reserved_name
+            - installation
+            - restore_epoch
+            - reused
+            - not_one_match
+            - text_too_large
             - stale
             - selection_too_large
         pointer:
@@ -2789,6 +3352,9 @@ components:
           description: >
             The part of the body at fault, as a JSON Pointer of names that this document
             declares.
+        requestId:
+          { type: string, description: Of a command that conflicts or leaves too large a text. }
+        failed: { $ref: '#/components/schemas/FailedPrecondition' }
         heads: { $ref: '#/components/schemas/WorkspaceHeads' }
   responses:
     Invalid:
@@ -2841,7 +3407,7 @@ components:
     SavedInvalid:
       description: >
         `invalid`: the body is not read, or the request does not have the form that this document
-        gives it. The `reason` is `malformed`, `repeated_name` or `aborted`.
+        gives it. The `reason` says which, and the `pointer` where.
       content: &savedFailure
         application/json:
           schema: { $ref: '#/components/schemas/SavedFailure' }
@@ -2856,7 +3422,16 @@ components:
       description: '`not_found`: something that the request names is not there.'
       content: *savedFailure
     SavedConflict:
-      description: '`conflict`: what the request goes by has changed. The answer has the heads as they are now.'
+      description: >
+        `conflict`: `stale` is a request that goes by something which has changed: read again.
+        `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have
+        the heads as they are now. The others have none: `installation` and `restore_epoch` are
+        requests for another one, and `reused` is an ID that was used for another command.
+      content: *savedFailure
+    SavedExpired:
+      description: >
+        `expired`: the time to send this command is over, and nothing is known of it any more. It
+        may have been carried out. Read the workspace again.
       content: *savedFailure
     SavedLimit:
       description: >
@@ -2872,7 +3447,9 @@ components:
       description: >
         `rejected`: the request is well-formed, and cannot be carried out for what it asks.
         `selection_too_large` is a read whose tasks and cases have more than 16 MiB together. Ask for
-        fewer at once.
+        fewer at once. `text_too_large` is an edit that leaves a text larger than one may be, with the
+        heads as they are now. `reserved_name` is a task that would have the name of a built-in tool
+        or one that begins with the name of a connection and a slash, also where no edit gave it.
       content: *savedFailure
     SavedInternal:
       description: '`internal`: something unexpected failed.'

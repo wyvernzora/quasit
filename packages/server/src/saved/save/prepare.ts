@@ -2,7 +2,7 @@ import type { Identity } from "../changes/protected.js";
 import type { SaveCommand } from "../commands/accept.js";
 import type { Digest } from "../identity/ids.js";
 
-import { takenName } from "./collisions.js";
+import { refuseReservedNames, takenName } from "./collisions.js";
 import { snapshotIdOf } from "./derived-id.js";
 import { applyEdits } from "./edits.js";
 import { guardedIdentities } from "./guards.js";
@@ -46,6 +46,7 @@ export function prepareSave(command: SaveCommand, observed: Observed): SavePrepa
   if (failed) {
     return { state: "conflict", requestId: request.requestId, failed };
   }
+  refuseReservedNames(proposed, request, context);
   const versions = versionsOf(proposed, observed, command.idSeed);
   const { members } = versions;
   const digest = membershipDigest(members);

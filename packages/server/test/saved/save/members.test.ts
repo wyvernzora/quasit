@@ -167,6 +167,23 @@ it.each([
   await expect(prepare({ versions: [taskAt("a")], edits }, observe(draft))).rejects.toMatchObject({ reason });
 });
 
+it.each<[string, readonly unknown[], object, string]>([
+  ["a new task the name of a built-in tool", [create, { ...create, name: "kv/get" }], {}, "/edits/1/name"],
+  ["a task a name inside a connection", [{ op: "renameTask", taskId: "a", name: "mail/x" }], {}, "/edits/0/name"],
+  [
+    "no name, beside a task inside a later connection",
+    [create],
+    { tasks: [...tasks, { id: "e", name: "mail/x" }] },
+    "",
+  ],
+])("refuses edits that give %s", async (_case, edits, given, pointer) => {
+  const context = { builtins: [{ id: id("k"), name: "kv/get" }], connections: [{ id: id("m"), name: "mail" }] };
+  const sent = { versions: [taskAt("a")], edits };
+  await expect(prepare(sent, observe({ ...draft, ...given, context }))).rejects.toMatchObject({
+    ...{ name: "SaveRefusal", reason: "reserved_name", pointer },
+  });
+});
+
 it("lets two tasks change names in one request", async () => {
   const edits = [
     { op: "renameTask", taskId: id("a"), name: "two" },

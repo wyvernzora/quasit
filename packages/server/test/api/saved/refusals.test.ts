@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { expect, it, test, vi } from "vitest";
 
-import { wholeDocument } from "@quasit/api/internal";
+import { type SavedFailure, wholeDocument } from "@quasit/api/internal";
 
 import { failures } from "../../../src/api/saved/failures.js";
 import { refuse } from "../../../src/api/saved/answer.js";
 import { apiServer } from "../../support/api-workspace.js";
 import { apiWorkspace, posted } from "../../support/saved/api.js";
+import { requestText } from "../../support/saved/saving.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -17,6 +18,7 @@ const gets = unserved.flatMap(([path, item]) => ("get" in item ? [path] : []));
 /** A body for each operation that reads one. */
 const bodies: Readonly<Record<string, object>> = {
   "/v2/workspace/read": { taskIds: [], caseIds: [], names: [] },
+  "/v2/draft/saves": JSON.parse(requestText({ edits: [{ op: "createTask", name: "one", source: "" }] })) as object,
 };
 
 /** What a caller gets for each reason of a service. */
@@ -30,8 +32,23 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   aborted: [400, "invalid", "aborted"],
   busy: [503, "busy"],
   unauthorized: [403, "forbidden"],
+  duplicate: [400, "invalid", "duplicate"],
+  contradictory: [400, "invalid", "contradictory"],
+  unlisted: [400, "invalid", "unlisted"],
+  unconfirmed: [400, "invalid", "unconfirmed"],
+  inexact_number: [400, "invalid", "inexact_number"],
+  invalid: [400, "invalid", "malformed"],
+  unknown_task: [422, "rejected", "unknown_task"],
+  ownerless: [422, "rejected", "ownerless"],
+  reserved_name: [422, "rejected", "reserved_name"],
+  installation: [409, "conflict", "installation"],
+  restoreEpoch: [409, "conflict", "restore_epoch"],
+  conflict: [409, "conflict", "reused"],
+  expired: [410, "expired"],
   unknown: [404, "not_found"],
   stale: [409, "conflict", "stale"],
+  oneMatch: [409, "conflict", "not_one_match"],
+  textBytes: [422, "rejected", "text_too_large"],
   selection_too_large: [422, "rejected", "selection_too_large"],
 };
 
@@ -39,8 +56,9 @@ test("each reason of a service has its status and its body", async () => {
   const app = new Hono().get("/:reason", c => refuse(c, failures[c.req.param("reason") as keyof typeof failures]));
   for (const [name, [status, code, reason]] of Object.entries(answers)) {
     const response = await app.request(`/${name}`);
-    const body: unknown = await response.json();
+    const { pointer, ...body } = (await response.json()) as SavedFailure;
     expect([name, response.status, body]).toEqual([name, status, { code, ...(reason && { reason }) }]);
+    expect(pointer).toBe(name === "invalid" ? "/requestId" : undefined);
   }
 });
 
@@ -102,6 +120,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     const fails = () => Promise.reject(new Error("fake secret s3cr3t in /home/someone/.config"));
     const yes = () => Promise.resolve(true);
     const app = appWith({
+      installationId: "i1",
       saving: { ...services.saving, decide: fails, reads: { query: fails }, maySave: yes },
       rules: { ...services.rules, mayCheck: yes },
     });
@@ -119,7 +138,9 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
     ];
     const calls = [...written, ...logged].flatMap(spy => spy.mock.calls);
     vi.restoreAllMocks();
-    expect(new Set(received.map(body => JSON.stringify(body)))).toEqual(new Set(['{"code":"unavailable"}']));
+    expect(new Set(received.map(body => JSON.stringify(body)))).toEqual(
+      new Set(['{"code":"unavailable"}', '{"code":"internal"}']),
+    );
     expect(calls).toEqual([]);
   });
 });

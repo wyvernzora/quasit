@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `conflict`: what the request goes by has changed. The answer has the heads as they are now.
+ * `conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, and `reused` is an ID that was used for another command.
  */
 export type SavedConflictResponse = SavedFailure;

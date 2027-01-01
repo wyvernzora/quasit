@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `rejected`: the request is well-formed, and cannot be carried out for what it asks. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together. Ask for fewer at once.
+ * `rejected`: the request is well-formed, and cannot be carried out for what it asks. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together. Ask for fewer at once. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `reserved_name` is a task that would have the name of a built-in tool or one that begins with the name of a connection and a slash, also where no edit gave it.
  */
 export type SavedRejectedResponse = SavedFailure;

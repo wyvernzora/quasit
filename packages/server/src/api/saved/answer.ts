@@ -15,6 +15,7 @@ export const statuses = {
   not_found: 404,
   method_not_allowed: 405,
   conflict: 409,
+  expired: 410,
   limit: 413,
   unsupported_media_type: 415,
   rejected: 422,

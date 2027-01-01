@@ -7,4 +7,4 @@
  * OpenAPI spec version: 0.0.0
  */
 
-export type SavedFailureCode = 'invalid' | 'forbidden' | 'not_found' | 'method_not_allowed' | 'conflict' | 'limit' | 'unsupported_media_type' | 'rejected' | 'internal' | 'busy' | 'unavailable' | 'timeout';
+export type SavedFailureCode = 'invalid' | 'forbidden' | 'not_found' | 'method_not_allowed' | 'conflict' | 'expired' | 'limit' | 'unsupported_media_type' | 'rejected' | 'internal' | 'busy' | 'unavailable' | 'timeout';

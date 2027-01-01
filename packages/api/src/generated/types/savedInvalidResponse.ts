@@ -9,6 +9,6 @@
 import type { SavedFailure } from './savedFailure.js';
 
 /**
- * `invalid`: the body is not read, or the request does not have the form that this document gives it. The `reason` is `malformed`, `repeated_name` or `aborted`.
+ * `invalid`: the body is not read, or the request does not have the form that this document gives it. The `reason` says which, and the `pointer` where.
  */
 export type SavedInvalidResponse = SavedFailure;

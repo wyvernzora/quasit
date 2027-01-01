@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { FailedPrecondition } from './failedPrecondition.js';
 import type { SavedFailureCode } from './savedFailureCode.js';
 import type { SavedFailureReason } from './savedFailureReason.js';
 import type { WorkspaceHeads } from './workspaceHeads.js';
@@ -19,5 +20,8 @@ export interface SavedFailure {
   reason?: SavedFailureReason;
   /** The part of the body at fault, as a JSON Pointer of names that this document declares. */
   pointer?: string;
+  /** Of a command that conflicts or leaves too large a text. */
+  requestId?: string;
+  failed?: FailedPrecondition;
   heads?: WorkspaceHeads;
 }

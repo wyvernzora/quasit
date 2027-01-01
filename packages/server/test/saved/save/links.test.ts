@@ -84,14 +84,8 @@ it("refuses to keep a link that the original does not have", async () => {
   await expect(refused).rejects.toMatchObject({ reason: "malformed", pointer: "/edits/0/tools" });
 });
 
-it.each([
-  [
-    "a connection that core would not register",
-    { connections: [{ id: id("c"), name: "a/b" }] },
-    "empty or has a slash",
-  ],
-  ["a task named as a built-in tool", { builtins: [{ id: id("k"), name: "kv/get" }] }, "Duplicate tool name: kv/get"],
-])("refuses a set with %s, also when nothing uses it", async (_case, context, message) => {
+it("refuses a connection that core would not register, also when nothing uses it", async () => {
   const edits = [{ op: "createTask", name: "kv/get", source: "" }];
-  await expect(prepare({ edits }, observe({ context }))).rejects.toThrow(message);
+  const context = { connections: [{ id: id("c"), name: "a/b" }] };
+  await expect(prepare({ edits }, observe({ context }))).rejects.toThrow("empty or has a slash");
 });

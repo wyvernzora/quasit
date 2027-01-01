@@ -1,9 +1,13 @@
 import { taskName } from "@quasit/catalog";
 import type { Json } from "@quasit/core";
 
+import { compileWire, wireSchema } from "../../request/wire.js";
+
 import type { Edit, EditCase, EditTask, Original, SaveRequest, ToolEdit } from "./request.js";
 import { SaveRefusal } from "./refusal.js";
-import { isSaveRequest } from "./schema.js";
+
+/** What a schema cannot say is not checked, a missing `confirm` included. */
+const isSaveRequest = compileWire<SaveRequest>(wireSchema("SaveRequest"));
 
 const maxBigint = 2n ** 63n - 1n;
 

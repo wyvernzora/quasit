@@ -476,6 +476,28 @@ call to be made.
 - The result has at most 20 diagnostics of one task or case, and `omittedDiagnostics` counts the others. None of
   them quotes what was written.
 
+### API of saved tasks and cases
+
+`savedApi` in `src/api/saved/app.ts` answers these operations. The server does not mount it yet, so they are marked
+`x-internal` in the API document and `GET /openapi.json` leaves them out.
+
+| Operation                 | Answers                                                                                 |
+| ------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /v2/workspace`       | The heads of Draft and Live and whether the last check was of the present draft         |
+| `POST /v2/workspace/read` | The members of Draft, of Live or of one activation in pages, or named ones in full      |
+| `GET /v2/activations`     | What was live, the latest first, in pages                                               |
+| `POST /v2/draft/saves`    | `200` with the result of the save, `202` while it is not known, `409` with what differs |
+
+- Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
+  before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
+  nothing was saved.
+- A save is bound to the bytes of its body. The same bytes with the same `requestId` get the first result again, and
+  other bytes get `409` with `reused`, also where only white space differs.
+- A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It quotes nothing
+  from the body, and a fault of the server is `internal` without its message.
+- A zero keeps its sign in both directions. Read and write these bodies with the functions of
+  `@quasit/api/internal`, since `JSON.stringify` alone drops it.
+
 ## Preparation of saved tasks
 
 `src/saved/prepare/` turns a version of a task that is stored in Postgres into what a run executes, and

@@ -11,6 +11,10 @@ import type {
 } from './types/checkAnswer.js';
 
 import type {
+  CommandPending
+} from './types/commandPending.js';
+
+import type {
   Draft
 } from './types/draft.js';
 
@@ -113,6 +117,14 @@ import type {
 import type {
   RunWorkflow200
 } from './types/runWorkflow200.js';
+
+import type {
+  SaveCompleted
+} from './types/saveCompleted.js';
+
+import type {
+  SaveRequest
+} from './types/saveRequest.js';
 
 import type {
   SavedWorkspace
@@ -948,5 +960,28 @@ export const listActivations = async (params?: ListActivationsParams, options?: 
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getSaveDraftUrl = () => {
+
+
+
+
+  return `/v2/draft/saves`
+}
+
+/**
+ * Carries out one command. It says what its author saw, and is refused as `conflict` when that has changed since. Nothing is published or run, and a check of the new Draft begins by itself. Send a request again byte for byte, under the same `requestId`, when it is not known what came of it: a command that was carried out answers its first result. It can have been carried out where the answer is `forbidden`, `expired`, `internal`, `busy`, `unavailable` or `timeout`.
+ * @summary Save edits of tasks and test cases to the Draft, all of them or none
+ */
+export const saveDraft = async (saveRequest: SaveRequest, options?: Parameters<typeof send>[1]): Promise<SaveCompleted | CommandPending> => {
+
+  return send<SaveCompleted | CommandPending>(getSaveDraftUrl(),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', saveRequest, options?.headers)
   }
 );}

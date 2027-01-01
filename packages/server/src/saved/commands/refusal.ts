@@ -12,6 +12,7 @@ const refusals = {
   unconfirmed: "Confirm the removal: what was never published can be impossible to recover",
   unknown_task: "The request to save has a case for a task that it does not create",
   ownerless: "The request to save leaves a case without its task",
+  reserved_name: "The request to save leaves a task with the name of a tool that is no task",
   /** An integer in a pin beyond what a double holds exactly, which would be saved as a number near it. */
   inexact_number: "A pin has an integer that is too large to be kept exactly. Write it as a string",
   installation: "The request to save is for another installation",
@@ -21,7 +22,8 @@ export type SaveRefusalReason = keyof typeof refusals;
 
 /**
  * Why a request to save is refused for what it asks, not for something that the draft has in another version. Whether a
- * case is left without its task can depend on the draft all the same. It quotes nothing of the request.
+ * case is left without its task, or a name is that of a tool, can depend on what is there all the same. It quotes
+ * nothing of the request.
  */
 export class SaveRefusal extends QuasitError {
   override name = "SaveRefusal";
