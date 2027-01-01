@@ -9,8 +9,17 @@ import { openRecord, type Operation, sealRecord } from "../sealed-record.js";
 import type { FrameBodies, FrameKind } from "./kinds.js";
 import { checkRules } from "./schemas.js";
 
-/** The version of every kind's schema. Any change to one is another version. */
+/** The version of every kind's schema but `run`. Any change to one of these is another version of them all. */
 export const frameVersion = 9;
+
+/**
+ * That of a run of saved tasks, whose argument is read for as long as the run is kept. It changes only with the schema
+ * of `run` itself, which shares parts with others, or with the form that all frames have.
+ */
+const savedRunVersion = 1;
+
+/** The one version in which frames of a kind are sealed and opened. */
+export const versionOf = (kind: FrameKind) => (kind === "run" ? savedRunVersion : frameVersion);
 
 /** Which frame: its kind, and the path of the call it belongs to. */
 export interface FrameHead<K extends FrameKind> {
@@ -38,7 +47,7 @@ export interface FrameSealing {
 
 /** Where a frame is sealed for, and how. */
 function sealingOf({ kind, path, operation }: FrameHead<FrameKind>, { keys, lineage, maxBytes }: FrameSealing) {
-  const place = { lineage, path, kind, version: frameVersion, ...(operation && { operation }) };
+  const place = { lineage, path, kind, version: versionOf(kind), ...(operation && { operation }) };
   return { place, keys, maxBytes: kind === "result" ? maxBytes + receiptRoom : maxBytes };
 }
 
@@ -50,7 +59,7 @@ export async function sealFrame<K extends FrameKind>(head: FrameHead<K>, body: F
 
 /** The text of a frame that can be read back. */
 export function frameText<K extends FrameKind>({ kind, path }: FrameHead<K>, body: FrameBodies[K], maxBytes: number) {
-  const text = encodeJson({ kind, version: frameVersion, path, body } as unknown as Json, maxBytes);
+  const text = encodeJson({ kind, version: versionOf(kind), path, body } as unknown as Json, maxBytes);
   // The text is what is read back, and it can lack a member that the body has.
   checkRules(kind, parsed(text));
   return text;

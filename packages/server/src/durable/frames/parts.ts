@@ -14,6 +14,13 @@ export const closed = (required: Schema, optional: Schema = {}) => ({
   properties: { ...required, ...optional },
 });
 
+/** The one schema whose `tag` the value has, so that a refusal names that schema's rule. */
+export const tagged = (tag: string, oneOf: readonly Schema[]) => ({
+  type: "object",
+  discriminator: { propertyName: tag },
+  oneOf,
+});
+
 /** A list of which no two items have the same values at all of `keys`, each a member or the path to one. */
 export const listOf = (items: Schema, ...keys: readonly string[]) => ({ type: "array", items, distinct: keys });
 

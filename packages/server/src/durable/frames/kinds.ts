@@ -11,6 +11,8 @@ import type {
 
 import type { LeaseRecord } from "../../engine/tools/private/leases.js";
 
+import type { SavedRunBody } from "./saved-run/body.js";
+
 /** All of a tool but what executes it, so that a saved call can be checked once the tool has changed or is gone. */
 export interface StoredTool {
   readonly contract: Contract;
@@ -172,6 +174,8 @@ export type ResultBody = Recorded<"result"> & {
  */
 export interface FrameBodies {
   readonly envelope: EnvelopeBody;
+  /** What a run of saved tasks is given in place of an envelope. */
+  readonly run: SavedRunBody;
   readonly discovery: DiscoveryBody;
   readonly open: OpenBody;
   readonly enter: Recorded<"enter">;

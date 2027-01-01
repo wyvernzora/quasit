@@ -9,6 +9,7 @@ import { sealRecord } from "../../../src/durable/sealed-record.js";
 import { bare } from "../../support/durable/bare.js";
 import { fakeRing } from "../../support/durable/fake-ring.js";
 import { refusal } from "../../support/durable/refused.js";
+import { liveBody, testBody } from "../../support/saved/made-up-selectors.js";
 
 const sealing = { keys: fakeRing, lineage: "run-1", maxBytes: 100_000 };
 const path = "0/10/2";
@@ -83,6 +84,7 @@ const bodies: { [K in FrameKind]: FrameBodies[K][] } = {
       terms,
     },
   ],
+  run: [liveBody, testBody],
   discovery: [
     { at, listing: [] },
     {

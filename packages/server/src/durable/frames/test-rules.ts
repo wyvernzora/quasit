@@ -13,10 +13,11 @@ const answers = {
   maxContains: 1,
 };
 
-const ceiling = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+export const ceiling = { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+export const maxModelGrants = 1024;
 export const modelGrantList = {
   type: "array",
-  maxItems: 1024,
+  maxItems: maxModelGrants,
   items: closed({
     task: exactName,
     revision: exactName,

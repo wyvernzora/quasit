@@ -7,8 +7,11 @@ import { pathPattern } from "../path.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
 import { type FrameKind, retryReasons } from "./kinds.js";
-import { closed, distinct, flag, json, listOf, maxUnits, type Schema, sha256, text } from "./parts.js";
+import { closed, distinct, flag, json, listOf, maxUnits, type Schema, sha256, tagged, text } from "./parts.js";
 import { receipt } from "./receipt.js";
+import { agreeing, heldInOrder } from "./saved-run/rules.js";
+import { savedRun } from "./saved-run/schema.js";
+import { rootFirst, selectors } from "./saved-run/selectors.js";
 import { grantList, terms, toolList } from "./terms.js";
 import { testRules } from "./test-rules.js";
 
@@ -16,13 +19,6 @@ import { testRules } from "./test-rules.js";
 const anyJson = {};
 const time = { type: "number" };
 const count = { type: "integer", minimum: 0 };
-
-/** The one schema whose `tag` the value has, so that a refusal names that schema's rule. */
-const tagged = (tag: string, oneOf: readonly Schema[]) => ({
-  type: "object",
-  discriminator: { propertyName: tag },
-  oneOf,
-});
 
 const counts = { input: count, output: count, cacheRead: count, cacheWrite: count, totalTokens: count };
 const breakdowns = { cacheWrite1h: count, reasoning: count, imageOutput: count };
@@ -93,6 +89,7 @@ const source = tagged("status", [
 
 const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
+  run: savedRun(limits),
   discovery: closed({ at: time, listing: listOf(source, "name") }),
   open: closed({ at: safeCount, name: text, driver: text }, { ...callOptions, timeRefusal: flag }),
   enter: closed({ at: safeCount, deadlineAt: safeCount }),
@@ -102,7 +99,8 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   retry: closed({ at: time, reason: { enum: retryReasons } }),
 };
 
-const ajv = new Ajv2020({ strict: true, discriminator: true, keywords: [distinct, maxUnits] });
+const keywords = [distinct, maxUnits, rootFirst, heldInOrder, agreeing];
+const ajv = new Ajv2020({ strict: true, discriminator: true, keywords });
 
 /** Nothing refuses the root for time, so its open has no such mark. */
 const markedBody = { type: "object", required: ["timeRefusal"], properties: { timeRefusal: true } };
@@ -132,7 +130,18 @@ const compiled = new Map<FrameKind, ValidateFunction>();
 export function checkRules(kind: FrameKind, frame: unknown) {
   const validate = compiled.get(kind) ?? compile(kind);
   compiled.set(kind, validate);
-  if (!validate(frame)) {
+  refuseInvalid(validate, frame);
+}
+
+const isSelectors = ajv.compile(selectors);
+
+/** Refuse selectors that are not in their one form, which are kept in the clear too. Gives the rule as above. */
+export function checkSelectors(value: unknown) {
+  refuseInvalid(isSelectors, value);
+}
+
+function refuseInvalid(validate: ValidateFunction, value: unknown) {
+  if (!validate(value)) {
     throw new RecordRefusal(refusalCodes.invalid, validate.errors?.[0]?.schemaPath ?? "#");
   }
 }
