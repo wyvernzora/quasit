@@ -1,5 +1,6 @@
 import { boundedReads, type ReadLimits } from "../../durable/history/bounded-reads.js";
 import type { AdmittedRun, SealedInput } from "../../durable/history/input.js";
+import type { MayRead } from "../../durable/history/inspect/read.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { ObjectId } from "../identity/ids.js";
 
@@ -19,12 +20,6 @@ export interface SavedRunAdmission extends AdmittedSelection {
 export interface SavedRunReaderOptions {
   /** Reads no input. Nothing for a run that was not admitted or is gone. */
   readonly admissionOf: (id: string) => Promise<SavedRunAdmission | undefined>;
-  /**
-   * Whether the actor may see what the run was made from, as the server finds it now and not when the run began. It is
-   * asked of a run that is not there too, and has to do the same work for it, so that neither a fault nor a slow answer
-   * tells which runs there are.
-   */
-  readonly mayRead: (actor: string, admission: SavedRunAdmission | undefined) => Promise<boolean>;
   /** A `sealedInputReader`. It must end by a limit of its own, as each statement of `db` must. */
   readonly sealedInput: (run: AdmittedRun) => Promise<SealedInput>;
   readonly open: OpenSelectors;
@@ -33,9 +28,14 @@ export interface SavedRunReaderOptions {
 }
 
 export interface AskedSource {
-  readonly actor: string;
   readonly runId: string;
   readonly taskId: ObjectId;
+  /**
+   * Whether the caller may see what the run of this ID was made from, as the server finds it now and not when the run
+   * began. It is asked of a run that is not there too, and has to do the same work for it, so that neither a fault nor a
+   * slow answer tells which runs there are.
+   */
+  readonly mayRead: MayRead;
 }
 
 export type SourceAnswer =
@@ -45,7 +45,7 @@ export type SourceAnswer =
       /** The case that the run is a test of. */
       readonly case: ProvenRun["case"];
     }
-  /** There is no such run, the actor may not see it, or it does not reach the task. Which of these is not told. */
+  /** There is no such run, the caller may not see it, or it does not reach the task. Which of these is not told. */
   | { readonly state: "refused" }
   | { readonly state: "deleted" }
   /** Too much is read at once, or a read failed or was late. It says nothing of the run. */
@@ -83,10 +83,9 @@ export class SavedRunReader {
     return (await this.#bounded(() => this.#source({ ...asked }))) ?? unavailable;
   }
 
-  async #source({ actor, runId, taskId }: AskedSource): Promise<SourceAnswer> {
-    const { admissionOf, mayRead } = this.#options;
-    const admission = await admissionOf(runId);
-    const isAllowed = await mayRead(actor, admission);
+  async #source({ runId, taskId, mayRead }: AskedSource): Promise<SourceAnswer> {
+    const admission = await this.#options.admissionOf(runId);
+    const isAllowed = await mayRead(runId);
     if (!admission || !isAllowed) {
       return { state: "refused" };
     }
@@ -97,17 +96,16 @@ export class SavedRunReader {
       return { state: "deleted" };
     }
     const answer = await this.#proven(admission, taskId).catch(answerTo);
-    return this.#stillAllowed(actor, runId, answer);
+    return this.#stillAllowed({ runId, mayRead }, answer);
   }
 
-  /** The answer, unless it was decided while the run was read that it goes, or that the actor may not see it. */
-  async #stillAllowed(actor: string, runId: string, answer: SourceAnswer): Promise<SourceAnswer> {
-    const { admissionOf, mayRead } = this.#options;
-    const admission = await admissionOf(runId);
+  /** The answer, unless it was decided while the run was read that it goes, or that the caller may not see it. */
+  async #stillAllowed({ runId, mayRead }: Omit<AskedSource, "taskId">, answer: SourceAnswer): Promise<SourceAnswer> {
+    const admission = await this.#options.admissionOf(runId);
     if (!admission || admission.isDeletionPlanned) {
       return { state: "deleted" };
     }
-    return (await mayRead(actor, admission)) ? answer : { state: "refused" };
+    return (await mayRead(runId)) ? answer : { state: "refused" };
   }
 
   async #proven(admission: SavedRunAdmission, taskId: ObjectId): Promise<SourceAnswer> {

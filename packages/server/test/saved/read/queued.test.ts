@@ -26,13 +26,13 @@ async function reading(url: string, { pool, taskOf }: StartingWorkspace) {
   onTestFinished(() => reads.close());
   const reader = new SavedRunReader({
     admissionOf: runId => admissionOf(pool, runId),
-    mayRead: () => Promise.resolve(true),
     sealedInput: sealedInputReader(reads, limits),
     open: openSelectors,
     db: pool,
     limits,
   });
-  return (runId: string, task = "greet") => reader.source({ actor: "ann", runId, taskId: taskOf(task) });
+  const mayRead = () => Promise.resolve(true);
+  return (runId: string, task = "greet") => reader.source({ runId, taskId: taskOf(task), mayRead });
 }
 
 withPostgres("the source of a run that was queued", (url, databaseName) => {

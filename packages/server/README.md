@@ -763,9 +763,9 @@ sealed in the argument and kept beside the run in the clear, with the SHA-256 of
 
 `SavedRunReader.source` answers the source of one task of a run:
 
-1. The admission is read, which holds no payload. `mayRead` is asked about the actor, also for a run that is not
-   there, so that a fault or a wait tells nobody which runs exist. The task has to be one that the run reaches.
-   Otherwise the answer is `refused`, and nothing else is read.
+1. The admission is read, which holds no payload. The caller's `mayRead` is asked about the ID of the run, also for one
+   that is not there, so that a fault or a wait tells nobody which runs exist. The task has to be one that the run
+   reaches. Otherwise the answer is `refused`, and nothing else is read.
 2. The argument is read by the run's ID and the epoch that it was admitted in, without its result. The run that the
    library answers has to have that ID, epoch, workflow and application, whatever its filter let pass.
 3. It has to be one string with the admitted digest. Only then is it opened, for that run alone, and its selectors
@@ -780,7 +780,7 @@ sealed in the argument and kept beside the run in the clear, with the SHA-256 of
    their bindings are made again from those versions. A test has to call the connections and the built-in tools by the
    names in its evidence. Those of a live run can have been renamed since the check, and are taken as admitted.
 5. The admission is read again and `mayRead` is asked again, whatever was found. A run that is gone by then, or is to
-   go, is `deleted`, and one that the actor may no longer see is `refused`.
+   go, is `deleted`, and one that the caller may no longer see is `refused`.
 
 The names and the draft of today are never asked. That evidence has expired says nothing against a run that it
 admitted. Nothing is compiled, and a product is not decoded.
@@ -796,7 +796,7 @@ before the library's query has ended, which then keeps its place there. Give tha
 | Answer        | Meaning                                                                                |
 | ------------- | -------------------------------------------------------------------------------------- |
 | `proven`      | The task as its author wrote it, with what was selected, and the case of a test.       |
-| `refused`     | There is no such run, the actor may not see it, or it does not reach the task.         |
+| `refused`     | There is no such run, the caller may not see it, or it does not reach the task.        |
 | `deleted`     | It was decided that the run goes, maybe while it was read.                             |
 | `unavailable` | Too much is read at once, or a read failed or was late. It says nothing of the run.    |
 | `damaged`     | The run is not what was admitted. Its `damage` says how. Other runs are not concerned. |

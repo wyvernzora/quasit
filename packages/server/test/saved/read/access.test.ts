@@ -12,13 +12,16 @@ import { withPostgres } from "../../support/store/database.js";
 // A process that loads the real formats can take seconds to start on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
 
+const allowing = () => Promise.resolve(true);
+
 withPostgres("a read of what a saved run was made from", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  it("asks for no payload of a run that the actor may not see or that is not there", async () => {
+  it("asks for no payload of a run that the caller may not see or that is not there", async () => {
     const workspace = await admittingWorkspace(url(), opening);
     const { id } = await workspace.admit(await workspace.testSelectors());
-    expect(await workspace.reader().source({ actor: "ben", runId: id, taskId: workspace.root })).toEqual({
+    const mayRead = () => Promise.resolve(false);
+    expect(await workspace.reader().source({ runId: id, taskId: workspace.root, mayRead })).toEqual({
       state: "refused",
     });
     expect(await workspace.source(randomUUID())).toEqual({ state: "refused" });
@@ -48,7 +51,7 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
       limits: { maxConcurrent: 1, timeoutMs: 200 },
       sealedInput: sealedInputReader({ listWorkflows: watched }, { maxConcurrent: 4, timeoutMs: 20_000 }),
     });
-    const asked = { actor: "ann", runId: id, taskId: root };
+    const asked = { runId: id, taskId: root, mayRead: allowing };
     const unlock = await holdLock(databaseName, "BEGIN; LOCK TABLE dbos.workflow_status");
     try {
       expect(await reader.source(asked)).toEqual({ state: "unavailable" });
@@ -94,13 +97,12 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
     const during = async (happens: (id: string) => unknown) => {
       const { id } = await workspace.admit(selectors);
       const reader = workspace.reader({
-        mayRead: () => Promise.resolve(mayRead),
         open: async (...given) => {
           await happens(id);
           return openSelectors(...given);
         },
       });
-      return reader.source({ actor: "ann", runId: id, taskId: root });
+      return reader.source({ runId: id, taskId: root, mayRead: () => Promise.resolve(mayRead) });
     };
     const planned = (id: string) =>
       pool.query("UPDATE quasit_run_admission SET deletion_planned_at = 1 WHERE run_id = $1", [id]);
@@ -113,7 +115,7 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
   it("says nothing of a run when something fails that is not of it", async () => {
     const workspace = await admittingWorkspace(url(), opening);
     const { id } = await workspace.admit(await workspace.testSelectors());
-    const asked = { actor: "ann", runId: id, taskId: workspace.root };
+    const asked = { runId: id, taskId: workspace.root, mayRead: allowing };
     const down = () => Promise.reject(new Error("a private text"));
     const sent: string[] = [];
     const firstSizes = "SELECT id AS version, octet_length(authored) AS bytes FROM quasit_task_version";
@@ -124,11 +126,12 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
     expect(await workspace.reader({ db: { query } }).source(asked)).toEqual({ state: "unavailable" });
     // Nothing else was asked that could outlast the place of the read.
     expect(sent.at(-1)).toContain(firstSizes);
-    for (const broken of [{ admissionOf: down }, { mayRead: down }, { open: down }, { db: { query: down } }]) {
+    for (const broken of [{ admissionOf: down }, { open: down }, { db: { query: down } }]) {
       expect(await workspace.reader(broken).source(asked)).toEqual({ state: "unavailable" });
     }
     // It does not tell whether there is such a run either.
-    const unknown = { ...asked, runId: "unknown" };
-    expect(await workspace.reader({ mayRead: down }).source(unknown)).toEqual({ state: "unavailable" });
+    for (const runId of [id, "unknown"]) {
+      expect(await workspace.reader().source({ ...asked, runId, mayRead: down })).toEqual({ state: "unavailable" });
+    }
   });
 });

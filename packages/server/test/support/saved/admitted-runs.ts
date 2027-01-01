@@ -182,7 +182,6 @@ export async function admittingWorkspace(
   const reader = (options: Partial<SavedRunReaderOptions> = {}) =>
     new SavedRunReader({
       admissionOf: runId => admissionOf(pool, runId),
-      mayRead: actor => Promise.resolve(actor === "ann"),
       sealedInput: sealedInputReader({ listWorkflows }, limits),
       open: openSelectors,
       db,
@@ -191,7 +190,7 @@ export async function admittingWorkspace(
     });
 
   const source = (runId: string, taskId = root, options?: Partial<SavedRunReaderOptions>) =>
-    reader(options).source({ actor: "ann", runId, taskId });
+    reader(options).source({ runId, taskId, mayRead: () => Promise.resolve(true) });
 
   return {
     pool,
