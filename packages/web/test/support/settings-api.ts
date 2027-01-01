@@ -68,3 +68,20 @@ export async function openedSettings(
   });
   return server;
 }
+
+/** A page that could not read the workspace, and so neither its settings nor its tasks, until the test is over. */
+export async function unreadWorkspace() {
+  savedApi({ "/v2/workspace": () => refusal(503) });
+  vi.stubGlobal("document", { visibilityState: "visible" });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { live } = await import("../../src/saved/members.js");
+  const { settings } = await import("../../src/saved/settings.js");
+  for (const store of [live, settings]) {
+    onTestFinished(store.subscribe(() => undefined));
+    await vi.waitFor(() => {
+      expect(store.snapshot().error).toBeDefined();
+    });
+  }
+}

@@ -1,4 +1,4 @@
-import type { Connection } from "@quasit/api";
+import type { LiveSettings } from "@quasit/api/internal";
 
 import { TableHeader } from "../components/ui/table.js";
 import { cn } from "../components/ui/utils.js";
@@ -6,14 +6,13 @@ import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-t
 import { connectionHash } from "../routes/hashes.js";
 import { TextLink } from "../controls/text-link.js";
 
-import type { ConnectionState, SecretsAnswer } from "./state.js";
+import type { ConnectionState } from "./state.js";
 import { SecretName, StateMark } from "./cells.js";
-import { connectionKind, connectionUrl } from "./entries.js";
+import { connectionKind, type LiveConnection } from "./entries.js";
 
-/** A row of the table: a connection of the document with its state, its tools in words and the tasks that bind it. */
+/** A row of the table: a connection of the settings with its state, its tools in words and the tasks that bind it. */
 export interface ConnectionRow {
-  readonly name: string;
-  readonly entry: Connection;
+  readonly connection: LiveConnection;
   readonly state: ConnectionState;
   readonly tools: string;
   readonly bound: readonly string[] | undefined;
@@ -36,10 +35,10 @@ const columns = [
  */
 export function ConnectionsTable({
   rows,
-  secrets,
+  now,
 }: {
   readonly rows: readonly ConnectionRow[];
-  readonly secrets: SecretsAnswer | undefined;
+  readonly now: LiveSettings;
 }) {
   return (
     <DataTable>
@@ -53,15 +52,15 @@ export function ConnectionsTable({
         </DataRow>
       </TableHeader>
       <DataBody>
-        {rows.map(({ name, entry, state, tools, bound }) => (
-          <DataRow key={name} className={cn(state.state === "broken" && "[&>td]:bg-row-bad")}>
+        {rows.map(({ connection, state, tools, bound }) => (
+          <DataRow key={connection.connectionId} className={cn(state.state === "broken" && "[&>td]:bg-row-bad")}>
             <Cell>
-              <TextLink href={connectionHash(name)}>{name}</TextLink>
+              <TextLink href={connectionHash(connection.connectionId)}>{connection.name}</TextLink>
             </Cell>
-            <Cell>{connectionKind(entry.driver)}</Cell>
-            <Cell className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{connectionUrl(entry)}</Cell>
+            <Cell>{connectionKind(connection.driver)}</Cell>
+            <Cell className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{connection.address}</Cell>
             <Cell>
-              <SecretName secret={entry.auth?.secret} secrets={secrets} place="list" none="—" />
+              <SecretName connection={connection} now={now} none="—" />
             </Cell>
             <Cell>
               <StateMark state={state} />

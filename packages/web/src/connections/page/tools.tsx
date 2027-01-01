@@ -1,25 +1,30 @@
 import { Chip } from "../../controls/chip.js";
-import type { ConnectionState } from "../state.js";
-import { connectionTools, readsOnly, toolUsers, unusableTools } from "../entries.js";
-import type { ContractsAnswer } from "../../tasks/may-call.js";
 import { Help, Panel, PanelTitle } from "../../controls/panel.js";
+import type { Members } from "../../saved/members.js";
+import type { LiveConnection } from "../entries.js";
+import { boundBy } from "../rows.js";
 import { signature } from "../signature.js";
-import type { TaskEntry } from "../../tasks/entries.js";
+import type { ConnectionState } from "../state.js";
+import type { ConnectionTool } from "../tools.js";
 
 interface Props {
-  readonly name: string;
+  readonly connection: LiveConnection;
   readonly state: ConnectionState;
-  readonly contracts: ContractsAnswer | undefined;
-  readonly tasks: readonly TaskEntry[] | undefined;
+  /** What its server told now, or before if it does not now. */
+  readonly tools: readonly ConnectionTool[];
+  readonly tasks: Members["tasks"] | undefined;
 }
 
 /** The heading's words: how many tools were listed just now, that they are being listed, or that they cannot be. */
 function toolsNote(state: ConnectionState, count: number) {
   if (state.state === "broken") {
-    return "Tools can’t be listed until it works.";
+    return count === 0 ? "Tools can’t be listed until it works." : "As it told them before. It does not list them now.";
+  }
+  if (state.state === "unready") {
+    return "Listed once the server has it ready.";
   }
   if (state.state === "checking") {
-    return "Checking it and listing its tools.";
+    return count === 0 ? "Checking it and listing its tools." : "As it told them before. Listing them again.";
   }
   if (state.state === "unknown") {
     return "";
@@ -27,19 +32,11 @@ function toolsNote(state: ConnectionState, count: number) {
   return String(count) + (count === 1 ? " tool." : " tools.") + " Listed from the server just now.";
 }
 
-/** Who calls a tool: the tasks that bind it, or that none does, once the tasks are read. */
-const usersText = (tasks: readonly TaskEntry[] | undefined, tool: string) =>
-  tasks === undefined ? "" : toolUsers(tasks, tool).join(", ") || "Not granted to any task";
-
 /**
- * The tools a working connection lists, as the design's panel draws them: each by its full name, whether it reads or
- * writes, which tasks bind it, and its input and output in brief. A tool writes unless its contract says it only
- * reads. A tool listed with a contract that cannot be compiled is named as one that cannot be used.
+ * The tools of a connection, as the design's panel draws them: each by its full name, whether it reads or writes, which
+ * tasks call it, and its input and output in brief. A tool writes unless its server claims that it only reads.
  */
-export function ConnectionTools({ name, state, contracts, tasks }: Props) {
-  const working = state.state === "working" && contracts !== undefined;
-  const tools = working ? connectionTools(contracts, name) : [];
-  const unusable = working ? unusableTools(contracts, name) : [];
+export function ConnectionTools({ connection: { connectionId, name }, state, tools, tasks }: Props) {
   return (
     <Panel aria-labelledby="connection-tools">
       <div className="flex items-baseline gap-2.5">
@@ -49,23 +46,19 @@ export function ConnectionTools({ name, state, contracts, tasks }: Props) {
       {tools.map(tool => (
         <div key={tool.name} className="flex flex-col gap-1.5 border-t border-hairline py-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-[12.5px] font-semibold">{tool.name}</span>
-            <Chip icon={readsOnly(tool) ? "read" : "write"} className="[&>svg]:size-3">
-              {readsOnly(tool) ? "Reads" : "Writes"}
+            <span className="font-mono text-[12.5px] font-semibold">{name + "/" + tool.name}</span>
+            <Chip icon={tool.readOnly ? "read" : "write"} className="[&>svg]:size-3">
+              {tool.readOnly ? "Reads" : "Writes"}
             </Chip>
-            <Help className="flex-1">{usersText(tasks, tool.name)}</Help>
+            <Help className="flex-1">
+              {tasks && (boundBy(tasks, connectionId, tool.name).join(", ") || "Not granted to any task")}
+            </Help>
           </div>
           <div className="font-mono text-[12px] text-ink-2">
             input {signature(tool.input)}
             <br />
             output {signature(tool.output)}
           </div>
-        </div>
-      ))}
-      {unusable.map(tool => (
-        <div key={tool} className="flex flex-wrap items-center gap-2.5 border-t border-hairline py-2">
-          <span className="font-mono text-[12.5px] font-semibold">{tool}</span>
-          <Help className="flex-1">Cannot be used</Help>
         </div>
       ))}
     </Panel>

@@ -189,7 +189,7 @@ and once the review's **Revert all** is, to its title.
 
 `src/saved/` is what screens build on that go by the
 [API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. No screen does yet. Each store there has `snapshot`, `subscribe` and, for a component,
+files. The [connections](#connections) do. Each store there has `snapshot`, `subscribe` and, for a component,
 `useSnapshot`, and holds the `value` read last and the `error` of a later read that failed. While the
 workspace was never read, each has the error of that.
 
@@ -1077,83 +1077,49 @@ another part of the file, or could not be read back, is refused with an error in
 
 ## Connections
 
-The connections screen, `#connections`, lists the connections of the
-[settings document](../server/README.md#settings) in its order: the name linking to its page, the
-kind (MCP, HTTP, or the driver's own name), the URL, the [secret](../server/README.md#secrets) it
-sends by name with "Set" or, in amber, "Not set on the server" or "Cannot be read" by
-[`GET /secrets`](../server/README.md#http-api), its state, how many tools it lists, and the tasks of
-`GET /tasks` that bind one of its tools by their last segment ("Nothing yet" for none). A connection
-is broken, its row tinted, with the reason under it: by the problem the settings answer lists under
-its entry ("Secret is not set", "Secret cannot be read", "Secret store is off", "Name taken by a
-mount", "Name taken by a task", or the problem's message), or "Not answering" when
-[`GET /contracts`](../server/README.md#http-api) names it in `unreachable`. While the contracts are
-read every connection without a problem is "Checking". A namespace is the name followed by `/`, so
-`tickets` does not count the tools of `tickets-api`. The settings, the secrets, the contracts and the
-tasks are read when the screen or a connection's page is opened, after each save that stored
-something or whose end is not known, and after each delete that was sent, whether or not the server
-refused it; a save refused after a `409`, which read the settings again, reads the other three
-again; never on a timer.
+The connections screen, `#connections`, lists the connections of the live settings by name: the kind (MCP,
+HTTP, or the driver's own name), the URL, the secret it sends by name with "Set" or, in amber, "Not set
+on the server" or "Cannot be read", its state, how many tools it lists, and the live tasks that call one
+of them by their last segment ("Nothing yet" for none).
 
-**Add connection** opens a drawer at the window's edge, as does a page's **Edit**: the kind, MCP or
-HTTP; **Name**, which cannot be changed once saved; **URL**, written as the MCP server's `url` or
-the API's `baseUrl`; **Secret**, a password field that is never filled from the server; and
-**Header**, the request header that carries it, `Authorization` unless changed. Escape, the close
-button and **Cancel** close it, but not while a save is in flight, and the focus goes back to what
-opened it. Leaving the screen, or opening another connection's page, lets the drawer go, so coming
-back opens none; a save still in flight then says in a toast what came of it: saved, not saved, or
-not known. The browser refuses an empty name, one with anything but letters, digits, hyphens and
-underscores, an empty URL, a secret typed without a header, and, for a secret kept under the
-connection's own name, a name longer than 64 characters or one that another entry of the document
-names as its secret, whether or not the server holds it. Everything else is the server's, under the
-field its JSON path names or by the buttons.
+The tools come from `GET /v2/tools`, which asks each connection as it is called. They are asked for when
+the screen or a page of it is opened and once other settings are live or other connections installed, again
+after 0.5, 1.5 and 4 seconds while those of one are `unknown`, since the server can use a connection only a
+moment after it changed. What was asked for under other settings does not count, so until an answer of now
+it is "Checking". A connection is broken, its row tinted and the reason under it, if the settings do not
+know its account, if its secret has no value, if the server could not build it (`installation.unbuilt`), if
+it told its tools before and does not now, or if nobody could list them. It is "Not ready" where the
+server could not read its own settings (`installation.isUnread`), and has no state where its tools could not
+be read.
 
-A save is one `PUT /settings` that carries the secret typed in its `secrets`, under the name the
-connection's entry gives it or else its own, so that the server stores the entry and its secret
-together or neither; no save sends `PUT /secrets/<name>`. Before it writes, the save compares the
-document's entry of that name with the one the form was opened on, and writes nothing unless it is
-that very entry, or none for a new connection: a new connection's name taken, or the connection
-edited changed or deleted since, is said by the drawer, telling to close the form and open it again
-for a changed one, even when the entry there equals the one the form would write, since the page
-cannot tell who wrote it. The browser's checks then run on that document. A `409` `conflict` reads
-the document again and writes once more after the same comparison and checks; a second says the
-settings changed again. A write the server did not answer is never followed by another: the save
-reads the document again and counts as saved when no secret was typed and that document holds the
-entry as written. Otherwise, a secret typed, the entry not there as written, or the document not
-read, whether the connection was saved is not known, since only an answer says the secret is set;
-neither is it known after a `5xx` answer, which the database may still apply:
-the drawer says so by its buttons and to close the form, look at the connection and set its secret
-again if it does not work, turns **Save** off until it is closed, and clears the field; with the
-drawer gone the toast says that whether it was saved is not known. A save that was refused can be
-saved again, which sends the whole write again over the document then held. An edit that changes
-only the secret writes the document as held with it, and one that changes nothing writes nothing. A
-refused secret is said under **Secret** in the page's own words: "The server refused the value: it
-must be visible ASCII characters and spaces between them." for a refusal at `/secrets`, and the
-field's own sentence when the secret store is off. The server's message is shown only for its own
-refusal of the document, a `400` `invalid`, which names a path and a rule and quotes no value; any
-other refused write is said by its status and code. A read of the settings that fails says why, as
-it does on every screen. No save deletes a secret. The secret's value
-stays in the field until the save ends saved or not known, then is cleared, and goes nowhere but its
-request: no toast, error, address or storage holds it. With the server's secret store off the field
-is disabled with the server's words, and a connection without a secret can still be added; saving
-does not wait for `GET /secrets`. A connection whose secret other connections name too says under
-the field, the store off or not, "Shared with" them, "a new value applies to each". An added
-connection opens the list with a toast, and a second one once its tools are listed says how many, or
-that it did not answer.
+**Add connection** opens a drawer at the window's edge, as does a page's **Edit**: the kind, **Name**,
+which cannot be changed once saved, **URL**, **Secret**, a password field that is never filled from the
+server, **Header**, and **Account**, whose the secret is. Escape, the close button and **Cancel** close
+it, but not while a save goes on, and the focus goes back to what opened it. Leaving the screen, or opening
+another connection's page, lets the drawer go, and a save then says in a toast what came of it. What the
+page refuses by itself is what was left out, a name that breaks the server's rule, and one that is the
+name of another connection's secret, which would be written over.
 
-A connection's page, `#connections/<name>`, has its state as a chip, **Edit** and **Delete**, the
-**Details** (kind, URL, secret and when it was set, header, the tasks that bind it) and its
-**Tools**, each with whether it reads or writes, a tool counting as one that writes unless its
-contract says it only reads, the tasks granted it, and its input and output in brief, such as `{
-query: string; limit?: integer }`, at most three levels deep, eight properties of an object and 160
-characters, each cut marked `…`. A broken connection has a panel that says why by cause, offers
-**Set the secret** when its secret is not set or cannot be read, names the workflows whose tasks
-reach its tools directly or through other tasks, and **Check again**, which reads it all again and
-says in a toast what came of it, or that it could not check the connection, naming which of the
-contracts, the settings, the secrets and the tasks could not be read. **Delete** asks nothing until
-`GET /tasks` has answered, saying "Reading the tasks…", and when that read failed says that it is
-not known whether a task uses the connection, with **Try again**. It is refused while a published
-task binds one of its tools, naming them; otherwise it asks first, writes the document without the
-connection, and then, in a second request, deletes its secret unless another connection names it; a
-secret another window gives a second connection between the two requests is deleted too, and that
-connection is broken until its secret is typed again. A name the document does not hold says
-"Connection not found" and links back.
+- A save sends the connection and the secret typed in one request, by `changeEntry` in
+  `workflows/change/`. The secret is kept under the name that the connection gives it or else its own.
+- Where the connection changed since the drawer opened, nothing is sent, and the drawer shows both versions
+  with **Load the server's version**. Where it is by now just what the form makes of it, it is saved. Where
+  anything else changed, or the server was started again, the change is looked at anew and sent again as
+  another command, but not to a server that was restored or is another one by now.
+- The changes of a page are sent one after the other, in the order in which they were asked for, so an
+  earlier save does not write its secret over that of a later one. Once nobody knows what came of one, the
+  next is sent, and the one before is not sent as another command any more.
+- The secret typed stays in its field until it is saved or the drawer is closed or left, so that no later
+  save leaves it out unnoticed. It is in no store, log or address, and no table shows it.
+- Each refusal stands at its field, the first of which takes the focus, or by the buttons. If nobody knows
+  what came of a save, the drawer offers to ask again or to leave it. Once the drawer is left, it is given
+  up, with its request, and a toast says that it is not known whether it was saved.
+
+A connection's page, `#connections/<id>`, or its name in place of the ID, has its state as a chip,
+**Edit** and **Delete**, its details and its tools: each with whether its server claims that it only reads,
+the tasks that call it, and its input and output in brief, three levels deep, eight properties each and 160
+characters, each cut marked `…`. A broken one has a panel that says why, offers **Set the secret** where
+that helps, names the workflows whose task or source it affects, and has **Check again**. **Delete** is
+refused while a live task calls one of its tools. Otherwise it asks first, and removes the connection in
+one request with its secret, unless another connection sends that too. One that changed since is not
+deleted but asked about again.

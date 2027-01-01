@@ -1,39 +1,26 @@
 import { expect, test } from "vitest";
 
+import type { SavedTask } from "@quasit/api/internal";
+
 import { affectedText } from "../../../src/connections/page/affected.js";
-import type { Workflow } from "../../../src/settings/document.js";
-import type { TaskEntry } from "../../../src/tasks/entries.js";
+import { workflowOf } from "../../support/settings-api.js";
 
-const task = (name: string, targets: string[]): TaskEntry => ({
-  name,
-  driver: "inference",
-  description: "",
-  path: name,
-  tools: targets.map(target => ({ alias: target, target })),
-});
-const workflow = (name: string, taskName: string, enabled: boolean): Workflow => ({
-  id: name,
-  name,
-  task: taskName,
-  trigger: { source: "schedule", with: {} },
-  enabled,
-});
+const calling = (kind: "connection" | "task", id: string) =>
+  ({ tools: [{ link: { target: { kind, id } } }] }) as unknown as SavedTask;
 
-const tasks = [
-  task("s/triage", ["survey/list", "s/route"]),
-  task("s/route", ["s/notify"]),
-  task("s/notify", ["pager/send", "s/route"]),
-  task("s/idle", ["survey-api/request"]),
-];
-
-test("a broken connection affects the workflows of tasks binding its tools, directly or through other tasks", () => {
-  const workflows = [workflow("csat", "s/triage", true), workflow("weekly", "s/route", false)];
-  expect(affectedText(workflows, tasks, "survey")).toBe("csat (on)");
-  expect(affectedText(workflows, tasks, "pager")).toBe("csat (on), weekly (off)");
-});
-
-test("no workflow is affected by a connection no task reaches, nor by one whose name only starts another's", () => {
-  expect(affectedText([workflow("idle", "s/idle", true)], tasks, "survey")).toBeUndefined();
-  expect(affectedText([workflow("gone", "s/missing", true)], tasks, "survey")).toBeUndefined();
-  expect(affectedText([], tasks, "survey")).toBeUndefined();
+test("a broken connection affects the workflows of each task that reaches it", () => {
+  const tasks = new Map(
+    Object.entries({
+      caller: calling("task", "user"),
+      user: calling("connection", "mail"),
+      other: calling("task", "x"),
+    }),
+  );
+  const workflows = [
+    workflowOf({ name: "csat", taskId: "caller", enabled: true }),
+    workflowOf({ name: "weekly", taskId: "user" }),
+    workflowOf({ name: "idle", taskId: "other" }),
+  ];
+  expect(affectedText(workflows, tasks, "mail")).toBe("csat (on), weekly (off)");
+  expect(affectedText(workflows, tasks, "crm")).toBeUndefined();
 });

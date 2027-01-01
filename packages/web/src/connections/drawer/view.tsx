@@ -1,34 +1,26 @@
-import { type ComponentProps, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
-import { otherUsers } from "../entries.js";
 import { fieldId } from "../../controls/field-id.js";
-import type { ConnectionReads } from "../use-reads.js";
-import type { SecretsAnswer } from "../state.js";
-import type { SettingsStore } from "../../settings/use-document.js";
+import { commandOf } from "../../saved/command.js";
+import { useIsChanging } from "../../workflows/change/entry.js";
+import type { LiveConnection } from "../entries.js";
 
-import { useConnectionSave } from "./use-save.js";
-import { closer } from "./place.js";
 import { ConnectionFields } from "./fields.js";
 import { drawerButtons, drawerHeading } from "./frame.js";
+import { SaveTold } from "./told.js";
+import { useConnectionSave } from "./use-save.js";
 
 interface Props {
-  /** The connection edited; none to add one. */
-  readonly editing: string | undefined;
+  /** The connection edited, as it was when the drawer was opened; none to add one. */
+  readonly opened: LiveConnection | undefined;
   /** Whether the focus starts in the Secret field rather than the first. */
   readonly toSecret: boolean;
-  readonly settings: SettingsStore;
-  readonly reads: ConnectionReads;
   readonly onClose: () => void;
 }
 
-/**
- * The drawer that adds or edits a connection, as the design draws it at the window's right edge: a modal `<dialog>`,
- * so the focus moves into it when it opens, stays there, and goes back to what had it when it closes; Escape, like its
- * close button and Cancel, closes it, except while a save is in flight. Its form is disabled while writes are.
- */
-export function ConnectionDrawer({ editing, toSecret, settings, reads, onClose }: Props) {
+/** The drawer as the modal dialog that it is while it is mounted, the focus in the Secret field if that is wanted. */
+function useModal(toSecret: boolean) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const saving = useConnectionSave(settings, reads, editing, onClose);
   useLayoutEffect(() => {
     const shown = dialog.current;
     shown?.showModal();
@@ -39,10 +31,25 @@ export function ConnectionDrawer({ editing, toSecret, settings, reads, onClose }
       shown?.close();
     };
   }, []);
-  const close = closer(saving.saving, onClose);
-  const { opened } = saving;
-  const secret = opened?.entry.auth?.secret;
-  const shared = opened && secret !== undefined ? otherUsers(settings.state.answer?.settings, opened.name, secret) : [];
+  return dialog;
+}
+
+/**
+ * The drawer that adds or edits a connection, as the design draws it at the window's right edge: a modal `<dialog>`,
+ * so the focus moves into it when it opens, stays there, and goes back to what had it when it closes; Escape, like its
+ * close button and Cancel, closes it, except while a save is in flight whose end can still come to be known.
+ */
+export function ConnectionDrawer({ opened, toSecret, onClose }: Props) {
+  const dialog = useModal(toSecret);
+  const saving = useConnectionSave(opened, onClose);
+  const { form, end, action, load } = saving;
+  const busy = useIsChanging(action);
+  const close = () => {
+    if (!busy || commandOf(action).state() === "unknown") {
+      onClose();
+    }
+  };
+  const told = <SaveTold {...{ end, form, opened: saving.opened, action }} onLoad={load} />;
   return (
     <dialog
       ref={dialog}
@@ -52,7 +59,7 @@ export function ConnectionDrawer({ editing, toSecret, settings, reads, onClose }
         close();
       }}
       onClose={() => {
-        if (saving.saving) {
+        if (busy) {
           dialog.current?.showModal();
         } else {
           onClose();
@@ -60,37 +67,27 @@ export function ConnectionDrawer({ editing, toSecret, settings, reads, onClose }
       }}
       className="fixed inset-y-0 right-0 left-auto m-0 h-full max-h-none w-[420px] max-w-full flex-col border-0 border-l border-field bg-card p-0 text-foreground shadow-[-12px_0_32px_rgba(20,23,28,.16)] backdrop:bg-transparent open:flex"
     >
-      {drawerHeading(editing, close)}
-      {drawerForm(saving, opened && { name: opened.name, secret, shared }, reads.secrets.data)}
-      {drawerButtons(editing, saving.busy, saving.refused, close)}
+      {drawerHeading(opened?.name, close)}
+      {drawerForm(saving, busy)}
+      {drawerButtons(opened?.name, busy, close, told)}
     </dialog>
   );
 }
 
-/** The form, disabled while writes are; `editing` as the fields take it. */
-function drawerForm(
-  saving: ReturnType<typeof useConnectionSave>,
-  editing: ComponentProps<typeof ConnectionFields>["editing"],
-  secrets: SecretsAnswer | undefined,
-) {
+/** The form, disabled while it is saved. */
+function drawerForm({ form, setForm, end, opened, save }: ReturnType<typeof useConnectionSave>, busy: boolean) {
   return (
     <form
       id="connection-form"
       noValidate
       onSubmit={event => {
         event.preventDefault();
-        saving.save();
+        save();
       }}
       className="flex min-h-0 flex-1 flex-col overflow-auto px-4 py-3.5"
     >
-      <fieldset disabled={saving.busy} className="m-0 flex flex-col gap-3.5 border-0 p-0">
-        <ConnectionFields
-          form={saving.form}
-          onForm={saving.setForm}
-          errors={saving.errors}
-          editing={editing}
-          secrets={secrets}
-        />
+      <fieldset disabled={busy} className="m-0 flex flex-col gap-3.5 border-0 p-0">
+        <ConnectionFields form={form} onForm={setForm} errors={end.errors} opened={opened} />
       </fieldset>
     </form>
   );

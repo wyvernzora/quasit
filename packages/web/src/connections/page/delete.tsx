@@ -1,82 +1,119 @@
 import { useState } from "react";
 
-import { boundText, deletedText } from "../words.js";
-import { connectionHash } from "../../routes/hashes.js";
-import { deleteSecret } from "../secret-requests.js";
 import { useSay } from "../../controls/toast.js";
-import type { ConnectionReads } from "../use-reads.js";
-import type { SettingsStore } from "../../settings/use-document.js";
+import { useMounted } from "../../reads/use-mounted.js";
+import { connectionHash } from "../../routes/hashes.js";
+import { live } from "../../saved/members.js";
+import { settings } from "../../saved/settings.js";
+import { sameJson } from "../../workflow/config/conflict.js";
 import { goFrom } from "../../workflow/config/save.js";
+import { changeEntry, type EntryChanged, useIsChanging } from "../../workflows/change/entry.js";
+import { faultsOf, placed } from "../../workflows/change/faults.js";
+import { NotKnown } from "../../workflows/change/not-known.js";
+import { type LiveConnection, secretSharers } from "../entries.js";
+import { boundBy } from "../rows.js";
+import { boundText, deletedText, notDeletedText } from "../words.js";
 
-import { deleteQuestion, Refused, TasksUnread } from "./delete-banners.js";
-import { deleteGate, removeConnection } from "./remove.js";
+import { DeleteQuestion, Refused, TasksUnread } from "./delete-banners.js";
+
+const deleteAction = (connectionId: string) => "delete/" + connectionId;
+
+/** Delete a connection as it was shown, and in the same request its secret, unless another connection sends that too. */
+export const deleteConnection = (shown: LiveConnection) =>
+  changeEntry(deleteAction(shown.connectionId), ({ connections, secrets }) => {
+    const { connectionId, auth } = shown;
+    const now = connections.find(one => one.connectionId === connectionId);
+    if (!sameJson(now, shown)) {
+      return undefined;
+    }
+    const secret = auth && secrets.includes(auth.secret) ? auth.secret : undefined;
+    const isAlone = secret !== undefined && secretSharers(connections, secret, connectionId).length === 0;
+    const removal = { op: "removeConnection" as const, connectionId };
+    return {
+      intent: "configure",
+      changes: isAlone ? [removal, { op: "deleteSecret", name: secret }] : [removal],
+    };
+  });
+
+/** What the banner shows: the question about a connection as it was then, or why it was not deleted. */
+type Shown = { readonly asked: LiveConnection; readonly isChanged?: true } | { readonly refused: string };
+
+/** What the page goes on with after a deletion that was not made. */
+function notDeleted(settled: Exclude<EntryChanged, { state: "completed" }>, { connectionId }: LiveConnection): Shown {
+  if (settled.state === "refused") {
+    return { refused: placed(faultsOf(settled.error), () => undefined).refused ?? "" };
+  }
+  const stored = settings.snapshot().value?.connections.find(one => one.connectionId === connectionId);
+  return stored ? { asked: stored, isChanged: true } : { refused: "It is not there any more." };
+}
 
 /**
- * Deleting a connection from its page: refused, with nothing sent, while a task binds one of its tools, and not
- * offered until the tasks are read; else asked first, then written, opening the list with a toast. The server's own
- * refusal takes the banner's place.
+ * Deleting a connection from its page: refused, with nothing sent, while a task calls one of its tools, and not
+ * offered until the tasks are read; else asked first, then sent, opening the list with a toast. The server's own
+ * refusal takes the banner's place, or is a toast once the page is left. One that changed since is asked about again.
  */
-export function useConnectionDelete(name: string, settings: SettingsStore, reads: ConnectionReads) {
+export function useConnectionDelete(connection: LiveConnection) {
   const say = useSay();
-  const [shown, setShown] = useState<"asked" | { readonly refused: string }>();
-  const ask = () => {
-    setShown("asked");
-  };
-  const gate = deleteGate(reads.tasks, name);
-  const confirm = () => {
-    const { answer } = settings.state;
-    if (answer === undefined || settings.state.busy !== undefined) {
-      return;
-    }
+  const mounted = useMounted();
+  const [shown, setShown] = useState<Shown>();
+  const confirm = (asked: LiveConnection) => {
     const from = location.hash;
-    void removeConnection(settings.write, deleteSecret, answer, name).then(result => {
-      void reads.refresh();
-      if ("refused" in result) {
-        setShown({ refused: result.refused });
-        return;
+    void deleteConnection(asked).then(settled => {
+      if (settled?.state === "completed") {
+        goFrom(from, connectionHash());
+        say(deletedText(asked.name));
+      } else if (settled) {
+        const next = notDeleted(settled, asked);
+        setShown(next);
+        if (!mounted.current) {
+          say(notDeletedText(asked.name, "refused" in next ? next.refused : "It changed on the server."), "info");
+        }
       }
-      goFrom(from, connectionHash());
-      say(deletedText(name));
     });
   };
-  const banner =
-    shown === undefined
-      ? null
-      : deleteBanner({
-          shown,
-          name,
-          gate,
-          reads,
-          settings,
-          confirm,
-          onKeep: () => {
+  const banner = (
+    <>
+      <NotKnown action={deleteAction(connection.connectionId)} what={connection.name + " was deleted"} />
+      {shown !== undefined && (
+        <DeleteBanner
+          {...{ shown, connection, confirm }}
+          onKeep={() => {
             setShown(undefined);
-          },
-        });
+          }}
+        />
+      )}
+    </>
+  );
+  const ask = () => {
+    setShown({ asked: connection });
+  };
   return { ask, banner };
 }
 
 /** What the delete banner shows once Delete was pressed, and what its buttons do. */
-interface BannerContext {
-  readonly shown: "asked" | { readonly refused: string };
-  readonly name: string;
-  readonly gate: ReturnType<typeof deleteGate>;
-  readonly reads: ConnectionReads;
-  readonly settings: SettingsStore;
-  readonly confirm: () => void;
+interface BannerProps {
+  readonly shown: Shown;
+  readonly connection: LiveConnection;
+  readonly confirm: (asked: LiveConnection) => void;
   readonly onKeep: () => void;
 }
 
-/** The server's refusal, the tasks not read yet, the tasks that bind the connection, or the question. */
-function deleteBanner({ shown, name, gate, reads, settings, confirm, onKeep }: BannerContext) {
-  if (typeof shown === "object") {
+/** The server's refusal, the tasks not read yet, the tasks that call its tools, or the question. */
+function DeleteBanner({ shown, connection: { connectionId, name }, confirm, onKeep }: BannerProps) {
+  const { value, error } = live.useSnapshot();
+  const busy = useIsChanging(deleteAction(connectionId));
+  if ("refused" in shown) {
     return <Refused text={shown.refused} />;
   }
-  if (typeof gate === "string") {
-    return <TasksUnread failed={gate === "failed"} onRetry={() => void reads.tasks.load()} />;
+  if (!value) {
+    return <TasksUnread failed={error !== undefined} onRetry={() => void live.refresh()} />;
   }
-  if (gate.length) {
-    return <Refused text={boundText(name, gate)} />;
+  const users = boundBy(value.tasks, connectionId);
+  if (users.length > 0) {
+    return <Refused text={boundText(name, users)} />;
   }
-  return deleteQuestion(settings.state.busy !== undefined, confirm, onKeep);
+  const onConfirm = () => {
+    confirm(shown.asked);
+  };
+  return <DeleteQuestion key={String(shown.isChanged)} {...{ busy, isChanged: shown.isChanged, onConfirm, onKeep }} />;
 }

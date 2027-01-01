@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
+
 import { ConsoleButton } from "../../controls/button.js";
-import { FieldError } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 
 /** The drawer's title and its close button. */
@@ -17,13 +18,8 @@ export function drawerHeading(editing: string | undefined, close: () => void) {
   );
 }
 
-/** Add or Save, Cancel, and the refusal by them. */
-export function drawerButtons(
-  editing: string | undefined,
-  busy: boolean,
-  refused: string | undefined,
-  close: () => void,
-) {
+/** Add or Save, Cancel, and by them `told`, what came of the last attempt. */
+export function drawerButtons(editing: string | undefined, busy: boolean, close: () => void, told: ReactNode) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-hairline px-4 py-3">
       <ConsoleButton look="now" type="submit" form="connection-form" disabled={busy}>
@@ -31,7 +27,7 @@ export function drawerButtons(
         {editing === undefined ? "Add" : "Save"}, applies now
       </ConsoleButton>
       <ConsoleButton onClick={close}>Cancel</ConsoleButton>
-      {refused !== undefined && <FieldError>{refused}</FieldError>}
+      {told}
     </div>
   );
 }

@@ -33,12 +33,12 @@ function WithName({ text, secret }: { readonly text: string; readonly secret: st
 }
 
 /**
- * Why a connection is broken, on its page in amber as the design draws it: what is wrong, what it means, a button that
+ * Why a connection is broken or not ready, on its page in amber as the design draws it: what is wrong, what it means, a button that
  * opens the drawer at the Secret field when setting the secret fixes it, the workflows it affects, and Check again.
  */
 export function ConnectionBroken({ name, state, secret, affects, busy, onSetSecret, onCheck }: Props) {
   const [title, line] = brokenLines(name, state, secret);
-  const code = state.state === "broken" ? state.problem?.code : undefined;
+  const code = "code" in state ? state.code : undefined;
   return (
     <section
       aria-labelledby="connection-broken"
@@ -49,7 +49,7 @@ export function ConnectionBroken({ name, state, secret, affects, busy, onSetSecr
         {title}
       </h2>
       {line !== "" && <WithName text={line} secret={secret} />}
-      {(code === "secret_missing" || code === "secret_unreadable") && (
+      {["secret_missing", "secret_unreadable", "unknown_account"].includes(code ?? "") && (
         <ConsoleButton className="self-start" onClick={onSetSecret}>
           Set the secret
         </ConsoleButton>

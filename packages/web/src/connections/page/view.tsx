@@ -1,46 +1,62 @@
-import type { Connection } from "@quasit/api";
+import type { LiveSettings } from "@quasit/api/internal";
 
 import { ConsoleButton } from "../../controls/button.js";
-import { StateChip } from "../cells.js";
-import { connectionState, type ConnectionState } from "../state.js";
-import { boundBy } from "../entries.js";
 import { Page, PageHeader } from "../../controls/page-header.js";
-import { connectionHash } from "../../routes/hashes.js";
+import { ReadFailure } from "../../controls/read-failure.js";
 import { useSay } from "../../controls/toast.js";
-import type { ConnectionReads } from "../use-reads.js";
-import type { SettingsStore } from "../../settings/use-document.js";
+import { connectionHash } from "../../routes/hashes.js";
+import { connectionAt, settings } from "../../saved/settings.js";
+import { live } from "../../saved/members.js";
+import { StateChip } from "../cells.js";
+import type { LiveConnection } from "../entries.js";
+import { boundBy } from "../rows.js";
+import { connectionState, toldOf } from "../state.js";
+import { askTools, tools } from "../tools.js";
+import { checkedText } from "../words.js";
 
-import { ConnectionTools } from "./tools.js";
+import { affectedText } from "./affected.js";
+import { ConnectionBroken } from "./broken.js";
 import { useConnectionDelete } from "./delete.js";
 import { ConnectionDetails } from "./details.js";
-import { ConnectionBroken } from "./broken.js";
-import { checkConnection } from "./recheck.js";
-import { affectedText } from "./affected.js";
+import { ConnectionTools } from "./tools.js";
+
+const clock = { hour: "2-digit", minute: "2-digit" } as const;
 
 interface Props {
-  readonly name: string;
-  readonly entry: Connection;
-  readonly settings: SettingsStore;
-  readonly reads: ConnectionReads;
+  readonly connection: LiveConnection;
+  readonly now: LiveSettings;
   /** Open the drawer to edit it, with the focus in the Secret field when `toSecret`. */
   readonly onEdit: (toSecret: boolean) => void;
+}
+
+/** Ask the server again for what is live and then for the tools, and say whether the connection works now. */
+async function check({ connectionId, name, auth }: LiveConnection, say: ReturnType<typeof useSay>) {
+  await settings.refresh();
+  await askTools();
+  const { value: now, error } = settings.snapshot();
+  if (error !== undefined) {
+    say("Could not check " + name + ": the settings could not be read.", "info");
+    return;
+  }
+  const connection = now && connectionAt(connectionId, now);
+  if (connection) {
+    const time = new Date().toLocaleTimeString("en-GB", clock);
+    say(checkedText(time, name, connectionState(connection, now, tools.snapshot()), auth?.secret), "info");
+  }
 }
 
 /**
  * One connection's page: whether it works, why not and what that affects, its details and the tools it lists, with
  * buttons that edit it and delete it.
  */
-export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) {
+export function ConnectionPage({ connection, now, onEdit }: Props) {
   const say = useSay();
-  const { answer } = settings.state;
-  const { contracts, secrets, tasks } = reads;
-  const state = connectionState(name, answer?.problems ?? [], contracts.data, contracts.busy);
-  const secret = entry.auth?.secret;
-  const bound = tasks.data && boundBy(tasks.data.tasks, name);
-  const removal = useConnectionDelete(name, settings, reads);
-  const check = () => {
-    checkConnection({ reads, answer, name, secret, say });
-  };
+  const { connectionId, name, auth } = connection;
+  const told = tools.useSnapshot();
+  const tasks = live.useSnapshot().value?.tasks;
+  const state = connectionState(connection, now, told);
+  const { error: unread } = settings.useSnapshot();
+  const removal = useConnectionDelete(connection);
   return (
     <Page label={"Connection " + name}>
       <PageHeader
@@ -50,10 +66,23 @@ export function ConnectionPage({ name, entry, settings, reads, onEdit }: Props) 
         actions={pageActions(onEdit, removal.ask)}
       />
       {removal.banner}
-      {state.state === "broken" && brokenBanner({ name, state, secret, settings, reads, onEdit, onCheck: check })}
+      {unread !== undefined && (
+        <ReadFailure what="The settings" error={unread} onRetry={() => void settings.refresh()} />
+      )}
+      {told.error !== undefined && <ReadFailure what="The tools" error={told.error} onRetry={() => void askTools()} />}
+      {"code" in state && (
+        <ConnectionBroken
+          {...{ name, state, secret: auth?.secret, busy: told.isAsking }}
+          affects={tasks && affectedText(now.workflows, tasks, connectionId)}
+          onSetSecret={() => {
+            onEdit(true);
+          }}
+          onCheck={() => void check(connection, say)}
+        />
+      )}
       <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
-        <ConnectionDetails entry={entry} secrets={secrets.data} bound={bound} />
-        <ConnectionTools name={name} state={state} contracts={contracts.data} tasks={tasks.data?.tasks} />
+        <ConnectionDetails {...{ connection, now }} bound={tasks && boundBy(tasks, connectionId)} />
+        <ConnectionTools {...{ connection, state, tasks }} tools={toldOf(told, connectionId)?.tools ?? []} />
       </div>
     </Page>
   );
@@ -74,34 +103,5 @@ function pageActions(onEdit: (toSecret: boolean) => void, onDelete: () => void) 
         Delete
       </ConsoleButton>
     </>
-  );
-}
-
-/** What the broken banner shows and what its buttons do. */
-interface BrokenContext {
-  readonly name: string;
-  readonly state: ConnectionState;
-  readonly secret: string | undefined;
-  readonly settings: SettingsStore;
-  readonly reads: ConnectionReads;
-  readonly onEdit: (toSecret: boolean) => void;
-  readonly onCheck: () => void;
-}
-
-/** Why the connection does not work and what that affects, with Set secret and Check again. */
-function brokenBanner({ name, state, secret, settings, reads, onEdit, onCheck }: BrokenContext) {
-  const { tasks } = reads;
-  return (
-    <ConnectionBroken
-      name={name}
-      state={state}
-      secret={secret}
-      affects={tasks.data && affectedText(settings.state.answer?.settings.workflows ?? [], tasks.data.tasks, name)}
-      busy={settings.state.busy !== undefined || reads.contracts.busy}
-      onSetSecret={() => {
-        onEdit(true);
-      }}
-      onCheck={onCheck}
-    />
   );
 }
