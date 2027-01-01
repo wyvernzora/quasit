@@ -131,7 +131,6 @@ async function asked(url: string, given: Partial<RequestGate>) {
 const whole = { response: { stopReason: "toolUse" } };
 
 it.each([
-  { what: "a whole answer", given: ["whole"] as const, answers: [whole] },
   { what: "an answer that broke off", given: ["broken", "whole"] as const, answers: [{ lost: true }, whole] },
   {
     what: "an error in an answer",

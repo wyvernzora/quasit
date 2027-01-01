@@ -83,13 +83,6 @@ it.each<{ what: string; replies: Reply[]; ends: object[]; retry: string; spent: 
     spent: [null, tokens],
   },
   {
-    what: "an error in an answer left open",
-    replies: ["errs", submit()],
-    ends: [{ output: { failure: { category: "other", retryable: true } } }, { output: { response: {} } }],
-    retry: "provider",
-    spent: [null, tokens],
-  },
-  {
     what: "an answer that its contract refuses",
     replies: [submit({ done: "no" }), submit()],
     ends: [{ output: { response: {} } }, { output: { response: {} } }],

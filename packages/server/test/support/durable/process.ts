@@ -103,7 +103,6 @@ const commands = {
   advance: (ms: string) => {
     clock.advance(Number(ms));
   },
-  armed: () => clock.armed(),
   /** Fail to open the runs after the library is launched, then hold them. Answers the failure. */
   failThenHold: async (database: string) => {
     const after = () => {

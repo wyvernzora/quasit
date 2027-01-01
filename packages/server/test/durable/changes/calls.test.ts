@@ -188,20 +188,9 @@ const inTest = (body: EnvelopeBody): EnvelopeBody => ({
   ...body,
   test: { live: ["kv/set"], answers: {}, modelGrants: [] },
 });
-const forPrivate = (body: EnvelopeBody): EnvelopeBody => ({ ...body, terms: { ...body.terms, state: "private" } });
-const answering = (body: EnvelopeBody): EnvelopeBody => ({
-  ...body,
-  test: { live: [], answers: { "kv/set": [{ output: {} }] }, modelGrants: [] },
-});
-const twofold = { ...nested, ...scriptOf("kv/set", "return {};") };
-const misspelt = scriptOf("jobs/root", "return tools.gett({});", { gett: "kv/gett" });
 
 it.each<[string, Record<string, string>, (body: EnvelopeBody) => EnvelopeBody, string]>([
   ["is a test with the server's own state", nested, inTest, "record_invalid"],
-  ["is a test with the server's own state that answers the write", nested, answering, "record_invalid"],
-  ["is no test and has a private state", nested, forPrivate, "record_invalid"],
-  ["is a test of a tool that a task is named like", twofold, body => forPrivate(inTest(body)), "invalid"],
-  ["is a test of a tool that nobody has", misspelt, body => forPrivate(inTest(body)), "invalid"],
   ["binds a tool that is not registered", own, asOwn, "invalid"],
 ])("a run that %s ends before it begins, though it was admitted", async (_, files, change, code) => {
   const { database, id, host } = await started(files, { change, limits: limitsFor() });

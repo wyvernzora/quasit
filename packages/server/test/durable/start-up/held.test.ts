@@ -79,7 +79,7 @@ it("a second close of held runs shortens the first, and the process is free once
   expect(release).toHaveBeenCalledOnce();
 });
 
-it("a call that failed before a close of held runs does not fail the close", async () => {
+it("a call that failed before a close of held runs does not hold it up", async () => {
   const { runs, close } = heldOver(Promise.reject(new Error("The database is away")));
   await expect(runs.list({})).rejects.toThrow("The database is away");
   await expect(runs.close(1_000)).resolves.toEqual({ status: "stopped" });
