@@ -1424,7 +1424,7 @@ export const getReadSavedRunUrl = (runId: SavedId,) => {
 }
 
 /**
- * Tells a run that can go on meanwhile. Its calls and turns are of one moment, and what is told of the run itself is read after them. The `messages` of its turns and the `callId` of its calls are there only if the run was started with its conversation to be shown, and the server still shows any. A test run always shows its own. Nothing else is hidden with them: the input and the output of every call stay, also where a model chose the input or an agent gave the output. Of a long run only the beginning is told. Why something is missing is in `incomplete`.
+ * Tells a run that can go on meanwhile. Its calls and turns are of one moment, and what is told of the run itself is read after them. The `messages` of its turns and the `callId` of its calls are there only if the run was started with its conversation to be shown, and the server still shows any. A test run always shows its own. Nothing else is hidden with them: the input and the output of every call stay, also where a model chose the input or an agent gave the output. Of a long run only the beginning is told. Why something is missing is in `incomplete`. What the run was made from is in `selection`, and does not keep the rest from being told.
  * @summary Read one run with the calls that it made and what its models were told
  */
 export const readSavedRun = async (runId: SavedId, options?: Parameters<typeof send>[1]): Promise<ToldRun> => {

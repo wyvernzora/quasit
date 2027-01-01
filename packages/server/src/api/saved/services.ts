@@ -7,6 +7,7 @@ import type { CheckRules } from "../../saved/check/rules.js";
 import type { SelectionChecks } from "../../saved/check/selection/checks.js";
 import type { BodyReader } from "../../saved/input/reader.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
+import type { SavedRunReader } from "../../saved/read/reader.js";
 import type { Reviewing } from "../../saved/review/reviewing.js";
 import type { Saving } from "../../saved/save/selection.js";
 import type { Requesting } from "../../saved/start/request.js";
@@ -49,6 +50,11 @@ export interface SavedServices {
     /** What was spent in the whole UTC hours between two. */
     readonly tokens: (from: number, to: number) => ReturnType<typeof spentHours>;
     readonly read: ReturnType<typeof runTreeReader>;
+    /**
+     * Read after the tree and within the same 30 seconds, so its reader needs a limit of time well below that. The run
+     * is told without it then.
+     */
+    readonly selection: SavedRunReader["selection"];
     readonly stop: (asking: Asking) => ReturnType<typeof askToCancel>;
   };
 }

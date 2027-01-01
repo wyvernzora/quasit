@@ -6,12 +6,14 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { RunSelection } from './runSelection.js';
 import type { RunTree } from './runTree.js';
 import type { SavedRun } from './savedRun.js';
 import type { ToldRunIncompleteItem } from './toldRunIncompleteItem.js';
 
 export interface ToldRun {
   run: SavedRun;
+  selection: RunSelection;
   tree: RunTree;
   /**
      * Why this is not all of a run that ended. Empty if it is.

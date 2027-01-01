@@ -763,9 +763,10 @@ sealed in the argument and kept beside the run in the clear, with the SHA-256 of
 
 `SavedRunReader.source` answers the source of one task of a run:
 
-1. The admission is read, which holds no payload. The caller's `mayRead` is asked about the ID of the run, also for one
-   that is not there, so that a fault or a wait tells nobody which runs exist. The task has to be one that the run
-   reaches. Otherwise the answer is `refused`, and nothing else is read.
+1. The caller's `mayRead` is asked about the ID of the run, also for one that is not there. Who may not see the run is
+   `refused`, and nothing of it is read, so that neither a fault nor a wait tells them which runs exist. Then the
+   admission is read, which holds no payload. A run without one is `refused`, and one that is to go is `deleted`, whatever
+   the task. Of a task that the run does not reach nothing more is proven: after the fifth step it is `refused`.
 2. The argument is read by the run's ID and the epoch that it was admitted in, without its result. The run that the
    library answers has to have that ID, epoch, workflow and application, whatever its filter let pass.
 3. It has to be one string with the admitted digest. Only then is it opened, for that run alone, and its selectors
@@ -779,8 +780,11 @@ sealed in the argument and kept beside the run in the clear, with the SHA-256 of
    and its case, are read and have to have their digests. No other version is read. The tasks that are reached and
    their bindings are made again from those versions. A test has to call the connections and the built-in tools by the
    names in its evidence. Those of a live run can have been renamed since the check, and are taken as admitted.
-5. The admission is read again and `mayRead` is asked again, whatever was found. A run that is gone by then, or is to
-   go, is `deleted`, and one that the caller may no longer see is `refused`.
+5. The admission is read again, whatever was found. A run that is gone by then, or is to go, is `deleted`. Of any other
+   `mayRead` is asked again, and one that the caller may no longer see is `refused`.
+
+`SavedRunReader.selection` answers the selectors by the same steps without the fourth. So it tells by what was sealed
+which versions a run was admitted with, in one read for all its tasks, and not whether they are still as they were.
 
 The names and the draft of today are never asked. That evidence has expired says nothing against a run that it
 admitted. Nothing is compiled, and a product is not decoded.

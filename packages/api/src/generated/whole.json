@@ -2700,7 +2700,7 @@
         "operationId": "readSavedRun",
         "x-internal": true,
         "summary": "Read one run with the calls that it made and what its models were told",
-        "description": "Tells a run that can go on meanwhile. Its calls and turns are of one moment, and what is told of the run itself is read after them. The `messages` of its turns and the `callId` of its calls are there only if the run was started with its conversation to be shown, and the server still shows any. A test run always shows its own. Nothing else is hidden with them: the input and the output of every call stay, also where a model chose the input or an agent gave the output. Of a long run only the beginning is told. Why something is missing is in `incomplete`.\n",
+        "description": "Tells a run that can go on meanwhile. Its calls and turns are of one moment, and what is told of the run itself is read after them. The `messages` of its turns and the `callId` of its calls are there only if the run was started with its conversation to be shown, and the server still shows any. A test run always shows its own. Nothing else is hidden with them: the input and the output of every call stay, also where a model chose the input or an agent gave the output. Of a long run only the beginning is told. Why something is missing is in `incomplete`. What the run was made from is in `selection`, and does not keep the rest from being told.\n",
         "parameters": [
           {
             "name": "runId",
@@ -5592,12 +5592,16 @@
         "additionalProperties": false,
         "required": [
           "run",
+          "selection",
           "tree",
           "incomplete"
         ],
         "properties": {
           "run": {
             "$ref": "#/components/schemas/SavedRun"
+          },
+          "selection": {
+            "$ref": "#/components/schemas/RunSelection"
           },
           "tree": {
             "$ref": "#/components/schemas/RunTree"
@@ -5614,6 +5618,115 @@
                 "missing_end"
               ]
             }
+          }
+        }
+      },
+      "RunSelection": {
+        "type": "object",
+        "description": "Which saved versions a run is carried out with, whatever became of them since, with the members of the schema that its `state` names.\n",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ProvenRunSelection"
+          },
+          {
+            "$ref": "#/components/schemas/UnprovenRunSelection"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "state"
+        }
+      },
+      "ProvenRunSelection": {
+        "type": "object",
+        "description": "What is sealed with the run is what it was admitted with. This does not say that the versions are still as they were.\n",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "snapshotId",
+          "rootTaskId",
+          "tasks"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "proven"
+          },
+          "snapshotId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "activationId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "What was live when the run was admitted. Absent of a test run."
+          },
+          "rootTaskId": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The task that the run is of."
+          },
+          "tasks": {
+            "type": "array",
+            "description": "All tasks that the run can reach, that of the run first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "taskId",
+                "versionId",
+                "name"
+              ],
+              "properties": {
+                "taskId": {
+                  "$ref": "#/components/schemas/SavedId"
+                },
+                "versionId": {
+                  "$ref": "#/components/schemas/SavedId"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "What the task was called then."
+                }
+              }
+            }
+          },
+          "case": {
+            "type": "object",
+            "description": "The saved case that the run is a test of, if it is of one.",
+            "additionalProperties": false,
+            "required": [
+              "caseId",
+              "versionId"
+            ],
+            "properties": {
+              "caseId": {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              "versionId": {
+                "$ref": "#/components/schemas/SavedId"
+              }
+            }
+          }
+        }
+      },
+      "UnprovenRunSelection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "reason"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "unproven"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why it is not told:\n\n- `not_admitted`: nothing is kept of what the run was admitted with.\n- `deleted`: it was decided that the run goes.\n- `unavailable`: it could not be read in time. Ask again.\n- `damaged`: what is kept of it does not agree with what is sealed, or does not open.\n",
+            "enum": [
+              "not_admitted",
+              "deleted",
+              "unavailable",
+              "damaged"
+            ]
           }
         }
       },

@@ -128,7 +128,8 @@ withPostgres("one run of saved tasks", (url, databaseName) => {
       readings.push(reading);
       return reading;
     };
-    const app = appWith({ runs: { ...noRuns, read } });
+    const selection = vi.fn(noRuns.selection);
+    const app = appWith({ runs: { ...noRuns, read, selection } });
     const answerTo = async (signal = new AbortController().signal) =>
       (await app.request("/v2/runs/one", { headers: { Host: "localhost" }, signal })).json();
     const locking = await pool.connect();
@@ -147,6 +148,7 @@ withPostgres("one run of saved tasks", (url, databaseName) => {
     await locking.query("ROLLBACK");
     await Promise.allSettled(readings);
     expect(listed).toEqual([]);
+    expect(selection).not.toHaveBeenCalled();
     expect(await answerTo()).toMatchObject({ run: { runId: "one" } });
   });
 

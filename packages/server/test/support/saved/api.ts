@@ -145,6 +145,8 @@ export const noRuns: SavedServices["runs"] = {
   stats: unreadable,
   tokens: unreadable,
   read: unreadable,
+  // It never rejects.
+  selection: () => Promise.resolve({ state: "unavailable" }),
   stop: unreadable,
 };
 

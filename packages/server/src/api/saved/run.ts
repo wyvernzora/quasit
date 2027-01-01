@@ -24,10 +24,12 @@ async function tellRun(c: Context, { runs, mayReadRun, principal, saving }: Save
   const told = await inTime(c.req.raw.signal, async signal => {
     const read = await runs.read({ id }, { mayRead, disclosure, signal });
     signal.throwIfAborted();
+    // It opens all of the run's input, so only for who is told the rest.
+    const wire = "failure" in read ? read : wireToldRun(read, await runs.selection({ runId: id, mayRead }));
     // Also of a failure, which can say that there is such a run.
-    return (await mayRead(id)) ? read : ({ failure: "denied" } as const);
+    return (await mayRead(id)) ? wire : ({ failure: "denied" } as const);
   });
-  return "failure" in told ? refuse(c, failures[`run_${told.failure}`]) : answer(c, wireToldRun(told));
+  return "failure" in told ? refuse(c, failures[`run_${told.failure}`]) : answer(c, told);
 }
 
 /** Without who asked, which is for the server to know. */

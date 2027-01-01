@@ -1,36 +1,23 @@
 import { DBOSJSON } from "@dbos-inc/dbos-sdk/internal/serialization";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
 import { digestOf } from "../../../dist/durable/admission/catalog.js";
 import { openSavedRun, sealSavedRun } from "../../../dist/durable/frames/saved-run/argument.js";
 import { versionOf } from "../../../dist/durable/frames/seal.js";
-import { sealedInputReader } from "../../../dist/durable/history/input.js";
-import { openSealedReads } from "../../../dist/durable/history/read-pool.js";
 import { sealRecord } from "../../../dist/durable/sealed-record.js";
-import { SavedRunReader } from "../../../dist/saved/read/reader.js";
 import { requestStart } from "../../../dist/saved/start/request.js";
-import { admissionOf } from "../../../dist/store/saved/admitted/runs.js";
 import { builtRing } from "../../support/durable/built-ring.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { openSelectors } from "../../support/saved/sealed-runs.js";
+import { savedRunReader } from "../../support/saved/run-reading.js";
 import { startingWorkspace, type StartingWorkspace } from "../../support/saved/starting.js";
 import { provenTest } from "../../support/saved/test-starts.js";
 import { withPostgres } from "../../support/store/database.js";
 
 const head = { kind: "run", version: versionOf("run"), path: "0" };
-const limits = { maxConcurrent: 4, timeoutMs: 20_000 };
 
 /** What `SavedRunReader` says of a task of a run that was queued. */
 async function reading(url: string, { pool, taskOf }: StartingWorkspace) {
-  const reads = await openSealedReads({ url });
-  onTestFinished(() => reads.close());
-  const reader = new SavedRunReader({
-    admissionOf: runId => admissionOf(pool, runId),
-    sealedInput: sealedInputReader(reads, limits),
-    open: openSelectors,
-    db: pool,
-    limits,
-  });
+  const reader = await savedRunReader(url, pool);
   const mayRead = () => Promise.resolve(true);
   return (runId: string, task = "greet") => reader.source({ runId, taskId: taskOf(task), mayRead });
 }

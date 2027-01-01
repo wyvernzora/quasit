@@ -1861,7 +1861,8 @@ paths:
         are there only if the run was started with its conversation to be shown, and the server still
         shows any. A test run always shows its own. Nothing else is hidden with them: the input and
         the output of every call stay, also where a model chose the input or an agent gave the output.
-        Of a long run only the beginning is told. Why something is missing is in `incomplete`.
+        Of a long run only the beginning is told. Why something is missing is in `incomplete`. What
+        the run was made from is in `selection`, and does not keep the rest from being told.
       parameters: &runPath
         - name: runId
           in: path
@@ -3411,9 +3412,10 @@ components:
     ToldRun:
       type: object
       additionalProperties: false
-      required: [run, tree, incomplete]
+      required: [run, selection, tree, incomplete]
       properties:
         run: { $ref: '#/components/schemas/SavedRun' }
+        selection: { $ref: '#/components/schemas/RunSelection' }
         tree: { $ref: '#/components/schemas/RunTree' }
         incomplete:
           type: array
@@ -3425,6 +3427,66 @@ components:
             - `missing_end`: it has ended, and it is not known how it or one of its calls did.
             - `contradiction`: what is stored of it does not agree with itself.
           items: { type: string, enum: [active, limit, contradiction, missing_end] }
+    RunSelection:
+      type: object
+      description: >
+        Which saved versions a run is carried out with, whatever became of them since, with the
+        members of the schema that its `state` names.
+      oneOf:
+        - { $ref: '#/components/schemas/ProvenRunSelection' }
+        - { $ref: '#/components/schemas/UnprovenRunSelection' }
+      discriminator: { propertyName: state }
+    ProvenRunSelection:
+      type: object
+      description: >
+        What is sealed with the run is what it was admitted with. This does not say that the versions
+        are still as they were.
+      additionalProperties: false
+      required: [state, snapshotId, rootTaskId, tasks]
+      properties:
+        state: { type: string, const: proven }
+        snapshotId: { $ref: '#/components/schemas/SavedId' }
+        activationId:
+          $ref: '#/components/schemas/SavedId'
+          description: What was live when the run was admitted. Absent of a test run.
+        rootTaskId:
+          $ref: '#/components/schemas/SavedId'
+          description: The task that the run is of.
+        tasks:
+          type: array
+          description: All tasks that the run can reach, that of the run first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [taskId, versionId, name]
+            properties:
+              taskId: { $ref: '#/components/schemas/SavedId' }
+              versionId: { $ref: '#/components/schemas/SavedId' }
+              name: { type: string, description: What the task was called then. }
+        case:
+          type: object
+          description: The saved case that the run is a test of, if it is of one.
+          additionalProperties: false
+          required: [caseId, versionId]
+          properties:
+            caseId: { $ref: '#/components/schemas/SavedId' }
+            versionId: { $ref: '#/components/schemas/SavedId' }
+    UnprovenRunSelection:
+      type: object
+      additionalProperties: false
+      required: [state, reason]
+      properties:
+        state: { type: string, const: unproven }
+        reason:
+          type: string
+          description: |
+            Why it is not told:
+
+            - `not_admitted`: nothing is kept of what the run was admitted with.
+            - `deleted`: it was decided that the run goes.
+            - `unavailable`: it could not be read in time. Ask again.
+            - `damaged`: what is kept of it does not agree with what is sealed, or does not open.
+          enum: [not_admitted, deleted, unavailable, damaged]
     RunTree:
       type: object
       description: What a run did.

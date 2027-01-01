@@ -20,10 +20,8 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
   it("asks for no payload of a run that the caller may not see or that is not there", async () => {
     const workspace = await admittingWorkspace(url(), opening);
     const { id } = await workspace.admit(await workspace.testSelectors());
-    const mayRead = () => Promise.resolve(false);
-    expect(await workspace.reader().source({ runId: id, taskId: workspace.root, mayRead })).toEqual({
-      state: "refused",
-    });
+    const hidden = { runId: id, taskId: workspace.root, mayRead: () => Promise.resolve(false) };
+    expect(await workspace.reader().source(hidden)).toEqual({ state: "refused" });
     expect(await workspace.source(randomUUID())).toEqual({ state: "refused" });
     expect(workspace.listWorkflows).not.toHaveBeenCalled();
     expect(workspace.statements).toEqual([]);
@@ -35,6 +33,9 @@ withPostgres("a read of what a saved run was made from", (url, databaseName) => 
       loadInput: true,
       loadOutput: false,
     });
+    await workspace.pool.query("UPDATE quasit_run_admission SET selectors = '' WHERE run_id = $1", [id]);
+    expect(await workspace.source(id)).toEqual({ state: "unavailable" });
+    expect(await workspace.reader().source(hidden)).toEqual({ state: "refused" });
   });
 
   it("is unavailable while the database keeps its query, which alone has a place until its own limit", async () => {

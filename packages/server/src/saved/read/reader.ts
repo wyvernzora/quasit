@@ -1,3 +1,6 @@
+import { codes, QuasitError } from "@quasit/core";
+
+import type { RunSelectors } from "../../durable/admission/selectors.js";
 import { boundedReads, type ReadLimits } from "../../durable/history/bounded-reads.js";
 import type { AdmittedRun, SealedInput } from "../../durable/history/input.js";
 import type { MayRead } from "../../durable/history/inspect/read.js";
@@ -27,24 +30,23 @@ export interface SavedRunReaderOptions {
   readonly limits: ReadLimits;
 }
 
-export interface AskedSource {
+/** What is asked of every read of a run. */
+export interface AskedSelection {
   readonly runId: string;
-  readonly taskId: ObjectId;
   /**
    * Whether the caller may see what the run of this ID was made from, as the server finds it now and not when the run
-   * began. It is asked of a run that is not there too, and has to do the same work for it, so that neither a fault nor a
-   * slow answer tells which runs there are.
+   * began. It is asked before anything of the run is read, also of one that is not there, and has to do the same work
+   * for both. So neither a fault nor a slow answer tells which runs there are.
    */
   readonly mayRead: MayRead;
 }
 
-export type SourceAnswer =
-  | {
-      readonly state: "proven";
-      readonly task: ProvenTask;
-      /** The case that the run is a test of. */
-      readonly case: ProvenRun["case"];
-    }
+export interface AskedSource extends AskedSelection {
+  readonly taskId: ObjectId;
+}
+
+/** Why nothing is told of what a run was made from. */
+export type Unproven =
   /** There is no such run, the caller may not see it, or it does not reach the task. Which of these is not told. */
   | { readonly state: "refused" }
   | { readonly state: "deleted" }
@@ -53,10 +55,22 @@ export type SourceAnswer =
   /** What is there is not what was admitted. Other runs are not concerned. */
   | { readonly state: "damaged"; readonly damage: RunDamage; readonly selector?: RunRefusal["selector"] };
 
+export type SelectionAnswer = { readonly state: "proven"; readonly selectors: RunSelectors } | Unproven;
+
+export type SourceAnswer =
+  | {
+      readonly state: "proven";
+      readonly task: ProvenTask;
+      /** The case that the run is a test of. */
+      readonly case: ProvenRun["case"];
+    }
+  | Unproven;
+
+const refused = { state: "refused" } as const;
 const unavailable = { state: "unavailable" } as const;
 
 /** What a failure says of the run. One that is not known to be of what is stored says nothing of it. */
-function answerTo(error: unknown): SourceAnswer {
+function answerTo(error: unknown): Unproven {
   const refusal = refusalIn(error);
   if (!refusal) {
     return unavailable;
@@ -78,49 +92,71 @@ export class SavedRunReader {
     this.#bounded = boundedReads(options.limits);
   }
 
-  /** The source of one task that the run reaches, with the run's case. Never rejects. */
-  async source(asked: AskedSource): Promise<SourceAnswer> {
-    return (await this.#bounded(() => this.#source({ ...asked }))) ?? unavailable;
+  /**
+   * What the run was admitted with, by its sealed argument and its admission alone. No saved version is read, so it is
+   * told also of a run whose versions are damaged. Never rejects.
+   */
+  async selection(asked: AskedSelection): Promise<SelectionAnswer> {
+    const selected = async (admission: SavedRunAdmission) => {
+      await this.#requireArgument(admission);
+      return { state: "proven", selectors: admission.selectors } as const;
+    };
+    return (await this.#bounded(() => this.#answered({ ...asked }, selected))) ?? unavailable;
   }
 
-  async #source({ runId, taskId, mayRead }: AskedSource): Promise<SourceAnswer> {
-    const admission = await this.#options.admissionOf(runId);
-    const isAllowed = await mayRead(runId);
-    if (!admission || !isAllowed) {
-      return { state: "refused" };
-    }
-    if (!admission.selectors.tasks.some(({ id }) => id === taskId)) {
-      return { state: "refused" };
+  /** The source of one task that the run reaches, with the run's case. Never rejects. */
+  async source({ taskId, ...asked }: AskedSource): Promise<SourceAnswer> {
+    const source = (admission: SavedRunAdmission) => this.#source(admission, taskId);
+    return (await this.#bounded(() => this.#answered(asked, source))) ?? unavailable;
+  }
+
+  /**
+   * What `prove` answers of the admission, if the caller may see the run before that and after. Of a run that goes
+   * meanwhile the second is not asked.
+   */
+  async #answered<Proven>(
+    { runId, mayRead }: AskedSelection,
+    prove: (admission: SavedRunAdmission) => Promise<Proven | Unproven>,
+  ): Promise<Proven | Unproven> {
+    const { admissionOf } = this.#options;
+    const admission = (await mayRead(runId)) ? await admissionOf(runId) : undefined;
+    if (!admission) {
+      return refused;
     }
     if (admission.isDeletionPlanned) {
       return { state: "deleted" };
     }
-    const answer = await this.#proven(admission, taskId).catch(answerTo);
-    return this.#stillAllowed({ runId, mayRead }, answer);
-  }
-
-  /** The answer, unless it was decided while the run was read that it goes, or that the caller may not see it. */
-  async #stillAllowed({ runId, mayRead }: Omit<AskedSource, "taskId">, answer: SourceAnswer): Promise<SourceAnswer> {
-    const admission = await this.#options.admissionOf(runId);
-    if (!admission || admission.isDeletionPlanned) {
+    const answer = await prove(admission).catch(answerTo);
+    const isKept = (await admissionOf(runId))?.isDeletionPlanned === false;
+    if (!isKept) {
       return { state: "deleted" };
     }
-    return (await mayRead(runId)) ? answer : { state: "refused" };
+    return (await mayRead(runId)) ? answer : refused;
   }
 
-  async #proven(admission: SavedRunAdmission, taskId: ObjectId): Promise<SourceAnswer> {
-    const { sealedInput, open, db } = this.#options;
+  async #source(admission: SavedRunAdmission, taskId: ObjectId): Promise<SourceAnswer> {
+    const { selectors } = admission;
+    if (!selectors.tasks.some(({ id }) => id === taskId)) {
+      return refused;
+    }
+    await this.#requireArgument(admission);
+    const run = await provenRun(this.#options.db, selectors);
+    const task = run.tasks.find(({ selected }) => selected.id === taskId);
+    return task ? { state: "proven", task, case: run.case } : unavailable;
+  }
+
+  /** Rejects unless the sealed argument of the run is the one that was admitted, and selects the same. */
+  async #requireArgument(admission: SavedRunAdmission) {
+    const { sealedInput, open } = this.#options;
     const { id, digest, selectors } = admission;
     const argument = await sealedInput({ id, epoch: selectors.epoch, digest });
     if ("failure" in argument) {
-      if (argument.failure === "unavailable") {
-        return unavailable;
-      }
-      throw new RunRefusal(argument.failure);
+      const { failure } = argument;
+      // Such an error says nothing of the run, as `answerTo` takes it.
+      throw failure === "unavailable"
+        ? new QuasitError(codes.unavailable, "The argument of a run was not read")
+        : new RunRefusal(failure);
     }
     requireAdmitted(await openedArgument(id, argument.sealed, open), admission);
-    const run = await provenRun(db, selectors);
-    const task = run.tasks.find(({ selected }) => selected.id === taskId);
-    return task ? { state: "proven", task, case: run.case } : unavailable;
   }
 }
