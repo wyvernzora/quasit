@@ -1,12 +1,11 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, onTestFinished } from "vitest";
 
+import { preparationAbis as builtAbis } from "../../../dist/saved/prepare/product.js";
+import { prepareStart } from "../../../dist/saved/start/prepare.js";
 import type { RunSelectors } from "../../../src/durable/admission/selectors.js";
-import { liveTasks } from "../../../src/saved/activate/effect/live-tasks.js";
-import { reachOf } from "../../../src/saved/activate/effect/reach.js";
-import { situationOf } from "../../../src/saved/activate/effect/situation.js";
 import { decodeSettings } from "../../../src/saved/activate/settings/form.js";
-import { authorityKeys } from "../../../src/saved/admit/access.js";
-import { runTerms } from "../../../src/saved/admit/terms.js";
 import type { CheckResult } from "../../../src/saved/check/result.js";
 import type { CheckRules } from "../../../src/saved/check/rules.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
@@ -16,14 +15,13 @@ import { preparationAbis } from "../../../src/saved/prepare/product.js";
 import { prepareTask } from "../../../src/saved/prepare/task.js";
 import { publish } from "../../../src/saved/publish/gated.js";
 import type { Rechecking } from "../../../src/saved/recheck/accept.js";
-import { coveringCheck } from "../../../src/saved/recheck/covering.js";
 import { acknowledge } from "../../../src/saved/review/acknowledge.js";
 import { examineReview } from "../../../src/saved/review/examine.js";
 import { openReview } from "../../../src/saved/review/open.js";
+import type { Admitting } from "../../../src/saved/start/start.js";
 import { taskFormats } from "../../../src/server/drivers.js";
-import { readHeads } from "../../../src/store/saved/draft/heads.js";
-import { authorityRows } from "../../../src/store/saved/operations/authorities.js";
-import { activatedPair, heldSecrets, type SettingsRow, settingsRow } from "../../../src/store/saved/operations/live.js";
+import type { SettingsRow } from "../../../src/store/saved/operations/live.js";
+import { builtRing } from "../durable/built-ring.js";
 import type { decisions } from "../durable/decisions.js";
 import { createTask } from "../durable/saves.js";
 
@@ -46,9 +44,13 @@ const prepare = (request: Parameters<typeof prepareTask>[0]) =>
 
 /** Have this server prepare the tasks of these drivers for these ABIs, until the test ends. */
 export function raiseAbis(raised: Partial<typeof preparationAbis>) {
-  const abis = { ...preparationAbis };
-  onTestFinished(() => void Object.assign(preparationAbis, abis));
-  Object.assign(preparationAbis, raised);
+  const before = { ...preparationAbis };
+  // The admission is the built one.
+  const abis = [preparationAbis, builtAbis];
+  onTestFinished(() => {
+    abis.forEach(one => Object.assign(one, before));
+  });
+  abis.forEach(one => Object.assign(one, raised));
 }
 
 /**
@@ -106,28 +108,16 @@ export async function recheckWorkspace(
   const callerId = taskOf("caller");
   const first = await makeLive({}, firstCheck?.(callerId, objectId(mailId)));
 
+  const admitting: Admitting = {
+    ...{ reads, keys: builtRing, epoch: "engine-1", tools: [], contextOf: rules.contextOf },
+    gates: { prepare: () => undefined },
+  };
+
   /** What a run of this live task would be admitted with now, or the codes that it is refused with. */
   async function admission(root = callerId): Promise<RunSelectors | readonly string[]> {
-    const live = await activatedPair(reads, (await readHeads(reads)).liveId);
-    const stored = await settingsRow(reads, live.settingsId);
-    const members = await liveTasks(reads, live.snapshotId, [root]);
-    const situation = situationOf(decodeSettings(stored), members, [], await heldSecrets(reads));
-    const reached = reachOf(situation, root).taskIds.flatMap(id => members.get(id) ?? []);
-    const evidence = await coveringCheck(reads, live, reached);
-    const authorities = await authorityRows(reads, authorityKeys(situation, root));
-    const checked = evidence?.subject.tasks ?? [];
-    const outcome = runTerms({ situation, checked, authorities }, { kind: "live", root });
-    if (outcome.state === "refused" || !evidence) {
-      return outcome.state === "refused" ? outcome.refusals.map(({ code }) => code) : ["no check"];
-    }
-    const { subject, checksum } = evidence;
-    return {
-      ...{ form: 1, epoch: "engine-1", origin: "request", root, tasks: outcome.terms.tasks },
-      basis: { kind: "live", activationId: live.activationId },
-      settings: { id: stored.id, digest: stored.digest },
-      snapshot: { id: live.snapshotId, membershipDigest: subject.membershipDigest },
-      validation: { id: subject.attemptId, checksum },
-    };
+    const start = { kind: "task", taskId: root, input: {}, actor: "ann" } as const;
+    const prepared = await prepareStart(admitting, randomUUID(), start);
+    return prepared.state === "ready" ? prepared.run.admission.selectors : prepared.refusals.map(({ code }) => code);
   }
 
   return {
