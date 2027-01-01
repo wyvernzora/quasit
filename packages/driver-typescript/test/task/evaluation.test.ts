@@ -1,10 +1,10 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import type { HostTool } from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/driver-typescript";
+import { type HostTool, ReplayError, type TaskRevision } from "@quasit/core";
 
-import { evaluate, outline } from "../support/journal.js";
-import { contract, engineFor, lookup, task } from "../support/tasks.js";
+import { type JournalRecord, outline } from "../../../core/test/support/journal.js";
+import { evaluatorFor } from "../support/evaluation.js";
+import { contract, lookup, task } from "../support/tasks.js";
 
 const tools = [lookup];
 
@@ -16,6 +16,13 @@ function reader() {
     return Promise.resolve(input);
   };
   return { ran, host: [{ contract, execute }] };
+}
+
+/** Evaluates `root` against a journal that holds `saved`. `records` has those and what this evaluation adds, by position. */
+async function evaluate(tasks: TaskRevision[], tools: HostTool[], saved: readonly JournalRecord[] = []) {
+  const { result, records } = evaluatorFor(tasks, tools).start("root", {}, { saved });
+  const output = await result;
+  return { output, records: records.toSorted((one, other) => one.position - other.position) };
 }
 
 test.each([
@@ -72,17 +79,17 @@ test("the journal holds a nested task's calls between its open and its close", a
   const { output, records } = await evaluate([root, nested], host);
   expect(output).toEqual({ child: { id: 1 }, own: { id: 2 } });
   expect(outline(records)).toEqual([
-    "open 0",
-    "enter 0",
+    "0 open 0",
+    "1 enter 0",
     // Both calls were issued before either began.
-    "open 0/0",
-    "open 0/1",
-    "result 0/1",
-    "enter 0/0",
-    "open 0/0/0",
-    "result 0/0/0",
-    "close 0/0",
-    "close 0",
+    "2 open 0/0",
+    "3 open 0/1",
+    "4 result 0/1 succeeded",
+    "5 enter 0/0",
+    "6 open 0/0/0",
+    "7 result 0/0/0 succeeded",
+    "8 close 0/0 succeeded",
+    "9 close 0 succeeded",
   ]);
 });
 
@@ -106,6 +113,19 @@ test("a repeated task makes only the calls that its journal has no result of", {
   }
 });
 
+test("a task that makes another call than its journal holds fails as a whole, whatever it catches", async () => {
+  const calling = (id: number) =>
+    task(
+      "root",
+      `export default async (_, { tools }) => { try { return await tools.read({ id: ${String(id)} }); } catch { return {}; } }`,
+      { tools },
+    );
+  const { records } = await evaluate([calling(1)], reader().host);
+  const { ran, host } = reader();
+  await expect(evaluate([calling(2)], host, records)).rejects.toThrow(ReplayError);
+  expect(ran).toEqual([]);
+});
+
 test("a task's clock stands at the time that its call was issued, in every evaluation", async () => {
   const source = "export default () => ({ now: Date.now() })";
   const root = task(
@@ -117,19 +137,10 @@ test("a task's clock stands at the time that its call was issued, in every evalu
   );
   const tasks = [root, task("child", source)];
   const { output, records } = await evaluate(tasks, []);
-  expect(outline(records).slice(0, 4)).toEqual(["open 0", "enter 0", "open 0/0", "enter 0/0"]);
+  expect(outline(records).slice(0, 4)).toEqual(["0 open 0", "1 enter 0", "2 open 0/0", "3 enter 0/0"]);
   const [ofRoot, , ofChild] = records.map(({ body }) => (JSON.parse(body) as { at: number }).at);
   expect(output).toEqual({ now: ofRoot, child: { now: ofChild } });
   // All but the two closes, so that both tasks run again and record how they end.
   const again = await evaluate(tasks, [], records.slice(0, 4));
   expect(again.output).toEqual(output);
-});
-
-test("a served task is given nothing to report to, and finishes", async () => {
-  const { host } = reader();
-  const driver = createTypeScriptDriver();
-  const open = vi.spyOn(driver, "open");
-  const root = task("root", "export default (_, { tools }) => tools.read({ id: 1 })", { tools });
-  await expect(engineFor([root], host, driver).invoke("root", {})).resolves.toMatchObject({ output: { id: 1 } });
-  expect(open.mock.calls[0]?.[2]).not.toHaveProperty("drained");
 });

@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { filesystemCatalog } from "@quasit/catalog";
-import { createEngine, type HostTool } from "@quasit/core";
-import { createTypeScriptDriver, typescriptTask } from "@quasit/driver-typescript";
+import type { HostTool } from "@quasit/core";
+import { typescriptTask } from "@quasit/driver-typescript";
+
+import { evaluatorFor } from "../support/evaluation.js";
 
 const storage = {
   type: "object",
@@ -40,20 +42,15 @@ tools:
     });`,
   );
   const execute = vi.fn<HostTool["execute"]>(args => Promise.resolve({ ...args }));
-  const engine = createEngine({
-    tasks: filesystemCatalog({ typescript: typescriptTask }, root),
-    drivers: { typescript: createTypeScriptDriver() },
-    tools: [
-      {
-        contract: { name: "storage/get", description: "Read a value", input: storage, output: { type: "object" } },
-        execute,
-      },
-    ],
-    policy: () => true,
-  });
-  onTestFinished(() => engine.close());
-  await expect(engine.invoke("remember", {})).resolves.toMatchObject({
-    output: { note: { key: "a", namespace: "notes" }, plain: { namespace: "own", key: "b" } },
+  const { evaluate } = evaluatorFor(filesystemCatalog({ typescript: typescriptTask }, root), [
+    {
+      contract: { name: "storage/get", description: "Read a value", input: storage, output: { type: "object" } },
+      execute,
+    },
+  ]);
+  await expect(evaluate("remember", {})).resolves.toEqual({
+    note: { key: "a", namespace: "notes" },
+    plain: { namespace: "own", key: "b" },
   });
   expect(execute.mock.calls.map(([args]) => args)).toEqual([
     { key: "a", namespace: "notes" },

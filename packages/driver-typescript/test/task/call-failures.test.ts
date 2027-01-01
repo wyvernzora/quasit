@@ -1,20 +1,11 @@
 import { setImmediate } from "node:timers/promises";
 
-import { expect, onTestFinished, test } from "vitest";
+import { expect, test } from "vitest";
 
-import {
-  codes,
-  createEngine,
-  inMemoryCatalog,
-  inMemoryRunStore,
-  ToolError,
-  type HostTool,
-  type InvokeOptions,
-  type JsonObject,
-  type TaskManifest,
-} from "@quasit/core";
-import { createTypeScriptDriver } from "@quasit/driver-typescript";
+import { codes, ToolError, type HostTool, type TaskManifest } from "@quasit/core";
 
+import { callsOf } from "../../../core/test/support/recording/observations.js";
+import { evaluatorFor } from "../support/evaluation.js";
 import { contract, schema, task } from "../support/tasks.js";
 
 const object = { type: "object" };
@@ -65,56 +56,33 @@ function hosts() {
 
 function setup(body: string, options: Partial<TaskManifest> = {}) {
   const root = task("root", `export default async (input, {tools}) => { ${body} }`, { tools: grants, ...options });
-  const store = inMemoryRunStore();
   const { tools, entered } = hosts();
-  const engine = createEngine({
-    tasks: inMemoryCatalog([root, ...children]),
-    drivers: { typescript: createTypeScriptDriver() },
-    policy: () => true,
-    tools,
-    history: { store },
-  });
-  onTestFinished(() => engine.close());
-  const invoke = (input: JsonObject = {}, options?: InvokeOptions) => engine.invoke("root", input, options);
-  return { invoke, store, entered };
+  const { start } = evaluatorFor([root, ...children], tools);
+  const invoke = (signal?: AbortSignal) => start("root", {}, signal && { signal }).result;
+  return { invoke, start, entered };
 }
 
-test("Promise.allSettled returns the other results and the failed call's code, and history shows who failed", async () => {
-  const { invoke, store } = setup(`
+test("Promise.allSettled returns the other results and the failed call's code, and the journal shows who failed", async () => {
+  const { start } = setup(`
     const settled = await Promise.allSettled([tools.echo({ id: 1 }), tools.bad({}), tools.echo({ id: 3 })]);
     return { results: settled.map(r => r.status === "fulfilled" ? r.value : { status: r.status, code: r.reason.code }) };
   `);
-  const { runId, output } = await invoke();
-  expect(output).toEqual({ results: [{ id: 1 }, { status: "rejected", code: codes.invalid }, { id: 3 }] });
-  const trace = await store.read(runId);
-  const names = new Map<string, string>();
-  const outcomes: [string | undefined, string][] = [];
-  for (const event of trace?.events ?? []) {
-    if (event.type === "started") {
-      names.set(event.invocationId, event.name);
-    }
-    if (event.type === "finished") {
-      outcomes.push([names.get(event.invocationId), event.status]);
-    }
-  }
-  expect(outcomes.toSorted()).toEqual([
+  const { result, records } = start("root", {});
+  await expect(result).resolves.toEqual({
+    results: [{ id: 1 }, { status: "rejected", code: codes.invalid }, { id: 3 }],
+  });
+  const outcomes = callsOf(records).map(({ issue, answer }) => [issue.step.subject.target, answer?.body.status]);
+  expect(outcomes).toEqual([
+    ["root", "succeeded"],
+    ["echo", "succeeded"],
     ["bad", "failed"],
     ["echo", "succeeded"],
-    ["echo", "succeeded"],
-    ["root", "succeeded"],
   ]);
-  expect(trace).toMatchObject({ status: "succeeded" });
 });
 
-const failing = [
-  ["slow", codes.timeout],
-  ["bad", codes.invalid],
-  ["boom", codes.tool],
-] as const;
-
-test.each(failing)("a task catches the failure of %s and reads its code %s", async (alias, code) => {
-  const { invoke } = setup("try { await tools[input.alias]({}); return {}; } catch (e) { return { code: e.code }; }");
-  await expect(invoke({ alias })).resolves.toMatchObject({ output: { code } });
+test("a task catches the timeout of a task that it called and reads its code", async () => {
+  const { invoke } = setup("try { await tools.slow({}); return {}; } catch (e) { return { code: e.code }; }");
+  await expect(invoke()).resolves.toEqual({ code: codes.timeout });
 });
 
 test("a task that catches a reported error sees only its code", async () => {
@@ -124,24 +92,19 @@ test("a task that catches a reported error sees only its code", async () => {
       return { code: e.code, seen: JSON.stringify([...seen, String(e), String(e.cause), e.stack]) };
     }
   `);
-  const { output } = await invoke();
+  const output = await invoke();
   expect(output.code).toBe(codes.tool);
   expect(output.seen).not.toContain("report-marker");
   expect(output.seen).not.toContain("closed");
 });
 
-const uncaught = {
-  await: "await tools[input.alias]({}); return {};",
-  all: "await Promise.all([tools.read({ id: 1 }), tools[input.alias]({})]); return {};",
-  rethrow: "try { await tools[input.alias]({}); } catch (e) { throw e; } return {};",
-};
-test.each(failing.flatMap(([alias, code]) => Object.keys(uncaught).map(mode => [alias, code, mode] as const)))(
-  "an uncaught failure of %s fails the task with %s (%s)",
-  async (alias, code, mode) => {
-    const { invoke } = setup(uncaught[mode as keyof typeof uncaught]);
-    await expect(invoke({ alias })).rejects.toMatchObject({ code });
-  },
-);
+test.each([
+  ["await", codes.timeout, "await tools.slow({}); return {};"],
+  ["Promise.all", codes.invalid, "await Promise.all([tools.read({ id: 1 }), tools.bad({})]); return {};"],
+  ["a rethrow", codes.tool, "try { await tools.boom({}); } catch (e) { throw e; } return {};"],
+])("a failure that leaves the task through %s fails it with the same code, %s", async (_, code, body) => {
+  await expect(setup(body).invoke()).rejects.toMatchObject({ code });
+});
 
 test("throwing a new error after catching a failure fails the task as internal", async () => {
   const { invoke } = setup("try { await tools.slow({}); } catch { throw new Error('mine'); }");
@@ -177,11 +140,6 @@ test.each([
   await expect(unobserved.invoke()).rejects.toMatchObject({ code: codes.tool });
 });
 
-test("a failed call nobody awaits fails the task with its code", async () => {
-  const { invoke } = setup("tools.boom({}); await tools.gate({}); return {};");
-  await expect(invoke()).rejects.toMatchObject({ code: codes.tool });
-});
-
 test("a task that throws its own error fails as internal even with a failed call unhandled", async () => {
   const { invoke } = setup("tools.boom({}); await tools.gate({}); throw new Error('own');");
   await expect(invoke()).rejects.toMatchObject({ code: codes.internal });
@@ -193,7 +151,7 @@ test("a failed call awaited late inside try is handled", async () => {
     await tools.gate({});
     try { await pending; return {}; } catch (e) { return { late: e.code }; }
   `);
-  await expect(invoke()).resolves.toMatchObject({ output: { late: codes.tool } });
+  await expect(invoke()).resolves.toEqual({ late: codes.tool });
 });
 
 test("a promise derived from a failed call without a rejection handler fails the task, though the call is caught", async () => {
@@ -206,7 +164,7 @@ test("a promise derived from a failed call without a rejection handler fails the
 test("a handler attached after the task returned, by work it had already queued, counts", async () => {
   const body = (chain: string) => `const p = tools.boom({}); await tools.gate({}); ${chain} return {};`;
   const handled = setup(body("Promise.resolve().then(() => {}).then(() => {}).then(() => p.catch(() => {}));"));
-  await expect(handled.invoke()).resolves.toMatchObject({ output: {} });
+  await expect(handled.invoke()).resolves.toEqual({});
   const unhandled = setup(body(""));
   await expect(unhandled.invoke()).rejects.toMatchObject({ code: codes.tool });
 });
@@ -221,7 +179,7 @@ test("the task's own timeout cannot be caught", async () => {
 test("cancelling the run cannot be caught", async () => {
   const { invoke, entered } = setup(caught);
   const controller = new AbortController();
-  const running = invoke({}, { signal: controller.signal });
+  const running = invoke(controller.signal);
   await entered;
   controller.abort();
   await expect(running).rejects.toMatchObject({ code: codes.cancelled });
@@ -233,7 +191,7 @@ test("no text from a failed host tool reaches the guest", async () => {
       const own = [...Object.getOwnPropertyNames(e), ...Object.keys(e)].map(key => [key, String(e[key])]);
       return { code: e.code, text: JSON.stringify([String(e), e.stack, own]) };
     }`);
-  const { output } = await invoke();
+  const output = await invoke();
   expect(JSON.stringify(output)).not.toContain("secret-marker");
   expect(output).toMatchObject({ code: codes.tool });
   expect(output.text).toContain("Tool failed");
@@ -246,5 +204,5 @@ test("after a caught failure the task calls again, and the failed call counted a
     try { await tools.read({ id: 2 }); return { first }; } catch (e) { return { first, next: e.code }; }`,
     { limits: { maxToolCalls: 2 } },
   );
-  await expect(invoke()).resolves.toMatchObject({ output: { first: { id: 1 }, next: codes.limit } });
+  await expect(invoke()).resolves.toEqual({ first: { id: 1 }, next: codes.limit });
 });

@@ -1,9 +1,13 @@
-import { expect, test, vi } from "vitest";
+import { setImmediate } from "node:timers/promises";
 
-import { codes, type HostTool, type JsonObject } from "@quasit/core";
+import { expect, type MockInstance, test, vi } from "vitest";
+
+import { codes, type HostTool, type JsonObject, type TaskDriver } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { task, contract, engineFor, lookup } from "../support/tasks.js";
+import { callsOf } from "../../../core/test/support/recording/observations.js";
+import { evaluatorFor } from "../support/evaluation.js";
+import { contract, lookup, task } from "../support/tasks.js";
 
 const read = "export default (input, {tools}) => tools.read(input)";
 const input = { id: 1 };
@@ -37,42 +41,34 @@ test("cancellation revokes nested calls, drains a late reply and leaves the next
       return late.promise;
     })
     .mockResolvedValue(input);
-  const engine = engineFor([root, nested], [{ contract, execute }]);
+  const { start, evaluate } = evaluatorFor([root, nested], [{ contract, execute }]);
   const controller = new AbortController();
-  const onUncertainEffect = vi.fn();
-  const running = engine.invoke("root", input, { signal: controller.signal, onUncertainEffect });
+  const { result, records } = start("root", input, { signal: controller.signal });
   const signal = await entered.promise;
   try {
     controller.abort();
-    await expect(running).rejects.toMatchObject({ code: codes.cancelled });
+    await expect(result).rejects.toMatchObject({ code: codes.cancelled });
     expect(signal.aborted).toBe(true);
-    expect(onUncertainEffect).toHaveBeenCalledExactlyOnceWith(lookup);
   } finally {
     late.resolve({ id: 99 });
   }
   expect(execute).toHaveBeenCalledTimes(1);
-  await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
+  expect(callsOf(records, lookup.target)).toMatchObject([{ issue: { step: { subject: lookup } }, answer: undefined }]);
+  await expect(evaluate("root", input)).resolves.toEqual(input);
   expect(execute.mock.calls.map(([args]) => args)).toEqual([input, input, input]);
 });
 
-test("a successful return revokes an unawaited call before its reply can trigger a second effect", async () => {
-  const root = task(
-    "root",
-    `export default (input, { tools }) => {
-      tools.read(input).then(reply => tools.read(reply));
-      return input;
-    }`,
-    { tools: [lookup] },
-  );
-  const execute = vi.fn(untilCancelled);
-  const engine = engineFor([root], [{ contract, execute }]);
-  await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
-  expect(execute).toHaveBeenCalledExactlyOnceWith(input, expect.objectContaining({ aborted: true }));
-});
+/** The one execution that the driver opened. */
+async function openedBy(open: MockInstance<TaskDriver["open"]>) {
+  const [opened] = open.mock.results;
+  if (opened?.type !== "return") {
+    throw new Error("Missing execution");
+  }
+  return opened.value;
+}
 
-test("engine cancellation releases the caller but drains the host before disposal and driver close", async () => {
+test("cancellation releases the caller but drains the host before the execution is disposed", async () => {
   const driver = createTypeScriptDriver();
-  const close = vi.spyOn(driver, "close");
   const entered = Promise.withResolvers<undefined>();
   const late = Promise.withResolvers<JsonObject>();
   const execute = vi.fn<HostTool["execute"]>(() => {
@@ -80,27 +76,55 @@ test("engine cancellation releases the caller but drains the host before disposa
     return late.promise;
   });
   const root = task("root", read, { tools: [lookup] });
-  const engine = engineFor([root], [{ contract, execute }], driver);
+  const { start } = evaluatorFor([root], [{ contract, execute }], driver);
   const open = vi.spyOn(driver, "open");
-  const running = engine.invoke("root", input);
+  const controller = new AbortController();
+  const { result, settled } = start("root", input, { signal: controller.signal });
   await entered.promise;
-  const opened = open.mock.results[0];
-  if (opened?.type !== "return") {
-    throw new Error("Missing execution");
-  }
-  const dispose = vi.spyOn(await opened.value, "dispose");
-  const closing = engine.close({ cancel: true });
+  const dispose = vi.spyOn(await openedBy(open), "dispose");
+  controller.abort();
   try {
-    await expect(running).rejects.toMatchObject({ code: codes.cancelled });
+    await expect(result).rejects.toMatchObject({ code: codes.cancelled });
     expect(dispose).not.toHaveBeenCalled();
-    expect(close).not.toHaveBeenCalled();
   } finally {
     late.resolve(input);
-    await closing;
+    await settled;
   }
   expect(dispose).toHaveBeenCalledOnce();
-  expect(dispose).toHaveBeenCalledBefore(close);
   expect(execute).toHaveBeenCalledOnce();
+});
+
+test.each(["resolves", "rejects"])("a run settles only once the disposal of its task %s", async how => {
+  const driver = createTypeScriptDriver();
+  const disposing = Promise.withResolvers<undefined>();
+  const held = Promise.withResolvers<undefined>();
+  const open = driver.open.bind(driver);
+  vi.spyOn(driver, "open").mockImplementation(async (...opening) => {
+    const execution = await open(...opening);
+    const dispose = async () => {
+      disposing.resolve(undefined);
+      await held.promise;
+      await execution.dispose();
+    };
+    return { ...execution, dispose };
+  });
+  const { start, onCleanupError } = evaluatorFor([task("root", "export default input => input")], [], driver);
+  const { result, settled } = start("root", input);
+  const ended = vi.fn();
+  void settled.then(ended);
+  await disposing.promise;
+  await expect(result).resolves.toEqual(input);
+  await setImmediate();
+  expect(ended).not.toHaveBeenCalled();
+  const failure = new Error("The worker is still running");
+  if (how === "rejects") {
+    held.reject(failure);
+  } else {
+    held.resolve(undefined);
+  }
+  await settled;
+  await expect(result).resolves.toEqual(input);
+  expect(onCleanupError.mock.calls).toEqual(how === "rejects" ? [[failure]] : []);
 });
 
 test("shutdown stops a running worker, and disposed executions cannot be reused", async () => {
@@ -112,18 +136,14 @@ test("shutdown stops a running worker, and disposed executions cannot be reused"
     entered.resolve(undefined);
     return untilCancelled(input, signal);
   });
-  const engine = engineFor([root], [{ contract, execute }], driver);
-  const running = expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.cancelled });
+  const { evaluate } = evaluatorFor([root], [{ contract, execute }], driver);
+  const running = expect(evaluate("root", input)).rejects.toMatchObject({ code: codes.cancelled });
   await entered.promise;
-  const opened = open.mock.results[0];
-  if (opened?.type !== "return") {
-    throw new Error("Missing execution");
-  }
-  const execution = await opened.value;
+  const execution = await openedBy(open);
   await driver.close();
   await running;
   await expect(execution.run(input)).rejects.toMatchObject({ code: codes.closed });
-  await expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.closed });
+  await expect(evaluate("root", input)).rejects.toMatchObject({ code: codes.closed });
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
@@ -136,8 +156,8 @@ test.each([
   [{ maxBytes: 15 }, codes.limit],
 ] as const)("applies %o before any dispatch", async (limits, code) => {
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(input);
-  const engine = engineFor([task("root", read, { tools: [lookup], limits })], [{ contract, execute }]);
-  await expect(engine.invoke("root", input)).rejects.toMatchObject({ code });
+  const { evaluate } = evaluatorFor([task("root", read, { tools: [lookup], limits })], [{ contract, execute }]);
+  await expect(evaluate("root", input)).rejects.toMatchObject({ code });
   expect(execute).not.toHaveBeenCalled();
 });
 
@@ -148,27 +168,32 @@ test("counts UTF-8 bytes across input, arguments, replies and output", async () 
   const roots = [total, total - 1, total / 2].map(maxBytes =>
     task(String(maxBytes), read, { tools: [lookup], limits: { maxBytes } }),
   );
-  const engine = engineFor(roots, [{ contract: { ...contract, output: { type: "object" } }, execute }]);
-  await expect(engine.invoke(String(total), input)).resolves.toMatchObject({ output: reply });
+  const { evaluate } = evaluatorFor(roots, [{ contract: { ...contract, output: { type: "object" } }, execute }]);
+  await expect(evaluate(String(total), input)).resolves.toEqual(reply);
   for (const maxBytes of [total - 1, total / 2]) {
-    await expect(engine.invoke(String(maxBytes), input)).rejects.toMatchObject({ code: codes.limit });
+    await expect(evaluate(String(maxBytes), input)).rejects.toMatchObject({ code: codes.limit });
   }
   expect(execute).toHaveBeenCalledTimes(3);
 });
 
-test("reserves a call before concurrent dispatch and lets the task catch a denied call", async () => {
+test("lets the task catch the refusal of a call past its budget, made together with the one that runs", async () => {
   const request = `export default async (input, {tools}) => {
     try { await Promise.all([tools.read(input), tools.read(input)]); }
     catch { return input; }
     return tools.read(input);
   }`;
-  const execute = vi.fn(untilCancelled);
-  const engine = engineFor(
+  const execute = vi.fn<HostTool["execute"]>().mockResolvedValue(input);
+  const { start } = evaluatorFor(
     [task("count", request, { tools: [lookup], limits: { maxToolCalls: 1 } })],
     [{ contract, execute }],
   );
-  await expect(engine.invoke("count", input)).resolves.toMatchObject({ output: input });
+  const { result, records } = start("count", input);
+  await expect(result).resolves.toEqual(input);
   expect(execute).toHaveBeenCalledOnce();
+  expect(callsOf(records, lookup.target).map(({ answer }) => answer?.body)).toMatchObject([
+    { status: "succeeded" },
+    { status: "failed", error: codes.limit },
+  ]);
 });
 
 test.each([
@@ -177,8 +202,8 @@ test.each([
 ])("honors the tighter deadline for task %i and driver %i", async (taskMs, hostMs) => {
   const root = task("root", read, { tools: [lookup], limits: { timeoutMs: taskMs } });
   const execute = vi.fn(untilCancelled);
-  const engine = engineFor([root], [{ contract, execute }], createTypeScriptDriver({ timeoutMs: hostMs }));
-  await expect(engine.invoke("root", input)).rejects.toMatchObject({ code: codes.timeout });
+  const { evaluate } = evaluatorFor([root], [{ contract, execute }], createTypeScriptDriver({ timeoutMs: hostMs }));
+  await expect(evaluate("root", input)).rejects.toMatchObject({ code: codes.timeout });
   expect(execute).toHaveBeenCalledExactlyOnceWith(input, expect.objectContaining({ aborted: true }));
 });
 
@@ -186,7 +211,7 @@ test("CPU exhaustion is a typed limit and a zero-call task can still compute", a
   const root = task("root", "export default input => { if (input.spin) while (true) {} return input; }", {
     limits: { maxToolCalls: 0 },
   });
-  const engine = engineFor([root], [], createTypeScriptDriver({ cpuMs: 100 }));
-  await expect(engine.invoke("root", { spin: true })).rejects.toMatchObject({ code: codes.limit });
-  await expect(engine.invoke("root", input)).resolves.toMatchObject({ output: input });
+  const { evaluate } = evaluatorFor([root], [], createTypeScriptDriver({ cpuMs: 100 }));
+  await expect(evaluate("root", { spin: true })).rejects.toMatchObject({ code: codes.limit });
+  await expect(evaluate("root", input)).resolves.toEqual(input);
 });

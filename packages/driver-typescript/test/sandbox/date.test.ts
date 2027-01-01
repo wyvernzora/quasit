@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import type { HostTool } from "@quasit/core";
 
-import { contract, engineFor, lookup, task } from "../support/tasks.js";
+import { evaluatorFor } from "../support/evaluation.js";
+import { contract, lookup, task } from "../support/tasks.js";
 
 const minute = 60_000;
 const start = Date.parse("2026-03-04T05:06:07.891Z");
@@ -33,15 +34,13 @@ test("Date.now(), new Date() and Date() give the host's start instant, which hol
     }`,
     { tools: [lookup] },
   );
-  const engine = engineFor([root], [{ contract, execute }]);
-  const run = engine.invoke("root", {});
+  const { evaluate } = evaluatorFor([root], [{ contract, execute }]);
+  const run = evaluate("root", {});
   await entered.promise;
   vi.setSystemTime(start + 5 * minute);
   held.resolve({ id: 1 });
   const instant = [start, start, "Wed Mar 04 2026 05:06:07 GMT+0000"];
-  await expect(run).resolves.toMatchObject({
-    output: { before: instant, after: instant, performance: "undefined", weak: "undefined" },
-  });
+  await expect(run).resolves.toEqual({ before: instant, after: instant, performance: "undefined", weak: "undefined" });
 });
 
 test("each invocation, a child task's included, sees the instant it started", async () => {
@@ -60,12 +59,12 @@ test("each invocation, a child task's included, sees the instant it started", as
     { tools: [lookup, { alias: "child", target: "nested" }] },
   );
   const nested = task("nested", "export default () => ({ now: Date.now() })");
-  const engine = engineFor([root, nested], [{ contract, execute }]);
-  await expect(engine.invoke("root", {})).resolves.toMatchObject({
-    output: { own: start, child: start + minute, after: start },
-  });
-  await expect(engine.invoke("root", {})).resolves.toMatchObject({
-    output: { own: start + minute, child: start + 2 * minute, after: start + minute },
+  const { evaluate } = evaluatorFor([root, nested], [{ contract, execute }]);
+  await expect(evaluate("root", {})).resolves.toEqual({ own: start, child: start + minute, after: start });
+  await expect(evaluate("root", {})).resolves.toEqual({
+    own: start + minute,
+    child: start + 2 * minute,
+    after: start + minute,
   });
 });
 
@@ -86,14 +85,12 @@ test("dates parse, add and format in UTC", async () => {
       };
     }`,
   );
-  const engine = engineFor([root]);
-  await expect(engine.invoke("root", { iso })).resolves.toMatchObject({
-    output: {
-      parsed: Date.parse(iso),
-      due: "2026-01-14T16:45:30.125Z",
-      offset: 0,
-      hours: [16, 16],
-      utc: Date.parse("2026-01-14T16:45:30.125Z"),
-    },
+  const { evaluate } = evaluatorFor([root]);
+  await expect(evaluate("root", { iso })).resolves.toEqual({
+    parsed: Date.parse(iso),
+    due: "2026-01-14T16:45:30.125Z",
+    offset: 0,
+    hours: [16, 16],
+    utc: Date.parse("2026-01-14T16:45:30.125Z"),
   });
 });
