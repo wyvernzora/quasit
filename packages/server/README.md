@@ -1016,6 +1016,37 @@ only tests create it yet.
    also if it was to stop. It relies on `owner_generation` in `quasit_workspace`, which every server has to raise once
    it holds the database lock and before it reserves a poll. No server does so yet.
 
+## Decisions of schedules
+
+`src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Nothing calls
+it yet: the served [workflows](#workflows) keep the next time of a schedule in memory, and store nothing of it. It has
+two tables, and `discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
+
+| Table                      | What it holds                                                                            |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `quasit_schedule_decision` | For each timer that a workflow had its latest decision: `admitted`, `busy`, `refused`.   |
+| `quasit_schedule_start`    | For each run that a schedule started its slot, and what it was told when first taken up. |
+
+It also writes to `quasit_workflow_occupancy` and `quasit_failure_episode`, as [polls](#progress-of-polls) do. Each
+function that writes takes the session of one `decide`.
+
+1. `decideSlot` locks the workspace, then the workflow, and stores in one transaction the run, who occupies the
+   workflow, the failure of the target that begins or ends, and the slot. A slot is `busy` if the workflow was
+   occupied when it was due or is now. Where overlap is allowed, a run that has begun does not count. It answers
+   `pending`, and writes nothing, while a gate is closed, and `refused`, and writes nothing, if the slot is not for
+   this timer to decide: it is more than 30 seconds old, say, or not above every slot that was decided or given up.
+   Asked again, it answers what was decided: for a slot that was admitted as long as its run is kept, and for one that
+   was busy or refused until its timer decides a later one. After that, it refuses the slot, for whichever reason then
+   applies, and no run comes of it either way.
+2. `decideFirstEntry` compares the slot of a run with the time of its first claim, and tells it to `run`, or to `skip` if
+   the two are too far apart. Asked again, it answers the same. It locks the workflow alone, and leaves the occupancy to
+   its caller, who enters the run there in the same transaction.
+3. `discardSlots` raises `discarded_through`, but never as far as a slot that could still be decided. Only then may
+   decisions up to there be deleted. Nothing deletes any yet.
+4. `previewSlots` names the next slots and what holds any of them back after the clock of the database went back.
+   Those up to the last slot that was decided stay so until the clock is past it, and neither a new activation nor
+   `discardSlots` lets them go. `lastDecision` tells the latest decision, and `scheduleSkips` the reasons of skipped runs.
+
 ## Notices of failures
 
 `src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. Nothing calls it
