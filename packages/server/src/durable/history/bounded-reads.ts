@@ -1,7 +1,7 @@
 export interface ReadLimits {
   /** How many reads may be under way at once. A positive integer. */
   readonly maxConcurrent: number;
-  /** How long a caller waits for its read. A positive number that a timer can hold. */
+  /** How long a caller waits for its read. A positive integer that a timer can hold. */
   readonly timeoutMs: number;
 }
 
@@ -24,7 +24,7 @@ export function boundedReads({ maxConcurrent, timeoutMs }: ReadLimits) {
 }
 
 /** Undefined if the answer is late or an error, which can quote what the database holds. */
-async function answerWithin<T>(answer: Promise<T>, timeoutMs: number) {
+export async function answerWithin<T>(answer: Promise<T>, timeoutMs: number) {
   const late = Promise.withResolvers<undefined>();
   const timer = setTimeout(late.resolve, timeoutMs, undefined);
   try {

@@ -4,6 +4,7 @@ import { runWithAbortableDbRetries } from "@dbos-inc/dbos-sdk/internal/context";
 import { Client, type ClientConfig, Pool } from "pg";
 
 import { type TrackedSockets, trackedSockets } from "../../store/open/sockets.js";
+import type { Queryable } from "../../store/queryable.js";
 import { applicationName } from "../library.js";
 import type { RunLibrary } from "../records.js";
 
@@ -24,6 +25,11 @@ export interface SealedReadsOptions {
 }
 
 export interface SealedReads extends Pick<RunLibrary, "listWorkflows"> {
+  /**
+   * What `read` answers from one view of the database, on a session that nothing else uses meanwhile and that can write
+   * nothing. Each statement has the limits of the session. After any failure the session is destroyed, not used again.
+   */
+  readView<T>(read: (db: Queryable) => Promise<T>): Promise<T>;
   /**
    * Takes no more reads, gives those under way a second, and resolves once every connection is closed. The server itself can take until the statement
    * timeout to notice that a statement has lost its client. Idempotent.
@@ -70,10 +76,25 @@ export async function openSealedReads(options: SealedReadsOptions): Promise<Seal
     });
     return {
       listWorkflows: input => runWithAbortableDbRetries(neverRepeat, () => client.listWorkflows(input)),
+      readView: read => inView(pool, read),
       close,
     };
   } catch (error) {
     await close();
+    throw error;
+  }
+}
+
+async function inView<T>(pool: Pool, read: (db: Queryable) => Promise<T>) {
+  const session = await pool.connect();
+  try {
+    await session.query("BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+    const answer = await read(session);
+    await session.query("COMMIT");
+    session.release();
+    return answer;
+  } catch (error) {
+    session.release(true);
     throw error;
   }
 }
@@ -90,6 +111,8 @@ const sessionsOn = (sockets: TrackedSockets) =>
     constructor(config?: ClientConfig) {
       const socket = sockets.stream();
       super({ ...config, stream: () => socket });
+      // The pool listens only while a session is idle or has a query of the pool's own.
+      this.on("error", () => undefined);
       this.#socket = socket;
     }
 
