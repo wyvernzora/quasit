@@ -5,7 +5,6 @@ import {
   type EngineOptions,
   inMemoryCatalog,
   inMemoryRunStore,
-  type RunEvent,
   type TaskDriver,
   type TaskRevision,
 } from "@quasit/core";
@@ -37,10 +36,5 @@ export function testEngine(
     ...options,
   });
   onTestFinished(() => engine.close());
-  /** The start of each call of the run, by the name of its target, in order. */
-  async function starts(runId: string): Promise<(RunEvent & { type: "started" })[]> {
-    const trace = await store.read(runId);
-    return (trace?.events ?? []).filter((event): event is RunEvent & { type: "started" } => event.type === "started");
-  }
-  return { engine, opened, store, starts };
+  return { engine, opened, store };
 }
