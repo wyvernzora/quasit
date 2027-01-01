@@ -330,8 +330,9 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     const [{ path } = {}] = await workspace.rowsOf("SELECT current_schema() || ',pg_catalog' AS path");
     await workspace.stores.close();
     const host = fileURLToPath(new URL("../../support/saved/checking-host.ts", import.meta.url));
-    const server = spawn(process.execPath, [host, url(), String(path), JSON.stringify(workspace.context())], {
+    const server = spawn(process.execPath, [host, String(path), JSON.stringify(workspace.context())], {
       detached: true,
+      env: { ...process.env, QUASIT_CHECKING_HOST_DATABASE_URL: url() },
       stdio: ["ignore", "pipe", "inherit"],
     });
     onTestFinished(() => void server.kill("SIGKILL"));
