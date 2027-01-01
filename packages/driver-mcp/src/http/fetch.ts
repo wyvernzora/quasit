@@ -9,6 +9,7 @@ import {
   type WaitingSender,
 } from "@quasit/connections";
 
+import { CancellableRequests, cancelledMethod } from "./cancellation.js";
 import { trackedResponse, trackRequest } from "./tracking.js";
 
 interface Message {
@@ -31,13 +32,27 @@ interface Message {
  * JSON response, which the SDK has read in full by the time its `send` resolves.
  * `guardMessage` makes the guard of each message from its JSON-RPC method, or from "response" for an answer to the
  * server. A request without a message, such as the one that ends a session, goes by its HTTP method.
+ * A cancellation has no guard, since it begins nothing and the host may have stopped the request itself. It is sent
+ * once, for a request of this session that was written and has not ended, except `initialize`. Any other is taken
+ * from the SDK and not sent.
  * `close()` resolves once every request has ended, so it waits for whatever the SDK has not aborted by then.
  */
 export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessage?: GuardRequest) {
   const sender: WaitingSender = guardMessage ? waitingSender() : requestSender();
-  const tracked = new Map<unknown, () => void>();
-  const answeredAsJson = new Set<unknown>();
+  const session: Session = {
+    sender,
+    guardMessage,
+    tracked: new Map(),
+    answeredAsJson: new Set(),
+    cancellable: new CancellableRequests(),
+  };
+  const { tracked, answeredAsJson, cancellable } = session;
   const settle = (id: unknown) => {
+    cancellable.hasEnded(id);
+    tracked.get(id)?.();
+  };
+  const cancel = (id: unknown) => {
+    cancellable.cancel(id);
     tracked.get(id)?.();
   };
   const fetcher: FetchLike = async (input, init = {}) => {
@@ -46,27 +61,67 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessa
     }
     const url = new URL(input);
     const outgoing = unsignalled(init, credentialed(init.headers, url, endpoint, auth));
-    const { method, id, cancelled } = messageOf(outgoing);
-    settle(cancelled);
-    const send: Send = signal => {
-      const guard = guardMessage?.(method);
-      return sender.send(url, { ...outgoing, signal }, guard?.handOff, guard?.check);
-    };
-    if (id === undefined) {
-      return headersOnly(send, init.signal);
+    const message = messageOf(outgoing);
+    if (message.method === cancelledMethod) {
+      cancel(message.cancelled);
+      const tell: Send = signal => sender.send(url, { ...outgoing, signal });
+      return cancellable.tell(message.cancelled) ? headersOnly(tell, init.signal) : new Response(null, { status: 202 });
     }
-    const request = trackRequest(tracked, id, init.signal);
-    let response: Response;
-    try {
-      response = unredirected(await send(request.signal));
-    } catch (error) {
-      request.release();
-      throw error;
-    }
-    return trackedResponse(response, request, answeredAsJson);
+    const send: Send = signal => sendGuarded(session, message, url, { ...outgoing, signal });
+    return message.id === undefined ? headersOnly(send, init.signal) : sendRequest(session, message, send, init.signal);
   };
   const answeredJson = (id: unknown) => answeredAsJson.delete(id);
   return { fetch: fetcher, settle, pending: () => tracked.size, answeredJson, close: sender.close };
+}
+
+/** What one SDK client has under way. */
+interface Session {
+  readonly sender: WaitingSender;
+  readonly guardMessage: GuardRequest | undefined;
+  readonly tracked: Map<unknown, () => void>;
+  readonly answeredAsJson: Set<unknown>;
+  readonly cancellable: CancellableRequests;
+}
+
+function sendGuarded(
+  { sender, guardMessage, cancellable }: Session,
+  message: Sent,
+  url: URL,
+  request: OutgoingRequest,
+) {
+  const guard = guardMessage?.(message.method);
+  const handOff = (): undefined => {
+    guard?.handOff?.();
+    // The client sends nothing if the signal was aborted in the hand-over, and everything otherwise.
+    if (isCancellable(message) && !request.signal.aborted) {
+      cancellable.wasWritten(message.id);
+    }
+  };
+  return sender.send(url, request, handOff, guard?.check);
+}
+
+/** A client must not cancel its `initialize`, and only a request can be cancelled. */
+function isCancellable({ method, id }: Sent) {
+  return id !== undefined && method !== "initialize";
+}
+
+async function sendRequest(session: Session, { id }: Sent, send: Send, given: RequestInit["signal"]) {
+  const { tracked, cancellable, answeredAsJson } = session;
+  const request = trackRequest(tracked, id, given, () => {
+    if (given?.aborted) {
+      cancellable.cancel(id);
+    } else {
+      cancellable.hasEnded(id);
+    }
+  });
+  let response: Response;
+  try {
+    response = unredirected(await send(request.signal));
+  } catch (error) {
+    request.release();
+    throw error;
+  }
+  return trackedResponse(response, request, answeredAsJson);
 }
 
 type Send = (signal: AbortSignal) => Promise<Response>;
@@ -78,8 +133,15 @@ function unsignalled({ method = "GET", body }: RequestInit, headers: Headers): U
   return typeof body === "string" ? { method, headers, body } : { method, headers };
 }
 
+interface Sent {
+  readonly method: string;
+  readonly id?: unknown;
+  /** The request that a cancellation names. */
+  readonly cancelled?: unknown;
+}
+
 /** What is sent: an answer to the server has no method of its own, and only a request has an `id` here. */
-function messageOf({ method: httpMethod, body }: Unsignalled) {
+function messageOf({ method: httpMethod, body }: Unsignalled): Sent {
   if (body === undefined) {
     return { method: httpMethod };
   }
@@ -88,7 +150,7 @@ function messageOf({ method: httpMethod, body }: Unsignalled) {
     return { method: "response" };
   }
   const { method, id, params } = message;
-  return { method, id, cancelled: method === "notifications/cancelled" ? params?.requestId : undefined };
+  return { method, id, cancelled: method === cancelledMethod ? params?.requestId : undefined };
 }
 
 function jsonRpcMessage(body: string): Message | undefined {

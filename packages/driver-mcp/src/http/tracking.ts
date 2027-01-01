@@ -4,7 +4,13 @@ import { responseBody } from "./response.js";
 
 type TrackedRequest = ReturnType<typeof trackRequest>;
 
-export function trackRequest(tracked: Map<unknown, () => void>, id: unknown, given: AbortSignal | null | undefined) {
+/** `onRelease` is called once, when the request has ended in any way. */
+export function trackRequest(
+  tracked: Map<unknown, () => void>,
+  id: unknown,
+  given: AbortSignal | null | undefined,
+  onRelease: () => void,
+) {
   const local = new AbortController();
   let end = () => {
     local.abort();
@@ -12,6 +18,7 @@ export function trackRequest(tracked: Map<unknown, () => void>, id: unknown, giv
   const release = () => {
     if (tracked.get(id) === end) {
       tracked.delete(id);
+      onRelease();
     }
   };
   tracked.set(id, end);

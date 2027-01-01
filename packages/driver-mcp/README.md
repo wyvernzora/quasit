@@ -22,14 +22,14 @@ The credential cannot use a header the transport sets: `Accept`, `Last-Event-ID`
 can be [waited for](../connections/README.md#waiting-for-the-host) first. Either can be left out.
 Each message has its own check and its own hand-over, each page of a list too. `method` is
 the JSON-RPC method of the message, so a host can tell a `tools/call` from a page of `tools/list`,
-from the handshake (`initialize`, `notifications/initialized`) and from a `notifications/cancelled`.
+and from the handshake (`initialize`, `notifications/initialized`).
 It is `response` for an answer to a request of the server. Runs share a session, so its handshake is
 checked and handed over in the context of the call that opened it, and each call that waited for it
 still has its own. If the host refuses the handshake of one call, those that waited for it open a
-session of their own, under their own guard. If the handshake fails for any other reason, they fail
-with it. A `notifications/cancelled` is handed over in
-the context of whoever cancelled, not in that of the cancelled call. A refused message fails its call
-and retires the session, as a lost reply does, and the next call opens another.
+session of their own, under their own guard. So they do if a check is still pending when the
+handshake reaches its 60 second limit and rejects at once as its signal aborts. If the handshake
+fails for any other reason, or such a check rejects later, they fail with it. A refused message
+fails its call and retires the session, as a lost reply does, and the next call opens another.
 
 Loading contacts nothing. The connection opens one session on first use and shares it across runs.
 A failed connect, a transport failure, a closed or expired session, an oversized response, or a
@@ -147,7 +147,11 @@ an output schema that returns no structured content, fail the call with `tool` a
   against the contract the run listed.
 - Each list and call passes its abort signal to the SDK. The SDK's per-request timer is set to
   its maximum, about 24.8 days, so the run's deadline governs instead of the SDK's 60 second
-  default. Aborting a call sends the server a cancellation and closes the call's response stream.
+  default. Aborting either closes its response stream and sends the server one cancellation, if the
+  request was written and had not ended. None is sent when the session closes right after the abort, or
+  closes with the aborted request because another call's failure had retired it: the end of the session
+  ends the cancellation first. An aborted `initialize` sends none either, as the protocol asks. The
+  host is not asked about a cancellation, which begins nothing.
   A response stream also closes as soon as its result arrives, even if the server leaves it open.
 - Each HTTP response body is capped at 4 MiB (4,194,304 bytes), room for a 1 MiB result sent both
   as structured content and as text. Past the cap the call fails and the session is retired. The

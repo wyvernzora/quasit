@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-import { connectMcp, serveMcp, text, type McpTool } from "../mcp-server.js";
+import { connectMcp, openMcp, serveMcp, text, type McpTool } from "../mcp-server.js";
+import { serveRaw, type RawMessage } from "../support/raw-mcp.js";
 
 const signal = () => AbortSignal.timeout(5000);
 const object = { type: "object" } as const;
@@ -48,6 +49,25 @@ it("ends a slow call promptly when its signal aborts and the server sees the can
   expect(Date.now() - aborted).toBeLessThan(1000);
   await expect(slow.cancelled.promise).resolves.toBe(true);
   await expect(disconnected).resolves.toBe(true);
+});
+
+it("tells the server once of a listing that its signal ends", async () => {
+  const { methods, received, url } = await serveRaw([], ({ method }) => method === "tools/list");
+  const { policy, close } = openMcp(url);
+  const controller = new AbortController();
+  const listing = policy.list(controller.signal).catch((error: unknown) => error);
+  await vi.waitFor(() => {
+    expect(methods).toContain("tools/list");
+  }, 4000);
+  controller.abort();
+  await expect(listing).resolves.toBeInstanceOf(Error);
+  await vi.waitFor(() => {
+    expect(methods).toContain("notifications/cancelled");
+  }, 4000);
+  await close();
+  expect(methods.slice(-2)).toEqual(["tools/list", "notifications/cancelled"]);
+  const [list, cancellation] = received.slice(-2).map(({ body }) => JSON.parse(body) as RawMessage);
+  expect(cancellation?.params?.requestId).toBe(list?.id);
 });
 
 it("does not cut short a call that outlasts the SDK's default request timeout", async () => {

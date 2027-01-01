@@ -49,25 +49,23 @@ it("hands each message to its host in the context of the call that sends it", as
   expect(methods).toEqual([...handshake, "tools/list", "tools/call"]);
 });
 
-it("hands a cancellation over after its call, in the context of whoever cancels", async () => {
-  const { calls, handed, methods, call, close } = await handing(() => false, false);
+it("sends a cancellation without asking its host, whoever cancels", async () => {
+  // The host refuses all that the canceller would send.
+  const { calls, handed, methods, call, close } = await handing((_, name) => name === "canceller", false);
   const controller = new AbortController();
   const calling = call("cancelled", controller.signal).catch((error: unknown) => error);
   await vi.waitFor(() => {
     expect(methods).toContain("tools/call");
-  });
+  }, 4000);
   calls.run("canceller", () => {
     controller.abort();
   });
   await expect(calling).resolves.toStrictEqual(new Error("Call failed for policy/write"));
   await vi.waitFor(() => {
     expect(methods).toContain("notifications/cancelled");
-  });
+  }, 4000);
   await close();
-  expect(handed.slice(-2)).toEqual([
-    ["policy tools/call", "cancelled"],
-    ["policy notifications/cancelled", "canceller"],
-  ]);
+  expect(handed.at(-1)).toEqual(["policy tools/call", "cancelled"]);
   expect(methods.slice(-2)).toEqual(["tools/call", "notifications/cancelled"]);
 });
 
