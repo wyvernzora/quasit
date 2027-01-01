@@ -21,12 +21,13 @@ import {
 } from "../../support/durable/decisions.js";
 
 withPostgres("the queue of the lock session", (url, databaseName) => {
-  const { openStores, seenNames, terminate } = decisions(url, databaseName);
+  const { openStores, seenNames, takeOver, terminate } = decisions(url, databaseName);
   let opened: Awaited<ReturnType<typeof openStores>>;
   let id: string;
 
   beforeEach(async () => {
-    opened = await openStores();
+    // The database can take a moment to release the lock of a session that the test before gave up.
+    opened = await takeOver();
     id = randomUUID();
   });
 
