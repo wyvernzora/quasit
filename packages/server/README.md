@@ -824,7 +824,8 @@ queue of live runs and that of tests. Nothing opens it yet. It has the one body 
 
 1. **What the run was asked** is in the argument, but for a test of a saved case, whose case is read for that. A run
    that is marked as interrupted does not need it. One that has saved steps needs nothing else, and ends by them even
-   if its admission, its tasks or its settings are gone.
+   if its admission, its tasks or its settings are gone. A case that the database refuses to give ends its run as
+   `internal`, with a line in the log.
 2. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
    that is to be deleted end here. A run of a workflow [is entered there](#what-a-run-occupies-of-its-workflow) in the
    same transaction. One that a schedule started too late or too early ends here as succeeded, with an empty result: it

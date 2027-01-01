@@ -5,6 +5,7 @@ import { driversFor, type DrivingHost } from "../../durable/host/drivers.js";
 import { askedOf, loadedRun } from "../../durable/host/loaded.js";
 import type { KeyRing } from "../../durable/key-ring.js";
 import { type Reading, readPatiently } from "../../durable/patient-read.js";
+import { uncoded } from "../../durable/safe-failure.js";
 import { oneAtATime, type Queue } from "../../server/one-at-a-time.js";
 import { isPassing } from "../../store/failure.js";
 import { type SavedEnvelope, savedEnvelope } from "../load/envelope.js";
@@ -53,7 +54,9 @@ function askingOnce(host: Preparing, run: TakenRun) {
   // No other run waits for its turn here, since it may have to end, or to stop, while another reads.
   const hasCase = selectors.basis.kind === "test" && selectors.basis.case !== null;
   const read = async (reading: Reading) => {
-    const proven = hasCase ? await readSaved(host, run, () => readCase(host.db, selectors), reading) : null;
+    const readProven = () =>
+      readSaved(host, run, () => readCase(host.db, selectors), reading).catch(uncoded("The case could not be read"));
+    const proven = hasCase ? await readProven() : null;
     return savedEnvelope(body, proven);
   };
   let asked: Promise<SavedEnvelope> | undefined;

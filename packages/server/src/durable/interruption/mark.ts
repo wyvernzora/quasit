@@ -2,8 +2,6 @@ import { DBOS } from "@dbos-inc/dbos-sdk";
 // Internal, since the library has no public way to ask for the claim that this execution was handed.
 import { requireOwnerXid } from "@dbos-inc/dbos-sdk/internal/context";
 
-import { QuasitError } from "@quasit/core";
-
 import { guarded, isPassing } from "../../store/failure.js";
 import { type FoundInterruption, postgresInterruptionStore } from "../../store/interruptions/store.js";
 import type { Queryable } from "../../store/queryable.js";
@@ -13,6 +11,7 @@ import { OutsideRunError } from "../library.js";
 import { pathPattern } from "../path.js";
 import { type Reading, readPatiently, refuseStopped } from "../patient-read.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
+import { uncoded } from "../safe-failure.js";
 
 /**
  * One statement, so that no other execution can take the run between the check and the write: the lock on the run's row
@@ -56,7 +55,7 @@ export async function markInterrupted(db: Queryable, id: string, found: FoundInt
     return rows[0] as { owned: boolean; asked: boolean; inserted: boolean };
   };
   const { owned, asked, inserted } = await readPatiently(id, { read: save, isPassing, waiting }, reading).catch(
-    uncoded("saved"),
+    uncoded("The interruption of the run could not be saved"),
   );
   if (!owned) {
     await refuseStopped(id, reading);
@@ -77,7 +76,9 @@ export function readMark(db: Queryable, id: string, reading: Reading) {
     reading.closing.throwIfAborted();
     return store.read(id);
   };
-  return readPatiently(id, { read, isPassing, waiting: waitingToRead }, reading).catch(uncoded("read"));
+  return readPatiently(id, { read, isPassing, waiting: waitingToRead }, reading).catch(
+    uncoded("The interruption of the run could not be read"),
+  );
 }
 
 /** The claim that this execution was handed. The library also gives it to a step, which must not mark its run. */
@@ -93,10 +94,3 @@ function refuseMisplaced(path: string) {
     throw new RecordRefusal(refusalCodes.invalid, "not a call's place");
   }
 }
-
-/** The code of a store's failure would end the run as if its task had failed. */
-const uncoded = (what: string) => (error: unknown) => {
-  throw error instanceof QuasitError
-    ? new Error(`The interruption of the run could not be ${what}`, { cause: error })
-    : error;
-};

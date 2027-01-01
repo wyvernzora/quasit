@@ -39,6 +39,11 @@ export class SafeFailure extends Error {
   }
 }
 
+/** The code of a store's failure would end the run as if its task had failed, which has no line in the log. */
+export const uncoded = (message: string) => (error: unknown) => {
+  throw error instanceof QuasitError ? new Error(message, { cause: error }) : error;
+};
+
 /** The library gives a stored failure back as a plain error with the name and the message it had, which is its code. */
 export const isSafeFailure = (error: unknown): error is Error => error instanceof Error && error.name === failureName;
 

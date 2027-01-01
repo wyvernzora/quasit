@@ -1,9 +1,11 @@
 import { expect, it, vi } from "vitest";
 
+import type { Queryable } from "../../../dist/store/queryable.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { startOfWorkflow } from "../../support/saved/occupying.js";
 import { carryingOut, input, queued, runningWorkspace, startOf } from "../../support/saved/run-host.js";
 import { clockId } from "../../support/saved/starting.js";
+import { provenTest } from "../../support/saved/test-starts.js";
 import { withPostgres } from "../../support/store/database.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -73,5 +75,18 @@ withPostgres("a run of saved tasks that cannot be carried out", (url, databaseNa
     expect(log).toHaveLength(ids.size);
     expect(log).toEqual(expect.arrayContaining(Object.entries(rows).map(lineOf)));
     expect(server.calls).toHaveLength(1);
+  });
+
+  it("has a line in the log if its case cannot be read", async () => {
+    const workspace = await runningWorkspace(url(), opening);
+    const { caseOf, pool, taskOf } = workspace;
+    const given = { caseId: caseOf("sending").caseId };
+    const runId = await queued(workspace, await provenTest(workspace, { root: taskOf("errand"), given }));
+    const denied = Object.assign(new Error("permission denied"), { code: "42501" });
+    const query: Queryable["query"] = (text, values) =>
+      text.includes("FROM quasit_case_version") ? Promise.reject(denied) : pool.query(text, values);
+    const { log, runs } = await carryingOut(workspace, { db: { query } });
+    await expect(runs.result(runId)).rejects.toThrow();
+    expect(log).toEqual([expect.objectContaining({ level: "error", msg: "run not evaluated", runId })]);
   });
 });
