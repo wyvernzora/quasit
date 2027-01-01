@@ -1,7 +1,7 @@
-import { expect, test, vi } from "vitest";
+import { assert, expect, onTestFinished, test, vi } from "vitest";
 
 import { createTask } from "../../packages/server/test/support/durable/saves.js";
-import { changed, published, saved } from "../../packages/server/test/support/saved/commands.js";
+import { published, saved } from "../../packages/server/test/support/saved/commands.js";
 import { mailServer } from "../../packages/server/test/support/saved/run-host.js";
 import { takingItems } from "../../packages/server/test/support/saved/starting.js";
 
@@ -15,6 +15,10 @@ async function consoleModules() {
     ...{ emptyForm, settings },
     ...(await import("../../packages/web/src/connections/drawer/save.js")),
     ...(await import("../../packages/web/src/connections/page/delete.js")),
+    ...(await import("../../packages/web/src/saved/members.js")),
+    ...(await import("../../packages/web/src/workflow/config/drafts.js")),
+    ...(await import("../../packages/web/src/workflow/config/form.js")),
+    ...(await import("../../packages/web/src/workflow/config/save.js")),
     ...(await import("../../packages/web/src/workflows/live/newest.js")),
     ...(await import("../../packages/web/src/workflows/live/run-once.js")),
     ...(await import("../../packages/web/src/workflows/live/switch.js")),
@@ -22,13 +26,14 @@ async function consoleModules() {
 }
 
 test(
-  "a connection comes, a workflow goes live and runs by hand, the connection goes",
+  "a connection comes, a workflow is made, edited, switched off and run by hand, the connection goes",
   { timeout: 60_000 },
   async () => {
     const { via, log } = await openedConsole();
     const mail = await mailServer();
     const web = await consoleModules();
-    const stop = web.settings.subscribe(() => undefined);
+    onTestFinished(web.settings.subscribe(() => undefined));
+    onTestFinished(web.live.subscribe(() => undefined));
     await vi.waitFor(() => {
       expect(web.settings.snapshot().value).toBeDefined();
     }, 10_000);
@@ -40,14 +45,24 @@ test(
 
     const { tasks } = await saved(via, [{ ...createTask("report", "export default () => ({});\n"), ...takingItems }]);
     await published(via);
-    const nightly = { name: "nightly", enabled: false, taskId: tasks[0]?.taskId, input: { tone: "dry" } };
-    await changed(via, [{ op: "setWorkflow", ...nightly, producer: { kind: "schedule", cron: "@yearly" } }]);
-    const workflow = await vi.waitUntil(() => web.settings.snapshot().value?.workflows[0], 10_000);
-    expect(workflow).toMatchObject(nightly);
+    const taskId = tasks[0]?.taskId;
+    const live = () => web.live.snapshot().value?.tasks;
+    await vi.waitUntil(() => live()?.has(taskId ?? ""), 10_000);
+    // The task takes more than it names, so its input is typed as one text.
+    const fields = { input: undefined, settings: [] };
+    const inputs = new Map([[taskId ?? "", { text: '{"tone":"dry"}' }]]);
+    const fresh = { ...web.newForm(taskId, live()), cron: "@yearly", inputs };
+    const made = await web.saveForm(fresh, fields, { action: "new", isOn: true });
+    const [created] = web.settings.snapshot().value?.workflows ?? [];
+    assert(created);
+    expect(created).toMatchObject({ workflowId: made.createdId, enabled: true, taskId, input: { tone: "dry" } });
+    await web.saveForm({ ...web.formOf(created), name: "nightly" }, fields, { action: "edit", isOn: true });
+    const workflow = { ...created, name: "nightly" };
+    expect(web.settings.snapshot().value?.workflows).toEqual([workflow]);
     expect(await web.newestRun({ workflow: workflow.workflowId })).toBeNull();
 
-    expect(web.switchedText(workflow, await web.switchWorkflow(workflow))).toContain("nightly is on now.");
-    expect(web.settings.snapshot().value?.workflows).toEqual([{ ...workflow, enabled: true }]);
+    expect(web.switchedText(workflow, await web.switchWorkflow(workflow))).toContain("nightly is off now.");
+    expect(web.settings.snapshot().value?.workflows).toEqual([{ ...workflow, enabled: false }]);
     expect(await web.runOnce(workflow)).toMatchObject({ kind: "now" });
     await vi.waitFor(async () => {
       expect(await web.newestRun({ workflow: workflow.workflowId })).toMatchObject({ status: "succeeded" });
@@ -57,6 +72,5 @@ test(
     expect(connection && (await web.deleteConnection(connection))).toMatchObject({ state: "completed" });
     expect(web.settings.snapshot().value).toMatchObject({ connections: [], secrets: [] });
     expect(JSON.stringify(log)).not.toContain("hunter2");
-    stop();
   },
 );
