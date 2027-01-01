@@ -1,6 +1,7 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { flushCompileCache } from "node:module";
 import { type AddressInfo, createServer as createTcpServer, Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 
@@ -253,5 +254,9 @@ async function answer({ id, command, argument, options }: Request) {
 }
 
 process.on("message", (request: Request) => void answer(request));
+// Node would write what it compiled only at an exit of its own, and most tests kill this process.
+process.once("message", () => {
+  flushCompileCache();
+});
 // The channel closes however the parent ends. Its sessions would otherwise outlive the run.
 process.on("disconnect", () => process.exit());

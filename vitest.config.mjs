@@ -58,6 +58,8 @@ export default defineConfig({
           isolate: false,
           // Many tests start processes, which can take seconds on a loaded machine.
           testTimeout: 30_000,
+          // Each of those processes loads some 2,800 modules, most of which Node then need not compile again.
+          env: { NODE_COMPILE_CACHE: `${import.meta.dirname}/node_modules/.cache/durable-tests` },
           // Projects with different worker counts cannot run side by side.
           sequence: { groupOrder: 1 },
         },
