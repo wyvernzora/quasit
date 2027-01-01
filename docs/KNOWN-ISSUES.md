@@ -2158,7 +2158,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   before that decision has come to the gate, so it does not show that an abort ends the wait for a
   gate. The code bounds each page and ends that wait.
 - **The tests of the guard before a durable call leave lines of it unheld.** With the call that
-  calls `onStop` off removed from `packages/server/src/durable/discovery/sending/once.ts`, all 44
+  calls `onStop` off removed from `packages/server/src/durable/discovery/sending/once.ts`, all 32
   tests of `packages/server/test/durable/discovery/sending/once.test.ts` pass: the code is right, and
   without that line each replaced connection would leave two listeners and a timer until the run
   ends. And "a call that still holds all it needs passes, changes nothing and leaves no transaction
@@ -2563,12 +2563,12 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   constraint trigger that sleeps, and killed the host then: the next host ended the run as interrupted
   by an unanswered call, the write was there once, and one call had been dispatched. A fix would add
   that as a test.
-- **No test fails if a cancelled run is stopped before its cancellation is decided.** A task that fails
-  by the stop could then end the run before the request is decided. The code stops the run once the
-  decision is committed (`decideRequests` in `packages/server/src/durable/running.ts`), and the tests of
-  a tool that ignores its stop (`packages/server/test/durable/cancellation/stopped-runs.test.ts`) see
-  the request confirmed first, but not that the tool heard nothing until then. A fix would hold the
-  decision and assert that.
+- **Some rules of the launch and the close of the durable runs have no test.** They are in
+  `packages/server/src/durable/runs.ts` and what it calls. Of a launch: one whose connection for local
+  changes never answers is given up, a failed one leaves none of these connections, an empty epoch is
+  refused, and runs that are held open none. Of a close: the wait before a launch counts as good is
+  called off, and one that cannot delete the mark of its launch says so and still ends. Each had a test
+  that guarded against a fault nobody has made. A fix would be a test of the rule that is touched next.
 - **Five guards of a local change of a durable run have no test that reliably fails for them.** In
   `packages/server/src/durable/discovery/dispatch.ts` the last look before the commit (`refuse`) can
   be emptied, and the stop of the run on an `OwnerLostError` can be removed; in
