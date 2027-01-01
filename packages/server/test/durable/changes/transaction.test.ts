@@ -75,6 +75,39 @@ withPostgres("the transaction of a change", (_, database) => {
     expect(pool.totalCount).toBe(0);
   });
 
+  it.each([
+    { when: "right before its commit is sent", isSent: false },
+    { when: "right after its commit was sent", isSent: true },
+  ])("is made or not by whether it is stopped $when", async ({ isSent }) => {
+    const pool = onePool();
+    const stopping = new AbortController();
+    const table = `sent_${String(isSent)}`;
+    const connect = async () => {
+      const session = await pool.connect();
+      const query = (text: string) => {
+        const answer = session.query(text);
+        if (isSent && text === "COMMIT") {
+          stopping.abort(stopped);
+        }
+        return answer;
+      };
+      return Object.assign(Object.create(session) as PoolClient, { query, release: session.release.bind(session) });
+    };
+    const refuse = () => {
+      if (!isSent) {
+        stopping.abort(stopped);
+        stopping.signal.throwIfAborted();
+      }
+    };
+    const work = async (db: { query: PoolClient["query"] }) => {
+      await db.query(`CREATE TABLE ${table} ()`);
+      return "changed";
+    };
+    const change = changeOnce({ connect: connect as Pool["connect"] }, { signal: stopping.signal, refuse, work });
+    await (isSent ? expect(change).resolves.toBe("changed") : expect(change).rejects.toBe(stopped));
+    expect(await isMade(table)).toBe(isSent);
+  });
+
   it("does not know of a commit whose session ends as it is sent", async () => {
     const pool = onePool();
     const work: Guarding<string>["work"] = async db => {
