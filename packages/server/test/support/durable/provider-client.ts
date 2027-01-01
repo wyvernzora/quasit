@@ -12,8 +12,14 @@ export function keyedInference(key: string | undefined) {
   return createInferenceDriver({});
 }
 
-/** Sends as the server does, but to this origin. */
-export function sendingTo(origin: string): Sender {
+/** Sends as the server does, but to this origin, and each request once `before` has settled. */
+export function sendingTo(origin: string, before: () => Promise<unknown> = () => Promise.resolve()): Sender {
   const sender = requestSender();
-  return { ...sender, send: ({ pathname }, ...given) => sender.send(new URL(pathname, origin), ...given) };
+  return {
+    ...sender,
+    send: async ({ pathname }, ...given) => {
+      await before();
+      return sender.send(new URL(pathname, origin), ...given);
+    },
+  };
 }

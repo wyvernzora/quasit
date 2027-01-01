@@ -1809,7 +1809,9 @@ request or call of the run waits for that. It goes in this order:
 4. **The charge** is committed in `quasit_model_spend`, as [Admission](#admission) says.
 5. **The check** is that of [each request](#a-check-before-each-request), without a source: the owner of the run, a
    request to cancel it and its leases. All that can stop the run or its task is looked at again in the same turn in
-   which the request is sent, so one that is stopped between the charge and the first byte is not sent.
+   which the request is sent, so one that is stopped between the charge and the first byte is not sent. The leases of a
+   test run are in its private state. That is asked right before the charge is committed and right before the first byte,
+   so a request of a test that had lost one before the charge is not charged either, while one of a live run is.
 6. **The tokens** that the answer says it used are added to the charge, and then the `answer` is stored.
 
 The driver's library can send once for each request that it makes. Should it send again by itself, that is refused. If it

@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { expect, it, vi } from "vitest";
 
 import type { SavedModelGrant } from "../../../src/saved/admit/asked.js";
@@ -6,7 +8,7 @@ import { decisions } from "../../support/durable/decisions.js";
 import { modelServer, tokens } from "../../support/durable/model-server.js";
 import {
   carryingOut,
-  input,
+  changingIds,
   queued,
   runningWorkspace,
   type RunningWorkspace,
@@ -26,15 +28,18 @@ const replies = [
 ];
 
 /** A test that may call what the tasks call, with a grant for the clerk that differs from the right one by this. */
-const testOf = (workspace: RunningWorkspace, grant?: Partial<SavedModelGrant>) => {
+const testOf = (workspace: RunningWorkspace, input: object, grant?: Partial<SavedModelGrant>) => {
   const { mailId, taskOf, versionOf } = workspace;
   const own = { taskId: taskOf("clerk"), version: versionOf("clerk") as VersionId };
-  const live = [{ kind: "connection", id: id(mailId), tool: "send" }] as const;
+  const live = [
+    { kind: "builtin", id: changingIds["lease/claim"] },
+    { kind: "connection", id: id(mailId), tool: "send" },
+  ] as const;
   const modelGrants = grant ? [{ ...own, ...named, maxRequests: 2, maxTokens: 1_000, ...grant }] : [];
   return provenTest(workspace, {
     root: taskOf("asking"),
     may: { live, modelGrants },
-    given: { input, answers: [] },
+    given: { input: { ...input }, answers: [] },
   });
 };
 
@@ -60,14 +65,31 @@ withPostgres("a run of saved tasks that asks a model", (url, databaseName) => {
     const workspace = await runningWorkspace(url(), opening);
     const { server, versionOf } = workspace;
     const provider = await modelServer(...replies);
-    const runId = await queued(workspace, isLive ? startOf(workspace, "asking") : await testOf(workspace, grant));
+    const runId = await queued(workspace, isLive ? startOf(workspace, "asking") : await testOf(workspace, {}, grant));
     const { output } = await carryingOut(workspace, {}, { provider });
     await expect(output(runId)).resolves.toEqual(isPaid ? { done: true } : { code: "unavailable" });
     const conversations = [["user"], ["user", "assistant", "user"]];
     const roles = provider.received.map(({ messages }) => messages.map(message => (message as { role: string }).role));
     expect(roles).toEqual(isPaid ? conversations : []);
-    expect(server.calls.map(call => call.input)).toEqual(isPaid ? [letter] : []);
+    expect(server.calls.map(({ input }) => input)).toEqual(isPaid ? [letter] : []);
     const charge = { path: "0/0", task: "clerk", revision: versionOf("clerk"), ...named, used: tokens };
     expect(await chargedTo(workspace, runId)).toEqual(isPaid ? [0, 1].map(attempt => ({ ...charge, attempt })) : []);
+  });
+
+  it.each([
+    { run: "test", charges: 0 },
+    // Its leases are in the database, which is asked for them only after the charge.
+    { run: "live run", charges: 1 },
+  ])("sends nothing of a $run whose lease is over as it asks", async ({ run, charges }) => {
+    const workspace = await runningWorkspace(url(), opening);
+    const provider = await modelServer(...replies);
+    const lent = { lent: true };
+    const live = { ...startOf(workspace, "asking"), input: lent };
+    const runId = await queued(workspace, run === "test" ? await testOf(workspace, lent, {}) : live);
+    const before = () => setTimeout(1_100);
+    const { output } = await carryingOut(workspace, {}, { provider: { ...provider, before } });
+    await expect(output(runId)).resolves.toEqual({ code: "lease_lost" });
+    expect(provider.received).toEqual([]);
+    expect(await chargedTo(workspace, runId)).toHaveLength(charges);
   });
 });

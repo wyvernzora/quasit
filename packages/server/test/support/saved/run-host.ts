@@ -75,9 +75,11 @@ const lent = `export default async (input: object, { tools }: any) => {
   return { first: await sent(), second: await sent() };
 };
 `;
-/** Answers as its clerk does, or with the code of its failure. */
-const asking = `export default (input: object, { tools }: any) =>
-  tools.clerk(input).catch((error: any) => ({ code: error.code }));
+/** Answers as its clerk does, or with the code of its failure. If it is `lent`, it has a lease of one second by then. */
+const asking = `export default async (input: any, { tools }: any) => {
+  await (input.lent && tools.claim({ entries: [{ key: "work" }], ttlSeconds: 1 }));
+  return tools.clerk(input).catch((error: any) => ({ code: error.code }));
+};
 `;
 const inferenceTask = (name: string, of: string, tools: readonly unknown[] = []) => ({
   ...createTask(name, "Send a letter, then answer.\n", tools),
@@ -104,7 +106,10 @@ const edits = [
     { alias: "clock", select: "time/now" },
   ]),
   inferenceTask("clerk", model, [{ alias: "send", select: "mail/send" }]),
-  createTask("asking", asking, [{ alias: "clerk", select: "clerk" }]),
+  createTask("asking", asking, [
+    { alias: "claim", select: "lease/claim" },
+    { alias: "clerk", select: "clerk" },
+  ]),
   createTask("single", "export default () => ({ done: true });\n"),
   { op: "createCase", taskName: "errand", name: "sending", inputText: '{"z":1,"a":{"y":2,"b":3}}', fixtures: [] },
   { op: "createCase", taskName: "errand", name: "losing", inputText: "{}", fixtures: [] },
@@ -189,21 +194,24 @@ async function savedHost({ operating, pool, keyValues, requesting }: RunningWork
   return { host, log };
 }
 
+interface Launching {
+  readonly epoch?: string;
+  readonly hold?: boolean;
+  readonly provider?: { readonly url: string; readonly before?: () => Promise<unknown> };
+}
+
 /**
  * Open the runs of an installation in this process, none of which begins before they are told to. Each request to a
- * model goes to `provider` in place of its own.
+ * model goes to `provider` in place of its own, once `before` has settled.
  */
 export async function launched(
   workspace: RunningWorkspace,
   given: Partial<SavedDurableHost> = {},
-  {
-    provider,
-    ...launch
-  }: { readonly epoch?: string; readonly hold?: boolean; readonly provider?: { url: string } } = {},
+  { provider, ...launch }: Launching = {},
 ) {
   const { host, log } = await savedHost(workspace);
   const options = { url: workspace.url, epoch, pollingIntervalMs: 20, ...launch };
-  const replaced = provider && { sender: () => sendingTo(provider.url) };
+  const replaced = provider && { sender: () => sendingTo(provider.url, provider.before) };
   const runs = await openSavedHost({ ...host, ...given }, options, replaced);
   onTestFinished(async () => {
     await runs.close(0);

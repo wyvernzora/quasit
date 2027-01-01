@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { expect, it, type Mock, onTestFinished, vi } from "vitest";
 
 import { requestSender } from "@quasit/connections";
 
@@ -31,14 +31,17 @@ async function askingWorld() {
   const late = new Set<Promise<unknown>>();
   const stops = goingOn();
   const checkOwner = () => Promise.reject(libraryError);
-  const run = { ...stops, stop, handedOff, late, checkOwner } as unknown as Parameters<typeof chargingGate>[1];
+  const operations = { refuseLost: vi.fn() };
+  const run = { ...stops, stop, handedOff, late, checkOwner, operations } as unknown as Parameters<
+    typeof chargingGate
+  >[1];
   /** Send the request of this number, and let something happen before its first byte. */
   const send = async (attempt: number, maxRequests = 2, between?: Between) => {
     let come = 0;
     const meet: Send = async (text, query) => {
       const answer = await query();
       if (between && text.startsWith(between.at) && ++come === between.nth) {
-        await between.act({ world, task });
+        await between.act({ world, task, operations });
       }
       return answer;
     };
@@ -61,7 +64,7 @@ async function askingWorld() {
 interface Between {
   readonly at: "BEGIN" | "COMMIT";
   readonly nth: number;
-  readonly act: (on: { world: OwnedRun; task: AbortController }) => unknown;
+  readonly act: (on: { world: OwnedRun; task: AbortController; operations: { refuseLost: Mock } }) => unknown;
 }
 
 /** The second transaction is the check, so this comes between it and the charge. */
@@ -70,6 +73,7 @@ const beforeCheck = (act: Between["act"]): Between => ({ at: "BEGIN", nth: 2, ac
 const afterCheck = (act: Between["act"]): Between => ({ at: "COMMIT", nth: 2, act });
 
 const taskStopped = new Error("The task was stopped");
+const leaseLost = new Error("A lease of the private state was lost");
 
 it.each<{ what: string; between: Between; error: unknown; stops?: unknown }>([
   {
@@ -102,6 +106,15 @@ it.each<{ what: string; between: Between; error: unknown; stops?: unknown }>([
       runsTime.block(wholeMs);
     }),
     error: expect.objectContaining({ code: "timeout" }),
+  },
+  {
+    what: "a lease of its private state was lost once it was checked",
+    between: afterCheck(({ operations }) => {
+      operations.refuseLost.mockImplementation(() => {
+        throw leaseLost;
+      });
+    }),
+    error: leaseLost,
   },
 ])("a request that was charged is not sent when $what", async ({ between, error, stops }) => {
   const { send, stop, handedOff, late, received, database } = await askingWorld();

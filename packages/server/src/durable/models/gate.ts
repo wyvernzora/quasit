@@ -72,8 +72,12 @@ export function chargingGate(spending: Spending, run: Stoppable, attempted: Atte
   return { gate, settle };
 }
 
-function stopsOf({ clock, fence }: Stoppable, invocation: Attempted["invocation"], signal: AbortSignal) {
-  // Core refuses to tell what is left of a task that is over.
-  const refuseStopped = () => void Object.keys(invocation.limits);
+function stopsOf({ clock, fence, operations }: Stoppable, invocation: Attempted["invocation"], signal: AbortSignal) {
+  const refuseStopped = () => {
+    // Core refuses to tell what is left of a task that is over.
+    void Object.keys(invocation.limits);
+    // Last, since a task or a run that is over ends as that. The check knows nothing of leases in a private state.
+    operations.refuseLost();
+  };
   return { signal: AbortSignal.any([invocation.signal, signal]), clock, fence, refuseStopped };
 }
