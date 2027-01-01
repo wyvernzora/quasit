@@ -11,7 +11,7 @@ export { cancelSavedRun, readRunSource } from "./generated/client.js";
 export { listTaskChanges } from "./generated/client.js";
 export { dismissNotice, listPendingNotices } from "./generated/client.js";
 export { readTestResult } from "./generated/client.js";
-export { pollWorkflow, readPoll } from "./generated/client.js";
+export { pollWorkflow, readPoll, stopPoll } from "./generated/client.js";
 export { listSavedRuns, readSavedRun, readSavedRunStats, readSpentTokens } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";
 export type { CaseVersion } from "./generated/types/caseVersion.js";

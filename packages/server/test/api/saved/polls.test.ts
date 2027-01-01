@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { lookupReceipt, pollWorkflow, readPoll } from "@quasit/api/internal";
+import { lookupReceipt, pollWorkflow, readPoll, stopPoll } from "@quasit/api/internal";
 
 import { decisions, replace } from "../../support/durable/decisions.js";
 import { principal } from "../../support/durable/saves.js";
@@ -172,5 +172,31 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
     releaseNext();
     await untilFree();
     expect(await stored()).toEqual([undisturbed, undisturbed]);
+  });
+
+  it("is cancelled by a stop while its source goes on, and stays as it ended by one that comes later", async () => {
+    const does = { sends: 1, ends: "throws" } as const;
+    const installation = await polledInstallation(url(), opening, { does });
+    const { polls, server, untilFree, workflowId } = installation;
+    const { viaOf } = await apiOn(installation);
+    const via = await viaOf({ polls });
+    const begin = async () => (await pollWorkflow(workflowId, await requestTo(installation), { via })).result;
+    const stop = (decisionId: string) => stopPoll(decisionId, {}, { via });
+    server.present.onSend = () => new Promise(() => undefined);
+    const begun = await begin();
+    await expect.poll(() => server.calls, patience).toHaveLength(1);
+    expect(await stop(begun.decisionId)).toEqual(begun);
+    const cancelled = { ...begun, disposition: "cancelled" };
+    await expect.poll(() => readPoll(begun.decisionId, { via }), patience).toEqual(cancelled);
+    expect(await stop(begun.decisionId)).toEqual(cancelled);
+    await untilFree();
+
+    server.present.onSend = () => Promise.resolve();
+    const { decisionId } = await begin();
+    const failed = { decisionId, workflowId, disposition: "failed", reason: "internal" };
+    await expect.poll(() => readPoll(decisionId, { via }), patience).toEqual(failed);
+    expect(await stop(decisionId)).toEqual(failed);
+    expect(await readPoll(decisionId, { via })).toEqual(failed);
+    expect(await refusalOf(stop("gone"))).toEqual(missing);
   });
 });

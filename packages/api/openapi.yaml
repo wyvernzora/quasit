@@ -2032,6 +2032,38 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/polls/{decisionId}/stop:
+    post:
+      operationId: stopPoll
+      x-internal: true
+      summary: Ask for a poll to be stopped
+      description: >
+        Stores that the poll is to stop, ends its source, and answers how the poll stands without
+        waiting for that. So `running` does not say that the request failed, and no answer says that
+        nothing of the poll goes on: what its source is doing can still be finished, and nothing that
+        it did is undone. Read the poll to learn when it is `cancelled`. One that was decided before
+        stays as it is, and so does its run. To ask again changes nothing, and is safe after a `503`
+        or a `504`, which do not say whether the request was stored. Send an empty object.
+      parameters: *pollPath
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyRequest' }
+      responses:
+        '200':
+          description: The poll as it was when the request was stored, or as it was decided before.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedPoll' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
   /v2/receipts/lookup:
     post:
       operationId: lookupReceipt

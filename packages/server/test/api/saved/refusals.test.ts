@@ -35,6 +35,7 @@ const bodies: Readonly<Record<string, object>> = {
   "/v2/runs": { installationId, restoreEpoch, requestId, start: { kind: "workflow", workflowId: "w1" } },
   "/v2/runs/{runId}/cancel": {},
   "/v2/workflows/{workflowId}/poll": { requestId, actionGeneration: "1" },
+  "/v2/polls/{decisionId}/stop": {},
   "/v2/reviews": { requestId: "1.1.1.w.n", operation: "publication", caseIds: [] },
   "/v2/reviews/{reviewId}/examine": {},
   "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
@@ -89,6 +90,8 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["POST", "/v2/runs/{runId}/cancel", noReading],
   ["POST", "/v2/workflows/{workflowId}/poll", noStarting],
   ["GET", "/v2/polls/{decisionId}", noReading],
+  ["POST", "/v2/polls/{decisionId}/stop", noStopping],
+  ["POST", "/v2/polls/{decisionId}/stop", noReading],
   ["POST", "/v2/receipts/lookup", noCommand],
 ];
 

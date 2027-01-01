@@ -10,7 +10,7 @@ import { readHeads } from "../../store/saved/draft/heads.js";
 import { allowed, answer, refuse, wireHeads } from "./answer.js";
 import { inTime } from "./deadline.js";
 import { failures } from "./failures.js";
-import { bodyInput, pathOf } from "./request.js";
+import { bodyInput, bodyOf, pathOf } from "./request.js";
 import type { SavedServices } from "./services.js";
 
 const wirePoll = ({ id: decisionId, workflowId, disposition, reason, runId }: PollStatus): SavedPoll => ({
@@ -25,6 +25,19 @@ async function tellPoll(c: Context, services: SavedServices) {
   const { decisionId } = pathParameters(c) as { readonly decisionId: string };
   const told = await inTime(c.req.raw.signal, async () => {
     const poll = await readPoll(services.saving.reads, decisionId);
+    return poll && wirePoll(poll);
+  });
+  return told ? answer(c, told) : refuse(c, failures.unknown);
+}
+
+const stoppedPath = pathOf("stopPoll");
+const emptyBody = bodyOf("EmptyRequest");
+
+async function stopPoll(c: Context, services: SavedServices) {
+  const { decisionId } = stoppedPath(c) as { readonly decisionId: string };
+  await emptyBody(services.reader, c);
+  const told = await inTime(undefined, async () => {
+    const poll = await services.polls.stop(decisionId);
     return poll && wirePoll(poll);
   });
   return told ? answer(c, told) : refuse(c, failures.unknown);
@@ -58,10 +71,13 @@ async function beginPoll(c: Context, services: SavedServices) {
 export function pollRoutes(app: Hono, services: SavedServices): [string, string][] {
   const path = "/v2/polls/:decisionId";
   app.get(path, allowed(services, services.mayRead), c => tellPoll(c, services));
+  const stop = "/v2/polls/:decisionId/stop";
+  app.post(stop, allowed(services, services.mayRead), allowed(services, services.mayStop), c => stopPoll(c, services));
   const begin = "/v2/workflows/:workflowId/poll";
   app.post(begin, allowed(services, services.mayStart), c => beginPoll(c, services));
   return [
     [path, "GET, HEAD"],
+    [stop, "POST"],
     [begin, "POST"],
   ];
 }

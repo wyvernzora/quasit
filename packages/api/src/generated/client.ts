@@ -1601,6 +1601,30 @@ export const readPoll = async (decisionId: SavedId, options?: Parameters<typeof 
 
 
 
+export const getStopPollUrl = (decisionId: SavedId,) => {
+
+
+
+
+  return `/v2/polls/${decisionId}/stop`
+}
+
+/**
+ * Stores that the poll is to stop, ends its source, and answers how the poll stands without waiting for that. So `running` does not say that the request failed, and no answer says that nothing of the poll goes on: what its source is doing can still be finished, and nothing that it did is undone. Read the poll to learn when it is `cancelled`. One that was decided before stays as it is, and so does its run. To ask again changes nothing, and is safe after a `503` or a `504`, which do not say whether the request was stored. Send an empty object.
+ * @summary Ask for a poll to be stopped
+ */
+export const stopPoll = async (decisionId: SavedId,
+    emptyRequest: EmptyRequest, options?: Parameters<typeof send>[1]): Promise<SavedPoll> => {
+
+  return send<SavedPoll>(getStopPollUrl(decisionId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', emptyRequest, options?.headers)
+  }
+);}
+
+
+
 export const getLookupReceiptUrl = () => {
 
 

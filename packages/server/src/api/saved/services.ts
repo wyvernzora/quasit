@@ -45,8 +45,8 @@ export interface SavedServices {
   readonly mayStart: Right;
   readonly starting: Requesting;
   /** Those of `openPolls`. Whoever closes them has answered every request before. */
-  readonly polls: Pick<Polls, "poll">;
-  /** Whether the principal may have runs stopped that they may see. */
+  readonly polls: Pick<Polls, "poll" | "stop">;
+  /** Whether the principal may have runs and polls stopped that they may see. */
   readonly mayStop: Right;
   /** What reads the durable runs, or asks for one to stop, each bound to what it does that with. */
   readonly runs: {

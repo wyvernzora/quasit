@@ -157,6 +157,7 @@ const noPolls: SavedServices["polls"] = {
   poll: () => {
     throw new Error("Nothing is polled here");
   },
+  stop: unreadable,
 };
 
 /** What the operations of every workspace are given alike, and the calls of its operations. */
