@@ -731,9 +731,8 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and a number beyond the precision of a double is rounded, or becomes zero. The reader refuses neither,
   and a save refuses only a whole number outside the safe integer range in a pin (`inexact_number`). It
   matters only to a saved task that relies on the order of such names, or on numbers that a double does
-  not hold. On Node.js 24.15.0 an escaped name can also come out as the name of a member of an earlier
-  body, which is the fault of that release recorded under Build. Nothing that is served uses the reader
-  yet. A fix would refuse such a number, and document the order.
+  not hold. Nothing that is served uses the reader yet. A fix would refuse such a number, and document
+  the order.
 - **A body with too many values is refused only once the value that passes the limit has ended.** A
   number or a word (`true`, `false`, `null`) counts when the tokenizer has seen its end
   (`packages/server/src/saved/input/token-check.ts`). When a chunk ends with such a value, that takes
@@ -1029,13 +1028,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   order.
 - **What a tool pins is kept as a value, not as it was written.** `with` and `expected` of a tool are
   stored from the parsed request (`pinsOf` and `encodePins` in
-  `packages/server/src/saved/save/link-text.ts`): names that read as integers come out in numeric
-  order, `1e2` is stored as `100` and `1.0` as `1`, a number too small for a double as `0`, and a
-  fraction with more digits than a double holds as the nearest double. An integer that would be
-  rounded is refused. The request's own bytes are kept exactly for its receipt. On a Node.js release
-  that reads JSON wrongly, which is recorded under Build, a name that was read wrongly would be stored
-  here for good, since no text of the pins is kept. A fix would take a pin as text, as the options of
-  a task are taken.
+  `packages/server/src/saved/save/link-text.ts`): names that read as integers come out in numeric order,
+  `1e2` is stored as `100` and `1.0` as `1`, a number too small for a double as `0`, and a fraction with
+  more digits than a double holds as the nearest double. An integer that would be rounded is refused.
+  The request's own bytes are kept exactly for its receipt. A fix would take a pin as text, as the
+  options of a task are taken.
 - **A save of many large tasks ends at the limit of a decision.** A save writes a new version of every
   member that it changes, each with its source, its options, its description, its two schemas, its
   limits and what its tools pin, so a small request can write hundreds of megabytes in one transaction
@@ -1047,14 +1044,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   and was not timed. Nothing is stored then, and the session stays usable. Other decisions wait
   meanwhile. Nothing serves a save yet. A fix would bound the bytes that one save may write, counted
   by what is written and not by what is sent.
-- **On a Node.js release that reads JSON wrongly, a product can hold a schema that the author did not
-  write.** The preparation of a task parses its two schemas (`contractIn` in
-  `packages/server/src/saved/prepare/contract.ts`). On 24.15.0, a task whose input schema has a
-  property named with a backslash and whose output schema has one named with a line feed got a product
-  with the backslash name in both. Release 24.24.0 reads both right. The authored texts are stored as
-  they were written, so a product made on such a release is made again once Node.js and the ABI of the
-  driver are raised. Nothing serves a prepared task yet. The fix is the one recorded under Build, made
-  before anything serves a save.
 - **A failure of the host inside the schema compiler is stored as a mistake of the author.**
   `compileSchema` in `packages/core/src/schema/compile.ts` counts whatever its compiler throws as
   `invalid`, so the preparation of a task stores `schema_unsupported` for that version and ABI
@@ -2057,11 +2046,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 
 ## Build
 
-- **`package.json` accepts Node.js releases that read JSON wrongly.** On 24.15.0, parsing
-  `{"a":1,"\\":1}` and then `{"a":1,"\n":1}` gives the second object the first one's key. It bites
-  data with escaped keys on such a release. Release 24.24.0 reads both right, and the container image
-  is built on it, but `.tool-versions` names 24.15.0 for local work. A fix would raise the lowest
-  version in `engines` and the one in `.tool-versions` to 24.24.0.
 - **Every build of the console warns about its size.** The script is about 1,370 kB, over the 1,024 kB
   set in `packages/web/vite.config.mjs`, so the warning says nothing new when the script grows. A fix
   would split the script or raise the limit.

@@ -8,7 +8,7 @@ The design is a draft. The [design](docs/DESIGN.md) describes the engine and the
 
 ## Setup
 
-Use Node.js 24 and Corepack from the repository root. Install scripts are disabled.
+Use Node.js 24.24 or newer and Corepack from the repository root. Install scripts are disabled.
 
 ```sh
 corepack pnpm install --frozen-lockfile
