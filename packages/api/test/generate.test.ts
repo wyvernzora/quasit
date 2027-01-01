@@ -45,20 +45,14 @@ test("the check passes on what the document generates", { timeout: slow }, async
   expect(await generate("--check")).toBe(0);
 });
 
-test(
-  "the check fails on a generated type edited by hand, every time, and leaves the edit",
-  { timeout: slow },
-  async () => {
-    await appendFile(generatedType, "// edited\n");
-    const edited = await readFile(generatedType, "utf8");
-    expect([await generate("--check"), await generate("--check")]).toEqual([1, 1]);
-    expect(await readFile(generatedType, "utf8")).toBe(edited);
-  },
-);
-
-test("the check fails on a document changed without generating", { timeout: slow }, async () => {
-  await appendFile(document, "x-changed: true\n");
+test.each([
+  ["a generated type edited by hand", generatedType, "// edited\n"],
+  ["a document changed without generating", document, "x-changed: true\n"],
+])("the check fails on %s, every time, and leaves the edit", { timeout: slow }, async (_case, file, edit) => {
+  await appendFile(file, edit);
+  const edited = await readFile(file, "utf8");
   expect([await generate("--check"), await generate("--check")]).toEqual([1, 1]);
+  expect(await readFile(file, "utf8")).toBe(edited);
 });
 
 test("generating from a document the generator cannot read fails", { timeout: slow }, async () => {
