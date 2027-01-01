@@ -882,14 +882,16 @@ and nothing writes the activation.
    one draft. Sending the command again gives the same review, and says whether it is still open.
 2. `examineReview` has the whole candidate checked, whatever the draft is by then. It answers the members that
    differ with their fields, the unchanged tasks that call a changed one, how each case ended that was asked for, the
-   cases of changed tasks that were not, and what has to be accepted.
-3. With nothing found and every case that was asked for passed, one decision looks at all of it again and finishes
-   the review. Otherwise it stays open as `unfinished`, and can be examined again. A check that found nothing wrong is
-   kept with the review, so a later look checks again only if that no longer holds. Before it checks anything, each
-   look compares what the last decision compares, though without the lock, and answers `conflict` where that would. So
-   nothing is checked for a review that something contradicts already.
+   cases of changed tasks that were not, and what has to be accepted. It also judges the workflows and the failure
+   task under the settings that are live, as a change of the settings does: which would do something else, what the
+   candidate newly breaks, and what was blocked before and stays so.
+3. With nothing found, nothing newly broken and every case that was asked for passed, one decision looks at all of it
+   again and finishes the review. Otherwise it stays open as `unfinished`, and can be examined again. A check that
+   found nothing wrong is kept with the review, so a later look checks again only if that no longer holds. Before it
+   checks anything, each look compares what the last decision compares, though without the lock, and answers
+   `conflict` where that would. So nothing is checked for a review that something contradicts already.
 4. `acknowledge` takes the IDs of what the review requires: each tool that could not be asked and was only checked
-   against an assumed interface. A finding, or a case without a pass, is never among them.
+   against an assumed interface. A finding, a broken workflow or a case without a pass is never among them.
 5. `acceptPublication` reads the command to publish or to roll back, with a message that may be empty and has at
    most 65,536 bytes. `readBasis` reads what never changes, and `selectReviewed` then decides.
 

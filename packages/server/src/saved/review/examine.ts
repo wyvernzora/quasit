@@ -25,6 +25,7 @@ import { openedOf, type OpenedReview } from "./opened.js";
 import type { Reviewing } from "./reviewing.js";
 import { conflictSeen } from "./standing.js";
 import type { StoredReview } from "./stored.js";
+import { type ReviewedWorkflows, reviewedWorkflows } from "./workflows.js";
 
 /** Which review, and who looks at it. Nobody but its actor is told that there is one. */
 export interface ReviewReference {
@@ -42,6 +43,8 @@ export interface ReviewView {
   readonly review: OpenedReview;
   readonly changes: ReviewedChanges;
   readonly cases: readonly SelectedCase[];
+  /** What `broken` names stops the review, and nobody can accept it. `blocked` is what was so before, which does not. */
+  readonly workflows: ReviewedWorkflows;
   /** What the actor has to accept before the candidate can become live, and what of it they did. */
   readonly required: readonly RequiredItem[];
   readonly acknowledged: readonly string[];
@@ -80,24 +83,30 @@ function restedOn(stored: StoredReview, changes: ReviewedChanges, { live, candid
   return { protected: stored.operation === "rollback" ? null : protectedIdentities(live, candidate, reads) };
 }
 
-/** What is shown beside the changes. */
+/** What is shown beside the changes. Nothing once the context is another. */
 async function viewOf(
   reviewing: Reviewing,
   stored: StoredReview,
   { candidate }: ComparedMembers,
   evidence: CheckEvidence | undefined,
-): Promise<Omit<ReviewView, "changes">> {
+): Promise<Omit<ReviewView, "changes"> | undefined> {
+  const workflows = await reviewedWorkflows(reviewing, stored);
+  if (!workflows) {
+    return undefined;
+  }
   const ran = decodeBasis(stored)?.cases.map((one): SelectedCase => ({ ...one, outcome: "passed" }));
   return {
     review: openedOf(stored, stored.expiresAt),
     cases: ran ?? (await selectedCases(reviewing, stored, candidate)),
+    workflows,
     required: evidence ? requiredItems(evidence) : [],
     acknowledged: stored.acknowledged,
   };
 }
 
 /** Whether anything but the report stands against the candidate. */
-const isStopped = ({ cases }: ReviewView) => cases.some(({ outcome }) => outcome !== "passed");
+const isStopped = ({ cases, workflows }: ReviewView) =>
+  workflows.broken.length > 0 || cases.some(({ outcome }) => outcome !== "passed");
 
 /** Finish an open review if nothing stands against its candidate, and else keep what its check has proven. */
 async function settle(
@@ -112,7 +121,7 @@ async function settle(
   }
   const basis = {
     ...{ protected: rested.protected, cases: passedCases(view.cases), required: view.required.map(({ id }) => id) },
-    blocked: [],
+    blocked: view.workflows.blocked.map(({ workflowId }) => workflowId),
   };
   const outcome = await finish(reviewing, stored, { evidence, basis });
   switch (outcome.state) {
@@ -144,6 +153,9 @@ async function examine(reviewing: Reviewing, stored: StoredReview, signal: Abort
     return checked;
   }
   const shown = await viewOf(reviewing, stored, members, checked.evidence);
+  if (!shown) {
+    return { state: "conflict", reason: "context" };
+  }
   const view = { ...shown, changes };
   return stored.finished ? { state: "finished", view } : settle(reviewing, stored, checked, { view, rested });
 }

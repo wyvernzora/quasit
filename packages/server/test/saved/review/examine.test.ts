@@ -8,6 +8,8 @@ import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { collected } from "../../support/saved/checking.js";
 import { checkedAs, checker, heldChecker } from "../../support/saved/checks.js";
+import { scheduledWorkflow } from "../../support/saved/operating.js";
+import { runner } from "../../support/saved/preparations.js";
 import {
   createCase,
   opened,
@@ -100,6 +102,39 @@ withPostgres("examining a review", (url, databaseName) => {
     expect(await workspace.examine(review.reviewId)).toMatchObject({
       view: { cases: [{ caseId, outcome: "passed", resultId: "r1" }] },
     });
+  });
+
+  it("is stopped by what the candidate newly breaks, and not by what was blocked before", async () => {
+    const workspace = await reviewWorkspace(url(), opening);
+    const inputSchemaText = '{"type":"object","properties":{"items":{"type":"array"}}}';
+    const saved = await workspace.edit({ ...createTask("a"), inputSchemaText }, createTask("b"));
+    const [a = "", b = ""] = ["a", "b"].map(name => saved.tasks.find(task => task.name === name)?.taskId);
+    await workspace.publish();
+    const workflows = [scheduledWorkflow("w1", a), scheduledWorkflow("off", b, { enabled: false })];
+    await workspace.setSettings({ workflows, server: { failureTaskId: "gone" } });
+    const prepare = (snapshotId: string) =>
+      workspace.coordinator(runner().prepare).prepare({ snapshotId, tasks: "all" });
+    await prepare(saved.draftId);
+    const examined = async () => {
+      const { reviewId, snapshotId } = opened(await workspace.open());
+      await prepare(snapshotId);
+      return workspace.examine(reviewId);
+    };
+    const gone = (taskId: string) => ({ code: "unknown_task", kind: "task", id: taskId });
+    const blocked = [{ workflowId: null, blockers: [gone("gone")] }];
+
+    await workspace.edit(
+      { op: "editTask", taskId: a, source: "export default () => 2;\n" },
+      { op: "deleteTask", taskId: b, cases: [], confirm: true },
+    );
+    const moves = [{ workflowId: "off" }, { workflowId: "w1", action: true, timer: false }];
+    expect(await examined()).toMatchObject({ state: "finished", view: { workflows: { moves, broken: [], blocked } } });
+    const [finished] = await workspace.reviews();
+    expect(JSON.parse(String(finished?.basis))).toMatchObject({ basis: { blocked: [null] } });
+
+    await workspace.edit({ op: "deleteTask", taskId: a, cases: [], confirm: true });
+    const broken = [{ ...gone(a), workflowId: "w1" }];
+    expect(await examined()).toMatchObject({ state: "unfinished", view: { workflows: { broken, blocked } } });
   });
 
   it("finishes nothing once what it was opened against is another", async () => {

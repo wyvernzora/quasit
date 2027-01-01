@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { onTestFinished } from "vitest";
 
 import { issueSaveWindow } from "../../../src/saved/commands/accept.js";
+import { encodeSettings } from "../../../src/saved/activate/settings/form.js";
 import type { CheckResult } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import { BodyReader } from "../../../src/saved/input/reader.js";
@@ -21,6 +22,7 @@ import { openPool } from "../store/database.js";
 
 import { producer } from "./body-streams.js";
 import { checker, checkWorkspace, reportOn, staying } from "./checks.js";
+import { settingsOf } from "./operating.js";
 import { key } from "./saving.js";
 import { unasked } from "./subjects.js";
 
@@ -129,9 +131,18 @@ export async function reviewWorkspace(url: string, opening: Pick<ReturnType<type
     return reviewing.decide(({ db }) => selectReviewed(db, reviewing, command, read));
   }
 
+  /** Write these settings in the place of those that are live, without an activation of their own. */
+  async function setSettings(given: Parameters<typeof settingsOf>[0]) {
+    const { bytes, digest } = encodeSettings(settingsOf(given));
+    const { id } = workspace.context().settings;
+    await reads.query("UPDATE quasit_settings_version SET policy = $2, digest = $3 WHERE id = $1", [id, bytes, digest]);
+    workspace.setContext({ settings: { id, digest } });
+  }
+
   return {
     ...workspace,
     reviewing,
+    setSettings,
     open,
     finished,
     publicationCommand,
