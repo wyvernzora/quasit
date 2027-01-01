@@ -11,7 +11,7 @@ import { connectHttp, serve } from "../support/server.js";
 // One connection for each origin, so that a call has to queue for the connection of another.
 vi.mock(import("@quasit/connections"), async original => {
   const actual = await original();
-  return { ...actual, waitingSender: () => actual.waitingSender(1), requestSender: () => actual.waitingSender(1) };
+  return { ...actual, requestSender: () => actual.requestSender(1) };
 });
 
 it("waits for its host before each of two calls at once, and sends only the one that it allows", async () => {

@@ -2,11 +2,10 @@ import { DEFAULT_REQUEST_TIMEOUT_MSEC, type FetchLike } from "@modelcontextproto
 
 import {
   requestSender,
-  waitingSender,
   type Credential,
   type GuardRequest,
   type OutgoingRequest,
-  type WaitingSender,
+  type Sender,
 } from "@quasit/connections";
 
 import { CancellableRequests, cancelledMethod } from "./cancellation.js";
@@ -42,7 +41,7 @@ interface Message {
  * `close()` resolves once every request has ended, so it waits for whatever the SDK has not aborted by then.
  */
 export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessage?: GuardRequest) {
-  const sender: WaitingSender = guardMessage ? waitingSender() : requestSender();
+  const sender = requestSender();
   const session: Session = {
     sender,
     guardMessage,
@@ -85,7 +84,7 @@ export function mcpFetch(endpoint: URL, auth: Credential | undefined, guardMessa
 
 /** What one SDK client has under way. */
 interface Session {
-  readonly sender: WaitingSender;
+  readonly sender: Sender;
   readonly guardMessage: GuardRequest | undefined;
   readonly tracked: Map<unknown, () => void>;
   readonly answeredAsJson: Set<unknown>;

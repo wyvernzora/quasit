@@ -7,11 +7,8 @@ import { setImmediate, setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
-import type { HandedRequest } from "@quasit/connections";
+import { guarding, requestSender, UnansweredError, type HandedRequest } from "@quasit/connections";
 
-import { UnansweredError } from "../../src/send/failure.js";
-import { guarding } from "../../src/send/guard.js";
-import { waitingSender } from "../../src/send/waiting.js";
 import { ok, servePeer } from "../support/peer.js";
 import { trustTestServers, type Scheme } from "../support/server.js";
 
@@ -47,7 +44,7 @@ function countingWrites() {
 async function waitingAtCheck(scheme: Scheme, isReused: boolean) {
   trustTestServers();
   const peer = await servePeer(scheme, socket => socket.write(ok));
-  const { send, close } = waitingSender(1);
+  const { send, close } = requestSender(1);
   const controller = new AbortController();
   const asked = Promise.withResolvers<undefined>();
   const answer = Promise.withResolvers<undefined>();
@@ -63,6 +60,10 @@ async function waitingAtCheck(scheme: Scheme, isReused: boolean) {
   );
   await first;
   await asked.promise;
+  // The client can have its connection before the server does.
+  await vi.waitFor(() => {
+    expect(peer.sockets).toHaveLength(1);
+  }, 4000);
   const bytesBefore = peer.bytes();
   await delay(50);
   return { peer, send, close, controller, answer, check, handOff, outcome, bytesBefore };
@@ -80,13 +81,14 @@ describe.each(sockets)("on %s", (_, scheme, isReused) => {
 
   it("sends no byte while its host decides, and all of them in one turn after that", async () => {
     const writes = countingWrites();
-    const { peer, close, answer, handOff, outcome, bytesBefore } = await waitingAtCheck(scheme, isReused);
+    const { peer, close, controller, answer, handOff, outcome, bytesBefore } = await waitingAtCheck(scheme, isReused);
     expect(peer.parts).toHaveLength(sentBefore);
     expect(peer.bytes()).toBe(bytesBefore);
     expect(handOff).not.toHaveBeenCalled();
     answer.resolve(undefined);
     await expect(outcome).resolves.toBe("ok");
     await close();
+    expect(getEventListeners(controller.signal, "abort")).toEqual([]);
     expect(handOff).toHaveBeenCalledOnce();
     expect(peer.sockets).toHaveLength(1);
     expect(peer.parts).toHaveLength(sentBefore + 1);
@@ -112,9 +114,15 @@ describe.each(sockets)("on %s", (_, scheme, isReused) => {
     expect(peer.sockets).toHaveLength(2);
   });
 
-  it("sends no byte when it is aborted while its host decides, whatever the host then says", async () => {
+  it.each([
+    ["while its host decides", false],
+    ["in the turn in which its host allows it", true],
+  ])("sends no byte when it is aborted %s", async (_, isAllowed) => {
     const { peer, close, controller, answer, handOff, outcome } = await waitingAtCheck(scheme, isReused);
     const reason = new Error("stopped");
+    if (isAllowed) {
+      answer.resolve(undefined);
+    }
     controller.abort(reason);
     await expect(outcome).resolves.toBe(reason);
     answer.resolve(undefined);
@@ -163,16 +171,36 @@ describe.each(sockets)("on %s", (_, scheme, isReused) => {
   });
 });
 
-it("sends no byte on a connection that was lost as it was handed over", async () => {
-  const peer = await servePeer("http", socket => socket.write(ok));
+/** The sockets that the client opens until the test finishes. */
+function openedSockets() {
   const made: Socket[] = [];
   const noteSocket = (message: unknown) => {
     made.push((message as { socket: Socket }).socket);
   };
   subscribe("net.client.socket", noteSocket);
-  const { send, close } = waitingSender();
+  onTestFinished(() => void unsubscribe("net.client.socket", noteSocket));
+  return made;
+}
+
+it("closes a connection that nobody used for four seconds", async () => {
+  const peer = await servePeer("http", socket => socket.write(ok));
+  const made = openedSockets();
+  const { send, close } = requestSender();
+  await (await send(peer.url(), post())).text();
+  expect(made[0]?.timeout).toBe(4000);
+  // What Node does once that time is over.
+  made[0]?.emit("timeout");
+  expect(made[0]?.destroyed).toBe(true);
+  await (await send(peer.url(), post())).text();
+  await close();
+  expect(peer.sockets).toHaveLength(2);
+});
+
+it("sends no byte on a connection that was lost as it was handed over", async () => {
+  const peer = await servePeer("http", socket => socket.write(ok));
+  const made = openedSockets();
+  const { send, close } = requestSender();
   const outcome = await send(peer.url(), post(), () => void made[0]?.destroy()).catch((error: unknown) => error);
-  unsubscribe("net.client.socket", noteSocket);
   await close();
   expect(outcome).not.toBeInstanceOf(UnansweredError);
   expect(outcome).toMatchObject({ message: "The connection was lost before the request" });
@@ -184,7 +212,7 @@ it("lets nothing run between the handover and the first byte", async () => {
   const peer = await servePeer("http", socket => socket.write(ok));
   const writes = countingWrites();
   const written: number[] = [];
-  const { send, close } = waitingSender();
+  const { send, close } = requestSender();
   const response = await send(peer.url(), post(), () => {
     expect(writes).toHaveLength(0);
     queueMicrotask(() => written.push(writes.length));
@@ -197,7 +225,7 @@ it("lets nothing run between the handover and the first byte", async () => {
 it("leaves no connection that it did not see being made to the next request", async () => {
   trustTestServers();
   const peer = await servePeer("https", socket => socket.write(ok));
-  const { send, close } = waitingSender();
+  const { send, close } = requestSender();
   const controller = new AbortController();
   const aborted = send(peer.url("/aborted"), post(controller.signal));
   // In the turn that began the request, before it is told of its socket.
@@ -213,7 +241,7 @@ it("leaves no connection that it did not see being made to the next request", as
 it("does not start a request that was aborted in the queue, and serves the one behind it", async () => {
   const reply = Promise.withResolvers<undefined>();
   const peer = await servePeer("http", socket => void reply.promise.then(() => socket.write(ok)));
-  const { send, close } = waitingSender(1);
+  const { send, close } = requestSender(1);
   const first = send(peer.url("/first"), post()).then(response => response.text());
   const controller = new AbortController();
   const check = vi.fn(() => Promise.resolve());
@@ -233,7 +261,7 @@ it("does not start a request that was aborted in the queue, and serves the one b
 
 it("gives both callbacks of a request its own object in its own context, and refuses it alone", async () => {
   const peer = await servePeer("http", socket => socket.write(ok));
-  const { send, close } = waitingSender(1);
+  const { send, close } = requestSender(1);
   const calls = new AsyncLocalStorage<string>();
   const checked = new Map<HandedRequest, string | undefined>();
   const handed = new Map<HandedRequest, string | undefined>();

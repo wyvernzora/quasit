@@ -25,6 +25,7 @@ it.each([
   ["asks for another protocol", "Upgrade"],
   ["asks for a go-ahead", "Expect"],
   ["says how long a connection is kept", "Keep-Alive"],
+  ["announces a header behind the body", "Trailer"],
   ["is that of an object's prototype", "__proto__"],
 ])("rejects a header name that %s", (_, header) => {
   expect(() => credential({ header, secret: "a" }, secretsOf({ a: "x" }), "c", "/c/auth")).toThrow(

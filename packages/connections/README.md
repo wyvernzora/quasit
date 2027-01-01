@@ -42,22 +42,24 @@ other driver shares. It returns `{ send, close }`.
 
 - `send(url, { method, headers, body, signal })` sends one request over HTTP/1.1 and answers a
   `Response` once the headers have arrived. It never sends a request twice, which Node's `fetch` does
-  for `421 Misdirected Request`, and it never follows a redirect. It is
-  [undici](https://undici.nodejs.org)'s `request`, with no retry.
+  for `421 Misdirected Request`, and it never follows a redirect. It is a client over `node:http` and
+  `node:https`, with no retry.
 - The response's body arrives as it is read and is decoded from gzip, deflate, Brotli or zstd. It
   fails when it breaks off before the end that its length, its chunks or its compression declares. The
   headers are those the server sent, so a driver can see that a body has neither `Content-Length`
   nor a last `chunked` in `Transfer-Encoding`. Only the close of the connection ends such a body,
-  and nothing tells a whole one from one that was cut. One header is left out: the
-  `Content-Encoding` of a response whose `Content-Length` is 0, which has nothing to decode.
+  and nothing tells a whole one from one that was cut.
 - `signal` is the only deadline once a connection is made. A connection that is not made in 10
   seconds fails the request. Aborting ends a request that still waits for its connection, or the
   response, whichever it has come to.
-- `send` takes a third argument, a function that it calls once per request, when the connection is
-  ready and before the first byte. See below.
+- `send` takes two more arguments, a function that it calls once per request right before the first
+  byte, and one that it waits for before that, once the connection is ready. See below.
+- It rejects with an `UnansweredError` if the request was written and no usable answer came. After any
+  other rejection of `send`, not a byte of the request was written.
+- A connection is kept for the next request for up to 4 seconds.
 - Without its own, a request carries `Accept: */*`, `Accept-Encoding: gzip` and `User-Agent: node`.
 - The `Host` header and the name asked of a TLS server are those of the URL. A `Host` among `headers`
-  is not sent.
+  is not sent. A request with an `Expect` or a `Trailer` fails before a connection is opened.
 - `close()` resolves once every request sent has ended. Nothing can be sent after that, and `send`
   fails.
 
@@ -82,10 +84,9 @@ the message of `mcp` that tells a server to give up a request that it has, which
 
 ### Waiting for the host
 
-`waitingSender()` is a second client behind the same `{ send, close }`, over `node:http` and
-`node:https`. Its `send` takes a fourth argument, a function that it awaits once the connection is
-ready and before the one that hands the request over. A host gives it as a `Check`, such as a question
-to its database, and `guarding(connection, { handOff, check })` makes both functions for one request.
+A host that has to ask before it lets a request leave, such as its database, gives a driver a `Check`
+too. It is awaited for each request, once the connection is ready and before the hand-over. A driver
+makes both functions of one request with `guarding(connection, { handOff, check })`.
 
 - The request waits with its connection reserved, and not a byte of it is written. That holds for a new
   connection, with its TLS handshake done, and for one that another request has used before.
@@ -96,8 +97,6 @@ to its database, and `guarding(connection, { handOff, check })` makes both funct
   are looked at again and the request is written, with nothing else running in between.
 - `check(request, signal)` and `handOff(request)` are given the same object, which no other request is
   given. A host pairs them by it: two requests can share their connection, method and signal.
-- `send` rejects with an `UnansweredError` if the request was written and no usable answer came. After
-  any other rejection of `send`, not a byte of the request was written.
 
 ## Entries
 
@@ -146,7 +145,8 @@ such as `Secret tickets-token for connection tickets-api is not set`:
 The shared `credential` helper refuses `Content-Type` as the header for every driver that reads `auth`
 with it, including `http` and `mcp`, because both the [`request` tool](../driver-http/README.md#the-request-tool)
 and the MCP transport set it. It refuses `Host` because the URL alone names the host. It refuses
-`Connection`, `Content-Length`, `Transfer-Encoding`, `Upgrade`, `Expect` and `Keep-Alive` because the
-client that sends sets them: it would refuse the request, or send it without the credential. It
+`Connection`, `Keep-Alive`, `Transfer-Encoding` and `Upgrade` because the client sends them as given,
+and the server, or whatever is between, would act on the credential. It refuses `Content-Length`
+because the client sets it, and `Expect` and `Trailer` because the client fails a request with either. It
 refuses `__proto__` because an object of headers cannot hold that name.
 [`mcp`](../driver-mcp/README.md) refuses further headers of its own.

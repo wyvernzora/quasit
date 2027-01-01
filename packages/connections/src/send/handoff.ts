@@ -1,7 +1,3 @@
-import { AsyncResource } from "node:async_hooks";
-
-import type { Dispatcher } from "undici";
-
 /** What a driver is about to send. It names no URL, header or body, any of which could hold a secret. */
 export interface HandedRequest {
   /** The connection's name. */
@@ -16,18 +12,3 @@ export interface HandedRequest {
  * refusal would come too late, is not one. It runs in the asynchronous context in which the driver was asked to send.
  */
 export type HandOff = (request: HandedRequest) => undefined;
-
-/** Run `handOff` right before the request is written, in the asynchronous context in which this is called. */
-export function handingOff(handOff: () => undefined): Dispatcher.DispatcherComposeInterceptor {
-  const inCallersContext = AsyncResource.bind(handOff);
-  return dispatch => (options, handler) => {
-    const start = handler.onRequestStart?.bind(handler);
-    handler.onRequestStart = (controller, context) => {
-      start?.(controller, context);
-      if (!controller.aborted) {
-        inCallersContext();
-      }
-    };
-    return dispatch(options, handler);
-  };
-}

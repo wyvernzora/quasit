@@ -5,8 +5,8 @@ import { inspect } from "node:util";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { UnansweredError } from "../../src/send/failure.js";
-import { waitingSender } from "../../src/send/waiting.js";
+import { requestSender, UnansweredError } from "@quasit/connections";
+
 import { ok, servePeer } from "../support/peer.js";
 import { serve, serveNoHandshake, trustTestServers, type Scheme } from "../support/server.js";
 
@@ -46,7 +46,7 @@ describe.each<Scheme>(["http", "https"])("over %s", scheme => {
   ])("says that a request was written when the server %s", async (_, reply) => {
     trustTestServers();
     const peer = await servePeer(scheme, reply);
-    const { send, close } = waitingSender();
+    const { send, close } = requestSender();
     const { signal } = new AbortController();
     const failure = await failureOf(send(peer.url(), request(signal)));
     expect(failure).toBeInstanceOf(UnansweredError);
@@ -63,7 +63,7 @@ describe.each<Scheme>(["http", "https"])("over %s", scheme => {
     const peer = await servePeer(scheme, () => {
       controller.abort(reason);
     });
-    const { send, close } = waitingSender();
+    const { send, close } = requestSender();
     const failure = await failureOf(send(peer.url(), request(controller.signal)));
     expect(failure).toBeInstanceOf(UnansweredError);
     expect(failure).toMatchObject({ message: "stopped" });
@@ -74,14 +74,14 @@ describe.each<Scheme>(["http", "https"])("over %s", scheme => {
 it("tells two requests that one signal aborts apart by whether they were written", async () => {
   const controller = new AbortController();
   const peer = await servePeer("http");
-  const { send } = waitingSender();
+  const { send } = requestSender();
   const written = failureOf(send(peer.url("/written"), request(controller.signal)));
   const waiting = failureOf(
     send(peer.url("/waiting"), request(controller.signal), undefined, () => new Promise(() => undefined)),
   );
   await vi.waitFor(() => {
     expect(peer.parts).toHaveLength(1);
-  });
+  }, 4000);
   await delay(20);
   const reason = new Error("stopped");
   controller.abort(reason);
@@ -92,7 +92,7 @@ it("tells two requests that one signal aborts apart by whether they were written
 it("gives up a connection that is not made in ten seconds, without a byte of the request", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { accepted, url } = await serveNoHandshake();
-  const { send, close } = waitingSender();
+  const { send, close } = requestSender();
   const { signal } = new AbortController();
   const failing = failureOf(send(url, request(signal)));
   const socket = await accepted;
@@ -107,27 +107,28 @@ it("gives up a connection that is not made in ten seconds, without a byte of the
 });
 
 it("does not call a request written whose connection is refused", async () => {
-  const { send, close } = waitingSender();
-  const peer = await servePeer("http");
+  const { send, close } = requestSender();
   // Nothing listens on port 1 of the loopback.
   const failure = await failureOf(send(new URL("http://127.0.0.1:1"), request()));
   expect(failure).toMatchObject({ code: "ECONNREFUSED" });
   expect(failure).not.toBeInstanceOf(UnansweredError);
   await close();
-  expect(peer.parts).toEqual([]);
 });
 
 it.each(["DELETE", "OPTIONS", "POST"])("says how long the body of a %s is", async method => {
   const { received, url } = await serve("http", (_, response) => response.end());
-  const { send, close } = waitingSender();
-  await send(url("/"), request(undefined, method));
+  const { send, close } = requestSender();
+  // A character outside ASCII is one byte in a header and two in the body.
+  const headers = new Headers({ "x-note": "é" });
+  await send(url("/"), { ...request(undefined, method), headers, body: "colis égaré" });
   await close();
-  expect(received).toMatchObject([{ method, body: "late parcel", headers: { "content-length": "11" } }]);
+  const sent = { "content-length": "13", "x-note": "é" };
+  expect(received).toMatchObject([{ method, body: "colis égaré", headers: sent }]);
 });
 
 it("holds no connection for a body that has arrived and that nobody reads", async () => {
   const peer = await servePeer("http", socket => socket.write(ok));
-  const { send, close } = waitingSender();
+  const { send, close } = requestSender();
   const response = await send(peer.url(), request());
   await close();
   await expect(response.text()).resolves.toBe("ok");

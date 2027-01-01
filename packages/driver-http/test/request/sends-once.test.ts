@@ -1,5 +1,3 @@
-import { setImmediate } from "node:timers/promises";
-
 import { describe, expect, it } from "vitest";
 
 import { requestTool, serve } from "../support/server.js";
@@ -37,8 +35,6 @@ describe.each([
     const call = (path: string) => tool.execute({ method, path, ...content }, signal());
     const answered = { status: 200, json: { id: 7, open: true } };
     await expect(call("/before")).resolves.toEqual(answered);
-    // The client frees a connection for the next request in an immediate of its own, set before this one.
-    await setImmediate();
     const error = await call("/lost").catch((caught: unknown) => caught);
     expect(received.map(request => request.url)).toEqual(["/before", "/lost"]);
     expect(error).toStrictEqual(new Error(problem));

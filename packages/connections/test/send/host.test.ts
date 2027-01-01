@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 
 import { requestSender } from "@quasit/connections";
 
+import { ok, servePeer } from "../support/peer.js";
 import { serve, trustTestServers, type Scheme } from "../support/server.js";
 
 const given = "made-up-credential.invalid";
@@ -39,6 +40,18 @@ it("asks a TLS server for the host of the URL and no other", async () => {
   expect(inspect(outcome)).toContain("localhost");
   expect(inspect(outcome)).not.toContain(given);
   expect(received).toEqual([]);
+});
+
+it.each(["Expect", "Trailer"])("opens no connection for a request with the header %s", async name => {
+  const peer = await servePeer("http", socket => socket.write(ok));
+  const { send, close } = requestSender();
+  const headers = new Headers({ [name]: "made-up-credential" });
+  const request = { method: "POST", headers, body: "late parcel", signal: AbortSignal.timeout(5000) };
+  const undecided = new Promise<never>(() => undefined);
+  const sending = send(peer.url(), request, undefined, () => undecided);
+  await expect(sending).rejects.toThrow(new Error(`A request cannot have the header ${name.toLowerCase()}`));
+  await close();
+  expect(peer.sockets).toEqual([]);
 });
 
 it("sends a header whose name is that of an object's prototype", async () => {

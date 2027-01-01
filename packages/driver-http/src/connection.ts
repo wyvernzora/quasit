@@ -4,12 +4,10 @@ import {
   fields,
   guarding,
   requestSender,
-  waitingSender,
   type Check,
   type ConnectionDriver,
   type HandOff,
   type OutgoingRequest,
-  type WaitingSender,
 } from "@quasit/connections";
 
 import { requestTool } from "./request/tool.js";
@@ -30,7 +28,7 @@ export function httpConnectionWith(handOff?: HandOff, check?: Check): Connection
     const base = baseUrl(data.baseUrl, path + "/baseUrl");
     const auth = data.auth === undefined ? undefined : credential(data.auth, secrets, name, path + "/auth");
     const guardRequest = guarding(name, { handOff, check });
-    const sender: WaitingSender = guardRequest ? waitingSender() : requestSender();
+    const sender = requestSender();
     const send = (url: URL, request: OutgoingRequest) => {
       const guard = guardRequest?.(request.method);
       return sender.send(url, request, guard?.handOff, guard?.check);

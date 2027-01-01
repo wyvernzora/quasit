@@ -11,7 +11,7 @@ import type { RequestGuard } from "./guard.js";
 import { webResponse } from "./response.js";
 
 export interface Content extends RequestGuard {
-  readonly body: string | undefined;
+  readonly body: Buffer | undefined;
   readonly signal: AbortSignal;
 }
 
@@ -119,15 +119,15 @@ export class Exchange {
     body.once("close", () => {
       this.#abortListener[Symbol.dispose]();
     });
-    const { statusCode: status = 0, rawHeaders, socket } = response;
+    const { statusCode, socket } = response;
     response.once("end", () => {
       // After a 421 the server does not answer for this origin on this connection, so the next request takes another.
       // And a server that answered before it had the whole request may never take the rest.
-      if (status === 421 || !this.#request.writableFinished) {
+      if (statusCode === 421 || !this.#request.writableFinished) {
         socket.destroy();
       }
     });
-    return webResponse(this.#request.method, { status, headers: pairs(rawHeaders), body });
+    return webResponse(this.#request.method, response, body);
   }
 
   #unlessFailed<T>(work: T) {
@@ -160,12 +160,5 @@ export class Exchange {
     if (this.#request.socket) {
       this.#request.destroy();
     }
-  }
-}
-
-/** Node's list of raw headers holds each value behind its name. */
-function* pairs(raw: readonly string[]) {
-  for (let index = 1; index < raw.length; index += 2) {
-    yield [raw[index - 1] ?? "", raw[index] ?? ""] as const;
   }
 }

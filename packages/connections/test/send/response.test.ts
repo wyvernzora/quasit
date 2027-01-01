@@ -87,6 +87,23 @@ it.each([
   expect(response.body).toBeNull();
 });
 
+it("lets go of the connection of a 205 that the server leaves open", async () => {
+  const closed = Promise.withResolvers<string>();
+  await answered(({ socket }) => {
+    socket?.on("close", () => {
+      closed.resolve("closed");
+    });
+    socket?.write("HTTP/1.1 205 Reset Content\r\n\r\n");
+  });
+  expect(await Promise.race([closed.promise, delay(2000).then(() => "open")])).toBe("closed");
+});
+
+it("takes an answer that comes in parts and after others that are not final", async () => {
+  const final = ["HTTP/1.1 200 OK\r\nContent-", "Length: 4\r\n\r\ntrue"];
+  const response = await answered(raw("HTTP/1.1 100 Continue\r\n\r\n", "HTTP/1.1 103 Early Hints\r\n\r\n", ...final));
+  await expect(response.text()).resolves.toBe("true");
+});
+
 it("reads an empty body whose headers name an encoding", async () => {
   const response = await answered(encoded("gzip", Buffer.alloc(0)));
   await expect(response.text()).resolves.toBe("");

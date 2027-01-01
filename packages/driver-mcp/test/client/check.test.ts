@@ -13,7 +13,7 @@ import { answer, serveRaw } from "../support/raw-mcp.js";
 // One connection for each origin, so that a call has to queue for the connection of another.
 vi.mock(import("@quasit/connections"), async original => {
   const actual = await original();
-  return { ...actual, waitingSender: () => actual.waitingSender(1), requestSender: () => actual.waitingSender(1) };
+  return { ...actual, requestSender: () => actual.requestSender(1) };
 });
 
 const signal = () => AbortSignal.timeout(5000);

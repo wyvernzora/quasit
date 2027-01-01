@@ -40,8 +40,9 @@ export function credential(value: Json, secrets: Secrets, name: string, path: st
 
 /**
  * The drivers set the type of a body and the URL names the host, so the credential cannot replace either. The rest
- * belong to the client that sends: it leaves a `Connection` out, or a `Content-Length` where there is no body, and
- * the request would go without its credential. So it would under `__proto__`, which an object of headers loses.
+ * say how a message and its connection are handled. The client that sends sets `Content-Length` itself, fails a request
+ * with `Expect` or `Trailer`, and sends the others as given, so the server and whatever is between would act on the
+ * credential. An object of headers can lose `__proto__`.
  */
 const ownHeaders = new Set([
   "content-type",
@@ -52,6 +53,7 @@ const ownHeaders = new Set([
   "upgrade",
   "expect",
   "keep-alive",
+  "trailer",
   "__proto__",
 ]);
 

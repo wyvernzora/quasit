@@ -89,9 +89,6 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
-      undici:
-        specifier: 8.14.1
-        version: 8.14.1
 
   packages/core:
     dependencies:

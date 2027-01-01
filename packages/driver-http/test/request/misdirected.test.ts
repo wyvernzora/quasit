@@ -54,8 +54,6 @@ describe.each([
     const { received, held, opened, tool, close } = await refusing(refuse);
     const call = (path: string, given = signal()) => tool.execute({ method, path, ...content }, given);
     await call("/before");
-    // The client frees the connection in an immediate of its own, and the refused request must be on that connection.
-    await new Promise(resolve => setImmediate(resolve));
     const answer = await outcome(call("/refused"));
     const openedWhenRefused = opened();
     const controller = new AbortController();

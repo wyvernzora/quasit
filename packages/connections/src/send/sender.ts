@@ -1,7 +1,9 @@
-import { Agent, interceptors, type Dispatcher } from "undici";
+import { Agent as HttpAgent } from "node:http";
+import { Agent as HttpsAgent } from "node:https";
+import { urlToHttpOptions } from "node:url";
 
-import { handingOff } from "./handoff.js";
-import { webResponse } from "./response.js";
+import { Exchange } from "./exchange.js";
+import type { RequestGuard } from "./guard.js";
 
 export interface OutgoingRequest {
   readonly method: string;
@@ -16,10 +18,17 @@ export interface Sender {
    * Send one request and answer its response once the headers have arrived. Nothing sends it again, whatever its
    * method and whatever the server answers or does to the connection. A redirect is a response like any other. The
    * body arrives as it is read, decoded, and fails when it breaks off before the end its framing declares.
-   * `handOff` runs once, when the connection is ready and before the first byte. If it throws, nothing is sent and
-   * this rejects with what it threw.
+   *
+   * Once the connection is ready this waits for `check`, and right before the first byte `handOff` runs. If either
+   * refuses, nothing is sent and this rejects with the same. It rejects with an `UnansweredError` if the request was
+   * written, and with no other error then.
    */
-  readonly send: (url: URL, request: OutgoingRequest, handOff?: () => undefined) => Promise<Response>;
+  readonly send: (
+    url: URL,
+    request: OutgoingRequest,
+    handOff?: RequestGuard["handOff"],
+    check?: RequestGuard["check"],
+  ) => Promise<Response>;
   /** Resolves once every request sent has ended, so nothing is left to send. A later one is refused. */
   readonly close: () => Promise<void>;
 }
@@ -27,64 +36,69 @@ export interface Sender {
 /** What a server expects of a client that names nothing of its own. */
 const defaultHeaders = { accept: "*/*", "accept-encoding": "gzip", "user-agent": "node" };
 
+/** Shorter than servers commonly keep an idle connection, so that few requests meet one that is just being closed. */
+const idleTimeoutMs = 4000;
+
 /**
- * A client whose connections are its own, opened when they are first needed. It is undici's `request` and not `fetch`,
- * which sends a request again when it is answered with 421.
+ * A client over `node:http` and `node:https`, whose connections are its own, opened when they are first needed. It can
+ * wait for its host between the moment a request has its connection and the first byte. It is not Node's `fetch`, which
+ * sends a request again when it is answered with 421.
  */
-export function requestSender(): Sender {
-  // HTTP/1.1 only, since a request of an HTTP/2 session can be sent again. The signal is the only deadline.
-  const agent = new Agent({ allowH2: false, headersTimeout: 0, bodyTimeout: 0 });
-  const decoding = agent.compose(
-    emptyUndecoded,
-    interceptors.decompress({ skipErrorResponses: false, preserveHeaders: true }),
-  );
+export function requestSender(socketsPerOrigin = Infinity): Sender {
+  const settings = { keepAlive: true, timeout: idleTimeoutMs, maxSockets: socketsPerOrigin };
+  const http = new HttpAgent(settings);
+  const https = new HttpsAgent(settings);
+  const underWay = new Set<Promise<unknown>>();
   let closed: Promise<void> | undefined;
+  const end = async () => {
+    await Promise.all(underWay);
+    http.destroy();
+    https.destroy();
+  };
   return {
-    send: async (url, { method, headers, body, signal }, handOff) => {
-      const client = handOff ? decoding.compose(handingOff(handOff)) : decoding;
-      const target = { origin: url.origin, path: url.pathname + url.search, method };
-      const {
-        statusCode,
-        headers: received,
-        body: content,
-      } = await client.request({
-        ...target,
-        headers: headersToSend(headers),
-        body: body ?? null,
-        signal,
-      });
-      return webResponse(method, { status: statusCode, headers: pairs(received), body: content });
+    send: async (url, { method, headers, body, signal }, handOff, check) => {
+      if (closed) {
+        throw new Error("The sender is closed");
+      }
+      signal.throwIfAborted();
+      // As bytes, since Node would encode the headers as it does a body that is text.
+      const bytes = body === undefined ? undefined : Buffer.from(body);
+      const agent = url.protocol === "https:" ? https : http;
+      const options = {
+        ...urlToHttpOptions(url),
+        auth: null,
+        method,
+        headers: headersToSend(url, headers, bytes),
+        agent,
+      };
+      const exchange = new Exchange(options, { body: bytes, signal, handOff, check });
+      const { ended } = exchange;
+      underWay.add(ended);
+      void ended.then(() => underWay.delete(ended));
+      return exchange.answer();
     },
-    close: () => (closed ??= agent.close()),
+    close: () => (closed ??= end()),
   };
 }
 
-/** Without a `host`, since undici would also ask a TLS server for that name in place of the URL's. */
-function headersToSend(given: Headers) {
+/** Node sends the headers of a request with the first at once, before any check, and fails one with the second too late. */
+const refusedHeaders = ["expect", "trailer"];
+
+/** The `host` is that of the URL, since Node also asks a TLS server for the one that it is given here. */
+function headersToSend({ host }: URL, given: Headers, body: Buffer | undefined) {
   const headers = new Headers(defaultHeaders);
-  // One at a time, since an object of them would lose a header named `__proto__`.
   given.forEach((value, name) => {
     headers.set(name, value);
   });
+  const refused = refusedHeaders.find(name => headers.has(name));
+  if (refused) {
+    throw new Error(`A request cannot have the header ${refused}`);
+  }
   headers.delete("host");
-  return headers;
-}
-
-function pairs(headers: Dispatcher.ResponseData["headers"]) {
-  return Object.entries(headers).flatMap(([name, values]) =>
-    [values ?? []].flat().map(value => [name, value] as const),
-  );
-}
-
-/** An empty body has nothing to decode, and the decoder would fail it as cut off. */
-function emptyUndecoded(dispatch: Dispatcher.Dispatch): Dispatcher.Dispatch {
-  return (options, handler) => {
-    const start = handler.onResponseStart?.bind(handler);
-    handler.onResponseStart = (controller, status, headers, message) => {
-      const { "content-encoding": encoding, ...plain } = headers;
-      const isEmpty = encoding !== undefined && headers["content-length"] === "0";
-      start?.(controller, status, isEmpty ? plain : headers, message);
-    };
-    return dispatch(options, handler);
-  };
+  if (body !== undefined) {
+    // Node sends the body of a DELETE or an OPTIONS without saying how long it is.
+    headers.set("content-length", String(body.length));
+  }
+  // This keeps a header named `__proto__`, which an object literal or an assignment would lose.
+  return Object.fromEntries([["host", host], ...headers]);
 }

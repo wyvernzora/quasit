@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import { setImmediate, setTimeout as delay } from "node:timers/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 import { describe, expect, it } from "vitest";
 
@@ -51,8 +51,6 @@ describe.each<Scheme>(["http", "https"])("over %s", scheme => {
       return `${String(response.status)} ${await response.text()}`;
     };
     await expect(answered("/before")).resolves.toBe("200 ok");
-    // The connection is free for the next request only after an immediate of the client's own.
-    await setImmediate();
     const answer = await answered("/refused").catch(() => "failed");
     expect(connections).toBe(1);
     await expect(answered("/after")).resolves.toBe("200 ok");
