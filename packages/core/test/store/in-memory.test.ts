@@ -13,6 +13,7 @@ import {
 
 import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
+import { readOnlyCallsContract } from "../../../../test/contracts/read-only-calls.js";
 import { taskCatalogContract } from "../../../../test/contracts/task-catalog.js";
 import { runStoreContract } from "../../../../test/contracts/run-store.js";
 import { secretStoreContract } from "../../../../test/contracts/secret-store.js";
@@ -61,6 +62,7 @@ describe("inMemoryCatalog", () => {
 
 describe("inMemoryRunStore", () => {
   runStoreContract(inMemoryRunStore);
+  readOnlyCallsContract(() => inMemoryRunStore());
 });
 
 describe("inMemoryTriggerStore", () => {

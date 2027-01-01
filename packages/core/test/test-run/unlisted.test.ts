@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 
-import { codes, type ToolBinding, type ToolSource } from "@quasit/core";
+import { codes, type JsonObject, type ToolBinding, type ToolSource } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
-import { callThrough, counted, type Handler, task, testEngine } from "../support/test-run.js";
+import { evaluating } from "../support/evaluating.js";
+import { callThrough, counted, type Handler, task } from "../support/test-run.js";
 
 const input = {
   type: "object",
@@ -26,45 +26,52 @@ function toggled(binding: Partial<ToolBinding>) {
   const list = () => (state.away ? Promise.reject(new Error("connection refused")) : Promise.resolve([conn]));
   const source: ToolSource = { name: "api", list };
   const tools = [{ alias: "get", target: "api/get", ...binding }];
-  const fixture = testEngine([task("root", tools)], { root: callThrough }, { sources: [source] });
-  return { ...fixture, state, conn };
+  return { ...evaluating([task("root", tools)], { root: callThrough }, { sources: [source] }), state, conn };
 }
 
-const answers = { "api/get": [{ input: { ns: "a", id: 1 }, output: { got: 1 } }] };
+/** An answer for the input exactly as the tool would receive it, with what the binding fixes after what was sent. */
+const answering = (input: JsonObject) => ({ "api/get": [{ input, output: { got: 1 } }] });
 
-it.each([
-  ["with only", { with: { ns: "a" } }, { id: 1 }],
-  ["expected only", { expected }, { ns: "a", id: 1 }],
-  ["with and expected", { with: { ns: "a" }, expected }, { id: 1 }],
-])("replays a binding with %s while its source is away as it ran while the source listed", async (_, binding, args) => {
-  const { engine, starts, state, conn } = toggled(binding);
-  const listed = await engine.invoke("root", { alias: "get", args }, { test: { answers } });
-  state.away = true;
-  const replayed = await engine.invoke("root", { alias: "get", args }, { test: { answers } });
-  expect(replayed.output).toEqual({ out: { got: 1 } });
-  expect(replayed.output).toEqual(listed.output);
-  const before = (await starts(listed.runId))[1];
-  const after = (await starts(replayed.runId))[1];
-  expect(after?.input).toEqual(before?.input);
-  expect(after).toMatchObject({ name: "api/get", mode: "pinned", unlisted: true });
-  expect(conn.execute).not.toHaveBeenCalled();
-});
+it.each<[string, Partial<ToolBinding>, JsonObject, JsonObject]>([
+  ["with only", { with: { ns: "a" } }, { id: 1 }, { id: 1, ns: "a" }],
+  ["expected only", { expected }, { ns: "a", id: 1 }, { ns: "a", id: 1 }],
+  ["with and expected", { with: { ns: "a" }, expected }, { id: 1 }, { id: 1, ns: "a" }],
+])(
+  "replays a binding with %s while its source is away as it ran while the source listed",
+  async (_, binding, args, received) => {
+    const { evaluate, state, conn } = toggled(binding);
+    const plan = { answers: answering(received) };
+    const listed = await evaluate("root", { alias: "get", args }, plan);
+    state.away = true;
+    const replayed = await evaluate("root", { alias: "get", args }, plan);
+    expect(replayed.ended).toEqual({ out: { got: 1 } });
+    expect(listed.ended).toEqual(replayed.ended);
+    const before = listed.calls[1]?.issue;
+    const after = replayed.calls[1]?.issue;
+    expect(after?.body.input).toEqual(received);
+    // The same call has the same name, so neither journal could tell it from the other.
+    expect(after?.step).toEqual(before?.step);
+    expect(after?.body).toMatchObject({ name: "api/get", mode: "pinned", unlisted: true });
+    expect(before?.body).not.toHaveProperty("unlisted");
+    expect(conn.execute).not.toHaveBeenCalled();
+  },
+);
+
+const answers = answering({ ns: "a", id: 1 });
 
 it("fails an answer that breaks the expected output while the source is away", async () => {
-  const { engine, state } = toggled({ expected });
+  const { evaluate, state } = toggled({ expected });
   state.away = true;
   const wrong = { "api/get": [{ output: { got: "one" } }] };
-  const error = await failure(
-    engine.invoke("root", { alias: "get", args: { ns: "a", id: 1 } }, { test: { answers: wrong } }),
-  );
-  expect(error.code).toBe(codes.invalid);
+  const { ended } = await evaluate("root", { alias: "get", args: { ns: "a", id: 1 } }, { answers: wrong });
+  expect(ended).toMatchObject({ code: codes.invalid });
 });
 
 it("fails at bind a `with` that breaks the expected input while the source is away", async () => {
-  const { engine, state, opened } = toggled({ with: { ns: 1 }, expected });
+  const { evaluate, state, opened } = toggled({ with: { ns: 1 }, expected });
   state.away = true;
-  const error = await failure(engine.invoke("root", { alias: "get", args: { id: 1 } }, { test: { answers } }));
-  expect(error.code).toBe(codes.invalid);
+  const { ended } = await evaluate("root", { alias: "get", args: { id: 1 } }, { answers });
+  expect(ended).toMatchObject({ code: codes.invalid });
   expect(opened).toEqual([]);
 });
 
@@ -75,9 +82,10 @@ it("fails two bindings of one tool that expect different contracts while the sou
     { alias: "get", target: "api/get", expected },
     { alias: "again", target: "api/get", expected: other },
   ];
-  const { engine } = testEngine([task("root", tools)], { root: callThrough }, { sources: [{ name: "api", list }] });
-  const error = await failure(engine.invoke("root", { alias: "get", args: { ns: "a", id: 1 } }, { test: { answers } }));
-  expect(error.code).toBe(codes.invalid);
+  const host = { sources: [{ name: "api", list }] };
+  const { evaluate } = evaluating([task("root", tools)], { root: callThrough }, host);
+  const { ended } = await evaluate("root", { alias: "get", args: { ns: "a", id: 1 } }, { answers });
+  expect(ended).toMatchObject({ code: codes.invalid });
 });
 
 it("shows a task the tools of a source that cannot list, with the contract each binding expects", async () => {
@@ -92,9 +100,9 @@ it("shows a task the tools of a source that cannot list, with the contract each 
     return Promise.resolve({});
   };
   const sources = [{ name: "api", list }];
-  const { engine } = testEngine([task("model", tools)], { model: look }, { sources });
+  const { evaluate } = evaluating([task("model", tools)], { model: look }, { sources });
   // Neither tool has an answer or is ever called.
-  await expect(engine.invoke("model", {}, { test: {} })).resolves.toMatchObject({ output: {} });
+  expect((await evaluate("model", {}, {})).ended).toEqual({});
   const narrowed = { ...input, properties: { id: input.properties.id }, required: ["id"] };
   expect(seen).toEqual([
     { name: "typed", description: "", input: narrowed, output, schemaTier: "foreign" },

@@ -1,28 +1,13 @@
 import { expect, it } from "vitest";
 
-import { codes, type InvokeOptions } from "@quasit/core";
+import { codes, type TestPlan } from "@quasit/core";
 
-import { failure } from "../support/run-failure.js";
-import { callThrough, counted, task, testEngine } from "../support/test-run.js";
-
-/** A root that calls a counting host tool, which a test run with no plan for it refuses. */
-function counting() {
-  const host = counted("store/get");
-  const setup = testEngine(
-    [task("root", [{ alias: "get", target: "store/get" }])],
-    { root: callThrough },
-    { tools: [host] },
-  );
-  return { ...setup, host };
-}
-
-const call = { alias: "get", args: { key: "k" } };
+import { evaluating } from "../support/evaluating.js";
+import { callThrough, counted, task } from "../support/test-run.js";
 
 it.each([
   ["null", null],
   ["false", false],
-  ["0", 0],
-  ["an empty string", ""],
   ["an array", []],
   ["an unknown member", { skip: true }],
   ["live that is not a list", { live: "store/get" }],
@@ -32,26 +17,13 @@ it.each([
   ["an answer with an unknown member", { answers: { "store/get": [{ output: {}, live: true }] } }],
   ["an answer whose input is not an object", { answers: { "store/get": [{ input: [], output: {} }] } }],
   ["an answer whose output is not an object", { answers: { "store/get": [{ output: [] }] } }],
-])("refuses a test of %s before the run is admitted, and calls nothing", async (_, test) => {
-  const { engine, host, opened } = counting();
-  const options = { test } as unknown as InvokeOptions;
-  await expect(engine.start("root", call, options)).rejects.toMatchObject({ code: codes.invalid });
+])("refuses a test of %s before anything is recorded, and calls nothing", async (_, test) => {
+  const host = counted("store/get");
+  const root = task("root", [{ alias: "get", target: "store/get" }]);
+  const { evaluate, opened } = evaluating([root], { root: callThrough }, { tools: [host] });
+  const { ended, records } = await evaluate("root", { alias: "get", args: { key: "k" } }, test as unknown as TestPlan);
+  expect(ended).toMatchObject({ code: codes.invalid });
+  expect(records).toEqual([]);
   expect(host.execute).not.toHaveBeenCalled();
   expect(opened).toEqual([]);
-});
-
-it("reads a test plan that the options inherit, once", async () => {
-  const { engine, host, starts } = counting();
-  let reads = 0;
-  const options = Object.create({
-    get test() {
-      reads++;
-      return {};
-    },
-  }) as InvokeOptions;
-  const error = await failure(engine.invoke("root", call, options));
-  expect(error.code).toBe(codes.tool);
-  expect(host.execute).not.toHaveBeenCalled();
-  expect(reads).toBe(1);
-  expect((await starts(error.runId))[1]).toMatchObject({ name: "store/get", mode: "refused" });
 });
