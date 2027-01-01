@@ -22,12 +22,34 @@ export interface ResponseBounds {
 }
 
 /**
- * Ask the provider, which is when credentials are read and the request is reserved. `onTokens` hears what the request
- * used, at most once and before this settles, also if it then rejects because the run was stopped. It hears nothing
- * when the use is not wholly known, as after an error of the provider. The answer is private and only this driver reads
- * it.
+ * How a request that went by a host's transport ended: it was never asked of it, no byte of it was sent, its answer
+ * came, or its answer was lost after it was sent. A refusal is the host's own, before the first byte.
  */
-export type SendRequest = (onTokens?: (tokens: number) => void) => Promise<JsonObject>;
+export type TransportEnd = "unasked" | "unsent" | "answered" | "lost" | { readonly refusal: Error };
+
+/** A host's own way to the provider for one request. */
+export interface ModelTransport {
+  /** Called once the credentials are in the headers. A provider's library that asks twice has to be refused then. */
+  readonly fetch: typeof globalThis.fetch;
+  /** Asked once the provider's library has said that the request ended in an error. */
+  readonly end: () => TransportEnd;
+}
+
+export interface SendOptions {
+  /**
+   * Hears what the request used, at most once and before `send` settles, also if it then rejects because the run was
+   * stopped. It hears nothing when the use is not wholly known, as after an error of the provider.
+   */
+  readonly onTokens?: (tokens: number) => void;
+  /** Without one the request goes as it would without a recorder, and every error is taken for the provider's. */
+  readonly transport?: ModelTransport;
+}
+
+/**
+ * Ask the provider, which is when credentials are read and the request is reserved. The answer is private and only this
+ * driver reads it.
+ */
+export type SendRequest = (options?: SendOptions) => Promise<JsonObject>;
 
 /** Holds each answer back from the conversation of one invocation until the host has accepted it. */
 export interface ModelRecorder {

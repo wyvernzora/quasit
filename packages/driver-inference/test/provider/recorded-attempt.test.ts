@@ -14,7 +14,7 @@ import {
 import { codes, type JsonObject, QuasitError } from "@quasit/core";
 
 import { limitsFor } from "../../src/driver/limits.js";
-import type { ModelRecorder } from "../../src/driver/recorder.js";
+import type { ModelRecorder, ModelTransport, TransportEnd } from "../../src/driver/recorder.js";
 import type { Observation, Stream } from "../../src/provider/observation.js";
 import { sendObserved } from "../../src/provider/send.js";
 import { Budget } from "../../src/turn/budget.js";
@@ -66,6 +66,12 @@ function turnOver(recorder: ModelRecorder, events: () => AsyncIterable<Assistant
 }
 
 const broken = new Error("terminated");
+
+async function* breaking() {
+  yield* eventsOf(start(), delta);
+  throw broken;
+}
+
 const failed = { stopReason: "error", errorMessage: "Model answer was not recorded", content: [] };
 
 test.each([
@@ -76,14 +82,7 @@ test.each([
     () => eventsOf(start(), delta, terminal(piMessage({ stopReason: "aborted" }))),
   ],
   ["passes its bounds", { reason: "limit" }, () => eventsOf(start(), delta, delta, terminal(piMessage()))],
-  [
-    "breaks",
-    broken,
-    async function* () {
-      yield* eventsOf(start(), delta);
-      throw broken;
-    },
-  ],
+  ["breaks", broken, breaking],
 ])("a stream that %s is fatal, saves nothing and allows no other request", async (_name, cause, events) => {
   const store = new AnswerStore();
   const recorder = { ...store.recorder(), bounds: { maxDeltaBytes: 80, maxResponseBytes: 10_000 } };
@@ -101,21 +100,6 @@ test.each([
   expect(signals[0]?.aborted).toBe(true);
   expect(() => send()).toThrow("Model answer was not recorded");
   expect(signals).toHaveLength(1);
-});
-
-test("a cancelled request keeps the reason of its cancellation and ends as aborted", async () => {
-  const store = new AnswerStore();
-  const controller = new AbortController();
-  const reason = new QuasitError(codes.cancelled, "Prompt cancelled");
-  const { observation, send, emit } = turnOver(store.recorder(), async function* () {
-    yield await Promise.resolve(start());
-    controller.abort(reason);
-    yield terminal(piMessage({ stopReason: "error", errorMessage: "terminated" }));
-  });
-  await expect(send({ signal: controller.signal }).result()).resolves.toMatchObject({ stopReason: "aborted" });
-  expect(observation.budget.failure).toBe(reason);
-  expect(store.saved.size).toBe(0);
-  expect(emit).toHaveBeenCalledOnce();
 });
 
 const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
@@ -146,8 +130,10 @@ test.each<[string, Partial<AssistantMessage>, Error | undefined, number[]]>([
 test("a host that fails to note the tokens still gets the usage of the request, and the task ends", async () => {
   const recorder = new AnswerStore().recorder();
   recorder.record = (_request, send) =>
-    send(() => {
-      throw lost;
+    send({
+      onTokens: () => {
+        throw lost;
+      },
     });
   const { observation, send, emit } = turnOver(recorder, () => eventsOf(start(), terminal(piMessage())));
   await expect(send().result()).resolves.toMatchObject(failed);
@@ -203,6 +189,62 @@ test.each([
   expect(first.providerAuthFailure).toHaveBeenCalledTimes(category === "auth" ? 1 : 0);
   expect(second.providerAuthFailure).not.toHaveBeenCalled();
   expect(second.signals).toHaveLength(0);
+});
+
+test("a summary that can be tried again is, also when it was too large", async () => {
+  const errorMessage = "500 server error: context_length_exceeded";
+  const error = terminal(piMessage({ content: [], stopReason: "error", errorMessage }));
+  const { observation, send } = turnOver(new AnswerStore().recorder(), () => eventsOf(error));
+  expect(isContextOverflow(await send().result())).toBe(true);
+  observation.compacting = true;
+  const summary = await send().result();
+  expect([isRetryableAssistantError(summary), isContextOverflow(summary)]).toStrictEqual([true, false]);
+});
+
+/** The transport of a host whose request ended so, by which these tests send nothing. */
+const endedAs = (end: TransportEnd): ModelTransport => ({ fetch: vi.fn(), end: () => end });
+const cutOff = terminal(piMessage({ stopReason: "error", errorMessage: "private" }));
+const whole = terminal(piMessage());
+
+test.each<[string, TransportEnd, () => AsyncIterable<AssistantMessageEvent>, object]>([
+  ["was not sent", "unsent", () => eventsOf(cutOff), { unsent: "connection" }],
+  ["lost its answer", "lost", () => eventsOf(start(), delta, cutOff), { lost: true }],
+  ["lost its answer, on which the stream breaks", "lost", breaking, { lost: true }],
+  ["lost its answer, on which the stream ends", "lost", () => eventsOf(start(), delta), { lost: true }],
+  [
+    "lost what came after its whole answer",
+    "lost",
+    () => eventsOf(start(), whole),
+    { response: { stopReason: "stop" } },
+  ],
+  ["was refused by the provider", "answered", () => eventsOf(cutOff), { failure: { category: "other" } }],
+])("a request that %s is recorded as that, and asked again only if it had no answer", async (_, end, events, saved) => {
+  const store = new AnswerStore();
+  const { observation, send, emit } = turnOver(store.recorder(undefined, endedAs(end)), events);
+  const message = await send().result();
+  const { answer } = JSON.parse(store.saved.get(0) ?? "") as { answer: object };
+  expect(answer).toMatchObject(saved);
+  expect(isRetryableAssistantError(message)).toBe("unsent" in saved || "lost" in saved);
+  expect(observation.budget.failure).toBeUndefined();
+  if (!("response" in answer)) {
+    expect(answer).toStrictEqual(saved);
+    expect(message.content).toStrictEqual([]);
+  }
+  // What was counted until the answer broke off is not all of it.
+  expect(emit.mock.calls).toMatchObject([[{ type: "usage", usage: { complete: !("lost" in saved) } }]]);
+});
+
+const refusal = new QuasitError(codes.limit, "The grant is spent");
+
+test.each<[string, TransportEnd, object]>([
+  ["the host refused", { refusal }, refusal],
+  ["the provider's library never sent", "unasked", { code: codes.provider, message: "Model request was not sent" }],
+])("a request that %s has no answer and ends the task", async (_, end, failure) => {
+  const store = new AnswerStore();
+  const { observation, send } = turnOver(store.recorder(undefined, endedAs(end)), () => eventsOf(cutOff));
+  await expect(send().result()).resolves.toMatchObject(failed);
+  expect(observation.budget.failure).toMatchObject(failure);
+  expect(store.saved.size).toBe(0);
 });
 
 const cancelled = new QuasitError(codes.cancelled, "Prompt cancelled");
@@ -281,15 +323,20 @@ test("after its answer a recorder can change it no more, and a cancelled turn do
   expect(observation.budget.failure).toBe(cancelled);
 });
 
-test("a cancelled turn keeps its reason when the stream breaks on it", async () => {
+test.each<[string, TransportEnd, () => AsyncIterable<AssistantMessageEvent>]>([
+  ["has an error", "answered", () => eventsOf(start(), cutOff)],
+  ["breaks and loses its answer", "lost", breaking],
+])("a cancelled request whose stream then %s keeps the reason and is not recorded", async (_, end, events) => {
   const controller = new AbortController();
-  const { observation, send } = turnOver(new AnswerStore().recorder(), async function* () {
-    yield await Promise.resolve(start());
+  const store = new AnswerStore();
+  const { observation, send, emit } = turnOver(store.recorder(undefined, endedAs(end)), async function* () {
     controller.abort(cancelled);
-    throw broken;
+    yield* events();
   });
   await expect(send({ signal: controller.signal }).result()).resolves.toMatchObject({ stopReason: "aborted" });
   expect(observation.budget.failure).toBe(cancelled);
+  expect(store.saved.size).toBe(0);
+  expect(emit).toHaveBeenCalledOnce();
 });
 
 test("a turn cancelled while the recorder looks for the answer opens no stream", async () => {

@@ -29,7 +29,7 @@ export function providerAttempt(
       }
     },
     /** `onTokens` hears the tokens if all of them are known. */
-    report(raw?: Usage, onTokens?: (tokens: number) => void) {
+    report(raw?: Partial<Usage>, onTokens?: (tokens: number) => void) {
       if (!sent || reported) {
         return;
       }

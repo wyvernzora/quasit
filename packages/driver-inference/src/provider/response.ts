@@ -8,6 +8,8 @@ import type {
   Usage,
 } from "@earendil-works/pi-ai";
 
+import { codes, QuasitError } from "@quasit/core";
+
 type Block = TextContent | ThinkingContent | ToolCall;
 
 /** One finished response of a model, as JSON data. All of it is private: signatures and arguments hold model data. */
@@ -45,11 +47,11 @@ const failures = {
 export type FailureReason = keyof typeof failures;
 
 /** Holds no text of the provider or the model, and no cause that would. */
-export class ResponseError extends Error {
+export class ResponseError extends QuasitError {
   readonly reason: FailureReason;
 
   constructor(reason: FailureReason) {
-    super(failures[reason]);
+    super(reason === "limit" ? codes.limit : codes.provider, failures[reason]);
     this.reason = reason;
   }
 }

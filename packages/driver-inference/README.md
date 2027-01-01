@@ -152,7 +152,7 @@ then Pi has nothing of the answer: no text, no tool call and no usage.
 
 - **A saved answer** reads no credentials, reserves no request, opens no stream and reports no `usage` event.
   Who counts a run's requests and tokens has to count those of a saved answer itself.
-- **What a request used** is told to the function that the recorder can pass to `send`: its total tokens, or
+- **What a request used** is told to the function that the recorder can pass to `send` as `onTokens`: its total tokens, or
   the sum of their parts if that is more, as the run's own limit counts them. It hears it once, also when the
   answer is then refused because the run was stopped, and nothing when that is not wholly known: after an error
   of the provider, or when all counts are zero, which is what Pi has for a provider that told none.
@@ -160,8 +160,21 @@ then Pi has nothing of the answer: no text, no tool call and no usage.
   model never sees it, no tool fails with it and nothing is asked again.
 - **A request that could not be sent**, such as for want of credentials, has no answer. The task ends with a
   `provider` failure and nothing is tried again, while without a recorder Pi retries some of these.
-- **`bounds`** limit the bytes of an answer. One that passes them ends the task too.
-- **An answer is private** and only this driver reads it. Its form can change with the driver's version.
+- **`bounds`** limit the bytes of an answer. One that passes them ends the task too, with `limit`.
+- **An answer is private**. It is one of three:
+  - `{ response, failure? }`, a whole answer. With `failure` it is an error of the provider, which is given by its
+    `category`, whether it is an `overflow` of the model's context and whether it is `retryable`, and never by the
+    provider's own text.
+  - `{ unsent: "connection" }`, a request of which no byte was sent.
+  - `{ lost: true }`, a request that was sent and whose answer broke off. Nothing else is kept of it, Pi gets none
+    of it, and its `usage` event is not `complete`.
+
+The recorder can pass a `transport` to `send`, a `fetch` of its own by which Pi then sends the request, once its
+credentials are read, and an `end` that says what became of it. Only with one are the last two answers told from an
+error of the provider, and Pi asks again after both as after such an error that is `retryable`: in a request of its
+own, no more often than it retries otherwise. A `transport` must refuse a second `fetch`, since some of Pi's adapters
+send again within one request. If it refuses the first, the task ends with that refusal. Pi's adapter for Amazon
+Bedrock takes no `fetch`, so a request to it fails.
 
 ## OpenAI Codex OAuth
 

@@ -26,7 +26,7 @@ async function failure(events: AsyncIterable<AssistantMessageEvent>) {
     return error;
   }
   expect(error.message).toBe(messages[error.reason]);
-  expect(Object.keys(error)).toStrictEqual(["reason"]);
+  expect(Object.keys(error).toSorted()).toStrictEqual(["code", "name", "reason"]);
   expect(error).not.toHaveProperty("cause");
   return error.reason;
 }

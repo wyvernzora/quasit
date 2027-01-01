@@ -1,5 +1,7 @@
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 
+import type { ModelTransport } from "../driver/recorder.js";
+
 import type { providerAttempt } from "./attempt.js";
 import { codexErrors, type ProviderFailure } from "./codex-errors.js";
 
@@ -12,10 +14,15 @@ export interface Attempt {
   transform: NonNullable<StreamOptions>["transformHeaders"];
   checkDeadline: () => void;
   record: (failure: ProviderFailure | undefined) => void;
+  transport?: ModelTransport | undefined;
 }
 
+/** A continued thread could be refused by the provider and then be sent again in the same attempt. */
+const viaHost = ({ fetch }: ModelTransport) => ({ fetch, disableContinuation: true });
+
 export function attemptOptions(attempt: Attempt): NonNullable<StreamOptions> {
-  const { options, codex, reservation, transform, checkDeadline, record } = attempt;
+  const { codex, reservation, transform, checkDeadline, record, transport } = attempt;
+  const options = transport ? { ...attempt.options, ...viaHost(transport) } : attempt.options;
   return {
     ...options,
     // Keep retries in Pi's observable agent and summary loops.
