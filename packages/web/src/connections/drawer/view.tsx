@@ -7,7 +7,7 @@ import type { LiveConnection } from "../entries.js";
 
 import { ConnectionFields } from "./fields.js";
 import { drawerButtons, drawerHeading } from "./frame.js";
-import { SaveTold } from "./told.js";
+import { ConnectionTold } from "./told.js";
 import { useConnectionSave } from "./use-save.js";
 
 interface Props {
@@ -49,7 +49,7 @@ export function ConnectionDrawer({ opened, toSecret, onClose }: Props) {
       onClose();
     }
   };
-  const told = <SaveTold {...{ end, form, opened: saving.opened, action }} onLoad={load} />;
+  const told = <ConnectionTold {...{ end, form, opened: saving.opened, action }} onLoad={load} />;
   return (
     <dialog
       ref={dialog}

@@ -3,21 +3,11 @@ import type { LiveSettings } from "@quasit/api/internal";
 import { settings } from "../../saved/settings.js";
 import { sameJson } from "../../workflow/config/conflict.js";
 import { changeEntry } from "../../workflows/change/entry.js";
-import { type Fault, faultsOf, placed } from "../../workflows/change/faults.js";
+import type { Fault } from "../../workflows/change/faults.js";
+import { endOf, type SaveEnd } from "../../workflows/change/save-end.js";
 import type { LiveConnection } from "../entries.js";
 
 import { changesOf, type ConnectionForm, type FormErrors, formErrors, type FormField, madeOf } from "./form.js";
-
-/** What came of an attempt to save. */
-export interface SaveEnd {
-  readonly errors: FormErrors;
-  readonly refused?: string;
-  readonly isSaved?: true;
-  /** Nobody knows whether it was saved, and its user asks no more. */
-  readonly isGivenUp?: true;
-  /** The connection changed on the server since the form was opened: what it is there, or nothing once it is gone. */
-  readonly conflict?: { readonly stored: LiveConnection | undefined };
-}
 
 const fieldOfCode = new Map<string, FormField>([
   ["connection_name_taken", "name"],
@@ -50,7 +40,7 @@ export async function saveConnection(
   form: ConnectionForm,
   opened?: LiveConnection,
   action = "connection",
-): Promise<SaveEnd> {
+): Promise<SaveEnd<LiveConnection>> {
   let errors: FormErrors = {};
   const settled = await changeEntry(action, now => {
     errors = formErrors(form, now, opened);
@@ -60,12 +50,5 @@ export async function saveConnection(
       ? { intent: "configure", changes: changesOf(form, opened) }
       : undefined;
   });
-  if (settled?.state === "conflict") {
-    const isOfForm = Object.keys(errors).length > 0;
-    return isOfForm ? { errors } : { errors, conflict: { stored: storedOf(settings.snapshot().value, opened) } };
-  }
-  if (settled?.state === "refused") {
-    return placed(faultsOf(settled.error), fieldOf);
-  }
-  return { errors: {}, ...(settled ? { isSaved: true } : { isGivenUp: true }) };
+  return endOf(settled, { errors, stored: () => storedOf(settings.snapshot().value, opened), fieldOf });
 }

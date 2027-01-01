@@ -31,12 +31,6 @@ export const sharedText = (names: readonly string[]) =>
 /** The toast once a connection is edited. */
 export const savedText = (name: string) => "Saved " + name + ". Applied at once.";
 
-/** The toast of a save refused after its drawer was closed, by leaving its place, before it settled. */
-export const notSavedText = (name: string) => "Connection " + name + " was not saved.";
-
-/** The toast of a save whose drawer was closed before anybody knew its end. */
-export const notKnownText = (name: string) => "It is not known whether connection " + name + " was saved.";
-
 /** The toast once a connection is deleted. */
 export const deletedText = (name: string) => "Deleted connection " + name + ". Applied at once.";
 

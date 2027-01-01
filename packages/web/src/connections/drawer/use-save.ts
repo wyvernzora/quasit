@@ -1,19 +1,18 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { fieldId } from "../../controls/field-id.js";
 import { useSay } from "../../controls/toast.js";
-import { useMounted } from "../../reads/use-mounted.js";
 import { connectionHash } from "../../routes/hashes.js";
-import { commandOf } from "../../saved/command.js";
 import { connectionAt, settings } from "../../saved/settings.js";
 import { goFrom } from "../../workflow/config/save.js";
+import { type SaveEnd, unsavedText } from "../../workflows/change/save-end.js";
+import { useFaultFocus, useFormCommand } from "../../workflows/change/use-form.js";
 import type { LiveConnection } from "../entries.js";
 import { connectionState, toldOf } from "../state.js";
 import { askTools, tools } from "../tools.js";
-import { addedText, listedText, notKnownText, notSavedText, savedText } from "../words.js";
+import { addedText, listedText, savedText } from "../words.js";
 
 import { type ConnectionForm, emptyForm, formFields, formOf } from "./form.js";
-import { saveConnection, type SaveEnd } from "./save.js";
+import { saveConnection } from "./save.js";
 
 interface Ended {
   readonly name: string;
@@ -24,10 +23,10 @@ interface Ended {
 }
 
 /** The toasts of an end: what came of it, and for a connection just added whether its tools could be listed. */
-async function sayEnd({ isSaved, isGivenUp }: SaveEnd, { name, isNew, isOpen, say }: Ended) {
-  if (!isSaved) {
+async function sayEnd(end: SaveEnd<LiveConnection>, { name, isNew, isOpen, say }: Ended) {
+  if (!end.isSaved) {
     if (!isOpen) {
-      say(isGivenUp ? notKnownText(name) : notSavedText(name), "info");
+      say(unsavedText(end, "connection " + name), "info");
     }
     return;
   }
@@ -45,49 +44,11 @@ async function sayEnd({ isSaved, isGivenUp }: SaveEnd, { name, isNew, isOpen, sa
   }
 }
 
-let openings = 0;
-
-function nextAction() {
-  openings += 1;
-  return "connection/" + String(openings);
-}
-
-/** Once the drawer is left nobody can ask again. */
-function giveUpUnknown(action: string) {
-  const command = commandOf(action);
-  if (command.state() === "unknown") {
-    command.giveUp();
-  }
-}
-
-/** The command of one opening of the drawer, given up once that is left and nobody knows what came of it. */
-function useOwnCommand() {
-  const [action] = useState(nextAction);
-  const mounted = useMounted();
-  useEffect(
-    () => () => {
-      giveUpUnknown(action);
-    },
-    [],
-  );
-  const send = async (form: ConnectionForm, opened: LiveConnection | undefined) => {
-    const stop = commandOf(action).subscribe(() => {
-      if (!mounted.current) {
-        giveUpUnknown(action);
-      }
-    });
-    const end = await saveConnection(form, opened, action);
-    stop();
-    return end;
-  };
-  return { action, mounted, send };
-}
-
 interface ConnectionSave {
   readonly form: ConnectionForm;
   readonly setForm: (form: ConnectionForm) => void;
   /** What came of the last attempt. */
-  readonly end: SaveEnd;
+  readonly end: SaveEnd<LiveConnection>;
   /** What the form is saved over. */
   readonly opened: LiveConnection | undefined;
   /** The command that saves it. */
@@ -104,17 +65,14 @@ interface ConnectionSave {
  */
 export function useConnectionSave(first: LiveConnection | undefined, onClose: () => void): ConnectionSave {
   const say = useSay();
-  const { action, mounted, send } = useOwnCommand();
+  const { action, mounted, send } = useFormCommand("connection");
   const [opened, setOpened] = useState(first);
   const [form, setForm] = useState(() => (first ? formOf(first) : emptyForm));
-  const [end, setEnd] = useState<SaveEnd>({ errors: {} });
-  useEffect(() => {
-    const faulty = formFields.find(key => key in end.errors);
-    document.getElementById(fieldId(faulty ?? ""))?.focus();
-  }, [end]);
+  const [end, setEnd] = useState<SaveEnd<LiveConnection>>({ errors: {} });
+  useFaultFocus(end, formFields);
   const save = () => {
     const from = location.hash;
-    void send(form, opened).then(ended => {
+    void send(() => saveConnection(form, opened, action)).then(ended => {
       setEnd(ended);
       void sayEnd(ended, { name: form.name, isNew: !opened, isOpen: mounted.current, say });
       if (ended.isSaved && mounted.current) {

@@ -7,6 +7,11 @@ interface Props {
   readonly what: string;
 }
 
+/** The ref of what comes up below the button that led to it, maybe out of sight. */
+export const intoView = (shown: HTMLElement | null) => {
+  shown?.scrollIntoView({ block: "nearest" });
+};
+
 /** That nobody could tell what came of a command, with a way to ask again and one to leave it. */
 export function NotKnown({ action, what }: Props) {
   const command = commandOf(action);
@@ -14,7 +19,7 @@ export function NotKnown({ action, what }: Props) {
     return null;
   }
   return (
-    <div role="alert" className="flex flex-wrap items-center gap-2.5 text-warn">
+    <div role="alert" ref={intoView} className="flex scroll-mb-20 flex-wrap items-center gap-2.5 text-warn">
       The server did not tell what came of it, so it is not known whether {what}.
       <ConsoleButton small onClick={command.askAgain}>
         Ask again

@@ -1,8 +1,17 @@
 import { ConsoleButton } from "../../controls/button.js";
 import { FieldError } from "../../controls/form.js";
 
+import { intoView } from "./not-known.js";
+
 /** What a field is called and how it reads, as it is typed and as the server has it. */
-export type VersionRow = readonly [label: string, typed: string, stored: string];
+type VersionRow = readonly [label: string, typed: string, stored: string];
+
+/** Each field of an entry and how it reads. */
+export type FieldWords = readonly (readonly [label: string, text: string])[];
+
+/** An entry as its form makes it beside what the server has. */
+export const versionRows = (typed: FieldWords, stored: FieldWords): VersionRow[] =>
+  typed.map(([label, mine], index) => [label, mine, stored[index]?.[1] ?? ""]);
 
 interface Props {
   readonly name: string;
@@ -18,7 +27,7 @@ export function ConflictNote({ name, rows, onLoad }: Props) {
     return <FieldError>{name} was deleted on the server, so these changes were not saved.</FieldError>;
   }
   return (
-    <div role="alert" className="flex flex-col items-start gap-2.5">
+    <div role="alert" ref={intoView} className="flex scroll-mb-20 flex-col items-start gap-2.5">
       <FieldError>{name} changed on the server since this form was opened, so these changes were not saved.</FieldError>
       <table className="w-full table-fixed text-left text-[12.5px] [overflow-wrap:anywhere] [&_td]:py-1 [&_td]:pr-3 [&_td]:align-top">
         <thead>

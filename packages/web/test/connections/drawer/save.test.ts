@@ -112,8 +112,10 @@ test("a connection that changed on the server is shown in both versions, without
   server.now = { ...server.now, heads: headsOf({ liveId: "a2" }), connections: [stored] };
   const typed = { ...form, url: "https://mine.invalid" };
   const end = await saveConnection(typed, mail);
-  const { SaveTold } = await import("../../../src/connections/drawer/told.js");
-  const told = textOf(markup(SaveTold, { ...{ end, form: typed, opened: mail }, action: "", onLoad: () => undefined }));
+  const { ConnectionTold } = await import("../../../src/connections/drawer/told.js");
+  const told = textOf(
+    markup(ConnectionTold, { ...{ end, form: typed, opened: mail }, action: "", onLoad: () => undefined }),
+  );
   expect(told).toMatch(/URL\s+https:\/\/mine\.invalid\s+https:\/\/other\.invalid/);
   expect(JSON.stringify(end) + told).not.toContain("hunter2");
 });
