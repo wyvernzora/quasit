@@ -6,6 +6,8 @@ import type { SelectionRefusal } from "../../saved/check/selection/decisions.js"
 import { SaveRefusal, type SaveRefusalReason } from "../../saved/commands/refusal.js";
 import { BodyRefusal, type BodyRefusalReason } from "../../saved/input/refusal.js";
 import type { SaveRejection } from "../../saved/save/outcome.js";
+import type { Hindrance } from "../../saved/start/admit.js";
+import { StartRefusal, type StartRefusalReason } from "../../saved/start/command/refusal.js";
 import { UnknownCommitError } from "../../store/lock/decision.js";
 
 import { FormRefusal } from "./request.js";
@@ -23,7 +25,9 @@ type Refusal =
   | "textBytes"
   | "selection_too_large"
   | Extract<SelectionRefusal, { readonly state: "refused" }>["reason"]
-  | `check_${CheckFailure}`;
+  | `check_${CheckFailure}`
+  | StartRefusalReason
+  | `start_${Hindrance}`;
 
 /** What is answered for each reason that a service gives. */
 export const failures = {
@@ -71,6 +75,10 @@ export const failures = {
   check_selection_too_large: { code: "rejected", reason: "selection_too_large" },
   check_report_too_large: { code: "rejected", reason: "report_too_large" },
   check_damaged_record: { code: "internal" },
+  start_changed: { code: "unavailable" },
+  start_closed: { code: "unavailable" },
+  start_busy: { code: "conflict", reason: "workflow_busy" },
+  start_full: { code: "busy" },
 } as const satisfies Record<Refusal, SavedFailure>;
 
 /** The codes of what fails below the services, where trying again later can help. Any other is no fault of the caller. */
@@ -88,7 +96,7 @@ export function failureOf(error: unknown): SavedFailure {
   if (error instanceof BodyRefusal) {
     return failures[error.reason];
   }
-  if (error instanceof FormRefusal || error instanceof SaveRefusal) {
+  if (error instanceof FormRefusal || error instanceof SaveRefusal || error instanceof StartRefusal) {
     return { ...failures[error.reason], ...(error.pointer && { pointer: error.pointer }) };
   }
   if (error instanceof UnknownCommitError) {

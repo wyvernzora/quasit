@@ -3,6 +3,7 @@ import type { SelectionChecks } from "../../saved/check/selection/checks.js";
 import type { BodyReader } from "../../saved/input/reader.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
 import type { Saving } from "../../saved/save/selection.js";
+import type { Requesting } from "../../saved/start/request.js";
 import type { Queryable } from "../../store/queryable.js";
 
 /** Whether the principal may do one kind of thing, by what `session` reads. */
@@ -21,4 +22,7 @@ export interface SavedServices {
   readonly rules: CheckRules;
   readonly live: Pick<LiveInstallation, "state">;
   readonly checks: Pick<SelectionChecks, "check">;
+  /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
+  readonly mayStart: Right;
+  readonly starting: Requesting;
 }

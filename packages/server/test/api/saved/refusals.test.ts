@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { expect, it, test, vi } from "vitest";
 
-import { type SavedFailure, wholeDocument } from "@quasit/api/internal";
+import { type SavedFailure, type StartRequest, wholeDocument } from "@quasit/api/internal";
 
 import { failures } from "../../../src/api/saved/failures.js";
 import { refuse } from "../../../src/api/saved/answer.js";
@@ -15,15 +15,19 @@ const unserved = Object.entries(wholeDocument.paths).filter(([path]) => path.sta
 const posts = unserved.flatMap(([path, item]) => ("post" in item ? [path] : []));
 const gets = unserved.flatMap(([path, item]) => ("get" in item ? [path] : []));
 
+const save = JSON.parse(requestText({ edits: [{ op: "createTask", name: "one", source: "" }] })) as StartRequest;
+const { installationId, restoreEpoch, requestId } = save;
+
 /** A body for each operation that reads one. */
 const bodies: Readonly<Record<string, object>> = {
   "/v2/workspace/read": { taskIds: [], caseIds: [], names: [] },
-  "/v2/draft/saves": JSON.parse(requestText({ edits: [{ op: "createTask", name: "one", source: "" }] })) as object,
+  "/v2/draft/saves": save,
   "/v2/checks/draft": { snapshotId: "d1" },
   "/v2/checks/test": {
     ...{ snapshotId: "d1", root: "t1" },
     ...{ may: { live: [], modelGrants: [] }, given: { input: {}, answers: [] } },
   },
+  "/v2/runs": { installationId, restoreEpoch, requestId, start: { kind: "workflow", workflowId: "w1" } },
 };
 
 /** What a caller gets for each reason of a service. */
@@ -69,6 +73,10 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   check_selection_too_large: [422, "rejected", "selection_too_large"],
   check_report_too_large: [422, "rejected", "report_too_large"],
   check_damaged_record: [500, "internal"],
+  start_changed: [503, "unavailable"],
+  start_closed: [503, "unavailable"],
+  start_busy: [409, "conflict", "workflow_busy"],
+  start_full: [503, "busy"],
 };
 
 test("each reason of a service has its status and its body", async () => {
@@ -106,6 +114,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       mayRead: never,
       saving: { ...saving, maySave: never },
       rules: { ...rules, mayCheck: never },
+      mayStart: never,
     });
     for (const path of posts) {
       const text = [JSON.stringify(bodies[path])];
@@ -142,6 +151,7 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       installationId: "i1",
       saving: { ...services.saving, decide: fails, reads: { query: fails }, maySave: yes },
       rules: { ...services.rules, mayCheck: yes },
+      starting: { ...services.starting, transact: fails },
     });
     const written = [process.stdout, process.stderr].map(stream => vi.spyOn(stream, "write").mockReturnValue(true));
     const logged = (["log", "info", "warn", "error"] as const).map(level =>

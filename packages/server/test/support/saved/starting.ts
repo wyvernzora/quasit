@@ -185,13 +185,18 @@ export async function startingWorkspace(url: string, opening: Opening) {
   });
   const requesting = requestingOn(workspace.stores);
 
-  /** A command with a nonce of its own. */
-  async function command(start: RequestedStart) {
+  /** What every command says of the installation, with a nonce of its own. */
+  async function stamp() {
     const { installationId, restoreEpoch } = await readHeads(pool);
     const window = issueSaveWindow(key, { restoreEpoch, principal, now: Date.now() });
-    const body = JSON.stringify({ installationId, restoreEpoch, requestId: requestIdOf(window, randomUUID()), start });
+    return { installationId, restoreEpoch, requestId: requestIdOf(window, randomUUID()) };
+  }
+
+  async function command(start: RequestedStart) {
+    const stamped = await stamp();
+    const body = JSON.stringify({ ...stamped, start });
     const input = { signal: new AbortController().signal, stream: producer([body]).stream };
-    return acceptStart(new BodyReader(), input, { principal, installationId });
+    return acceptStart(new BodyReader(), input, { principal, installationId: stamped.installationId });
   }
 
   async function prepared(start: Start, runId: string = randomUUID()): Promise<PreparedStart> {
@@ -205,6 +210,7 @@ export async function startingWorkspace(url: string, opening: Opening) {
     ...{
       requesting,
       requestingOn,
+      stamp,
       command,
       prepared,
       installing,

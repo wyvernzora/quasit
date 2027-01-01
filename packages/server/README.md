@@ -490,12 +490,13 @@ call to be made.
 | `GET /v2/draft/check`     | What the last check of the draft found, what it covered, and what waits to be checked   |
 | `POST /v2/checks/draft`   | `200` with the report on all of a snapshot, once its check has ended                    |
 | `POST /v2/checks/test`    | The same for one test, with what its start needs if nothing stands against it           |
+| `POST /v2/runs`           | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
 
 - Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
   before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
   nothing was saved.
-- A save is bound to the bytes of its body. The same bytes with the same `requestId` get the first result again, and
-  other bytes get `409` with `reused`, also where only white space differs.
+- A save or a start is bound to the bytes of its body. The same bytes with the same `requestId` get the first result
+  again, and other bytes get `409` with `reused`, also where only white space differs.
 - A refusal has a `code` and, where one place is at fault, a `reason` and a `pointer` into the body. It quotes nothing
   from the body, and a fault of the server is `internal` without its message.
 - A check that follows a save covers what the save changed and never a case. Its `scope` says so with `isOfAllTasks`, and
@@ -504,6 +505,8 @@ call to be made.
   after `202`, and the same request waits for it again.
 - A test is checked and started by the same `root`, `may` and `given`, which are one component of the document. Where
   nothing stands against the test, its check has a `validation`, and the start names the ID in it.
+- A start never waits for its run. After a `503` or a `504` the run can be queued all the same, and the same bytes sent
+  again start no second one.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
   `@quasit/api/internal`, since `JSON.stringify` alone drops it.
 
@@ -863,7 +866,7 @@ that is set or deleted by its own route moves no count.
 ## Starts of runs of saved tasks
 
 `src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
-workflow or for a test, the schedule of a workflow, a poll and a failure. Nothing calls it yet, and
+workflow or for a test, the schedule of a workflow, a poll and a failure. The server does not use it yet, and
 [what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues is not opened. There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out

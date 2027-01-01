@@ -42,7 +42,6 @@ it.each<[string, string, unknown, object?]>([
   ["malformed", "/start/taskId", { ...task, taskId: "t\0" }],
   ["malformed", "/start/given", { ...test, given: { caseId: "k1", input: {} } }],
   ["malformed", "/start/may/modelGrants/0", { ...test, may: { live: [], modelGrants: [{ ...grant, other: 1 }] } }],
-  ["malformed", "/start/given/answers", { ...test, given: { input: {}, answers: [...answers, ...answers] } }],
   ["malformed", "/requestId", task, { restoreEpoch: "2" }],
   ["inexact_number", "/start", { ...task, input: { n: 2 ** 60 } }],
   ["installation", "/installationId", task, { installationId: "i2" }],

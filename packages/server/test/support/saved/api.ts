@@ -12,10 +12,12 @@ import { savedApi } from "../../../dist/api/saved/app.js";
 import { BodyReader } from "../../../dist/saved/input/reader.js";
 import type { SavedServices } from "../../../src/api/saved/services.js";
 import { saveContextOf } from "../../../src/saved/check/rules.js";
+import type { Requesting } from "../../../src/saved/start/request.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
 import type { PreparedSave } from "../../../src/saved/save/prepare.js";
 import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import type { Queryable } from "../../../src/store/queryable.js";
+import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { draftInserts } from "../../../src/store/saved/draft/write.js";
 import { heldResponse } from "../api-document.js";
 import type { decisions } from "../durable/decisions.js";
@@ -24,6 +26,7 @@ import { principal } from "../durable/saves.js";
 import { producer } from "./body-streams.js";
 import { openedWorkspace } from "./opened-checks.js";
 import { stored } from "./saving.js";
+import { startingWorkspace } from "./starting.js";
 
 /** What an answer may leave out, and the test goes on with. */
 export function there<Value>(value: Value | undefined): Value {
@@ -120,7 +123,22 @@ export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
   );
 }
 
-/** The operations over the services of an installation, of which a test can put others in place. */
+/** What the operations of every workspace are given alike, and the calls of its operations. */
+async function served(given: Omit<SavedServices, "principal" | "ready" | "reader" | "mayRead" | "live" | "mayStart">) {
+  const services: SavedServices = {
+    ...{ principal, ready: () => true, reader: new BodyReader() },
+    ...{ mayRead: () => Promise.resolve(true), mayStart: () => Promise.resolve(true) },
+    live: { state: () => ({ isUnread: false, problems: [] }) },
+    ...given,
+  };
+  const appWith = (others: Partial<SavedServices> = {}) => savedApi({ ...services, ...others });
+  return {
+    ...{ services, appWith, via: await listening(appWith()) },
+    viaOf: (others?: Partial<SavedServices>) => listening(appWith(others)),
+  };
+}
+
+/** The operations over the services of an installation, of which a test can put others in place. It starts no run. */
 export async function apiWorkspace(
   url: string,
   opening: Pick<ReturnType<typeof decisions>, "openStores">,
@@ -133,24 +151,24 @@ export async function apiWorkspace(
     await seed(pool, given);
   }
   const checks = workspace.open(workspace.saving);
-  const services: SavedServices = {
-    principal,
+  const operations = await served({
     installationId: (await workspace.seen()).installationId,
-    ready: () => true,
-    reader: new BodyReader(),
-    mayRead: () => Promise.resolve(true),
     saving: { ...workspace.saving, contextOf: saveContextOf(rules), onSaved: () => void checks.draft.wake() },
-    rules,
-    live: { state: () => ({ isUnread: false, problems: [] }) },
-    checks: checks.selections,
-  };
-  const appWith = (others: Partial<SavedServices> = {}) => savedApi({ ...services, ...others });
-  return {
-    ...{ pool, save, publish, services, hooks, settled },
-    appWith,
-    via: await listening(appWith()),
-    viaOf: (others?: Partial<SavedServices>) => listening(appWith(others)),
-  };
+    ...{ rules, checks: checks.selections, starting: {} as Requesting },
+  });
+  return { ...{ pool, save, publish, hooks, settled }, ...operations };
+}
+
+/** The operations over an installation that can start runs, whose checker finds nothing wrong. */
+export async function apiOfStarts(url: string, opening: ReturnType<typeof decisions>) {
+  const workspace = await startingWorkspace(url, opening);
+  const { pool, requesting, checks, saving } = workspace;
+  const { installationId } = await readHeads(pool);
+  const rules = { mayCheck: () => Promise.resolve(true), contextOf: requesting.contextOf };
+  const operations = await served({
+    ...{ installationId, saving, rules, checks: checks.selections, starting: requesting },
+  });
+  return { ...workspace, ...operations };
 }
 
 /** Post a body of which each part is given only when it is asked for, and say how often one was. */
