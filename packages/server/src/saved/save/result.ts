@@ -1,4 +1,4 @@
-import type { Json } from "@quasit/core";
+import { codes, type Json, QuasitError } from "@quasit/core";
 
 import { encodeJson } from "../../durable/encode-json.js";
 import type { ObjectId, VersionId } from "../identity/ids.js";
@@ -27,6 +27,8 @@ export interface SavedCaseVersion {
  * the versions it names can be gone by then. It has nothing of what was written but the names.
  */
 export interface SaveResult {
+  /** Change it whenever the form of a result changes, and go on to read the forms before it. */
+  readonly form: 1;
   /** The draft as the save left it, also where the save changed nothing. */
   readonly draftId: string;
   /** Only what the save changed. */
@@ -45,6 +47,7 @@ export const saveResult = (
   { tasks, cases }: DraftDifference,
   { diagnostics, omittedDiagnostics }: Pick<SaveResult, "diagnostics" | "omittedDiagnostics">,
 ): SaveResult => ({
+  form: 1,
   draftId,
   tasks: tasks.saved.map(({ id, version, name }) => ({ taskId: id, versionId: version, name })),
   cases: cases.saved.map(({ id, version, taskId, name }) => ({ caseId: id, versionId: version, taskId, name })),
@@ -57,4 +60,11 @@ export const saveResult = (
 export const encodeResult = (result: SaveResult): Uint8Array =>
   Buffer.from(encodeJson(result as unknown as Json, maxResultBytes));
 
-export const decodeResult = (bytes: Uint8Array) => JSON.parse(Buffer.from(bytes).toString()) as SaveResult;
+/** Throws for what is of another form. */
+export function decodeResult(bytes: Uint8Array): SaveResult {
+  const stored = JSON.parse(Buffer.from(bytes).toString()) as SaveResult;
+  if ((stored.form as number) !== 1) {
+    throw new QuasitError(codes.internal, "The result of a save has another form");
+  }
+  return stored;
+}
