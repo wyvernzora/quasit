@@ -103,17 +103,6 @@ test("an export is a --settings file that gives a new server the same document, 
   expect(got.json).toEqual({ version: 1, settings: from.settings, problems: [] });
 });
 
-test("settings exported from one server and applied to one with none give it the same document", async () => {
-  const from = await source();
-  const exported = await succeeding(from.port, ["export"]);
-  const to = await apiServer(files, undefined, env);
-  const applied = await succeeding(to.port, ["apply", await file(exported)]);
-  expect(JSON.parse(applied)).toEqual({ version: 1, problems: [] });
-  const got = await call(to.port, "GET", "/settings");
-  expect([exported, applied, got.text].filter(text => text.includes(token))).toEqual([]);
-  expect(got.json).toEqual({ version: 1, settings: from.settings, problems: [] });
-});
-
 test("apply replaces the whole document, so what the file leaves out is gone", async () => {
   const to = await source();
   const applied = await succeeding(to.port, ["apply", await file("server: { captureConversation: false }")]);

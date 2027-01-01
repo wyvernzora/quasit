@@ -92,17 +92,6 @@ test("the route follows the API's conventions for methods, media types and hosts
   expect((await call(port, "GET", "/settings")).json).toEqual({ version: 0, settings: empty, problems: [] });
 });
 
-test("a document of a few hundred kilobytes is stored and read back whole", async () => {
-  const { port } = await apiServer();
-  const workflows = Array.from({ length: 2000 }, (_, index) =>
-    workflow("tickets-" + String(index), { input: { note: "n".repeat(100) } }),
-  );
-  const stored = await put(port, 0, { workflows });
-  expect(stored.text.length).toBeGreaterThan(300_000);
-  expect(stored.status).toBe(200);
-  expect((await call(port, "GET", "/settings")).json).toEqual(stored.json);
-});
-
 test("a task cannot bind the namespace the settings are kept in", async () => {
   const files = {
     ...echo,

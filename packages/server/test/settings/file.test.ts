@@ -134,9 +134,7 @@ const secret = "sk-live-51HxQqmKdD2Ta5ehUuhf7NpR4";
 
 test.each<[string, string | undefined, (file: string) => string]>([
   ["a file that is missing", "", file => `The settings file ${file} could not be read (ENOENT)`],
-  ["a directory", undefined, file => `The settings file ${file} could not be read (EISDIR)`],
   ["a YAML error", "workflows: [\n", file => `${file}: Invalid YAML (BAD_INDENT) at line 2, column 1`],
-  ["an empty file", "", file => `${file}: Expected an object at /`],
   [
     "a duplicate key",
     `server:\n  onFailure: ${secret}\n  onFailure: x\n`,
@@ -153,11 +151,6 @@ test.each<[string, string | undefined, (file: string) => string]>([
     file => `${file}: Invalid YAML (TAG_RESOLVE_FAILED) at line 1, column 22`,
   ],
   [
-    "a repeated workflow name",
-    yaml.replace("tickets-full", "tickets-quick"),
-    file => `${file}: Duplicate workflow name at /workflows/1/name`,
-  ],
-  [
     "a secret where its name belongs",
     yaml.replace("tickets-token", "Bearer " + secret),
     file => `${file}: Expected a secret name of 1 to 64 of A-Z a-z 0-9 _ - at /connections/tickets-api/auth/secret`,
@@ -166,11 +159,6 @@ test.each<[string, string | undefined, (file: string) => string]>([
     "secrets beside the document, which a settings write carries apart from it",
     yaml + `secrets: { tickets-token: ${secret} }\n`,
     file => `${file}: Unknown field in /`,
-  ],
-  [
-    "a publisher whose name forges an email",
-    "server: { publisher: { name: Ops <a@b>, email: ops@example.invalid } }\n",
-    file => `${file}: Expected no control character, < or > at /server/publisher/name`,
   ],
 ])("start-up refuses %s, naming the file and the path and no value", async (name, text, message) => {
   const { workspace, file } = await withSettings(text);

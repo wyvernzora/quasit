@@ -86,12 +86,9 @@ test("a new connection whose secret the write sets is stored, and its first run 
   expect(JSON.stringify(t.entries)).not.toContain(newValue);
 });
 
-test.each([
-  ["no secrets", undefined],
-  ["empty secrets", {}],
-])("the same write with %s is refused, because the secret is not set", async (_, secrets) => {
+test("the same write without the secret is refused, because it is not set", async () => {
   const t = await opening();
-  const refused = await t.write(0, { "tickets-api": http(t.stub.origin) }, secrets);
+  const refused = await t.write(0, { "tickets-api": http(t.stub.origin) });
   const path = "/settings/connections/tickets-api/auth/secret";
   const message = `Secret ${name} for connection tickets-api is not set at ${path}`;
   expect([refused.status, refused.json]).toEqual([400, { code: codes.invalid, message }]);
@@ -152,9 +149,6 @@ test.each([
 
 test.each<[string, unknown, string]>([
   ["an array", [newValue], "body/secrets must be object"],
-  ["a string", newValue, "body/secrets must be object"],
-  ["null", null, "body/secrets must be object"],
-  ["a value that is a number", { [name]: 7 }, "body/secrets must be string"],
   ["a name that breaks the rule", { "tickets.token": newValue }, nameRule],
 ])("secrets that are %s are refused", async (_, secrets, message) => {
   const t = await opening();

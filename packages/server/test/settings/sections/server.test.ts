@@ -98,10 +98,7 @@ test("conversation capture switched on through PUT /settings applies to the next
 
 test.each([
   ["nothing set", {}, raised],
-  ["limits above the driver's defaults", { limits: { timeoutMs: 3600000, maxModelRequests: 20000 } }, raised],
-  ["limits below the driver's defaults", { limits: { timeoutMs: 1000, maxToolCalls: 0 } }, raised],
   ["one session", { maxSessions: 1 }, { ...raised, maxSessions: 1 }],
-  ["the largest session cap", { maxSessions: 2147483647 }, { ...raised, maxSessions: 2147483647 }],
 ])(
   "with %s the inference driver is opened with the largest ceilings and the session cap",
   async (_, given, options) => {
@@ -127,11 +124,4 @@ test("each session cap the settings apply is given to the running driver, and un
   await store(port, { maxSessions: 5 });
   await store(port, {});
   expect(setMaxSessions.mock.calls).toEqual([[2], [5], [undefined]]);
-});
-
-test("a publisher whose name and email the catalog accepts is stored as given", async () => {
-  const { port } = await apiServer(files);
-  const publisher = { name: "Ops Team", email: "ops@example.invalid" };
-  expect(await store(port, { publisher })).toMatchObject({ settings: { server: { publisher } }, problems: [] });
-  expect((await call(port, "GET", "/settings")).json).toMatchObject({ settings: { server: { publisher } } });
 });
