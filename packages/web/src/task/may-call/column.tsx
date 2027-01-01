@@ -1,123 +1,143 @@
-import { type ComponentProps, useRef } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 
 import { cn } from "../../components/ui/utils.js";
+import { FieldError } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 import { Help } from "../../controls/panel.js";
-import { ReadFailure } from "../../controls/read-failure.js";
 import { useSay } from "../../controls/toast.js";
-import { draftState, typed } from "../../draft/store.js";
+import { errorsOf } from "../../draft/findings.js";
+import { pinnedIn, pinnedText } from "../../draft/task-values.js";
 import { BoxColumn } from "../../overview/column.js";
-import { isUnloaded, type TaskEntry } from "../../tasks/entries.js";
+import { workspace } from "../../saved/workspace.js";
 import { shortName } from "../../tasks/sets.js";
 import { CallBox } from "../../workflow/nodes.js";
-import type { ManifestFile } from "../manifest/file.js";
-import type { TaskReads } from "../reads.js";
+import { rowsFor, TextField } from "../fields/text-field.js";
+import { toolList } from "../grant-tool/tools.js";
+import type { TaskView } from "../view.js";
 
-import type { Calls } from "./calls.js";
-import { removeControl, removedText } from "./control.js";
-import type { GrantEdits } from "./edits.js";
-import { type Grant, neverCalledText } from "./grants.js";
-import { grantsToast } from "./toast.js";
+import { type Grant, grantsOf } from "./grants.js";
 
-/** The column's heading, with how many of the grants are never called when any is. */
-export function MayCallHeading({ grants }: { readonly grants: readonly Grant[] }) {
-  const never = neverCalledText(grants);
-  return (
-    <h3 className="text-[13px] font-bold text-ink-2">
-      May call
-      {never && (
-        <span className="ml-2 inline-flex items-center gap-1 text-[12px] font-semibold text-warn">
-          <Icon name="broken" />
-          {never}
-        </span>
-      )}
-    </h3>
-  );
-}
-
-interface Props extends Pick<GrantBoxProps, "calls" | "edits"> {
-  readonly task: TaskEntry;
-  readonly grants: readonly Grant[];
-  readonly contracts: TaskReads["contracts"];
-}
-
-/** What a task may call, a box per grant with the control that removes it, and why its tools could not be read. */
-export function MayCallColumn({ task, grants, contracts: { error, reload }, calls, edits }: Props) {
+/** What a task may call, a box for each grant with the controls that change what it pins and that remove it. */
+export function MayCallColumn({ view }: { readonly view: TaskView }) {
   const column = useRef<HTMLDivElement>(null);
-  const remove = useRemove(shortName(task.name));
-  const onRemove: Remove = (...removed) => {
-    remove(...removed);
-    // The control is gone or disabled, and the focus with it.
+  const say = useSay();
+  const { session, values, linked, entries, row, faults } = view;
+  const unbuilt = workspace.useSnapshot().value?.connections.unbuilt ?? [];
+  const error = errorsOf(faults.found, "tools");
+  const grants = grantsOf(values.tools, { linked, entries, tools: toolList.useSnapshot().value, unbuilt });
+  const onRemove = ({ tool, name }: Grant) => {
+    session.edit({ tools: values.tools.filter(each => each.alias !== tool.alias) });
+    void session.save().then(isSaved => {
+      if (isSaved) {
+        say(removedText(name, shortName(row.task.name)), "draft");
+      }
+    });
+    // The control is gone, and the focus with it.
     column.current?.focus();
   };
   return (
     <div ref={column} tabIndex={-1} className="flex min-w-0 flex-col gap-1.5 self-center">
       {grants.length === 0 ? (
-        <Help>{isUnloaded(task) ? "Not known while the task does not load." : "Nothing: it is granted no tools."}</Help>
+        <Help>Nothing: it is granted no tools.</Help>
       ) : (
-        <BoxColumn items={grants} render={grant => <GrantBox {...{ grant, calls, edits, onRemove }} />} />
+        <BoxColumn items={grants} render={grant => <GrantBox {...{ grant, view, onRemove }} />} />
       )}
-      {error !== undefined && <ReadFailure what="The tools it may call" error={error} onRetry={reload} />}
+      {error !== undefined && <FieldError>{error}</FieldError>}
     </div>
   );
 }
 
-/** Takes a grant out of a file, whose text without it is `text`. */
-type Remove = (file: ManifestFile, grant: Grant, text: string) => void;
-
-/** Writes the file without a grant into the draft as text typed into it is, and says so. */
-function useRemove(task: string): Remove {
-  const say = useSay();
-  return ({ path, published }, { name }, text) => {
-    const starts = draftState().files.size === 0;
-    typed(path, text, published);
-    say(grantsToast([{ text, published }], task, removedText(name, task, starts)), "draft");
-  };
-}
+const removedText = (name: string, task: string) =>
+  "Removed the grant for " + name + " from " + task + " in the draft. It applies when you publish.";
 
 interface GrantBoxProps {
   readonly grant: Grant;
-  readonly calls: Calls;
-  /** None where the grants cannot be removed, whose boxes then have no control. */
-  readonly edits: GrantEdits | undefined;
-  readonly onRemove: Remove;
+  readonly view: TaskView;
+  readonly onRemove: (grant: Grant) => void;
 }
 
-function GrantBox({ grant, calls, edits, onRemove }: GrantBoxProps) {
-  const { alias, node, line, uncalled } = grant;
-  const box = <CallBox {...{ node, line, uncalled }} />;
-  const removal = edits?.removals.get(alias);
-  if (edits === undefined || removal === undefined) {
-    return box;
-  }
-  const { text, ...words } = removeControl(grant, calls, removal);
+function GrantBox({ grant, view, onRemove }: GrantBoxProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const { node, line, name, tool } = grant;
+  const error = errorsOf(view.faults.found, "tools", tool.alias);
   return (
-    <div className="relative [&>:first-child]:pr-[42px]">
-      {box}
-      <RemoveButton
-        {...words}
-        disabled={text === undefined}
-        onClick={({ detail }) => {
-          // The second click of a double click would land on the grant that moved up into this one's place.
-          if (text !== undefined && detail < 2) {
-            onRemove(edits.file, grant, text);
-          }
-        }}
-      />
+    <div className="flex flex-col gap-1">
+      <div className="relative [&>:first-child]:pr-[74px]">
+        <CallBox node={node} line={line} />
+        <BoxButton
+          aria-label={"Change what is pinned for " + name}
+          aria-expanded={isOpen}
+          className="right-9 enabled:hover:text-draft-ink"
+          onClick={() => {
+            setIsOpen(!isOpen);
+          }}
+        >
+          <Icon name="edit" />
+        </BoxButton>
+        <BoxButton
+          aria-label={"Remove the grant for " + name}
+          title="Remove grant (goes into the draft)"
+          className="right-2 enabled:hover:bg-bad-fill enabled:hover:text-bad"
+          onClick={({ detail }) => {
+            // The second click of a double click would land on the grant that moved up into this one's place.
+            if (detail < 2) {
+              onRemove(grant);
+            }
+          }}
+        >
+          <Icon name="x" />
+        </BoxButton>
+      </div>
+      {isOpen ? <PinnedField {...{ grant, view, error }} /> : error !== undefined && <FieldError>{error}</FieldError>}
     </div>
   );
 }
 
-const RemoveButton = ({ label, ...props }: { readonly label: string } & ComponentProps<"button">) => (
+const BoxButton = ({ className, ...props }: ComponentProps<"button">) => (
   <button
     type="button"
-    aria-label={label}
     className={cn(
-      "absolute top-1/2 right-2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md",
-      "enabled:hover:bg-bad-fill enabled:hover:text-bad disabled:cursor-not-allowed disabled:text-muted-foreground/50",
+      "absolute top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md",
+      className,
     )}
     {...props}
-  >
-    <Icon name="x" />
-  </button>
+  />
 );
+
+const sameObject = (one: string, other: string) => JSON.stringify(pinnedIn(one)) === JSON.stringify(pinnedIn(other));
+
+/** What a grant pins, as the text of its JSON: as it was typed while it is the same object, for the caret to stay. */
+function PinnedField({
+  grant: { tool, name },
+  view,
+  error,
+}: Omit<GrantBoxProps, "onRemove"> & { readonly error: string | undefined }) {
+  const { session, values } = view;
+  const saved = pinnedText(tool);
+  const [typed, setTyped] = useState(saved);
+  const text = sameObject(typed, saved) ? typed : saved;
+  const problem = pinnedIn(text) ? undefined : "This is not a JSON object. Nothing is saved until it is one.";
+  return (
+    <>
+      <TextField
+        name={"with/" + tool.alias}
+        label={"Pinned for " + name}
+        original={saved}
+        text={text}
+        error={problem ?? error}
+        rows={rowsFor(text)}
+        onType={withText => {
+          setTyped(withText);
+          const change = { ...tool, withText, with: pinnedIn(withText) ?? tool.with ?? {} };
+          session.edit({ tools: values.tools.map(each => (each.alias === tool.alias ? change : each)) });
+        }}
+      />
+      {tool.expected && (
+        <details className="text-[12.5px]">
+          <summary>The interface it expects</summary>
+          <pre className="m-0 overflow-x-auto font-mono">{JSON.stringify(tool.expected, null, 2)}</pre>
+        </details>
+      )}
+    </>
+  );
+}

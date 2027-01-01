@@ -84,21 +84,30 @@ export interface TaskRow {
   readonly callers: readonly string[];
 }
 
-/** One row per task, with its starters, its pollers and its callers. */
-export function taskRows(tasks: readonly TaskEntry[], settings: Settings | undefined, problems: readonly Problem[]) {
+/** The row of a task among `tasks`, with its starters, its pollers and its callers. */
+export function taskRow(
+  task: TaskEntry,
+  tasks: readonly TaskEntry[],
+  settings: Settings | undefined,
+  problems: readonly Problem[],
+): TaskRow {
   const workflows = settings?.workflows ?? [];
-  return tasks.map(task => ({
+  return {
     task,
     starters: startedBy(workflows, problems, task.name),
     pollers: polledBy(workflows, problems, task.name),
     started: startedNames(workflows, task.name),
     told: task.name === failureTask(settings),
     callers: calledBy(tasks, task.name),
-  }));
+  };
 }
 
-/** The row the address `name` leads to. */
-export const rowInView = (rows: readonly TaskRow[], name: string) => rows.find(({ task }) => task.name === name);
+/** One row per task. */
+export const taskRows = (
+  tasks: readonly TaskEntry[],
+  settings: Settings | undefined,
+  problems: readonly Problem[],
+): readonly TaskRow[] => tasks.map(task => taskRow(task, tasks, settings, problems));
 
 /** Who starts a task in words: the workflows, else "Told about failures" for the failure task, else a dash. */
 export const startedText = (row: TaskRow) => row.started.join(", ") || (row.told ? "Told about failures" : "—");

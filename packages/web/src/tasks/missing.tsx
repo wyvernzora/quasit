@@ -1,44 +1,38 @@
 import { Page, PageHeader } from "../controls/page-header.js";
-import type { DraftFiles } from "../draft/server.js";
-import { RevertTask } from "../draft/revert-task.js";
 import { TextLink } from "../controls/text-link.js";
+import { type Members, taskAt } from "../saved/members.js";
 
-import { deletedPath } from "./drafted.js";
-import type { WorkingTasks } from "./working.js";
+import { TaskReads } from "./reads.js";
 
-interface Missing {
-  readonly name: string;
-  readonly tasks: WorkingTasks;
-  readonly files: DraftFiles;
+interface Props {
+  readonly address: string;
+  /** The task's ID once a task had the address. */
+  readonly taskId: string;
+  /** Whether the draft that is shown is the one that is selected now, which has the task if it is there. */
+  readonly isRead: boolean;
+  readonly live: Members | undefined;
 }
 
-export function missingTaskPage({ name, tasks, files }: Missing) {
-  const deleted = deletedPath(name, files);
+/** The page of an address that no task of the draft has, or has yet. */
+export function MissingTask({ address, taskId, isRead, live }: Props) {
+  const name = taskAt(taskId, live)?.name;
   return (
-    <Page label={"Task " + name}>
-      <PageHeader title={isRead(tasks) ? "No such task" : "Task " + name} />
+    <Page label={"Task " + (name ?? address)}>
+      <PageHeader title={isRead ? "No such task" : "Task " + (name ?? address)} />
+      <TaskReads />
       <p>
-        {missingText(name, tasks, deleted !== undefined)}
+        {isRead ? missingText(address, taskId, name) : "Reading the task… "}
         <TextLink href="#tasks">Back to the tasks</TextLink>
       </p>
-      {deleted !== undefined && (
-        <div className="mt-3 flex flex-wrap items-center gap-2.5">
-          <RevertTask task={{ name, path: deleted }} />
-        </div>
-      )}
     </Page>
   );
 }
 
-/** Whether the tasks answer for the draft as stored, which a task just created is in once they are read again. */
-const isRead = ({ data, settled }: WorkingTasks) => data !== undefined && settled;
-
-function missingText(name: string, tasks: WorkingTasks, deleted: boolean) {
-  if (deleted) {
-    return "The draft deletes the task " + name + ". ";
+function missingText(address: string, taskId: string, live: string | undefined) {
+  if (live !== undefined) {
+    return "The draft deletes the task " + live + ". ";
   }
-  if (tasks.error !== undefined) {
-    return "The tasks could not be read: " + tasks.error + ". ";
-  }
-  return isRead(tasks) ? "The workspace has no task named " + name + ". " : "Reading the tasks… ";
+  return taskId === address
+    ? "The draft has no task named " + address + ". "
+    : "The task " + address + " was deleted. ";
 }

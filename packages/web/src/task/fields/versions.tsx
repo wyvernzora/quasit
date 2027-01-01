@@ -10,6 +10,7 @@ export function FieldVersions({ label, original, mine, current }: Props) {
   const versions = { Original: original, Mine: mine, Current: current };
   return (
     <section aria-label={`Versions of ${label}`} className="grid grid-cols-3 gap-2.5">
+      <h3 className="col-span-full text-[13px] font-bold text-ink-2">{label}</h3>
       {Object.entries(versions).map(([title, text]) => (
         <figure key={title} className="m-0 flex min-w-0 flex-col gap-1">
           <figcaption className="font-semibold">{title}</figcaption>

@@ -89,10 +89,3 @@ export function emptyText(set: string, usage: Usage) {
   }
   return usage === "unused" ? "Every task is in use by a workflow or another task." : undefined;
 }
-
-/**
- * What the tasks screens say when the tasks could not be read: the server's message, and when any tasks are shown, that
- * they may not be up to date.
- */
-export const readFailure = (error: string, shown: boolean) =>
-  "The tasks could not be read: " + error + (shown ? ". The tasks shown may not be up to date." : "");

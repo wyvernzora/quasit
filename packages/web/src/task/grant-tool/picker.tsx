@@ -4,10 +4,9 @@ import { ConsoleButton } from "../../controls/button.js";
 import { control } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 import { Help } from "../../controls/panel.js";
-import type { TaskReads } from "../reads.js";
 
-import { Groups } from "./groups.js";
-import { type GrantControl, pickedText } from "./grant.js";
+import { Groups, type Unread } from "./groups.js";
+import { pickedText } from "./grant.js";
 import type { Offered } from "./offered.js";
 import type { Closing } from "./opener.js";
 import type { usePicks } from "./picks.js";
@@ -17,8 +16,11 @@ import { SetList } from "./set-list.js";
 interface Props extends Omit<FooterProps, "picked"> {
   readonly title: string;
   readonly offered: readonly Offered[];
-  /** The read of the tools among what is offered, none where only tasks are. */
-  readonly contracts?: TaskReads["contracts"];
+  /** The names of the connections that did not tell their tools. */
+  readonly silent: readonly string[];
+  readonly unread: readonly Unread[];
+  /** What else the grant asks for, over the footer. */
+  readonly field?: ReactNode;
   readonly picks: ReturnType<typeof usePicks>;
 }
 
@@ -26,10 +28,10 @@ interface Props extends Omit<FooterProps, "picked"> {
  * The panel across the overview that picks what to grant or whom to grant it: a filter, the sets, a card for each
  * target, and a footer that grants what was picked.
  */
-export function Picker({ title, offered, contracts, picks, ...footer }: Props) {
+export function Picker({ title, offered, silent, unread, picks, field, ...footer }: Props) {
   const [query, setQuery] = useState("");
   const [set, setSet] = useState<string>();
-  const sets = pickerSets(offered, contracts?.data?.unreachable ?? []);
+  const sets = pickerSets(offered, silent);
   return (
     <div
       role="dialog"
@@ -42,8 +44,9 @@ export function Picker({ title, offered, contracts, picks, ...footer }: Props) {
       {pickerTop(title, query, setQuery)}
       <div className="grid h-[260px] grid-cols-[210px_minmax(0,1fr)] gap-3">
         <SetList {...{ offered, sets, query }} chosen={set} onChoose={setSet} />
-        <Groups {...{ offered, sets, contracts, ...picks }} view={{ set, query }} />
+        <Groups {...{ offered, sets, unread, ...picks }} view={{ set, query }} />
       </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5 empty:hidden">{field}</div>
       <Footer {...footer} picked={picks.picked} />
     </div>
   );
@@ -67,24 +70,21 @@ const pickerTop = (title: string, query: string, onQuery: (query: string) => voi
 
 interface FooterProps {
   readonly picked: readonly Offered[];
-  readonly words: Pick<GrantControl, "label" | "title">;
+  /** The words of the button that grants. */
+  readonly label: string;
   /** Grants what was picked, none while that cannot be. */
   readonly onGrant: (() => void) | undefined;
-  /** What else the grant asks for, beside its button. */
-  readonly field?: ReactNode;
   readonly closing: Closing;
 }
 
 /** What was picked, and the buttons that grant it, which closes the picker, or only close it. */
-function Footer({ picked, words: { label, title }, onGrant, field, closing: { close } }: FooterProps) {
+function Footer({ picked, label, onGrant, closing: { close } }: FooterProps) {
   return (
     <div className="flex items-center gap-2">
       <Help className="min-w-0 flex-1 truncate">{pickedText(picked)}</Help>
-      {field}
       <ConsoleButton
         small
         look="draft"
-        title={title}
         disabled={onGrant === undefined}
         onClick={() => {
           onGrant?.();

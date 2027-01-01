@@ -1,54 +1,54 @@
 import { expect, test } from "vitest";
 
-import type { ListedTaskToolsItem, Tool } from "@quasit/api";
+import type { EditedTool } from "../../../src/draft/task-values.js";
+import { grantsOf, type Known } from "../../../src/task/may-call/grants.js";
+import { entryOf } from "../../../src/tasks/saved.js";
+import { savedTask } from "../../support/saved-draft.js";
 
-import type { Calls } from "../../../src/task/may-call/calls.js";
-import { grantsOf } from "../../../src/task/may-call/grants.js";
-import { taskAt } from "../../support/fake-tasks.js";
-
-const tool = (name: string, kind: Tool["kind"], readOnly?: true): Tool => ({
-  ...{ name, kind, driver: "mcp", description: "", input: {}, output: {} },
-  ...(readOnly && { readOnly }),
+type Target = EditedTool["link"]["target"];
+const tool = (alias: string, spelling: string, target: Target, pinned?: object): EditedTool => ({
+  ...{ alias, link: { spelling, target }, ...(pinned && { with: { ...pinned } }) },
 });
 
-const known = {
-  tasks: [{ ...taskAt("tasks/support/classify"), driver: "inference" }, taskAt("tasks/support/lookup")],
-  contracts: {
-    tools: [tool("kv/get", "host", true), tool("zendesk/update", "connection")],
-    unreachable: ["crm"],
-    unusable: [],
-  },
-  problems: [],
+const tasks = new Map([["t1", savedTask({ name: "a/find", driver: "inference" })]]);
+const connections = ["crm", "mail"].map(name => ({ connectionId: name + "-id", name })) as never;
+const linked = { tasks, connections };
+const known: Known = {
+  ...{ linked, entries: [entryOf(savedTask({ name: "a/find", driver: "inference" }), linked)] },
+  ...{ tools: undefined, unbuilt: ["mail-id"] },
 };
+const granted = [
+  tool("find", "old/find", { kind: "task", id: "t1" }),
+  tool("get", "kv/get", { kind: "builtin", id: "b1" }, { namespace: "a" }),
+  tool("look", "crm/find", { kind: "connection", id: "crm-id", tool: "find" }),
+  tool("send", "mail/send", { kind: "connection", id: "mail-id", tool: "send" }),
+  tool("gone", "ops/gone", { kind: "task", id: "t9" }),
+  tool("odd", "ops/odd", { kind: "unresolved" }),
+];
 
-const never = (...aliases: string[]): Calls => ({ lines: new Map(), never: new Set(aliases) });
-
-const grants = (tools: ListedTaskToolsItem[], calls: Calls = never(), looked: Parameters<typeof grantsOf>[1] = known) =>
-  grantsOf({ ...taskAt("tasks/a"), tools }, looked, calls);
-
-const lines = (...args: Parameters<typeof grants>) => grants(...args).map(({ line }) => line);
+test("a grant says what it leads to, and whether it writes once the tools were read", () => {
+  const lines = (given: Known) => grantsOf(granted, given).map(({ node, line }) => [node.title, line]);
+  const same = [
+    ["ops/gone", "Does not exist"],
+    ["ops/odd", "Does not exist"],
+  ];
+  expect(lines(known)).toEqual([
+    ...[
+      ["find", "Prompt task"],
+      ["kv/get", "Built in, Pinned: namespace"],
+      ["crm/find", "crm, as look"],
+    ],
+    ...[["mail/send", "mail, broken"], ...same],
+  ]);
+  const read = { builtins: [{ id: "b1", readOnly: true }], connections: [] as object[] };
+  read.connections.push({ connectionId: "crm-id", tools: [{ name: "find", readOnly: false }] });
+  expect(lines({ ...known, tools: read as never }).slice(1, 3)).toEqual([
+    ["kv/get", "Reads, built in, Pinned: namespace"],
+    ["crm/find", "Writes, crm, as look"],
+  ]);
+});
 
 test("a grant is named by its target, with its alias where another grant has the same name", () => {
-  const find = [
-    { alias: "find", target: "a/find" },
-    { alias: "find-2", target: "b/find" },
-    { alias: "get", target: "kv/get" },
-    { alias: "other", target: "kv/get" },
-    { alias: "save", target: "kv/set" },
-  ];
-  const tasks = [taskAt("tasks/a/find"), taskAt("tasks/b/find")];
-  expect(grants(find, never(), { ...known, tasks }).map(({ name }) => name)).toEqual([
-    ...["find as find", "find as find-2", "kv/get as get", "kv/get as other", "kv/set"],
-  ]);
-});
-
-test("until the contracts are read a tool has no line, called or not", () => {
-  const tools = [
-    { alias: "get", target: "kv/get" },
-    { alias: "lookup", target: "support/lookup" },
-  ];
-  expect(lines(tools, never("get", "lookup"), { ...known, contracts: undefined })).toEqual([
-    "",
-    "Granted, never called",
-  ]);
+  const twice = [tool("one", "kv/get", { kind: "builtin", id: "b1" }), ...granted.slice(0, 2)];
+  expect(grantsOf(twice, known).map(({ name }) => name)).toEqual(["kv/get as one", "find", "kv/get as get"]);
 });

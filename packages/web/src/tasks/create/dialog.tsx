@@ -1,23 +1,25 @@
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
 import { control, FormField, invalid } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 import { kindText } from "../entries.js";
 
-import { type Kind, kinds } from "./files.js";
+import { type Kind, kinds } from "./new.js";
 import { nameError, newTaskLabel, type Taken } from "./name.js";
 
 interface Props {
   readonly set: string;
   readonly taken: Taken;
+  /** Why no task can be created now, if none can: what was typed waits in the dialog. */
+  readonly waiting: ReactNode;
   readonly onCreate: (name: string, kind: Kind) => void;
   /** Hears of the dialog closed, by Escape too. */
   readonly onClose: () => void;
 }
 
 /** Asks for a new task's name and kind. The name's error shows once something was typed; until then Create is just off. */
-export function NewTaskDialog({ set, taken, onCreate, onClose }: Props) {
+export function NewTaskDialog({ set, taken, waiting, onCreate, onClose }: Props) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
   const [name, setName] = useState<string>();
@@ -37,7 +39,7 @@ export function NewTaskDialog({ set, taken, onCreate, onClose }: Props) {
         className="flex flex-col gap-3"
         onSubmit={event => {
           event.preventDefault();
-          if (error === undefined) {
+          if (error === undefined && !waiting) {
             box.current?.close();
             onCreate(name ?? "", kind);
           }
@@ -48,7 +50,8 @@ export function NewTaskDialog({ set, taken, onCreate, onClose }: Props) {
         </h2>
         {nameField(name ?? "", name === undefined ? undefined : error, setName)}
         {kindField(kind, setKind)}
-        {buttons(error !== undefined, () => box.current?.close())}
+        {waiting}
+        {buttons(error !== undefined || Boolean(waiting), () => box.current?.close())}
       </form>
     </dialog>
   );

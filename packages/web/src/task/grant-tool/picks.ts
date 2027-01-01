@@ -2,24 +2,24 @@ import { useState } from "react";
 
 import type { Offered } from "./offered.js";
 
-const isOn = (offered: readonly Offered[], target: string) =>
-  offered.some(each => each.target === target && each.off === undefined);
+const isOn = (offered: readonly Offered[], id: string) =>
+  offered.some(each => each.id === id && each.off === undefined);
 
-/** The `targets` picked that can still be granted: the same list while all can. */
-export function stillPicked(targets: readonly string[], offered: readonly Offered[]) {
-  return targets.every(target => isOn(offered, target)) ? targets : targets.filter(target => isOn(offered, target));
+/** The `ids` picked that can still be granted: the same list while all can. */
+export function stillPicked(ids: readonly string[], offered: readonly Offered[]) {
+  return ids.every(id => isOn(offered, id)) ? ids : ids.filter(id => isOn(offered, id));
 }
 
 /** What was picked, in that order, of what is `offered`: what goes off is dropped, and not picked when it is back. */
 export function usePicks(offered: readonly Offered[]) {
   const [picks, setPicks] = useState<readonly string[]>([]);
-  const targets = stillPicked(picks, offered);
-  if (targets !== picks) {
-    setPicks(targets);
+  const ids = stillPicked(picks, offered);
+  if (ids !== picks) {
+    setPicks(ids);
   }
-  const picked = targets.flatMap(target => offered.find(each => each.target === target) ?? []);
-  const onToggle = (target: string) => {
-    setPicks(targets.includes(target) ? targets.filter(each => each !== target) : [...targets, target]);
+  const picked = ids.flatMap(id => offered.find(each => each.id === id) ?? []);
+  const onToggle = (id: string) => {
+    setPicks(ids.includes(id) ? ids.filter(each => each !== id) : [...ids, id]);
   };
   return { picked, onToggle };
 }

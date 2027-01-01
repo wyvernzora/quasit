@@ -5,34 +5,14 @@ import { Arrow } from "../overview/arrow.js";
 import { Box } from "../overview/box.js";
 import { BoxColumn } from "../overview/column.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
-import type { Problem } from "../settings/document.js";
 import { StartBox } from "../overview/start-box.js";
 import { shortName } from "../tasks/sets.js";
-import { kindText, type TaskEntry, type TaskRow } from "../tasks/entries.js";
+import { kindText, type TaskEntry } from "../tasks/entries.js";
 
-import { GrantToTask } from "./grant-to-task/button.js";
 import { GrantTool } from "./grant-tool/button.js";
-import { callsOf } from "./may-call/calls.js";
-import { MayCallColumn, MayCallHeading } from "./may-call/column.js";
-import { useGrantEdits } from "./may-call/edits.js";
-import { grantsOf } from "./may-call/grants.js";
-import type { useManifestFile } from "./manifest/file.js";
+import { MayCallColumn } from "./may-call/column.js";
 import { NewWorkflow } from "./new-workflow.js";
-import type { TaskReads } from "./reads.js";
-
-interface Props {
-  readonly row: TaskRow;
-  readonly tasks: readonly TaskEntry[];
-  /** The commit the tasks were read at, when the server runs one. */
-  readonly commit: string | undefined;
-  /** How many of the draft's files are the task's, none while the draft has no changes. */
-  readonly changed: number | undefined;
-  /** The settings' problems, which say which connections are broken. */
-  readonly problems: readonly Problem[];
-  readonly reads: TaskReads;
-  /** The task's `task.yaml`, none for a task whose files are not listed. */
-  readonly file: ReturnType<typeof useManifestFile> | undefined;
-}
+import type { TaskView } from "./view.js";
 
 const heading = "text-[13px] font-bold text-ink-2";
 
@@ -40,13 +20,11 @@ const heading = "text-[13px] font-bold text-ink-2";
  * What starts the task, the workflows that start or poll it, the failure settings and the tasks that call it, then the
  * task itself, then what it may call, in three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
  */
-export function TaskOverview({ row, tasks, commit, changed = 0, problems, reads: { contracts, check }, file }: Props) {
-  const { task, starters } = row;
+export function TaskOverview({ view }: { readonly view: TaskView }) {
+  const { row, mark } = view;
+  const { starters } = row;
   const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
-  const calls = callsOf(task, check);
-  const edits = useGrantEdits(file);
-  const grants = grantsOf(task, { tasks, contracts: contracts.data, problems }, calls);
-  const pickerOf = usePickers();
+  const [picks, setPicks] = useState(false);
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
       <div className="flex items-center gap-2.5">
@@ -58,45 +36,36 @@ export function TaskOverview({ row, tasks, commit, changed = 0, problems, reads:
         <span />
         <h3 className={heading}>Task</h3>
         <span />
-        <MayCallHeading grants={grants} />
-        {startsColumn(row)}
+        <h3 className={heading}>May call</h3>
+        {startsColumn(view)}
         <Arrow {...(input && { above: input, below: "fixed input" })} />
-        {taskBox(task, changed > 0)}
+        {taskBox(row.task, mark)}
         <Arrow />
-        <MayCallColumn {...{ task, grants, contracts, calls, edits }} />
-        <GrantToTask {...{ task, tasks, commit }} {...pickerOf("task")}>
-          <NewWorkflow task={task.name} icon="now" small />
-        </GrantToTask>
-        <GrantTool {...{ task, tasks, contracts, file }} {...pickerOf("tool")} />
+        <MayCallColumn view={view} />
+        <div className="col-start-1 row-start-3">
+          <NewWorkflow task={row.task.name} icon="now" small />
+        </div>
+        <GrantTool view={view} open={picks} onOpen={setPicks} />
       </div>
     </Panel>
   );
 }
 
-/** Which of the overview's two pickers is open, one at a time: what is picked in one goes as the other opens. */
-function usePickers() {
-  const [shown, setShown] = useState<"task" | "tool">();
-  return (picker: "task" | "tool") => ({
-    open: shown === picker,
-    onOpen: (open: boolean) => {
-      setShown(open ? picker : undefined);
-    },
-  });
-}
-
-function startsColumn(row: TaskRow) {
+function startsColumn({ row, areWorkflowsRead }: TaskView) {
+  const nothing = areWorkflowsRead && <Box icon="off" title="Nothing starts it" sub="Unused" muted />;
   return (
     <div className="flex min-w-0 flex-col gap-1.5 self-center">
       {starts(row).length === 0 ? (
-        <Box icon="off" title="Nothing starts it" sub="Unused" muted />
+        nothing
       ) : (
         <BoxColumn items={starts(row)} render={start => <StartBox start={start} />} />
       )}
+      {!areWorkflowsRead && <Help>The workflows that start it are not read yet.</Help>}
     </div>
   );
 }
 
-function taskBox(task: TaskEntry, drafted: boolean) {
+function taskBox(task: TaskEntry, mark: TaskView["mark"]) {
   const prompt = task.driver === "inference";
   return (
     <div className="min-w-0 self-center">
@@ -104,9 +73,9 @@ function taskBox(task: TaskEntry, drafted: boolean) {
         icon={prompt ? "model" : "task"}
         title={shortName(task.name)}
         hint={task.name}
-        sub={kindText(task.driver) + (drafted ? ", changed in draft" : "")}
+        sub={kindText(task.driver) + (mark ? ", " + mark.toLowerCase() : "")}
         current
-        drafted={drafted}
+        drafted={mark !== undefined}
       />
     </div>
   );

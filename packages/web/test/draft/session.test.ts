@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { SaveRequest } from "@quasit/api/internal";
 
 import { inConflict, isDirty } from "../../src/draft/edits/state.js";
+import { markup } from "../support/markup.js";
 import { refusal } from "../support/saved-api.js";
 import { draftServer, savedTask } from "../support/saved-draft.js";
 
@@ -312,6 +313,24 @@ test("what is typed back to what is saved is saved without being sent", async ()
   await vi.advanceTimersByTimeAsync(5_000);
   await expect(session.save()).resolves.toBe(true);
   expect([server.saves, isSaved(), session.snapshot().refusal]).toEqual([[], true, undefined]);
+});
+
+test("a conflict shows each field that was typed as the two have it, and names the others that moved", async () => {
+  const get = { alias: "get", link: { spelling: "ops/get", target: { kind: "task", id: "t2" } } } as const;
+  const { server, session } = await openedSession(savedTask({ tools: [get] }));
+  const { refreshWorkspace } = await import("../../src/saved/workspace.js");
+  const { SaveState } = await import("../../src/draft/save-state.js");
+  session.edit({ tools: [{ ...get, with: { a: 1 } }] });
+  const other = { ...get, link: { ...get.link, target: { kind: "task", id: "t3" } } } as const;
+  const tools = [{ ...other, with: { a: 1 }, expected: { input: { type: "object" }, output: {} } }];
+  server.put(savedTask({ tools, description: "Theirs", versionId: "t1-2" }));
+  await refreshWorkspace();
+  await vi.advanceTimersByTimeAsync(0);
+  const html = markup(SaveState, { session });
+  const [, mine = "", current = ""] = [...html.matchAll(/<pre.*?<\/pre>/gs)].map(([text]) => text);
+  expect([mine.includes("t2"), current.includes("t3"), current.includes("expected")]).toEqual([true, true, true]);
+  expect(html).toContain("Changed only elsewhere, and kept either way: Description");
+  expect(html).not.toContain("Versions of Description");
 });
 
 test.each([

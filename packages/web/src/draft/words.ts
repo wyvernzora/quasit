@@ -21,24 +21,6 @@ export const revertFailure = (error: unknown) =>
 /** While a change is on its way to the server. */
 export const savingText = "Saving to the draft…";
 
-/**
- * The Code tab's bar for a file that can be edited: that a change is being saved, or the version the file is,
- * Published while there are no changes, else the draft, which holds the file or does not.
- */
-export function barStatus(changed: boolean, holds: boolean, saving: boolean) {
-  if (saving) {
-    return savingText;
-  }
-  if (!changed) {
-    return "Published. Editing starts a draft.";
-  }
-  return holds ? "Draft, holds this file" : "Draft, does not hold this file";
-}
-
-/** The task header's chip while the draft has changes: how many of its files are the task's. */
-export const draftChip = (changed: number) =>
-  changed > 0 ? "Draft, " + String(changed) + " changed here" : "Draft, unchanged here";
-
 /** A count of things: "1 file", "3 files". */
 export const counted = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
 

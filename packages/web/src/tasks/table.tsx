@@ -6,13 +6,13 @@ import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-t
 import { setHash, taskHash } from "../routes/hashes.js";
 import { TextLink } from "../controls/text-link.js";
 
-import type { DraftMark } from "./drafted.js";
+import type { DraftMark } from "./saved.js";
 import { setOf, shortName } from "./sets.js";
 import { kindText, startedText, type TaskRow } from "./entries.js";
 
-function taskRow(row: TaskRow, marks: Props["marks"]) {
+function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">) {
   const set = setOf(row.task.name);
-  const mark = marks?.get(row.task.path ?? "");
+  const mark = marks?.get(row.task.name);
   return (
     <DataRow key={row.task.name}>
       <Cell>
@@ -31,7 +31,7 @@ function taskRow(row: TaskRow, marks: Props["marks"]) {
         )}
       </Cell>
       <Cell>{kindText(row.task.driver)}</Cell>
-      <Cell className="break-words">{startedText(row)}</Cell>
+      <Cell className="break-words">{areWorkflowsRead ? startedText(row) : "Not read yet"}</Cell>
       <Cell className="break-words">{callersText(row.callers)}</Cell>
       {marks && <Cell>{mark === undefined ? "—" : <DraftMarkText>{mark}</DraftMarkText>}</Cell>}
     </DataRow>
@@ -51,8 +51,10 @@ function callersText(callers: readonly string[]) {
 
 interface Props {
   readonly rows: readonly TaskRow[];
-  /** What the draft makes of the tasks it holds files of, by path; none while it changes nothing. */
+  /** What the draft makes of the tasks it changes, by name; none while it changes nothing. */
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
+  /** Whether the workflows that start each were read. */
+  readonly areWorkflowsRead: boolean;
 }
 
 /**
@@ -60,7 +62,7 @@ interface Props {
  * narrowed to it, its kind, who starts it, and the tasks that call it, each by its short name;
  * and while the draft changes anything, what it makes of the task.
  */
-export function TaskTable({ rows, marks }: Props) {
+export function TaskTable({ rows, ...read }: Props) {
   return (
     <DataTable className="table-fixed">
       <TableHeader>
@@ -70,10 +72,10 @@ export function TaskTable({ rows, marks }: Props) {
           <HeadCell className="w-[10%]">Kind</HeadCell>
           <HeadCell className="w-[19%]">Started by</HeadCell>
           <HeadCell>Called by</HeadCell>
-          {marks && <HeadCell className="w-[13%]">Last changed</HeadCell>}
+          {read.marks && <HeadCell className="w-[13%]">Last changed</HeadCell>}
         </DataRow>
       </TableHeader>
-      <DataBody>{rows.map(row => taskRow(row, marks))}</DataBody>
+      <DataBody>{rows.map(row => taskRow(row, read))}</DataBody>
     </DataTable>
   );
 }

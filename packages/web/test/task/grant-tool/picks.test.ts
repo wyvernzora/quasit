@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 
 import { type Offered, taskOffered } from "../../../src/task/grant-tool/offered.js";
 import { stillPicked } from "../../../src/task/grant-tool/picks.js";
-import { taskAt } from "../../support/fake-tasks.js";
+import { savedTask } from "../../support/saved-draft.js";
 
-const [a, b, c] = ["ops/a", "ops/b", "ops/c"].map(name => taskOffered(taskAt("tasks/" + name))) as [
+const [a, b, c] = ["ops/a", "ops/b", "ops/c"].map(name => taskOffered(savedTask({ taskId: name, name }))) as [
   Offered,
   Offered,
   Offered,
@@ -12,9 +12,9 @@ const [a, b, c] = ["ops/a", "ops/b", "ops/c"].map(name => taskOffered(taskAt("ta
 
 test("a pick that goes off or is offered no more stays dropped when it comes back, the others keeping their order", () => {
   const all = [a, b, c];
-  const picks = ["ops/c", "ops/b", "ops/a"];
+  const picks = [c.id, b.id, a.id];
   const left = stillPicked(picks, [a, { ...b, off: "Would call itself" }, c]);
-  expect(left).toEqual(["ops/c", "ops/a"]);
-  expect(stillPicked(left, all)).toEqual(["ops/c", "ops/a"]);
-  expect(stillPicked(stillPicked(picks, [a, b]), all)).toEqual(["ops/b", "ops/a"]);
+  expect(left).toEqual([c.id, a.id]);
+  expect(stillPicked(left, all)).toEqual([c.id, a.id]);
+  expect(stillPicked(stillPicked(picks, [a, b]), all)).toEqual([b.id, a.id]);
 });

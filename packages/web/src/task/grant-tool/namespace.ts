@@ -9,11 +9,3 @@ export const namespaceOf = (task: string) =>
     .toLowerCase()
     .replace(/^-+/, "")
     .slice(0, maxLength);
-
-/** Whether the server's key-value tools take `namespace`. */
-export const isNamespace = (namespace: string) =>
-  /^[a-z0-9][a-z0-9-]*$/.test(namespace) && namespace.length <= maxLength;
-
-/** What a namespace may hold, for a field that holds anything else. */
-export const namespaceRule =
-  "A namespace has up to 64 lower-case letters, digits and dashes, and starts with a letter or a digit.";

@@ -5,7 +5,6 @@ import type { CheckAnswer } from "@quasit/api";
 import { ApiError } from "../../src/api/client.js";
 import { checker } from "../../src/draft/checker.js";
 import { checkBody, overlayBody, testReadiness } from "../../src/draft/check.js";
-import { editorMarks } from "../../src/task/code/problems.js";
 
 interface Sent {
   readonly body: object;
@@ -164,13 +163,6 @@ test("text typed with no check in flight is checked a second after typing pauses
   expect(sent).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(sent[1]?.body).toEqual({ overlay: { a: "x" } });
-});
-
-test("the editor marks lines only from a current answer", () => {
-  const found = { own: [{ file: "t/task.ts", line: 3, code: "x", message: "m" }], errors: 1, notes: 0, elsewhere: 0 };
-  expect(editorMarks(true, found, "t/task.ts")).toEqual([{ line: 3, column: undefined, message: "m" }]);
-  expect(editorMarks(false, found, "t/task.ts")).toEqual([]);
-  expect(editorMarks(true, found, "t/task.md")).toEqual([]);
 });
 
 test("a test waits for the draft settled for what it sends, then for a check current for the text shown", () => {

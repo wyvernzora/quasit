@@ -4,7 +4,16 @@ import type { Offered, Origin } from "../../../src/task/grant-tool/offered.js";
 import { countedSets, pickerSets, shownGroups } from "../../../src/task/grant-tool/sets.js";
 
 const item = (target: string, origin: Origin): Offered => ({
-  ...{ target, origin, title: target, name: target, line: "", writes: false },
+  ...{
+    id: target,
+    link: { spelling: target, target: { kind: "builtin" } },
+    target,
+    origin,
+    title: target,
+    name: target,
+    line: "",
+    writes: false,
+  },
 });
 
 const offered = [

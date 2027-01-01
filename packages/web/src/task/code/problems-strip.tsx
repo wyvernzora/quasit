@@ -1,104 +1,120 @@
-import type { Diagnostic } from "@quasit/api";
+import type { CheckFinding } from "@quasit/api/internal";
 
+import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
 import { ReadFailure, Reading } from "../../controls/read-failure.js";
-import { codeHash } from "../../routes/hashes.js";
-import type { TaskEntry } from "../../tasks/entries.js";
 import { TextLink } from "../../controls/text-link.js";
+import { checkWhole, type Found, placeText } from "../../draft/findings.js";
+import { tabHash } from "../../routes/hashes.js";
+import type { TaskView } from "../view.js";
 
-import {
-  diagnosticPlace,
-  elsewhereText,
-  type FilePlace,
-  isNote,
-  problemPlace,
-  stripHeading,
-  type TaskProblems,
-} from "./problems.js";
-import type { CheckRead } from "./view.js";
+import { elsewhereText, problemsHeading } from "./problems.js";
 
 interface Props {
-  readonly task: TaskEntry & { readonly path: string };
-  readonly check: CheckRead;
-  /** What the check found that is the task's own, and how many errors lie elsewhere. */
-  readonly found: TaskProblems;
-  /** How the address names one of the task's files. */
-  readonly addressOf: (name: string) => string | undefined;
-  /** Shows a place of the file the address is about to name, or names already. */
-  readonly onGo: (place: FilePlace) => void;
-}
-
-interface RowProps extends Pick<Props, "task" | "addressOf" | "onGo"> {
-  readonly diagnostic: Diagnostic;
+  readonly view: TaskView;
+  /** Shows a line of the code. */
+  readonly onGo: (line: number) => void;
 }
 
 /**
- * One problem as the design's strip lists it: its icon, "Error" or "Note", where it is and the server's message, as a
- * link to its file.
+ * The Problems strip under the code: what the check of the draft found of the task, each a link to its field, then how
+ * many errors lie in other tasks; or that the check goes on, or that the last one was not of this task.
  */
-function ProblemRow({ diagnostic, task, addressOf, onGo }: RowProps) {
-  const note = isNote(diagnostic);
-  const place = problemPlace(diagnostic, task.path);
-  const words = (
-    <>
-      <strong>{note ? "Note" : "Error"}</strong>{" "}
-      <span className="font-mono text-[12.5px]">{diagnosticPlace(diagnostic, task.path)}</span> {diagnostic.message}
-    </>
-  );
-  return (
-    <div className="flex min-h-[30px] flex-wrap items-center gap-2">
-      <Icon name={note ? "broken" : "failed"} className={note ? "text-warn" : "text-bad"} />
-      <TextLink
-        href={codeHash(task.name, addressOf(place.name))}
-        className="font-medium no-underline"
-        onClick={() => {
-          onGo(place);
-        }}
-      >
-        {words}
-      </TextLink>
-    </div>
-  );
-}
-
-/**
- * The Problems strip under the code: what `POST /check` found that is the task's own, then a muted row for the errors
- * elsewhere in the workspace; or that it is being read, or why it could not be, with a button that checks again. Over
- * an answer for other text than is shown it says the check is being read, or nothing when nothing is, never a count. A
- * row opens the file it names at its line.
- */
-export function ProblemsStrip({ task, check, found, addressOf, onGo }: Props) {
-  const heading = stripHeading(check.current, found);
-  const failed =
-    check.error === undefined ? undefined : check.off ? (
-      <p role="alert" className="text-bad">
-        {check.error}
-      </p>
-    ) : (
-      <ReadFailure what={check.what ?? "The check"} error={check.error} onRetry={check.reload} />
-    );
+export function ProblemsStrip({ view, onGo }: Props) {
+  const { found, ofWorkspace, failures, isAsked } = view.faults;
+  const onCheck = () => void checkWhole(view.session.task.taskId);
   return (
     <section
       aria-label="Problems"
       className="flex max-h-[132px] flex-none flex-col gap-0.5 overflow-auto border-t border-rule bg-muted px-3 pt-[7px] pb-2"
     >
-      {check.data === undefined ? (
-        (failed ?? <Reading what="The check" error={undefined} onRetry={check.reload} />)
-      ) : (
-        <>
-          {heading !== undefined && <h3 className="text-[13px] font-bold text-ink-2">{heading}</h3>}
-          {check.reading && <Reading what="The check" error={undefined} onRetry={check.reload} />}
-          {found.own.map((diagnostic, index) => (
-            <ProblemRow key={index} {...{ diagnostic, task, addressOf, onGo }} />
-          ))}
-          {found.elsewhere > 0 && (
-            <p className="flex min-h-[30px] items-center gap-2 text-muted-foreground">
-              <Icon name="info" />
-              {elsewhereText(found.elsewhere)}
-            </p>
-          )}
-        </>
+      {failures.map(failure => (
+        <ReadFailure key={failure.error} what="The check" {...failure} />
+      ))}
+      {ofWorkspace.map(workspaceProblem)}
+      {(found.state === "reading" || isAsked) && <Reading what="The check" error={undefined} onRetry={onCheck} />}
+      {found.state === "unchecked" && !isAsked && (
+        <p className="flex min-h-[30px] flex-wrap items-center gap-2 text-muted-foreground">
+          The last check was not of this task as it is now.
+          <ConsoleButton small onClick={onCheck}>
+            Check
+          </ConsoleButton>
+        </p>
       )}
+      {found.state === "found" && <FoundProblems {...{ found, view, onGo }} />}
     </section>
+  );
+}
+
+/** What is wrong with no task alone, which is told on the page of each, since it can keep all of them from being saved. */
+const workspaceProblem = (finding: CheckFinding) => (
+  <p key={finding.code} className="flex min-h-[30px] items-center gap-2">
+    <Icon name="failed" className="text-bad" />
+    <span>
+      <strong>Error of the workspace</strong> {finding.message}.
+      {finding.code === "ambiguous_names" && " Nothing is saved until one of them has another name."}
+    </span>
+  </p>
+);
+
+function FoundProblems({ found, view, onGo }: Props & { readonly found: Extract<Found, { readonly state: "found" }> }) {
+  const { findings, omittedFindings } = found.report;
+  const count = findings.length + omittedFindings;
+  const { taskId } = view.session.task;
+  return (
+    <>
+      <h3 className="text-[13px] font-bold text-ink-2">{problemsHeading(count, 0)}</h3>
+      {findings.map((finding, index) => (
+        <ProblemRow key={index} {...{ finding, taskId, onGo }} />
+      ))}
+      {[...omittedText(omittedFindings), ...reasonsOf(found, view), ...elsewhereTexts(found.elsewhere)].map(text => (
+        <p key={text} className="flex min-h-[30px] items-center gap-2 text-muted-foreground">
+          <Icon name="info" />
+          {text}
+        </p>
+      ))}
+    </>
+  );
+}
+
+const omittedText = (count: number) => (count > 0 ? [String(count) + " more are not shown."] : []);
+const elsewhereTexts = (count: number) => (count > 0 ? [elsewhereText(count)] : []);
+
+/** Why a task without a finding can still not be used, or was not checked whole. */
+function reasonsOf({ report }: Extract<Found, { readonly state: "found" }>, { linked }: TaskView) {
+  const blocking = report.blockedBy.map(taskId => linked.tasks.get(taskId)?.name ?? taskId);
+  return [
+    ...(blocking.length > 0 ? ["It cannot be used while these tasks it calls cannot: " + blocking.join(", ")] : []),
+    ...(report.unresolved.length > 0
+      ? ["Not asked for their tools: the connections of " + report.unresolved.map(({ alias }) => alias).join(", ")]
+      : []),
+    ...(report.verdict === "incomplete" ? ["Not all of it could be checked."] : []),
+  ];
+}
+
+interface RowProps extends Pick<Props, "onGo"> {
+  readonly finding: CheckFinding;
+  readonly taskId: string;
+}
+
+/** One problem: where it is and what the check says, as a link to its line of the code or to the overview's fields. */
+function ProblemRow({ finding, taskId, onGo }: RowProps) {
+  const { field, line = 1, alias, message } = finding;
+  return (
+    <div className="flex min-h-[30px] flex-wrap items-center gap-2">
+      <Icon name="failed" className="text-bad" />
+      <TextLink
+        href={tabHash(taskId, field === "source" ? "code" : "overview")}
+        className="font-medium no-underline"
+        onClick={() => {
+          if (field === "source") {
+            onGo(line);
+          }
+        }}
+      >
+        <strong>Error</strong> <span className="font-mono text-[12.5px]">{placeText(finding)}</span>{" "}
+        {(alias === undefined ? "" : alias + ": ") + message}
+      </TextLink>
+    </div>
   );
 }

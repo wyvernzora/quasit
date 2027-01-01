@@ -1,4 +1,4 @@
-import { isMap, parseDocument, type ParsedNode, type YAMLError, type YAMLMap } from "yaml";
+import { isMap, parseDocument, type YAMLMap } from "yaml";
 
 /** The text of a `task.yaml` with one part changed, or why that part cannot be changed but by editing the text. */
 export type Edited = { readonly text: string } | { readonly refusal: string };
@@ -16,37 +16,6 @@ export interface Manifest<Part> {
 }
 
 const parse = (source: string) => parseDocument(source, { stringKeys: true, schema: "core", resolveKnownTags: false });
-
-/**
- * The line of the first problem. One indented too far is reported from the value before it on, whose key it seems a part
- * of, and one of a text that ends too early at its end, past any blank lines.
- */
-function lineOf(source: string, [first, ...others]: readonly YAMLError[]) {
-  const joined = others.find(({ code, pos }) => code === "MULTILINE_IMPLICIT_KEY" && pos[0] === first?.pos[0]);
-  const line = (joined?.linePos?.[1] ?? first?.linePos?.[0])?.line ?? 1;
-  return source
-    .split("\n")
-    .slice(0, line)
-    .join("\n")
-    .replace(/[ \t\r\n]+$/, "")
-    .split("\n").length;
-}
-
-/** The mapping, list or scalar `source` holds, if any, or the `line` that keeps the server from reading it. */
-export function contentOf(source: string): { readonly line?: number; readonly contents: ParsedNode | null } {
-  const { errors, warnings, contents } = parse(source);
-  const problems = [...errors, ...warnings];
-  return problems.length > 0 ? { line: lineOf(source, problems), contents: null } : { contents };
-}
-
-/** What a text that can be read holds, or nothing when it has an alias, which the server refuses. */
-export function valueOf(source: string): unknown {
-  try {
-    return parse(source).toJS({ maxAliasCount: 0 });
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * The manifest in `source`, read as the server reads one, with the part `partOf` finds in it, or why it has none to

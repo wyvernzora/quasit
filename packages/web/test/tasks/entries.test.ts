@@ -3,18 +3,7 @@ import { expect, test } from "vitest";
 import type { ListedTask } from "@quasit/api";
 
 import type { Workflow } from "../../src/settings/document.js";
-import { entriesOf } from "../../src/tasks/drafted.js";
-import {
-  calledBy,
-  failureTask,
-  rowInView,
-  shows,
-  startedBy,
-  type TaskEntry,
-  taskRows,
-  type Usage,
-} from "../../src/tasks/entries.js";
-import { answerOf } from "../support/fake-tasks.js";
+import { calledBy, failureTask, shows, startedBy, taskRows, type Usage } from "../../src/tasks/entries.js";
 import { settingsOf } from "../support/settings.js";
 
 const task = (name: string, targets: string[] = []): ListedTask => ({
@@ -23,14 +12,6 @@ const task = (name: string, targets: string[] = []): ListedTask => ({
   description: "",
   path: "tasks/" + name,
   tools: targets.map(target => ({ alias: target.slice(target.lastIndexOf("/") + 1), target })),
-});
-
-/** The entry of the task `name`, which does not load. */
-const unloaded = (name: string): TaskEntry => ({
-  name,
-  path: "tasks/" + name,
-  description: "new/task.yaml: Invalid YAML",
-  tools: [],
 });
 
 const workflow = (id: string, name: string, extra: Partial<Workflow> = {}): Workflow => ({
@@ -81,17 +62,4 @@ test("the failure task is the one the server settings name, and none when they n
   expect(failureTask(settingsOf({ server: { onFailure: "s/notify" } }))).toBe("s/notify");
   expect(failureTask(settingsOf({ server: {} }))).toBeUndefined();
   expect(failureTask(undefined)).toBeUndefined();
-});
-
-test("an address leads to the task of its name, whether it loads or not, or to nothing", () => {
-  const answer = answerOf([task("ops/a"), task("solo")], {
-    path: "tasks/ops/deep/new",
-    message: "tasks/ops/deep/new/task.yaml: Invalid YAML",
-  });
-  const rows = taskRows(entriesOf(answer), undefined, []);
-  expect(rowInView(rows, "ops/a")?.task).toBe(answer.tasks[0]);
-  expect(rowInView(rows, "ops/deep/new")?.task).toEqual(unloaded("ops/deep/new"));
-  expect(["a", "new", "ops", "ops/deep", "tasks/solo"].map(name => rowInView(rows, name))).toEqual(
-    Array(5).fill(undefined),
-  );
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { addressOf, lineIn, publishedTexts, shownFile, taskFiles } from "../../../src/task/code/files.js";
+import { taskFiles } from "../../../src/task/code/files.js";
 import { answerOf, taskAt } from "../../support/fake-tasks.js";
 
 const directory = "tasks/helpdesk/triage";
@@ -43,12 +43,6 @@ test("a task the draft adds inside the directory takes its files along, and a de
   ]);
 });
 
-test("Published's texts are unknown until read, and none when they could not be, so the draft's still show", () => {
-  expect(publishedTexts({})).toBeUndefined();
-  expect(publishedTexts({ error: "invalid" })).toEqual({});
-  expect(publishedTexts({ data: { files: published }, error: "invalid" })).toBe(published);
-});
-
 test("a file has the draft's text over Published's, which a change back to it is told by", () => {
   const [implementation, manifest] = files({ "tasks/helpdesk/triage/task.ts": "t2" });
   expect(implementation).toEqual({
@@ -62,24 +56,4 @@ test("a file has the draft's text over Published's, which a change back to it is
   expect(manifest).toMatchObject({ text: "y", holds: false, published: "y" });
   const added = files({ "tasks/helpdesk/triage/cases/new.json": "{}" }).find(({ name }) => name === "cases/new.json");
   expect(added).toMatchObject({ holds: true, published: undefined });
-});
-
-test("the address names any file but the implementation, which is shown when it names none", () => {
-  const own = files();
-  expect(shownFile(own, undefined)?.name).toBe("task.ts");
-  expect(shownFile(own, "cases/late.json")?.name).toBe("cases/late.json");
-  expect(shownFile(own, "cases/gone.json")).toBeUndefined();
-  expect(addressOf(own, "task.ts")).toBeUndefined();
-  expect(addressOf(own, "task.yaml")).toBe("task.yaml");
-  const prompt = files({ "tasks/helpdesk/triage/task.ts": null, "tasks/helpdesk/triage/task.md": "p" });
-  expect(addressOf(prompt, "task.md")).toBeUndefined();
-  expect(shownFile(prompt, undefined)?.name).toBe("task.md");
-});
-
-test("a line asked for is shown in its own file only", () => {
-  const manifest = shownFile(files(), "task.yaml");
-  expect(lineIn(manifest, { name: "task.yaml", line: 8 })).toBe(8);
-  expect(lineIn(manifest, { name: "task.ts", line: 8 })).toBeUndefined();
-  expect(lineIn(manifest, undefined)).toBeUndefined();
-  expect(lineIn(undefined, { name: "task.ts", line: 8 })).toBeUndefined();
 });

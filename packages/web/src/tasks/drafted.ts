@@ -1,8 +1,8 @@
-import { deletesTask, ownerCounts } from "../draft/overlay.js";
+import { deletesTask } from "../draft/overlay.js";
 import type { DraftFiles } from "../draft/server.js";
 import { loadErrorText } from "../task/code/problems.js";
 
-import { directoryOf, nameAt } from "./directory.js";
+import { nameAt } from "./directory.js";
 import type { TaskEntry, TasksAnswer } from "./entries.js";
 import { setOf } from "./sets.js";
 import type { WorkingTasks } from "./working.js";
@@ -39,34 +39,5 @@ export function owningTasks(tasks: Read, files: DraftFiles) {
 /** The directories that decide which files are a task's, with those whose manifest the draft holds. */
 export const owningPaths = ({ data, published }: Read) => pathsOf([...entriesOf(published), ...entriesOf(data)]);
 
-/** The directory of the task `name` when the draft deletes it. */
-export function deletedPath(name: string, files: DraftFiles) {
-  const path = directoryOf(name);
-  return deletesTask(files, path) ? path : undefined;
-}
-
-/** What the list and the pages show, and the draft's marks on it; none until any tasks were read. */
-export function shownTasks({ data, published }: Read, files: DraftFiles) {
-  const tasks = entriesOf(data);
-  return data && { tasks, marks: draftMarks(files, tasks, published) };
-}
-
 /** Whether the draft adds the task at `path`, Published having none there, not even one that does not load. */
 export const isAdded = (published: TasksAnswer, path: string) => !pathsOf(entriesOf(published)).includes(path);
-
-export type DraftMark = "In draft" | "Changed in draft";
-
-/**
- * What the draft makes of each task it holds files of, by path: changed when Published has it, else, or while that is
- * unknown, only that it is in the draft; none at all while the draft changes nothing.
- */
-export function draftMarks(files: DraftFiles, tasks: readonly TaskEntry[], published: Read["published"]) {
-  if (files.size === 0) {
-    return undefined;
-  }
-  const deployed = new Set(pathsOf(entriesOf(published)));
-  const owners = ownerCounts(files, pathsOf(tasks)).keys();
-  return new Map(
-    [...owners].map((path): [string, DraftMark] => [path, deployed.has(path) ? "Changed in draft" : "In draft"]),
-  );
-}

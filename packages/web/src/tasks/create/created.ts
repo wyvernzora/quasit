@@ -1,4 +1,4 @@
-import { isConflict } from "../../draft/server.js";
+import { isOutrun } from "../../draft/save.js";
 import { writeFailure } from "../../draft/words.js";
 import { setOf, shortName } from "../sets.js";
 
@@ -31,6 +31,6 @@ export function createdText(task: string) {
 
 /** Why `task` is not in the draft, which the page does not send again. */
 export const refusedCreation = (task: string, error: unknown) =>
-  isConflict(error)
+  isOutrun(error)
     ? "The draft was changed elsewhere, and the task " + shortName(task) + " was not created."
     : writeFailure(error);

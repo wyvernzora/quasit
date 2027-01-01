@@ -1,4 +1,4 @@
-export const lineStart = (source: string, at: number) => source.slice(0, at).lastIndexOf("\n") + 1;
+const lineStart = (source: string, at: number) => source.slice(0, at).lastIndexOf("\n") + 1;
 
 /** Where the line after the one `at` is on starts, or the end of a text whose last line it is. */
 export function lineEnd(source: string, at: number) {
@@ -19,7 +19,7 @@ export function withoutLines(source: string, start: number, end: number) {
 }
 
 /** The line break of a text, which its first line ends in. */
-export const lineBreakOf = (source: string) => /\r?\n/.exec(source)?.[0] ?? "\n";
+const lineBreakOf = (source: string) => /\r?\n/.exec(source)?.[0] ?? "\n";
 
 /** Put `line` in at the line that starts `at`, or after a last line without a line break, then without one itself. */
 export function withLine(source: string, at: number, line: string) {

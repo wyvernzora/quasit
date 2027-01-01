@@ -117,10 +117,10 @@ test("an answer for an older state of the draft is dropped, also when it comes l
 });
 
 test("a manifest that stops loading leaves every other task current, and is a task again once repaired", async () => {
-  const { shownTasks } = await import("../../src/tasks/drafted.js");
+  const { entriesOf } = await import("../../src/tasks/drafted.js");
   server.held = { version: 1, overlay: change };
   const { loadDraft, typed, workingState } = await page();
-  const rows = () => shownTasks(workingState(), new Map())?.tasks.map(({ name, description }) => [name, description]);
+  const rows = () => entriesOf(workingState().data).map(({ name, description }) => [name, description]);
   await loadDraft();
   requests[0]?.answer("tasks/a", "tasks/b");
   requests[1]?.answer("tasks/a", "tasks/b");
@@ -139,7 +139,7 @@ test("a manifest that stops loading leaves every other task current, and is a ta
   await pause();
   requests[3]?.answer("tasks/a", "tasks/b");
   await settle();
-  expect(rows()?.map(([name]) => name)).toEqual(["a", "b"]);
+  expect(rows().map(([name]) => name)).toEqual(["a", "b"]);
 });
 
 test("what describes the deployed commit is told no tasks while one of them does not load", async () => {
