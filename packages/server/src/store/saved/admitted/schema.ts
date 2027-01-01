@@ -3,8 +3,9 @@ import type { Queryable } from "../../queryable.js";
 
 /**
  * What each run of saved versions was admitted by. The selectors are JSON text as it was written, and each column
- * beside them repeats what a key or a question needs of them. Nothing of a row ever changes but that its deletion is
- * planned, in epoch milliseconds, after which the library's rows of the run go before this one does.
+ * beside them repeats what a key or a question needs of them. Nothing of a row ever changes but two times, in epoch
+ * milliseconds: when it was seen that the run has ended, in the transaction that stored its failure if it has one, and
+ * that its deletion is planned, after which the library's rows of the run go before this one does.
  *
  * A row keeps all that the run is proven by: the activation, the settings and the evidence by themselves, and the whole
  * snapshot by the membership of its root. Without an activation the run is a test. Only whoever asked for a run
@@ -26,6 +27,7 @@ CREATE TABLE IF NOT EXISTS quasit_run_admission (
   selectors bytea NOT NULL CHECK (octet_length(selectors) <= ${String(maxSelectorsBytes)}),
   admitted_at double precision NOT NULL,
   deletion_planned_at double precision,
+  ended_seen_at double precision,
   CONSTRAINT quasit_run_admission_is_test
     CHECK (activation_id IS NOT NULL OR (origin = 'request' AND workflow_id IS NULL)),
   CONSTRAINT quasit_run_admission_has_case CHECK (case_id IS NULL OR activation_id IS NULL),
@@ -40,6 +42,7 @@ CREATE INDEX IF NOT EXISTS quasit_run_admission_root ON quasit_run_admission (sn
 CREATE INDEX IF NOT EXISTS quasit_run_admission_settings ON quasit_run_admission (settings_id);
 CREATE INDEX IF NOT EXISTS quasit_run_admission_validation ON quasit_run_admission (validation_id);
 CREATE INDEX IF NOT EXISTS quasit_run_admission_workflow ON quasit_run_admission (workflow_id);
+CREATE INDEX IF NOT EXISTS quasit_run_admission_end_unseen ON quasit_run_admission (run_id) WHERE ended_seen_at IS NULL;
 `;
 
 /** One simple query, so Postgres applies it in one implicit transaction if the caller has none. */

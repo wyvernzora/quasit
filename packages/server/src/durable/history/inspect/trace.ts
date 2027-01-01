@@ -43,7 +43,8 @@ export interface RunTrace {
   readonly incomplete: readonly Incompleteness[];
 }
 
-const endedStatuses = ["SUCCESS", "ERROR", "CANCELLED", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"];
+/** Those of a run that has ended. A status that is not known here says neither. */
+export const endedStatuses: readonly string[] = ["SUCCESS", "ERROR", "CANCELLED", "MAX_RECOVERY_ATTEMPTS_EXCEEDED"];
 
 /**
  * Opens each step for its own place. Rejects with a `RecordRefusal` if one does not open, and before the next step once
