@@ -46,8 +46,7 @@ sidebar**, at the sidebar's foot, folds it to its icons, without the count, and 
 `localStorage` keeps the choice across a reload.
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Any
-other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds, some of it only until the page
-shows [another commit](#the-deployed-commit); the notifications and the draft's review are drawn only while
+other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications and the draft's review are drawn only while
 shown, the notifications' filter being in the address and their runs in what the sidebar's count
 reads.
 Every request the page sends, a write as much as a read, fails when no whole answer has come in 70
@@ -60,32 +59,27 @@ shows its screen again.
 The page shows every text it receives as text: it builds no markup, link or code from a task, a run or
 a message.
 
-The header starts with the version the page shows, read from `GET /commit` when the page loads and
-[followed](#the-deployed-commit) from then on: **Published** and the first seven characters of the commit the server runs, or **Working
-tree** when the server reads a working tree and so runs no commit. While [the draft](#the-draft)
-changes any file it shows instead the draft's violet dot, **Draft** and how many files it changes,
-"3 changed files", in a dashed violet border, and a dashed violet rule runs along the top of the
-screen's container. While a write or a revert of the draft could not be stored, the button shows the
-failure mark and, in red, "Change not saved" or "Revert not stored". It opens a menu, **Version**:
-Published, with the commit's first seven characters and the day and time it was made, "c41a9e2, 12
-Dec, 17:05"; then, on a server that keeps a draft, why a write or a revert could not be stored, with
-**Try again**; then, under **Changed in the draft**, a row per task of the working state that owns
-changed files, by the rule that decides which task a file belongs to, with "1 file" or "3 files" at
-the right, linking to its Code tab; the files no task owns as one **Other files** row; and **Revert all
-changes…**. Without changes it says "No changes. Editing a task's code starts a draft." A server
-that keeps no draft shows Published alone. The draft is read again each time the menu opens, and
-while no tasks could be read it says why, with **Try again**. The menu stays within the window: its rows scroll
-and **Revert all changes…** stays under them. Arrow keys, Home and End move between the menu's
-links and buttons, a confirm's buttons included, and Escape or a click outside closes it. Beside it,
-while the draft changes any file, **Review**, solid violet, opens the
-[draft's review](#draft-review). Then comes a box to ask for a change to the code, disabled and marked
+The header starts with the version the page shows, by the [saved tasks](#saved-tasks): **Published**
+and under it "Version 4, 12 Dec, 17:05", the number of what is live among all that was published or
+rolled back to, with the time that it became so, the year added in another one; or "Nothing
+published yet". A change of the settings is no other version. While the Draft changes any task it
+shows instead the draft's violet dot, **Draft** and how many tasks it changes, "3 changed tasks", in
+a dashed violet border, and a dashed violet rule runs along the top of the screen's container. Tasks
+are compared by what they hold, so a text that was typed back is no change. A case counts for its
+task and is compared by its version, so one that was typed back still counts. When the Draft or what
+is live could not be read, the button shows the failure mark and, in red, "Draft not read", or
+"Version not read", beside what was read before too, and never a draft without changes. It opens
+**Version**: Published, with the same line; then the number of changed tasks where the button tells of
+a failure in its place; then why the Draft or what is live could not be read, with
+**Try again**, or "No changes. Editing a task’s code starts a draft." Escape or a click outside closes
+it. Beside it, while the Draft changes any task or could not be read, **Review**, solid violet, opens
+the [draft's review](#draft-review). Then comes a box to ask for a change to the code, disabled and marked
 **Planned**, since asking is not available yet. On the right, when [`GET /settings`](../server/README.md#settings) lists
 problems, a warning button counts them ("1 problem", "2 problems") and opens the
 [notifications](#notifications) narrowed to them. With no problem it shows nothing. The count comes
 from the settings document, read when the page loads and when the [notifications](#notifications),
 the [workflows](#workflows), the [tasks](#tasks), the [runs](#runs), the
-[connections](#connections) or the [draft's review](#draft-review) are opened, and when the page
-shows [another commit](#the-deployed-commit).
+[connections](#connections) or the [draft's review](#draft-review) are opened.
 
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
 the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
@@ -105,21 +99,17 @@ conversation on a run's page, which has its own rules in `src/page.css`.
 
 ### The deployed commit
 
-The page follows the commit the server runs without a reload. A draft with changes keeps the commit
-it was made on through a pull, so reading it does not tell that another was deployed: every read of
-the draft is followed by a read of `GET /commit` begun after it, which reads of the draft that end
-while one is in flight share. The answer to a write or a revert, which names the commit the draft is
-on, is followed by one only when that is not the commit the page shows. The commit is read one read
-at a time, so an older answer never replaces a newer one. When it answers another
-commit, the page shows that one and reads again all it had read at the old one: the header's
-version, the settings document with its problems, and every screen, each made anew, with the tasks,
-an open task's files, check and history, and the files kept of each commit. A publish from this page,
-one from another window and a pull so all end alike, the last two at the page's next read of the
-draft: nothing asks on a timer. A screen made anew drops what it held inside it, such as an open
-drawer with a connection's typed secret, a new workflow's form or a list's filters. What the console keeps when another screen is shown
-is not a screen's and stays: the draft's texts, and a saved workflow's form with what was typed into
-it. An answer with the same commit changes nothing, and so does
-a read that fails, which the next read of the draft tries again.
+The screens that still go by the workspace's files follow the commit the server runs without a
+reload. A draft with changes keeps the commit it was made on through a pull, so reading it does not
+tell that another was deployed: every read of the draft is followed by a read of `GET /commit` begun
+after it, which reads of the draft that end while one is in flight share. The answer to a write or a
+revert, which names the commit the draft is on, is followed by one only when that is not the commit
+known. The commit is read one read at a time, so an older answer never replaces a newer one. An
+answer with the same commit changes nothing, and so does a read that fails, which the next read of
+the draft tries again.
+
+Another commit, another Draft or another version makes no screen anew, since somebody can be typing
+in it. Each screen reads again what it shows.
 
 ## The draft
 
@@ -130,9 +120,7 @@ always shows the working state, Published with the draft's changes over it. A dr
 clean, the same as none. A server without a draft answers its routes `404`, or `403`
 `publish_off`, and the console's code is then read-only.
 
-The draft is read when the page loads, again when a task's page or the [review](#draft-review) opens
-and each time the header's menu opens, except while something typed or reverted is not stored or a
-publish or a rebase is in flight, which reads it itself. Answers apply in the order their
+The draft is read when a task's page opens, except while something typed or reverted is not stored. Answers apply in the order their
 reads began, so an older answer never replaces a newer one or what a write answered since; a read
 that fails keeps what was read before.
 
@@ -149,13 +137,13 @@ file out of the draft. Typing a character and taking it back costs one write, wh
 draft already held; over a clean draft it stores one without files, which is still clean. Two windows that type in the same file each hold it as their own, and the one whose write is
 answered last wins it, a put-back included; a file only the other window typed in is left as it is.
 A write refused or not answered keeps every text and revert, says why with **Try again** in the Code
-tab's bar and the header's menu, marks the header's button, and sends nothing more until the next
+tab's bar, and sends nothing more until the next
 change or **Try again**, so a server that keeps refusing gets one request for each. After a write
 whose answer was lost, **Try again** writes over the version last answered; when the lost write was
 applied that is refused with `409`, and the page's texts are written over the draft it then reads. A
 read that finds the server keeps no draft any more leaves no draft: no files, nothing to send and
-no draft words. While anything typed or reverted is not stored, a pause pending, a write in flight
-or a failure standing, closing or reloading the page asks first.
+no draft words. Closing or reloading the page asks first while anything typed is not saved that a
+screen told [`setPending`](#saved-tasks) of, which the Code tab does not do yet.
 
 A file belongs to the nearest task of the working state that holds it: Published's tasks, each one
 whose `task.yaml` the draft holds, and so each one it adds and each one it deletes, which still owns
@@ -166,33 +154,30 @@ page of a task the draft deletes, asks "Revert <task> to Published? Its 1 change
 the published version. This cannot be undone." with **Revert task** and **Cancel**. It is not offered while Published's
 tasks could not be read, as nobody knows then what a revert would leave. For a task only the draft has, which the
 revert removes, it asks "Remove <task> from the draft? It is not published, so its 2 files are lost.
-This cannot be undone." **Revert all
-changes…**, in the header's menu and on the [review](#draft-review), asks "Revert every change? The draft's 3 changed files are
-discarded. This cannot be undone." with **Revert all** and **Cancel**. Confirmed, a
+This cannot be undone." No screen offers to revert every change. Confirmed, a
 revert drops the page's texts it covers, waits for a write in flight to be answered, reads the
 draft, takes out of what it read every file of the task, or every file, lays the page's other texts
 over it and writes that over the version read, never a deletion of the draft; a file another window
 added to the task meanwhile goes too, and after a `409` it reads and writes once more, a second
 refusal being a failure. Only once it is stored does the toast say "Reverted <task> to Published.",
-"Removed <task> from the draft." or "Reverted all changes." A revert that could not be stored stays pending, is shown as reverted,
-and says so in the header, the menu and the Code tab's bar with **Try again**, which reads and
+or "Removed <task> from the draft." A revert that could not be stored stays pending, is shown as reverted,
+and says so in the Code tab's bar with **Try again**, which reads and
 writes it again with the texts typed meanwhile. A write in flight when a revert is confirmed may
 already have stored a file the revert covers, which the revert then takes out; refused with a `409`,
 it is written again without the text typed into that file. Nothing typed into the files the revert
 covers before it is confirmed is sent after it, and text typed while it runs, the same text
 included, is written as soon as it is answered. The editor then shows Published's text, its history
 dropped, so Undo does not bring the change back. After **Cancel**, focus goes back to the button
-that asked; once a confirmed **Revert task** button is gone, to the editor, else to the tab in view,
-and once the review's **Revert all** is, to its title.
+that asked; once a confirmed **Revert task** button is gone, to the editor, else to the tab in view.
 
 ## Saved tasks
 
 `src/saved/` is what screens build on that go by the
 [API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. The [runs](#runs), the [connections](#connections) and the [workflows](#workflows) do. Each
-store there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds the `value`
-read last and the `error` of a later read that failed. While the workspace was never read, each has
-the error of that.
+files. The header, the [runs](#runs), the [connections](#connections), the [workflows](#workflows)
+and the [draft's review](#draft-review) do. Each store there has `snapshot`, `subscribe` and, for a
+component, `useSnapshot`, and holds the `value` read last and the `error` of a later read that
+failed. While the workspace was never read, each has the error of that.
 
 | Module         | Gives                                                                               |
 | -------------- | ----------------------------------------------------------------------------------- |
@@ -239,108 +224,67 @@ page's modules after that. Its `restart` closes the server and opens another one
 
 ## Draft review
 
-`#draft` shows what publishing [the draft](#the-draft) would change, and publishes it. A server that
-keeps no draft answers the address with the runs. Under the title it says what the draft is on and
-in, "On top of Published c41a9e2 · 3 changed files in route, triage": the tasks that own the changed
-files, by the last segment of their names, then the directories, by theirs, of files no listed task
-owns. Without changes it says "No changed files. Published c41a9e2 is what runs." and **Nothing to
-publish**.
+`#draft` shows what publishing the Draft of the [saved tasks](#saved-tasks) would change of what is
+live, and publishes it. The server works all of it out: the page opens a review, has it examined, and
+shows what the examination answers. Under the title it says how many tasks change and which, "On top
+of Published · 2 changed tasks: triage, route". Without changes it says "No changed tasks. Published
+is what runs." and **Nothing to publish**.
 
-A publish writes the draft's files over the deployed commit, so each difference is between the
-deployed commit's text, from `GET /files?commit=`, and the draft's, whatever commit the draft was
-made on. The right column has one panel per changed file, drawn and bounded as the
-[History](#tasks) tab draws a file's, all of them at once, under "Showing all 3 files." or "Showing 1
-file." **Changed files** lists the files with how
-much each changes; choosing one narrows the differences to it, and choosing it again shows all.
+What was typed on any screen is saved first, since a review is of what is saved. When that fails, or
+is not known after 10 seconds, no review is opened, and the page says so with **Try again**. When it is
+not known whether a review was opened, **Ask again** looks it up and **Open another** leaves it. The
+page keeps one review while other screens are shown. Coming back opens another only when the Draft is
+another by then or something typed is not saved. One that does not hold any more stays with the reason
+until **Review again** is pressed, and one that was refused for another reason until something typed
+is not saved.
 
-**Check** sends the draft's files to `POST /check` through the checker the Code tab uses, when the
-screen is shown and once typing pauses when the files change, one check at a time. It says "Check
-passed: no errors in" what the changes are in, or how many errors it found, with a line for each. A
-check without errors that still did not pass, for a schema it could not type, says "The check did not
-pass" and lists its notes, since a publish is refused for those too. On a server started without
-`--overlays` it says so, and that publishing checks the draft all the same. While a publish refused
-by the check stands, the panel shows that check.
+The left column has these panels:
 
-**Cases** lists the [saved cases](../catalog/README.md#case-files) of each task that owns a changed
-file, as the draft has them, over the files read for the differences. Each row says "Not run",
-"Running", "Passed" or "Failed", with what a failed one got, and "new in this draft" or "changed in
-this draft" when the draft holds the case's file. One that does not parse is listed by its file name,
-never run and not counted. **Run cases on this draft** replays them one at a time, with nothing live,
-and a toast counts how many passed; leaving the review stops waiting for them. It is off while they
-run or none can and, with why, while anything of the draft is not stored. The **Test** tab of a
-[task's page](#tasks) shares the results, and says when one no longer stands. While one is a failure
-**Publish**'s panel says "Some cases fail on this draft.", which keeps nobody from publishing.
+- **Publish** names the workflows that do something else once this is published, and has the button,
+  off with why: until the check has ended, from a check that could not be read until one is, while
+  something stands against the changes, and while something is not accepted.
+- **Changed tasks** has each task that changes, or of which a case does, by name, with a link to its
+  page and the fields that differ, or "New" or "Removed".
+- **Check** says "Check passed: no errors in" what changes, or how many errors there are, with a line
+  for each, for each task that cannot be used and for each workflow that could not start any more,
+  with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
+  5 and 10 seconds, and then the panel says so with **Check again**; it is never told as a check that
+  failed. The review is opened with no cases to run, and the panel says that none were run and of how
+  many cases nothing is known.
 
-**Publish**'s panel names the workflows of the settings document whose task, or a task it reaches
-through bindings, owns a changed file, switched off or not; a workflow that only polls such a task is
-not named. While a task does not load, or the draft deletes one that did not, what it binds is not
-known, so the panel says that the workflows are not named. While no tasks could be read, as when the
-deployed commit's `mounts.yaml` is broken, the panel says why too, with **Try again**, and files are
-counted in their directories. The
-server answers no files of a deployed commit that does not load, one broken task being enough, so
-the changed files are then listed without how much each changes, and why stands in place of the
-differences; the rest works, so that a draft that repairs such a commit can be published here.
-**Publish** is off, with why, while anything of the draft is not stored. It asks for a
-commit message, which starts as "Update <task>", "Update 2 tasks" or, when no listed task owns the
-files, "Update 2 files"; **Publish now** is off while it is blank, and **Cancel** or Escape goes back.
+In the right column **To accept** has a box for each tool that the server could not ask for, with what
+its use was checked against instead. A box is ticked once the server has the acceptance, and stays so.
+While something else stands against the changes the server takes none, so the boxes are off, as they
+are once the review does not hold any more or its check could not be read.
+**Called by** lists the tasks that stay as they are and call one that changes, and the workflows that
+could not start before either, which keep nobody from publishing. In a window below 768 pixels the
+columns stand below each other.
 
-**Publish now** sends `POST /draft/publish` with the draft's version at that click and the message,
-reading nothing first. From the click until the page has read what came of it, a modal dialog, which
-Escape does not close, holds the page still: nothing can be typed or clicked, so the draft cannot
-change in this window meanwhile. The address can still move, as with the browser's Back, and the
-outcome then brings the page back to `#draft`.
+A review ends: with its time, which the server counts, with a change of the settings, of a secret, of
+a connection or its tools, once something else is live, and with a save of something that it rests
+on. One with more than a check can read or tell is of no use either, until the Draft is smaller. The
+page has the server look at it again when the Draft or what is live is another, and when its
+time is over. Once it does not hold any more the **Publish** panel says why, with **Review again**.
+What is shown stays until then. A later save of anything else leaves it good, and the panel says "The
+draft has newer changes, which this review does not have."
 
-- A commit in the answer: once the draft and the deployed commit are read, the toast names the
-  commit, how many files it holds and the workflows it is live for, or, when the page then shows
-  another commit, that one was deployed since.
-- An answer below 500: this request published nothing. The page reads the deployed commit when the
-  draft was `stale`, then the draft. A browser sends a request again when its connection dropped,
-  and the answer is then the second one's, so when the draft's `published` records the version sent,
-  it was published and is shown as in the first case. Otherwise the panel says why under **Publish
-  refused**. The refusal is about the version that was sent and the commit the page showed, for
-  `stale` the one it then read: when either is another by then, the panel says that instead, and
-  nothing of the refusal or its check. It stays until the next **Publish now**, a rebase, another
-  version of the draft or another deployed commit; a read that fails leaves it. While a change of
-  the draft is not stored it is not shown. On a server that keeps no draft any more the dialog
-  closes and no panel is shown.
-- No answer, or a `5xx`: the publish may have happened, or still be running. The page reads the
-  draft, whose `published` records the last version published and its commit. When that is the version
-  sent, it was published. When the draft is still at that version, the dialog says that it is not
-  published so far, with **Check again**, which reads and judges again, and **Close**. Otherwise the
-  draft cannot tell, and the dialog says so, with **Close** alone; the task's History lists what was
-  published. On a server that keeps no draft any more the dialog closes without an outcome, and the
-  toast says that it is not known whether the draft was published.
+**Publish** asks for a message, which starts as "Update <task>" or "Update 2 tasks"; **Publish now** is
+off while it is blank, and **Cancel** or Escape goes back. It is sent as the
+[command](#saved-tasks) `publish`. Until its outcome is known a modal dialog, which Escape does not
+close, holds the page still. The address can still move, as with the browser's Back, and a refusal
+then brings the page back to `#draft`.
 
-While one of these reads fails, the dialog stays, saying what could not be read and why, with **Try
-again** alone, off while it reads. The read of the commit that follows every read of the draft is
-not one of them: when it fails, the page keeps the commit it shows.
+- Done: a toast names the version, how many tasks it changed and the workflows that it is live for, or
+  says that another version was published since.
+- Refused: the panel says why under **Publish refused**, with **Review again** where only that helps.
+- Not known: after the command was looked up and sent again in vain, the dialog says that the server
+  did not confirm it, with **Check again** and **Close**. It is never told as refused. After **Close**
+  the page asks the server how the review stands, each time that it looks at it. Once that says that it
+  was used, the toast tells it as done and the page opens another, also where a second **Publish now**
+  was refused for it.
 
-`published` is the only evidence of a publish the page got no answer for, or one refused that an
-earlier sending may have made: it compares no files, commits or times to guess at one. That has
-limits:
-
-- It proves only the last publish. Another one since hides whether this one was made.
-- A server whose store failed as the publish finished records none: the draft then still holds its
-  files though they are live, and is said not to be published so far. The same is said when the
-  store failed after the branch moved; that commit is not live until a pull deploys it.
-- Two windows that publish the same version cannot tell whose request made the commit, so each may
-  report it as its own.
-- A server with `--memory` starts its versions again when it restarts, so a version from before can
-  name another draft after: a publish from a page left open through the restart can then be shown
-  as published when another draft at that version was.
-
-When Published changed a file of the draft since the draft was started, the publish is refused as
-stale. The refusal names the files, once the page has read the deployed commit, and offers **Rebase
-on the latest commit**. The server merges nothing and neither does the page: a rebase
-writes the draft's files as they are, with `PUT /draft`, on the commit the page shows, under the same
-dialog and with the same reads after it. It accepts that a publish replaces Published's newer text of those files with the draft's.
-When the changed tasks have cases, the toast after it asks to run them again before publishing.
-Refused because the draft or Published changed again, or because the server is busy, it says so under
-**Rebase refused** and can be tried again; not answered, it says that nothing confirmed it, under
-**Rebase not confirmed**.
-
-Once the dialog closes, focus goes to the title after a publish or **Close**, to the refusal, or to
-**Publish** after a rebase, or nowhere when the draft has no changes left to publish.
+Once the dialog closes, the focus goes to the title, or to the refusal. A button that goes as it is
+pressed, such as **Review again**, gives it to the title too.
 
 ## Notifications
 
@@ -527,8 +471,7 @@ row too, last in its set, with why as its description, the file named as in the
 
 ### The working state's tasks
 
-The task list, a task's page with its test panel, the header's menu and the
-[draft's review](#draft-review) show the tasks as [the draft](#the-draft) has them: with files in the
+The task list and a task's page with its test panel show the tasks as [the draft](#the-draft) has them: with files in the
 draft, those `POST /tasks` answers for them as the overlay, and otherwise those of
 [`GET /tasks`](../server/README.md#http-api). One store, `src/tasks/working.ts`, reads them for all
 of these: once the draft was first read, or could not be, again when a write or a read of the draft
