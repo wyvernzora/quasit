@@ -12,6 +12,8 @@ Read [README.md](README.md) for setup and [docs/DESIGN.md](docs/DESIGN.md) for t
 ## Testing
 
 - Put Vitest specs under `test/` at the root or in the relevant package.
+- Write one test for each rule, at the lowest level that can break it, and one for each user journey at the top. In a table, keep one row for each kind of input and both sides of a limit.
+- Do not test what a library, a type or the test of a caller already holds. Add a kill, a race or a combination only for a repeated write, a lost record, a permission or a secret.
 - Use your judgment about which checks to run and when, based on the scope and risk of the change. For purely non-functional edits such as documentation, comments or formatting, skip the full suite.
 - Mutation testing is optional for implementers and reviewers. Skip it for routine changes. Consider a targeted mutation when it is unclear whether a test would catch a specific high-risk failure, such as a repeated write, a race, a permission bypass or incorrect recovery. Treat suggested mutants as examples. Do not require one per test or repeat the same experiment on re-review unless the relevant behavior or assertion changed.
 - PR branch pushes do not require a local full suite. CI runs it on the PR. Watch CI, fix failures and verify the updated PR passes.
