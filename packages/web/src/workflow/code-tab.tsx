@@ -1,69 +1,54 @@
-import type { ReadWorkspaceFiles200 } from "@quasit/api";
+import type { SavedTask } from "@quasit/api/internal";
 
-import { Chip } from "../controls/chip.js";
 import { CodeLines } from "../code/blocks.js";
 import { cn } from "../components/ui/utils.js";
 import { ConsoleButton } from "../controls/button.js";
+import { Chip } from "../controls/chip.js";
 import { Icon } from "../controls/icon.js";
 import { Panel } from "../controls/panel.js";
-import { ReadFailure } from "../controls/read-failure.js";
 import { taskHash } from "../routes/hashes.js";
-import type { Workflow } from "../settings/document.js";
-import type { TaskEntry } from "../tasks/entries.js";
-import { unlistedText } from "../tasks/unlisted.js";
-import { codeChip, codeFile, othersText } from "../task/code/implementation.js";
+import { shortName } from "../tasks/sets.js";
+import type { LiveWorkflow } from "../workflows/live/entries.js";
 
 interface Props {
-  readonly workflow: Workflow;
-  readonly workflows: readonly Workflow[];
-  /** The task it starts, `undefined` when the server lists none of that name. */
-  readonly task: TaskEntry | undefined;
-  /** The workspace's files, until they and the tasks are read `undefined`. */
-  readonly files: ReadWorkspaceFiles200 | undefined;
-  readonly error: string | undefined;
-  /** Read the tasks and the files again. */
-  readonly onRetry: () => void;
+  readonly workflow: LiveWorkflow;
+  readonly workflows: readonly LiveWorkflow[];
+  /** The published task it starts, if there is one. */
+  readonly task: SavedTask | undefined;
 }
 
-const muted = "text-muted-foreground";
-
-/** A workflow's Code tab: its task's file, read-only, under which other workflows a change to it reaches. */
-export function WorkflowCode({ workflow, workflows, task, files, error, onRetry }: Props) {
-  if (error !== undefined) {
-    return <ReadFailure what="The files" error={error} onRetry={onRetry} />;
+/** A workflow's Code tab: its task's source, read-only, under which other workflows a change to it reaches. */
+export function WorkflowCode({ workflow, workflows, task }: Props) {
+  if (!task) {
+    return <p className="text-muted-foreground">There is no published task with the ID {workflow.taskId}.</p>;
   }
-  if (files === undefined) {
-    return <p className={muted}>Reading the files…</p>;
-  }
-  if (task === undefined) {
-    return <p className={muted}>The server lists no task named {workflow.task}.</p>;
-  }
-  if (task.unlisted !== undefined) {
-    return <p className={muted}>{unlistedText(task.unlisted)}</p>;
-  }
-  const file = codeFile(task.path, files.files);
-  const others = othersText(workflows, workflow);
+  const file = task.driver === "typescript" ? "task.ts" : "task.md";
+  const others = workflows.filter(one => one.taskId === task.taskId && one.workflowId !== workflow.workflowId);
   return (
     <Panel aria-label="Code" className="gap-0 overflow-hidden p-0">
-      {codeBar(file?.label ?? task.path, task.name, files.commit)}
-      <div className={cn("flex items-center gap-2 px-3.5 py-2", others.shared ? "bg-warn-fill" : "bg-secondary")}>
+      {codeBar(shortName(task.name) + "/" + file, task.name)}
+      <div className={cn("flex items-center gap-2 px-3.5 py-2", others.length > 0 ? "bg-warn-fill" : "bg-secondary")}>
         <Icon name="info" />
-        {others.text}
+        {othersText(others, shortName(task.name))}
       </div>
-      {file ? (
-        <CodeLines lines={file.text.split("\n")} path={file.name} />
-      ) : (
-        <p className={cn("px-3.5 py-2", muted)}>The workspace has no task.ts or task.md for this task.</p>
-      )}
+      <CodeLines lines={task.source.split("\n")} path={file} />
     </Panel>
   );
 }
 
-/** The bar over the code: the file, the commit it was read at, and a button that opens the task to edit it. */
-const codeBar = (label: string | undefined, task: string, commit: string | undefined) => (
+function othersText(others: readonly LiveWorkflow[], task: string) {
+  if (others.length === 0) {
+    return "No other workflow starts " + task + ".";
+  }
+  const names = others.map(({ name }) => name).join(", ");
+  return `Also started by ${names}. A change to ${task} reaches ${others.length > 1 ? "them" : "it"} too.`;
+}
+
+/** The bar over the code: the file, and a button that opens the task to edit it. */
+const codeBar = (label: string, task: string) => (
   <div className="flex flex-wrap items-center gap-2.5 border-b border-hairline px-3.5 py-2.5">
     <span className="font-mono text-[12.5px] font-semibold">{label}</span>
-    <Chip>{codeChip(commit)}</Chip>
+    <Chip>Published, read-only</Chip>
     <span className="flex-1" />
     <ConsoleButton
       onClick={() => {

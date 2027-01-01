@@ -1,12 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { firstFailure, pageReads, readFor } from "../../src/reads/use-read.js";
-
-test("a workflow's page reads only for the workflow open while the screens show", () => {
-  expect(pageReads(true, "w1")).toBe("w1");
-  expect(pageReads(true, undefined)).toBeUndefined();
-  expect(pageReads(false, "w1")).toBeUndefined();
-});
+import { firstFailure, readFor } from "../../src/reads/use-read.js";
 
 test("an answer or a failure that arrives after its read was stopped is dropped, and one before it is kept", async () => {
   const set = vi.fn();

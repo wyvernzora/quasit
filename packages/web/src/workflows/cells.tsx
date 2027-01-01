@@ -1,10 +1,10 @@
-import type { RunSummary } from "@quasit/api";
-
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
 import type { Problem, Workflow } from "../settings/document.js";
+import { statusLook } from "../runs/status.js";
 import { RunStatus } from "../runs/status-mark.js";
 
+import type { NewestRun } from "./live/newest.js";
 import { useRunningOnce } from "./run-once.js";
 import { lastRunText, type TriggerWords } from "./words.js";
 
@@ -21,17 +21,22 @@ export function TriggerText({ words }: { readonly words: TriggerWords }) {
 }
 
 /**
- * A workflow's newest run: its status with when it started, the time alone for a run of today, "Not yet" before its
+ * A workflow's newest run: its status, in words for a screen reader alone, with when it started, the time alone for a run of today, "Not yet" before its
  * first, a dash until it is read.
  */
-export function LastRun({ run, now }: { readonly run: RunSummary | null | undefined; readonly now: number }) {
+export function LastRun({ run, now }: { readonly run: NewestRun | undefined; readonly now: number }) {
   if (run === undefined) {
     return "—";
   }
   if (run === null) {
     return <RunStatus status="notrun" text="Not yet" />;
   }
-  return <RunStatus status={run.status} text={lastRunText(run.startedAt, now)} />;
+  return (
+    <>
+      <span className="sr-only">{statusLook(run.status).word}, </span>
+      <RunStatus status={run.status} text={lastRunText(run.startedAt, now)} />
+    </>
+  );
 }
 
 interface RunOnceProps {

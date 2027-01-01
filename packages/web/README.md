@@ -189,9 +189,9 @@ and once the review's **Revert all** is, to its title.
 
 `src/saved/` is what screens build on that go by the
 [API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. The [connections](#connections) do. Each store there has `snapshot`, `subscribe` and, for a component,
-`useSnapshot`, and holds the `value` read last and the `error` of a later read that failed. While the
-workspace was never read, each has the error of that.
+files. The [connections](#connections) and the [workflows](#workflows) do. Each store there has `snapshot`,
+`subscribe` and, for a component, `useSnapshot`, and holds the `value` read last and the `error` of a later
+read that failed. While the workspace was never read, each has the error of that.
 
 | Module         | Gives                                                                               |
 | -------------- | ----------------------------------------------------------------------------------- |
@@ -462,90 +462,41 @@ a warning that the end of the trace may be missing when the run store reports a 
 
 ## Workflows
 
-The workflows screen, `#workflows`, lists the workflows of the server's
-[settings document](../server/README.md#settings) beside **Folders**: **All workflows**, then each
-folder in use as a tree with its count and a tile coloured by its top folder's name, and
-**unsorted** for the workflows filed in none. A folder opens at `#workflows?folder=<folder>` and
-narrows the table to the workflows in it and in the folders under it. **New workflow** opens a new
-one filed in the folder in view. With no workflow to show, a note says so and offers one.
+The workflows screen, `#workflows`, lists the workflows of the live settings by their names, from
+`GET /v2/settings` with the published tasks. With none a note says so. Each has a row: its switch, its
+name linking to its page, the last segment of its task's name linking to the task, with the whole name as
+its tooltip, the trigger in words
+("polls claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
+of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. A dash
+stands for what could not be read, or is not read yet. The newest runs are read again every three
+seconds while the screen is shown. What keeps a workflow from running, and when it next runs, are not
+shown.
 
-The table has a row per workflow in the document's order: its switch, its name linking to its page,
-the task's last segment linking to the task, the trigger in words ("polls claim-tickets every 60 s",
-or a schedule's cron expression and time zone, UTC when it names none), its newest run's status and
-time from `GET /runs?workflow=<id>&limit=1` ("Not yet" without one), when it next runs, and **Run
-once now**. A workflow switched on with a problem in the settings answer is broken, with the
-problem's message under its name. Next run reads "Off" for a workflow switched off, "Blocked" for a
-broken one, else the next time `GET /workflows/state` gives ("in 42 s", "in 12 min", "17:40", "07:00
-tomorrow", "30 Dec 07:00"), or a dash. The state and the newest runs are read again every three
-seconds while the screen is shown.
+The switch sends one `switchWorkflow` for that workflow alone. Before it is switched on, the console
+says what it will do and asks. That names the published tasks, so until they are read the switch waits, and
+says why in a toast when it is pressed. A workflow that changed on the server since it was asked about is not
+switched on, and where only something else of the settings changed the switch is sent again.
+**Run once now** starts the workflow's task with its input, switched on or not. What applies at once
+says what came of it in a toast at the foot of the screen, with the server's reasons where it refuses.
+Where the workflow is no more as it was shown, the toast of a run names no task and no input. When nobody
+can tell what came of a switch or of a run, the question or else the row says so until the user asks again
+or leaves it.
 
-What applies at once says what came of it in a toast at the foot of the screen, which closes by
-itself 8 seconds after it is shown, on **Dismiss**, or when the next one replaces it and starts the 8
-seconds again. It does not close while the pointer is over it or the keyboard focus is inside it,
-and gets a fresh 8 seconds once both have left. A screen reader is told each toast once, and the
-text stays for it after the toast closes. A switch writes the whole document with only that workflow's `enabled`
-changed; a `409` `conflict` reads the document again and says the switch was not applied. A switch,
-a save or a delete the server does not answer reads the document again before anything is enabled,
-and says that the server did not answer and the settings were read again, so the page shows what
-the server holds, or, when that read fails too, that they could not be read again and why. **Run once now** sends `POST /workflows/<id>/run` and says whether a run started,
-with its short ID, whether a poll returned nothing so that none started, whether the workflow's run
-is still going, or why the server refused; with no answer, that a run may have started, to look for
-in Runs. It is disabled for a broken workflow, with the problem's message as its
-tooltip; a workflow switched off can be run once.
+A toast closes by itself 8 seconds after it is shown, on **Dismiss**, or when the next one replaces it
+and starts the 8 seconds again. It does not close while the pointer is over it or the keyboard focus
+is inside it, and gets a fresh 8 seconds once both have left. A screen reader is told each toast once,
+and the text stays for it after the toast closes.
 
-A workflow's page, `#workflows/<id>`, has its folders as a breadcrumb, its switch, a **Broken** chip
-and the problem's message when it is broken, and **Run once now**. Its tab is part of the address
-(`/runs`, `/config` or `/code`). Under the tabs the overview shows in three columns what starts it,
-the task it polls, which opens that task, or its schedule, which opens the Configuration tab; the
-task it starts, with its fixed input on the arrow; and what that task may call, one box per target:
-a task as a prompt task or a task, a tool as reading or writing through its connection or built in.
-A tool writes unless [`GET /contracts`](../server/README.md#http-api) says it only reads; its box is
-amber and broken when its connection did not answer or has a problem. A tool its connection listed
-with a contract that cannot be compiled, named in `unusable`, cannot be used, a tool of a connection
-with a problem that did not list it is broken, and any other target that is neither a task nor a
-tool of a connection that answered does not exist.
+A workflow's page, `#workflows/<id>`, has its name, its switch and **Run once now**. Its tab is part of
+the address (`/runs` or `/code`).
 
 - **Runs** charts the workflow's runs of the last 24 hours per hour, with the day's runs and
   failures under the chart and the time of the failure when there was only one, and lists its runs
   as the runs screen does. The tab's count is the day's runs.
-- **Configuration** is the workflow's form: **Name**; **Folder**; **Task it starts**, among the
-  tasks whose input declares `items`; **Trigger**, **On a schedule** with a cron expression and a
-  time zone, or **Poll a task on an interval** with a task whose output declares `items` as an array
-  and how often; **Poll settings**, when the polled task declares settings of its own; and **Fixed
-  input**, one field per property of the task's input but `items`; the input typed for a task comes
-  back when that task is chosen again. A property is a text, a number,
-  a checkbox, or a select of an enum's own members only when that control can hold every value its
-  schema allows; any other property is a JSON text of its stored value, and the whole fixed input or
-  poll settings are one JSON text when their schema cannot be drawn as fields, allows properties it
-  does not name (as one without `additionalProperties: false` does), they hold a property
-  no field shows, or the server lists no such task. Only what is drawn is checked and written. Once
-  the input or the settings are edited, or written for a new workflow, task or polled task, a
-  required checkbox or text is written as it shows, `false` or empty. The browser refuses only an
-  empty name, a name with white space at either end, JSON that does not parse, holds a number too
-  large for JSON or is nested too deep to read, and a whole fixed input or poll settings that are not a JSON object. **Save, applies now** writes the stored workflow with what was edited: every
-  value nobody edited, the fields the form does not show included, is written back exactly as
-  stored, and what the form does not edit, such as whether the workflow is on, is taken from the
-  workflow as stored when it is saved. The form is disabled while the settings are read or written, also when the tab is left and opened again, and while a refused write waits to be sent again. A refusal goes under the field its JSON path names, which takes the focus, or by the
-  buttons when no field holds it. A `409` `conflict` reads the document again and saves once more
-  when what the form edits of the workflow did not change; when it did, or was deleted, nothing is written and the
-  form says so, keeping what was typed, with **Load the server’s version** to start again from the
-  stored workflow. After a save the server did not answer, the form stands on the settings read
-  again: when they hold what was saved, it shows the stored workflow with nothing left to save, and
-  otherwise it keeps what was typed, to be saved again. When that read fails too, the form says so.
-  A new workflow is sent with an ID the page gives it, and counts as saved only when the settings
-  read again hold that ID; a page served over plain HTTP from another machine cannot
-  make one, so there the server gives the ID and a new workflow it did not answer for keeps what was
-  typed; if it was stored after all, saving it again is refused for its name. **Duplicate** opens a copy at `#workflows/new?copy=<id>`, and **Delete** asks first.
-- **Code** shows the task's `task.ts`, or its `task.md`, read only, with the commit it was read at,
-  which other workflows start the same task, and **Open task to edit**, which opens the task. For a
-  task without a `path` it says why instead, in the History tab's words.
+- **Code** shows the source of the published task, read only, which other workflows start the same
+  task, and **Open task to edit**, which opens the task.
 
-`#workflows/new` is a workflow not saved yet, with only its Configuration tab: `?folder=` files it
-and `?task=` makes it start that task, named after it and, without a folder, filed in the task's
-set, or in the first eight parts of a longer one, all a folder may have; otherwise it starts the
-first task it can, on a daily schedule. The focus goes to **Name** as the page opens,
-once the form can be typed in, unless the person has moved it to another control by then. **Create
-workflow, applies now** saves it switched on and opens its page.
+The console has no form to add, change or delete a workflow yet.
 
 ## Tasks
 

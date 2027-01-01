@@ -36,7 +36,7 @@ export function keptScreens({ route, settings }: Screens) {
       </div>
       <div hidden={route.view !== "workflows"}>
         <ViewBoundary at={location.hash}>
-          <WorkflowScreens active={route.view === "workflows"} at={route} settings={settings} />
+          <WorkflowScreens active={route.view === "workflows"} at={route} />
         </ViewBoundary>
       </div>
     </>

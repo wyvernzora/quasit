@@ -4,9 +4,6 @@ import { describe } from "../api/client.js";
 
 import type { PollState } from "./poll-state.js";
 
-/** What a workflow's page reads for: the workflow open while the screens show, or none while they are hidden or none is open. */
-export const pageReads = (active: boolean, id: string | undefined) => (active ? id : undefined);
-
 /** Start `load` for `key` and hand `set` what it answers, unless the stop it returns was called first. */
 export function readFor<T>(load: () => Promise<T>, key: string, set: (state: PollState<T>) => void) {
   let wanted = true;
