@@ -264,8 +264,11 @@ test("every object says what else it may hold, except the ones that hold what th
 /** The properties a schema names again beside a `oneOf` that requires one of them, without a type. */
 const untyped = ["publishDraftBody.ts version: unknown;", "publishDraftBody.ts overlay: unknown;"];
 
-/** A line of code, not of a comment, that types something as `unknown`; a map of free values is one such line. */
-const untypedProperty = /^(?!\s*(\/?\*|\/\/)).*\bunknown\b/;
+/**
+ * A line of code, not of a comment, that types something as `unknown`; a map of free values is one such line. A property
+ * of that name is none.
+ */
+const untypedProperty = /^(?!\s*(\/?\*|\/\/)).*\bunknown\b(?!\??:)/;
 
 test("a generated type gives each property the type the document gives it", async () => {
   const types = join(import.meta.dirname, "..", "src", "generated", "types");
