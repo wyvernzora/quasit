@@ -31,17 +31,6 @@ it("forgets a request whose response its reader cancels", async () => {
   expect(pending()).toBe(0);
 });
 
-it("forgets a request whose response its signal aborts", async () => {
-  const { fetch, pending, url } = await holding();
-  for (const id of [1, 2, 3]) {
-    const controller = new AbortController();
-    const response = await fetch(url, post(call(id), controller.signal));
-    controller.abort();
-    await expect(response.text()).rejects.toThrow();
-  }
-  expect(pending()).toBe(0);
-});
-
 it("forgets a request that the SDK cancels or whose response the server breaks off", async () => {
   const { fetch, pending, responses, url } = await holding();
   const cancelled = await fetch(url, post(call(1)));

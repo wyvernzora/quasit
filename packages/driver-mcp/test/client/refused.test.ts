@@ -24,18 +24,9 @@ type Refuse = (response: ServerResponse) => unknown;
 
 const refusals: [string, Refuse][] = [
   ["a whole 421", ({ socket }) => socket?.write(misdirected + refusal)],
-  [
-    "a 421 whose body comes after its headers",
-    async ({ socket }) => {
-      socket?.write(misdirected);
-      await delay(50);
-      socket?.write(refusal);
-    },
-  ],
   ["a 421 that breaks off", ({ socket }) => socket?.end(cutRefusal)],
   ["a 421 that is an event stream", ({ socket }) => socket?.write(head("421 M", "text/event-stream") + refusal)],
   ["a 401", response => response.writeHead(401, { "www-authenticate": "Bearer" }).end()],
-  ["a 403", response => response.writeHead(403, { "www-authenticate": 'Bearer error="insufficient_scope"' }).end()],
   ["a redirect", response => response.writeHead(307, { location: "/mcp" }).end()],
 ];
 

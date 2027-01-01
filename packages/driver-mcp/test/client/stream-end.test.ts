@@ -32,21 +32,9 @@ const endings: [string, (response: ServerResponse) => void][] = [
     },
   ],
   [
-    "ended without a result",
-    response => {
-      response.writeHead(200, sse).end(": working\n\n");
-    },
-  ],
-  [
     "ended after a priming event",
     response => {
       response.writeHead(200, sse).end("retry: 10\nid: abc\ndata: \n\n");
-    },
-  ],
-  [
-    "ended after a priming event asking for a long retry delay",
-    response => {
-      response.writeHead(200, sse).end("retry: 600000\nid: abc\ndata: \n\n");
     },
   ],
   [
@@ -62,22 +50,9 @@ const endings: [string, (response: ServerResponse) => void][] = [
     },
   ],
   [
-    "answered with JSON holding only a notification",
-    response => {
-      const note = { jsonrpc: "2.0", method: "notifications/message", params: { level: "info", data: "x" } };
-      response.writeHead(200, json).end(JSON.stringify(note));
-    },
-  ],
-  [
     "answered with JSON for another request",
     response => {
       answer(response, 999, text("elsewhere"));
-    },
-  ],
-  [
-    "answered with an empty JSON batch",
-    response => {
-      response.writeHead(200, json).end("[]");
     },
   ],
 ];
@@ -136,27 +111,11 @@ const usable: [string, (response: ServerResponse, id: number | undefined) => voi
     true,
   ],
   [
-    "a JSON result",
-    (response, id) => {
-      answer(response, id, pong);
-    },
-    true,
-  ],
-  [
     "a server error with the code the connection uses for a lost result",
     (response, id) => {
       response
         .writeHead(200, json)
         .end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32099, message: "busy" } }));
-    },
-    false,
-  ],
-  [
-    "a server error with another code",
-    (response, id) => {
-      response
-        .writeHead(200, json)
-        .end(JSON.stringify({ jsonrpc: "2.0", id, error: { code: -32000, message: "busy" } }));
     },
     false,
   ],

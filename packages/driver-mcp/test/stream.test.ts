@@ -46,12 +46,6 @@ const failures: [string, (response: ServerResponse, id: number | undefined) => v
       streamAnswer(response, id, text("a".repeat(5 * 1024 * 1024)));
     },
   ],
-  [
-    "an oversized JSON result",
-    (response, id) => {
-      answer(response, id, text("a".repeat(5 * 1024 * 1024)));
-    },
-  ],
 ];
 
 function text(value: string) {

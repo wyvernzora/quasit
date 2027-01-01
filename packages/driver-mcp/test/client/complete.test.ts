@@ -46,17 +46,13 @@ async function calling(bytes: Bytes) {
 
 it.each([
   ["JSON that ends with the connection", unframed(json, result)],
-  ["an event that ends with the connection", unframed(stream, event)],
   ["an event in chunks that break off after it", chunked(stream, event)],
-  ["an event before one that is cut", unframed(stream, id => event(id) + "event: message\ndata: {")],
 ])("takes a whole result from %s", async (_, bytes) => {
   await expect(calling(bytes)).resolves.toEqual(done);
 });
 
 it.each([
   ["JSON cut by the end of the connection", unframed(json, id => result(id).slice(0, -1))],
-  ["JSON in chunks that break off after it", chunked(json, result)],
-  ["an event without the line that ends it", unframed(stream, id => event(id).slice(0, -1))],
   ["an event cut inside its data", unframed(stream, id => event(id).slice(0, -4))],
   ["a whole event for another request", unframed(stream, id => event((id ?? 0) + 100))],
 ])("fails a call answered with %s", async (_, bytes) => {

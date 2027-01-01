@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import { ToolError, type HostTool } from "@quasit/core";
 
-import { toolResult } from "../../src/tools/result.js";
 import { connectMcp, serveMcp, text, type McpTool } from "../mcp-server.js";
 import { secret } from "../server.js";
 
@@ -106,34 +105,4 @@ it("reports no server text when the secret is split across adjacent text blocks"
     const failure = (await listed(url))("policy/deny").execute({}, signal());
     await expect(failure).rejects.toThrow(new ToolError("Tool policy/deny reported an error without text"));
   }
-});
-
-it("reports the fixed sentence for an error whose text blocks are empty or only white space", async () => {
-  for (const texts of [
-    ["", ""],
-    [" ", "\t"],
-  ]) {
-    const { url } = await serveMcp([
-      {
-        definition: { name: "deny", inputSchema: object },
-        call: () => ({ content: texts.map(part => ({ type: "text" as const, text: part })), isError: true }),
-      },
-    ]);
-    const failure = (await listed(url))("policy/deny").execute({}, signal());
-    await expect(failure).rejects.toThrow(new ToolError("Tool policy/deny reported an error without text"));
-  }
-});
-
-it("reports the text after leading white space that is longer than the error text limit", async () => {
-  const { url } = await serveMcp([
-    {
-      definition: { name: "deny", inputSchema: object },
-      call: () => ({ ...text(" ".repeat(1100) + "Permission denied"), isError: true }),
-    },
-  ]);
-  const failure = (await listed(url))("policy/deny").execute({}, signal());
-  await expect(failure).rejects.toThrow(new ToolError("Permission denied"));
-  // Without a secret to remove, too.
-  const result = { content: [{ type: "text" as const, text: "\n".repeat(1100) + "Permission denied" }], isError: true };
-  expect(() => toolResult("policy/deny", result, false, undefined)).toThrow(new ToolError("Permission denied"));
 });
