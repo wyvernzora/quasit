@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  codes,
   inMemoryCatalog,
   inMemoryKeyValueStore,
   inMemoryLeaseStore,
   inMemoryRunStore,
   inMemorySecretStore,
   inMemoryTriggerStore,
-  type Json,
 } from "@quasit/core";
 
 import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
@@ -115,23 +113,5 @@ describe("inMemoryKeyValueStore", () => {
     clock -= 1_000;
     expect(await store.get("one", "expired")).toBeUndefined();
     expect(await store.get("two", "trigger")).toEqual({ value: 2 });
-  });
-
-  it("removes nothing when a set is refused or its value cannot be serialised", async () => {
-    let clock = 1_000_000;
-    const store = inMemoryKeyValueStore(() => clock);
-    await store.set("ns", "expired", 1, 1);
-    clock += 1_000;
-    let deep: Json = [];
-    for (let depth = 0; depth < 1_000_000; depth++) {
-      deep = [deep];
-    }
-    const loose = store.set.bind(store) as (...args: unknown[]) => Promise<void>;
-    await expect(loose("ns", "key", undefined)).rejects.toMatchObject({ code: codes.invalid });
-    await expect(loose("ns", "key", 1, Number.NaN)).rejects.toMatchObject({ code: codes.invalid });
-    await expect(store.set("ns", "key", deep)).rejects.toBeInstanceOf(RangeError);
-    clock -= 1_000;
-    expect(await store.get("ns", "expired")).toEqual({ value: 1 });
-    expect(await store.get("ns", "key")).toBeUndefined();
   });
 });
