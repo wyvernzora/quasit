@@ -652,6 +652,7 @@ clock.
 | `quasit_selection_pin`  | One request for a test or a review, and its snapshot. | Until it is answered, or an hour.                         |
 | `quasit_check_attempt`  | The claim of a check.                                 | Until it ends, or two minutes.                            |
 | `quasit_validation`     | The evidence of a test or review with nothing wrong.  | For good. It allows decisions for an hour from its claim. |
+| `quasit_abi_recheck`    | Which check was accepted for code that is live.       | For good, and the evidence of that check with it.         |
 
 - What a finished check stores is one transaction. If the connection is lost before Postgres answers its `COMMIT`,
   nobody is told a result, and either all of it is stored or nothing.
@@ -702,7 +703,8 @@ them yet. `form` is the number of their form. Another set of members is another 
    the members of the snapshot. The bytes of the settings have to have the selected digest. A live run has those of its
    activation, as they can be changed after the publication that its evidence is of, and a test those of its
    evidence. The evidence of a live run has to be that of the last publication or rollback of its snapshot up to its
-   activation. What became live later is not looked at. The version and the product of each task that the run reaches,
+   activation, or one that was accepted for it since. What became live later is not looked at, and neither is the ABI
+   that this server prepares tasks for. The version and the product of each task that the run reaches,
    and its case, are read and have to have their digests. No other version is read. The tasks that are reached and
    their bindings are made again from those versions. A test has to call the connections and the built-in tools by the
    names in its evidence. Those of a live run can have been renamed since the check, and are taken as admitted.
@@ -759,7 +761,8 @@ that the root leads to, with their products and bindings; the connections that t
 leads, its header and its account, but neither its name nor that of its secret; the counts of that access; the models
 that may be paid for; and the limits. Otherwise it is `refused`, by IDs. What the tasks, the settings or the secrets
 lack is answered first and alone. Only then come the products that are not those of the check (`not_checked`), which
-the proof of the run would refuse, what the policy refuses, what a test asked for and the counts.
+the proof of the run would refuse, what the policy refuses, what a test asked for and the counts. A live run is given
+the tasks of `coveringCheck`, and none if [no one check](#checks-of-live-code-after-a-release) is of all that it reaches.
 
 A live run asks for all that it leads to, is refused if any of that may not be used, and pays for the models that its
 products name. A test says what it calls itself, and pays only for what it was granted. Any other tool has
@@ -978,6 +981,56 @@ A review holds its snapshot for an hour, or until the evidence of its check expi
 its row is deleted, which `removeExpiredReviews` does at each opening. One that an activation used keeps its row, and
 so its snapshot, for good. Whoever deletes stamps of the draft calls it first, and keeps every stamp above the lowest
 `draft_seq` of the reviews without an activation. Nothing deletes stamps yet.
+
+## Checks of live code after a release
+
+A live run rests on a full check of exact products. A server with another ABI for a driver prepares the same live
+tasks to other products, which nobody has checked, so no run that reaches one is allowed. `recheckLive` in
+`src/saved/recheck/` has all of the unchanged live code checked again under the settings that are live, and accepts that
+check for the publication or the rollback that made the code live. Nothing calls it yet. It changes neither what is live
+nor the draft, a review or a count, and what a run may use is still up to the settings of its activation.
+
+| Answer     | When                                                                                                   |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `accepted` | Runs can rest on the check that it names, accepted now or before. Of two at once the first one counts. |
+| `unneeded` | The check of the publication is of all that is live, or nothing was ever published.                    |
+| `changed`  | Something else is so than what the check was made for. Ask again.                                      |
+| `refused`  | Nothing was accepted. Each of `refusals` has a code, and the task if one is at fault alone.            |
+
+The check is accepted as a whole. So one task with a finding keeps every run refused that reaches a task prepared
+otherwise, also a run that does not reach the broken one, unless a check that was accepted earlier is of all that the
+run reaches.
+
+| Code                  | What is wrong                                                   | What ends it                   |
+| --------------------- | --------------------------------------------------------------- | ------------------------------ |
+| `busy`, `timeout`     | No check was made in time, so nothing is known of the tasks.    | Time: ask again.               |
+| `exited`, `failed`    | What prepares or checks them failed, as any reason not listed.  | Mostly time: ask again.        |
+| `check_failed`        | No reason is known. `onFailure` of the checks hears the cause.  | Maybe time.                    |
+| `damaged_record`      | Something stored is gone or cannot be read.                     | Not time.                      |
+| Any `…_too_large`     | The code or the report is over a limit.                         | An author.                     |
+| `unauthorized`        | The `actor` may not have selections checked.                    | The rules that the server has. |
+| `unverified_task`     | A tool's interface is not known, or its product cannot be read. | The connection, or an author.  |
+| `unacknowledged_edge` | It was checked against an interface that nobody accepted.       | The connection, or an author.  |
+| `missing_tool`        | The connection says that it has no such tool.                   | The connection, or an author.  |
+| `broken_link`         | A connection or a task that it calls was removed.               | The connection, or an author.  |
+| `incompatible`        | The connection gives another interface than the task expects.   | The connection, or an author.  |
+| `blocked_task`        | A task that it calls cannot be used.                            | What helps that task.          |
+| `changed_product`     | It has other bytes than an earlier check saw, for the same ABI. | An author.                     |
+| Any other finding     | The content is at fault.                                        | An author.                     |
+
+An `unacknowledged_edge` is a tool that could not be asked for, and that the publication was not reviewed with so: not
+with this interface, or not while the connection led to this address. An author helps with other code, which has to be
+published. A connection helps once it answers again or is set right, with nothing published. Ask again then, and not in
+a loop: each check that finds nothing wrong stores its evidence for good, also one that is refused as
+`unacknowledged_edge`.
+
+If the answer of the `COMMIT` is lost, it rejects as any decision does, and the next call tells what was accepted.
+
+`quasit_abi_recheck` has a row for each publication and set of products. The row keeps the evidence, since the runs that
+it admitted are held to it for as long as they are kept. Whoever removes expired evidence has to leave what such a row
+names. `coveringCheck` answers the one check that a live run rests on: that of the publication if it is of every product
+that the run reaches, or else one that was accepted for that publication and is. It never puts two together, and a full
+check that nobody accepted counts for nothing.
 
 ## Progress of polls
 
