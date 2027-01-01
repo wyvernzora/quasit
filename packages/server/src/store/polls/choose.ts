@@ -2,11 +2,11 @@ import { type Chosen, type Confirmation, chooseProgress } from "../../triggers/p
 import type { Progress } from "../../triggers/progress/stream.js";
 import type { Queryable } from "../queryable.js";
 import { lockHeads } from "../saved/draft/heads.js";
+import { lockGuard } from "../saved/operations/guard.js";
 import { databaseNow } from "../saved/operations/live.js";
 
 import { readCursor, rebindCursor } from "./cursor.js";
 import { type Present, streamOf } from "./live.js";
-import { lockGuard } from "./locked.js";
 
 /** Progress without its cursor, so that it can be kept where anybody who may operate reads it. */
 type Binding = Omit<Progress, "cursor">;

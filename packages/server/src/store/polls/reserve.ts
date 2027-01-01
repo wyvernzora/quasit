@@ -8,13 +8,13 @@ import { validText } from "../failure.js";
 import { postgresOccupancyStore } from "../occupancy/store.js";
 import type { Queryable } from "../queryable.js";
 import { lockHeads } from "../saved/draft/heads.js";
+import { type Guard, lockGuard } from "../saved/operations/guard.js";
 import { databaseNow } from "../saved/operations/live.js";
 
 import { insertAttempt, type PollReceipt, type PollStatus, readAttempt, statusOf } from "./attempt.js";
 import { bindCursor, readCursor } from "./cursor.js";
 import { encodeStream, type SourceKey } from "./encoded.js";
 import { type LivePoll, type Present, streamOf } from "./live.js";
-import { type Guard, lockGuard } from "./locked.js";
 
 /** What asked for a poll: a timer, by the count it was started under, or a command, whose receipt is stored already. */
 export type PollOrigin =
