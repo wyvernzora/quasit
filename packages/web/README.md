@@ -207,9 +207,10 @@ workspace was never read, each has the error of that.
   installation or restore epoch drops all that is shown, but not the versions of tasks and cases that
   were read, which are the same there.
 - The Draft is read again with another `draftId`, what is live with another `liveSnapshotId`, and the
-  settings with another `liveId` or other connections that could not be built, and after a refused
-  `changeSettings`, since nothing tells the page that the server was started again. What failed, or came
-  too late, is read again with the next poll. A version of a task or a case is read once.
+  settings with another `liveId` or other connections that could not be built, after each change of them
+  by `changeEntry`, and after a refused `changeSettings`, since nothing tells the page that the server was
+  started again. What failed, or came too late, is read again with the next poll. A version of a task or a
+  case is read once.
 - `changeSettings` takes the settings that its author saw. `saveEdits` takes the version that the author
   began from of each member that is edited, and the names that no task had. Of another task that an edit
   chooses or gives a case to, a screen keeps the ID, and takes its name and its version from `draft` at
