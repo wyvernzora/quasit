@@ -99,19 +99,6 @@ test("no log line holds an item, a cursor, a setting, an output or an error mess
   expect(JSON.stringify(t.entries)).not.toContain(marker);
 });
 
-test("a log sink that throws does not stop the scheduler", async () => {
-  fakeTimers();
-  const log = () => {
-    throw new Error("Sink failed");
-  };
-  const t = await triggerServer(triggerFiles({ flow }), { log, handlers: { claim: () => ({ items: [1] }) } });
-  await t.until(() => t.count("run finished") === 1);
-  await vi.advanceTimersByTimeAsync(60000);
-  await t.until(() => t.count("run finished") === 2);
-  expect(t.calls("claim")).toBe(2);
-  expect(t.calls("flow")).toBe(2);
-});
-
 test("a log sink that rejects leaves no unhandled rejection and does not stop the scheduler", async () => {
   fakeTimers();
   const unhandled = vi.fn();

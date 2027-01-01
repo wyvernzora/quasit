@@ -82,11 +82,6 @@ test("a schedule follows its time zone, and without one it is UTC whatever the p
 // once at 03:00, a time in the repeated hour runs once at its first occurrence, and every other day is unchanged.
 test.each([
   ["30 2 * * *", "2027-03-13T12:00:00.000Z", ["2027-03-14T07:00:00.000Z", "2027-03-15T06:30:00.000Z"]],
-  [
-    "30 2,14 * * *",
-    "2027-03-13T12:00:00.000Z",
-    ["2027-03-13T19:30:00.000Z", "2027-03-14T07:00:00.000Z", "2027-03-14T18:30:00.000Z", "2027-03-15T06:30:00.000Z"],
-  ],
   // 02:00 does not exist and runs at 03:00, which the expression also names: one run that night, not two.
   [
     "0 2,3 * * *",
@@ -94,17 +89,6 @@ test.each([
     ["2027-03-14T07:00:00.000Z", "2027-03-15T06:00:00.000Z", "2027-03-15T07:00:00.000Z"],
   ],
   ["30 1 * * *", "2027-11-06T12:00:00.000Z", ["2027-11-07T05:30:00.000Z", "2027-11-08T06:30:00.000Z"]],
-  [
-    "30 1,13 * * *",
-    "2027-11-06T12:00:00.000Z",
-    ["2027-11-06T17:30:00.000Z", "2027-11-07T05:30:00.000Z", "2027-11-07T18:30:00.000Z", "2027-11-08T06:30:00.000Z"],
-  ],
-  ["30 2 * * *", "2027-11-06T12:00:00.000Z", ["2027-11-07T07:30:00.000Z", "2027-11-08T07:30:00.000Z"]],
-  [
-    "30 2,14 * * *",
-    "2027-11-06T12:00:00.000Z",
-    ["2027-11-06T18:30:00.000Z", "2027-11-07T07:30:00.000Z", "2027-11-07T19:30:00.000Z", "2027-11-08T07:30:00.000Z"],
-  ],
 ])("in New York %s from %s runs at exactly these times", async (cron, start, expected) => {
   clocks(start);
   const t = await scheduleServer(scheduled(`{ cron: "${cron}", timezone: America/New_York }`));

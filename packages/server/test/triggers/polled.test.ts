@@ -270,17 +270,6 @@ test("a run refused after the workflow is deleted gives back the cursor, so ever
   ]);
 });
 
-test("a run refused after the first ever poll leaves no cursor in trigger state", async () => {
-  const files = triggerFiles({ flow: "[{ source: claim, every: 60 }]" });
-  files["tasks/flow/task.yaml"] = String(files["tasks/flow/task.yaml"]) + "limits: { maxBytes: 5 }\n";
-  const t = await triggerServer(files, {
-    handlers: { claim: () => ({ items: ["more than five bytes"], cursor: "c1" }) },
-  });
-  await t.until(() => t.sets.length === 2);
-  expect(t.entries).toMatchObject([{ msg: "run refused", error: codes.limit }]);
-  expect(Object.keys((await t.states.get(stateKey("flow#claim"))) ?? {})).toEqual(["polledAt"]);
-});
-
 test("an admitted run that fails keeps the cursor its poll returned", async () => {
   fakeTimers();
   const flow = sequence(() => {

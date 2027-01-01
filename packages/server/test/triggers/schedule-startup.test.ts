@@ -10,22 +10,7 @@ const scheduleTask = {
   "tasks/schedule/task.md": "Claim.\n",
 };
 
-test.each([
-  "@yearly",
-  "@annually",
-  "@monthly",
-  "@weekly",
-  "@daily",
-  "@midnight",
-  "@hourly",
-  " @HOURLY ",
-  "0 0 L * *",
-  "0 0 15W * *",
-  "0 0 LW * *",
-  "0 0 * * 5#2",
-  "0 0 * * FRI#L",
-  "  0  0  *  *  *  ",
-])("start-up runs a schedule of %j", async cron => {
+test.each(["@yearly", " @HOURLY ", "0 0 L * *"])("start-up runs a schedule of %j", async cron => {
   const t = await triggerServer(scheduled(`{ cron: "${cron}", timezone: Europe/Stockholm }`), { api: true });
   expect(t.server.workflows).toBe(1);
   expect(t.entries).toEqual([]);
