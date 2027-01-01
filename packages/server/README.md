@@ -932,6 +932,43 @@ its row is deleted. `removeExpiredReviews` does so at each opening, and leaves t
 deletes stamps of the draft calls it first, and keeps every stamp above the lowest `draft_seq` of the reviews
 without an activation. Nothing deletes stamps yet.
 
+## Progress of polls
+
+`src/store/polls/` keeps how far a source was read, and decides every poll once. Nothing calls it yet: the served
+[workflows](#workflows) keep their cursor in the trigger store as before. It has two tables:
+
+| Table                 | What it holds                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `quasit_cursor`       | For each source of a workflow its cursor, the stream that the cursor belongs to and a revision.     |
+| `quasit_poll_attempt` | Every poll that was reserved: what asked for it, all that it was decided to do and what came of it. |
+
+Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has a row in `quasit_workflow_occupancy`
+for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
+in `quasit_failure_episode`.
+
+Every function but `reconcilePolls` and `holdPoll` takes the session of one `decide`, and locks the workspace, then the
+workflow. `decideAttempt`, `requestStop` and the transaction of `reconcilePolls` for each poll then lock the poll.
+`holdPoll` locks the poll alone. The tables of `quasit_workflow_occupancy` and `quasit_failure_episode` are created by
+no server yet.
+
+1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
+   seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
+   `reserved`, once it is committed, lets the caller begin. Asked again, it answers how the poll stands, also if the
+   workflow changed since.
+2. `decideAttempt` stores in one transaction what the poll came to: the cursor, the time, the failure that begins or
+   ends, the run and who occupies the workflow. It answers `pending`, and writes nothing, until the source has ended or
+   while the target cannot start. Only a checked failure is stored before the source has ended, and then the workflow
+   stays occupied until the source has ended or is known to be lost. Asked again, it answers what was decided.
+3. `requestStop` records that a poll is to stop. Whatever is known of its end later, it is `cancelled`.
+4. `chooseCursor` keeps or clears the cursor of a source that changed, as an operator chose. `reservePoll` answers
+   `unconfirmed` until then. Without a cursor there is nothing to confirm. It is also `unconfirmed` while something of
+   the stream cannot be proven, such as its account. No choice helps then, only the proof.
+5. `holdPoll` tells [local writes](#local-writes) whether a change still belongs to its poll. It locks the poll's row,
+   so a decision and a stop wait for the change.
+6. `reconcilePolls` lets go of the polls that an earlier server left. One that was not decided becomes `interrupted`,
+   also if it was to stop. It relies on `owner_generation` in `quasit_workspace`, which every server has to raise once
+   it holds the database lock and before it reserves a poll. No server does so yet.
+
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
@@ -1377,7 +1414,7 @@ waits, so the pool is best one of its own. Without `changes` the four tools are 
 Who makes a change is a `ChangeOwner`, which comes from the host and never from a task. A run is one by its ID
 and claim. The other kind is the poll of a trigger, by the ID of its decision, the process that won it and all
 that was decided. It has to be what its locked reservation says, which has to be running and not stopped.
-Nothing makes such an owner yet.
+`reservePoll` makes [such an owner](#progress-of-polls), and nothing calls it yet.
 
 ### Local changes
 
