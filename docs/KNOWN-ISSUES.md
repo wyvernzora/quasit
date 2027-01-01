@@ -652,9 +652,35 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   It is checked and gets evidence. Only `prepareStart` refuses it, as `not_reached`, `no_grant` or
   `no_private_state`, for example (`packages/server/src/saved/admit/terms.ts`). Nothing wrong is
   admitted, but the check is wasted and the author learns of it late. A fix would have `holdSelection`
-  ask the same rules with the settings of the context. Nothing serves these checks yet. What does must
-  read its request as a start is read (`packages/server/src/saved/input/reader.ts`), or a check also
-  passes for a request that is too large for a start or is not well-formed Unicode.
+  ask the same rules with the settings of the context. The server does not mount these checks yet.
+- **A lookup of a start asks only whether its sender may start anything.** `receipts.ts` in
+  `packages/server/src/api/saved/` asks the `mayStart` of the services, since a receipt keeps nothing of
+  what was asked for. Somebody who may no longer start that one task still learns the ID of the run that
+  they started. The server does not mount the lookup yet. A fix would store the subject of the start
+  beside its receipt.
+- **A lookup refuses an ID from before a restore in other words than its command.** The command, sent
+  again, answers 409 `restore_epoch`. The lookup of its ID (`receipts.ts` in
+  `packages/server/src/api/saved/`) reads the ID with the epoch of now and answers 400 `malformed`.
+  Nothing is carried out either way, but the sender does not learn why. There is no restore yet. The fix
+  belongs to the change that adds one.
+- **A test can pass its check and be too deep to start.** A body may nest 64 deep, and the request of a
+  start puts the input of a test deeper than the request of a check does. An input close to that limit
+  is checked and then refused as `too_deep`. The same holds for an input close to the limits of bytes or
+  values. The sender is told at the start. A fix would measure the input alone, with one limit for both
+  requests.
+- **The feedback of a draft can be newer than the heads that are told with it.** `draftCheckNow` in
+  `packages/server/src/api/saved/checks.ts` reads the feedback after the heads and what is pending, so
+  that a check which ends meanwhile is not left out. If the commit of a save and the check after it fall
+  between the two reads, the answer has the heads of the draft before, and the feedback says that it is
+  not current. The next read is right, unless the same happens again. A fix would read all of it in one
+  statement.
+- **A check can keep its sender waiting for longer than clients wait.** A request for a check ends with
+  its check, which may take 100 seconds and waits for those before it, with the checks of saves in turns
+  (`packages/server/src/saved/check/queue.ts`). With eight waiting, the last can take over 25 minutes.
+  Before that the tasks are prepared one after the other, for up to 30 seconds each, so a first check of
+  many tasks can also take minutes. A client or a proxy with a shorter limit gives up earlier. Nothing
+  is lost while the check waits or runs, since the same request sent again joins it, unless the settings
+  changed or too many requests are open. One that comes after its end begins a new check.
 - **The answers that an exploratory test is given are not compared with the tools they stand for.** The
   check and the start look at their form alone (`packages/server/src/saved/admit/test-scope.ts`). An
   answer that the tool could never give is found only when the run uses it, and one for a target that no
