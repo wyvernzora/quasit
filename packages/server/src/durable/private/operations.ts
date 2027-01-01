@@ -23,6 +23,8 @@ export interface PrivateOperations {
    * not begin any more. It is asked last, once the call has its turn, and a call that it refuses leaves nothing.
    */
   readonly apply: (call: PrivateCall, refuse?: () => void) => Promise<JsonObject>;
+  /** Throws once a lease has expired that the run won and did not give back, for what acts outside of this state. */
+  readonly refuseLost: () => void;
   /** Apply a recorded call again. Refuses one that does not do again exactly what its receipt says. */
   readonly restore: (call: PrivateCall, receipt: OperationReceipt) => Promise<void>;
   /** What the call at `path` did, if it was applied and that is not settled yet. */
@@ -44,7 +46,7 @@ const codeOf = (error: unknown) => {
 };
 const failed = (error: unknown): Outcome => ({ status: "failed", error: codeOf(error) });
 /** Refuse whatever would change something once a lease has expired that the run won and did not give back. */
-function refuseLost(tool: string, held: readonly Acquisition[], at: number) {
+function refuseLost(held: readonly Acquisition[], at: number, tool = "") {
   if (!privateTools.get(tool)?.readOnly && held.some(({ expiresAt }) => expiresAt <= at)) {
     throw new QuasitError(codes.lease_lost, "Leases were lost");
   }
@@ -87,7 +89,7 @@ export function privateOperations(now: () => number): PrivateOperations {
     turnAt = recorded?.at ?? Math.max(turnAt, at, now());
     const place = { at: turnAt, order: applied++, input: digestOf(input) };
     try {
-      refuseLost(tool, held, turnAt);
+      refuseLost(held, turnAt, tool);
       const outcome = await state.apply({ tool, input, at: turnAt, ...(acquired && { acquired }) });
       const { output, ...leases } = outcome;
       held = heldAfter(held, leases);
@@ -101,21 +103,23 @@ export function privateOperations(now: () => number): PrivateOperations {
 
   return {
     apply: (call, refuse) => inTurn(() => perform(call), refuse),
+    refuseLost: () => {
+      refuseLost(held, Math.max(turnAt, now()));
+    },
     async restore(call, receipt) {
       await inTurn(() => perform(call, receipt)).catch(() => undefined);
-      if (!isDeepStrictEqual(receipts.get(call.path), receipt)) {
-        throw otherOperation(call.path);
-      }
+      requireSame(call.path, receipts.get(call.path), receipt);
     },
     receiptOf: path => receipts.get(path),
     settle(path, stored) {
-      if (!isDeepStrictEqual(receipts.get(path), stored)) {
-        throw otherOperation(path);
-      }
+      requireSame(path, receipts.get(path), stored);
       receipts.delete(path);
     },
   };
 }
 
-const otherOperation = (path: string) =>
-  new ReplayError(`What is recorded of a private operation is not what it does: result of ${path}`);
+function requireSame(path: string, found: OperationReceipt | undefined, recorded: OperationReceipt | undefined) {
+  if (!isDeepStrictEqual(found, recorded)) {
+    throw new ReplayError(`What is recorded of a private operation is not what it does: result of ${path}`);
+  }
+}

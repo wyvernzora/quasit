@@ -22,7 +22,7 @@ export interface Discovering {
   readonly terms: Terms;
   /** The host's ceilings. */
   readonly limits: Pick<TaskLimits, "maxDepth">;
-  /** How the sources are asked. Without it none is, and each is unavailable. */
+  /** How the sources are asked. Without it none is, and each is unavailable: no server hears of such a run. */
   readonly reach: Reach | undefined;
   readonly policy: ToolPolicy;
   /**
@@ -46,8 +46,7 @@ export interface Discovering {
  * Ask each source of the run's terms for its tools, once, and decide what the run may use of them. A source that fails,
  * is late or is no longer the connection that the run was admitted with is unavailable. Anything else that goes wrong is
  * no answer of a source, and rejects, as does the end of the run's own time. Once `closing` aborts this never settles,
- * since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it asked. A run
- * with a private state asks no source, whose server would hear of it, and has each as unavailable.
+ * since whatever it came to would be stored as the run's, and by then holds nothing or waits for what it asked.
  *
  * Once somebody has asked for the run to be cancelled no source is asked any more. That fails nothing until it is
  * decided what comes of the run, by whose reason this then rejects, or until the run's time is over.
@@ -90,7 +89,7 @@ async function listAll(discovering: Discovering, ending: AbortSignal) {
   if (terms.sources.length === 0) {
     return [];
   }
-  if (terms.state === "private" || !reach) {
+  if (!reach) {
     // Core binds stand-ins for what a test run needs of them, which its plan answers or refuses.
     return listingsOf(discovering, []);
   }

@@ -1533,7 +1533,8 @@ deletes one yet.
 was granted and bound. The [host](#evaluated-runs) puts these parts together.
 
 - **`discover`** asks each source of the run's terms once, all at the same time, on the run's first attempt.
-  Only a test run asks none and takes no connection: its answer has each source as `unavailable`.
+  A run that is given no way to them asks none and takes no connection: its answer has each source as `unavailable`.
+  So it is for a test run of `openDurableHost`.
   The answer is the run's first record. It has for each source, in the order of the terms, the whole
   descriptor of each tool that the run binds and what the policy answered for each binding of one. A source
   is `unavailable` when it fails, lists a tool twice or outside its name, is late, is not the connection
@@ -1572,7 +1573,7 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   begins nothing more. If that is the run's, the run [ends as `timeout`](#evaluated-runs). If it is the task's
   alone, the task does, and its caller goes on.
 - **A test run** gets `isolatedCalls` in place of `liveCalls`, which refuses every run whose terms are for a
-  private state. `isolatedCalls` is given neither what the server stores nor its connections. A call of
+  private state. `isolatedCalls` is not given what the server stores. A call of
   one of the server's own tools acts on the private state of its run, which is empty at first, is shared by all
   tasks of the run and is gone with the evaluation. It does so only if the plan's `live` names the tool, does not
   answer the call, the policy still grants it and the tool is what was recorded. The calls take effect one after
@@ -1581,9 +1582,10 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   the very instant at which that ends. As in a real run, every call but `kv/get` and `kv/list` fails with
   `lease_lost` and changes nothing once a lease has expired that the run won and did not release. A tool of a
   source runs only over a `RestrictedReader` of exactly its name, a capability that can do nothing but read, and
-  only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its connection says it only reads makes it none. The server has no such reader,
-  and giving it one is not enough: a private run asks no source for its tools, so a test run whose plan makes a tool
-  of a source live fails as `unavailable` before its root begins.
+  only if the plan's `live` names it, the policy still grants it, and it is what was recorded. That a tool or its
+  connection says it only reads makes it none. The server has no such reader, and giving it one is not enough: a test
+  run of `openDurableHost` is given no way to its sources, so one whose plan makes a tool of a source live fails as
+  `unavailable` before its root begins. Given a `callSource`, a test calls such a tool by that, as a live run does.
 - **The owner** is checked before a source is contacted, once more when it has listed, before each
   call, and with all else before [each request](#a-check-before-each-request). The host has the library compare the claim that this execution took the run with to the one in the
   database, so it notices a takeover by a process of the same name too. Before a call it also looks for a

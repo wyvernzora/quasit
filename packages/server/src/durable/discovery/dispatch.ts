@@ -5,6 +5,7 @@ import { type DescribedTool, storedTool } from "../admission/terms.js";
 import { unlessRequested } from "../cancellation/undecided.js";
 import { type LocalChanges, PermissionLostError } from "../changes/make.js";
 import type { SourcePin } from "../frames/kinds.js";
+import type { Stoppable } from "../host/attempt.js";
 
 import { listTools } from "./ask.js";
 import {
@@ -24,16 +25,18 @@ import { sendOnce } from "./sending/once.js";
 import { type Authorize, type Carrying, within } from "./sending/scope.js";
 import { unavailable } from "./sources.js";
 
-export interface Dispatching extends Guards {
+/** What the calls to the sources of a run are carried out with. */
+interface SourceCalling extends Guards, Pick<Stoppable, "late" | "handedOff"> {
+  readonly reach: Reach;
+  /** Throws once the run has lost a lease that is not one of its `reach`, and so none that the database knows of. */
+  readonly refuseLost?: () => void;
+}
+
+export interface Dispatching extends SourceCalling {
   /** The host's own tools as they are now, but those that change what it stores. */
   readonly tools: readonly HostTool[];
   /** Those that change what the host stores. Without them no call does. */
   readonly changes?: LocalChanges | undefined;
-  readonly reach: Reach;
-  /** Gets each call to a source, which settles once it holds no connection any more, however late. */
-  readonly late: Set<Promise<unknown>>;
-  /** Gets the path of each call as its request is handed over to be sent. */
-  readonly handedOff: Set<string>;
   /** Those of the tools that a run may know. Anything but the server's is for tests. */
   readonly registered?: LocalTools;
 }
@@ -102,7 +105,8 @@ async function change(dispatching: Dispatching, call: Call, tool: LocalChanges["
   }
 }
 
-async function callSource(dispatching: Dispatching, call: Call) {
+/** Calls the tool of a source over its connection, if the run has a source of that name. */
+export async function callSource(dispatching: SourceCalling, call: Call) {
   const name = namespace(call.binding.target);
   const pin = dispatching.terms.sources.find(source => source.name === name);
   if (!pin) {
@@ -120,20 +124,26 @@ async function callSource(dispatching: Dispatching, call: Call) {
   return result.catch((error: unknown) => stopIfLost(dispatching, call, error));
 }
 
-function sendingOf({ reach, policy, clock, fence }: Dispatching, call: Call, pin: SourcePin): Sending {
-  const { caller, binding, recorded, signal, refuseStopped } = call;
+function sendingOf(dispatching: SourceCalling, call: Call, pin: SourcePin): Sending {
+  const { reach, policy, clock, fence, refuseLost } = dispatching;
+  const { caller, binding, recorded, signal } = call;
+  // Not in the call itself, where it would also be the reason of an answer that was lost.
+  const refuseStopped = () => {
+    call.refuseStopped();
+    refuseLost?.();
+  };
   const stops = { signal, clock, refuseStopped, fence };
   return { ...reaching(reach, pin), edge: { caller, binding }, recorded, stops, policy };
 }
 
-function noteHandOff({ handedOff }: Dispatching, { path }: Call) {
+function noteHandOff({ handedOff }: SourceCalling, { path }: Call) {
   if (path !== undefined) {
     handedOff.add(path);
   }
 }
 
 /** List and call over the connection of this name. */
-function carryOut(dispatching: Dispatching, call: Call, held: HeldCall, connection: string): Carrying<JsonObject> {
+function carryOut(dispatching: SourceCalling, call: Call, held: HeldCall, connection: string): Carrying<JsonObject> {
   let tool: HostTool | undefined;
   const send: Authorize = async signal => {
     await held.recheck(tool, signal);

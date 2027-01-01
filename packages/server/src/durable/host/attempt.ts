@@ -49,7 +49,7 @@ export type Stop = (error: unknown) => void;
 export interface Stoppable extends Conditions {
   readonly stop: Stop;
   /** The private state of this evaluation, which the calls of a test run act on. */
-  readonly operations: Pick<PrivateOperations, "apply">;
+  readonly operations: Pick<PrivateOperations, "apply" | "refuseLost">;
   /** Gets the path of each call as its request is handed over to be sent. */
   readonly handedOff: Set<string>;
 }

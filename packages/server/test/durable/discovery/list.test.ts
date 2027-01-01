@@ -139,11 +139,12 @@ it.each<[string, (world: Scripted) => void]>([
   expect(world.leases).toEqual({ acquired: 2, released: 2 });
 });
 
-it("a test run asks no source and takes no connection, and has each as unavailable", async () => {
+it("a run that is given no way to its sources has each as unavailable", async () => {
   const world = twoSources();
-  const given = discovering(both, world);
-  const terms = { ...given.terms, state: "private" as const };
-  expect(await discover({ ...given, terms }, open)).toEqual([unavailable("a"), unavailable("b")]);
+  expect(await discover({ ...discovering(both, world), reach: undefined }, open)).toEqual([
+    unavailable("a"),
+    unavailable("b"),
+  ]);
   expect(world.leases).toEqual({ acquired: 0, released: 0 });
   expect(world.requests).toEqual([]);
 });

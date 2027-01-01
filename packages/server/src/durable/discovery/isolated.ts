@@ -1,4 +1,4 @@
-import { type EdgeDecorator, type HostTool, type IssuedCall, namespace } from "@quasit/core";
+import { type EdgeDecorator, type HostTool, type IssuedCall, type JsonObject, namespace } from "@quasit/core";
 
 import { localTools } from "../../engine/tools/local.js";
 import { privateTools } from "../../engine/tools/private/state.js";
@@ -22,8 +22,10 @@ export interface Isolating extends Guards {
   readonly live: readonly string[];
   /** Applies a call of the host's own tools to the state of this run alone. */
   readonly operations: Pick<PrivateOperations, "apply">;
-  /** By their targets. The server has none yet, so its test runs reach nothing outside of them. */
+  /** By their targets. The server has none yet. */
   readonly readers?: ReadonlyMap<string, RestrictedReader>;
+  /** Calls a tool that is the plan's to call and of a connection of the run. Without it no connection is reached. */
+  readonly callSource?: (call: Call) => Promise<JsonObject>;
 }
 
 /** A call with its place in the run and the instant at which it was issued, if core told them. */
@@ -32,9 +34,9 @@ interface IsolatedCall extends Call {
 }
 
 /**
- * Decides on each new call of a test run that its plan does not answer. It is given neither the host's own tools nor its
- * connections, so there is none that a call could reach. A tool of the host's own acts on the run's private state, even
- * if there is a reader of its name.
+ * Decides on each new call of a test run that its plan does not answer. It is not given the host's own tools, so there
+ * is none that a call could reach. A tool of the host's own acts on the run's private state, even if there is a reader
+ * of its name. A tool of a source is read by its reader, or else called as in any other run if there is a `callSource`.
  *
  * A call that may not begin since somebody asked for the run to be cancelled waits as in any other run.
  */
@@ -70,12 +72,16 @@ async function actPrivately(isolating: Isolating, call: IsolatedCall) {
 
 async function readOutside(isolating: Isolating, call: IsolatedCall) {
   const { target } = call.binding;
-  const reader = isolating.readers?.get(target);
-  if (!reader || !isChosen(isolating, target) || !isConnected(isolating, target)) {
+  const { readers, callSource } = isolating;
+  if (!isChosen(isolating, target) || !isConnected(isolating, target)) {
     throw unavailable();
   }
+  const reader = readers?.get(target);
+  if (!reader && callSource) {
+    return callSource({ ...call, path: call.issued?.path });
+  }
   await mayBegin(isolating, call);
-  return execute(isolating, call, { ...reader, execute: reader.read });
+  return execute(isolating, call, reader && { ...reader, execute: reader.read });
 }
 
 /** The caller has still to refuse a call that was stopped, right before it begins. */

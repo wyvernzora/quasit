@@ -16,7 +16,7 @@ export interface RunConnections {
   readonly closureOf: (name: string) => Holding["closure"];
 }
 
-/** How one execution of a run reaches the sources of its tools. A test run has none. */
+/** How one execution of a run reaches the sources of its tools. */
 export interface Reach {
   readonly connections: RunConnections;
   readonly host: ChangeHost;
