@@ -155,6 +155,17 @@ withPostgres("the decision of a poll", (url, databaseName) => {
     expect(await reserve(next)).toMatchObject({ state: "reserved", cursor: 500 });
   });
 
+  it("keeps with a failure what the workflow and its tasks are called by then", async () => {
+    const { change, decide, owner, reserved, told } = await reservedPoll();
+    change({ names: { workflow: "Post", source: "post/new", target: "post/reply" } });
+    await decide(owner, timeout);
+    await decide(await reserved(timed({ decisionId: "poll-2" })), batch, { available: refusing });
+    expect(await told()).toEqual([
+      { failedTaskId: "inbox/claim", task: "post/reply", source: "post/new", name: "Post" },
+      { failedTaskId: "inbox/answer", task: "post/reply", source: null, name: "Post" },
+    ]);
+  });
+
   it("waits for a gate that is closed, and is made once it opens, though the same was activated again", async () => {
     const { decide, owner, runId, rows, publish, progress } = await reservedPoll();
     const before = await rows();

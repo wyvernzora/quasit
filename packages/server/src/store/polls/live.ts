@@ -1,4 +1,5 @@
 import type { StreamEvidence } from "../../triggers/progress/stream.js";
+import type { WorkflowFacts } from "../notices/events.js";
 import type { Queryable } from "../queryable.js";
 
 import type { SourceKey } from "./encoded.js";
@@ -8,6 +9,8 @@ export interface LivePoll {
   /** The tasks that it polls and that it starts, by their IDs. */
   readonly sourceId: string;
   readonly targetId: string;
+  /** What the workflow and the two tasks are called in the settings and tasks of that activation. */
+  readonly names: Readonly<Record<"workflow" | "source" | "target", string>>;
   /** The digest of all that the two would execute, of their input and of what they may use. */
   readonly binding: string;
   /** What is known of the stream. What could not be proven is undefined. */
@@ -33,4 +36,11 @@ export const streamOf = ({ evidence, sourceId }: LivePoll, workflowId: string): 
   ...evidence,
   workflowId,
   sourceId,
+});
+
+/** What is kept of the workflow with the failure of its source or the refusal of its target. */
+export const failureFactsOf = ({ names, sourceId, targetId }: LivePoll): WorkflowFacts => ({
+  name: names.workflow,
+  target: { id: targetId, name: names.target },
+  source: { id: sourceId, name: names.source },
 });

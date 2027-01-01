@@ -7,6 +7,8 @@ import { openPool, withPostgres } from "../../support/store/database.js";
 
 const readEvents = `SELECT kind, subject, episode, reason, occurred_at AS "occurredAt" FROM quasit_failure_event
 ORDER BY kind, subject, episode`;
+const readFacts = `SELECT failed_task_id AS "failedTaskId", task, source, workflow_id AS "workflowId", name
+FROM quasit_failure_event`;
 const readEpisodes = "SELECT kind, subject, episode, failing FROM quasit_failure_episode ORDER BY kind, subject";
 
 /** The sessions of callers that report failures, and what they stored. */
@@ -22,8 +24,14 @@ export interface Reporters {
   /** Close every connection and open others, as a new process does. */
   restart: () => Promise<void>;
   events: () => Promise<FailureEvent[]>;
+  /** What is kept with them for a notice. */
+  facts: () => Promise<unknown[]>;
   episodes: () => Promise<unknown[]>;
 }
+
+/** What was started, and the workflow that started it. */
+export const triage = { id: "t1", name: "mail/triage" };
+export const mail = { name: "Mail", target: triage, source: { id: "s1", name: "mail/new" } };
 
 export function withReporters(name: string, tests: (reporters: Reporters) => void) {
   withPostgres(name, url => {
@@ -85,6 +93,7 @@ export function withReporters(name: string, tests: (reporters: Reporters) => voi
         await open();
       },
       events: async () => (await pool.query(readEvents)).rows as FailureEvent[],
+      facts: async () => (await pool.query(readFacts)).rows as unknown[],
       episodes: async () => (await pool.query(readEpisodes)).rows as unknown[],
     });
   });

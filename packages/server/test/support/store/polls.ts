@@ -29,6 +29,7 @@ export const evidence = { account, destination, sourceClosureDigest, format, con
 const polling: LivePoll = {
   ...{ sourceId: "inbox/claim", targetId: "inbox/answer", binding: "bound" },
   ...{ evidence, enabled: true, overlap: false },
+  names: { workflow: "Inbox", source: "inbox/new", target: "inbox/reply" },
 };
 
 export const timed = (given: Partial<PollRequest> = {}): PollRequest => ({
@@ -159,6 +160,9 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
     },
     stop: (id: string) => workspace.stores.decide(({ db }) => requestStop(db, id)),
     health: async () => (await query(readHealth))[0],
+    /** What is kept of the workflow with its failures. */
+    told: () =>
+      query(`SELECT failed_task_id AS "failedTaskId", task, source, name FROM quasit_failure_event ORDER BY kind`),
     /** How many runs of this ID the library has. */
     runs: async (id: string) => (await query("SELECT FROM dbos.workflow_status WHERE workflow_uuid = $1", id)).length,
     /** Every row that a poll could write, as text. */

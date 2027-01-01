@@ -3,9 +3,12 @@ import { expect, it } from "vitest";
 import { classify } from "../../../src/durable/history/summary/classification.js";
 import { type EndedRun, recordEndedRun } from "../../../src/runs/episodes/ended-run.js";
 import { mark, metadata, noFacts } from "../../durable/history/summary/runs.js";
-import { withReporters } from "../../store/notices/fixture.js";
+import { triage, withReporters } from "../../store/notices/fixture.js";
 
-const failed: EndedRun = { runId: "one", test: false, origin: "trigger", classification: { status: "failed" } };
+const failed: EndedRun = {
+  ...{ runId: "one", test: false, origin: "trigger", task: triage },
+  classification: { status: "failed" },
+};
 
 const interruptedAtDeadline = classify(metadata("one", { status: "ERROR", interruption: mark }), {
   ...noFacts,

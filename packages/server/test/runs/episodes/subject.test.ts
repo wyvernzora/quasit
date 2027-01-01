@@ -3,9 +3,9 @@ import { expect, it, vi } from "vitest";
 import { codes, QuasitError } from "@quasit/core";
 
 import { recordFailure, recordTransitions } from "../../../src/runs/episodes/subject.js";
-import { type FailureSubject, storeRecovery } from "../../../src/store/notices/events.js";
+import { type FailureSubject, storeRecovery, type SubjectFailure } from "../../../src/store/notices/events.js";
 import { decidePoll, type PollDecision, type PollFacts } from "../../../src/triggers/progress/outcome.js";
-import { withReporters } from "../../store/notices/fixture.js";
+import { mail, withReporters } from "../../store/notices/fixture.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -36,7 +36,7 @@ interface Reported {
 }
 
 withReporters("the failures of subjects", ({ begin, committed, guard, someoneWaits, events, episodes }) => {
-  const report = (decided: Transitions) => committed(session => recordTransitions(session, "mail", decided));
+  const report = (decided: Transitions) => committed(session => recordTransitions(session, "mail", decided, mail));
   const both = { earlier: [sourceFails, targetRefuses] };
 
   it.each<[string, Reported]>([
@@ -96,8 +96,8 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
 
   it("keeps a connection and a workflow of one ID apart, and the events of both after a repair", async () => {
     const down = new QuasitError(codes.unavailable, "secret-token at mail.example");
-    const connection: FailureSubject = { kind: "connection", id: "mail" };
-    const workflow: FailureSubject = { kind: "workflow", id: "mail" };
+    const connection: SubjectFailure = { kind: "connection", id: "mail", name: "mail" };
+    const workflow: SubjectFailure = { kind: "workflow", id: "mail", name: "Mail" };
     const stored = [
       await committed(session => recordFailure(session, connection, down)),
       await committed(session => recordFailure(session, workflow, down)),
@@ -114,7 +114,7 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
     await report(sourceFails);
     const recovering = await begin();
     await guard(recovering);
-    await recordTransitions(recovering, "mail", polled({}));
+    await recordTransitions(recovering, "mail", polled({}), mail);
     const failing = report(sourceFails);
     await someoneWaits();
     await recovering.query("COMMIT");
@@ -126,7 +126,7 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
     ["any other error", Object.assign(new Error("secret-token"), { code: "secret-token" }), "internal"],
     ["what is no error", { password: "secret-token" }, "internal"],
   ])("keeps only a known code of %s", async (_, failure, reason) => {
-    await committed(session => recordFailure(session, { kind: "connection", id: "mail" }, failure));
+    await committed(session => recordFailure(session, { kind: "connection", id: "mail", name: "mail" }, failure));
     const [event] = await events();
     expect(event).toEqual({
       kind: "connection",

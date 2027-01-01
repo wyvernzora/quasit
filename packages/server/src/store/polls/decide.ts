@@ -76,12 +76,11 @@ async function factsOf(
   session: Queryable,
   locked: LockedPoll,
   end: PollEnd,
-  { present, target }: Joining,
+  { live, target }: { readonly live: LivePoll | undefined; readonly target: PollTarget },
 ): Promise<PollFacts> {
-  const { heads, attempt } = locked;
+  const { attempt } = locked;
   const { settled } = end;
   const result = storable(end.result);
-  const live = await present(session, { activationId: heads.liveId, workflowId: attempt.workflowId });
   const winner = winnerOf(locked, live, await readCursor(session, attempt));
   const isOffered = live !== undefined && winner === undefined && settled && result.kind === "returned";
   const availability = isOffered ? await availabilityOf(session, locked, live, target) : ({ kind: "open" } as const);
@@ -124,12 +123,14 @@ export async function decideAttempt(session: Queryable, end: PollEnd, joining: J
   if (!isOwner) {
     return { state: "lost" };
   }
-  const facts = await factsOf(session, locked, end, joining);
+  const { present, target } = joining;
+  const live = await present(session, { activationId: heads.liveId, workflowId: attempt.workflowId });
+  const facts = await factsOf(session, locked, end, { live, target });
   const { disposition, ...decision } = decidePoll(facts);
   if (disposition === "pending") {
     return { state: "pending" };
   }
   const final = { ...decision, disposition };
-  const ended = await applyDecision(session, attempt, final, { at: facts.now, run: joining.target });
+  const ended = await applyDecision(session, attempt, final, { at: facts.now, run: target, live });
   return { state: "decided", poll: statusOf(ended) };
 }

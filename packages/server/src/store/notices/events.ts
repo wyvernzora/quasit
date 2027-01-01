@@ -8,12 +8,41 @@ export interface FailureSubject {
   readonly id: string;
 }
 
+/** A thing by its ID, and what it was called when it failed or what failed was started. */
+export interface Labelled {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** What is kept of a run that failed, so that somebody can be told of it whatever is in force by then. */
+export interface RunFacts {
+  readonly task: Labelled;
+  /** What started the run, if a workflow did. */
+  readonly workflow?: Labelled;
+}
+
+/** What is kept of a workflow whose source failed or whose target was refused, by the settings that decided it. */
+export interface WorkflowFacts {
+  readonly name: string;
+  readonly target: Labelled;
+  /** The task that it polls. A schedule has none. */
+  readonly source?: Labelled;
+}
+
+/** A subject that fails, with what is kept of it. */
+export type SubjectFailure = { readonly id: string } & (
+  | ({ readonly kind: "source_failure"; readonly source: Labelled } & WorkflowFacts)
+  | ({ readonly kind: "target_refusal" } & WorkflowFacts)
+  | { readonly kind: "connection" | "workflow"; readonly name: string }
+);
+
 /** Why a run ended, where no code says it. */
 export type RunFailureReason = "failed" | "interrupted" | "timeout" | "stopped_unknown";
 
 /**
  * That a run or a subject failed. The kind, the subject and the episode are its key. It names no version of anything
- * and holds nothing of an error but its code, so it can be read whatever is in force by then.
+ * and holds nothing of an error but its code, so it can be read whatever is in force by then. Its row also has what a
+ * notice of it says.
  */
 export interface FailureEvent {
   readonly kind: FailureSubject["kind"] | "run";
@@ -26,7 +55,14 @@ export interface FailureEvent {
   readonly occurredAt: number;
 }
 
-/** Idempotent. An episode's row stays when the subject recovers, so that its number is never used again. */
+/**
+ * Idempotent. An episode's row stays when the subject recovers, so that its number is never used again.
+ *
+ * Beside its key and its reason, an event has what a notice of it says, as it was called then. The task that failed is
+ * the root of a run, the source that was polled or the target that was refused. Of a source that fails, `task` names
+ * the target all the same. A name is that of a connection or of a workflow, whose ID only a run does not have as its
+ * subject.
+ */
 export const failureEventTables = `
 CREATE TABLE IF NOT EXISTS quasit_failure_episode (
   kind text NOT NULL CHECK (kind IN ('source_failure', 'target_refusal', 'connection', 'workflow')),
@@ -41,15 +77,27 @@ CREATE TABLE IF NOT EXISTS quasit_failure_event (
   episode bigint NOT NULL CHECK (episode > 0),
   reason text NOT NULL,
   occurred_at double precision NOT NULL,
-  PRIMARY KEY (kind, subject, episode)
+  failed_task_id text,
+  task text,
+  source text,
+  workflow_id text,
+  name text,
+  PRIMARY KEY (kind, subject, episode),
+  CONSTRAINT quasit_failure_event_has_facts CHECK (CASE kind
+    WHEN 'run' THEN num_nulls(failed_task_id, task) = 0 AND source IS NULL AND (workflow_id IS NULL) = (name IS NULL)
+    WHEN 'source_failure' THEN num_nulls(failed_task_id, task, source, name) = 0 AND workflow_id IS NULL
+    WHEN 'target_refusal' THEN num_nulls(failed_task_id, task, name) = 0 AND num_nonnulls(source, workflow_id) = 0
+    ELSE name IS NOT NULL AND num_nonnulls(failed_task_id, task, source, workflow_id) = 0
+  END)
 );
 `;
 
-const insertEvent = "INSERT INTO quasit_failure_event (kind, subject, episode, reason, occurred_at)";
+const insertEvent = `INSERT INTO quasit_failure_event
+  (kind, subject, episode, reason, occurred_at, failed_task_id, task, source, workflow_id, name)`;
 const now = "floor(extract(epoch FROM clock_timestamp()) * 1000)";
 const columns = `kind, subject, episode, reason, occurred_at AS "occurredAt"`;
 
-const insertRunEvent = `${insertEvent} VALUES ('run', $1, 1, $2, ${now})
+const insertRunEvent = `${insertEvent} VALUES ('run', $1, 1, $2, ${now}, $3, $4, NULL, $5, $6)
 ON CONFLICT (kind, subject, episode) DO NOTHING RETURNING ${columns}`;
 
 // One statement, so that neither the episode nor its event is ever there alone. The conflict clause waits for a rival
@@ -59,24 +107,48 @@ const beginEpisode = `WITH begun AS (
   ON CONFLICT (kind, subject) DO UPDATE SET episode = state.episode + 1, failing = true WHERE NOT state.failing
   RETURNING kind, subject, episode
 )
-${insertEvent} SELECT kind, subject, episode, $3, ${now} FROM begun RETURNING ${columns}`;
+${insertEvent} SELECT kind, subject, episode, $3, ${now}, $4, $5, $6, NULL, $7 FROM begun RETURNING ${columns}`;
 
 const endEpisode = `UPDATE quasit_failure_episode SET failing = false
 WHERE kind = $1 AND subject = $2 AND failing`;
 
+/** The name of a connection has no bound of its own, and none may keep the end of a run from being stored. */
+const maxLabel = 200;
+
+/** Postgres refuses a NUL and half of a surrogate pair, so neither is kept and the name is cut at a whole character. */
+const label = (name: string) => Array.from(name.toWellFormed().replaceAll("\0", "")).slice(0, maxLabel).join("");
+
+/** The ID of the task that failed, and the names of the target, the source and the workflow or connection. */
+function factsOf(failure: SubjectFailure): readonly (string | null)[] {
+  switch (failure.kind) {
+    case "source_failure":
+      return [failure.source.id, label(failure.target.name), label(failure.source.name), label(failure.name)];
+    case "target_refusal":
+      return [failure.target.id, label(failure.target.name), null, label(failure.name)];
+    default:
+      return [null, null, null, label(failure.name)];
+  }
+}
+
 /**
- * Store that a run failed, once for each run. Undefined if that is stored already.
+ * Store that a run failed, once for each run. Undefined if that is stored already, with the facts that it had then.
  *
  * As with the other functions here, `session` is in a read committed transaction of the caller, which holds the run or
  * the subject from the look at how it is until the commit.
  */
-export async function storeRunFailure(session: Queryable, runId: string, reason: FailureEvent["reason"]) {
-  return storedEvent(session, insertRunEvent, [runId, reason]);
+export async function storeRunFailure(
+  session: Queryable,
+  runId: string,
+  reason: FailureEvent["reason"],
+  { task, workflow }: RunFacts,
+) {
+  const startedBy = workflow ? [workflow.id, label(workflow.name)] : [null, null];
+  return storedEvent(session, insertRunEvent, [runId, reason, task.id, label(task.name), ...startedBy]);
 }
 
 /** Begin an episode of the subject and store its event. Undefined, and nothing changes, if the subject fails already. */
-export async function storeFailure(session: Queryable, { kind, id }: FailureSubject, reason: SafeCode) {
-  return storedEvent(session, beginEpisode, [kind, id, reason]);
+export async function storeFailure(session: Queryable, failure: SubjectFailure, reason: SafeCode) {
+  return storedEvent(session, beginEpisode, [failure.kind, failure.id, reason, ...factsOf(failure)]);
 }
 
 /** End the subject's episode, if it has one. The events stay, so a failure that nobody was told of yet is still told. */
@@ -85,8 +157,8 @@ export async function storeRecovery(session: Queryable, { kind, id }: FailureSub
   await guarded(session.query(endEpisode, [kind, id]));
 }
 
-async function storedEvent(session: Queryable, statement: string, values: string[]) {
-  validText(...values);
+async function storedEvent(session: Queryable, statement: string, values: (string | null)[]) {
+  validText(...values.filter(value => value !== null));
   const { rows } = await guarded(session.query(statement, values));
   return rows[0] as FailureEvent | undefined;
 }

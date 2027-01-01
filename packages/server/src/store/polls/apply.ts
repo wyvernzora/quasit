@@ -7,6 +7,7 @@ import { databaseNow } from "../saved/operations/live.js";
 import { type Attempt, endAttempt } from "./attempt.js";
 import { advanceCursor } from "./cursor.js";
 import { encodeCursor } from "./encoded.js";
+import { failureFactsOf, type LivePoll } from "./live.js";
 
 /** A run that is started in the transaction that decides the poll. */
 export interface StartedRun {
@@ -35,19 +36,27 @@ async function start(session: Queryable, { id, workflowId }: Attempt, { runId, e
   return runId;
 }
 
+/** What a decision is stored with. */
+interface Applying {
+  readonly at: number;
+  readonly run?: StartedRun;
+  /** What the workflow comes to now. A poll that failed or whose target was refused was decided by it. */
+  readonly live?: LivePoll | undefined;
+}
+
 /** Store all that is decided of an undecided poll. Whatever fails has to roll all of it back. */
 export async function applyDecision(
   session: Queryable,
   attempt: Attempt,
   decision: Final,
-  { at, run }: { readonly at: number; readonly run?: StartedRun },
+  { at, run, live }: Applying,
 ) {
   const { disposition, cursor, pollTime, target, occupancy } = decision;
   if (pollTime.kind === "record") {
     const returned = cursor.kind === "replace" ? encodeCursor(cursor.cursor) : undefined;
     await advanceCursor(session, attempt, pollTime.at, returned);
   }
-  await recordTransitions(session, attempt.workflowId, decision);
+  await recordTransitions(session, attempt.workflowId, decision, live && failureFactsOf(live));
   const isStarted = target === "start" && run !== undefined;
   const runId = isStarted ? await start(session, attempt, run, at) : undefined;
   if (!isStarted && occupancy === "release") {
