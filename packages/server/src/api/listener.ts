@@ -10,11 +10,11 @@ import { pendingWork } from "../server/pending-work.js";
 import type { Pull } from "../pull/answer.js";
 
 import { apiApp, type ApiRoutes, type CommitSource } from "./app.js";
-import { apiGuard, type Asking } from "./guard.js";
+import { type Admission, apiGuard, type Asking } from "./guard.js";
 import { pageDirectory, pageRoute } from "./page-route.js";
 import type { SavedApi } from "./saved/app.js";
 
-/** The API is unauthenticated and starts runs, so it listens on the loopback interface only, whatever the host asks. */
+/** Where an API listens that asks for no token, whatever the host asks, since whoever reaches it can start runs. */
 const loopback = "127.0.0.1";
 
 export interface ApiListener {
@@ -41,25 +41,28 @@ export function apiListener(
   source?: CommitSource,
 ): ApiListener {
   const { track, drain } = pendingWork();
-  const listener = loopbackListener(port, ready =>
+  const listener = portListener({ port, host: loopback }, ready =>
     apiApp({ ...routes, track, page: pageDirectory() }, ready, pull, source),
   );
   return Object.assign(listener, { drain });
 }
 
-/** Serve the operations on saved tasks and the page in the same way, once `api` is there and the listener is opened. */
-export function savedListener(port: number | undefined, api: Promise<SavedApi>) {
-  return loopbackListener(port, ready => {
+/**
+ * Serve the operations on saved tasks and the page in the same way, once `api` is there and the listener is opened.
+ * With `tokens`, which lets in by a token alone, it listens on every interface, and without on loopback.
+ */
+export function savedListener(port: number | undefined, api: Promise<SavedApi>, tokens?: Admission) {
+  return portListener({ port, host: tokens ? undefined : loopback }, ready => {
     const app = new Hono<Asking>();
-    app.use(apiGuard(ready));
+    app.use(apiGuard(ready, tokens));
     pageRoute(app, pageDirectory());
     app.all("*", async c => (await api).fetch(c.req.raw, c.var.principal));
     return app;
   });
 }
 
-function loopbackListener(
-  port: number | undefined,
+function portListener(
+  { port, host }: { readonly port: number | undefined; readonly host: string | undefined },
   appOf: (ready: () => boolean) => Pick<Hono, "fetch">,
 ): Omit<ApiListener, "drain"> {
   let ready = false;
@@ -69,7 +72,7 @@ function loopbackListener(
       if (port === undefined) {
         return;
       }
-      server.listen(port, loopback);
+      server.listen(port, host);
       await once(server, "listening");
     },
     open() {

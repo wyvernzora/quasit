@@ -61,8 +61,9 @@ async function open(options: Options, host: ServeHost, log: Write, opening: Open
   // Loaded only here, since a server with a workspace needs nothing of the library of durable runs.
   const { openSavedTasks } = await import("./saved.js");
   const server = await openSavedTasks(options, host, log, opening);
-  const { runs, healthPort, apiPort } = server;
-  return { server, entry: () => ({ level: "info", msg: "ready", runs: runs.status, healthPort, apiPort }) };
+  const { runs, healthPort, apiPort, asksForToken } = server;
+  const told = { healthPort, apiPort, asksForToken };
+  return { server, entry: () => ({ level: "info", msg: "ready", runs: runs.status, ...told }) };
 }
 
 /** Serve until a signal or the loss of the database, and give the exit status. */

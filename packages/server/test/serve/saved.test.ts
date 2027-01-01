@@ -1,13 +1,17 @@
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
+import { createServer, type AddressInfo } from "node:net";
 
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { serveCommand } from "../../src/serve/command.js";
 import type { OpeningEvents } from "../../src/server/saved/config.js";
 import type { SavedServer } from "../../src/server/saved/open.js";
+import { call } from "../support/api-workspace.js";
 import { fakeKey } from "../support/fake-key.js";
+import { outside } from "../support/outside.js";
+import { proxy, withToken } from "../support/proxy.js";
 
-type Opened = Pick<SavedServer, "runs" | "lost" | "close">;
+type Opened = Pick<SavedServer, "runs" | "lost" | "close"> & Partial<SavedServer>;
 const saved = vi.hoisted(() => ({ open: vi.fn<(events: OpeningEvents) => Promise<Opened>>() }));
 vi.mock("../../src/server/saved/open.js", () => ({ openSavedServer: saved.open }));
 
@@ -42,6 +46,19 @@ const ends = [
   },
 ];
 
+/** Serve with these variables, and give what ends it and each line of its log. */
+function serving(env: Record<string, string | undefined>, ...args: string[]) {
+  const signals = new EventEmitter();
+  const lines: string[] = [];
+  const exit = vi.fn<(status: number) => void>();
+  const ended = serveCommand(["serve", ...args], {
+    ...{ env: { DATABASE_URL: "postgres://made-up", ...env }, encryptionKey: fakeKey(1).toString("base64") },
+    ...{ signals, exit, output: { log: (text: string) => lines.push(text), error: () => undefined } },
+    inference: () => never,
+  });
+  return { signals, lines, exit, ended };
+}
+
 it.each(ends)("ends the process after $how", async ({ open, signals: signalsAt, endsAt, status = 1, lines }) => {
   vi.useFakeTimers();
   onTestFinished(() => {
@@ -52,14 +69,7 @@ it.each(ends)("ends the process after $how", async ({ open, signals: signalsAt, 
     begun.resolve(undefined);
     return open(events);
   });
-  const signals = new EventEmitter();
-  const exit = vi.fn<(status: number) => void>();
-  const written: unknown[] = [];
-  void serveCommand(["serve"], {
-    ...{ env: { DATABASE_URL: "postgres://made-up" }, encryptionKey: fakeKey(1).toString("base64") },
-    ...{ signals, exit, output: { log: (text: string) => written.push(JSON.parse(text)), error: () => undefined } },
-    inference: () => never,
-  });
+  const { signals, lines: written, exit } = serving({});
   await begun.promise;
   const startsAt = Date.now();
   const until = (ms: number) => vi.advanceTimersByTimeAsync(startsAt + ms - Date.now());
@@ -73,5 +83,66 @@ it.each(ends)("ends the process after $how", async ({ open, signals: signalsAt, 
   }
   await until(endsAt * 1000);
   expect(exit.mock.calls).toEqual([[status]]);
-  expect(written).toMatchObject(lines);
+  expect(written.map(line => JSON.parse(line) as unknown)).toMatchObject(lines);
+});
+
+const complete = {
+  QUASIT_JWT_JWKS_URL: "https://quasit.example/keys",
+  QUASIT_JWT_ISSUER: "secret-issuer",
+  QUASIT_JWT_AUDIENCE: "secret-audience",
+};
+const incomplete: [fault: string, name: keyof typeof complete, value: string | undefined][] = [
+  ["left out", "QUASIT_JWT_ISSUER", undefined],
+  ["empty", "QUASIT_JWT_AUDIENCE", ""],
+  ["http to another host", "QUASIT_JWT_JWKS_URL", "http://quasit.example/keys"],
+  ["no URL", "QUASIT_JWT_JWKS_URL", "quasit.example"],
+  ["a URL with a password", "QUASIT_JWT_JWKS_URL", "https://user:secret-password@quasit.example/keys"],
+  ["ended by a new line", "QUASIT_JWT_AUDIENCE", "secret-audience\n"],
+];
+
+/** A port that is taken would be told of instead, if it was tried. */
+it.each(incomplete)("does not start with a variable that is %s: %s", async (_, name, value) => {
+  const taken = createServer().listen(0);
+  await once(taken, "listening");
+  onTestFinished(() => void taken.close());
+  const port = String((taken.address() as AddressInfo).port);
+  const { ended, lines } = serving({ ...complete, [name]: value }, "--api-port", port, "--health-port", port);
+  expect(await ended).toBe(1);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatch(new RegExp(`"start-up failed","error":"(Set )?${name}[ ,]`));
+  expect(lines[0]).not.toMatch(/quasit\.example|secret-/);
+});
+
+/** Serve an API that answers with whom it was told that a request is from, and give its port and its first line. */
+async function mirrored(env: Record<string, string>) {
+  const api: SavedServer["api"] = { fetch: (_, principal) => Response.json({ principal }) };
+  saved.open.mockImplementation(async () => ({ ...(await clean()), api }));
+  const { signals, lines, ended } = serving(env, "--api-port", "0");
+  onTestFinished(async () => {
+    signals.emit("SIGTERM");
+    await ended;
+  });
+  await vi.waitFor(() => {
+    expect(lines).toHaveLength(1);
+  }, 10_000);
+  const ready = JSON.parse(lines[0] ?? "") as { readonly apiPort: number; readonly asksForToken: boolean };
+  const ask = async (host: string, headers: Record<string, string> = {}) =>
+    (await fetch(`http://${host}:${String(ready.apiPort)}/who`, { headers })).json();
+  return { ask, ready };
+}
+
+it.skipIf(outside === undefined)("listens for the network only if it asks for a token", async () => {
+  const { env, tokenOf } = await proxy();
+  const token = withToken(await tokenOf("ann"));
+  const local = await mirrored({});
+  expect(local.ready.asksForToken).toBe(false);
+  expect(await local.ask("127.0.0.1", token)).toEqual({ principal: "local" });
+  await expect(local.ask(outside ?? "", token)).rejects.toMatchObject({ cause: { code: "ECONNREFUSED" } });
+  const refused = await call(local.ready.apiPort, "GET", "/who", undefined, { Host: "quasit.example" });
+  expect(refused.status).toBe(403);
+
+  const shared = await mirrored(env);
+  expect(shared.ready.asksForToken).toBe(true);
+  expect(await shared.ask(outside ?? "", token)).toEqual({ principal: "ann" });
+  expect(await shared.ask(outside ?? "")).toEqual({ code: "unauthenticated" });
 });

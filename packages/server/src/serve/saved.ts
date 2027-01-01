@@ -3,6 +3,8 @@ import { Registry } from "@prometheus-io/client";
 import { codes, QuasitError } from "@quasit/core";
 
 import { savedListener } from "../api/listener.js";
+import { tokenAdmission } from "../api/token/check.js";
+import { tokenSettings } from "../api/token/settings.js";
 import { inferenceMetrics } from "../engine/inference-metrics.js";
 import { installationKeys } from "../secrets/installation-keys.js";
 import { healthCheck } from "../server/health-check.js";
@@ -22,7 +24,7 @@ function requireUrl({ DATABASE_URL: url }: ServerHost["env"]) {
 
 /**
  * Serve the saved tasks of a database. The ports are bound first, so that one that is taken fails the start before the
- * lock of the database is taken or a run is carried out. They answer `503` until all is open.
+ * lock of the database is taken or a run is carried out. They admit as they always do, and answer `503` until all is open.
  */
 export async function openSavedTasks(
   { healthPort, apiPort, graceSeconds, hold }: SavedOptions,
@@ -31,10 +33,11 @@ export async function openSavedTasks(
   opening: OpeningEvents,
 ) {
   const database = { url: requireUrl(env), ...installationKeys(encryptionKey) };
+  const tokens = tokenSettings(env);
   const registry = new Registry();
   const health = healthCheck(healthPort, registry);
   const opened = Promise.withResolvers<SavedServer["api"]>();
-  const api = savedListener(apiPort, opened.promise);
+  const api = savedListener(apiPort, opened.promise, tokens && tokenAdmission(tokens, log));
   const stopListening = () => Promise.all([health.close(), api.close()]);
   const counted: typeof inference = async options => {
     const driver = await inference(options);
@@ -50,7 +53,10 @@ export async function openSavedTasks(
     health.open();
     api.open();
     const { runs, lost } = server;
-    return { runs, lost, healthPort: health.port, apiPort: api.port, close: closeOf(server, stopListening) };
+    return {
+      ...{ runs, lost, healthPort: health.port, apiPort: api.port, asksForToken: tokens !== undefined },
+      close: closeOf(server, stopListening),
+    };
   } catch (error) {
     opening.onFailure?.(error);
     await stopListening();

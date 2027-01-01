@@ -140,9 +140,12 @@ quasit serve --health-port 8080 --api-port 8081
 - `--grace-seconds`, `--health-port` and `--api-port` are as with a workspace, and so is `QUASIT_AUTH_PATH`. Without
   `--api-port` nothing serves the API.
 - The API's port has the [operations on saved tasks](#api-of-saved-tasks-and-cases), behind the
-  [same two checks](#http-api). The other operations of the [HTTP API](#http-api), such as `/runs` and `/tasks`, are `404`.
+  [same two checks](#http-api). If the server asks for a [token](#behind-a-proxy-that-signs-who-asks), the check of that
+  takes the place of the one of the `Host`. The other operations of the [HTTP API](#http-api), such as `/runs` and
+  `/tasks`, are `404`.
 - The [web page](#web-page) is not for this server yet. It is served, but all that it asks for is `404` here.
-- There is no login. Whoever reaches the port may do everything, which is why it listens on `127.0.0.1` alone.
+- There is no login. Whoever reaches the port may do everything, which is why it listens on `127.0.0.1` alone, unless
+  the server is [behind a proxy](#behind-a-proxy-that-signs-who-asks) that lets people in.
 - `/metrics` has the [metrics](#metrics) that begin with `quasit_inference_`, and no count of runs.
 
 Three keys are derived from the one in the variable, by HKDF (RFC 5869) with SHA-256, no salt and a name for each use:
@@ -153,10 +156,11 @@ other key that had not ended **fails for good** with `record_unreadable`, and on
 `500` with `damaged_run`. Start with `--hold` after a change of the variable: no run is taken up then, and those
 lines and answers tell whether the key is the right one.
 
-Both ports are bound first and answer `503`, so a port that is taken fails the start before the database is opened. They
-answer once all is open, and the log then has `{"level":"info","msg":"ready","runs":"running",...}` with `healthPort` and
-`apiPort`, or with `"runs":"held"`. A start that fails prints one `start-up failed` line that names what could not be
-opened, closes what it had opened and exits with 1.
+Both ports are bound first, so a port that is taken fails the start before the database is opened. Until all is open
+they answer `503`, or `401` to a request of the API without the [token](#behind-a-proxy-that-signs-who-asks) that the
+server asks for. Then the log has `{"level":"info","msg":"ready","runs":"running",...}` with `healthPort` and `apiPort`,
+or with `"runs":"held"`. A start that fails prints one `start-up failed` line that names what could not be opened,
+closes what it had opened and exits with 1.
 
 The server can hold its runs without `--hold`, [most often](#held-runs) after two starts within 15 minutes that did not
 stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then. Only
@@ -181,6 +185,56 @@ usually ends with 1, since that leaves the run no time to stop.
 
 A supervisor must wait longer than the grace and those 60 seconds before it kills the process: 90 seconds with the
 default grace of 25.
+
+### Behind a proxy that signs who asks
+
+[Pomerium](https://www.pomerium.com/docs/capabilities/getting-users-identity) lets people in and signs a short-lived JWT
+for each request that it forwards, in the header `X-Pomerium-Jwt-Assertion`. Set `pass_identity_headers: true` on its
+route to the server, and these three variables of the server:
+
+| Variable              | Value                                                                                              |
+| --------------------- | -------------------------------------------------------------------------------------------------- |
+| `QUASIT_JWT_JWKS_URL` | Where the keys of the proxy are: `https://<route>/.well-known/pomerium/jwks.json`                  |
+| `QUASIT_JWT_ISSUER`   | The `iss` of its tokens, which is the name of the route without a scheme, such as `quasit.example` |
+| `QUASIT_JWT_AUDIENCE` | The `aud` of its tokens, which is that name too                                                    |
+
+With all three, the port of the API and the page listens on every interface, and answers nothing without a valid token.
+With none, it listens on loopback and everybody is `local`. With some of them, or one that is empty or has white space
+around it, such as the line end of a file, the server does not start. Nor does it with a URL that has a user name or a
+password, or that is not `https`, unless that is `http` to `127.0.0.1` or `[::1]`. A server with `--workspace` reads
+none of the three and stays on loopback. The `ready` line has `asksForToken`.
+
+- A request needs exactly one such header. Its token has to be signed by a key of the proxy, with `ES256`, `ES384`,
+  `ES512`, `RS256` or `ML-DSA-44`, `-65` or `-87`, and has to have that `iss` and `aud`, an `exp`, an `iat` and a `sub`
+  of at most 255 characters that is not `local`. Its times may be off by 30 seconds. No cookie and no `Authorization`
+  counts.
+- Without that the answer is `401` with `unauthenticated`, which does not say why. It is given before anything else is
+  looked at, so also before the server is ready and for paths that there are not. What is refused while it is parsed as
+  HTTP does not come that far, and has another status, such as `400`, `417` or `431`.
+- **A person with many groups can be refused for the size of the token alone.** Pomerium puts all groups of a person into
+  it, and a request with more than 16 KiB of headers is `431`, without a line in the log. Have Pomerium put fewer groups
+  into the token then, or set `NODE_OPTIONS=--max-http-header-size=65536` for the server.
+- The `sub` is who sent a command, and is stored with what the command did. Whoever the proxy lets in may do everything.
+  What the server does by itself is done by `local`.
+- The keys are kept for 10 minutes. A token with an unknown key has them read again, at most once in 30 seconds after
+  they were had. A read takes at most 5 seconds and follows no redirect. While they are needed and cannot be had, the
+  answer is `503` with `unavailable`, and the next request tries again.
+- If a private CA signed the certificate of the proxy, name the file of that CA in `NODE_EXTRA_CA_CERTS`.
+- **A token can be used again by whoever gets hold of it, until it expires.** Let only the proxy reach the port, as by a
+  network policy.
+- The `Host` header may be any, since a page whose name was made to resolve to the server has no token. That a `POST` has
+  to be `application/json` [stays](#http-api): it keeps another site from sending a command through the proxy with the
+  cookie of somebody who is logged in there.
+- `/healthz` and `/metrics` are on a port of their own and ask for nothing.
+
+The log has a line for the first token that is refused for a reason, and another once the reason is another one or after
+a token was accepted. None has a token, a name or the value of a claim.
+
+| Line in the log          | When                                                                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `token refused`          | With the `code` of `jose` and the `claim` that it names, `token_missing`, `token_repeated`, or `token_unusable` for any other failure |
+| `token keys unavailable` | The keys could not be read, with the code of the system, of TLS or of `jose` in `error`, if it has one                                |
+| `token keys available`   | They were read again                                                                                                                  |
 
 ## Run a commit
 
@@ -599,9 +653,9 @@ call to be made.
 | `GET /v2/tools`                                | The tools that a task can be granted, what they take and give and which only read       |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
-- Who asks, and what they may read, is given by the caller of `savedApi`. Without the right the answer is `403`
-  before the body is read. The right is looked at again before the answer, so a `403` to a save does not say that
-  nothing was saved.
+- Who asks is given to `savedApi` with each request, and what they may do with its services. Without the right the
+  answer is `403` before the body is read. The right is looked at again before the answer, so a `403` to a save does not
+  say that nothing was saved.
 - A save, a start, a poll, the opening of a review, a publication, a change of the settings, the choice of a cursor
   and the dismissal of a failure are commands, each bound to the bytes of its body. The same bytes with the same `requestId` get the first
   result again, or how the poll stands by then, and other bytes get `409` with `reused`, also where only white space
@@ -957,7 +1011,7 @@ Once it has told them, the live code is checked again. So neither a tool server 
 nor the claims of a server that died keep anything refused. A check with any other answer is not made again before the
 next change, and a connection that could not be built or whose secret has no value is not asked.
 
-The one local user may see each run that was admitted and that is not about to be deleted. An ID without a run is
+Whoever is let in may see each run that was admitted and that is not about to be deleted. An ID without a run is
 answered as such a one is. A conversation is told if the run was admitted with it and the live settings still allow it.
 
 Besides the lines that the sections of its parts name, the log has these:
@@ -2843,7 +2897,7 @@ curl -sS -H 'Content-Type: application/json' \
 curl -sS http://127.0.0.1:8081/runs/3490d2f2-6c7a-4116-8a16-81db37a9ba68
 ```
 
-The API listens on the loopback interface only, and no flag or option widens it. It authenticates
+The API of a workspace listens on the loopback interface only, and no flag or option widens it. It authenticates
 nobody and it starts runs: whoever reaches the port can run any task in the workspace with any input
 and read the trace of every run.
 

@@ -1,12 +1,12 @@
 import { once } from "node:events";
 import { Agent, request } from "node:http";
 import { connect, type Socket } from "node:net";
-import { networkInterfaces } from "node:os";
 
 import { expect, onTestFinished, test } from "vitest";
 
 import { openServer, type Server } from "@quasit/server";
 
+import { outside } from "../support/outside.js";
 import { echo, fakeInference, inference, serverWorkspace } from "../support/server-workspace.js";
 
 /** Open a server with a health check on a free port. It is closed when the test finishes. */
@@ -112,11 +112,6 @@ test("a request that sends a body is answered without reading it and its connect
   socket.write("POST /healthz HTTP/1.1\r\nHost: probe\r\nContent-Length: 1048576\r\n\r\nsome of it");
   expect(await text).toMatch(/^HTTP\/1\.1 405 Method Not Allowed\r\n[^]*\r\nConnection: close\r\n/);
 });
-
-/** An address of this machine that is not loopback, where a probe from outside a container would arrive. */
-const outside = Object.values(networkInterfaces())
-  .flat()
-  .find(address => address?.family === "IPv4" && !address.internal)?.address;
 
 test.skipIf(outside === undefined)("the health check answers on an address that is not loopback", async () => {
   const { port } = await healthServer();

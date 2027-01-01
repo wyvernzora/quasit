@@ -64,7 +64,7 @@ it("serves a new database until a signal, and the next process has what was save
   const ready = first.next("ready", startMs);
   expect(await healthOf(port)).toEqual([503, 200]);
   const { apiPort, ...line } = await ready;
-  expect(line).toEqual({ level: "info", msg: "ready", runs: "running", healthPort: Number(port) });
+  expect(line).toEqual({ level: "info", msg: "ready", runs: "running", healthPort: Number(port), asksForToken: false });
   const draft = await saved(senderTo(Number(apiPort)), [createTask("plain", "export default () => ({});\n")]);
   const statusOf = async (path: string) => (await fetch(`http://127.0.0.1:${String(apiPort)}${path}`)).status;
   expect([await statusOf("/"), await statusOf("/runs")]).toEqual([200, 404]);

@@ -75,7 +75,7 @@ export function call(
   method: string,
   path: string,
   body?: string | Uint8Array,
-  headers: Record<string, string> = {},
+  headers: Record<string, string | string[]> = {},
 ) {
   return new Promise<Answer>((resolve, reject) => {
     const type = body === undefined ? {} : { "content-type": "application/json" };
