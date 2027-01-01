@@ -20,6 +20,8 @@ export interface InvocationFact extends Fact {
   readonly name: string;
   readonly driver: string;
   readonly input?: Restricted<Json>;
+  /** Something outside of the run may have changed by it, and nobody knows whether it did. */
+  readonly uncertainEffect?: true;
 }
 
 /** What one model request used. Without `usage` that is unknown, which is not zero. */
@@ -37,15 +39,16 @@ export interface TurnFact extends Fact, AttemptUsage {
   readonly messages: Restricted<readonly RecordedMessage[]>;
 }
 
-export interface RetryFact extends Fact {
+/** Its attempt is the one that the retry leads to. It has the usage only if no turn tells of that attempt. */
+export interface RetryFact extends Fact, AttemptUsage {
   readonly type: "retry";
-  /** The attempt that the retry leads to. */
-  readonly attempt: number;
   readonly reason: NonNullable<ModelAsk["retry"]>;
 }
 
-export interface CloseFact extends Fact {
+export interface CloseFact extends Pick<Fact, "path"> {
   readonly type: "close";
+  /** Absent if nothing recorded says when it ended. */
+  readonly at?: number;
   readonly status: RunOutcome;
   /** The code of the failure. */
   readonly error?: string;

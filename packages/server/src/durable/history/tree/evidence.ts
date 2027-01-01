@@ -86,11 +86,14 @@ function takeUsage({ attempts }: Evidence, fact: TurnFact | RetryFact | CloseFac
   return reports.map(report => takeAttempt(known, report)).every(Boolean);
 }
 
+/** But for the usage, which is compared with every other report of the attempt. */
+const isSame = <T extends TurnFact | RetryFact>(known: T, fact: T) =>
+  isDeepStrictEqual({ ...known, usage: undefined }, { ...fact, usage: undefined });
+
 function addTurn({ turns, children }: Span, turn: TurnFact) {
   const known = turns.find(({ attempt }) => attempt === turn.attempt);
   if (known) {
-    // Their usage is compared with every other report of the attempt.
-    return isDeepStrictEqual({ ...known, usage: undefined }, { ...turn, usage: undefined });
+    return isSame(known, turn);
   }
   const last = turns.at(-1) ?? { index: -1, attempt: -1 };
   turns.push(turn);
@@ -103,7 +106,7 @@ function addTurn({ turns, children }: Span, turn: TurnFact) {
 function addRetry({ retries, turns }: Span, retry: RetryFact) {
   const known = retries.find(({ attempt }) => attempt === retry.attempt);
   if (known) {
-    return isDeepStrictEqual(known, retry);
+    return isSame(known, retry);
   }
   retries.push(retry);
   // It leads to a request of its own, after one that failed.

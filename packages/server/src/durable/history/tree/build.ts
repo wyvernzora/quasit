@@ -68,7 +68,7 @@ function isIncomplete(span: Span, isRunning: boolean) {
 }
 
 function invocationNode(span: Span, view: View): InvocationNode {
-  const { path, callId, name, driver, at } = span.fact;
+  const { path, callId, name, driver, at, uncertainEffect } = span.fact;
   const incomplete = isIncomplete(span, view.isRunning);
   const attempts = view.evidence.attempts.get(path);
   const usage = totalUsage(attempts ? [attempts] : [], !!span.close && !incomplete);
@@ -81,6 +81,7 @@ function invocationNode(span: Span, view: View): InvocationNode {
     startedAt: at,
     ...ending(span),
     ...(incomplete && { incomplete }),
+    ...(uncertainEffect && { uncertainEffect }),
     ...payloads(span, view.disclosure.payloads),
     retries: span.retries.map(retry => ({ attempt: retry.attempt, at: retry.at, reason: retry.reason })),
     ...(usage && { usage }),
@@ -96,7 +97,7 @@ function ending({ close }: Span): Pick<InvocationNode, "status" | "finishedAt" |
     return { status: "unfinished" };
   }
   const { status, at, error } = close;
-  return { status, finishedAt: at, ...(error !== undefined && { error }) };
+  return { status, ...(at !== undefined && { finishedAt: at }), ...(error !== undefined && { error }) };
 }
 
 function payloads({ fact: { input }, close }: Span, isAllowed: boolean) {
