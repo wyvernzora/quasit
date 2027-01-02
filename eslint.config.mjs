@@ -25,8 +25,6 @@ export default defineConfig(
     '.reviews/',
     '.claude/',
     'workspaces/',
-    // The example tasks import types that `quasit check` generates, so the check type-checks them.
-    'examples/**/*.ts',
     // Generated from the API document by packages/api's generate script; the document is what is reviewed.
     'packages/api/src/generated/',
     // What its check generates to compare, and the copy its test runs the script in; both are removed afterwards.
