@@ -1,14 +1,13 @@
-import { shortRun } from "../../runs/words.js";
 import { createStore } from "../../saved/store.js";
 
 import type { RunSource } from "./recorded.js";
 import { clearTests, leavePanel } from "./store.js";
 
-/** The run that a task's test panel was opened from. */
+/** The run or the case that a task's test panel was opened from. */
 export interface TestSource {
   readonly run: RunSource;
   /** What the Input select shows. */
-  readonly choice: "run" | "typed";
+  readonly choice: "source" | "typed";
   /** Whether its input is still to be taken into the panel, which then takes the focus. */
   readonly isNew: boolean;
 }
@@ -20,11 +19,11 @@ const change = (taskId: string, source: TestSource) => {
   set(new Map(store.snapshot()).set(taskId, source));
 };
 
-/** Open the panel of a task with a run, in place of what it held and of the results of the tests run before. */
-export function openFromRun(taskId: string, run: RunSource) {
+/** Open the panel of a task with a run or a case, in place of what it held and of the results of the tests before. */
+export function openFrom(taskId: string, run: RunSource) {
   leavePanel(taskId);
   clearTests(taskId);
-  change(taskId, { run, choice: "run", isNew: true });
+  change(taskId, { run, choice: "source", isNew: true });
 }
 
 /** Say that the input is typed, which leaves the panel as it is, or that it was taken. */
@@ -37,6 +36,9 @@ export function settleSource(taskId: string, settled: Partial<Pick<TestSource, "
 
 export const useSource = (taskId: string) => store.useSnapshot().get(taskId);
 
-/** The toast when a panel is opened from a run. */
-export const openedText = (runId: string) =>
-  "Test opened with run " + shortRun(runId) + "’s input. Nothing has run. Recorded answers are offered as pins.";
+/** The toast when a panel is opened from a run or a case. */
+export const openedText = ({ name, isPinned = false }: RunSource) =>
+  "Test opened with the input of " +
+  name +
+  ". Nothing has run. " +
+  (isPinned ? "Its answers are pinned." : "Recorded answers are offered as pins.");

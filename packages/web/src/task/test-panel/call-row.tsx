@@ -19,18 +19,18 @@ interface Props {
   readonly error: string | undefined;
   readonly setMode: (target: string, mode: TestMode) => void;
   readonly setMock: (target: string, text: string) => void;
-  /** The recorded answers by target, and the ID of the run that recorded them, if the panel was opened from one. */
+  /** The recorded answers by target, and what recorded them, such as `run 7f3a9c2e`, if there is such. */
   readonly pins: RecordedAnswers;
-  readonly runId: string | undefined;
+  readonly from: string | undefined;
   readonly onPin: () => void;
 }
 
 /** What a row shows: how it is set, or that the run never reaches it, and what that does. */
-function lookOf({ row, index, modes, pins, runId }: Props) {
+function lookOf({ row, index, modes, pins, from }: Props) {
   const recorded = pins.get(row.id);
   const isReached = blockedBy(row, index, modes, pins) === undefined;
   const mode = modeOf(row, modes);
-  const pinned = recorded && runId !== undefined ? pinText(recorded, runId, row) : undefined;
+  const pinned = recorded && from !== undefined ? pinText(recorded, from, row) : undefined;
   return {
     ...{ isReached, mode, isRecorded: recorded !== undefined },
     ...(isReached ? looks[mode] : { icon: "off" as const, tone: "text-muted-foreground" }),

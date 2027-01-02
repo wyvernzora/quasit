@@ -15,8 +15,8 @@ interface Props {
   readonly paths: { readonly rows: readonly CallPath[]; readonly cut: boolean };
   readonly panel: Panel;
   readonly plan: Plan;
-  /** The run the panel was opened from, if it was. */
-  readonly runId: string | undefined;
+  /** What the panel was opened from, such as `run 7f3a9c2e`, if it was. */
+  readonly from: string | undefined;
   /** The offer to pin the run's answers, over the rows. */
   readonly children: ReactNode;
 }
@@ -26,7 +26,7 @@ interface Props {
  * at the ceiling, what the server does with a target no row names. Which tools only read is not known while the tools
  * are not read, and then each counts as one that writes.
  */
-export function TestCallRows({ paths: { rows, cut }, panel, plan, runId, children }: Props) {
+export function TestCallRows({ paths: { rows, cut }, panel, plan, from, children }: Props) {
   const index = rowIndex(rows);
   const { error } = toolList.useSnapshot();
   return (
@@ -40,7 +40,7 @@ export function TestCallRows({ paths: { rows, cut }, panel, plan, runId, childre
       {rows.map(row => (
         <TestCallRow
           key={row.key}
-          {...{ row, index, modes: plan.modes, setMode: panel.setMode, setMock: panel.setMock, runId }}
+          {...{ row, index, modes: plan.modes, setMode: panel.setMode, setMock: panel.setMock, from }}
           pins={plan.recorded}
           onPin={() => {
             panel.pin([row.id]);

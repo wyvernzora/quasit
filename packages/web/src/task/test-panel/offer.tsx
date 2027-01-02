@@ -6,16 +6,16 @@ import { focusMode } from "./call-controls.js";
 import { leftText, offerHelp, offerLabel } from "./pins.js";
 
 interface Props {
-  readonly runId: string;
+  readonly from: string;
   /** The targets the offer pins, none when every one is pinned or none was recorded. */
   readonly targets: readonly string[];
-  /** The names of the run's calls that are for nothing the task can call now. */
+  /** What the run or the case calls that is nothing the task can call now, by name. */
   readonly left: readonly string[];
   readonly onPin: (targets: readonly string[]) => void;
 }
 
-/** The offer over the rows to pin the run's recorded answers at once, as the design draws it on a blue tint. */
-export function TestOffer({ runId, targets, left, onPin }: Props) {
+/** The offer over the rows to pin what a run or a case answers at once, as the design draws it on a blue tint. */
+export function TestOffer({ from, targets, left, onPin }: Props) {
   if (targets.length === 0 && left.length === 0) {
     return null;
   }
@@ -35,7 +35,7 @@ export function TestOffer({ runId, targets, left, onPin }: Props) {
             <Icon name="pinned" />
             {offerLabel(targets.length)}
           </ConsoleButton>
-          <Help>{offerHelp(runId)}</Help>
+          <Help>{offerHelp(from)}</Help>
         </>
       )}
       {left.length > 0 && <Help>{leftText(left)}</Help>}

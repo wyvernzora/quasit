@@ -35,7 +35,7 @@ const uniqueBy = <Item>(items: readonly Item[], keyOf: (item: Item) => string) =
   ...new Map(items.map(item => [keyOf(item), item])).values(),
 ];
 
-/** The modes that can still be: what a target is pinned to goes where the run has no answer for it any more. */
+/** The modes that can still be: a target is not pinned any more where the run or the case has no answer for it. */
 const modesWith = (modes: Modes, recorded: RecordedAnswers): Modes =>
   new Map([...modes].filter(([id, mode]) => mode !== "pinned" || recorded.has(id)));
 
@@ -81,10 +81,10 @@ function modelOffers(task: SavedTask, live: readonly CallPath[], allowances: All
 }
 
 export interface Plan extends NoteWords {
-  /** As they are where the run that the panel was opened from has the answers that they need. */
+  /** As they are where what the panel was opened from has the answers that they need. */
   readonly modes: Modes;
   readonly recorded: RecordedAnswers;
-  /** The names of the run's calls that are for nothing the task can call now. */
+  /** What the run or the case calls that is nothing the task can call now, by name. */
   readonly left: readonly string[];
   readonly offers: readonly ModelOffer[];
   /** What would write for real: the tools of connections alone, as one of the server's own acts on nothing shared. */

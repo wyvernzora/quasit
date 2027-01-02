@@ -4,9 +4,8 @@ import { cn } from "../../components/ui/utils.js";
 import { errorId, fieldId } from "../../controls/field-id.js";
 import { control, FieldError, invalid } from "../../controls/form.js";
 import { useSay } from "../../controls/toast.js";
-import { shortRun } from "../../runs/words.js";
 
-import { openedText, openFromRun, settleSource, type TestSource } from "./source.js";
+import { openedText, openFrom, settleSource, type TestSource } from "./source.js";
 
 interface Props {
   readonly taskId: string;
@@ -19,7 +18,8 @@ interface Props {
 
 /**
  * The test's input as the design draws it: a select of where it comes from, **Typed** and, where the panel was opened
- * from a run, **From run**, which takes that run's input and answers again; and the JSON text. Typing leaves a run chosen.
+ * from a run or a saved case, **From** it, which takes its input and answers again; and the JSON text. Typing leaves it
+ * chosen.
  */
 export function TestInput({ taskId, source, input, error, setInput, text }: Props) {
   return (
@@ -53,16 +53,16 @@ function SourceSelect({ taskId, source }: Pick<Props, "taskId" | "source">) {
       className={control}
       value={source?.choice ?? "typed"}
       onChange={event => {
-        if (source && event.target.value === "run") {
-          openFromRun(taskId, source.run);
-          say(openedText(source.run.runId), "info");
+        if (source && event.target.value === "source") {
+          openFrom(taskId, source.run);
+          say(openedText(source.run), "info");
         } else {
           settleSource(taskId, { choice: "typed" });
         }
       }}
     >
       <option value="typed">Typed</option>
-      {source && <option value="run">From run {shortRun(source.run.runId)}</option>}
+      {source && <option value="source">From {source.run.name}</option>}
     </select>
   );
 }

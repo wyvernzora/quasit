@@ -6,7 +6,7 @@ import { useSay } from "../controls/toast.js";
 import { tabHash } from "../routes/hashes.js";
 import { draft } from "../saved/members.js";
 import { runSource } from "../task/test-panel/recorded.js";
-import { openedText, openFromRun } from "../task/test-panel/source.js";
+import { openedText, openFrom } from "../task/test-panel/source.js";
 
 /** What a test of the run's task takes from it, or why none can start from it. */
 function testFrom(told: ToldRun, tasks: ReadonlyMap<string, unknown> | undefined) {
@@ -35,9 +35,9 @@ export function StartTest({ told }: { readonly told: ToldRun }) {
       title={title}
       onClick={() => {
         if (source) {
-          openFromRun(taskId, source);
+          openFrom(taskId, source);
           location.hash = tabHash(taskId, "code");
-          say(openedText(source.runId), "info");
+          say(openedText(source), "info");
         }
       }}
     >

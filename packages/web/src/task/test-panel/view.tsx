@@ -28,8 +28,8 @@ interface Props {
 
 /**
  * The test panel of a task's Code tab: the typed input, a mode for each target the run can call, what the models may be
- * asked, the run button and the tests run since the page was loaded, and when it was opened from a run, that run's
- * answers to pin. Ctrl or ⌘ Enter anywhere in it does what the button does.
+ * asked, the run button and the tests run since the page was loaded, and when it was opened from a run or a case, the
+ * answers of that to pin. Ctrl or ⌘ Enter in it does what the button does.
  */
 export function TaskTestPanel({ view, shown }: Props) {
   const { taskId } = view.session.task;
@@ -39,7 +39,7 @@ export function TaskTestPanel({ view, shown }: Props) {
   const text = useOpened(taskId, planned, shown);
   const run = useRun(taskId, planned);
   const targets = offerable(paths.rows, plan.recorded, panel.pins);
-  const runId = source?.run.runId;
+  const from = source?.run.name;
   return (
     <aside
       aria-label="Test panel"
@@ -54,8 +54,8 @@ export function TaskTestPanel({ view, shown }: Props) {
           setInput={panel.setInput}
           error={plan.inputError}
         />
-        <TestCallRows {...{ paths, panel, plan, runId }}>
-          {runId !== undefined && <TestOffer {...{ runId, targets }} left={plan.left} onPin={panel.pin} />}
+        <TestCallRows {...{ paths, panel, plan, from }}>
+          {from !== undefined && <TestOffer {...{ from, targets }} left={plan.left} onPin={panel.pin} />}
         </TestCallRows>
         <TestModels offers={plan.offers} isSaving={isBeingSaved(view.session.useSnapshot())} allow={panel.allow} />
         <TestFooter {...{ taskId, plan }} onRun={run} />
@@ -89,7 +89,7 @@ function usePlanned({ session, values, linked, entries, faults: { found } }: Tas
 
 type PlannedPanel = ReturnType<typeof usePlanned>;
 
-/** What the panel does as it comes into view and as it goes, and the box of the input, which has the focus once a run is taken. */
+/** What the panel does as it comes into view and goes, and the box of its input, focused as a run or a case is taken. */
 function useOpened(taskId: string, { panel, source, plan }: PlannedPanel, shown: boolean) {
   const text = useRef<HTMLTextAreaElement>(null);
   useEffect(

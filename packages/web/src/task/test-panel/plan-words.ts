@@ -1,3 +1,5 @@
+import { counted } from "../../draft/words.js";
+
 import type { ModelOffer } from "./allowances.js";
 import type { CallPath } from "./call-paths.js";
 
@@ -25,9 +27,6 @@ export interface NoteWords {
   readonly disabled: boolean;
 }
 
-/** A count with its noun, plural unless it is one. */
-export const plural = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
-
 /** Why the button does nothing now, if it does not. */
 function waitText({ isStarting, errors, isBad, offers }: NoteFacts) {
   if (isStarting) {
@@ -50,8 +49,8 @@ function callsText({ writes, reads, offers }: NoteFacts) {
     return writes.map(({ node }) => node.target).join(", ") + " will change real data.";
   }
   const calls = [
-    reads > 0 && plural(reads, "live read"),
-    offers.length > 0 && plural(offers.length, "prompt task"),
+    reads > 0 && counted(reads, "live read"),
+    offers.length > 0 && counted(offers.length, "prompt task"),
   ].filter(Boolean);
   return calls.length > 0 ? [...calls, "no live writes."].join(", ") : "No live calls outside Quasit.";
 }
@@ -60,7 +59,7 @@ export function noteWords(facts: NoteFacts): NoteWords {
   const count = facts.writes.length;
   const wait = waitText(facts);
   return {
-    label: count > 0 ? "Run test with " + plural(count, "live write") : "Run test",
+    label: count > 0 ? "Run test with " + counted(count, "live write") : "Run test",
     risk: count > 0,
     note: wait ?? callsText(facts),
     warn: wait === undefined && count > 0,

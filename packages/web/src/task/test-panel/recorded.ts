@@ -1,6 +1,7 @@
 import type { ToldRun } from "@quasit/api/internal";
 
 import { exactJson } from "../../format/exact-json.js";
+import { shortRun } from "../../runs/words.js";
 import type { Call } from "../../trace/call-tree.js";
 import { callsOf } from "../../trace/saved-calls.js";
 import { flatCalls } from "../../trace/tree-rows.js";
@@ -10,7 +11,7 @@ import type { CallPath } from "./call-paths.js";
 type JsonObject = Readonly<Record<string, unknown>>;
 
 /** What a pin answers: to one input, or to any without it. */
-export interface RecordedAnswer {
+interface RecordedAnswer {
   readonly input?: JsonObject;
   readonly output: JsonObject;
 }
@@ -25,15 +26,19 @@ export interface Recorded {
 /** The answers of a run by what they are for: the ID of a row's target. */
 export type RecordedAnswers = ReadonlyMap<string, Recorded>;
 
-/** What a run answered for one task, by its ID, or one tool, by the name that it had. */
+/** What was answered for one target, by its `id`, or else for a task by its ID or a tool by the name that it had. */
 interface RecordedTarget extends Recorded {
+  readonly id?: string;
   readonly taskId?: string | undefined;
   readonly name: string;
 }
 
-/** What a test takes from a run. */
+/** What a test takes from a run or a saved case. */
 export interface RunSource {
-  readonly runId: string;
+  /** What it is of, such as `run 7f3a9c2e`. */
+  readonly name: string;
+  /** Whether its answers are pinned at once, as they are the whole of what the test may be told. */
+  readonly isPinned?: boolean;
   readonly input: JsonObject;
   readonly recorded: readonly RecordedTarget[];
 }
@@ -83,13 +88,20 @@ export function runSource({ run: { runId }, selection, tree }: ToldRun): RunSour
     const taskId = task ? (selection.tasks.find(each => each.name === name)?.taskId ?? "") : undefined;
     return told.answers.length > 0 ? [{ taskId, name, ...told }] : [];
   });
-  return { runId, input, recorded };
+  return { name: "run " + shortRun(runId), input, recorded };
 }
 
-const isFor = ({ taskId, name }: RecordedTarget, { target, node }: CallPath) =>
-  target.kind === "task" ? target.id === taskId : taskId === undefined && node.target === name;
+const isFor = ({ id, taskId, name }: RecordedTarget, { id: rowId, target, node }: CallPath) =>
+  id !== undefined
+    ? id === rowId
+    : target.kind === "task"
+      ? target.id === taskId
+      : taskId === undefined && node.target === name;
 
-/** The answers of a run for the rows that there are, and the names of what is not for exactly one target of them. */
+/**
+ * The answers of a run or a case for the rows that there are, and the names of what is not for exactly one target of
+ * them.
+ */
 export function recordedFor(rows: readonly CallPath[], source: RunSource | undefined) {
   const answers = new Map<string, Recorded>();
   const left: string[] = [];

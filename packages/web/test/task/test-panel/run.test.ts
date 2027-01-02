@@ -52,7 +52,7 @@ test("a test names its task, its input, what may be called and what is answered,
     {
       typed: {
         ...{ input: '{"ticket":1}', mocks: byTarget({ "crm/update_contact": '{"ok":true}' }) },
-        source: { runId: "r1", input: {}, recorded },
+        source: { name: "run r1", input: {}, recorded },
       },
     },
   );
