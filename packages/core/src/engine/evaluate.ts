@@ -9,6 +9,7 @@ import { deliver } from "../journal/outcome.js";
 import type { Journal } from "../journal/port.js";
 import { Replay } from "../journal/replay.js";
 import { runTask, toItsEnd } from "../journal/task-calls.js";
+import type { PastWait } from "../journal/time.js";
 import { Turns } from "../journal/turns.js";
 import type { JsonObject } from "../json.js";
 import { snapshotJson } from "../snapshot-json.js";
@@ -39,6 +40,11 @@ export interface EvaluationClock extends Clock {
   readonly now: () => number;
   /** When the time of the run is over by `now`. */
   readonly endsAt: number;
+  /**
+   * The waits that the run went through so far. None is taken from the time of a task that it was inside of. What is
+   * recorded after a wait depends on it, so a later evaluation has to be given the same ones, and any that came since.
+   */
+  readonly waits?: readonly PastWait[];
 }
 
 export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
@@ -54,7 +60,8 @@ export interface EvaluatedRun extends Pick<InvokeOptions, "test"> {
    * With it, each task has one time, in which its entry is stored, its driver is opened and the task runs. The root's
    * counts from when its account is made and is over at the earlier of `clock.endsAt` and `deadlineAt` at the latest, a
    * called task's counts from its entry, and neither goes past the end of a task above. A task that an earlier attempt
-   * entered is over at the end that was recorded then, or sooner, but not before all that is saved was gone through.
+   * entered is over at the end that was recorded then, moved by the `clock.waits` inside of it, or sooner, but not
+   * before all that is saved was gone through.
    * Until such a task is entered again its time does not count at all, so a root whose tools are never listed is ended
    * only by `signal`. Without a clock, a task's time counts from when its account was made, and again once its driver was
    * opened.
@@ -159,6 +166,7 @@ async function evaluateRoot(host: EvaluationHost, run: EvaluatedRun, turns: Turn
     turns,
     context: { modes, onCleanupError: host.onCleanupError },
     isTimed: run.clock !== undefined,
+    waits: run.clock?.waits ?? [],
   };
 
   async function runRoot(budget: RunBudget, opened: OpenedCall, timeoutMs: number) {

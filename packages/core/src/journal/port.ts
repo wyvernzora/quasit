@@ -58,7 +58,7 @@ export interface CallOpening {
 
 /** Until when a task that was entered may run. */
 export interface TaskEntry {
-  /** Whole milliseconds since the epoch, and never after the end of the task that called it. */
+  /** Whole milliseconds since the epoch, and never after the end of the task that called it, moved by the waits before. */
   readonly deadlineAt: number;
 }
 

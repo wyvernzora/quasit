@@ -35,6 +35,7 @@ export type { Engine, EngineOptions, InvokeOptions, RunHandle, RunResult } from 
 export { limitsFor } from "./budget/limits.js";
 export { evaluateRun, type EvaluatedRun, type EvaluationClock } from "./engine/evaluate.js";
 export type { EvaluationHandle, EvaluationHost } from "./engine/evaluate.js";
+export type { PastWait } from "./journal/time.js";
 export { type Journal, type JournalBodies, journalProtocol, type JournalStep, ReplayError } from "./journal/port.js";
 export type {
   CallOpening,

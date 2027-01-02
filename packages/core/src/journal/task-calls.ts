@@ -20,7 +20,7 @@ import { type OpenCall, openCall, type OpenedCall, type Sent } from "./open-call
 import { deliver, describeFailure, failedOutcome, failureOf } from "./outcome.js";
 import type { CallOutcome } from "./port.js";
 import { stopOf, unlessAborted } from "./replay.js";
-import { restoreTime, type TimeBounds } from "./time.js";
+import { type PastWait, restoreTime, type TimeBounds, waitedIn } from "./time.js";
 import type { Turns } from "./turns.js";
 
 /** What every task of an evaluation shares. */
@@ -29,6 +29,8 @@ export interface Evaluation {
   readonly context: RunContext;
   /** The host gives the run's clock. The time of a task is then one, from its entry on, whoever entered it. */
   readonly isTimed: boolean;
+  /** All that the run went through so far. */
+  readonly waits: readonly PastWait[];
 }
 
 /** A task at its place in the call tree. */
@@ -61,7 +63,7 @@ export function runTask(
   { opened, bounds, queue, onNewEntry, leaveDriver, ...task }: OpenedTask,
   input: JsonObject,
 ) {
-  const { turns, context, isTimed } = evaluation;
+  const { turns, context, isTimed, waits } = evaluation;
   const { path, target, budget } = task;
   const caller = { ...task, deadlineAt: bounds.callerEnd };
   const enter = async () => {
@@ -69,7 +71,7 @@ export function runTask(
     // As it is recorded, also if less is left: what is recorded of the tasks it calls is bounded by that.
     caller.deadlineAt = entered.deadlineAt;
     if (isTimed && entered.isSaved) {
-      restoreTime(budget, entered);
+      restoreTime(budget, entered, waitedIn(waits, path));
     } else {
       budget.deadline.begin(entered.at);
     }
@@ -250,7 +252,7 @@ function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, 
   const { begin, leaveInTime, stop } = calledTask(alias, budget.deadline);
   const run = async (opened: OpenedCall, leave: () => void) => {
     try {
-      const { turns, isTimed } = evaluation;
+      const { turns, isTimed, waits } = evaluation;
       const history = isTimed ? turns.replay.historyOf(path) : undefined;
       const scope = budget.child(limits, input.bytes, { beginsLater: isTimed, history });
       const queue = new CallQueue(path, turns);
@@ -258,7 +260,8 @@ function runCall(evaluation: Evaluation, caller: Caller, path: string, { alias, 
       const onNewEntry = () => {
         leaveInTime(scope.deadline, leave);
       };
-      const bounds = { timeoutMs: limits?.timeoutMs ?? Infinity, callerEnd: caller.deadlineAt };
+      const callerEnd = caller.deadlineAt + waitedIn(waits, caller.path, path);
+      const bounds = { timeoutMs: limits?.timeoutMs ?? Infinity, callerEnd };
       const task = { path, target, budget: scope, opened, bounds, queue, onNewEntry };
       return await toItsEnd(scope, runTask(evaluation, task, input.data));
     } catch (error) {

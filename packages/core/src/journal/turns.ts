@@ -24,6 +24,9 @@ interface EarlyStart {
 /** The order in which calls were issued, a task's own calls coming right after it. */
 const { compare } = new Intl.Collator("en", { numeric: true });
 
+/** Whether the call at the path `one` comes before that at `other` in the run. */
+export const isBefore = (one: string, other: string) => compare(one, other) < 0;
+
 /**
  * Lets one call of a run go on at a time. Once every call and task that was going on rests, the oldest that may go on
  * has its turn, and calls of its task right after it may begin what they do outside of the run. They are answered in
@@ -61,7 +64,7 @@ export class Turns {
   }
 
   add(turn: Turn) {
-    const before = this.#waiting.findLastIndex(({ path }) => compare(path, turn.path) < 0);
+    const before = this.#waiting.findLastIndex(({ path }) => isBefore(path, turn.path));
     this.#waiting.splice(before + 1, 0, turn);
   }
 
