@@ -14,6 +14,9 @@ import type { MadeAnswer, MadeCase } from "./made.js";
 /** The command that saves what is done to the cases of a task. */
 export const saveAction = (taskId: string) => "cases/" + taskId;
 
+/** What such a save may have done, where nobody knows. */
+export const changeText = "the change to the cases of this task was saved";
+
 type Edits = Pick<SaveRequest, "edits" | "versions" | "reads">;
 
 /** What came of a save, which is nothing where nobody knows. */
