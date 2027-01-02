@@ -8,17 +8,12 @@ import { parsedHash } from "./parse.js";
 export { workflowTabs, type WorkflowTab } from "./workflows.js";
 export { taskTabs, type TaskTab } from "./tasks.js";
 
-/** The console's screens that have an address and a sidebar entry but are not built yet. */
-export const unbuilt = ["dashboard", "settings"] as const;
-
-export type Unbuilt = (typeof unbuilt)[number];
-
 /** The screens whose address is a word alone. */
-const wordScreens = [...unbuilt, "draft"] as const;
+const wordScreens = ["dashboard", "settings", "draft"] as const;
 
 /** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
-  readonly view: "runs" | "tasks" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
+  readonly view: "runs" | "tasks" | "workflows" | "notifications" | "connections" | (typeof wordScreens)[number];
   /** The task whose page is open, by its name, or by its ID once it is a saved one: `taskAt` finds either. */
   readonly task?: string;
   /** The ID of the set that the list is narrowed to, "" for the default set. */
@@ -45,8 +40,8 @@ export interface Route {
 
 /**
  * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after
- * `/history`, or with `?set=<ID>`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such
- * as `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on
+ * `/history`, or with `?set=<ID>`, `#draft`, the workflows, `#connections` with `/<name>`, `#settings`,
+ * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on
  * its own, so a name or an ID cannot reach another segment. A tab a task's page does not have is none, and anything else is the runs view.
  */
 export function route(hash: string): Route {

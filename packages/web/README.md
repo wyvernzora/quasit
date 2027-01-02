@@ -39,12 +39,12 @@ product and lists one link per screen, each with its icon: **Dashboard** (`#dash
 (`#runs`), **Connections** (`#connections`) and **Settings** (`#settings`). The one in view is marked
 as the current page; being links, they also open in a new tab. Notifications carries a count of what
 needs attention, the [notifications](#notifications) screen's failed runs and problems, and none when
-nothing does. Dashboard and Settings are not built yet: each shows its title and says so. **Fold
+nothing does. Dashboard is not built yet: it shows its title and says so. **Fold
 sidebar**, at the sidebar's foot, folds it to its icons, without the count, and back; the browser's
 `localStorage` keeps the choice across a reload.
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Any
-other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications and the draft's review are drawn only while
+other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications, the draft's review and the settings are drawn only while
 shown, the notifications' filter being in the address and their runs in what the sidebar's count
 reads.
 Every request the page sends, a write as much as a read, fails when no whole answer has come in 70
@@ -705,3 +705,25 @@ that helps, names the workflows whose task or source it affects, and has **Check
 refused while a live task calls one of its tools. Otherwise it asks first, and removes the connection in
 one request with its secret, unless another connection sends that too. One that changed since is not
 deleted but asked about again.
+
+## Settings
+
+The settings screen, `#settings`, has one section so far, **Model providers**: each provider that the server can
+sign in to, by `GET /v2/providers`, which is asked every 3 seconds while the screen is shown. Without a file for
+credentials on the server a provider is **Not offered**, and the row says what is missing.
+
+- **Sign in**, or **Sign in again**, asks the provider for a code and shows it with **Copy**, the address to enter it
+  at and until when it holds. Only an `https:` address is a link, which opens in a new tab. **Cancel** ends the
+  sign-in.
+- **Not known** stands where the server cannot tell whether somebody is signed in. If what it stored is damaged,
+  the row says that a new sign-in replaces it, and that those of other providers are lost if the whole file is. If the server cannot read the
+  file, the row offers no sign-in.
+- The answer of a command is shown at once, and stays if the read after it fails.
+- A button that goes once it is pressed gives the focus to the line under it at once, which then says what came of it
+  or has the code. So a later answer never takes the focus from anywhere else.
+- The row says when the sign-in or the sign-out is done, or why the sign-in ended. The reasons are
+  the server's fixed words, never a text of the provider.
+- The code is kept in the memory of the page that began the sign-in, and in no address or `localStorage`. After a
+  reload, and in any other window, the row says that a sign-in is under way and offers **Begin anew**, which ends that
+  one. A page tells its own sign-in from another by when the code ends.
+- **Sign out** asks first, since each task that uses the provider fails from then on.
