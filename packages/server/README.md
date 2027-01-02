@@ -1064,6 +1064,13 @@ case can have two of the latter if their answers are equal too. The argument has
 tasks bind, whether the test may call it or not, so that an answer can be held to its contract. Of a tool of a
 connection it has none: what its binding expects is in the version of the task, which the selectors name.
 
+The start holds each answer that a test is given to what its target gives, and a recorded input to what that takes, by
+[the function](src/saved/check/content/cases.ts) that holds those of a saved case to it in a check. It refuses an answer
+as `schema_mismatch`, and an input that the task does not take as `input_refused`, both with where they break the schema
+and how. The check of a test is told of answers by their digests alone, and so cannot say it. For a tool of a connection
+the start goes by what its server listed last, and else by what the binding expects. An answer for what no task of the
+test calls is left alone, as it is in a case.
+
 `requestStart` makes both steps for somebody who asks, with a receipt as for
 [a change of the settings](#changes-of-the-settings-of-saved-tasks). The same request answers the same run, also when
 the server was lost before it answered. It is prepared three times at most. A refusal is not kept, so the same request

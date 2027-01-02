@@ -8,9 +8,11 @@ import type { Notice } from "../../runs/notices/notice.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { LeaseAcquisition } from "../../store/leases/acquisition.js";
 import type { NewAdmission } from "../../store/saved/admitted/runs.js";
+import type { SavedConnection } from "../activate/settings/form.js";
 import type { AskedTest } from "../admit/asked.js";
 import type { Refusal } from "../admit/refusal.js";
 import type { TestScope } from "../check/queue.js";
+import type { ToolInterface } from "../check/job.js";
 import type { CheckRules } from "../check/rules.js";
 import type { CheckEvidence } from "../check/run/evidence.js";
 import type { ObjectId } from "../identity/ids.js";
@@ -64,6 +66,8 @@ export interface Admitting {
     readonly isAbsent: (gate: string) => boolean;
   };
   readonly contextOf: CheckRules["contextOf"];
+  /** What the server of a connection last said that its tools are, of which `contextOf` has the generation. */
+  readonly toolsOf: (connection: SavedConnection) => readonly ToolInterface[];
 }
 
 /** The check that a test rests on, which has to hold until the test is admitted. */

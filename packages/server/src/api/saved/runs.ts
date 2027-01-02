@@ -18,7 +18,12 @@ import { wireRun } from "./wire/run.js";
 
 type Obstacle = Extract<StartOutcome, { readonly state: "rejected" }>["refusals"][number];
 
-const wireObstacle = ({ code, kind, id, tool }: Obstacle) => ({ code, kind, id, ...(tool !== undefined && { tool }) });
+const wireObstacle = ({ code, kind, id, tool, pointer, message }: Obstacle) => ({
+  ...{ code, kind, id },
+  ...(tool !== undefined && { tool }),
+  ...(pointer !== undefined && { pointer }),
+  ...(message !== undefined && { message }),
+});
 
 /** Tells what became of a request to start a run, with the heads as they are now. */
 export function toldStart(c: Context, outcome: StartOutcome, heads: WorkspaceHeads) {

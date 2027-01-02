@@ -1,6 +1,6 @@
 import type { Blocker } from "../activate/effect/reach.js";
 
-/** Why a run is not admitted. It names things by their IDs and quotes nothing. */
+/** Why a run is not admitted. It names things by their IDs and quotes no value. */
 export interface Refusal extends Omit<Blocker, "kind"> {
   /**
    * Of a `Blocker`, or one of these:
@@ -19,6 +19,8 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    * - `polled`, `scheduled`: the automation is started by its source, or by its schedule, and not by what asks.
    * - `not_failure_task`: the settings have another task for failures, or none.
    * - `input_refused`: the schema of the task refuses the input.
+   * - `broken_target`: a test is given an answer for something that is not there.
+   * - `schema_mismatch`: a test is given an answer that its target cannot give, or one to an input that it does not take.
    * - `unrecordable`: what the run is given is too large, nests too deeply or has a number that JSON has not, or a
    *   test is asked for in a form that no request has.
    * - `grants_refused`: a model grant is over the limits of the run.
@@ -29,4 +31,11 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    */
   readonly code: string;
   readonly kind: Blocker["kind"] | "builtin" | "case" | "check";
+  /**
+   * Of `input_refused` and `schema_mismatch`, as a JSON Pointer into the input, or into the answer with its `input` and
+   * `output`.
+   */
+  readonly pointer?: string;
+  /** What is wrong there, as a `Mismatch` has it. */
+  readonly message?: string;
 }

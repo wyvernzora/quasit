@@ -17,14 +17,15 @@ import { requirePrincipal } from "../../store/saved/receipts/request-id.js";
 import { gateIds } from "../activate/decide/gates.js";
 import { decodeSettings } from "../activate/settings/form.js";
 
-import { type AllowedStart, sealedArgument } from "./argument.js";
+import { answerRefusals } from "./answers.js";
+import { type AllowedStart, refusedInput, sealedArgument } from "./argument.js";
 import { liveBasis, testBasis } from "./basis.js";
 import { type Given, givenBy } from "./given.js";
 import { RefusedStart } from "./refused.js";
 import type { Admitting, PreparedStart, Preparing, Start } from "./start.js";
 import { allowedTerms } from "./terms.js";
 
-/** Everything that can refuse the run but its input. */
+/** Everything that can refuse the run but what it is given. */
 async function allowedStart(admitting: Admitting, start: Start, live: ActivatedPair): Promise<AllowedStart> {
   const { reads } = admitting;
   const stored = await settingsRow(reads, live.settingsId);
@@ -35,6 +36,14 @@ async function allowedStart(admitting: Admitting, start: Start, live: ActivatedP
     ...{ start, given, basis, settings: { id: stored.id, digest: stored.digest } },
     ...(await allowedTerms(admitting, live, settings, basis)),
   };
+}
+
+/** A wrong input is told with the wrong answers, so that all can be put right at once. By itself the sealing tells of it. */
+function requireAnswers(admitting: Admitting, allowed: AllowedStart) {
+  const refusals = answerRefusals(admitting, allowed);
+  if (refusals.length > 0) {
+    throw new RefusedStart(...refusedInput(allowed.situation, allowed.given), ...refusals);
+  }
 }
 
 async function guardedAutomation(
@@ -93,6 +102,7 @@ async function preparedRun(
   live: ActivatedPair,
 ): Promise<PreparedStart> {
   const allowed = await allowedStart(admitting, start, live);
+  requireAnswers(admitting, allowed);
   const { given, basis } = allowed;
   const automation = await guardedAutomation(admitting, given);
   const { body, sealed, digest } = await sealedArgument(admitting, id, allowed);

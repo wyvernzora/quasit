@@ -77,9 +77,10 @@ export const admittingOf = (
   { keys }: Pick<CheckedConfig, "keys">,
   reads: OpenedSessions["reads"],
   live: Pick<LiveInstallation, "prepare" | "gates">,
-  { contextOf }: CheckRules,
+  { rules, contracts }: Pick<ServedParts, "rules" | "contracts">,
 ): Admitting => ({
-  ...{ reads, keys, epoch: engineEpoch, tools: ownTools, contextOf },
+  ...{ reads, keys, epoch: engineEpoch, tools: ownTools, contextOf: rules.contextOf },
+  toolsOf: connection => contracts.lastOf(connection)?.tools ?? [],
   gates: { prepare: gates => live.prepare(gates), isAbsent: gate => live.gates.isAbsent(gate) },
 });
 

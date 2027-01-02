@@ -772,11 +772,9 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   many tasks can also take minutes. A client or a proxy with a shorter limit gives up earlier. Nothing
   is lost while the check waits or runs, since the same request sent again joins it, unless the settings
   changed or too many requests are open. One that comes after its end begins a new check.
-- **The answers that an exploratory test is given are not compared with the tools they stand for.** The
-  check and the start look at their form alone (`packages/server/src/saved/admit/test-scope.ts`). An
-  answer that the tool could never give is found only when the run uses it, and one for a target that no
-  task of the run binds is never found. A fix would check each one against the contract of its target,
-  and refuse one without a target.
+- **An answer that a test is given for what no task of it calls is left alone.** So is one of a saved case
+  (`fixtureFault` in `packages/server/src/saved/check/content/cases.ts`). It is never used, and nobody is
+  told. The panel sends none. A fix would refuse one whose target the root does not lead to.
 - **Nothing reminds of the version of a saved run's argument when a shared part of its schema changes.**
   `savedRunVersion` (`packages/server/src/durable/frames/seal.ts`) has to be raised with any change of
   the schema of `run`, which takes the limits and the tools from the schemas of other frames. If it is

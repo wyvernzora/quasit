@@ -5880,7 +5880,7 @@
       },
       "StartObstacle": {
         "type": "object",
-        "description": "One reason why a run may not be started. It names things by their IDs.",
+        "description": "One reason why a run may not be started. It names things by their IDs and quotes no value.",
         "additionalProperties": false,
         "required": [
           "code",
@@ -5890,7 +5890,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What is wrong, by the `kind` of what `id` names.\n\n- `automation`: `unknown_automation` (not in the settings), `polled` (only its source\n  starts it).\n- `check`, where it helps to check the test again: `unknown_check` (no check of this\n  test), `other_test` (of other permissions or answers), `outdated_check` (expired, or\n  something that it went by has changed).\n- `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can\n  run), `broken_link` (calls something that is not there), `input_refused` (does not\n  take the input), `unrecordable` (given something too large or too deep to be stored),\n  `grants_refused` (a model grant is over the limits of a run), `not_checked` (not in\n  the form that its check saw: a test is checked again, live code waits for the server\n  to do that), `not_granted` (calls a built-in tool without the `namespace` that it has\n  to pin).\n- `connection`, where it helps to change the settings: `unknown_connection` (not there),\n  `unknown_account` (they do not say whose account it uses), `missing_secret` (its\n  secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the\n  access to the `tool` was taken away).\n- `builtin`: `no_private_state` (the test would act on what other runs share: give it an\n  answer for the tool).\n- Any: `not_reached` (the test may use it, but its task does not lead to it, or only to\n  another version).\n"
+            "description": "What is wrong, by the `kind` of what `id` names.\n\n- `automation`: `unknown_automation` (not in the settings), `polled` (only its source\n  starts it).\n- `check`, where it helps to check the test again: `unknown_check` (no check of this\n  test), `other_test` (of other permissions or answers), `outdated_check` (expired, or\n  something that it went by has changed).\n- `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can\n  run), `broken_link` (calls something that is not there), `input_refused` (does not\n  take the input), `unrecordable` (given something too large or too deep to be stored),\n  `grants_refused` (a model grant is over the limits of a run), `not_checked` (not in\n  the form that its check saw: a test is checked again, live code waits for the server\n  to do that), `not_granted` (calls a built-in tool without the `namespace` that it has\n  to pin).\n- `connection`, where it helps to change the settings: `unknown_connection` (not there),\n  `unknown_account` (they do not say whose account it uses), `missing_secret` (its\n  secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the\n  access to the `tool` was taken away).\n- `builtin`: `no_private_state` (the test would act on what other runs share: give it an\n  answer for the tool).\n- `task`, `connection` or `builtin`, of an answer that a test is given for it:\n  `schema_mismatch` (it cannot give the answer, or does not take the input of one that was\n  recorded), `broken_target` (it is not there).\n- Any: `not_reached` (the test may use it, but its task does not lead to it, or only to\n  another version).\n"
           },
           "kind": {
             "type": "string",
@@ -5908,7 +5908,15 @@
           },
           "tool": {
             "type": "string",
-            "description": "The tool of the connection that may not be called."
+            "description": "The tool of the connection that is at fault."
+          },
+          "pointer": {
+            "type": "string",
+            "description": "With `input_refused` a JSON Pointer into the input, and with `schema_mismatch` one into the answer, below its `input` or `output`, to what breaks the schema or is missing.\n"
+          },
+          "message": {
+            "type": "string",
+            "description": "With a `pointer`, what is wrong there, to be read after its name, such as `is missing`. It quotes no value.\n"
           }
         }
       },

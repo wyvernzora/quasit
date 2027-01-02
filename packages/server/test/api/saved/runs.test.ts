@@ -36,7 +36,9 @@ withPostgres("the starts of runs", (url, databaseName) => {
     });
     expect(await refused({ kind: "task", taskId: taskOf("greet"), input: { items: "s3cr3t" } })).toEqual({
       ...{ status: 422, code: "rejected" },
-      refusals: [{ code: "input_refused", kind: "task", id: taskOf("greet") }],
+      refusals: [
+        ...[{ code: "input_refused", kind: "task", id: taskOf("greet"), pointer: "/items", message: "must be array" }],
+      ],
     });
     expect((await runs()).map(({ id }) => id)).toEqual(runIds);
   });

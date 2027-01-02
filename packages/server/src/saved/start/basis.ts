@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { codes, QuasitError } from "@quasit/core";
 
 import type { AdmissionBasis } from "../../durable/admission/selectors.js";
+import type { GivenAnswer } from "../../durable/frames/saved-run/body.js";
 import type { Queryable } from "../../store/queryable.js";
 import { type ActivatedPair, databaseNow } from "../../store/saved/operations/live.js";
 import { readEvidence } from "../../store/saved/validation/evidence.js";
@@ -22,6 +23,8 @@ export interface StartBasis {
   readonly selected: AdmissionBasis;
   /** Null for a live run, which rests on the one check that is of all that it reaches. */
   readonly test: TestBasis | null;
+  /** Those that a test is given. The check has held those of a saved case to what they stand for. */
+  readonly answers: readonly GivenAnswer[];
 }
 
 export const liveBasis = (live: ActivatedPair, root: ObjectId): StartBasis => ({
@@ -29,6 +32,7 @@ export const liveBasis = (live: ActivatedPair, root: ObjectId): StartBasis => ({
   asked: { kind: "live", root },
   selected: { kind: "live", activationId: live.activationId },
   test: null,
+  answers: [],
 });
 
 /** Whether the check of the test still says something, by what is in force in the transaction of `session`. */
@@ -74,7 +78,7 @@ export async function testBasis(
   start: TestStart,
 ): Promise<StartBasis> {
   const { reads } = admitting;
-  const { snapshotId, root, may } = start;
+  const { snapshotId, root, may, given } = start;
   const refused = (code: string) => new RefusedStart({ code, kind: "check", id: start.validationId });
   const evidence = await namedEvidence(reads, start);
   if (!evidence) {
@@ -89,7 +93,7 @@ export async function testBasis(
     throw refused("outdated_check");
   }
   return {
-    ...{ snapshotId, test },
+    ...{ snapshotId, test, answers: "answers" in given ? given.answers : [] },
     asked: { kind: "test", root, case: selectedCase, may },
     selected: { kind: "test", ...scope.test, case: selectedCase },
   };

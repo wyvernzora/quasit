@@ -9,7 +9,7 @@
 import type { StartObstacleKind } from './startObstacleKind.js';
 
 /**
- * One reason why a run may not be started. It names things by their IDs.
+ * One reason why a run may not be started. It names things by their IDs and quotes no value.
  */
 export interface StartObstacle {
   /**
@@ -33,12 +33,19 @@ export interface StartObstacle {
      *   access to the `tool` was taken away).
      * - `builtin`: `no_private_state` (the test would act on what other runs share: give it an
      *   answer for the tool).
+     * - `task`, `connection` or `builtin`, of an answer that a test is given for it:
+     *   `schema_mismatch` (it cannot give the answer, or does not take the input of one that was
+     *   recorded), `broken_target` (it is not there).
      * - Any: `not_reached` (the test may use it, but its task does not lead to it, or only to
      *   another version).
      */
   code: string;
   kind: StartObstacleKind;
   id: string;
-  /** The tool of the connection that may not be called. */
+  /** The tool of the connection that is at fault. */
   tool?: string;
+  /** With `input_refused` a JSON Pointer into the input, and with `schema_mismatch` one into the answer, below its `input` or `output`, to what breaks the schema or is missing. */
+  pointer?: string;
+  /** With a `pointer`, what is wrong there, to be read after its name, such as `is missing`. It quotes no value. */
+  message?: string;
 }

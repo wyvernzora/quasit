@@ -79,7 +79,7 @@ type Cases = readonly { readonly caseId: string; readonly one: CaseFields }[];
 
 function checkedCases(job: CheckJob, cases: Cases, tasks: readonly ReadTask[], { interfaces }: CheckedBindings) {
   const contracts = new Map(tasks.map(({ notes, product }) => [notes.member.id, product?.contract]));
-  const setting = { interfaces, isThere: isThereIn(job), contracts, fits: schemaChecks() };
+  const setting = { interfaces, isThere: isThereIn(job), contracts, mismatchIn: schemaChecks() };
   return cases.map(({ caseId, one }) => checkCase(caseId, one, setting));
 }
 

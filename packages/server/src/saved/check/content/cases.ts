@@ -11,10 +11,11 @@ import type { CaseRecord } from "../job.js";
 import type { CheckFinding } from "../result.js";
 
 import type { CheckedBindings, TargetInterface } from "./bindings.js";
+import { type Mismatch, mismatchOf } from "./mismatch.js";
 import { targetKey, toldTarget } from "./notes.js";
 
 export interface CaseSetting {
-  readonly fits: Fits;
+  readonly mismatchIn: MismatchIn;
   /** The contract of each checked task that was prepared. */
   readonly contracts: ReadonlyMap<string, Product["contract"] | undefined>;
   readonly interfaces: CheckedBindings["interfaces"];
@@ -45,15 +46,15 @@ function findingOf({ subject, code, message, line, column }: SavedDiagnostic): C
   return { code, message, ...field, ...("fixture" in subject && { fixture: subject.fixture }), ...place };
 }
 
-type Fits = (text: string, schema: JsonObject, tier?: TargetInterface["schemaTier"]) => boolean;
+type MismatchIn = (text: string, schema: JsonObject, tier?: TargetInterface["schemaTier"]) => Mismatch | undefined;
 
-/** Whether a text, which is known to be a JSON object, is one that the schema takes. Compiles each schema once. */
-export function schemaChecks(): Fits {
+/** What keeps a text, which is known to be a JSON object, from being one that the schema takes. Compiles each schema once. */
+export function schemaChecks(): MismatchIn {
   const compiled = new Map<JsonObject, ReturnType<typeof compileSchema>>();
   return (text, schema, tier) => {
     const isValid = compiled.get(schema) ?? (tier === "foreign" ? compileForeignSchema : compileSchema)(schema);
     compiled.set(schema, isValid);
-    return isValid(JSON.parse(text));
+    return mismatchOf(isValid, JSON.parse(text) as JsonObject);
   };
 }
 
@@ -65,36 +66,51 @@ const mismatches = {
 type ComparedField = (typeof caseTextFields)[number];
 
 /** What is wrong with the texts of these fields, each of which is a JSON object if it is there. */
-function textFindings(one: CaseFields, fields: readonly ComparedField[], { contracts, fits }: CaseSetting) {
+function textFindings(one: CaseFields, fields: readonly ComparedField[], { contracts, mismatchIn }: CaseSetting) {
   const contract = contracts.get(one.taskId);
   if (!contract) {
     return [];
   }
   const schemas = { inputText: contract.input, expectedOutputText: contract.output };
   return fields
-    .filter(field => one[field] !== null && !fits(one[field], schemas[field]))
+    .filter(field => one[field] !== null && mismatchIn(one[field], schemas[field]))
     .map((field): CheckFinding => ({ code: "schema_mismatch", message: mismatches[field], field }));
 }
 
 type StoredFixture = CaseFields["fixtures"][number];
 
+interface FixtureFault {
+  readonly code: string;
+  readonly message: string;
+  /** Where in the answer, below its `input` or its `output`, and how. */
+  readonly mismatch?: Mismatch;
+}
+
+const misfit = (message: string, part: "input" | "output", found: Mismatch | undefined): FixtureFault | undefined =>
+  found && { code: "schema_mismatch", message, mismatch: { ...found, pointer: `/${part}${found.pointer}` } };
+
 /**
  * What is wrong with an answer beside its texts. One for what no checked task calls is never used, and is left alone, as
  * is one for a tool of which the tasks expect different interfaces.
  */
-function fixtureFault(one: StoredFixture, { interfaces, isThere, fits }: CaseSetting) {
+export function fixtureFault(
+  one: StoredFixture,
+  { interfaces, isThere, mismatchIn }: Pick<CaseSetting, "interfaces" | "isThere" | "mismatchIn">,
+): FixtureFault | undefined {
   const { target, outputText } = one;
   if (!isThere(target)) {
     return { code: "broken_target", message: `What this answers for is not there: ${toldTarget(target)}` };
   }
   const known = interfaces.get(targetKey(target));
-  if (known && one.kind === "recorded" && !fits(one.inputText, known.input, known.schemaTier)) {
-    return { code: "schema_mismatch", message: "This input is not what the target takes" };
+  if (!known) {
+    return undefined;
   }
-  if (known && !fits(outputText, known.output, known.schemaTier)) {
-    return { code: "schema_mismatch", message: "This output is not what the target gives" };
-  }
-  return undefined;
+  const { input, output, schemaTier } = known;
+  const given = one.kind === "recorded" ? mismatchIn(one.inputText, input, schemaTier) : undefined;
+  return (
+    misfit("This input is not what the target takes", "input", given) ??
+    misfit("This output is not what the target gives", "output", mismatchIn(outputText, output, schemaTier))
+  );
 }
 
 /** Hold a case to its task and to what that calls. Nothing is run. */
@@ -111,7 +127,8 @@ export function checkCase(caseId: string, one: CaseFields, setting: CaseSetting)
     }
     const fault = fixtureFault(answer, setting);
     if (fault) {
-      found.push({ ...fault, field: "fixtures", fixture });
+      const { code, message } = fault;
+      found.push({ code, message, field: "fixtures", fixture });
     } else if (answer.kind === "mock") {
       mocked.add(targetKey(answer.target));
     }

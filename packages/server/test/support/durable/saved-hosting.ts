@@ -88,6 +88,7 @@ export async function openStalledSchedules({ url, epoch }: Omit<SavedHosting, "t
     ...{ reads: pool, keys: builtRing, epoch, tools: [], log },
     gates: { prepare: () => ({ release: () => undefined }), isAbsent: () => false },
     contextOf: () => Promise.reject(new Error("No test is started here")),
+    toolsOf: () => [],
     transact: async work => {
       await inTransaction({ client, decide }, work);
       return new Promise(() => undefined);

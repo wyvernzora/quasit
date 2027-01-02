@@ -62,7 +62,7 @@ async function openParts(opening: Opening) {
     }
     return transact(work);
   };
-  const admitting = admittingOf(config, reads, live, rules);
+  const admitting = admittingOf(config, reads, live, { rules, contracts });
   const followedLive = followed(live, () => {
     opened.upkeep?.wake();
     opened.schedules?.look();

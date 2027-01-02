@@ -50,10 +50,12 @@ export async function allowedTerms(
   admitting: Pick<Admitting, "reads" | "tools">,
   live: ActivatedPair,
   settings: SavedSettings,
-  { snapshotId, asked, test }: StartBasis,
+  { snapshotId, asked, test, answers }: StartBasis,
 ): Promise<Pick<AllowedStart, "situation" | "evidence" | "terms">> {
   const { reads } = admitting;
-  const situation = await situationUnder(admitting, snapshotId, settings, [asked.root]);
+  // Of a task that is answered for, what it gives is read too.
+  const answered = answers.flatMap(({ target }) => (target.kind === "task" ? [target.id] : []));
+  const situation = await situationUnder(admitting, snapshotId, settings, [asked.root, ...answered]);
   const evidence = test?.evidence ?? (await coveringCheck(reads, live, reachedTasks(situation, asked.root)));
   const authorities = await authorityRows(reads, authorityKeys(situation, asked.root));
   const outcome = outcomeOf({ situation, checked: evidence?.subject.tasks ?? [], authorities }, asked);

@@ -183,6 +183,10 @@ export async function startingWorkspace(url: string, opening: Opening) {
     gates: { prepare: gates => (gates.every(isReady) ? { release: () => undefined } : undefined), isAbsent },
     transact: work => inTransaction({ client: opening.library(), decide }, work),
     mayStart: (_, actor) => Promise.resolve(actor === principal),
+    toolsOf: ({ id: connectionId }) => {
+      const told = workspace.answers.get(connectionId);
+      return told && told.state !== "unknown" ? told.tools : [];
+    },
   });
   const requesting = requestingOn(workspace.stores);
 

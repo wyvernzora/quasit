@@ -118,6 +118,7 @@ export async function recheckWorkspace(
   const admitting: Admitting = {
     ...{ reads, keys: builtRing, epoch: "engine-1", tools: [], contextOf: rules.contextOf },
     gates: { prepare: () => undefined, isAbsent: () => false },
+    toolsOf: () => [],
   };
 
   /** What a run of this live task would be admitted with now, or the codes that it is refused with. */

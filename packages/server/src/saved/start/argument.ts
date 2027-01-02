@@ -12,6 +12,7 @@ import type { Situation } from "../activate/effect/situation.js";
 import type { Refusal } from "../admit/refusal.js";
 import type { RunTerms } from "../admit/terms.js";
 import type { CheckContext } from "../check/context.js";
+import { mismatchOf } from "../check/content/mismatch.js";
 import type { CheckEvidence } from "../check/run/evidence.js";
 
 import type { StartBasis } from "./basis.js";
@@ -50,26 +51,30 @@ function acceptedInput(situation: Situation, given: Evaluated): JsonObject | nul
   } catch {
     throw new RefusedStart(ofRoot("unrecordable", given));
   }
-  if (!compileSchema(schema)(input)) {
-    throw new RefusedStart(ofRoot("input_refused", given));
+  const mismatch = mismatchOf(compileSchema(schema), input);
+  if (mismatch) {
+    throw new RefusedStart({ ...ofRoot("input_refused", given), ...mismatch });
   }
   return input;
 }
 
-/** Why a start would refuse this input of a task that has terms. */
+/** What a start refuses an input of a task for that has terms, and where in it. */
+export function refusedInput(situation: Situation, given: Evaluated): readonly Refusal[] {
+  try {
+    acceptedInput(situation, given);
+    return [];
+  } catch (error) {
+    if (error instanceof RefusedStart) {
+      return error.refusals;
+    }
+    throw error;
+  }
+}
+
+/** The same without the place, and looked for only once. */
 export function inputRefusals(situation: Situation, given: Evaluated): readonly Refusal[] {
   const schema = situation.tasks.get(given.root)?.contract?.input ?? {};
-  const code = rememberedFault(["start", schema, given.input], () => {
-    try {
-      acceptedInput(situation, given);
-      return undefined;
-    } catch (error) {
-      if (error instanceof RefusedStart) {
-        return error.refusals[0]?.code;
-      }
-      throw error;
-    }
-  });
+  const code = rememberedFault(["start", schema, given.input], () => refusedInput(situation, given)[0]?.code);
   return code === undefined ? [] : [ofRoot(code, given)];
 }
 
