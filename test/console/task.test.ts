@@ -25,18 +25,19 @@ async function openedTasks() {
 }
 
 /** Create a task as the dialog does, and open it once the draft has it. */
-async function createdTask(name: string) {
+async function createdTask(name: string, newSet = "default") {
   const { saveToDraft } = await import("../../packages/web/src/draft/save.js");
   const { sessionOf } = await import("../../packages/web/src/draft/session.js");
   const { draft } = await import("../../packages/web/src/saved/members.js");
   const { newTask } = await import("../../packages/web/src/tasks/create/new.js");
+  const whole = newSet === "default" ? name : newSet + "/" + name;
   const saved = await saveToDraft("create-task", {
-    edits: newTask(crypto.randomUUID(), name, "typescript"),
+    edits: newTask(crypto.randomUUID(), { name, set: { newName: newSet } }, "typescript"),
     versions: [],
   });
   expect(saved).toMatchObject({ state: "completed" });
   return vi.waitFor(() => {
-    const task = [...(draft.snapshot().value?.tasks.values() ?? [])].find(each => each.name === name);
+    const task = [...(draft.snapshot().value?.tasks.values() ?? [])].find(each => each.name === whole);
     return sessionOf(task ?? expect.fail("The draft does not have " + name));
   }, 10_000);
 }
@@ -45,7 +46,7 @@ test("a task is created, its fault is shown and corrected, and it is granted too
   const { linked, findings, draft } = await openedTasks();
   const { offeredTo } = await import("../../packages/web/src/task/grant-tool/offered.js");
   const { namedTools, readTools, toolList } = await import("../../packages/web/src/task/grant-tool/tools.js");
-  await createdTask("letters/triage");
+  await createdTask("triage", "letters");
   const session = await createdTask("greet");
   /** What the page shows of the check once that is of the task as it is typed. */
   const found = () =>

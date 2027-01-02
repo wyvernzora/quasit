@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
+import { chosenName } from "../../tasks/set-choice.js";
 import { setText } from "../../tasks/sets.js";
 import { Question } from "../../workflows/change/question.js";
 import { SaveTold } from "../../workflows/change/save-told.js";
@@ -66,7 +67,7 @@ export function ConfigFooter({ stored, form, fields, tasks, saving, onLoad }: Pr
       )}
       {stored && asked === "delete" && <DeleteConfirm workflow={stored} onKeep={done} onDeleted={onLoad} />}
       <SaveTold
-        {...{ end, onLoad, name: form.name, typed: wordsOf(workflow, tasks) }}
+        {...{ end, onLoad, name: form.name, typed: wordsOf({ ...workflow, set: chosenName(form.set) }, tasks) }}
         action={asked === "save" ? undefined : action}
         wordsOf={there => wordsOf(there, tasks)}
       />
@@ -114,7 +115,10 @@ const savedLine = (saved: string) => (
 );
 
 /** What of a workflow its form edits, in words. */
-export const wordsOf = ({ name, set, taskId, producer, input }: EditedWorkflow, tasks: LiveTasks) =>
+export const wordsOf = (
+  { name, set, taskId, producer, input }: EditedWorkflow & Pick<LiveWorkflow, "set">,
+  tasks: LiveTasks,
+) =>
   [
     ["Name", name],
     ["Set", setText(set ?? "")],

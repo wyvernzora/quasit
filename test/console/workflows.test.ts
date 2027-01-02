@@ -53,7 +53,7 @@ test(
     // The task takes more than it names, so its input is typed as one text.
     const fields = { input: undefined, settings: [] };
     const inputs = new Map([[taskId ?? "", { text: '{"tone":"dry"}' }]]);
-    const fresh = { ...web.newForm(taskId, live()), set: "reports", cron: "@yearly", inputs };
+    const fresh = { ...web.newForm(taskId, live()), set: { newName: "reports" }, cron: "@yearly", inputs };
     const made = await web.saveForm(fresh, fields, { action: "new", isOn: true });
     const [created] = web.settings.snapshot().value?.workflows ?? [];
     assert(created);

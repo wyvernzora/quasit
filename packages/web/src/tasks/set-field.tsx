@@ -1,48 +1,72 @@
-import { useId } from "react";
-
 import { control, FormField, invalid } from "../controls/form.js";
+import { useSets } from "../saved/sets.js";
 
-import { setCounts, setText } from "./sets.js";
+import type { SetChoice } from "./set-choice.js";
+import { setRows, setText } from "./sets.js";
 
 interface Props {
-  /** The field's key, which names its control's ID. */
+  /** The field's key, which names the ID of the control that is at fault if the set is. */
   readonly name: string;
-  /** The set as it is typed, which `typedSet` reads. */
-  readonly value: string;
-  /** The sets that are there already, "" for the default set. */
-  readonly sets: readonly string[];
+  readonly value: SetChoice;
   readonly error: string | undefined;
-  readonly onChange: (set: string) => void;
+  readonly onChange: (set: SetChoice) => void;
 }
 
-/** The field for the one set of a task or a workflow: one that is there, the default set or the name of a new one. */
-export function SetField({ name, value, sets, error, onChange }: Props) {
-  const listId = useId();
+/** What the option for a new set has in place of an ID, none of which has a slash. */
+const newOption = "/new";
+
+const look = control + " w-full max-w-[420px]";
+
+/** The field for the one set of a task or a workflow: one that is there, the default one or a new one by its name. */
+export function SetField({ name, value, error, onChange }: Props) {
+  const isNew = "newName" in value;
+  const choiceKey = isNew ? name + "-choice" : name;
+  const choiceFault = isNew ? undefined : error;
   return (
-    <FormField
-      name={name}
-      label="Set"
-      error={error}
-      help="Choose a set or type the name of a new one. Empty is Default."
-    >
-      <input
-        {...invalid(name, error)}
-        value={value}
-        type="text"
-        list={listId}
-        placeholder={setText("")}
-        autoComplete="off"
-        spellCheck={false}
-        className={control + " max-w-[420px]"}
-        onChange={event => {
-          onChange(event.target.value);
-        }}
-      />
-      <datalist id={listId}>
-        {setCounts(["", ...sets]).map(({ set }) => (
-          <option key={set} value={setText(set)} />
-        ))}
-      </datalist>
-    </FormField>
+    <>
+      <FormField name={choiceKey} label="Set" error={choiceFault}>
+        <select
+          {...invalid(choiceKey, choiceFault)}
+          className={look}
+          value={isNew ? newOption : (value.setId ?? "")}
+          onChange={({ target }) => {
+            onChange(target.value === newOption ? { newName: "" } : { setId: target.value || null });
+          }}
+        >
+          <SetOptions chosen={isNew ? null : value.setId} />
+          <option value={newOption}>New set…</option>
+        </select>
+      </FormField>
+      {isNew && (
+        <FormField name={name} label="Name of the new set" error={error}>
+          <input
+            {...invalid(name, error)}
+            value={value.newName}
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
+            className={look}
+            onChange={event => {
+              onChange({ newName: event.target.value });
+            }}
+          />
+        </FormField>
+      )}
+    </>
+  );
+}
+
+/** The sets that are there, and the chosen one also once it is gone, since a list would show another in its place. */
+function SetOptions({ chosen }: { readonly chosen: string | null }) {
+  const rows = setRows([], useSets());
+  return (
+    <>
+      {rows.map(({ setId, name }) => (
+        <option key={setId ?? ""} value={setId ?? ""}>
+          {setText(name)}
+        </option>
+      ))}
+      {rows.every(({ setId }) => setId !== chosen) && <option value={chosen ?? ""}>A set that was deleted</option>}
+    </>
   );
 }

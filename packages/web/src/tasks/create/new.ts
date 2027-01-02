@@ -1,7 +1,8 @@
 import type { SaveRequest } from "@quasit/api/internal";
 
-import { setFor } from "../../saved/sets.js";
-import { setOf, shortName } from "../sets.js";
+import { chosenSet } from "../set-choice.js";
+
+import type { TaskPlace } from "./name.js";
 
 /** The drivers a new task may have, which are its kind. */
 export const kinds = ["typescript", "inference"] as const;
@@ -32,9 +33,9 @@ const texts: Readonly<Record<Kind, { readonly source: string; readonly options: 
  * What creates a task, and its set if that is new, with the smallest texts that pass the check and run with the input
  * `{}`.
  */
-export function newTask(taskId: string, task: string, driver: Kind): SaveRequest["edits"] {
-  const { setId, edits } = setFor(setOf(task) || null);
-  const place = { taskId, name: shortName(task), ...(setId !== null && { setId }) };
+export function newTask(taskId: string, { name, set }: TaskPlace, driver: Kind): SaveRequest["edits"] {
+  const { setId, edits } = chosenSet(set);
+  const place = { taskId, name, ...(setId !== null && { setId }) };
   const description = "Describe what this task does";
   const schemas = { inputSchemaText: emptyObject, outputSchemaText: emptyObject };
   return [...edits, { op: "createTask", ...place, driver, ...texts[driver], description, ...schemas }];

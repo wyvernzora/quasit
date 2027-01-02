@@ -117,10 +117,10 @@ interface Props {
 
 /** The workspace's tasks beside the sets their names make, narrowed to a set and by how each is used. */
 export function TaskList({ rows, marks, set, areWorkflowsRead }: Props) {
-  const startSet = setAt(set, useSets())?.name ?? "";
+  const startSet = setAt(set, useSets())?.setId ?? null;
   return (
     <Page label="Tasks">
-      <PageHeader title="Tasks" actions={rows && <NewTask set={startSet} taken={rows.map(({ task }) => task)} />} />
+      <PageHeader title="Tasks" actions={rows && <NewTask setId={startSet} taken={rows.map(({ task }) => task)} />} />
       <TaskReads />
       {rows && <Listed address={set} {...{ rows, marks, areWorkflowsRead }} />}
     </Page>

@@ -1,4 +1,4 @@
-import { setOf, shortName } from "../../tasks/sets.js";
+import { shortName } from "../../tasks/sets.js";
 import { doesText, type EditedWorkflow, type LiveTasks, taskName } from "../../workflows/live/entries.js";
 import { everyText, unitSeconds } from "../../workflows/words.js";
 
@@ -13,10 +13,10 @@ const firstId = (...offered: Parameters<typeof taskOptions>) => taskOptions(...o
  * 60 seconds.
  */
 export function newForm(taskId: string | undefined, tasks: LiveTasks): WorkflowForm {
-  const named = tasks?.get(taskId ?? "")?.name ?? "";
+  const task = tasks?.get(taskId ?? "");
   const base = {
-    name: named && shortName(named) + "-schedule",
-    set: setOf(named) || null,
+    name: task ? shortName(task.name) + "-schedule" : "",
+    setId: task?.setId ?? null,
     taskId: taskId ?? firstId(tasks, isStartable),
     producer: { kind: "schedule" as const, cron: "@daily" },
     input: {},

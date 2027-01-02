@@ -1,9 +1,8 @@
 import type { SettingsChangeRequest } from "@quasit/api/internal";
 
 import { saveToDraft } from "../../draft/save.js";
-import { setFor } from "../../saved/sets.js";
 import { type LiveSettings, settings } from "../../saved/settings.js";
-import { setError } from "../../tasks/sets.js";
+import { choiceError, chosenSet } from "../../tasks/set-choice.js";
 import { changeEntry } from "../../workflows/change/entry.js";
 import { type Fault, liveName } from "../../workflows/change/faults.js";
 import { endOf, type SaveEnd } from "../../workflows/change/save-end.js";
@@ -54,13 +53,16 @@ function fieldOf(fault: Fault, workflow: WorkflowDraft) {
 const storedAt = (now: LiveSettings | undefined, id: string | undefined) =>
   now?.workflows.find(({ workflowId }) => workflowId === id);
 
+type PlacedWorkflow = EditedWorkflow & Pick<LiveWorkflow, "setId">;
+
 /** What the form edits of a workflow. Whether it is on, its page's switch changes, and not the form. */
-const editedOf = ({ name, set, taskId, producer, input }: EditedWorkflow) => ({ name, set, taskId, producer, input });
+const editedOf = ({ name, setId, taskId, producer, input }: PlacedWorkflow) => ({
+  ...{ name, setId, taskId, producer, input },
+});
 
 /** The request for the whole workflow, which keeps what the form does not show as it is by now. */
 function settingOf(
-  { name, taskId, producer, input }: EditedWorkflow,
-  setId: string | null,
+  { name, setId, taskId, producer, input }: PlacedWorkflow,
   stored?: LiveWorkflow,
 ): SettingsChangeRequest["changes"][number] {
   const edited = { name, taskId, producer, input, ...(setId !== null && { setId }) };
@@ -83,7 +85,7 @@ function isZone(timeZone: string) {
 /** What the page refuses of a form before anything is sent. */
 export function formErrors(form: WorkflowForm, fields: FormFields) {
   const name = nameError(form.name);
-  const set = setError(form.set);
+  const set = choiceError(form.set);
   return {
     ...(name !== undefined && { name }),
     ...(set !== undefined && { set }),
@@ -113,19 +115,19 @@ export async function saveForm(form: WorkflowForm, fields: FormFields, { action,
   if (Object.keys(errors).length > 0) {
     return { errors };
   }
-  const { workflow } = workflowOf(form, fields);
+  const { setId, edits } = chosenSet(form.set);
+  const workflow = { ...workflowOf(form, fields).workflow, setId };
   const { base } = form;
   const { workflowId } = base;
   const isAsSeen = (stored: LiveWorkflow | undefined) =>
     workflowId === undefined ||
     (stored !== undefined && [base, workflow].some(one => sameJson(editedOf(stored), editedOf(one))));
-  const { setId, edits } = setFor(workflow.set);
   let isSentOn = true;
   const changeOf = (now: LiveSettings) => {
     const stored = storedAt(now, workflowId);
     isSentOn = stored?.enabled ?? true;
     return isAsSeen(stored) && (isOn || !stored?.enabled)
-      ? { intent: "configure" as const, changes: [settingOf(workflow, setId, stored)] }
+      ? { intent: "configure" as const, changes: [settingOf(workflow, stored)] }
       : undefined;
   };
   const createSet = () => saveToDraft(action, { edits, versions: [] });

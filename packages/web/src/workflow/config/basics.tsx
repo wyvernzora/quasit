@@ -1,5 +1,4 @@
 import { control, FormField, invalid } from "../../controls/form.js";
-import { settings } from "../../saved/settings.js";
 import { SetField } from "../../tasks/set-field.js";
 
 import type { WorkflowForm } from "./form.js";
@@ -15,7 +14,6 @@ interface Props {
 
 /** The form's first fields: the workflow's name, its set, and the task it starts. */
 export function ConfigBasics({ form, errors, tasks, onChange }: Props) {
-  const workflows = settings.useSnapshot().value?.workflows ?? [];
   return (
     <>
       <FormField name="name" label="Name" error={errors.name}>
@@ -32,7 +30,6 @@ export function ConfigBasics({ form, errors, tasks, onChange }: Props) {
       <SetField
         name="set"
         value={form.set}
-        sets={workflows.map(({ set }) => set ?? "")}
         error={errors.set}
         onChange={set => {
           onChange({ set });

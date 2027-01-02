@@ -14,20 +14,20 @@ export const setText = (set: string) => set || "Default";
 export const typedSet = (text: string) => (text.toLowerCase() === "default" ? "" : text);
 
 /** The server's rule for the name of a set, and for that of a task in it. */
-export const namePart = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
+const namePart = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 
-export const partRule = "Use letters, digits, hyphens, underscores and dots, not starting with a dot.";
+/** The most characters that the server takes for either. */
+const maxLength = 200;
 
-/** The most characters that the server takes for the name of a set, and for that of a task in it. */
-export const maxLength = 200;
-
-export const tooLong = (what: string) => what + " is too long. Use at most " + String(maxLength) + " characters.";
-
-export function setError(text: string) {
-  if (text !== "" && !namePart.test(text)) {
-    return partRule;
+/** Why the server would not take the name of a set or of a task, which is `what` is named. */
+export function partError(text: string, what: string) {
+  if (text === "") {
+    return "Enter a name.";
   }
-  return text.length > maxLength ? tooLong("The name of the set") : undefined;
+  if (!namePart.test(text)) {
+    return "Use letters, digits, hyphens, underscores and dots, not starting with a dot.";
+  }
+  return text.length > maxLength ? what + " is too long. Use at most " + String(maxLength) + " characters." : undefined;
 }
 
 export const byName = (a: string, b: string) => a.localeCompare(b, "en");

@@ -4,7 +4,7 @@ import { everyText, type TriggerWords, wordsText } from "../words.js";
 
 /** A workflow of the live settings, and what of it its form edits. */
 export type LiveWorkflow = LiveSettings["workflows"][number];
-export type EditedWorkflow = Pick<LiveWorkflow, "name" | "set" | "taskId" | "producer" | "input">;
+export type EditedWorkflow = Pick<LiveWorkflow, "name" | "taskId" | "producer" | "input">;
 
 /** The published tasks by their IDs, or nothing until they are read. */
 export type LiveTasks = Members["tasks"] | undefined;

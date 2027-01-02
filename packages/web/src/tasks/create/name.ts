@@ -1,24 +1,30 @@
 import type { NamedTask } from "../../saved/members.js";
-import { maxLength, namePart, partRule, tooLong } from "../sets.js";
+import { choiceError, chosenName, type SetChoice } from "../set-choice.js";
+import { partError } from "../sets.js";
 
-/** What a new task's name must not collide with. */
+/** What a task's name must not collide with. */
 export type Taken = readonly Pick<NamedTask, "name">[];
 
-export const fullName = (set: string, name: string) => (set === "" ? name : set + "/" + name);
-
-/** Why a new task cannot be named `name` in the set, or none when it can. */
-export function nameError(name: string, set: string, taken: Taken) {
-  if (name === "") {
-    return "Enter a name.";
-  }
-  if (!namePart.test(name)) {
-    return partRule;
-  }
-  if (name.length > maxLength) {
-    return tooLong("The name");
-  }
-  const whole = fullName(set, name).toLowerCase();
-  return taken.some(task => task.name.toLowerCase() === whole)
-    ? "A task named " + name + " already exists."
-    : undefined;
+/** What a task is to be called, and the set that it is to be in. */
+export interface TaskPlace {
+  readonly name: string;
+  readonly set: SetChoice;
 }
+
+const fullName = (set: string, name: string) => (set === "" ? name : set + "/" + name);
+
+/** The whole name of a task in this place. */
+export const placeName = ({ name, set }: TaskPlace) => fullName(chosenName(set), name);
+
+/** Why a task cannot be named `name` in the set, or none when it can. */
+export function nameError(name: string, set: string, taken: Taken) {
+  const whole = fullName(set, name).toLowerCase();
+  const isTaken = taken.some(task => task.name.toLowerCase() === whole);
+  return partError(name, "The name") ?? (isTaken ? "A task named " + name + " already exists." : undefined);
+}
+
+/** Why a task cannot be in this place, by its fields. */
+export const placeErrors = ({ name, set }: TaskPlace, taken: Taken) => ({
+  name: nameError(name, chosenName(set), taken),
+  set: choiceError(set),
+});

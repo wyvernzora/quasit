@@ -12,7 +12,7 @@ import { createStore } from "../../saved/store.js";
 
 import { created, createdText, refusedCreation } from "./created.js";
 import { NewTaskDialog } from "./dialog.js";
-import type { Taken } from "./name.js";
+import { placeName, type Taken, type TaskPlace } from "./name.js";
 import { type Kind, newTask } from "./new.js";
 
 const action = "create-task";
@@ -37,7 +37,7 @@ function useOpen() {
 }
 
 /** The list's action that creates a task, at first in the set that the list is narrowed to, with its dialog. */
-export function NewTask({ set, taken }: { readonly set: string; readonly taken: Taken }) {
+export function NewTask({ setId, taken }: { readonly setId: string | null; readonly taken: Taken }) {
   const [open, setOpen] = useOpen();
   const button = useRef<HTMLButtonElement>(null);
   const onCreate = useCreate();
@@ -58,10 +58,10 @@ export function NewTask({ set, taken }: { readonly set: string; readonly taken: 
       </ConsoleButton>
       {open && (
         <NewTaskDialog
-          set={set}
+          setId={setId}
           taken={taken}
           waiting={isCreating && <Waiting />}
-          onCreate={(task, kind) => void onCreate(task, kind)}
+          onCreate={(place, kind) => void onCreate(place, kind)}
           onClose={() => {
             setOpen(false);
             // Not every browser gave the button the focus when it was clicked, for the dialog to give back.
@@ -87,11 +87,14 @@ const Waiting = () => (
  */
 function useCreate() {
   const say = useSay();
-  return async (task: string, kind: Kind) => {
+  return async (place: TaskPlace, kind: Kind) => {
+    const task = placeName(place);
     const from = location.hash;
     setCreating(true);
     const taskId = crypto.randomUUID();
-    const saved = await inTurn(action, () => saveToDraft(action, { edits: newTask(taskId, task, kind), versions: [] }));
+    const saved = await inTurn(action, () =>
+      saveToDraft(action, { edits: newTask(taskId, place, kind), versions: [] }),
+    );
     setCreating(false);
     if (saved?.state === "refused") {
       say(refusedCreation(task, saved.error), "info");
