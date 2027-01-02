@@ -22,13 +22,6 @@ export function layTexts(overlay: DraftFiles, wants: ReadonlyMap<string, string 
 export const overlayBody = (files: DraftFiles): OverlayBody =>
   files.size > 0 ? { overlay: Object.fromEntries(files) } : {};
 
-/** A revert: whether it takes the file at `path` out of a draft that holds `files`. */
-export type Revert = (path: string, files: DraftFiles) => boolean;
-
-/** A draft's files without those any of `reverts` takes out, each deciding with the files as they were. */
-export const without = (files: DraftFiles, reverts: readonly { readonly revert: Revert }[]): DraftFiles =>
-  new Map([...files].filter(([path]) => !reverts.some(({ revert }) => revert(path, files))));
-
 const manifest = "/task.yaml";
 
 /**
@@ -41,12 +34,6 @@ const workingTasks = (published: readonly string[], files: DraftFiles) => [
     ...[...files.keys()].flatMap(path => (path.endsWith(manifest) ? [path.slice(0, -manifest.length)] : [])),
   ]),
 ];
-
-/** Reverting the task at `path`: every file of the working state's that the task owns. */
-export const taskRevert =
-  (path: string, published: readonly string[]): Revert =>
-  (each, files) =>
-    ownerOf(each, workingTasks(published, files)) === path;
 
 /** Whether a draft deletes the manifest of the task at `path`, so that the task is not in it. */
 export const deletesTask = (overlay: DraftFiles, path: string | undefined) =>
@@ -64,13 +51,6 @@ function ownerCounts(files: DraftFiles, published: readonly string[]) {
   }
   return counts;
 }
-
-/**
- * How many of a draft's `files` are the task's at `path`, Published's tasks being at `published`; none while the draft
- * has no changes, as a task's page then shows Published.
- */
-export const taskChanges = (files: DraftFiles, path: string | undefined, published: readonly string[]) =>
-  files.size === 0 ? undefined : path === undefined ? 0 : (ownerCounts(files, published).get(path) ?? 0);
 
 /**
  * The header menu's rows for a draft's `files`: each task of the working state that owns any, by name, with how many it

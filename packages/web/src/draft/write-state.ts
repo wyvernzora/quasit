@@ -1,8 +1,8 @@
-import { layTexts, type Revert, without } from "./overlay.js";
+import { layTexts } from "./overlay.js";
 import { storeOnce } from "./request.js";
 import { settleCarried } from "./texts.js";
 import { revertFailure, writeFailure } from "./words.js";
-import type { DraftBase } from "./server.js";
+import type { DraftBase, DraftFiles } from "./server.js";
 import type { News } from "./writer.js";
 
 const none: DraftBase = { version: 0, base: "", overlay: new Map() };
@@ -12,7 +12,8 @@ export interface WriterState {
   base: DraftBase;
   readonly touched: Map<string, string | undefined>;
   carried: Map<string, string | undefined>;
-  reverts: { readonly revert: Revert; readonly done: () => void }[];
+  /** Whom to tell of each revert once it is stored. */
+  reverts: (() => void)[];
   sending: boolean;
   failure: string | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
@@ -35,6 +36,10 @@ export interface WriterOptions {
   readonly heard: (news: News) => void;
   readonly delayMs: number;
 }
+
+/** What is left of the draft's files once these reverts are stored. */
+const without = (files: DraftFiles, reverts: WriterState["reverts"]): DraftFiles =>
+  reverts.length > 0 ? new Map() : files;
 
 export const overlayOf = (state: WriterState) => layTexts(without(state.base.overlay, state.reverts), state.touched);
 
@@ -73,7 +78,7 @@ export function pump(state: WriterState, options: WriterOptions): void {
         off(state, options);
       } else {
         state.reverts = state.reverts.slice(taken.length);
-        for (const { done } of taken) {
+        for (const done of taken) {
           done();
         }
         settleCarried(state.carried, state.touched);

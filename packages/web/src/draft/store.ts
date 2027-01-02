@@ -3,7 +3,6 @@ import { useSyncExternalStore } from "react";
 import { describe } from "../api/client.js";
 import { followCommit, readPublished } from "../version/published.js";
 
-import { taskRevert } from "./overlay.js";
 import { draftWriter } from "./writer.js";
 import { type DraftFiles, type DraftRead, readDraft } from "./server.js";
 
@@ -128,17 +127,9 @@ export const writeFiles = async (texts: ReadonlyMap<string, string | undefined>)
   }
 };
 
-/**
- * Revert the task at `path`, Published's tasks being at `published`: every file of the task's in the draft as it is
- * read, stored and unsent alike; `done` once that is stored.
- */
-export const revertTask = (path: string, published: readonly string[], done: () => void) => {
-  writer.revert(taskRevert(path, published), done);
-};
-
 /** Revert every change, any another window stored meanwhile too; `done` once that is stored. */
 export const revertAll = (done: () => void) => {
-  writer.revert(() => true, done);
+  writer.revert(done);
 };
 
 /** Send again what a failed write or revert left pending. */

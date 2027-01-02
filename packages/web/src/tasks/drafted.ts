@@ -25,7 +25,7 @@ function placed(tasks: readonly TaskEntry[], unloaded: TasksAnswer["unloaded"][n
 export const entriesOf = (answer: TasksAnswer | undefined) =>
   (answer?.unloaded ?? []).reduce(placed, answer?.tasks ?? []);
 
-/** What Published lists whose manifest the draft deletes, which only Revert task can bring back. */
+/** What Published lists whose manifest the draft deletes. */
 export const deletedTasks = ({ published }: Pick<Read, "published">, files: DraftFiles) =>
   entriesOf(published).filter(({ path }) => deletesTask(files, path));
 
@@ -38,6 +38,3 @@ export function owningTasks(tasks: Read, files: DraftFiles) {
 
 /** The directories that decide which files are a task's, with those whose manifest the draft holds. */
 export const owningPaths = ({ data, published }: Read) => pathsOf([...entriesOf(published), ...entriesOf(data)]);
-
-/** Whether the draft adds the task at `path`, Published having none there, not even one that does not load. */
-export const isAdded = (published: TasksAnswer, path: string) => !pathsOf(entriesOf(published)).includes(path);

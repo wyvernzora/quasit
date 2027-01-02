@@ -1,5 +1,4 @@
-import { layTexts, type Revert } from "./overlay.js";
-import { dropReverted } from "./texts.js";
+import { layTexts } from "./overlay.js";
 import { type DraftBase, writeDraft } from "./server.js";
 import { off, overlayOf, pending, pump, type WriterOptions, type WriterState, writerState } from "./write-state.js";
 
@@ -39,12 +38,12 @@ async function writeOnce(state: WriterState, options: WriterOptions, texts: Read
   }
 }
 
-/** Take the reverted texts out of those to write, and write the revert after any in flight. */
-function revertWith(state: WriterState, options: WriterOptions, revert: Revert, done: () => void) {
+/** Leave no text to write, and write the revert after any write in flight. */
+function revertAll(state: WriterState, options: WriterOptions, done: () => void) {
   const { changed } = options;
-  const files = overlayOf(state);
-  dropReverted(revert, files, state.touched, state.carried);
-  state.reverts = [...state.reverts, { revert, done }];
+  state.touched.clear();
+  state.carried.clear();
+  state.reverts = [...state.reverts, done];
   changed();
   pump(state, options);
 }
@@ -88,11 +87,11 @@ export function draftWriter(changed: () => void, heard: (news: News) => void, de
     /** Write `texts` into the draft as it is known, in one request; a refusal rejects and leaves nothing to write. */
     write: (texts: ReadonlyMap<string, string | undefined>) => writeOnce(state, options, texts),
     /**
-     * Revert what `revert` takes out of the draft as it is read, with every text still to write, then `done`. A write in
-     * flight no longer carries the texts it covers, so its retry does not store them and its answer settles none typed after.
+     * Revert the draft as it is read, with every text still to write, then `done`. A write in flight no longer carries
+     * any, so its retry does not store them and its answer settles none typed after.
      */
-    revert: (revert: Revert, done: () => void) => {
-      revertWith(state, options, revert, done);
+    revert: (done: () => void) => {
+      revertAll(state, options, done);
     },
     retry: () => {
       pump(state, options);

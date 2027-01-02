@@ -187,12 +187,12 @@ test("the reads of the draft that a revert and a refused write make are each fol
   const held = { version: 4, base: "c0", overlay: { "a/task.ts": "a1", "b/task.ts": "b1" } };
   const server = fakePublisher(held);
   const { publishedState, readPublished } = await page();
-  const { loadDraft, revertTask, typed } = await import("../../src/draft/store.js");
+  const { loadDraft, revertAll, typed } = await import("../../src/draft/store.js");
   await readPublished();
   await loadDraft();
   server.requests.length = 0;
   server.commit = "c1";
-  revertTask("a", ["a"], () => undefined);
+  revertAll(() => undefined);
   await settle();
   expect(server.requests.toSorted()).toEqual(["GET /commit", "GET /draft", "PUT /draft"]);
   expect(publishedState().answer).toEqual({ commit: "c1" });

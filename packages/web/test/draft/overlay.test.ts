@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { changedTasks, overlayBody, taskChanges, taskRevert, without } from "../../src/draft/overlay.js";
+import { changedTasks, overlayBody } from "../../src/draft/overlay.js";
 
 /** A draft that changes each of `paths`, deleting none. */
 const changes = (...paths: string[]) => new Map(paths.map(path => [path, "changed"]));
@@ -34,29 +34,6 @@ test("a task the draft writes or deletes has its row by its directory's name als
   expect(changedTasks(files, []).rows.map(({ name }) => name)).toEqual(["b", "ops/c"]);
 });
 
-test("a task whose manifest the draft deletes owns its files also while nothing else tells of the task", () => {
-  const files = new Map([
-    ["tasks/a/task.ts", "a1"],
-    ["tasks/a/b/task.yaml", null],
-    ["tasks/a/b/task.ts", null],
-  ]);
-  expect(taskChanges(files, "tasks/a", ["tasks/a"])).toBe(1);
-  expect(without(files, [{ revert: taskRevert("tasks/a", ["tasks/a"]) }]).size).toBe(2);
-});
-
-test("a task's page counts the draft's files that are its own, and marks nothing while the draft has none", () => {
-  const files = new Map([
-    ["tasks/helpdesk/triage/task.ts", "t"],
-    ["tasks/helpdesk/triage/notes/task.ts", "n"],
-    ["tasks/helpdesk/triage/notes/task.md", null],
-  ]);
-  expect(taskChanges(files, "tasks/helpdesk/triage", taskPaths)).toBe(1);
-  expect(taskChanges(files, "tasks/helpdesk/triage/notes", taskPaths)).toBe(2);
-  expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(0);
-  expect(taskChanges(files, undefined, taskPaths)).toBe(0);
-  expect(taskChanges(new Map(), "tasks/billing", taskPaths)).toBeUndefined();
-});
-
 test("a task the draft adds owns its files apart from the task that holds it, with its own row", () => {
   const files = new Map([
     ["tasks/billing/task.ts", "b"],
@@ -70,19 +47,6 @@ test("a task the draft adds owns its files apart from the task that holds it, wi
     ],
     other: 0,
   });
-  expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(1);
-  expect(taskChanges(files, "tasks/billing/refunds", taskPaths)).toBe(2);
-  expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/refunds/task.ts", files)).toBe(false);
-  expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/task.ts", files)).toBe(true);
-});
-
-test("a task the draft deletes still owns its files, so that reverting it brings them back", () => {
-  const files = new Map([
-    ["tasks/billing/task.yaml", null],
-    ["tasks/billing/task.ts", null],
-  ]);
-  expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(2);
-  expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/task.yaml", files)).toBe(true);
 });
 
 test("the files of the draft are sent only when it changes any, those it deletes and odd names included", () => {
