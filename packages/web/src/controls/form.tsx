@@ -15,7 +15,7 @@ export const control =
 /** Why a field was refused, under it in red with its icon. */
 export function FieldError({ id, children }: { readonly id?: string; readonly children: ReactNode }) {
   return (
-    <span id={id} className="flex items-center gap-1.5 font-semibold text-bad">
+    <span id={id} className="flex items-center gap-1.5 font-semibold text-bad [overflow-wrap:anywhere]">
       <Icon name="failed" />
       {children}
     </span>

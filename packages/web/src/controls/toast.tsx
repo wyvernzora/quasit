@@ -87,7 +87,7 @@ function toastBox(
       )}
     >
       <Icon name={toast.kind} />
-      <span>{toast.text}</span>
+      <span className="[overflow-wrap:anywhere]">{toast.text}</span>
       <ConsoleButton
         small
         aria-label="Dismiss"
