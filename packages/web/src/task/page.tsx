@@ -66,7 +66,7 @@ export function TaskPage({ task, listed, published, at, active }: Props) {
         </TabsContent>
         {/* It stays mounted while another tab is in view, so that the editor keeps its place. */}
         <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
-          <TaskCode view={view} />
+          <TaskCode view={view} shown={active && tab === "code"} />
         </TabsContent>
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <TaskRuns {...runs} />

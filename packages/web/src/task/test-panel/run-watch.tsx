@@ -1,46 +1,47 @@
 import { useEffect, useState } from "react";
 
-import type { RunAnswer } from "../../api/client.js";
-import { readRun } from "../../api/runs.js";
+import type { ToldRun } from "@quasit/api/internal";
+
 import { usePoll } from "../../reads/hooks.js";
 import { runRefreshMs } from "../../run/page.js";
+import { readRun } from "../../run/read.js";
+import { isOngoing } from "../../runs/status.js";
 
 /** Why a test's run could not be read, and how to read it again. */
 export interface WatchFailure {
   readonly error: string;
+  /** Whether the server has no such run. */
+  readonly isGone: boolean;
   readonly retry: () => void;
 }
 
 interface Props {
   readonly runId: string;
   readonly shown: boolean;
-  readonly onAnswer: (answer: RunAnswer) => void;
+  readonly onAnswer: (answer: ToldRun) => void;
   /** Called with the failure of the last read, or with none once a read succeeds. */
   readonly onFailure: (failure: WatchFailure | undefined) => void;
 }
 
-/**
- * A test's run, read as the run page reads a run: again every two seconds while it runs and the tab is shown. A read
- * that fails stops the reads, since a run that is gone stays gone, until the failure's retry reads again.
- */
+const goneText = "There is no run with this ID, or not any more.";
+
+/** A test's run, read as the run page reads a run: again every two seconds until it has ended, while the tab is shown. */
 export function RunWatch({ runId, shown, onAnswer, onFailure }: Props) {
-  const [running, setRunning] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const trace = usePoll(() => readRun(runId), runRefreshMs, running && shown && !failed, runId);
-  const status = trace.data?.run.status;
-  if (status !== undefined && (status === "running") !== running) {
-    setRunning(status === "running");
+  const [isFollowed, setFollowed] = useState(true);
+  const { data: told, error: unread, reload } = usePoll(() => readRun(runId), runRefreshMs, isFollowed && shown, runId);
+  const canChange = told === undefined || (told !== "gone" && isOngoing(told.run.status));
+  if (canChange !== isFollowed) {
+    setFollowed(canChange);
   }
-  if ((trace.error !== undefined) !== failed) {
-    setFailed(trace.error !== undefined);
-  }
+  const isGone = told === "gone";
+  const error = isGone ? goneText : unread;
   useEffect(() => {
-    if (trace.data) {
-      onAnswer(trace.data);
+    if (told && told !== "gone") {
+      onAnswer(told);
     }
-  }, [trace.data]);
+  }, [told]);
   useEffect(() => {
-    onFailure(trace.error === undefined ? undefined : { error: trace.error, retry: trace.reload });
-  }, [trace.error]);
+    onFailure(error === undefined ? undefined : { error, isGone, retry: reload });
+  }, [error]);
   return null;
 }

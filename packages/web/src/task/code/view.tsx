@@ -5,23 +5,23 @@ import { isBeingSaved } from "../../draft/task-edits.js";
 import { savingText } from "../../draft/words.js";
 import { shortName } from "../../tasks/sets.js";
 import { fromTextArea, inTextArea } from "../fields/text.js";
+import { TaskTestPanel } from "../test-panel/view.js";
 import { editedText, type TaskView } from "../view.js";
 
 import { DraftEditor } from "./draft-editor.js";
 import { ProblemsStrip } from "./problems-strip.js";
 
-/** A read as `useRead` holds it: its answer or why it failed, and how to read it again. */
-export interface ReadState<T> {
-  readonly data?: T;
-  readonly error?: string;
-  readonly reload: () => void;
-}
-
 /** The names under which the page shows a task's code, which say what language it is in. */
 const files = { typescript: "task.ts", inference: "task.md" } as const;
 
-/** A task's Code tab: its code in an editor that saves to the draft, over the Problems strip. */
-export function TaskCode({ view }: { readonly view: TaskView }) {
+interface Props {
+  readonly view: TaskView;
+  /** Whether the tab is in view. */
+  readonly shown: boolean;
+}
+
+/** A task's Code tab: its code in an editor that saves to the draft, over the Problems strip, beside the test panel. */
+export function TaskCode({ view, shown }: Props) {
   const { session, values, original, row, faults, mark } = view;
   const isSaving = isBeingSaved(session.useSnapshot());
   const [line, setLine] = useState<number>();
@@ -50,6 +50,7 @@ export function TaskCode({ view }: { readonly view: TaskView }) {
         </div>
         <ProblemsStrip view={view} onGo={setLine} />
       </section>
+      <TaskTestPanel view={view} shown={shown} />
     </div>
   );
 }

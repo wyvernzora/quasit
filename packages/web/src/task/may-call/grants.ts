@@ -25,11 +25,15 @@ export interface Known {
   readonly unbuilt: readonly string[];
 }
 
-/** Whether a tool writes, which is not known until the tools were read. */
-function verbOf({ link: { target } }: EditedTool, tools: ToolList | undefined) {
+/** Whether a tool only reads, or nothing where that is not known, as until the tools were read. */
+export function readOnlyOf({ link: { target } }: EditedTool, tools: ToolList | undefined): boolean | undefined {
   const own = tools?.builtins.find(({ id }) => id === target.id);
   const connection = tools?.connections.find(({ connectionId }) => connectionId === target.id);
-  const readOnly = (own ?? connection?.tools.find(({ name }) => name === target.tool))?.readOnly;
+  return (own ?? connection?.tools.find(({ name }) => name === target.tool))?.readOnly;
+}
+
+function verbOf(tool: EditedTool, tools: ToolList | undefined) {
+  const readOnly = readOnlyOf(tool, tools);
   return { writes: readOnly === false, verb: readOnly === undefined ? "" : readOnly ? "Reads, " : "Writes, " };
 }
 

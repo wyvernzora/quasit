@@ -19,7 +19,7 @@ interface Props {
 }
 
 /** The amber chip of a call that may have changed something, though no result says so. */
-function UncertainChip() {
+export function UncertainChip() {
   return (
     <span className="inline-flex items-center gap-[5px] rounded-sm border border-current px-1.5 text-[12.5px] font-semibold whitespace-nowrap text-warn">
       <Icon name="write" className="size-3" />

@@ -1,58 +1,82 @@
-import { type CallNode, type ContractsAnswer, mayCall } from "../../tasks/may-call.js";
-import type { Problem } from "../../settings/document.js";
-import type { TaskEntry } from "../../tasks/entries.js";
+import type { checkTest, SavedTask } from "@quasit/api/internal";
+
+import { targetKey } from "../../draft/task-values.js";
+import type { CallNode } from "../../tasks/may-call.js";
+import { grantsOf, type Known, readOnlyOf } from "../may-call/grants.js";
+
+/** All that a test is, but for the snapshot that it is checked in. */
+export type Asked = Omit<Parameters<typeof checkTest>[0], "snapshotId">;
+export type Target = Asked["may"]["live"][number];
+
+/** The task that is tested, with its tools as they are typed. */
+export type Root = Pick<SavedTask, "taskId" | "tools">;
 
 /** One way a run of a task can reach a target: the target's facts and where it sits under the task. */
 export interface CallPath {
-  /** The targets from the task down to this one, joined by " › ", which names the row. */
+  /** The names from the task down to this one, joined by " › ", which names the row. */
   readonly key: string;
+  /** What a mode and an answer are held by: the same for every row of one target, whatever it is called. */
+  readonly id: string;
+  readonly target: Target;
   readonly node: CallNode;
   readonly depth: number;
   /** The row of the task that calls it, none for one the task itself may call. */
   readonly parent: string | undefined;
   /** A task already above it on its path, drawn once more and not followed. */
   readonly loop: boolean;
-  /** A task that runs the prompt of an inference driver. */
-  readonly prompt: boolean;
-  /** A tool that does not declare itself read-only, which counts as one that writes. */
+  /** The task that it is, as the draft has it. */
+  readonly task?: SavedTask | undefined;
+  /** Whether the draft has no such task, or the settings no such connection. */
+  readonly isMissing: boolean;
+  /** A tool that is not known to only read, which counts as one that writes. */
   readonly writes: boolean;
 }
 
-// ponytail: at most this many paths are listed, and past it the tasks are not followed; the upgrade lists each target
-// once below the ceiling, so that every target can be set however many paths reach it.
+export const isPrompt = (task: SavedTask | undefined) => task?.driver === "inference";
+
+// shortcut: at most this many paths are listed, and past it the tasks are not followed; once somebody meets it, list
+// each target once, so that every one can be set however many paths reach it.
 export const pathCeiling = 300;
 
+/** What a task may call, each target once. What leads nowhere cannot be set, and the check of the draft tells of it. */
+function targetsOf(tools: Root["tools"], known: Known) {
+  const grants = grantsOf(tools, known).filter(({ tool }) => tool.link.target.kind !== "unresolved");
+  return new Map(grants.map(({ tool, node }) => [targetKey(tool.link), { tool, node }]));
+}
+
+const isMissing = ({ kind, id }: Target, { tasks, connections }: Known["linked"]) =>
+  kind === "task"
+    ? !tasks.has(id)
+    : kind === "connection" && connections?.some(each => each.connectionId === id) === false;
+
 /**
- * Every path of the task's granted tree, depth first in the manifests' order, each target of a manifest once as
- * `mayCall` gives it: a task's own targets follow it, so a target two tasks may call is drawn under each, and tools
- * granted but never called are listed as the others are. A task already above itself on its path is not followed.
- * Tasks that grant each other have a number of paths that grows as a factorial, so the listing stops at the ceiling and
- * says that it was cut.
+ * Every path of what the task may call, depth first: a called task's own targets follow it, so a target that two tasks
+ * may call is drawn under each. A task already above itself on its path is not followed. Tasks that call each other
+ * have a number of paths that grows as a factorial, so the listing stops at the ceiling and says that it was cut.
  */
-export function callPaths(
-  task: TaskEntry,
-  tasks: readonly TaskEntry[],
-  contracts: ContractsAnswer | undefined,
-  problems: readonly Problem[],
-): { rows: CallPath[]; cut: boolean } {
+export function callPaths(root: Root, known: Known): { readonly rows: readonly CallPath[]; readonly cut: boolean } {
   const rows: CallPath[] = [];
   let cut = false;
-  const walk = (entry: TaskEntry, parent: string | undefined, depth: number, seen: readonly string[]) => {
-    for (const node of mayCall(entry, tasks, contracts, problems)) {
+  const walk = (tools: Root["tools"], parent: CallPath | undefined, above: readonly string[]) => {
+    for (const [id, { tool, node }] of targetsOf(tools, known)) {
       if (rows.length === pathCeiling) {
         cut = true;
         return;
       }
-      const key = parent === undefined ? node.target : parent + " › " + node.target;
-      const loop = seen.includes(node.target);
-      const called = tasks.find(each => each.name === node.task);
-      const writes = !called && contracts?.tools.find(tool => tool.name === node.target)?.readOnly !== true;
-      rows.push({ key, node, depth, parent, loop, prompt: called?.driver === "inference", writes });
-      if (called && !loop) {
-        walk(called, key, depth + 1, [...seen, node.target]);
+      const target = tool.link.target as Target;
+      const task = target.kind === "task" ? known.linked.tasks.get(target.id) : undefined;
+      const row: CallPath = {
+        ...{ key: parent ? parent.key + " › " + node.target : node.target, id, target, node, task },
+        ...{ depth: parent ? parent.depth + 1 : 0, parent: parent?.key, loop: above.includes(target.id) },
+        isMissing: isMissing(target, known.linked),
+        writes: target.kind !== "task" && readOnlyOf(tool, known.tools) !== true,
+      };
+      rows.push(row);
+      if (task && !row.loop) {
+        walk(task.tools, row, [...above, task.taskId]);
       }
     }
   };
-  walk(task, undefined, 0, [task.name]);
+  walk(root.tools, undefined, [root.taskId]);
   return { rows, cut };
 }

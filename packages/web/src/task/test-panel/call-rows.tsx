@@ -1,65 +1,58 @@
 import type { ReactNode } from "react";
 
-import type { ReadState } from "../code/view.js";
-import type { ContractsAnswer } from "../../tasks/may-call.js";
 import { Help } from "../../controls/panel.js";
-import { Reading } from "../../controls/read-failure.js";
+import { ReadFailure } from "../../controls/read-failure.js";
+import { readTools, toolList } from "../grant-tool/tools.js";
 
 import { type CallPath, pathCeiling } from "./call-paths.js";
-import type { RecordedAnswers } from "./recorded.js";
 import { TestCallRow } from "./call-row.js";
-import { type Modes, rowIndex, type TestMode } from "./modes.js";
+import { rowIndex } from "./modes.js";
+import type { Plan } from "./run.js";
+import type { Panel } from "./use-plan.js";
 
 interface Props {
-  /** The paths listed, none until the contracts are read, and whether the listing stopped at the ceiling. */
-  readonly paths: { readonly rows: readonly CallPath[]; readonly cut: boolean } | undefined;
-  readonly contracts: ReadState<ContractsAnswer>;
-  readonly modes: Modes;
-  readonly mocks: ReadonlyMap<string, string>;
-  readonly mockErrors: ReadonlyMap<string, string>;
-  readonly setMode: (target: string, mode: TestMode) => void;
-  readonly setMock: (target: string, text: string) => void;
-  /** The entries a pin sends, by target, and the ID of the run the panel was opened from, none when it was not. */
-  readonly recorded: RecordedAnswers;
+  /** The paths listed, and whether the listing stopped at the ceiling. */
+  readonly paths: { readonly rows: readonly CallPath[]; readonly cut: boolean };
+  readonly panel: Panel;
+  readonly plan: Plan;
+  /** The run the panel was opened from, if it was. */
   readonly runId: string | undefined;
-  readonly pin: (targets: readonly string[]) => void;
   /** The offer to pin the run's answers, over the rows. */
   readonly children: ReactNode;
 }
 
 /**
- * The test panel's "Calls this run can make": the offer to pin a run's answers, a row per path, or that the contracts
- * are being read or why they could not be; and, when the paths stop at the ceiling, what the server does with a
- * target no row names.
+ * The test panel's "Calls this run can make": the offer to pin a run's answers, a row per path, and, when the paths stop
+ * at the ceiling, what the server does with a target no row names. Which tools only read is not known while the tools
+ * are not read, and then each counts as one that writes.
  */
-export function TestCallRows({ paths, contracts, modes, mocks, mockErrors, setMode, setMock, ...run }: Props) {
-  const index = rowIndex(paths?.rows ?? []);
+export function TestCallRows({ paths: { rows, cut }, panel, plan, runId, children }: Props) {
+  const index = rowIndex(rows);
+  const { error } = toolList.useSnapshot();
   return (
     <div className="flex flex-col gap-0.5">
       <h3 className="text-[13px] font-bold text-ink-2">Calls this run can make</h3>
       <Help className="mb-1.5">Set before the run starts. Connection and built-in tools start refused.</Help>
-      {run.children}
-      {paths === undefined ? (
-        <Reading what="The tools it may call" error={contracts.error} onRetry={contracts.reload} />
-      ) : (
-        paths.rows.map(row => (
-          <TestCallRow
-            key={row.key}
-            {...{ row, index, modes, setMode, setMock }}
-            pins={run.recorded}
-            runId={run.runId}
-            onPin={() => {
-              run.pin([row.node.target]);
-            }}
-            mock={mocks.get(row.node.target) ?? "{}"}
-            error={mockErrors.get(row.node.target)}
-          />
-        ))
+      {children}
+      {error !== undefined && (
+        <ReadFailure what="Which tools only read" error={error} onRetry={() => void readTools()} />
       )}
-      {paths?.cut && (
+      {rows.map(row => (
+        <TestCallRow
+          key={row.key}
+          {...{ row, index, modes: plan.modes, setMode: panel.setMode, setMock: panel.setMock, runId }}
+          pins={plan.recorded}
+          onPin={() => {
+            panel.pin([row.id]);
+          }}
+          mock={panel.mocks.get(row.id) ?? "{}"}
+          error={plan.mockErrors.get(row.id)}
+        />
+      ))}
+      {cut && (
         <Help className="border-t border-hairline pt-[7px]">
           Only the first {String(pathCeiling)} paths are listed; a tool not listed is refused and a task not listed
-          runs.
+          runs, without a model.
         </Help>
       )}
     </div>

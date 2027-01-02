@@ -15,14 +15,21 @@ interface ModeSelect {
   readonly setMode: (target: string, mode: TestMode) => void;
 }
 
+/** Focus the mode of the first of these targets that has one, from a button that goes away as it is pressed. */
+export function focusMode(pressed: HTMLElement, targets: readonly string[]) {
+  const selects = [...(pressed.closest("aside")?.querySelectorAll("select") ?? [])];
+  selects.find(({ dataset: { target } }) => target !== undefined && targets.includes(target))?.focus();
+}
+
 export function modeSelect({ row, mode, recorded, setMode }: ModeSelect) {
   return (
     <select
       aria-label={"Mode for " + row.key}
+      data-target={row.id}
       className={cn(control, "min-h-[30px] px-1.5 py-0.5 font-bold")}
       value={mode}
       onChange={event => {
-        setMode(row.node.target, event.target.value as TestMode);
+        setMode(row.id, event.target.value as TestMode);
       }}
     >
       {modeChoices(row, recorded).map(choice => (
@@ -36,7 +43,15 @@ export function modeSelect({ row, mode, recorded, setMode }: ModeSelect) {
 
 export function pinButton(row: CallPath, onPin: () => void) {
   return (
-    <ConsoleButton small aria-label={"Pin the recorded answer for " + row.key} className="self-start" onClick={onPin}>
+    <ConsoleButton
+      small
+      aria-label={"Pin the recorded answer for " + row.key}
+      className="self-start"
+      onClick={event => {
+        focusMode(event.currentTarget, [row.id]);
+        onPin();
+      }}
+    >
       <Icon name="pinned" />
       Pin recorded answer
     </ConsoleButton>
@@ -61,7 +76,7 @@ export function mockField({ row, mock, error, setMock }: MockField) {
         className={cn(control, "border-dashed font-mono text-[12px]")}
         value={mock}
         onChange={event => {
-          setMock(row.node.target, event.target.value);
+          setMock(row.id, event.target.value);
         }}
       />
       {error !== undefined && <FieldError id={errorId(field)}>{error}</FieldError>}

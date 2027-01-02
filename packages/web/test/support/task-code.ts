@@ -1,65 +1,90 @@
-import type { Tool } from "@quasit/api";
+import type { SavedTask, ToolList } from "@quasit/api/internal";
 
-import { callPaths } from "../../src/task/test-panel/call-paths.js";
-import type { ContractsAnswer } from "../../src/tasks/may-call.js";
-import type { TaskEntry } from "../../src/tasks/entries.js";
+import { callPaths, type Root } from "../../src/task/test-panel/call-paths.js";
+import type { Known } from "../../src/task/may-call/grants.js";
+import { entryOf } from "../../src/tasks/saved.js";
+
+import { savedTask } from "./saved-draft.js";
+
+type Link = SavedTask["tools"][number]["link"];
+type Target = Link["target"];
+
+const builtins = ["kv/get", "kv/set"];
+
+/** The target of a name: a tool of the server's own or of the connection `crm`, or else the task of the name. */
+function targetOf(name: string): Target {
+  if (builtins.includes(name)) {
+    return { kind: "builtin", id: "own " + name };
+  }
+  const [connection, tool = ""] = name.split("/");
+  return connection === "crm" ? { kind: "connection", id: "crm-id", tool } : { kind: "task", id: "id of " + name };
+}
+
+/** What the modes and the answers of a target are held by. */
+export const idOf = (name: string) => {
+  const { kind, id, tool } = targetOf(name);
+  return JSON.stringify([kind, id, tool]);
+};
+
+/** A map by target, from one by name. */
+export const byTarget = <Value>(entries: Readonly<Record<string, Value>>): ReadonlyMap<string, Value> =>
+  new Map(Object.entries(entries).map(([name, value]) => [idOf(name), value]));
+
+/** A task that may call what has these names, whose ID and version are made of its name. */
+export const entry = (name: string, driver: SavedTask["driver"], targets: readonly string[]) =>
+  savedTask({
+    ...{ taskId: "id of " + name, name, driver, options: '{"model":"lab/small"}' },
+    tools: targets.map((target, index) => ({
+      alias: "a" + String(index),
+      link: { spelling: target, target: targetOf(target) },
+    })),
+  });
 
 // A small helpdesk: triage calls a prompt task, a task that calls the same prompt task, two built-in tools and a
 // connection's tool; escalate also calls into a pair of tasks that call each other.
-const entry = (name: string, driver: string, targets: string[]): TaskEntry => ({
-  name,
-  driver,
-  description: "",
-  path: "tasks/" + name,
-  tools: targets.map((target, index) => ({ alias: "a" + String(index), target })),
-});
-
-export const tasks: TaskEntry[] = [
+const tasks = [
   entry("helpdesk/classify", "inference", []),
   entry("helpdesk/route", "typescript", ["helpdesk/classify"]),
   entry("helpdesk/triage", "typescript", [
-    "helpdesk/classify",
-    "helpdesk/route",
-    "kv/get",
-    "kv/set",
-    "crm/update_contact",
-    "crm/update_contact",
+    ...["helpdesk/classify", "helpdesk/route", "kv/get", "kv/set"],
+    ...["crm/update_contact", "crm/update_contact", "crm/find_contact"],
   ]),
   entry("helpdesk/escalate", "typescript", ["helpdesk/route", "loops/ping"]),
   entry("loops/ping", "typescript", ["loops/pong"]),
   entry("loops/pong", "typescript", ["loops/ping"]),
 ];
 
-const tool = (name: string, kind: Tool["kind"], readOnly?: true): Tool => ({
-  name,
-  kind,
-  driver: kind === "connection" ? "mcp" : "host",
-  description: "",
-  input: {},
-  output: {},
-  ...(readOnly && { readOnly }),
+const tool = (name: string) => ({
+  ...{ name, description: "", input: {}, output: {} },
+  readOnly: name === "kv/get" || name === "find_contact",
 });
 
-export const contracts: ContractsAnswer = {
-  tools: [tool("kv/get", "host", true), tool("kv/set", "host"), tool("crm/update_contact", "connection")],
-  unreachable: [],
-  unusable: [],
+export const tools: ToolList = {
+  builtins: builtins.map(name => ({ id: "own " + name, ...tool(name) })),
+  connections: [{ connectionId: "crm-id", state: "listed", tools: [tool("find_contact"), tool("update_contact")] }],
 };
 
-export function task(name: string) {
-  const found = tasks.find(each => each.name === name);
+/** What is known where the draft has these tasks. */
+export function knownOf(draft: readonly SavedTask[], given: Partial<Known> = {}): Known {
+  const linked = { tasks: new Map(draft.map(task => [task.taskId, task])), connections: undefined };
+  return { linked, entries: draft.map(task => entryOf(task, linked)), tools, unbuilt: [], ...given };
+}
+
+export const task = (name: string, draft = tasks): SavedTask => {
+  const found = draft.find(each => each.name === name);
   if (!found) {
     throw new Error("No task " + name);
   }
   return found;
-}
+};
 
-/** The rows of a task's granted tree, with the contracts above and no problems. */
-export const rowsOf = (name: string) => callPaths(task(name), tasks, contracts, []).rows;
+/** The rows of a task's tree. */
+export const rowsOf = (name: string, known = knownOf(tasks), root: Root = task(name)) => callPaths(root, known).rows;
 
-// A chain of tasks: chain/root calls chain/mid, which calls the prompt task chain/leaf.
-const chainRoot = entry("chain/root", "typescript", ["chain/mid"]);
-const chain = [chainRoot, entry("chain/mid", "typescript", ["chain/leaf"]), entry("chain/leaf", "inference", [])];
-
-/** The rows of chain/root: chain/mid, and chain/leaf under it. */
-export const chainRows = callPaths(chainRoot, chain, contracts, []).rows;
+/** The rows of a task that calls a task, which calls a prompt task. */
+const chain = [
+  entry("chain/root", "typescript", ["chain/mid"]),
+  entry("chain/mid", "typescript", ["chain/leaf"]),
+  entry("chain/leaf", "inference", []),
+];
+export const chainRows = rowsOf("chain/root", knownOf(chain), task("chain/root", chain));

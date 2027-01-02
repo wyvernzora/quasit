@@ -1,79 +1,58 @@
-import type { RunAnswer } from "../../api/client.js";
+import type { ToldRun } from "@quasit/api/internal";
+
+import { statusLook, type StatusLook } from "../../runs/status.js";
+import { shortRun } from "../../runs/words.js";
+import type { Call } from "../../trace/call-tree.js";
+import { failedCallText } from "../../trace/failure.js";
+import { callsOf } from "../../trace/saved-calls.js";
 import { flatCalls } from "../../trace/tree-rows.js";
-import { endedText, failedCallText, firstFailed, runError } from "../../trace/failure.js";
-import { statusLook } from "../../runs/status.js";
-import { shortCommit, shortRun } from "../../runs/words.js";
-import { type Call, callTree } from "../../trace/call-tree.js";
 
-/** The version a test ran, as the test panel names it: the published commit, short, or the working tree. */
-export const againstText = (commit: string | undefined) =>
-  commit === undefined ? "Working tree" : "Published " + shortCommit(commit);
+import type { WatchFailure } from "./run-watch.js";
+import type { TestResult } from "./store.js";
 
-/** A test's button: its number and its status in the run screens' word. */
-export const resultLabel = (n: number, status: string) => "Test " + String(n) + ", " + statusLook(status).word;
+/** How a test's button is drawn: as its run stands in the run screens, or as one that is gone or not read so far. */
+export function resultLook(
+  answer: ToldRun | undefined,
+  failure: WatchFailure | undefined,
+): Pick<StatusLook, "icon" | "word" | "tone"> {
+  if (answer && !failure?.isGone) {
+    return statusLook(answer.run.status);
+  }
+  const word = failure ? (failure.isGone ? "Gone" : "Not read") : "Reading";
+  return { icon: failure ? "off" : "clock", word, tone: "text-muted-foreground" };
+}
 
-/** The line over a test's calls: its number, its status and the version it ran, the draft when it sent its files. */
-export const resultCaption = (n: number, { run }: RunAnswer, draft = false) =>
-  "Test " +
-  String(n) +
-  ", " +
-  statusLook(run.status).word.toLowerCase() +
-  ", against " +
-  (draft ? "the draft" : againstText(run.commit));
+/** The line over a test's calls: its number, its status and what it ran. `versionId` is what the draft has now. */
+export function resultCaption(test: TestResult, status: string, versionId: string | undefined) {
+  const against =
+    test.versionId === versionId
+      ? "the draft"
+      : "version " + shortRun(test.versionId) + ", which the draft has no more";
+  return "Test " + String(test.n) + ", " + statusLook(status).word.toLowerCase() + ", against " + against;
+}
+
+/** When it ended, or began where the end is not told, which for a tool it is not: its caller ended after that too. */
+const endedAt = ({ startedAt, durationMs = 0 }: Call) => startedAt + durationMs;
 
 /**
- * Why a test did not succeed: the first call of its trace to fail, by its name and the server's text, such as a
- * refused call's; or, for a run that failed before any call, the run's error as the run page words it. None for a
- * run that succeeded, is still running, or recorded no failure.
+ * Why a test failed: by the call that failed first, and of a call and the one that made it the former, else by what the
+ * run itself ended with.
  */
-export function stoppedLine({ run, events }: RunAnswer) {
-  if (run.status === "succeeded" || run.status === "running") {
+export function stoppedLine({ run: { status }, tree }: ToldRun) {
+  if (status !== "failed") {
     return undefined;
   }
-  const calls = callTree(events, run.status);
-  const failed = firstFailed(calls);
-  if (failed) {
-    return "Stopped: " + failedCallText(failed);
-  }
-  const error = runError(events, calls);
-  return error === undefined ? undefined : endedText(error);
+  const failed = flatCalls(callsOf(tree))
+    .map(({ call }) => call)
+    .filter(call => call.status === "failed" && (call.errorText ?? call.error) !== undefined)
+    .reverse()
+    .sort((one, other) => endedAt(one) - endedAt(other))[0];
+  const reason = failed ? failedCallText(failed) : tree.error;
+  return reason && "Stopped: " + reason;
 }
 
-/** The tools a test called for real, each name once in the order they were first called, and how many calls. */
-export function liveCalls({ run, events }: RunAnswer) {
-  const live = flatCalls(callTree(events, run.status)).filter(({ call }) => call.mode === "live");
-  return { count: live.length, names: [...new Set(live.map(({ call }) => call.name))] };
-}
-
-/**
- * The toast when a test ends: its outcome in the run's word, the run it was recorded as, and the calls it made for
- * real, when it made any.
- */
-export function endText(n: number, answer: RunAnswer) {
-  const { run } = answer;
+/** The toast when a test ends: its outcome in the run's word and the run it was recorded as. */
+export function endText(n: number, { run }: ToldRun) {
   const outcome = run.status === "cancelled" ? "was cancelled" : statusLook(run.status).word.toLowerCase();
-  const { count, names } = liveCalls(answer);
-  const live =
-    count === 0
-      ? ""
-      : " It made " + String(count) + " live call" + (count === 1 ? "" : "s") + ": " + names.join(", ") + ".";
-  return "Test " + String(n) + " " + outcome + ". Recorded as run " + shortRun(run.runId) + "." + live;
-}
-
-/**
- * How a test's call was answered, as the panel set it: "Pinned" for a call of a target that was pinned, whichever of
- * its entries answered it, since a target recorded with one input is sent as a fixed answer; else "Mocked" for a fixed
- * answer; none for a call that ran, was made or was refused.
- */
-export function answeredWord(call: Call, pinned: ReadonlySet<string>) {
-  if (call.mode !== "pinned" && call.mode !== "mocked") {
-    return undefined;
-  }
-  return pinned.has(call.name) || call.mode === "pinned" ? "Pinned" : "Mocked";
-}
-
-/** A call's mode in a test, in the console's word: how the panel had it answered, or how the trace says it was made. */
-export function modeWord(call: Call, pinned: ReadonlySet<string>) {
-  const mode = call.mode ?? "live";
-  return answeredWord(call, pinned) ?? mode.charAt(0).toUpperCase() + mode.slice(1);
+  return "Test " + String(n) + " " + outcome + ". Recorded as run " + shortRun(run.runId) + ".";
 }

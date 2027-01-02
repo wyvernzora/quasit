@@ -5,21 +5,18 @@ import type { Call } from "../../trace/call-tree.js";
 import { treeMove } from "../../trace/tree-rows.js";
 import { cn } from "../../components/ui/utils.js";
 import { Icon } from "../../controls/icon.js";
+import { UncertainChip } from "../../run/call-tree-row.js";
 import { statusLook } from "../../runs/status.js";
-
-import { modeWord } from "./outcome.js";
-import type { TestResult } from "./store.js";
 
 interface CallsTree {
   readonly rows: readonly { readonly call: Call; readonly depth: number }[];
   readonly selectedIndex: number;
   readonly elements: RefObject<(HTMLButtonElement | null)[]>;
   readonly setPicked: (id: string) => void;
-  readonly pinned: TestResult["pinned"];
 }
 
 /** A test's calls as a tree, one tab stop: Up, Down, Home and End move the selection and the focus. */
-export function callsTree({ rows, selectedIndex, elements, setPicked, pinned }: CallsTree) {
+export function callsTree({ rows, selectedIndex, elements, setPicked }: CallsTree) {
   return (
     <div
       role="tree"
@@ -41,7 +38,6 @@ export function callsTree({ rows, selectedIndex, elements, setPicked, pinned }: 
           call: each,
           depth,
           selected: index === selectedIndex,
-          pinned,
           setPicked,
           ref: element => {
             elements.current[index] = element;
@@ -56,13 +52,12 @@ interface ResultCall {
   readonly call: Call;
   readonly depth: number;
   readonly selected: boolean;
-  readonly pinned: TestResult["pinned"];
   readonly setPicked: (id: string) => void;
   readonly ref: (element: HTMLButtonElement | null) => void;
 }
 
-/** A call of the tree, with its status, its mode below the root, and its output in brief or how it failed. */
-function resultCall({ call, depth, selected, pinned, setPicked, ref }: ResultCall) {
+/** A call of the tree, with its status and its output in brief or how it failed. */
+function resultCall({ call, depth, selected, setPicked, ref }: ResultCall) {
   const look = statusLook(call.status);
   return (
     <button
@@ -86,7 +81,7 @@ function resultCall({ call, depth, selected, pinned, setPicked, ref }: ResultCal
         <span className="font-mono text-[12px] font-semibold" title={call.name}>
           {callName(call)}
         </span>{" "}
-        {depth > 0 && <span className="text-[12.5px] text-muted-foreground">{modeWord(call, pinned)}</span>}
+        {call.uncertainEffect && <UncertainChip />}
         <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{outcomeLine(call)}</span>
       </span>
     </button>

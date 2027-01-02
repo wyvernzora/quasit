@@ -1,24 +1,26 @@
-import type { RunAnswer } from "../../api/client.js";
+import type { ToldRun } from "@quasit/api/internal";
+
 import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
-import { statusLook } from "../../runs/status.js";
 
-import { resultLabel } from "./outcome.js";
+import { resultLook } from "./outcome.js";
+import type { WatchFailure } from "./run-watch.js";
 import type { TestResult } from "./store.js";
 
 interface ResultButtons {
   readonly tests: readonly TestResult[];
-  readonly answers: ReadonlyMap<string, RunAnswer>;
+  readonly answers: ReadonlyMap<string, ToldRun>;
+  readonly failures: ReadonlyMap<string, WatchFailure>;
   readonly selected: TestResult | undefined;
   readonly setPicked: (runId: string) => void;
 }
 
 /** A button for each test, oldest first, with its status, the selected one pressed. */
-export function resultButtons({ tests, answers, selected, setPicked }: ResultButtons) {
+export function resultButtons({ tests, answers, failures, selected, setPicked }: ResultButtons) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {[...tests].reverse().map(test => {
-        const look = statusLook(answers.get(test.runId)?.run.status ?? "running");
+        const look = resultLook(answers.get(test.runId), failures.get(test.runId));
         return (
           <ConsoleButton
             key={test.runId}
@@ -30,7 +32,7 @@ export function resultButtons({ tests, answers, selected, setPicked }: ResultBut
             }}
           >
             <Icon name={look.icon} className={look.tone} />
-            {resultLabel(test.n, answers.get(test.runId)?.run.status ?? "running")}
+            Test {String(test.n)}, {look.word}
           </ConsoleButton>
         );
       })}

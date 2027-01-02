@@ -1,101 +1,145 @@
-import { useMemo, useState } from "react";
+import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
 
-import type { Files } from "../../api/client.js";
-import type { ReadState } from "../code/view.js";
-import { useSavedCases } from "../../cases/use-saved-cases.js";
-import type { ContractsAnswer } from "../../tasks/may-call.js";
-import type { Problem } from "../../settings/document.js";
-import type { TaskEntry } from "../../tasks/entries.js";
-import type { Readiness } from "../../draft/check.js";
+import { Chip } from "../../controls/chip.js";
+import { isBeingSaved } from "../../draft/task-edits.js";
+import { workspace } from "../../saved/workspace.js";
+import { readTools, toolList } from "../grant-tool/tools.js";
+import type { TaskView } from "../view.js";
 
 import { callPaths } from "./call-paths.js";
-import { TestAgainst } from "./against.js";
 import { TestCallRows } from "./call-rows.js";
 import { TestFooter } from "./footer.js";
 import { TestInput } from "./input.js";
-import { modeCounts, type Modes } from "./modes.js";
-import { sourceOffer } from "./offer.js";
+import { TestModels } from "./models.js";
+import { TestOffer } from "./offer.js";
 import { offerable } from "./pins.js";
 import { TestResults } from "./results.js";
-import { readStatus, testPlan } from "./run.js";
-import { runOnKey, testRunner } from "./start.js";
-import { useTests } from "./store.js";
+import { testPlan, type Typed } from "./run.js";
+import { settleSource, useSource } from "./source.js";
+import { startTest } from "./start.js";
+import { leavePanel, useTests } from "./store.js";
 import { useTestPlan } from "./use-plan.js";
-import { useTestSource } from "./use-source.js";
 
 interface Props {
-  readonly task: TaskEntry;
-  readonly tasks: readonly TaskEntry[];
-  readonly commit: string | undefined;
-  readonly contracts: ReadState<ContractsAnswer>;
-  /** Published's files, none until they are read, which with the draft's hold the task's saved cases. */
-  readonly published: Files | undefined;
-  /** Whether the draft and, for a task with a path, the check let a test start. */
-  readonly check: Readiness;
-  readonly problems: readonly Problem[];
-  /** How many errors the Problems strip shows, which keep the tests from running. */
-  readonly errors: number;
-  readonly hidden: boolean;
+  readonly view: TaskView;
+  /** Whether the Code tab is in view, which is when the panel reads. */
   readonly shown: boolean;
 }
 
 /**
- * The test panel of a task's Code tab: the typed input, a mode for each target the run can call, the run button and
- * the tests run since the page was loaded, and when it was opened from a run, that run's answers to pin. Ctrl or ⌘
- * Enter anywhere in it does what the button does.
+ * The test panel of a task's Code tab: the typed input, a mode for each target the run can call, what the models may be
+ * asked, the run button and the tests run since the page was loaded, and when it was opened from a run, that run's
+ * answers to pin. Ctrl or ⌘ Enter anywhere in it does what the button does.
  */
-export function TaskTestPanel(props: Props) {
-  const { task, commit, contracts, check, errors, hidden, shown } = props;
-  const { input, modes, mocks, pins, pin, unpin, take, setInput, setMode, setMock } = useTestPlan(task.name);
-  const { tests, starting } = useTests(task.name);
-  const [refusal, setRefusal] = useState<string>();
-  const paths = useCallPaths(props);
-  const rows = paths?.rows;
-  const { source, recorded, read, status, waiting } = useTestSource(task.name, rows, take);
-  const cases = useSavedCases(task.path, props.published) ?? [];
-  const plan = testPlan({
-    ...{ task: task.name, rows: rows ?? [], modes, mocks, input, errors, starting, check, recorded },
-    ...{ contracts: readStatus(contracts), source: waiting },
-  });
-  const run = testRunner({ task: task.name, plan, pinned: pinnedTargets(modes), setRefusal });
+export function TaskTestPanel({ view, shown }: Props) {
+  const { taskId } = view.session.task;
+  const planned = usePlanned(view);
+  const { paths, panel, source, typed, plan } = planned;
+  const { tests } = useTests(taskId);
+  const text = useOpened(taskId, planned, shown);
+  const run = useRun(taskId, planned);
+  const targets = offerable(paths.rows, plan.recorded, panel.pins);
+  const runId = source?.run.runId;
   return (
     <aside
       aria-label="Test panel"
-      hidden={hidden}
-      className="min-h-0 overflow-auto border-l border-border bg-muted"
+      className="min-h-0 scroll-pb-36 overflow-auto border-l border-border bg-muted"
       onKeyDown={runOnKey(run)}
     >
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4">
-        {panelHeading(commit)}
-        <TestInput task={task.name} {...{ source, cases, input, setInput, unpin, shown }} error={plan.inputError} />
-        <TestCallRows
-          {...{ paths, contracts, modes, mocks, setMode, setMock, recorded, pin }}
-          runId={source?.runId}
-          mockErrors={plan.mockErrors}
-        >
-          {source?.runId !== undefined &&
-            sourceOffer({ runId: source.runId, targets: offerable(rows ?? [], recorded, pins), status, read, pin })}
+        {panelHeading}
+        <TestInput
+          {...{ taskId, source, text }}
+          input={typed.input}
+          setInput={panel.setInput}
+          error={plan.inputError}
+        />
+        <TestCallRows {...{ paths, panel, plan, runId }}>
+          {runId !== undefined && <TestOffer {...{ runId, targets }} left={plan.left} onPin={panel.pin} />}
         </TestCallRows>
-        <TestFooter plan={plan} counts={modeCounts(rows ?? [], modes, recorded)} refusal={refusal} onRun={run} />
-        {tests.length > 0 && <TestResults tests={tests} shown={shown} />}
+        <TestModels offers={plan.offers} isSaving={isBeingSaved(view.session.useSnapshot())} allow={panel.allow} />
+        <TestFooter {...{ taskId, plan }} onRun={run} />
+        {tests.length > 0 && (
+          <TestResults tests={tests} versionId={view.linked.tasks.get(taskId)?.versionId} shown={shown} />
+        )}
       </div>
     </aside>
   );
 }
 
-/** The paths to list, which change only with what they are read from, not with each key typed into the input. */
-const useCallPaths = ({ task, tasks, contracts, problems }: Props) =>
-  useMemo(
-    () => contracts.data && callPaths(task, tasks, contracts.data, problems),
-    [task, tasks, contracts.data, problems],
+/** What is typed in the panel, and the test that this makes of the task as it is typed. */
+function usePlanned({ session, values, linked, entries, faults: { found } }: TaskView) {
+  const { taskId } = session.task;
+  const panel = useTestPlan(taskId);
+  const source = useSource(taskId);
+  const isStarting = useTests(taskId).starting !== undefined;
+  const tools = toolList.useSnapshot().value;
+  const unbuilt = workspace.useSnapshot().value?.connections.unbuilt;
+  // They change only with what they are read from, not with each key typed into the input.
+  const paths = useMemo(
+    () => callPaths({ taskId, tools: [...values.tools] }, { linked, entries, tools, unbuilt: unbuilt ?? [] }),
+    [taskId, values.tools, linked, entries, tools, unbuilt],
   );
+  const { input, modes, mocks, allowances } = panel;
+  const typed: Typed = { input, modes, mocks, allowances, source: source?.run };
+  const errors = found.state === "found" ? found.report.findings.length + found.report.omittedFindings : 0;
+  const task = linked.tasks.get(taskId) ?? session.task;
+  return { paths, panel, source, typed, plan: testPlan({ task, rows: paths.rows, typed, errors, isStarting }) };
+}
 
-const pinnedTargets = (modes: Modes) =>
-  new Set([...modes].filter(([, mode]) => mode === "pinned").map(([target]) => target));
+type PlannedPanel = ReturnType<typeof usePlanned>;
 
-const panelHeading = (commit: string | undefined) => (
+/** What the panel does as it comes into view and as it goes, and the box of the input, which has the focus once a run is taken. */
+function useOpened(taskId: string, { panel, source, plan }: PlannedPanel, shown: boolean) {
+  const text = useRef<HTMLTextAreaElement>(null);
+  useEffect(
+    () => () => {
+      leavePanel(taskId);
+    },
+    [taskId],
+  );
+  useEffect(() => {
+    if (shown) {
+      void readTools();
+    }
+  }, [shown]);
+  useEffect(() => {
+    if (shown && source?.isNew) {
+      panel.take(source.run, plan.recorded);
+      text.current?.focus();
+      settleSource(taskId, { isNew: false });
+    }
+  }, [shown, source]);
+  return text;
+}
+
+/** What the run button does. What is typed until the test starts counts too, so that is read when it is needed. */
+function useRun(taskId: string, { typed, plan }: PlannedPanel) {
+  const latest = useRef(typed);
+  latest.current = typed;
+  return () => {
+    if (!plan.disabled) {
+      const writes = new Set(plan.writes.map(({ id }) => id));
+      void startTest({ taskId, typed: () => latest.current, writes });
+    }
+  };
+}
+
+const panelHeading = (
   <div className="flex flex-wrap items-center gap-2">
     <h2 className="text-[16px] font-bold">Test</h2>
-    <TestAgainst commit={commit} />
+    <Chip tone="draft">against the draft</Chip>
   </div>
 );
+
+/** Ctrl or ⌘ Enter does what the run button does. */
+const runOnKey = (run: () => void) => (event: KeyboardEvent) => {
+  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) {
+    return;
+  }
+  event.preventDefault();
+  // A held key repeats; it starts one test, not one for each repeat answered before the next.
+  if (!event.repeat) {
+    run();
+  }
+};

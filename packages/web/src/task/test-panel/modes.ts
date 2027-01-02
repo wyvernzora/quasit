@@ -1,32 +1,21 @@
-import type { CallPath } from "./call-paths.js";
+import { type CallPath, isPrompt } from "./call-paths.js";
 import { fixedAnswer, type RecordedAnswers } from "./recorded.js";
 
-/**
- * How a test run answers a call: it runs or is made for real, it gets the answer a run or a case recorded for it, it gets the
- * answer written for it, or it is refused.
- */
+/** How a test answers a call: it runs, it gets what a run recorded, it gets what is written here, or it is refused. */
 export type TestMode = "live" | "pinned" | "mocked" | "refused";
 
-/**
- * The mode chosen for each target. The server sets a mode per target, so every row of one target shares it. A map, as
- * every collection by target is, since a task may be named as a member every object inherits, such as `constructor`.
- */
+/** The mode chosen for each target, by its `id`, which every row of it shares. */
 export type Modes = ReadonlyMap<string, TestMode>;
 
-/**
- * The modes a row offers: a task runs or is answered; a tool may also be refused. Only a target the test's run
- * or case `recorded` an answer for can be pinned.
- */
+/** The modes a row offers. Only a tool can be refused, and only what has a `recorded` answer be pinned. */
 export const modeChoices = (row: CallPath, recorded = false): readonly TestMode[] =>
   (["live", "pinned", "mocked", "refused"] as const).filter(
-    mode => (mode !== "pinned" || recorded) && (mode !== "refused" || row.node.task === undefined),
+    mode => (mode !== "pinned" || recorded) && (mode !== "refused" || row.target.kind !== "task"),
   );
 
 /** A row's mode: the one chosen for its target, else a task runs and a tool is refused, as the server does. */
-export function modeOf(row: CallPath, modes: Modes): TestMode {
-  const { target, task } = row.node;
-  return modes.get(target) ?? (task === undefined ? "refused" : "live");
-}
+export const modeOf = ({ id, target }: CallPath, modes: Modes): TestMode =>
+  modes.get(id) ?? (target.kind === "task" ? "live" : "refused");
 
 /** The rows by their keys, which name them, so that a row's parent is found without scanning every row. */
 export type RowIndex = ReadonlyMap<string, CallPath>;
@@ -43,7 +32,7 @@ export function blockedBy(row: CallPath, index: RowIndex, modes: Modes, pins = n
   const parent = (of: CallPath) => (of.parent === undefined ? undefined : index.get(of.parent));
   for (let above = parent(row); above; above = parent(above)) {
     const mode = modeOf(above, modes);
-    if (mode !== "live" && (mode !== "pinned" || fixedAnswer(pins.get(above.node.target)))) {
+    if (mode !== "live" && (mode !== "pinned" || fixedAnswer(pins.get(above.id)))) {
       return above;
     }
   }
@@ -56,9 +45,8 @@ export function reachedRows(rows: readonly CallPath[], modes: Modes, pins = none
   return rows.filter(row => !blockedBy(row, index, modes, pins)).map(row => ({ row, mode: modeOf(row, modes) }));
 }
 
-/** The connection a tool belongs to as the sentences name it: the server's own storage, or its namespace. */
-const whose = ({ node }: CallPath) =>
-  node.builtIn ? "built-in storage" : node.target.slice(0, Math.max(node.target.indexOf("/"), 0));
+/** The connection of a tool, by its name. */
+const connectionOf = ({ node }: CallPath) => node.target.slice(0, Math.max(node.target.indexOf("/"), 0));
 
 /** What a row's sentence is worded against: the rows by key, the modes, and the answers pinned targets give. */
 export interface RowContext {
@@ -69,11 +57,7 @@ export interface RowContext {
   readonly pins?: RecordedAnswers;
 }
 
-/**
- * The sentence under a row, in the design's words, and whether it warns: that the run never reaches it, that it calls
- * back into a task above it, or what its mode does, nothing for a live task that does not load; for a pinned row,
- * `pinned` says what it answers.
- */
+/** The sentence under a row, and whether it warns. For a pinned row `pinned` says what it answers. */
 export function rowText(row: CallPath, { index, modes, pinned = "", pins = none }: RowContext) {
   const blocked = blockedBy(row, index, modes, pins);
   if (blocked) {
@@ -85,27 +69,34 @@ export function rowText(row: CallPath, { index, modes, pinned = "", pins = none 
   return modeText(row, modeOf(row, modes), pinned);
 }
 
-/** What a row's mode does, for a row the run reaches. */
-function modeText(row: CallPath, mode: TestMode, pinned: string): { text: string; warn?: boolean } {
-  if (mode === "pinned") {
-    return { text: pinned };
-  }
-  if (mode === "mocked") {
-    return { text: "Answers what you write:" };
-  }
-  if (mode === "refused") {
-    return { text: "Refused. The run stops if it makes this call." };
-  }
-  if (row.node.unloaded) {
+/** What a live call does. A tool of the server's own changes nothing that another run has. */
+function liveText(row: CallPath) {
+  if (row.isMissing) {
     return { text: "" };
   }
-  if (row.node.task !== undefined) {
-    return { text: row.prompt ? "Runs the prompt with the model." : "Runs the task’s code." };
+  if (row.target.kind === "task") {
+    return { text: isPrompt(row.task) ? "Runs the prompt with the model." : "Runs the task’s code." };
   }
-  if (row.writes) {
-    return { text: "Live: this changes " + whose(row) + " for real.", warn: true };
+  if (row.target.kind === "builtin") {
+    return { text: "Live: uses storage of this test alone, which starts empty." };
   }
-  return { text: "Live: reads " + whose(row) + "." };
+  return row.writes
+    ? { text: "Live: this changes " + connectionOf(row) + " for real.", warn: true }
+    : { text: "Live: reads " + connectionOf(row) + "." };
+}
+
+/** What a row's mode does, for a row the run reaches. */
+function modeText(row: CallPath, mode: TestMode, pinned: string): { text: string; warn?: boolean } {
+  switch (mode) {
+    case "pinned":
+      return { text: pinned };
+    case "mocked":
+      return { text: "Answers what you write:" };
+    case "refused":
+      return { text: "Refused. The call fails if the run makes it." };
+    default:
+      return liveText(row);
+  }
 }
 
 /** How many rows the run can reach in each mode; a row under a task that does not run counts in none. */

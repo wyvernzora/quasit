@@ -22,12 +22,15 @@ export function setPending(place: string, save: Save): () => void {
   };
 }
 
+/** Where something is typed that is not saved. */
+export const pendingPlaces = () => [...store.snapshot().keys()];
+
 export const isPending = () => store.snapshot().size > 0;
 
 export const useIsPending = () => store.useSnapshot().size > 0;
 
 /** Whether `draft` shows the Draft that is saved by now, which is read if it does not. */
-async function isDraftShown() {
+export async function isDraftShown() {
   const { value, error } = workspace.snapshot();
   const isShown = draft.snapshot().value?.snapshotId === value?.heads.draftId;
   return error === undefined && (isShown || (await draft.refresh()));

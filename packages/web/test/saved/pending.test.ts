@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { flush, isPending, setPending } from "../../src/saved/pending.js";
+import { flush, isPending, pendingPlaces, setPending } from "../../src/saved/pending.js";
 import { refusal, savedApi, workspaceOf } from "../support/saved-api.js";
 
 test("saves all that is typed, and says when some of it is still not saved", async () => {
@@ -17,7 +17,7 @@ test("saves all that is typed, and says when some of it is still not saved", asy
   type("t1", () => {
     type("t1");
   });
-  expect([await flush(), isPending()]).toEqual([false, true]);
+  expect([await flush(), isPending(), pendingPlaces()]).toEqual([false, true, ["t1"]]);
   expect([await flush(), isPending()]).toEqual([true, false]);
 });
 

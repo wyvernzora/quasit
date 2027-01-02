@@ -1,82 +1,48 @@
 import { expect, test } from "vitest";
 
-import type {
-  CallFinished,
-  CallStarted,
-  CallStartedMode,
-  RunEvent,
-  RunOutcome,
-  RunStatus,
-  RunSummary,
-} from "@quasit/api";
+import { TestCallBox } from "../../../src/task/test-panel/call-box.js";
+import { resultCaption, stoppedLine } from "../../../src/task/test-panel/outcome.js";
+import { resultButtons } from "../../../src/task/test-panel/result-buttons.js";
+import { callsOf } from "../../../src/trace/saved-calls.js";
+import { markup, textOf } from "../../support/markup.js";
+import { calledAs, toldRun } from "../../support/told-runs.js";
 
-import type { RunAnswer } from "../../../src/api/client.js";
-import { answeredWord, modeWord } from "../../../src/task/test-panel/outcome.js";
-import { callTree } from "../../../src/trace/call-tree.js";
-
-const runId = "7491a7a5-0000-4000-8000-000000000000";
-const answer = (status: RunStatus, events: RunEvent[], more: Partial<RunSummary> = {}): RunAnswer => ({
-  run: { runId, task: "helpdesk/triage", startedAt: 1000, status, origin: "request", test: true, ...more },
-  events,
-});
-
-const root: CallStarted = {
-  type: "started",
-  at: 1000,
-  invocationId: "root",
-  position: 0,
-  name: "helpdesk/triage",
-  driver: "typescript",
-  revision: "r",
-};
-const tool = (id: string, name: string, mode: CallStartedMode): RunEvent => ({
-  type: "started",
-  at: 1001,
-  invocationId: id,
-  parentId: "root",
-  position: 0,
-  name,
-  driver: "host",
-  mode,
-});
-const done = (id: string, status: RunOutcome = "succeeded", more: Partial<CallFinished> = {}): RunEvent => ({
-  type: "finished",
-  at: 1002,
-  invocationId: id,
-  status,
-  ...more,
-});
-
-test("a call of a target the panel pinned reads Pinned, also when the server answered it as a fixed answer", () => {
-  const run = answer("succeeded", [
-    root,
-    tool("a", "kv/get", "mocked"),
-    tool("b", "kv/list", "mocked"),
-    tool("c", "kv/set", "pinned"),
-    tool("d", "kv/del", "live"),
-    tool("e", "kv/put", "refused"),
-    ...["a", "b", "c", "d"].map(id => done(id)),
-    done("e", "failed"),
-    done("root"),
-  ]);
-  const [top] = callTree(run.events, "succeeded");
-  const calls = new Map((top?.children ?? []).map(call => [call.name, call]));
-  const pinned = new Set(["kv/get", "kv/del", "kv/put"]);
-  const word = (name: string) => {
-    const call = calls.get(name);
-    if (!call) {
-      throw new Error("No call " + name);
-    }
-    return [answeredWord(call, pinned), modeWord(call, pinned)];
-  };
-  expect(word("kv/get")).toEqual(["Pinned", "Pinned"]);
-  expect(word("kv/list")).toEqual(["Mocked", "Mocked"]);
-  expect(word("kv/set")).toEqual(["Pinned", "Pinned"]);
-  // A pinned target's call with another input was made or refused, not answered.
-  expect(word("kv/del")).toEqual([undefined, "Live"]);
-  expect(word("kv/put")).toEqual([undefined, "Refused"]);
-  if (!top) {
-    throw new Error("No root");
+test("a test says what stopped it: the call that failed first, and not the one that made it", () => {
+  const failed = (path: string, name: string, finishedAt: number, children = [] as ReturnType<typeof calledAs>[]) =>
+    calledAs(path, { ...{ name, driver: "mcp", status: "failed", error: "tool", finishedAt }, children });
+  const first = failed("0/1", "caller", 200, [failed("0/1/1", "first", 200)]);
+  const tree = { calls: [failed("0", "root", 300, [first, failed("0/2", "late", 300)])] };
+  expect(stoppedLine(toldRun({ status: "failed" }, { tree }))).toBe("Stopped: first: tool");
+  for (const status of ["running", "succeeded", "skipped", "cancelled"] as const) {
+    expect(stoppedLine(toldRun({ status }, { tree }))).toBeUndefined();
   }
-  expect(modeWord(top, pinned)).toBe("Live");
+  const untimed = calledAs("0/0", { name: "mail/send", status: "failed", error: "tool", driver: "host" });
+  const calls = [failed("0", "root", 300, [untimed])];
+  expect(stoppedLine(toldRun({ status: "failed" }, { tree: { calls } }))).toBe("Stopped: mail/send: tool");
+  expect(stoppedLine(toldRun({ status: "failed" }, { tree: { calls: [], error: "input" } }))).toBe("Stopped: input");
+});
+
+test("a call of a test says that its effect is not known", () => {
+  const [call = expect.fail()] = callsOf({ calls: [calledAs("0", { status: "cancelled", uncertainEffect: true })] });
+  expect(textOf(markup(TestCallBox, { call }))).toContain("It is not known whether this call changed something");
+});
+
+test("the button of a test tells a run that is gone from one that was not read, and from one that goes on", () => {
+  const tests = ["going", "odd", "gone", "new"].map((runId, index) => ({ n: index + 1, runId, versionId: "v" }));
+  const failure = { error: "offline", retry: () => undefined };
+  const html = markup(resultButtons, {
+    ...{ tests: tests.reverse(), selected: undefined, setPicked: () => undefined },
+    answers: new Map([["going", toldRun({ status: "running" })]]),
+    failures: new Map([
+      ["odd", { ...failure, isGone: false }],
+      ["gone", { ...failure, isGone: true }],
+    ]),
+  });
+  expect(textOf(html).trim()).toMatch(/^Test 1, Running +Test 2, Not read +Test 3, Gone +Test 4, Reading$/);
+});
+
+test("a test says of which version it is once the draft has another", () => {
+  const test = { n: 2, runId: "r1", versionId: "0a1b2c3d-4" };
+  expect(resultCaption(test, "succeeded", "0a1b2c3d-4")).toBe("Test 2, succeeded, against the draft");
+  expect(resultCaption(test, "failed", "other")).toMatch(/^Test 2, failed, against version 0a1b2c3d, /);
 });

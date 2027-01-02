@@ -1,89 +1,121 @@
-import type { TestAnswer } from "@quasit/api";
-import { canonical } from "@quasit/catalog/case";
+import type { ToldRun } from "@quasit/api/internal";
 
-import type { RunAnswer } from "../../api/client.js";
+import type { Call } from "../../trace/call-tree.js";
+import { callsOf } from "../../trace/saved-calls.js";
 import { flatCalls } from "../../trace/tree-rows.js";
-import { type Call, callTree } from "../../trace/call-tree.js";
 
-import type { Modes } from "./modes.js";
+import type { CallPath } from "./call-paths.js";
 
-/** The entries a pin sends of what the test panel was opened from, by target, as `runSource` finds a run's. */
-export type RecordedAnswers = ReadonlyMap<string, TestAnswer[]>;
+type JsonObject = Readonly<Record<string, unknown>>;
 
-/**
- * What a test takes from a run or a saved case: the root's input, when it was recorded, the entries a pin sends, by
- * target, and the modes a case sets, none for a run.
- */
-export interface Source {
-  readonly input: TestAnswer["input"];
-  readonly recorded: RecordedAnswers;
-  readonly modes?: Modes;
+/** What a pin answers: to one input, or to any without it. */
+export interface RecordedAnswer {
+  readonly input?: JsonObject;
+  readonly output: JsonObject;
 }
 
-/**
- * A run as a test's source: the input its root call was given, and for every target called below the root, the
- * entries a pin of it sends, found once here in one pass over the calls. Of the calls that finished with an output,
- * in the order their starts stand in the trace, each input answers what was recorded for it first. Recorded with one
- * input, that first answer holds for any input, so that the pin holds while the test's input changes; recorded with
- * several, a call with any other input is not answered by the pin. A call that failed, or whose input or output was
- * not recorded, records nothing. A map, since a task may be named as a member every object inherits.
- */
-export function runSource({ run, events }: RunAnswer): Source {
-  const calls = flatCalls(callTree(events, run.status));
-  const byInput: ByInput = new Map();
-  const below = calls.filter(({ depth }) => depth > 0).map(({ call }) => call);
-  const started = startOrder(events);
-  for (const call of below.sort((a, b) => (started.get(a.id) ?? 0) - (started.get(b.id) ?? 0))) {
-    recordCall(byInput, call);
+/** What a run has of the calls of one target. */
+export interface Recorded {
+  readonly answers: readonly RecordedAnswer[];
+  /** How many of its calls have no answer, which failed or of which the run does not tell all. */
+  readonly unanswered: number;
+}
+
+/** The answers of a run by what they are for: the ID of a row's target. */
+export type RecordedAnswers = ReadonlyMap<string, Recorded>;
+
+/** What a run answered for one task, by its ID, or one tool, by the name that it had. */
+interface RecordedTarget extends Recorded {
+  readonly taskId?: string | undefined;
+  readonly name: string;
+}
+
+/** What a test takes from a run. */
+export interface RunSource {
+  readonly runId: string;
+  readonly input: JsonObject;
+  readonly recorded: readonly RecordedTarget[];
+}
+
+const isObject = (value: unknown): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** What a call was given and answered, or nothing of one that failed or of which the run does not tell both. */
+function exchangeOf({ status, input, output }: Call) {
+  const given: unknown = input?.value;
+  const answered: unknown = output?.value;
+  return status === "succeeded" && isObject(given) && isObject(answered)
+    ? { input: given, output: answered }
+    : undefined;
+}
+
+/** The first answer to each input, which is one for any input only where no call had another, answered or not. */
+function recordedOf(calls: readonly Call[]): Recorded {
+  const byInput = new Map<string, Required<RecordedAnswer>>();
+  for (const exchange of calls.flatMap(call => exchangeOf(call) ?? [])) {
+    const key = JSON.stringify(exchange.input);
+    byInput.set(key, byInput.get(key) ?? exchange);
   }
-  return { input: calls[0]?.call.input?.value, recorded: recordedEntries(byInput) };
+  const answers = [...byInput.values()];
+  const unanswered = calls.filter(({ input }) => !byInput.has(JSON.stringify(input?.value))).length;
+  const isForAny = answers.length === 1 && unanswered === 0;
+  return { answers: isForAny ? answers.map(({ output }) => ({ output })) : answers, unanswered };
 }
 
-/** Each target's recorded calls, by their inputs as canonical text. */
-type ByInput = Map<string, Map<string, Required<TestAnswer>>>;
-
-// The tree lists a caller's calls before the next call of its own caller, and two calls may start in the same
-// millisecond; where each call's first start stands in the trace puts them in order.
-function startOrder(events: RunAnswer["events"]) {
-  const started = new Map<string, number>();
-  events.forEach((event, at) => {
-    if (event.type === "started" && !started.has(event.invocationId)) {
-      started.set(event.invocationId, at);
-    }
+/**
+ * What a test can take from a run, or nothing where its input or its tasks are not told. A call has a name alone: that
+ * of a task is found among those that the run was of, since the task can have another one by now.
+ */
+export function runSource({ run: { runId }, selection, tree }: ToldRun): RunSource | undefined {
+  const calls = flatCalls(callsOf(tree)).map(({ call }) => call);
+  // A call of which it is not known what made it can stand in the place of the run's own.
+  const root = calls.find(({ id }) => !id.includes("/"));
+  const input: unknown = root?.input?.value;
+  if (selection.state === "unproven" || !isObject(input)) {
+    return undefined;
+  }
+  const inOrder = calls.filter(call => call !== root).sort((one, other) => one.startedAt - other.startedAt);
+  const byTarget = Map.groupBy(inOrder, ({ task, name }) => JSON.stringify([task, name]));
+  const recorded = [...byTarget.values()].flatMap(ofTarget => {
+    const [{ task, name } = { task: false, name: "" }] = ofTarget;
+    const told = recordedOf(ofTarget);
+    const taskId = task ? (selection.tasks.find(each => each.name === name)?.taskId ?? "") : undefined;
+    return told.answers.length > 0 ? [{ taskId, name, ...told }] : [];
   });
-  return started;
+  return { runId, input, recorded };
 }
 
-/** Records a call that finished with an input and an output, unless its input already answers its target. */
-function recordCall(byInput: ByInput, call: Call) {
-  if (call.status !== "succeeded" || !call.input?.value || !call.output?.value) {
-    return;
+const isFor = ({ taskId, name }: RecordedTarget, { target, node }: CallPath) =>
+  target.kind === "task" ? target.id === taskId : taskId === undefined && node.target === name;
+
+/** The answers of a run for the rows that there are, and the names of what is not for exactly one target of them. */
+export function recordedFor(rows: readonly CallPath[], source: RunSource | undefined) {
+  const answers = new Map<string, Recorded>();
+  const left: string[] = [];
+  for (const recorded of source?.recorded ?? []) {
+    const [target, ...others] = new Set(rows.filter(row => isFor(recorded, row)).map(({ id }) => id));
+    if (target === undefined || others.length > 0) {
+      left.push(recorded.name);
+    } else {
+      answers.set(target, recorded);
+    }
   }
-  const seen = byInput.get(call.name) ?? new Map<string, Required<TestAnswer>>();
-  const key = canonical(call.input.value);
-  if (!seen.has(key)) {
-    seen.set(key, { input: call.input.value, output: call.output.value });
-  }
-  byInput.set(call.name, seen);
+  return { answers, left };
 }
 
-/** The entries a pin sends by target: one answer for any input when one input was recorded, else each by its input. */
-function recordedEntries(byInput: ByInput) {
-  const recorded = new Map<string, TestAnswer[]>();
-  for (const [target, seen] of byInput) {
-    const distinct = [...seen.values()];
-    recorded.set(target, distinct.length === 1 ? distinct.map(({ output }) => ({ output })) : distinct);
-  }
-  return recorded;
-}
+/** Whether a pin's answer holds for a call with any input. */
+export const fixedAnswer = (recorded: Recorded | undefined) =>
+  recorded?.answers.some(({ input }) => input === undefined) === true;
 
-/** What a new test takes: the input and the modes a panel starts with. */
-export const newTest: Source = { input: {}, recorded: new Map() };
-
-/** Whether a pin's entries hold a fixed answer, so that they answer a call with any input. */
-export const fixedAnswer = (entries: readonly TestAnswer[] | undefined) =>
-  entries?.some(entry => !("input" in entry)) === true;
-
-/** The answer a target starts with when it is mocked after its run or case was chosen: the first it recorded, as JSON. */
+/** The answer that each target starts with when it is mocked: the first that the run recorded, as JSON. */
 export const recordedMocks = (recorded: RecordedAnswers): ReadonlyMap<string, string> =>
-  new Map([...recorded].flatMap(([target, [first]]) => (first ? [[target, JSON.stringify(first.output)]] : [])));
+  new Map(
+    [...recorded].flatMap(
+      ([
+        id,
+        {
+          answers: [first],
+        },
+      ]) => (first ? [[id, JSON.stringify(first.output)]] : []),
+    ),
+  );
