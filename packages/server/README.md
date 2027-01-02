@@ -53,9 +53,9 @@ or with `"runs":"held"`. Each line of the log is one JSON object on stdout. A st
 `start-up failed` line that names what could not be opened, closes what it had opened and exits with 1.
 
 The server can hold its runs without `--hold`, [most often](#held-runs) after two starts within 15 minutes that did not
-stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then.
-`"runs":"held"` in the `ready` line, the `runs held` line with its `reason` and `GET /v2/workspace` tell it. If that
-reason is `failed_launches` and no run is to blame, start once with `--hold`, stop, and start without it.
+stay up for 5, which losing the connection to the same Postgres twice brings about too. `/healthz` still answers `200`
+then. `"runs":"held"` in the `ready` line, the `runs held` line with its `reason` and `GET /v2/workspace` tell it. If
+that reason is `failed_launches` and no run is to blame, start once with `--hold`, stop, and start without it.
 [Held runs](#held-runs) says what else to do.
 
 The first `SIGTERM` or `SIGINT` closes both ports and gives the runs the grace. The second ends the grace. A signal during
@@ -2491,7 +2491,8 @@ concerned.
   the first. A launch has failed unless the runs began to close or it stayed up for 5 minutes, either of
   which also clears the failures before it. A launch that cannot clear its mark at 5 minutes tries
   again 5 minutes after each failure. A process that was killed for another reason counts, as does a
-  launch that an error ended or one still in its first 5 minutes in another process. The 15 minutes
+  launch that an error ended or one still in its first 5 minutes in another process. A launch does not
+  count once Postgres itself was started again after it: it may have failed for that alone. The 15 minutes
   leave room for a launch that fails at the end of its 5 and for the 5 a supervisor may wait to
   restart it. The runs named are those of this epoch pending now: any of them may be the cause, or
   none.
@@ -2538,8 +2539,9 @@ Only one process at a time may open the durable runs of a database. Nothing enfo
 open at once can both launch where one would have held.
 
 The launches are kept in the table `quasit_durable_launches`, beside the library's own and apart from
-them: a row is committed before each launch and deleted once the launch begins to close or has stayed
-up long enough. A close whose deletion failed tries again at its end. If that fails too, `close` rejects,
+them: a row is committed before each launch, with the time at which Postgres itself was started, and
+deleted once the launch begins to close or has stayed up long enough. A row from before that time was kept counts on
+any Postgres. A close whose deletion failed tries again at its end. If that fails too, `close` rejects,
 though the runs are closed.
 
 ## Health check

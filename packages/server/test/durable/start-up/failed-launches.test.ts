@@ -1,6 +1,8 @@
+import { setTimeout as delay } from "node:timers/promises";
+
 import { expect, it } from "vitest";
 
-import { randomName } from "../../support/store/database.js";
+import { asAdmin, databaseUrl, openPool, randomName } from "../../support/store/database.js";
 import { probationMs, probationWindowMs } from "../../../dist/durable/start-up/launches.js";
 import { asking } from "../../support/durable/asking.ts";
 import { facts } from "../../support/durable/cancelling.ts";
@@ -122,8 +124,8 @@ const closed = launch("closed");
 const healthy = launch("healthy");
 const nearlyHealthy = launch("nearly healthy");
 
-/** Launch at each time, on a new process, and end it as said. Answers whether the launch after them holds. */
-async function stateAfter(launches: readonly ReturnType<typeof killed>[]) {
+/** Launch at each time, on a new process, and end it as said. Answers whether the launch after them and `change` holds. */
+async function stateAfter(launches: readonly ReturnType<typeof killed>[], change?: string) {
   const database = randomName("quasit_test");
   let opened = false;
   for (const { beginsAt, end } of launches) {
@@ -144,6 +146,9 @@ async function stateAfter(launches: readonly ReturnType<typeof killed>[]) {
     }
     await server.kill();
   }
+  if (change) {
+    await asAdmin(change, database);
+  }
   const last = durableProcess();
   await last.ask("reopen", database, { beginsAt: 100 * probationWindowMs });
   return last.ask("state");
@@ -159,10 +164,42 @@ it.each([
 });
 
 it.each([
-  ["two killed launches a window apart", [killed(0), killed(probationWindowMs)]],
+  ["two killed launches on the same Postgres, a window apart", [killed(0), killed(probationWindowMs)]],
   ["a killed launch and one killed just before it had outlived its probation", [killed(0), nearlyHealthy(1)]],
   ["a close and then two killed launches", [closed(0), killed(1), killed(2)]],
 ])("however late, the next launch holds after %s", async (_, launches) => {
   // Nothing ran, so no run is named.
   expect(await stateAfter(launches)).toEqual({ status: "held", reason: "failed_launches", runs: [] });
+});
+
+/** As if Postgres had been started again after the first launches, so many of them. */
+const restartedAfter = (launches: number) =>
+  `UPDATE quasit_durable_launches SET database_started_at = database_started_at - 1 WHERE launch <= ${String(launches)}`;
+
+it.each([
+  ["two killed launches, both on a Postgres of before", 2],
+  ["a killed launch on a Postgres of before and one on that of now", 1],
+])("the next launch runs after %s", async (_, before) => {
+  expect(await stateAfter([killed(0), killed(1)], restartedAfter(before))).toEqual({ status: "running" });
+});
+
+it("a launch does not wait for who reads the table of the launches", async () => {
+  const database = randomName("quasit_test");
+  const first = durableProcess();
+  await first.ask("open", database);
+  await first.ask("closeRuns", "0");
+  const pool = openPool(databaseUrl(database));
+  const reader = await pool.connect();
+  await reader.query("BEGIN");
+  await reader.query("SELECT FROM quasit_durable_launches");
+  const launch = durableProcess().ask("reopen", database);
+  expect(await Promise.race([launch.then(() => "launched"), delay(20_000, "waited")])).toBe("launched");
+  reader.release();
+  await pool.end();
+});
+
+it("marks from before the start of Postgres was kept count, in a table that gets the column for it", async () => {
+  const withoutColumn = "ALTER TABLE quasit_durable_launches DROP COLUMN database_started_at";
+  const state = await stateAfter([killed(0), killed(1)], withoutColumn);
+  expect(state).toEqual({ status: "held", reason: "failed_launches", runs: [] });
 });

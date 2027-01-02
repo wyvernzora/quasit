@@ -39,13 +39,36 @@ CREATE TABLE IF NOT EXISTS quasit_durable_launches (
   began_at double precision NOT NULL
 )`;
 
+/**
+ * Null in the marks made before there was the column, which count as ever. Only where it is missing, since an `ALTER`
+ * waits for every reader of the table, also where it changes nothing, and a dump reads for as long as it takes.
+ */
+const startedAtColumn = `
+DO $$ BEGIN
+  IF NOT EXISTS (
+    SELECT FROM pg_attribute
+    WHERE attrelid = 'quasit_durable_launches'::regclass AND attname = 'database_started_at'
+  ) THEN
+    ALTER TABLE quasit_durable_launches ADD COLUMN IF NOT EXISTS database_started_at double precision;
+  END IF;
+END $$`;
+
+/** When the Postgres that is asked was started, in epoch milliseconds. */
+const startOfPostgres = "(extract(epoch FROM pg_postmaster_start_time()) * 1000)::double precision";
+
 export async function createLaunchesTable({ pool }: RunsDatabase) {
   await pool.query(launchesTable);
+  await pool.query(startedAtColumn);
 }
 
-/** Whether the last two launches are both marked and the second began within the window after the first. */
+/**
+ * Whether the last two launches are both marked and the second began within the window after the first. The mark of a
+ * launch on a Postgres that was started again since does not count: the launch may have ended for the loss of it.
+ */
 export async function lastTwoFailed({ pool }: RunsDatabase) {
-  const newest = "SELECT began_at FROM quasit_durable_launches ORDER BY launch DESC LIMIT 2";
+  const newest = `SELECT began_at FROM quasit_durable_launches
+    WHERE database_started_at IS NULL OR database_started_at = ${startOfPostgres}
+    ORDER BY launch DESC LIMIT 2`;
   const { rows } = await pool.query(newest);
   const [last, previous] = rows as { began_at: number }[];
   return last !== undefined && previous !== undefined && last.began_at - previous.began_at <= probationWindowMs;
@@ -58,7 +81,8 @@ export async function forgetLaunches({ pool }: RunsDatabase, before = Infinity) 
 
 /** Commit the mark of a launch about to be made, and return its number. */
 export async function markLaunch({ pool }: RunsDatabase, beganAt: number) {
-  const insert = "INSERT INTO quasit_durable_launches (began_at) VALUES ($1) RETURNING launch";
+  const insert = `INSERT INTO quasit_durable_launches (began_at, database_started_at)
+    VALUES ($1, ${startOfPostgres}) RETURNING launch`;
   const { rows } = await pool.query(insert, [beganAt]);
   return (rows as [{ launch: string }])[0].launch;
 }

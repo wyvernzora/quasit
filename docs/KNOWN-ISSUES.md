@@ -2008,11 +2008,13 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   read until the right key is back. It takes an operator who changes the key. A fix would store a value
   sealed with the key when the installation is made and refuse a start that cannot open it, which needs
   no change of what is stored already.
-- **Losses of the database in a row hold the runs of saved tasks.** A server that loses its lock ends,
-  and its start counts as one that did not last. After two of those within 15 minutes the next one
-  carries out no run until somebody steps in, as the README says, though no run was to blame. `/healthz`
-  answers `200` meanwhile. The log, its `ready` line and the API tell it. A fix would not count a start
-  that the loss of the database ended.
+- **Two losses of the connection alone hold the runs of saved tasks.** A server that loses its lock ends at
+  once, and its start counts as a failed one while the same Postgres goes on, as it does where Postgres
+  recovers from the crash of one of its processes
+  (`packages/server/src/durable/start-up/launches.ts`). It takes two such losses, each within 5 minutes of a
+  start, and the two starts within 15 minutes of each other. The next start then carries out no run, though
+  none was to blame. `/healthz` answers `200` meanwhile. The log, its `ready` line and the API tell it. One
+  start with `--hold` and one without it let the runs go on.
 - **A request to cancel a run counts from the clock of the database, and a launch from that of the server.**
   If the two differ by more than the time between a failed launch and the request, a launch of before the
   request still holds the runs, or one of after it is forgotten
