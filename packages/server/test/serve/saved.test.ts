@@ -71,14 +71,18 @@ const ends = [
   },
 ];
 
-/** Serve with these variables, and give what ends it and each line of its log. */
+/** Serve with these variables, and give what ends it and each line of its log, which `signals` tells of as `line`. */
 function serving(env: Record<string, string | undefined>, ...args: string[]) {
   const signals = new EventEmitter();
   const lines: string[] = [];
+  const log = (text: string) => {
+    lines.push(text);
+    signals.emit("line");
+  };
   const exit = vi.fn<(status: number) => void>();
   const ended = serveCommand(["serve", ...args], {
     ...{ env: { DATABASE_URL: "postgres://made-up", ...env }, encryptionKey: fakeKey(1).toString("base64") },
-    ...{ signals, exit, output: { log: (text: string) => lines.push(text), error: () => undefined } },
+    ...{ signals, exit, output: { log, error: () => undefined } },
     inference: () => never,
   });
   return { signals, lines, exit, ended };
@@ -110,6 +114,30 @@ it.each(ends)("ends the process after $how", async row => {
   await until(endsAt * 1000);
   expect(exit.mock.calls).toEqual([[status]]);
   expect(written.map(line => JSON.parse(line) as unknown)).toMatchObject(lines);
+});
+
+it("acts once on a signal that arrives while the ready line is written", async () => {
+  saved.open.mockImplementation(clean);
+  const { signals, lines, ended } = serving({});
+  signals.once("line", () => signals.emit("SIGTERM"));
+  expect(await ended).toBe(0);
+  expect(lines.map(line => JSON.parse(line) as unknown)).toMatchObject([...served, { msg: "stopped" }]);
+});
+
+it("closes the server and ends after an unexpected failure once it is open", async () => {
+  const close = vi.fn(() => Promise.resolve({ status: "stopped" as const }));
+  const runs = {
+    get status(): "running" {
+      throw new Error("Of a library, whose text is told to nobody");
+    },
+  };
+  saved.open.mockImplementation(() => Promise.resolve({ runs, lost: never, close }));
+  const { lines, exit, ended } = serving({});
+  expect(await ended).toBe(1);
+  expect(exit.mock.calls).toEqual([[1]]);
+  expect(close).toHaveBeenCalled();
+  const failed = { msg: "shutdown failed", error: "The server did not stop cleanly" };
+  expect(lines.map(line => JSON.parse(line) as unknown)).toMatchObject([failed]);
 });
 
 const complete = {
