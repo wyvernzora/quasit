@@ -9,7 +9,6 @@ import { databaseUrl } from "../store/admin.ts";
 import { openDurableRuns, type RunFilter, type RunStart } from "../../../dist/durable/runs.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 
-import { killIn } from "./changing.ts";
 import { fakeClock } from "./clock.ts";
 import { type Cut, cutRun, reachedCut, skipTime } from "./cutting.ts";
 import type { Fate } from "./commits.ts";
@@ -124,7 +123,6 @@ const commands = {
     await runs().close(10_000);
     return Promise.race([cancelled, Promise.resolve("unsettled")]);
   },
-  killIn,
   state: () => runs().state,
   cancel: (id: string) => runs().cancel(id),
   /** Commit the request that the run be cancelled. */

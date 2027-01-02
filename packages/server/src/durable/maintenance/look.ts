@@ -9,8 +9,8 @@ export interface Look {
 }
 
 /**
- * The tables and columns of the library's schema as release 5.9.0 and its data source make them. A release that adds
- * one is read before the name is added here: a column by which a row belongs to a workflow goes to `workflowColumns`.
+ * The tables and columns of the library's schema as release 5.9.0 makes them. A release that adds one is read before
+ * the name is added here: a column by which a row belongs to a workflow goes to `workflowColumns`.
  */
 const knownColumns = {
   application_versions: "version_id version_name version_timestamp created_at application_name",
@@ -42,25 +42,29 @@ const knownColumns = {
     creator_xid suspend_key archive_pending result_waiter_ids object_name object_id`,
 };
 
+/** An earlier release made these, and nothing writes to them now. A database that is newer has neither. */
+const earlierTables = ["dbos_transaction_completion_migrations", "transaction_completion"];
+
 /** Any other column that holds the ID of a workflow is in a row of another one, such as its parent or its child. */
 const workflowColumns = ["workflow_uuid", "workflow_id", "destination_uuid"];
 
 const known = Object.entries(knownColumns).flatMap(([table, columns]) =>
-  columns.split(/\s+/).map(column => ({ table, column })),
+  columns.split(/\s+/).map(column => ({ table, column, place: `${table}.${column}` })),
 );
 
-const knownPlaces = new Set(known.map(({ table, column }) => `${table}.${column}`));
+const knownPlaces = new Set(known.map(({ place }) => place));
 
 /** Every column of whatever holds rows in the library's schema. Unlike `information_schema`, it hides none. */
 const selectPlaces = `SELECT format('%s.%s', holder.relname, attname) AS place
 FROM pg_attribute JOIN pg_class AS holder ON holder.oid = attrelid
 WHERE relnamespace = 'dbos'::regnamespace AND relkind IN ('r', 'p', 'f', 'm') AND attnum > 0 AND NOT attisdropped`;
 
-/** One statement, so that all tables are seen as they were at one moment. */
-const selectLeft = known
-  .filter(({ column }) => workflowColumns.includes(column))
-  .map(({ table, column }) => `SELECT ${column} AS id FROM dbos.${table} WHERE ${column} = ANY($1::text[])`)
-  .join(" UNION ");
+/** One statement for all of the places found, so that the tables are seen as they were at one moment. */
+const selectLeft = (found: ReadonlySet<string>) =>
+  known
+    .filter(({ column, place }) => workflowColumns.includes(column) && found.has(place))
+    .map(({ table, column }) => `SELECT ${column} AS id FROM dbos.${table} WHERE ${column} = ANY($1::text[])`)
+    .join(" UNION ");
 
 /**
  * Look which of the workflows have no row left in any table of the library, with or without their status row. It sees
@@ -69,19 +73,23 @@ const selectLeft = known
 export async function lookForRows(session: Queryable, ids: readonly string[]): Promise<Look> {
   // A policy that hides rows from this role then fails the look, and no hidden row passes for one that is gone.
   await guarded(session.query("SET LOCAL row_security = off"));
-  const undecided = await undecidedPlaces(session);
+  const found = await foundPlaces(session);
+  const undecided = undecidedPlaces(found);
   if (undecided.length > 0) {
     return { gone: [], undecided };
   }
-  const { rows } = await guarded(session.query(selectLeft, [ids]));
+  const { rows } = await guarded(session.query(selectLeft(found), [ids]));
   const left = new Set((rows as { id: string }[]).map(({ id }) => id));
   return { gone: ids.filter(id => !left.has(id)), undecided };
 }
 
-async function undecidedPlaces(session: Queryable) {
+async function foundPlaces(session: Queryable): Promise<ReadonlySet<string>> {
   const { rows } = await guarded(session.query(selectPlaces));
-  const found = new Set((rows as { place: string }[]).map(({ place }) => place));
+  return new Set((rows as { place: string }[]).map(({ place }) => place));
+}
+
+function undecidedPlaces(found: ReadonlySet<string>) {
   const unknown = [...found].filter(place => !knownPlaces.has(place));
-  const missing = [...knownPlaces].filter(place => !found.has(place));
-  return [...unknown, ...missing].sort();
+  const missing = known.filter(({ table, place }) => !earlierTables.includes(table) && !found.has(place));
+  return [...unknown, ...missing.map(({ place }) => place)].sort();
 }

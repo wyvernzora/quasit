@@ -6,8 +6,6 @@ import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { DBOSJSON, deserializeValue, reviveResError } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
 
-import { localChangePool } from "./local-change.js";
-
 /**
  * What an unfinished run can be replayed by. Only a process of the epoch a run was started in executes it, so change
  * this when a change to the engine would replay one differently.
@@ -37,10 +35,7 @@ export interface LibraryOptions {
   readonly concurrency?: number;
   /** How often the queue is looked at, and how often a wait for a result. */
   readonly pollingIntervalMs?: number;
-  /**
-   * The most database sessions the library holds, beside those of local changes. It keeps one for notifications and one
-   * for background jobs.
-   */
+  /** The most database sessions the library holds. It keeps one for notifications and one for background jobs. */
   readonly sessions?: number;
   /** How long a query that lists runs or steps may take before the library gives it up. */
   readonly queryTimeoutMs?: number;
@@ -78,7 +73,6 @@ export function libraryConfig({ url, epoch, queues, sessions, queryTimeoutMs }: 
 export async function launchLibrary(settings: LibrarySettings) {
   DBOS.setConfig(libraryConfig(settings));
   runQueueSetup.settings = settings;
-  localChangePool.connectionString = settings.url;
   try {
     await DBOS.launch();
   } catch (error) {

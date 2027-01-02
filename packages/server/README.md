@@ -2202,57 +2202,10 @@ that was decided. It has to be what its locked reservation says, which has to be
 `reservePoll` makes such an owner, which is the one of all that the source of
 [a poll](#how-a-poll-is-carried-out) does.
 
-### Local changes
+### Sessions of the library
 
-The host makes the changes of the four tools in the transactions of [Local writes](#local-writes), and
-`localChange`, whose connections `library.ts` sets up, is for a body of one's own, which only the tests have.
-
-A step is recorded after it returns, so one whose process dies in between is executed again: a claim of
-leases would find its own keys taken. A body therefore changes leases, key-value entries and whatever
-else is in the runs' own database with `localChange`. It is given the step's name and a function, which
-gets a connection with a transaction open, may build the stores of `src/store/` over it, and
-answers a string. The change and its answer are committed together, so the change is made once, and a body
-that is executed again gets the first answer. An [evaluated run](#evaluated-runs) that has saved a step is not
-evaluated again, so it asks for no answer twice.
-
-Nothing sent through that connection leaves the function's transaction, and a query that comes after the
-transaction has ended is refused. A refusal that nothing handles ends the process, as any unhandled
-rejection does. So the function awaits every operation it starts, also when another one fails: with
-`Promise.all` or `Promise.allSettled`, not with one `await` after another.
-
-- If the change fails, nothing it did is stored. What the function throws is turned into a `SafeFailure`
-  with a code before the library sees it, so that is what the library records and what the body gets,
-  also when it is executed again. What the library itself fails with, such as a lost connection, a
-  run cancelled meanwhile or a commit that Postgres refuses, comes to the body as it is, in place of the
-  function's failure if both happen, and the library may record it as it is. A function that catches a
-  failed query must throw again, since its transaction can no longer be committed. A body that needs to
-  tell outcomes apart puts them in the answer.
-- A process makes one change at a time, so each sees the one before it. While a change does not end, the
-  other changes wait: each is tried again after 10 seconds, with a growing pause and a warning in the
-  log. So does the end of a run that has made one, for up to 10 seconds. Then the run ends with its
-  answers left in the table named below.
-- The function may be called again after its transaction was rolled back, by a process that died before
-  the commit or a lost connection. So it changes the database through that connection and does nothing
-  else.
-- While the connection is lost or Postgres keeps refusing the transaction, the library tries again, in
-  places without a limit, and a cancellation does not always end that.
-- A change that is executing when its run is cancelled is rolled back, unless it was about to commit.
-- `close` waits for a change under way to end, also beyond its grace. One that ends after the grace is
-  rolled back, unless it was about to commit, and is made only if the body is executed again.
-
-An answer describes the past: a body that won a lease and is executed again later still reads that it won,
-and nothing checks that the lease is held.
-
-The step's name and the answer are recorded as given, so a body seals what must not be read there. The
-answer is kept in the library's record of the step for as long as the run is, and until the run ends also
-in the table `transaction_completion`, which a launch creates and held runs do not need. The library may
-fail to delete it there, and the answers of a run that was cancelled or given up may stay, also when the
-library deletes the run. A new run under that ID would get the old answers for its own, so do not use the
-ID of an ended run again.
-
-The library holds up to 10 database sessions, or as many as the option `sessions` says. Local changes
-hold one more, which is closed after 10 seconds without use, and so does clearing the mark of a launch
-that begins to close or has been up for 5 minutes, for a moment.
+The library holds up to 10 database sessions, or as many as the option `sessions` says. Clearing
+the mark of a launch that begins to close or has been up for 5 minutes holds one more for a moment.
 
 ### Requests to cancel
 
@@ -2447,8 +2400,9 @@ status was listed. It answers the run as [the lists](#lists-and-statistics) show
 `deleteWorkflows` in `src/durable/maintenance/` has the library delete the workflows that it is given, and not
 their children, and answers which of them the database then proves `gone`. A release of the
 library that changes its schema needs `look.ts` to be brought up to date first, since until then nothing is
-proven gone. The deletion waits up to 10 seconds for a [local change](#local-changes) of another run that is under
-way, and then fails as `unavailable` for every workflow of the batch. After any failure it has to be repeated.
+proven gone. A database of an earlier release can also have the tables `transaction_completion` and
+`dbos_transaction_completion_migrations`. They stay, and nothing writes to them now. After any failure the deletion has
+to be repeated.
 
 It deletes a workflow that still runs as well. So the caller gives it only workflows that have ended, of which no
 execution is left and whose IDs are never used again. Otherwise a row can be written after it has looked. A
@@ -3081,7 +3035,7 @@ password file, it still reads.
 The tests that launch the durable execution library, under `packages/server/test/durable/`, run as
 a Vitest project of their own, `durable`, in as many processes as `vitest.config.mjs` allows, at most
 four. Each process launches the library once, on a database it creates and drops, and
-holds at most 6 sessions on it: 4 of the library's and 2 of its data source.
+holds at most 4 sessions of the library on it.
 
 A run that is killed or fails can leave databases and login roles behind. So can a durable worker whose
 database the server refuses to drop, which Vitest does not report. The name of each is one of four

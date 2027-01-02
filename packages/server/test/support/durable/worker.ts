@@ -7,9 +7,7 @@ import type { RunBody } from "../../../dist/durable/workflow.js";
 import { asAdmin, databaseUrl } from "../store/admin.ts";
 
 import { admissions, admittedBody } from "./admitted.ts";
-import { changingBody, isChangeScript } from "./changing.ts";
 import { evaluatedBody, isEnvelope } from "./evaluated.ts";
-import { leaseTable } from "./lease-store.ts";
 import { recordedBody, recordTables } from "./recorded.ts";
 
 /** The library keeps one of these to listen for notifications and one for its background jobs. */
@@ -68,9 +66,8 @@ export async function reopenDurableWorker(
   refusal = new Error("This process already has a durable worker");
   const url = databaseUrl(database);
   const recorded = recordedBody(database);
-  const changing = changingBody(database);
   const evaluated = evaluatedBody(database, schedule);
-  const bodyOf = (input: string) => (isChangeScript(input) ? changing : isEnvelope(input) ? evaluated : recorded);
+  const bodyOf = (input: string) => (isEnvelope(input) ? evaluated : recorded);
   const admitted = admittedBody(database);
   const body: RunBody = (id, input, ...given) => (admissions.has(id) ? admitted : bodyOf(input))(id, input, ...given);
   const launch = () => open({ url, body, log, pollingIntervalMs: 20, sessions: librarySessions, ...options });
@@ -88,7 +85,7 @@ export async function reopenDurableWorker(
 async function createTables(database: string) {
   const stores = await openPostgres(databaseUrl(database));
   await stores.close();
-  await asAdmin(`${leaseTable}; ${recordTables}`, database);
+  await asAdmin(recordTables, database);
 }
 
 export type DurableWorker = Awaited<ReturnType<typeof openDurableWorker>>;

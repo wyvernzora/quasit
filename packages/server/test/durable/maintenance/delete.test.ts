@@ -60,10 +60,10 @@ durableTest("a run leaves no row behind, and those of its child and of another r
   expect(await places(neighbour.id)).toEqual(before);
 });
 
-durableTest("the kept answers of a cancelled run's local changes go with it", async ({ durable }) => {
+durableTest("a caller can use its array again while the workflows that were in it go", async ({ durable }) => {
   const { database } = durable;
-  const { id } = await endedRun("cancel");
-  expect(await columnsHolding(id, database)).toContain("transaction_completion.workflow_id");
+  const id = randomUUID();
+  await asAdmin(insertStatus(id), database);
   const ids: string[] = [id];
   const reusing: Library = {
     deleteWorkflows: (...given) => {
@@ -80,7 +80,6 @@ const rowsLeft = [
   { table: "notifications", columns: "destination_uuid, message", values: ", 'm'" },
   { table: "operation_outputs", columns: "workflow_uuid, function_id", values: ", 0" },
   { table: "streams", columns: 'workflow_uuid, key, value, "offset"', values: ", 'k', 'v', 0" },
-  { table: "transaction_completion", columns: "workflow_id, function_num, output", values: ", 0, 'o'" },
   { table: "workflow_events", columns: "workflow_uuid, key, value", values: ", 'k', 'v'" },
   { table: "workflow_events_history", columns: "workflow_uuid, function_id, key, value", values: ", 0, 'k', 'v'" },
   { table: "workflow_input", columns: "workflow_uuid", values: "" },
@@ -109,9 +108,8 @@ durableTest("a row that was left in any one table is found each time until it is
   // Without its foreign keys, so that each row can be there on its own.
   await asAdmin(["SET session_replication_role = replica", ...inserts].join("; "), database);
   expect(await look()).toEqual(proven("never there"));
-  // The library's success is not believed. Only the data source deletes what it keeps.
-  expect((await deleterOf(database)(ids, idle)).gone).toHaveLength(2);
-  expect(await look()).toEqual(proven("transaction_completion", "never there"));
+  // The library's success is not believed.
+  expect((await deleterOf(database)(ids, idle)).gone).toHaveLength(1);
   for (const { table, columns } of rowsLeft) {
     await asAdmin(`DELETE FROM dbos.${table} WHERE ${columns.split(",")[0] ?? ""} = ANY($1)`, database, [ids]);
   }
@@ -143,6 +141,26 @@ durableTest("nothing is proven gone while a table or a column is unknown or miss
     await asAdmin("ALTER TABLE dbos.external_objects RENAME COLUMN run TO workflow_uuid", database);
   }
   expect(await deleterOf(database)([id])).toEqual(proven(id));
+});
+
+/** As the library made them for an earlier release. */
+const earlierTables = `
+  CREATE TABLE dbos.transaction_completion (
+    workflow_id text, function_num int4, output text, error text, created_at int8 DEFAULT 0
+  );
+  CREATE TABLE dbos.dbos_transaction_completion_migrations (version int8)`;
+
+durableTest("a run is deleted from a database that has the tables of an earlier release", async ({ durable }) => {
+  const { database } = durable;
+  const id = randomUUID();
+  const left = randomUUID();
+  await asAdmin([insertStatus(id), insertStatus(left), earlierTables].join("; "), database);
+  try {
+    await asAdmin("INSERT INTO dbos.transaction_completion VALUES ($1, 0)", database, [left]);
+    expect(await deleterOf(database)([id, left])).toEqual(proven(id));
+  } finally {
+    await asAdmin("DROP TABLE dbos.transaction_completion, dbos.dbos_transaction_completion_migrations", database);
+  }
 });
 
 durableTest("an abort ends the wait for a library that never answers", async ({ durable }) => {

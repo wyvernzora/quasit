@@ -135,9 +135,6 @@ importers:
       '@dbos-inc/dbos-sdk':
         specifier: 5.9.0
         version: 5.9.0
-      '@dbos-inc/node-pg-datasource':
-        specifier: 5.9.0
-        version: 5.9.0(@dbos-inc/dbos-sdk@5.9.0)
       '@hono/node-server':
         specifier: 2.1.13
         version: 2.1.13(hono@4.13.27)
@@ -430,11 +427,6 @@ packages:
     peerDependenciesMeta:
       '@dbos-inc/dbos-enterprise':
         optional: true
-
-  '@dbos-inc/node-pg-datasource@5.9.0':
-    resolution: {integrity: sha512-CjQLH0yK2Y+9i9DJT37OZhoaJjws6VmuGzXzk9Faua2K1Us+g5GKz/3goGnNPVNtMkuRkR6EL7+Q+j9xgm6TlQ==}
-    peerDependencies:
-      '@dbos-inc/dbos-sdk': '*'
 
   '@dual-bundle/import-meta-resolve@4.2.1':
     resolution: {integrity: sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg==}
@@ -3468,14 +3460,6 @@ snapshots:
       serialize-error: 8.1.0
       superjson: 1.13.3
       yaml: 2.9.0
-    transitivePeerDependencies:
-      - pg-native
-
-  '@dbos-inc/node-pg-datasource@5.9.0(@dbos-inc/dbos-sdk@5.9.0)':
-    dependencies:
-      '@dbos-inc/dbos-sdk': 5.9.0
-      pg: 8.23.1
-      superjson: 1.13.3
     transitivePeerDependencies:
       - pg-native
 

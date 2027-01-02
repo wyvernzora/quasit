@@ -59,12 +59,6 @@ export async function executed(database: string, id: string) {
   return (rows as { what: string }[]).map(({ what }) => what);
 }
 
-/** What all runs executed, in order, as `<run> <what>`. */
-export async function allExecuted(database: string) {
-  const { rows } = await asAdmin("SELECT run || ' ' || what AS what FROM executed ORDER BY position", database);
-  return (rows as { what: string }[]).map(({ what }) => what);
-}
-
 /** What the library's own table says of the run. */
 export async function storedRun(database: string, id: string) {
   const { rows } = await asAdmin("SELECT * FROM dbos.workflow_status WHERE workflow_uuid = $1", database, [id]);
