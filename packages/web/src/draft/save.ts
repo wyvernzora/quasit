@@ -27,6 +27,8 @@ export async function endedOrUnknown(action: string, work: Promise<unknown>) {
 }
 
 let lastTurn = Promise.resolve();
+/** The last save of each action that had its turn, also once it has ended. */
+const begun = new Map<string, Promise<unknown>>();
 
 /**
  * One save after the other, each made up when its turn comes. One that nobody knows the outcome of does not hold up the
@@ -34,9 +36,30 @@ let lastTurn = Promise.resolve();
  */
 export function inTurn<Result>(action: string, save: () => Promise<Result>): Promise<Result> {
   const before = lastTurn;
-  const turn = before.then(save);
+  const turn = before.then(() => {
+    const begins = save();
+    begun.set(action, begins);
+    return begins;
+  });
   lastTurn = before.then(() => endedOrUnknown(action, turn));
   return turn;
+}
+
+/**
+ * Answers once the save of `action` that had its turn has ended, also where it is being sent again. One of which nobody
+ * knows what came is given up.
+ */
+export async function endSave(action: string) {
+  const command = commandOf(action);
+  const giveUpUnknown = () => {
+    if (command.state() === "unknown") {
+      command.giveUp();
+    }
+  };
+  const stop = command.subscribe(giveUpUnknown);
+  giveUpUnknown();
+  await begun.get(action)?.catch(() => undefined);
+  stop();
 }
 
 /**

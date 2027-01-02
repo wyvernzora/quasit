@@ -147,7 +147,7 @@ test("has an open review tell another name of a task without a request for it", 
   };
   await ended(reviewDraft());
   await readAgain();
-  expect(text()).toContain("Changed tasks route Check");
+  expect(text()).toContain("Changed tasks route Drop changes Check");
   const asked = () => server.asked.filter(path => path.startsWith("/v2/reviews"));
   const askedBefore = asked();
   const before = drawn();
@@ -160,7 +160,9 @@ test("has an open review tell another name of a task without a request for it", 
     }
   }
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(text()).toContain("Changed tasks ops/triage Called route when the live version was published. Check");
+  expect(text()).toContain(
+    "Changed tasks ops/triage Called route when the live version was published. Drop changes Check",
+  );
   expect(asked()).toEqual(askedBefore);
 });
 

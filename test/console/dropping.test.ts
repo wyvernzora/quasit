@@ -1,0 +1,206 @@
+import { expect, onTestFinished, test, vi } from "vitest";
+
+import { published, saved } from "../../packages/server/test/support/saved/commands.js";
+import { taskIdOf } from "../../packages/server/test/support/saved/by-name.js";
+// Imported before the console's modules, since the editor's library looks at `document` as it loads.
+import { withoutEditor } from "../../packages/web/test/support/comparison.js";
+import { markup, textOf } from "../../packages/web/test/support/markup.js";
+
+import { openedConsole } from "./opened-console.js";
+
+vi.mock("../../packages/web/src/review/changes/comparison.js", async original => withoutEditor(await original()));
+
+const timeout = 120_000;
+const schema = '{"type":"object"}';
+const contract = { description: "Live", inputSchemaText: schema, outputSchemaText: schema };
+const task = (name: string, given: object = {}) => ({
+  ...{ op: "createTask", name, source: "export default () => ({});\n", ...contract, ...given },
+});
+const ofCase = (taskName: string, name: string) => ({ op: "createCase", taskName, name, inputText: "{}" });
+
+/** The console over a server on which these are live, with its stores followed as the page does. */
+async function openedOver(...edits: readonly object[]) {
+  vi.stubGlobal("location", { hash: "#draft" });
+  const { via } = await openedConsole();
+  const { cases } = await saved(via, edits);
+  await published(via);
+  const { draft, live } = await import("../../packages/web/src/saved/members.js");
+  const { settings } = await import("../../packages/web/src/saved/settings.js");
+  const { workspace, refreshWorkspace } = await import("../../packages/web/src/saved/workspace.js");
+  const { isDraftShown } = await import("../../packages/web/src/saved/pending.js");
+  const { carryOut, questionOf } = await import("../../packages/web/src/draft/drop/question.js");
+  const { QuestionDetails } = await import("../../packages/web/src/draft/drop/dialog.js");
+  const { wordsOf } = await import("../../packages/web/src/draft/drop/words.js");
+  const { reviewDraft } = await import("../../packages/web/src/review/opened/follow.js");
+  const { DraftReview } = await import("../../packages/web/src/review/view.js");
+  const stops = [draft, live, settings, workspace].map(store => store.subscribe(() => undefined));
+  onTestFinished(() => {
+    stops.forEach(stop => {
+      stop();
+    });
+  });
+  const versionsIn = (set: typeof draft) => {
+    const { tasks, cases: ofSet } = set.snapshot().value ?? expect.fail("The set is not read");
+    return Object.fromEntries([...tasks.values(), ...ofSet].map(each => [each.name, each.versionId]));
+  };
+  return {
+    ...{ via, cases, draft, carryOut },
+    /** The versions of the draft as the page shows it once that is what is saved by now, and those that are live. */
+    drafted: async () => {
+      await refreshWorkspace();
+      expect(await isDraftShown()).toBe(true);
+      return versionsIn(draft);
+    },
+    live: () => versionsIn(live),
+    ask: async (asked: Parameters<typeof questionOf>[0]) => {
+      const question = await questionOf(asked);
+      return typeof question === "string" ? expect.fail("There is no question: " + question) : question;
+    },
+    wordsOf: (question: Parameters<typeof wordsOf>[0]) => ({
+      ...wordsOf(question),
+      details: textOf(markup(QuestionDetails, { question })).trim(),
+    }),
+    review: async () => {
+      await reviewDraft();
+      return textOf(markup(DraftReview, {}));
+    },
+  };
+}
+
+const ids = (listed: readonly { readonly caseId: string; readonly versionId: string }[]) =>
+  listed.map(({ caseId, versionId }) => ({ caseId, versionId }));
+
+test("what the draft makes of one task is dropped, with its cases, and the rest stays", { timeout }, async () => {
+  const page = await openedOver(
+    ...[task("route"), task("digest"), ofCase("route", "kept"), ofCase("route", "gone"), ofCase("digest", "own")],
+  );
+  const { via, cases, ask, carryOut, drafted, live, review, wordsOf } = page;
+  const [kept, gone, own] = ids(cases);
+  const draftedNow = await drafted();
+  const [route, digest] = ["route", "digest"].map(name => ({ taskId: taskIdOf(name), versionId: draftedNow[name] }));
+  await saved(
+    via,
+    [
+      { op: "editTask", taskId: route?.taskId, description: "Drafted" },
+      { op: "editCase", caseId: kept?.caseId, inputText: '{"a":1}' },
+      { op: "deleteCase", caseId: gone?.caseId, confirm: true },
+      ofCase("route", "added"),
+      { op: "deleteTask", taskId: digest?.taskId, cases: [own], confirm: true },
+      task("fresh"),
+      ofCase("fresh", "first"),
+    ],
+    [route, kept, gone, digest].map(each => each ?? {}),
+  );
+
+  const change = await ask({ taskId: taskIdOf("route") });
+  expect(wordsOf(change)).toMatchObject({
+    ...{ title: "Drop the changes of route and its saved test cases?", label: "Drop 4 changes" },
+    details: "What is lost: Description, 3 cases",
+  });
+  await expect(carryOut(change)).resolves.toBeUndefined();
+  const { digest: ofDigest, own: itsCase, ...untouched } = live();
+  await expect(drafted()).resolves.toEqual({
+    ...{ ...untouched, fresh: expect.any(String) as string, first: expect.any(String) as string },
+  });
+  expect(await review()).toContain("2 changed tasks: digest, fresh");
+
+  const back = await ask({ taskId: taskIdOf("digest") });
+  expect(wordsOf(back)).toMatchObject({ title: "Bring back digest and its saved test cases?", label: "Bring back" });
+  await expect(carryOut(back)).resolves.toBeUndefined();
+  await expect(drafted()).resolves.toMatchObject({ digest: ofDigest, own: itsCase });
+
+  const removal = await ask({ taskId: taskIdOf("fresh") });
+  expect(wordsOf(removal)).toMatchObject({
+    ...{ title: "Remove fresh and its saved test cases?", body: "It was never published, so it is lost." },
+    label: "Remove task and 1 case",
+  });
+  await expect(carryOut(removal)).resolves.toBeUndefined();
+  await expect(drafted()).resolves.toEqual(live());
+  expect(await review()).toContain("Nothing to publish");
+});
+
+/** The editor of a task, which stays open behind whatever asks. */
+async function openedEditor(draft: Awaited<ReturnType<typeof openedOver>>["draft"], name: string) {
+  const { sessionOf } = await import("../../packages/web/src/draft/session.js");
+  const { isDirty } = await import("../../packages/web/src/draft/edits/state.js");
+  const session = sessionOf(draft.snapshot().value?.tasks.get(taskIdOf(name)) ?? expect.fail("No task " + name));
+  onTestFinished(session.subscribe(() => undefined));
+  const shown = () => {
+    const { edits } = session.snapshot();
+    return { description: edits.mine.values.description, isTyped: isDirty(edits) };
+  };
+  return { session, shown };
+}
+
+test(
+  "a save on its way ends before the question, and no editor brings back what was dropped",
+  { timeout },
+  async () => {
+    const { ask, carryOut, draft, drafted, live, wordsOf } = await openedOver(task("route"));
+    await drafted();
+    const { session, shown } = await openedEditor(draft, "route");
+    const held = Promise.withResolvers<undefined>();
+    const { fetch } = globalThis;
+    const saves = vi.fn<() => void>();
+    vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+      if (path === "/v2/draft/saves") {
+        saves();
+        await held.promise;
+      }
+      return fetch(path, init);
+    });
+    session.edit({ description: "Typed" });
+    const saving = session.save();
+    await vi.waitFor(() => {
+      expect(saves).toHaveBeenCalledOnce();
+    });
+    session.edit({ description: "Typed on" });
+    const asking = ask({ taskId: taskIdOf("route") });
+    held.resolve(undefined);
+    const question = await asking;
+    await saving;
+    expect(question.changes[0].after?.description).toBe("Typed on");
+    expect(wordsOf(question).label).toBe("Drop 1 change");
+
+    await expect(carryOut(question)).resolves.toBeUndefined();
+    expect(shown()).toEqual({ description: "Live", isTyped: false });
+    // Longer than an editor waits before it saves.
+    await new Promise(resolve => setTimeout(resolve, 1_500));
+    expect(saves).toHaveBeenCalledTimes(3);
+    await expect(drafted()).resolves.toEqual(live());
+  },
+);
+
+test(
+  "a change of another window is kept, and what could not be saved stays typed until it is dropped",
+  {
+    timeout,
+  },
+  async () => {
+    const { via, ask, carryOut, draft, drafted, live, wordsOf } = await openedOver(task("route"));
+    const { route: versionId } = await drafted();
+    const taskId = taskIdOf("route");
+    const { session, shown } = await openedEditor(draft, "route");
+    const edit = async (description: string, seen: string | undefined) => {
+      await saved(via, [{ op: "editTask", taskId, description }], [{ taskId, versionId: seen }]);
+      return (await drafted()).route;
+    };
+    const first = await edit("First", versionId);
+    const broken = { alias: "called", target: { kind: "task" as const, id: taskId }, withText: "{" };
+    session.edit({ tools: [broken] });
+
+    const question = await ask({ taskId });
+    expect(wordsOf(question).details).toContain("What was typed and could not be saved is lost too.");
+    const second = await edit("Second", first);
+    await expect(carryOut(question)).resolves.toContain("It was changed meanwhile, so nothing was done.");
+    await expect(drafted()).resolves.toEqual({ route: second });
+    expect(shown().isTyped).toBe(true);
+
+    const again = await ask({ taskId });
+    expect(again.changes[0].after?.description).toBe("Second");
+    expect(again.request.versions).toEqual([{ taskId, versionId: second }]);
+    await expect(carryOut(again)).resolves.toBeUndefined();
+    expect(shown()).toEqual({ description: "Live", isTyped: false });
+    await expect(drafted()).resolves.toEqual(live());
+  },
+);

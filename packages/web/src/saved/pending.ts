@@ -1,4 +1,5 @@
-import { draft } from "./members.js";
+import { draft, live, type Members } from "./members.js";
+import type { Followed } from "./followed.js";
 import { createStore } from "./store.js";
 import { workspace } from "./workspace.js";
 
@@ -29,12 +30,17 @@ export const isPending = () => store.snapshot().size > 0;
 
 export const useIsPending = () => store.useSnapshot().size > 0;
 
-/** Whether `draft` shows the Draft that is saved by now, which is read if it does not. */
-export async function isDraftShown() {
-  const { value, error } = workspace.snapshot();
-  const isShown = draft.snapshot().value?.snapshotId === value?.heads.draftId;
-  return error === undefined && (isShown || (await draft.refresh()));
+/** Whether a set shows what is selected by now, which is read if it does not. */
+async function isShown(set: Followed<Members>, selected: string | undefined) {
+  const isRead = workspace.snapshot().error === undefined;
+  return isRead && (set.snapshot().value?.snapshotId === selected || (await set.refresh()));
 }
+
+/** Whether `draft` shows the Draft that is saved by now, which is read if it does not. */
+export const isDraftShown = () => isShown(draft, workspace.snapshot().value?.heads.draftId);
+
+/** The same of `live` and what is live. */
+export const isLiveShown = () => isShown(live, workspace.snapshot().value?.liveSnapshotId);
 
 /** One place after the other, as what one saves can go by what another one saved. */
 async function saveTyped() {

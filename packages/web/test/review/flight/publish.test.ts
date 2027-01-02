@@ -14,6 +14,8 @@ vi.mock("react", async original => ({
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // What a button with a dialog listens with, among the effects that a test runs.
+  vi.stubGlobal("addEventListener", () => undefined);
 });
 afterEach(() => {
   vi.useRealTimers();

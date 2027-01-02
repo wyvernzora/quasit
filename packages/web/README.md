@@ -165,7 +165,8 @@ The left column has these panels:
 - **Changed tasks** has each task that changes, or of which a case does, by name, with a link to its
   page and the fields that differ, or "New" or "Removed". One that had another name or set when what is
   live was published says so, as in "Called support/triage when the live version was published." That is no
-  change, so there is nothing to accept for it.
+  change, so there is nothing to accept for it. **Drop changes** beside it
+  [puts it back](#dropping-changes), and **Bring back** one that the draft deletes.
 - **Check** says "Check passed: no errors in" what changes, or how many errors there are, with a line
   for each, for each task that cannot be used and for each automation that could not start any more,
   with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
@@ -215,6 +216,19 @@ then brings the page back to `#draft`.
 
 Once the dialog closes, the focus goes to the title, or to the refusal. A button that goes as it is
 pressed, such as **Review again**, gives it to the title too.
+
+### Dropping changes
+
+**Drop changes** stands at each changed task of the review and on the page of a task that the draft
+changes. It puts back what is published of the task and of its saved test cases, in one request with
+`discardTask` and a `discardCase` for each case that differs. A task that was never published is removed.
+The names and the sets stay as they are. It is built in `src/draft/drop/`.
+
+What is typed of the task is saved first. Then a dialog over the page says what goes, with the lines that
+are lost folded under it, and its button how much that is. It goes by the versions that it shows: if one
+of them is another by then, nothing is dropped, and it says so and asks again with what there is. What was
+typed and cannot be saved is shown as lost too, and goes only once the server has dropped the rest. The
+focus goes to the title of the page, or of the list of tasks if the task is gone.
 
 ## Notifications
 
@@ -510,7 +524,8 @@ beside the button.
 
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
 **Runs** or **Automations**. Any other opens Overview. An open page stays with its task when that is
-[renamed](#renaming). The header has **Rename**, the kind, whether the Draft changes the task, and the
+[renamed](#renaming). The header has **Rename**, **Drop changes** while the draft
+[has any](#dropping-changes), the kind, whether the Draft changes the task, and the
 description with a pencil
 to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
 

@@ -1,0 +1,138 @@
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+
+import { ConsoleButton } from "../../controls/button.js";
+import { DialogButton } from "../../controls/dialog.js";
+import { commandOf } from "../../saved/command.js";
+import { NotKnown } from "../not-known.js";
+import { RevertParts } from "../revert-confirm.js";
+
+import { Lost } from "./lost.js";
+import { type Asked, dropAction, type Question } from "./question.js";
+import { useQuestion } from "./use-question.js";
+import { wordsOf } from "./words.js";
+
+interface Props {
+  readonly asked: Asked;
+  /** Called once it is done and the dialog is gone, unless another address is open by then. */
+  readonly onDone: (question: Question) => void;
+}
+
+interface ButtonProps extends Props {
+  /** Whether the draft deletes the task, so that its one change is that. */
+  readonly isBack?: boolean;
+  readonly small?: boolean;
+}
+
+/** The button that drops the changes of a task, which asks first. */
+export const DropButton = ({ asked, isBack = false, small = false, onDone }: ButtonProps) => (
+  <DialogButton small={small} dialog={close => <DropDialog {...{ asked, onDone, onClose: close }} />}>
+    {isBack ? "Bring back" : "Drop changes"}
+  </DialogButton>
+);
+
+/** What is asked before something of the draft goes, over the page, in which nothing can be typed meanwhile. */
+function DropDialog({ asked, onDone, onClose }: Props & { readonly onClose: () => void }) {
+  const { question, why, isBusy, confirm, retry } = useQuestion(asked, done => {
+    onClose();
+    onDone(done);
+  });
+  const id = useId();
+  const command = commandOf(dropAction(asked));
+  const isWaiting = command.useSnapshot() !== "idle";
+  return (
+    <AlertDialog titleId={id} onClose={onClose}>
+      {why !== undefined && (
+        <p role="alert" className="text-bad">
+          {why}
+        </p>
+      )}
+      {typeof question === "string" ? (
+        <NoQuestion {...{ id, onClose }} state={question} onRetry={retry} />
+      ) : (
+        <RevertParts
+          id={id}
+          {...partsOf(question)}
+          isInert={isBusy || isWaiting}
+          onConfirm={() => void confirm(question)}
+          onCancel={onClose}
+        >
+          <QuestionDetails question={question} />
+        </RevertParts>
+      )}
+      <NotKnown command={command} what="this was done" />
+    </AlertDialog>
+  );
+}
+
+function partsOf(question: Question) {
+  const { label, ...words } = wordsOf(question);
+  const isLost = question.typed.length > 0 || question.changes.some(({ after }) => after);
+  return { words, label, look: isLost ? ("risk" as const) : ("draft" as const) };
+}
+
+interface AlertDialogProps {
+  readonly titleId: string;
+  /** Hears of Escape. */
+  readonly onClose: () => void;
+  readonly children: ReactNode;
+}
+
+function AlertDialog({ titleId, onClose, children }: AlertDialogProps) {
+  const box = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    box.current?.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={box}
+      role="alertdialog"
+      aria-labelledby={titleId}
+      onClose={onClose}
+      className="m-auto w-[560px] max-w-[calc(100vw-24px)] rounded-lg border bg-card px-3.5 py-3 text-foreground backdrop:bg-black/30"
+    >
+      <div className="flex min-w-0 flex-col gap-2.5 [overflow-wrap:anywhere]">{children}</div>
+    </dialog>
+  );
+}
+
+const noQuestion = {
+  reading: "Reading the draft…",
+  nothing: "There is nothing left to drop.",
+  unread: "The draft or what is published could not be read.",
+} as const;
+
+interface NoQuestionProps {
+  readonly id: string;
+  readonly state: keyof typeof noQuestion;
+  readonly onRetry: () => void;
+  readonly onClose: () => void;
+}
+
+/** What stands in the question's place while there is none to ask. */
+function NoQuestion({ id, state, onRetry, onClose }: NoQuestionProps) {
+  return (
+    <>
+      <strong id={id} role="status">
+        {noQuestion[state]}
+      </strong>
+      <div className="flex gap-2">
+        {state === "unread" && <ConsoleButton onClick={onRetry}>Try again</ConsoleButton>}
+        <ConsoleButton autoFocus onClick={onClose}>
+          Close
+        </ConsoleButton>
+      </div>
+    </>
+  );
+}
+
+/** What is lost, as far as the words before it do not say so. */
+export function QuestionDetails({ question: { changes, typed } }: { readonly question: Question }) {
+  return (
+    <>
+      {typed.length > 0 && <span>What was typed and could not be saved is lost too.</span>}
+      <div className="flex max-h-[55vh] flex-col gap-2 overflow-auto">
+        {changes.map(change => change.after && <Lost key={change.taskId} title="What is lost:" change={change} />)}
+      </div>
+    </>
+  );
+}

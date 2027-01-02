@@ -4,9 +4,7 @@ import type { ReviewView, SavedTask } from "@quasit/api/internal";
 
 import { Help, Panel } from "../../controls/panel.js";
 import { Reading } from "../../controls/read-failure.js";
-import { live } from "../../saved/members.js";
-import { linkedNow } from "../../tasks/linked.js";
-import { targetName } from "../../tasks/saved.js";
+import { namesInEither } from "../../tasks/linked.js";
 import type { ChangedRow } from "../changed-tasks.js";
 import type { ReviewOpen } from "../opened/store.js";
 
@@ -86,7 +84,5 @@ function changesOf({ before, after, fields }: Changed, versions: ReadonlyMap<str
       </Help>
     );
   }
-  const linked = linkedNow();
-  const tasks = new Map([...(live.snapshot().value?.tasks ?? []), ...linked.tasks]);
-  return <TaskChanges before={was} after={is} fields={fields} nameOf={to => targetName(to, { ...linked, tasks })} />;
+  return <TaskChanges before={was} after={is} fields={fields} nameOf={namesInEither()} />;
 }

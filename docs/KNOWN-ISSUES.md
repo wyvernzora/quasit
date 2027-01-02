@@ -2087,6 +2087,18 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   by now is left out without a word, so a list shows more than it says. What is typed stays until the page is
   loaded again, which ends all of this. A fix would have the server tell its release and the page ask to be
   loaded again.
+- **A drop that waits for a save cannot be called off.** While a save is on its way, the question waits
+  for it (`packages/web/src/draft/drop/question.ts`). **Cancel** closes the question by then, and the drop is still
+  sent once the save has ended, which a message on the page tells. If the answer to the drop is missing too, what
+  was typed after the lost save can be saved before the drop is known to be done, and is then in the draft again. It
+  takes a server that answers slowly or not at all. A fix would ask whether the question is still open before it sends the drop.
+- **Dropping the changes of one task falls short where its saved test cases were moved or are many.** The page
+  sends one request of at most 200 edits (`packages/web/src/draft/drop/change.ts`). More than 199 cases that
+  differ are refused. So is a case whose published task the draft deletes, or has another case of that name by
+  now, in words that do not say so. And a case that was moved to a task
+  that was never published goes with that task, and comes back only where its published task is put back. Cases
+  can be changed over the API alone, and nothing that is live is lost. **Drop the whole draft…** always works. A
+  fix would have the server put a task back with its cases by itself.
 - **The comparison of a review leaves two things untold.** That line ends changed is said only where nothing
   else of the field differs. And of a removal of more than 2,000 lines the library shows the start and the
   end, and the rest only for a pointer, whatever **Show all lines** says, without a character at each of its
