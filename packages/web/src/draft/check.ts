@@ -3,7 +3,6 @@ import { useEffect, useReducer, useRef } from "react";
 import { checkWorkspace, type OverlayBody } from "@quasit/api";
 
 import { via } from "../api/client.js";
-import type { ReadStatus } from "../task/test-panel/run.js";
 
 import { checker } from "./checker.js";
 import type { DraftState } from "./store.js";
@@ -12,33 +11,6 @@ import type { DraftFiles } from "./server.js";
 /** What a check or a test sends for the working state: the draft's files when it changes any, else nothing. */
 export const overlayBody = (files: DraftFiles): OverlayBody =>
   files.size > 0 ? { overlay: Object.fromEntries(files) } : {};
-
-/** Whether a test may start as the draft and the check stand, or which keeps it waiting. */
-export type Readiness = ReadStatus | "draft reading" | "draft failed" | "draft unsaved" | "draft saving";
-
-/**
- * Whether a test may start, or why not: first the draft, settled for what a test would send once it is read and
- * nothing of it is pending, its failures each in its own state; then, for a task that is checked, its `check`, current
- * only when it answered for exactly the text shown.
- */
-export function testReadiness(
-  { status, error: unread, saving, failure }: Pick<DraftState, "status" | "error" | "saving" | "failure">,
-  check?: { readonly error?: string; readonly current: boolean },
-): Readiness {
-  if (status === "unread") {
-    return unread === undefined ? "draft reading" : "draft failed";
-  }
-  if (failure !== undefined) {
-    return "draft unsaved";
-  }
-  if (saving) {
-    return "draft saving";
-  }
-  if (check?.error !== undefined) {
-    return "failed";
-  }
-  return check === undefined || check.current ? "read" : "reading";
-}
 
 /** What a task's check wants: the working state's files, nothing on a server without drafts, none while unread. */
 export const checkBody = ({ status, files }: Pick<DraftState, "status" | "files">) =>

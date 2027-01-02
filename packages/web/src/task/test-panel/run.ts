@@ -7,9 +7,6 @@ import { modeCounts, modeOf, type Modes, reachedRows } from "./modes.js";
 import { type NoteWords, noteWords } from "./plan-words.js";
 import { recordedFor, type RecordedAnswers, type RunSource } from "./recorded.js";
 
-/** Where a read that a screen waits for stands. */
-export type ReadStatus = "read" | "reading" | "failed";
-
 /** What is typed and chosen in the panel. */
 export interface Typed {
   readonly input: string;

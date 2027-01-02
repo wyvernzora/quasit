@@ -1,7 +1,4 @@
-import type { ReadRun200, ReadWorkspaceFiles200Files, Sender } from "@quasit/api";
-
-/** A run with its trace, as `GET /runs/<runId>` answers it. */
-export type RunAnswer = ReadRun200;
+import type { ReadWorkspaceFiles200Files, Sender } from "@quasit/api";
 
 /** Task files by their paths from the workspace root, as `GET /files` answers them. */
 export type Files = ReadWorkspaceFiles200Files;

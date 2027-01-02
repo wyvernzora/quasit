@@ -110,8 +110,7 @@ in it. Each screen reads again what it shows.
 
 What is edited on a [task's page](#tasks) is saved to the Draft of the [saved tasks](#saved-tasks), which
 the header and the [review](#draft-review) tell of. The code that edits the draft of a git workspace
-(`src/draft/store.ts` and what it uses) is left for the cases in a review and the history of a task,
-which are not on the page yet.
+(`src/draft/store.ts` and what it uses) is left for the history of a task, which is not on the page yet.
 
 ## Saved tasks
 

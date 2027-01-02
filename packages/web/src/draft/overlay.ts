@@ -29,7 +29,7 @@ const manifest = "/task.yaml";
  * The directories that own files: Published's `published`, and each whose manifest the draft holds, as a text or as a
  * deletion; a task the draft deletes stays, so that it can be reverted.
  */
-export const workingTasks = (published: readonly string[], files: DraftFiles) => [
+const workingTasks = (published: readonly string[], files: DraftFiles) => [
   ...new Set([
     ...published,
     ...[...files.keys()].flatMap(path => (path.endsWith(manifest) ? [path.slice(0, -manifest.length)] : [])),
@@ -47,7 +47,7 @@ export const deletesTask = (overlay: DraftFiles, path: string | undefined) =>
   path !== undefined && overlay.get(path + "/task.yaml") === null;
 
 /** How many of a draft's `files` each task of the working state owns, by its path, those that own none left out. */
-export function ownerCounts(files: DraftFiles, published: readonly string[]) {
+function ownerCounts(files: DraftFiles, published: readonly string[]) {
   const working = workingTasks(published, files);
   const counts = new Map<string, number>();
   for (const file of files.keys()) {

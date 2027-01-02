@@ -4,7 +4,7 @@ import type { CheckAnswer } from "@quasit/api";
 
 import { ApiError } from "../../src/api/client.js";
 import { checker } from "../../src/draft/checker.js";
-import { checkBody, overlayBody, testReadiness } from "../../src/draft/check.js";
+import { checkBody, overlayBody } from "../../src/draft/check.js";
 
 interface Sent {
   readonly body: object;
@@ -20,7 +20,6 @@ const send = (body: object) => {
 };
 const answer = (n: number): CheckAnswer => ({ diagnostics: [], ok: n }) as unknown as CheckAnswer;
 const settle = () => vi.advanceTimersByTimeAsync(0);
-const draft = { status: "read", error: undefined, saving: false, failure: undefined } as const;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -90,16 +89,15 @@ test("a failed check shows its failure alone, not current until one of that text
   await settle();
   const typed = { overlay: { a: "x" } };
   check.want(typed, false);
-  expect(testReadiness(draft, check.state(typed))).toBe("reading");
+  expect(check.state(typed).current).toBe(false);
   sent[1]?.fail(new ApiError(500, "internal", "broke"));
   await settle();
   expect(check.state(typed)).toEqual({ error: "internal: broke", current: false, off: false });
-  expect(testReadiness(draft, check.state(typed))).toBe("failed");
   check.reload();
   expect(sent[2]?.body).toEqual(typed);
   sent[2]?.answer(answer(3));
   await settle();
-  expect(testReadiness(draft, check.state(typed))).toBe("read");
+  expect(check.state(typed).current).toBe(true);
 });
 
 test("a new commit is checked at once, and the old commit's answer is neither current nor shown meanwhile", async () => {
@@ -145,12 +143,12 @@ test("a re-read of the same text keeps the last answer current while it is in fl
   await settle();
   check.reread();
   expect(sent).toHaveLength(2);
-  expect(testReadiness(draft, check.state({}))).toBe("read");
+  expect(check.state({}).current).toBe(true);
   check.reread();
   sent[1]?.answer(answer(2));
   await settle();
   expect(sent).toHaveLength(3);
-  expect(testReadiness(draft, check.state({}))).toBe("read");
+  expect(check.state({}).current).toBe(true);
 });
 
 test("text typed with no check in flight is checked a second after typing pauses", async () => {
@@ -163,16 +161,4 @@ test("text typed with no check in flight is checked a second after typing pauses
   expect(sent).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(sent[1]?.body).toEqual({ overlay: { a: "x" } });
-});
-
-test("a test waits for the draft settled for what it sends, then for a check current for the text shown", () => {
-  expect(testReadiness({ ...draft, status: "unread" }, { current: true })).toBe("draft reading");
-  expect(testReadiness({ ...draft, status: "unread", error: "broke" }, { current: true })).toBe("draft failed");
-  const refused = { ...draft, saving: true, failure: "The server refused this: limit" };
-  expect(testReadiness(refused, { current: true })).toBe("draft unsaved");
-  expect(testReadiness({ ...draft, saving: true }, { current: true })).toBe("draft saving");
-  expect(testReadiness(draft, { error: "broke", current: false })).toBe("failed");
-  expect(testReadiness(draft, { current: false })).toBe("reading");
-  expect(testReadiness(draft, { current: true })).toBe("read");
-  expect(testReadiness({ ...draft, status: "off" }, { current: true })).toBe("read");
 });
