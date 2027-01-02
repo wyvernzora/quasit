@@ -80,7 +80,11 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<TableProps, "workflows"
         <LastRun run={newest(workflowId)} now={Date.now()} />
       </Cell>
       <Cell className="@max-3xl/rows:[&_button]:min-w-[102px] @max-3xl/rows:[&_button]:py-1 @max-3xl/rows:[&_button]:whitespace-normal">
-        <RunOnceButton workflow={workflow} small />
+        {producer.kind === "poll" ? (
+          <span className="text-[12.5px] text-muted-foreground">Runs only on the items it polls</span>
+        ) : (
+          <RunOnceButton workflow={workflow} small />
+        )}
       </Cell>
     </DataRow>
   );

@@ -363,7 +363,8 @@ The panel lists here only the sets that a workflow is in. `#workflows?set=<ID>` 
 set. Without workflows a note says so. Each has a row: its switch, its
 name linking to its page, its task's name linking to the task, the trigger in words
 ("polls support/claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
-of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. A dash
+of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. One that
+polls says there that it runs only on the items it polls, so nobody can run it without one. A dash
 stands for what could not be read, or is not read yet. The newest runs are read again every three
 seconds while the screen is shown.
 
