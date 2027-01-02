@@ -15,6 +15,7 @@ import type { Call } from "../trace/call-tree.js";
 import { type Repeat, runAgain } from "./again.js";
 import { againCommand, againText, rerun, stillOn, stopCommand, stopRun, stopText } from "./commands.js";
 import { NotKnown } from "./commands-view.js";
+import { StartTest } from "./start-test.js";
 import { SubLine } from "./sub-line.js";
 
 interface Props {
@@ -134,9 +135,9 @@ function CommandNotes({ run }: Pick<ToldRun, "run">) {
 
 /**
  * The top of a run's page: the breadcrumb back to the runs, the run's short ID with its status, the sub-line, and the
- * buttons that open its task, stop it while it goes on, and run it again. Running again starts a run of the live version
- * of the task with the same input and opens it while the run's page is still in view. What came of these is under the
- * header, also when the page was left and opened again meanwhile.
+ * buttons that open its task, stop it while it goes on, start a test from it, and run it again. Running again starts a
+ * run of the live version of the task with the same input and opens it while the run's page is still in view. What came
+ * of these is under the header, also when the page was left and opened again meanwhile.
  */
 export function RunPageHeader({ told, calls }: Props) {
   const { run } = told;
@@ -156,6 +157,7 @@ export function RunPageHeader({ told, calls }: Props) {
           <>
             <OpenTask told={told} />
             <StopRun run={run} />
+            <StartTest told={told} />
             <RunAgain told={told} calls={calls} />
           </>
         }
