@@ -74,7 +74,7 @@ function gapText({ reason, calls }: JudgedTest, task: SavedTask | undefined) {
   }
 }
 
-const earlier = { passed: "An earlier version passed.", failed: "An earlier version failed.", incomplete: undefined };
+const otherwise = { passed: "Another version passed.", failed: "Another version failed.", incomplete: undefined };
 
 function judgedWords(test: Judged, now: Members): ResultWords {
   const { judged, ending } = test;
@@ -107,6 +107,6 @@ export function resultWords(test: CaseTest | undefined, now: Members | undefined
     default:
       return now && isPresent(test, now)
         ? judgedWords(test, now)
-        : { status: "notrun", text: "Not run as it is now", detail: earlier[test.judged.verdict] };
+        : { status: "notrun", text: "Not run as it is now", detail: otherwise[test.judged.verdict] };
   }
 }

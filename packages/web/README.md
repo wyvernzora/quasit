@@ -597,7 +597,7 @@ it is not judged, so no case of a prompt task itself is. The verdict is the serv
 /v2/runs/{runId}/test-result`, see [the result of a case](../server/README.md#the-result-of-a-case)): **Passed**,
 **Failed** with what stopped the run or what it gave, or **Not judged** with why. It is of the versions of the case
 and of each task that the run could reach. Once the draft has another one of these, the row says "Not run as it is
-now", and what came of the earlier one. Results are kept while the page is loaded, since the API does not tell which
+now", and what came of the other one. Results are kept while the page is loaded, since the API does not tell which
 run was the last test of a case.
 
 **Rename** and **Delete** are edits of the draft that go to the case by its ID, and only while it is the version that

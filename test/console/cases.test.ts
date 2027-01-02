@@ -176,7 +176,7 @@ test("a test is saved as a case, which is run, renamed, opened and deleted", { t
   await vi.waitFor(() => {
     expect(draft.snapshot().value?.tasks.get(taskId)?.source).toContain("moved");
   }, 10_000);
-  expect(wordsOf(passed.result)).toEqual(["Not run as it is now", "An earlier version passed."]);
+  expect(wordsOf(passed.result)).toEqual(["Not run as it is now", "Another version passed."]);
   expect((await run("late")).words).toEqual(["Failed", 'Got moved: "yes", level: "high"']);
 
   const seen = await opened.caseNamed("late");

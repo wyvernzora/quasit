@@ -76,7 +76,7 @@ test.each<[CaseTest | undefined, Members | undefined, string, string | undefined
     "Not judged",
     "The model of this task answers another way each time, so no case of it can be judged.",
   ],
-  [judged({ verdict: "failed", reason: "run_failed" }), undefined, stale, "An earlier version failed."],
+  [judged({ verdict: "failed", reason: "run_failed" }), undefined, stale, "Another version failed."],
   [
     { state: "unjudged", text: "The run is not there any more." },
     undefined,
