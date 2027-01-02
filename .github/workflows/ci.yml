@@ -55,3 +55,28 @@ jobs:
       # Built and tested on the runner only. Nothing is pushed and no registry is logged in to.
       - run: docker build --tag quasit:ci .
       - run: build/container-smoke.sh quasit:ci
+
+  # Publishes the head of each push to main that passed both jobs, as ghcr.io/<owner>/quasit:<commit>. The write permission is this
+  # job's alone, which no pull request runs.
+  publish:
+    if: github.event_name == 'push'
+    needs: [check, container]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+      - run: docker build --tag "$IMAGE" .
+      - run: build/container-smoke.sh "$IMAGE"
+      - run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+        env:
+          TOKEN: ${{ github.token }}
+      - run: docker push "$IMAGE"
+      # A deployment pins the digest, which alone never changes.
+      - run: docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"

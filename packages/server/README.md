@@ -365,6 +365,12 @@ PID 1, so `SIGTERM` from the container runtime reaches the server. It has no pac
 the package's helper programs, and no `ssh` client, so git has no HTTP or SSH transport. The server
 gives it no remote and forbids it every transport.
 
+CI publishes the image of the last commit of each push to `main`, once it has passed, as
+`ghcr.io/wyvernzora/quasit:<commit>` with the whole hash, for `linux/amd64`. A newer push stops the run of the one
+before it, whose image can then be missing. The summary of the run has the digest to pin.
+
+To build one yourself:
+
 ```sh
 docker build --tag example/quasit-server .
 docker volume create quasit-credentials
