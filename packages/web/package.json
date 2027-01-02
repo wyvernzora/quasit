@@ -20,6 +20,7 @@
     "@codemirror/lang-yaml": "6.1.4",
     "@codemirror/language": "6.13.1",
     "@codemirror/lint": "6.9.8",
+    "@codemirror/merge": "6.13.0",
     "@codemirror/state": "6.7.6",
     "@fontsource-variable/hanken-grotesk": "5.3.1",
     "@fontsource-variable/jetbrains-mono": "5.3.1",
