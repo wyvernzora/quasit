@@ -9,7 +9,7 @@ test("a name is asked for, and one that is not a segment of a task's name is ref
   expect(error("")).toBe("Enter a name.");
   expect(["a/b", ".hidden", "two words", "é", "a\n"].map(name => error(name))).toEqual(Array(5).fill(rule));
   expect(["a", "Digest_2", "-x", "0.v1", "a".repeat(196)].map(name => error(name))).toEqual(Array(5).fill(undefined));
-  expect(error("a".repeat(197))).toBe("The name is too long. Use at most 196 characters.");
+  expect(error("a".repeat(197))).toBe("The name with its set is too long. Use at most 200 characters.");
 });
 
 test("a name is taken by a task of its set alone", () => {

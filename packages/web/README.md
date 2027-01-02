@@ -444,11 +444,12 @@ there "Changed in draft".
 
 ### New task
 
-**New task**, or "New task in <set>", asks for a **Name** and a **Kind**, and saves a task with a
+**New task** asks for a **Name**, a **Set** and a **Kind**. The set starts as the one that the list is
+narrowed to, can be a new one, and is **Default** if it is empty. The dialog saves a task with a
 placeholder description, two schemas of an empty object and code that returns one; a prompt names
-`openai/gpt-4.1`, since it must name a model. The dialog refuses a name that is not one segment, is too
-long or is another task's; any other refusal of the server is told in a toast, such as that of a set
-that has the name of a connection. Then the page goes to the new task's Code tab. While that is not
+`openai/gpt-4.1`, since it must name a model. The dialog refuses a name or a set that the server would not
+take, such as one with a `/` or a set that has the name of a connection, and the whole name of another
+task; any other refusal of the server is told in a toast. Then the page goes to the new task's Code tab. While that is not
 known, the dialog of a second new task stays open and says so.
 
 ### A task's page

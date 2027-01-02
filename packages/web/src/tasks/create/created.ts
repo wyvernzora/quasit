@@ -1,6 +1,6 @@
 import { isOutrun } from "../../draft/save.js";
 import { writeFailure } from "../../draft/words.js";
-import { setOf, shortName } from "../sets.js";
+import { setOf, setText, shortName } from "../sets.js";
 
 /** The task last created whose page has not shown it yet. */
 let waiting: string | undefined;
@@ -19,18 +19,9 @@ export function takeCreated(task: string) {
   return true;
 }
 
-export function createdText(task: string) {
-  const set = setOf(task);
-  return (
-    "Created " +
-    shortName(task) +
-    (set === "" ? " in the draft" : " in " + set + ", in the draft") +
-    ". Published is unchanged."
-  );
-}
+export const createdText = (task: string) =>
+  "Created " + shortName(task) + " in " + setText(setOf(task)) + ", in the draft. Published is unchanged.";
 
 /** Why `task` is not in the draft, which the page does not send again. */
 export const refusedCreation = (task: string, error: unknown) =>
-  isOutrun(error)
-    ? "The draft was changed elsewhere, and the task " + shortName(task) + " was not created."
-    : writeFailure(error);
+  isOutrun(error) ? "The draft was changed elsewhere, and the task " + task + " was not created." : writeFailure(error);

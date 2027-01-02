@@ -9,27 +9,16 @@ import { inTurn, saveToDraft } from "../../draft/save.js";
 import { tabHash } from "../../routes/hashes.js";
 import { commandOf } from "../../saved/command.js";
 import { createStore } from "../../saved/store.js";
-import { setOf } from "../sets.js";
 
 import { created, createdText, refusedCreation } from "./created.js";
 import { NewTaskDialog } from "./dialog.js";
-import { fullName, newTaskLabel, type Taken } from "./name.js";
+import type { Taken } from "./name.js";
 import { type Kind, newTask } from "./new.js";
 
 const action = "create-task";
 
 /** Whether a task is being created, until it is known or given up what came of that. */
 const { store: creating, set: setCreating } = createStore(false);
-
-/** The list's action that creates a task in the set it is narrowed to, which is one that a task is in. */
-export function NewTask({ set, tasks }: { readonly set: string; readonly tasks: Taken }) {
-  return (
-    <>
-      <NotKnown command={commandOf(action)} what="the task was created" />
-      {tasks.some(({ name }) => setOf(name) === set) || set === "" ? <NewTaskAction set={set} taken={tasks} /> : null}
-    </>
-  );
-}
 
 /** Whether the dialog is open, which it is no more once the address is another. */
 function useOpen() {
@@ -47,14 +36,15 @@ function useOpen() {
   return [open, setOpen] as const;
 }
 
-/** The action and its dialog, which closes when the action is no longer offered too. */
-function NewTaskAction({ set, taken }: { readonly set: string; readonly taken: Taken }) {
+/** The list's action that creates a task, at first in the set that the list is narrowed to, with its dialog. */
+export function NewTask({ set, taken }: { readonly set: string; readonly taken: Taken }) {
   const [open, setOpen] = useOpen();
   const button = useRef<HTMLButtonElement>(null);
-  const onCreate = useCreate(set);
+  const onCreate = useCreate();
   const isCreating = creating.useSnapshot();
   return (
     <>
+      <NotKnown command={commandOf(action)} what="the task was created" />
       <ConsoleButton
         ref={button}
         look="draft"
@@ -64,14 +54,14 @@ function NewTaskAction({ set, taken }: { readonly set: string; readonly taken: T
         }}
       >
         <Icon name="draft" />
-        {newTaskLabel(set)}
+        New task
       </ConsoleButton>
       {open && (
         <NewTaskDialog
           set={set}
           taken={taken}
           waiting={isCreating && <Waiting />}
-          onCreate={(name, kind) => void onCreate(name, kind)}
+          onCreate={(task, kind) => void onCreate(task, kind)}
           onClose={() => {
             setOpen(false);
             // Not every browser gave the button the focus when it was clicked, for the dialog to give back.
@@ -95,10 +85,9 @@ const Waiting = () => (
  * Creates a task and goes to its Code tab, or only says so to whoever left the list meanwhile; or says why the draft
  * does not hold it.
  */
-function useCreate(set: string) {
+function useCreate() {
   const say = useSay();
-  return async (name: string, kind: Kind) => {
-    const task = fullName(set, name);
+  return async (task: string, kind: Kind) => {
     const from = location.hash;
     setCreating(true);
     const saved = await inTurn(action, () =>

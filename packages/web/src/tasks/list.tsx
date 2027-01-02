@@ -102,7 +102,7 @@ export function TaskList({ rows, marks, set, areWorkflowsRead }: Props) {
   const shown = rows?.filter(row => (set === undefined || setOf(row.task.name) === set) && shows(row, usage)) ?? [];
   return (
     <Page label="Tasks">
-      <PageHeader title="Tasks" actions={rows && <NewTask set={set ?? ""} tasks={rows.map(({ task }) => task)} />} />
+      <PageHeader title="Tasks" actions={rows && <NewTask set={set ?? ""} taken={rows.map(({ task }) => task)} />} />
       <TaskReads />
       {rows && listed({ rows, set, usage, setUsage, shown, marks, areWorkflowsRead })}
     </Page>

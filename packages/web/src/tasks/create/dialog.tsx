@@ -3,28 +3,43 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
 import { ConsoleButton } from "../../controls/button.js";
 import { control, FormField, invalid } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
+import { settings } from "../../saved/settings.js";
 import { kindText } from "../entries.js";
+import { SetField } from "../set-field.js";
+import { setOf, typedSet } from "../sets.js";
 
 import { type Kind, kinds } from "./new.js";
-import { nameError, newTaskLabel, type Taken } from "./name.js";
+import { fullName, nameError, newSetError, type Taken } from "./name.js";
 
 interface Props {
+  /** The set that it starts with. */
   readonly set: string;
   readonly taken: Taken;
   /** Why no task can be created now, if none can: what was typed waits in the dialog. */
   readonly waiting: ReactNode;
-  readonly onCreate: (name: string, kind: Kind) => void;
+  /** Hears the whole name of the task. */
+  readonly onCreate: (task: string, kind: Kind) => void;
   /** Hears of the dialog closed, by Escape too. */
   readonly onClose: () => void;
 }
 
-/** Asks for a new task's name and kind. The name's error shows once something was typed; until then Create is just off. */
+/** What is typed of the name and the set of a new task. */
+function useTyped(startSet: string, taken: Taken) {
+  const [name, setName] = useState<string>();
+  const [set, setSet] = useState(startSet);
+  const connections = settings.useSnapshot().value?.connections.map(each => each.name) ?? [];
+  const errors = { name: nameError(name ?? "", typedSet(set), taken), set: newSetError(set, connections) };
+  const isValid = errors.name === undefined && errors.set === undefined;
+  return { name, set, errors, isValid, task: fullName(typedSet(set), name ?? ""), setName, setSet };
+}
+
+/** Asks for a new task's name, set and kind. The name's error shows once something was typed; until then Create is just off. */
 export function NewTaskDialog({ set, taken, waiting, onCreate, onClose }: Props) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const [name, setName] = useState<string>();
+  const typed = useTyped(set, taken);
   const [kind, setKind] = useState<Kind>("typescript");
-  const error = nameError(name ?? "", set, taken);
+  const isOff = !typed.isValid || Boolean(waiting);
   useLayoutEffect(() => {
     box.current?.showModal();
   }, []);
@@ -39,19 +54,20 @@ export function NewTaskDialog({ set, taken, waiting, onCreate, onClose }: Props)
         className="flex flex-col gap-3"
         onSubmit={event => {
           event.preventDefault();
-          if (error === undefined && !waiting) {
+          if (!isOff) {
             box.current?.close();
-            onCreate(name ?? "", kind);
+            onCreate(typed.task, kind);
           }
         }}
       >
         <h2 id={id} className="text-[14px] font-bold">
-          {newTaskLabel(set)}
+          New task
         </h2>
-        {nameField(name ?? "", name === undefined ? undefined : error, setName)}
+        {nameField(typed.name ?? "", typed.name === undefined ? undefined : typed.errors.name, typed.setName)}
+        {setField(typed, taken)}
         {kindField(kind, setKind)}
         {waiting}
-        {buttons(error !== undefined || Boolean(waiting), () => box.current?.close())}
+        {buttons(isOff, () => box.current?.close())}
       </form>
     </dialog>
   );
@@ -73,6 +89,16 @@ const nameField = (name: string, error: string | undefined, onName: (name: strin
       }}
     />
   </FormField>
+);
+
+const setField = ({ set, errors, setSet }: ReturnType<typeof useTyped>, taken: Taken) => (
+  <SetField
+    name="new-task-set"
+    value={set}
+    sets={taken.map(task => setOf(task.name))}
+    error={errors.set}
+    onChange={setSet}
+  />
 );
 
 const kindField = (kind: Kind, onKind: (kind: Kind) => void) => (
