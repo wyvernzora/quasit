@@ -2124,7 +2124,9 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   runs. A fix would have the API tell it with the case.
 - **A set can stay behind when a new workflow is not saved.** The form of a workflow makes a new set
   first and then changes the settings (`packages/web/src/workflow/config/save.ts`), and the second can
-  be refused. The set is empty and can be used. A fix would take both in one request.
+  be refused. The set is empty and can be used. If somebody gives it another name before the form is
+  saved again, the form makes a second one, as it still has the name that was typed. A fix would take
+  both in one request.
 - **A test saved as a case keeps a mock as the answers it gave.** The case holds an answer on its input
   for each call (`packages/web/src/cases/made.ts`), so a mock that answered any input is saved for the
   inputs the test saw. After the task changed what it asks, where the mock would have answered, a test
@@ -2312,9 +2314,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   say that their run could not be read yet, and still open it. It takes a run that the server fails on
   each time. Marking it as seen lets the others go on. A fix would begin the next round with another
   run.
-- **The field for a set offers the other sets only once it is emptied.** A browser narrows the choices
-  of a `datalist` to what is in the field (`packages/web/src/tasks/set-field.tsx`). A set can be typed
-  at any time. A fix would use a menu of its own.
 - **The test panel can name a task that is not saved by the name it had before.** It takes the name from
   when the task was opened (`unsavedTask` in `packages/web/src/draft/session.ts`), and another window
   can rename it meanwhile. Nothing is sent by that name. A fix would take the name from the Draft first.
@@ -2348,16 +2347,35 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   start saves what is typed anywhere before it finds this out (`runCase` in
   `packages/web/src/cases/tests.ts`). Nothing runs. A fix would compare the draft that the workspace
   names too.
-- **A rename is shown late in places that were read before it.** An open review keeps the names it was
-  read with until the draft or the live version changes (`packages/web/src/review/opened/`). The result
-  of a case keeps the names of what it called until the case runs again, and the comparison of two tests
-  shows a name as the first of them had it. It also counts one refusal as two, since the server writes
-  the name into the text of the error (`outcomeOf` in
-  `packages/web/src/task/test-panel/compare/calls.ts`). A fix would read a review again after a rename,
-  and compare refusals by their code and target.
+- **A rename is shown late in places that were read before it.** The result of a case keeps the names of
+  what it called until the case runs again, and the comparison of two tests shows a name as the first of
+  them had it. It also counts one refusal as two, since the server writes the name into the text of the
+  error (`outcomeOf` in `packages/web/src/task/test-panel/compare/calls.ts`). A fix would compare
+  refusals by their code and target.
 - **The console does not show the statistics of runs.** The server tells the numbers and the tokens of
   the runs (`GET /v2/runs/stats` and `GET /v2/runs/tokens`), and the list of runs has no figures over
   it. A fix would show them there.
+- **A set that shows 0 tasks can have no button to delete it.** The panel counts the tasks of the draft,
+  while a workflow or a task that is only live also keeps a set from being deleted (`canBeUsed` in
+  `packages/web/src/tasks/view.tsx`). Nothing on the screen says why. A fix would name what is still in
+  the set.
+- **The dialog that renames a set goes when the set is deleted elsewhere.** The list then shows no such
+  set, and the dialog closes with what was typed and without a word (`packages/web/src/tasks/list.tsx`).
+  Nothing is saved. A fix would keep the dialog and say in it that the set is gone.
+- **The list of workflows is cut off in a narrow window.** Its sets take 240 pixels beside the table at
+  any width (`packages/web/src/workflows/list/view.tsx`), so on a phone most of the table is out of
+  reach. A fix would put the sets above the table, as the list of tasks does.
+- **A review can leave out what a task was called before.** The server tells earlier names only for the
+  tasks that change and those that they call, so one of which only a case changes is shown by its new
+  name alone (`packages/web/src/review/changed-tasks.tsx`). If the page cannot read the draft for a
+  while, a review shows the names that it read last, and can call the newer one the earlier one. The
+  next read that succeeds repairs that. A fix would have the server tell the names of all tasks that a
+  review lists.
+- **A second new task is not sent if the first one loses its answer while both wait.** While a slow save
+  is on its way, a new task waits its turn, and its dialog can be closed and another one sent
+  (`packages/web/src/tasks/save-dialog.tsx`). If nobody knows what came of the first, the second is not
+  sent. Its dialog stays with what was typed, and the line about the first tells why. A fix would keep
+  the second from being sent while the first waits.
 
 ## Build
 
