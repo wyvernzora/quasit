@@ -302,7 +302,8 @@ tool declared with `schemaTier: "foreign"` instead uses
 [full JSON Schema](../../docs/DESIGN.md#schema-validation), for schemas published by a third-party
 server. The same size and depth caps apply. References must be JSON Pointers into the same document
 and cannot expand past a fixed bound. Recursive references, `$id`, dynamic references, keywords
-outside the dialect and `uniqueItems` over items without a single scalar type are rejected. These
+outside the dialect other than those that begin with `x-`, and `uniqueItems` over items without a
+single scalar type are rejected. These
 caps guard against accidents and are not a defence against a hostile server: a server-supplied
 `pattern` runs in the backtracking regular-expression engine, the validator's bookkeeping for a
 failing value can grow with the square of its size, and the bound on references counts subschemas,

@@ -36,6 +36,29 @@ function subschemas(key: string, value: Json): [string, Json][] {
   return single.has(key) ? [["", value]] : [];
 }
 
+/** A keyword's value with each subschema in it, as `subschemas` finds them, replaced. */
+function withSubschemas(key: string, value: Json, replaced: (child: Json) => Json): Json {
+  if (Array.isArray(value) && lists.has(key)) {
+    return value.map(replaced);
+  }
+  if (isObject(value) && maps.has(key)) {
+    return Object.fromEntries(Object.entries(value).map(([name, child]) => [name, replaced(child)]));
+  }
+  return single.has(key) ? replaced(value) : value;
+}
+
+/** The schema without the keywords that a vendor added for its own clients, which by convention check nothing. */
+export function withoutRemarks<Schema extends Json>(schema: Schema, depth = 0): Schema {
+  // What is nested deeper is refused later.
+  if (!isObject(schema) || depth > 12) {
+    return schema;
+  }
+  const kept = Object.entries(schema).filter(([key]) => !key.startsWith("x-"));
+  return Object.fromEntries(
+    kept.map(([key, value]) => [key, withSubschemas(key, value, child => withoutRemarks(child, depth + 1))]),
+  ) as Schema;
+}
+
 // Keep a message about a long keyword or property name within the usual bound.
 function unsupported(what: string, at: string) {
   return invalid(`Unsupported ${what} at ${at.slice(0, 512)}`);

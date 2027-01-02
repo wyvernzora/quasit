@@ -221,7 +221,9 @@ cannot opt out.
   each level of the value, and no deadline can interrupt it.
 - **Unknown keywords.** Each dialect has an explicit list of keywords,
   independent of the validator's extensions. Anything else fails, such as
-  `nullable`. Keywords the dialect ignores, such as `then` without `if`,
+  `nullable`. Keywords that begin with `x-`, which a vendor adds for its own
+  clients, stay in the schema, but validation ignores them and what is in
+  them. Keywords the dialect ignores, such as `then` without `if`,
   also fail where a value is checked against them, though not in a
   definition that nothing uses. `$async` fails because it would turn
   validation into a promise. `unevaluatedItems` and

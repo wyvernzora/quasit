@@ -87,8 +87,54 @@ it("selects draft-07 or 2020-12 from $schema and rejects other dialects", () => 
 });
 
 it("rejects unknown and ignored keywords instead of dropping them", () => {
-  rejects(() => compileForeignSchema({ type: "object", "x-internal": true }));
+  rejects(() => compileForeignSchema({ type: "object", internal: true }), "Unsupported keyword at /internal");
   rejects(() => compileForeignSchema({ type: "object", then: { required: ["id"] } }));
+});
+
+// As the MCP server of GitHub 2.4.2 lists its tool get_latest_release.
+const latestRelease = {
+  type: "object",
+  properties: {
+    owner: { type: "string", description: "Repository owner", "x-mcp-header": "owner" },
+    repo: { type: "string", description: "Repository name", "x-mcp-header": "repo" },
+  },
+  required: ["owner", "repo"],
+};
+
+it.each([
+  ["draft-07", "http://json-schema.org/draft-07/schema#"],
+  ["2020-12", "https://json-schema.org/draft/2020-12/schema"],
+])("takes a keyword that begins with x- as a remark in %s, whatever it says", (_, $schema) => {
+  const validate = compileForeignSchema({ $schema, ...latestRelease });
+  expect(validate({ owner: "a", repo: "b" })).toBe(true);
+  expect(validate({ owner: "a", repo: 1 })).toBe(false);
+  const odd = {
+    "x-": { type: "string" },
+    "x-a.b/c": [{ $ref: "#/nowhere" }],
+    "x-é": false,
+    "x-1": { $anchor: "not one" },
+  };
+  const remarked = compileForeignSchema({
+    $schema,
+    type: "object",
+    ...odd,
+    properties: { "x-id": { type: "string" } },
+  });
+  expect([remarked({ "x-id": "a" }), remarked({ "x-id": 1 })]).toEqual([true, false]);
+});
+
+it("names the place of a keyword with a wrong value from where the schema stands", () => {
+  const schema = { type: "object", properties: { id: { type: "string", minLength: -1 } } };
+  rejects(() => compileForeignSchema(schema, "/output"), "/output/properties/id/minLength must be >= 0");
+});
+
+it("refuses what only resembles a remark, and a reference into one", () => {
+  for (const key of ["X-note", "x", "xnote", "-x-note"]) {
+    const schema = { type: "object", properties: { id: { type: "string", [key]: true } } };
+    rejects(() => compileForeignSchema(schema), "Unsupported keyword at /properties/id/" + key);
+  }
+  const into = { type: "object", "x-type": { type: "string" }, properties: { id: { $ref: "#/x-type" } } };
+  rejects(() => compileForeignSchema(into), "Unresolvable reference at /properties/id/$ref");
 });
 
 it("rejects asynchronous schemas and prototype property names", () => {
@@ -127,6 +173,14 @@ it.each([
     () => compileForeignSchema({ type: "object", properties: { child: wrap(nested) } }),
     "Exceeded 12 nested levels at /properties/child",
   );
+});
+
+it("rejects a schema with thousands of levels in the same way", () => {
+  let nested: JsonObject = {};
+  for (let depth = 0; depth < 3_000; depth++) {
+    nested = { not: nested };
+  }
+  rejects(() => compileForeignSchema({ type: "object", ...nested }), "Exceeded 12 nested levels at /not");
 });
 
 it("fails unresolvable and remote references without any I/O", () => {

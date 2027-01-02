@@ -5,7 +5,7 @@ import type { Digest } from "../identity/ids.js";
 import type { Named } from "../link/members.js";
 
 /** Change it whenever a checker, a compiler among them, can find something else for the same input. */
-export const checkersVersion = 3;
+export const checkersVersion = 4;
 
 const maxTextBytes = 16 * 1024 * 1024;
 

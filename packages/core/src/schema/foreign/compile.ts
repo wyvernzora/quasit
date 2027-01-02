@@ -5,7 +5,7 @@ import { invalid } from "../invalid.js";
 import type { Json, JsonObject } from "../../json.js";
 
 import { jsonKeywords } from "./keywords.js";
-import { inspectForeignSchema } from "./inspect.js";
+import { inspectForeignSchema, withoutRemarks } from "./inspect.js";
 
 const options: Options = {
   // Reject unknown and ignored keywords instead of dropping them. Skip lint-style checks
@@ -43,11 +43,13 @@ const meta2020 = new Ajv2020(options);
 [meta07, meta2020].forEach(jsonKeywords);
 const check07 = draft07Meta(meta07);
 const draft07 = {
-  problem: (schema: JsonObject) => (check07(schema) ? undefined : meta07.errorsText(check07.errors)),
+  problem: (schema: JsonObject, path: string) =>
+    check07(schema) ? undefined : meta07.errorsText(check07.errors, { dataVar: path }),
   create: (extra: Options) => jsonKeywords(new Ajv({ ...options, ...extra })),
 };
 const draft2020 = {
-  problem: (schema: JsonObject) => (meta2020.validateSchema(schema) ? undefined : meta2020.errorsText(meta2020.errors)),
+  problem: (schema: JsonObject, path: string) =>
+    meta2020.validateSchema(schema) ? undefined : meta2020.errorsText(meta2020.errors, { dataVar: path }),
   create: (extra: Options) => jsonKeywords(new Ajv2020({ ...options, ...extra })),
 };
 const dialects = new Map<string, typeof draft07 | typeof draft2020>([
@@ -70,23 +72,25 @@ function dialect(schema: JsonObject, basePath: string) {
  * coercion, defaults or property removal.
  *
  * References resolve only to subschemas of the same document. Nothing is fetched. Dynamic references,
- * keywords outside the dialect and references that expand too far are rejected.
+ * keywords outside the dialect and references that expand too far are rejected. A keyword that begins with
+ * `x-` is a remark and checks nothing.
  *
  * @param basePath JSON Pointer to the schema within the request parameters.
  * @throws A QuasitError with codes.invalid for unsupported, oversized or unresolvable schemas.
  */
-export function compileForeignSchema(schema: Json, basePath = ""): ValidateFunction<JsonObject> {
-  if (typeof schema !== "object" || schema === null || Array.isArray(schema) || schema.type !== "object") {
+export function compileForeignSchema(given: Json, basePath = ""): ValidateFunction<JsonObject> {
+  if (typeof given !== "object" || given === null || Array.isArray(given) || given.type !== "object") {
     throw invalid("Set " + basePath + "/type to object.");
   }
-  if (Buffer.byteLength(JSON.stringify(schema)) > 32768) {
+  if (Buffer.byteLength(JSON.stringify(given)) > 32768) {
     throw invalid("Exceeded the 32 KiB schema limit.");
   }
+  const schema = withoutRemarks(given);
   const found = dialect(schema, basePath);
   const { problem, create } = found;
   inspectForeignSchema(schema, basePath, found === draft2020);
   try {
-    const wrong = problem(schema);
+    const wrong = problem(schema, basePath);
     if (wrong) {
       throw new Error(wrong);
     }

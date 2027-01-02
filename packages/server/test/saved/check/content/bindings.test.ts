@@ -1,7 +1,9 @@
 import { expect, it, vi } from "vitest";
 
+import type { JsonObject } from "@quasit/core";
+
 import { interfaceDigest } from "../../../../src/saved/check/interface.js";
-import type { KnownConnection } from "../../../../src/saved/check/job.js";
+import type { Interface, KnownConnection, ToolInterface } from "../../../../src/saved/check/job.js";
 import { isClean, isSound } from "../../../../src/saved/check/result.js";
 import { check, verdicts } from "../../../support/saved/reports.js";
 import { id } from "../../../support/saved/saving.js";
@@ -18,7 +20,10 @@ import {
 vi.setConfig({ testTimeout: 60_000 });
 
 const mail = interfaceOf(objectOf({ to: "string", text: "string" }), objectOf({ sent: "boolean" }));
-const connection = (basis: KnownConnection["basis"], tools = [{ tool: "send", ...mail }]): KnownConnection => ({
+const connection = (
+  basis: KnownConnection["basis"],
+  tools: readonly ToolInterface[] = [{ tool: "send", ...mail }],
+): KnownConnection => ({
   id: id("c1"),
   basis,
   tools,
@@ -87,6 +92,19 @@ it("an assumed interface is held to as strictly as a listed one", async () => {
   const report = await check({ tasks: { a: broken }, connections: offline });
   expect(verdicts(report)).toEqual({ a: "invalid unsupported_interface" });
   expect(JSON.stringify(report)).not.toContain("secret");
+});
+
+/** The interface of a tool whose argument `to` has this keyword. */
+const marked = (keyword: JsonObject) => {
+  const { properties, ...input } = mail.input as { properties: JsonObject };
+  return { ...mail, input: { ...input, properties: { ...properties, to: { type: "string", ...keyword } } } };
+};
+
+it("a keyword of a vendor is a part of the interface and nothing against it", async () => {
+  const listed = connection("listed", [{ tool: "send", ...marked({ "x-mcp-header": "to" }), schemaTier: "foreign" }]);
+  const as = (expected: Interface) => check({ tasks: { a: sends({ expected }) }, connections: [listed] });
+  expect(verdicts(await as(marked({ "x-mcp-header": "to" })))).toEqual({ a: "valid" });
+  expect(verdicts(await as(mail))).toEqual({ a: "invalid incompatible" });
 });
 
 it("a tool that the server does not have, a connection that is gone and a lost link are findings", async () => {
