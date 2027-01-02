@@ -2335,6 +2335,29 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/web/src/cases/made.ts` compares IDs without their kinds. It takes a task that was made on
   purpose with the ID of a connection or of one of the server's own tools. The case then has an answer
   for the task instead of the tool, or is refused. A fix would compare the whole target.
+- **A call in between shifts the comparison of two tests.** The calls of one target are paired by their
+  position (`packages/web/src/task/test-panel/compare/calls.ts`), so once one test made a call more,
+  each call after it is compared with another one. It bites a task that calls one tool several times. A
+  fix would pair the calls by their inputs first.
+- **A review can show a case as running while it runs on a newer draft.** The cases of a task run once
+  at a time on the whole page (`packages/web/src/cases/tests.ts`), and a review that is open for an
+  earlier draft shows what the task's tab started. The result is then marked as one of other versions. A
+  fix would keep the draft with a run that goes on.
+- **A case in a review can save what is typed though it does not run.** A review starts a case only if
+  its draft is still the last one that the page has read. If the draft changes at that very moment, a
+  start saves what is typed anywhere before it finds this out (`runCase` in
+  `packages/web/src/cases/tests.ts`). Nothing runs. A fix would compare the draft that the workspace
+  names too.
+- **A rename is shown late in places that were read before it.** An open review keeps the names it was
+  read with until the draft or the live version changes (`packages/web/src/review/opened/`). The result
+  of a case keeps the names of what it called until the case runs again, and the comparison of two tests
+  shows a name as the first of them had it. It also counts one refusal as two, since the server writes
+  the name into the text of the error (`outcomeOf` in
+  `packages/web/src/task/test-panel/compare/calls.ts`). A fix would read a review again after a rename,
+  and compare refusals by their code and target.
+- **The console does not show the statistics of runs.** The server tells the numbers and the tokens of
+  the runs (`GET /v2/runs/stats` and `GET /v2/runs/tokens`), and the list of runs has no figures over
+  it. A fix would show them there.
 
 ## Build
 
