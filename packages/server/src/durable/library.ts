@@ -21,6 +21,9 @@ export const applicationName = "quasit";
 /** The queue every run starts on. */
 export const runQueue = "runs";
 
+/** Where a run lies while it waits. No launch registers this queue or listens to it, so nothing takes the run off. */
+export const waitingQueue = "waiting-runs";
+
 /** The queue of the tests of saved tasks, so that neither they nor the live runs wait for the others. */
 export const testQueue = "test-runs";
 

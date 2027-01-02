@@ -13,6 +13,9 @@ import { recordedBody, recordTables } from "./recorded.ts";
 /** The library keeps one of these to listen for notifications and one for its background jobs. */
 const librarySessions = 4;
 
+/** The bodies of the runs for which a test of this process has its own, by their ID. */
+export const ownBodies = new Map<string, RunBody>();
+
 /** How long a worker that is shut down lets what is running finish. */
 const graceMs = 5_000;
 
@@ -69,14 +72,16 @@ export async function reopenDurableWorker(
   const evaluated = evaluatedBody(database, schedule);
   const bodyOf = (input: string) => (isEnvelope(input) ? evaluated : recorded);
   const admitted = admittedBody(database);
-  const body: RunBody = (id, input, ...given) => (admissions.has(id) ? admitted : bodyOf(input))(id, input, ...given);
-  const launch = () => open({ url, body, log, pollingIntervalMs: 20, sessions: librarySessions, ...options });
+  const body: RunBody = (id, input, ...given) =>
+    (ownBodies.get(id) ?? (admissions.has(id) ? admitted : bodyOf(input)))(id, input, ...given);
+  const launch = (changed?: Pick<LaunchOptions, "concurrency">) =>
+    open({ url, body, log, pollingIntervalMs: 20, sessions: librarySessions, ...options, ...changed });
   let runs: DurableRuns = await launch();
   return {
     database,
     runs: () => runs,
-    launch: async () => {
-      runs = await launch();
+    launch: async (changed?: Pick<LaunchOptions, "concurrency">) => {
+      runs = await launch(changed);
     },
     shutdown: () => runs.close(graceMs),
   };

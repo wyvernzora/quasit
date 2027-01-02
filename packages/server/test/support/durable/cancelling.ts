@@ -12,6 +12,7 @@ import { runWorkflowName } from "../../../dist/durable/workflow.js";
 import { asAdmin, databaseUrl, openPool } from "../store/database.js";
 
 import { hostedDatabase, patience } from "./hosted.ts";
+import { holdLock } from "./lock.ts";
 import { storedRun } from "./recorded.ts";
 
 export const unhurried = (): AbortSignal => new AbortController().signal;
@@ -99,3 +100,22 @@ export const lockWaiters = (database: string, count: number) =>
       return (await asAdmin(query, database)).rowCount;
     }, patience)
     .toBe(count);
+
+/** Keep the run called one locked until the function returned is called. */
+export const holdOne = (database: string) =>
+  holdLock(database, "BEGIN; SELECT FROM dbos.workflow_status WHERE workflow_uuid = 'one' FOR UPDATE");
+
+/** Let both go for the row of the run called one, in this order, while it is locked. */
+export async function inTurn<First, Second>(
+  database: string,
+  first: () => Promise<First>,
+  second: () => Promise<Second>,
+) {
+  const unlock = await holdOne(database);
+  const before = first();
+  await lockWaiters(database, 1);
+  const after = second();
+  await lockWaiters(database, 2);
+  await unlock();
+  return [await before, await after] as const;
+}

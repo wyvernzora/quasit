@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
-import { endingOf, type Ender, type HeldRun } from "../../../dist/durable/ending/decide.js";
+import { endingOf, type Ender, type HeldRun, leavingOf, wakingOf } from "../../../dist/durable/ending/decide.js";
 
-const running: HeldRun = { status: "PENDING", claim: "own", request: undefined, isMarked: false };
+const running: HeldRun = { status: "PENDING", claim: "own", queue: "runs", request: undefined, isMarked: false };
 const requested = (resolution: "lost" | null) => ({
   request: { runId: "one", actor: "ada", requestedAt: 5, resolution },
 });
@@ -41,4 +41,28 @@ it.each<{ what: string; found: Partial<HeldRun>; ender: Ender; ending: string }>
   { what: "whose request was decided", found: requested("lost"), ender: interruption, ending: "mark" },
 ])("$ender.by of a run $what comes to $ending", ({ found, ender, ending }) => {
   expect(endingOf({ ...running, ...found }, ender)).toBe(ending);
+});
+
+it.each<{ what: string; found: Partial<HeldRun>; leaving: string }>([
+  {
+    what: "another execution has, though it is asked to be cancelled",
+    found: { ...requested(null), claim: "another" },
+    leaving: "disowned",
+  },
+  { what: "does not execute", found: { status: "ENQUEUED" }, leaving: "disowned" },
+  { what: "is asked to be cancelled", found: requested(null), leaving: "requested" },
+  { what: "goes on after its request was decided", found: requested("lost"), leaving: "leave" },
+])("for a wait, a run that $what comes to $leaving", ({ found, leaving }) => {
+  expect(leavingOf({ ...running, ...found }, "own")).toBe(leaving);
+});
+
+const atRest = { status: "ENQUEUED", claim: null, queue: "waiting-runs" };
+
+it.each<{ what: string; found: Partial<HeldRun>; waking: string }>([
+  { what: "is asked to be cancelled", found: requested(null), waking: "requested" },
+  { what: "was cancelled as it waited", found: { ...requested("lost"), status: "CANCELLED" }, waking: "away" },
+  { what: "was put back on its queue", found: { queue: "runs" }, waking: "away" },
+  { what: "waits", found: requested("lost"), waking: "wake" },
+])("to go on, a run that $what comes to $waking", ({ found, waking }) => {
+  expect(wakingOf({ ...running, ...atRest, ...found })).toBe(waking);
 });

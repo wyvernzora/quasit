@@ -15,15 +15,16 @@ export const cancelledStatus = "CANCELLED";
  * It waits for whoever is about to write how the run ends, and then sees that. A key of another table to the row can
  * still be added, as by a step of the run.
  */
-const lockRun = `SELECT status, application_version AS epoch, owner_xid AS claim FROM dbos.workflow_status
-WHERE workflow_uuid = $1 AND application_name = $2 AND name = $3 FOR NO KEY UPDATE`;
+const lockRun = `SELECT status, application_version AS epoch, owner_xid AS claim, queue_name AS queue
+FROM dbos.workflow_status WHERE workflow_uuid = $1 AND application_name = $2 AND name = $3 FOR NO KEY UPDATE`;
 
 /**
- * Lock the run until the transaction ends and answer its status, its epoch and the claim of the execution that owns
- * it, whatever they are. Undefined if no run of this application has the ID. Whoever writes a run's intent locks the run first, so that no two of them wait for each other.
+ * Lock the run until the transaction ends and answer its status, its epoch, the claim of the execution that owns it and
+ * its queue, whatever they are. Undefined if no run of this application has the ID. Whoever writes a run's intent locks
+ * the run first, so that no two of them wait for each other.
  */
 export async function lockedRun(session: Queryable, runId: string) {
   validText(runId);
   const { rows } = await guarded(session.query(lockRun, [runId, applicationName, runWorkflowName]));
-  return (rows as { status: string; epoch: string | null; claim: string | null }[])[0];
+  return (rows as { status: string; epoch: string | null; claim: string | null; queue: string | null }[])[0];
 }

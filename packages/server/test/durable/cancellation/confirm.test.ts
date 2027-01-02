@@ -10,13 +10,12 @@ import {
   claim,
   decidingHost,
   facts,
-  lockWaiters,
+  inTurn,
   type Unlaunched,
   unhurried,
   unlaunched,
 } from "../../support/durable/cancelling.ts";
 import { losingCommits } from "../../support/durable/commits.ts";
-import { holdLock } from "../../support/durable/lock.ts";
 import { storedRun } from "../../support/durable/recorded.ts";
 import { asAdmin } from "../../support/store/database.js";
 
@@ -63,20 +62,6 @@ const rivals: Record<"success" | "error" | "cancellation", (world: Unlaunched) =
 };
 
 const ends = { success: "SUCCESS", error: "ERROR", cancellation: "CANCELLED" };
-
-/** Let both go for the run's row, in this order, while it is locked. */
-async function inTurn<First, Second>(database: string, first: () => Promise<First>, second: () => Promise<Second>) {
-  const unlock = await holdLock(
-    database,
-    "BEGIN; SELECT FROM dbos.workflow_status WHERE workflow_uuid = 'one' FOR UPDATE",
-  );
-  const before = first();
-  await lockWaiters(database, 1);
-  const after = second();
-  await lockWaiters(database, 2);
-  await unlock();
-  return [await before, await after] as const;
-}
 
 it.each(["success", "error", "cancellation"] as const)(
   "the library's own %s that comes to the run first stays, and the request is lost",

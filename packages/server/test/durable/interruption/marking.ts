@@ -9,6 +9,7 @@ import { markInterrupted } from "../../../dist/durable/interruption/mark.js";
 import type { Reading } from "../../../dist/durable/patient-read.js";
 import type { RunBody } from "../../../dist/durable/workflow.js";
 import { postgresInterruptionStore, type FoundInterruption } from "../../../dist/store/interruptions/store.js";
+import { losingCommits, refusingSession } from "../../support/durable/commits.ts";
 import { executed, record, released } from "../../support/durable/recorded.ts";
 import { databaseUrl } from "../../support/store/admin.ts";
 
@@ -43,24 +44,8 @@ function committing(sessions: Sessions, send: (commit: Commit) => Promise<unknow
   return { connect };
 }
 
-const lostConnection = () => Object.assign(new Error("The connection was reset"), { code: "ECONNRESET" });
-
 /** Commits the first transaction, whose answer is then lost with the connection, and refuses the next session. */
-function losingAnAnswer(sessions: Sessions): Sessions {
-  let tries = 0;
-  const losing = committing(sessions, async commit => {
-    await commit();
-    throw lostConnection();
-  });
-  const connect = () => {
-    tries += 1;
-    if (tries === 2) {
-      return Promise.reject(lostConnection());
-    }
-    return tries === 1 ? losing.connect() : sessions.connect();
-  };
-  return { connect };
-}
+const losingAnAnswer = (sessions: Sessions) => refusingSession(losingCommits(sessions, ["unanswered"]), 2);
 
 /** A database that has no run. */
 function disowning(): Sessions {
