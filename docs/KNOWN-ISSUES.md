@@ -98,6 +98,11 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   is then recorded as stopped, or has no result, as if its tool had not answered
   (`packages/core/src/journal/host-call.ts`). The outcome of the run is not wrong. Keeping the answer
   would need another version of the stored form of a result, and a reader for both.
+- **A new description in a tool's schema ends a run that had not begun and expects the old schema.** The
+  `expected` schemas of a binding are compared with the tool's in every word
+  (`packages/core/src/bind/edge.ts`), and a connection's tool is recorded only as the run begins. So if
+  a `description` in its schemas changes before that, the run ends as `invalid`. A run that has begun goes
+  by what it recorded. A fix would leave the texts that describe out of that comparison too.
 
 ## Drivers
 
