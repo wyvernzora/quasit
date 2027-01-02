@@ -16,6 +16,8 @@ interface TaskTests {
   readonly tests: readonly TestResult[];
   /** The number of the last one, which outlives the tests it numbered when they are removed. */
   readonly last: number;
+  /** How often the tests were removed. One that was started before the last time is not listed any more. */
+  readonly cleared: number;
   /**
    * The one on its way, from the press of the button until it is known what came of it. It is aborted once its panel is
    * gone, which ends it if it was not sent yet.
@@ -31,7 +33,7 @@ const keptTests = 5;
 /** The tests of each task, by its ID, for as long as the page is loaded, so that leaving the task finds them as they were. */
 const { store, set } = createStore<ReadonlyMap<string, TaskTests>>(new Map());
 
-const none: TaskTests = { tests: [], last: 0 };
+const none: TaskTests = { tests: [], last: 0, cleared: 0 };
 
 export const testsOf = (taskId: string) => store.snapshot().get(taskId) ?? none;
 export const useTests = (taskId: string) => store.useSnapshot().get(taskId) ?? none;
@@ -48,7 +50,7 @@ export function addTest(taskId: string, started: Omit<TestResult, "n">) {
 
 /** Remove the tests that are listed. Their runs stay in the Runs screens. */
 export const clearTests = (taskId: string) => {
-  updateTests(taskId, { tests: [] });
+  updateTests(taskId, { tests: [], cleared: testsOf(taskId).cleared + 1 });
 };
 
 /** What a panel says of its last start goes with it, and so does one that was not sent yet. */

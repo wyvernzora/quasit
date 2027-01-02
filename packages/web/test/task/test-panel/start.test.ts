@@ -93,6 +93,7 @@ async function openedPanel(task: NamedTask, ...others: NamedTask[]) {
   const { sessionOf } = await import("../../../src/draft/session.js");
   const { startTest } = await import("../../../src/task/test-panel/start.js");
   const { leavePanel, testsOf } = await import("../../../src/task/test-panel/store.js");
+  const { openFrom } = await import("../../../src/task/test-panel/source.js");
   const { readTools } = await import("../../../src/task/grant-tool/tools.js");
   const { settings } = await import("../../../src/saved/settings.js");
   draft.subscribe(() => undefined);
@@ -110,7 +111,10 @@ async function openedPanel(task: NamedTask, ...others: NamedTask[]) {
   const leave = () => {
     leavePanel(taskId);
   };
-  return { ...{ ...told, server, next, typed, press, leave, readTools }, session: sessionOf(task), sessionOf };
+  const refill = () => {
+    openFrom(taskId, { name: "run a", input: {}, recorded: [] });
+  };
+  return { ...{ ...told, server, next, typed, press, leave, refill, readTools }, session: sessionOf(task), sessionOf };
 }
 
 const reader = entry("reader", "typescript", ["kv/get", "crm/update_contact"]);
@@ -304,6 +308,25 @@ test("a start that was not sent is given up once its panel is left, and one that
   });
   expect(await press()).toMatchObject({ tests: [{ n: 1, runId: "r1" }], refusal: undefined });
 });
+
+test.each<[string, (opened: Opened) => Response]>([
+  ["started", ({ completed, starts }) => completed(starts[0] ?? expect.fail("Nothing was sent"))],
+  ["refused", () => refusal(400, "inexact_number")],
+])(
+  "a test that is %s after its panel was opened from a run says nothing there, and the next is listed",
+  async (_how, answer) => {
+    const opened = await openedPanel(reader);
+    const { next, starts, press, refill } = opened;
+    next.starts.push(() => {
+      refill();
+      return answer(opened);
+    });
+    const { tests, refusal: shown, starting } = await press();
+    expect(starts).toHaveLength(1);
+    expect({ tests, shown, starting }).toEqual({ tests: [], shown: undefined, starting: undefined });
+    expect((await press()).tests).toMatchObject([{ n: 1, runId: "r1" }]);
+  },
+);
 
 test("a task that is not saved is named, and so is one of which that is not known", async () => {
   const other = entry("other", "typescript", []);

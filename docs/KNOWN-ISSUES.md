@@ -2102,10 +2102,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   inputs the test saw. After the task changed what it asks, where the mock would have answered, a test
   of the case refuses a tool, runs a task and is not judged for a prompt task, as it may ask no model. A
   fix would save the fixed answer, which a case can hold.
-- **A test can appear in a test panel that was cleared after it was started.** A panel that is opened
-  from a run or a case clears the listed tests, but one whose start was sent and not answered yet is
-  listed once it is (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with.
-  It bites when the server is slow to answer. A fix would drop an answer for a list cleared since.
 - **The choice for a changed source can be refused though nothing of that source changed.** It rests on
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
   read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would

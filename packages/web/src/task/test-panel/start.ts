@@ -189,10 +189,14 @@ export async function startWanted(wanted: Wanted): Promise<Started> {
   return { refusal: "Nothing was started, since the test changed each time that it was checked. Run it again." };
 }
 
-/** Start the test that the panel holds. One at a time for a task. */
+/**
+ * Start the test that the panel holds. One at a time for a task. What comes of it is not shown in a panel that was opened
+ * from a run or a case meanwhile, as that holds another test.
+ */
 export async function startTest(pressed: Pressed) {
   const { taskId } = pressed;
-  if (testsOf(taskId).starting) {
+  const { starting: earlier, cleared } = testsOf(taskId);
+  if (earlier) {
     return;
   }
   const starting = new AbortController();
@@ -200,9 +204,10 @@ export async function startTest(pressed: Pressed) {
   const testNow = () => panelTest(pressed);
   const action = startAction(taskId);
   const { run, refusal } = await startWanted({ taskId, action, testNow, panel: starting.signal });
-  if (run) {
+  const isCleared = testsOf(taskId).cleared !== cleared;
+  if (run && !isCleared) {
     const { versionId, asked } = run.test;
     addTest(taskId, { runId: run.runId, versionId, answers: "answers" in asked.given ? asked.given.answers : [] });
   }
-  updateTests(taskId, { refusal, starting: undefined });
+  updateTests(taskId, { refusal: isCleared ? undefined : refusal, starting: undefined });
 }
