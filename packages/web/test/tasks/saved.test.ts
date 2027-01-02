@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { taskRows } from "../../src/tasks/entries.js";
-import { draftMarks, entryOf, settingsOf } from "../../src/tasks/saved.js";
+import { draftMarks, entryOf, settingsOf, usedName } from "../../src/tasks/saved.js";
 import { savedTask } from "../support/saved-draft.js";
 
 const linkTo = (kind: "task" | "connection", id: string, tool?: string) => ({
@@ -27,6 +27,13 @@ test("a task's row has the live workflows that start and poll it, found by its I
     { started: ["sweep (polls)"], told: false, callers: [] },
     { starters: [{ workflow: { trigger: { every: 60 } }, status: "on" }], told: true, callers: ["ops/route"] },
   ]);
+});
+
+test("what is live is not of a new task that has the name of the one it uses", () => {
+  const old = savedTask({ taskId: "t0", name: "ops/sweep" });
+  const drafted = { snapshotId: "d1", tasks, cases: [] };
+  const live = { ...drafted, tasks: new Map([["t0", old]]) };
+  expect([usedName("t0", drafted, live), usedName("t0", live, live)]).toEqual(["t0", "ops/sweep"]);
 });
 
 test("the list marks what differs from what is live, and nothing while that is not read", () => {

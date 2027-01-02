@@ -15,7 +15,7 @@ import { createdText, takeCreated } from "./create/created.js";
 import { taskRows } from "./entries.js";
 import { TaskList } from "./list.js";
 import { MissingTask } from "./missing.js";
-import { draftMarks, entryOf, settingsOf } from "./saved.js";
+import { draftMarks, entryOf, settingsOf, usedName } from "./saved.js";
 import { pathOrder } from "./sets.js";
 
 interface Props {
@@ -37,12 +37,15 @@ export function TasksView({ active, at }: Props) {
   useEffect(() => {
     guardLeave(isPending);
   }, [isPending]);
-  const nameOf = (taskId: string) => taskAt(taskId, drafted, published)?.name ?? taskId;
   const linked = { tasks: drafted?.tasks ?? new Map<string, never>(), connections: running?.connections };
   const entries = [...linked.tasks.values()]
     .map(task => entryOf(task, linked))
     .sort((one, other) => pathOrder(one.name, other.name));
-  const listed = { entries, linked, document: running && settingsOf(running, nameOf) };
+  const listed = {
+    entries,
+    linked,
+    document: running && settingsOf(running, taskId => usedName(taskId, drafted, published)),
+  };
   return (
     <>
       <div hidden={at.task !== undefined}>

@@ -1,6 +1,6 @@
 import type { LiveSettings, SavedTask } from "@quasit/api/internal";
 
-import type { Members } from "../saved/members.js";
+import { type Members, taskAt } from "../saved/members.js";
 import type { Settings, Workflow } from "../settings/document.js";
 
 import type { TaskEntry } from "./entries.js";
@@ -42,6 +42,13 @@ export const entryOf = ({ name, driver, description, tools }: SavedTask, linked:
     return target === undefined ? [] : [{ alias, target, pinned: Object.keys(pinned) }];
   }),
 });
+
+/** The name of a task that something live uses, or its ID where another task of the draft has that name by now. */
+export function usedName(taskId: string, draft: Members | undefined, live: Members | undefined) {
+  const name = taskAt(taskId, draft, live)?.name ?? taskId;
+  const named = taskAt(name, draft);
+  return named === undefined || named.taskId === taskId ? name : taskId;
+}
 
 function triggerOf({ producer }: LiveSettings["workflows"][number], nameOf: (taskId: string) => string) {
   if (producer.kind === "schedule") {
