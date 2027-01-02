@@ -1708,8 +1708,8 @@ database in which the runs [write](#local-writes) and their [requests are checke
 all seven limits come from the envelope, and the tasks from the stored revisions that it lists, each of
 which has to be [the text that was admitted](#admission). The host has one TypeScript driver for all its runs, and one
 client that sends their [requests to models](#requests-to-models). It closes both once, when the runs have closed. The
-inference driver it is given, and whoever opened that closes it, after the runs have closed. Nothing opens this host
-yet.
+inference driver it is given, and whoever opened that closes it, after the runs have closed. Only the
+tests open this host.
 
 Saved records are sized by the envelope's `maxBytes`, or by the root's input where that is larger. So an
 input over the run's limit is recorded, and the run then ends as `limit`.
@@ -1879,12 +1879,11 @@ server's own tools, policy and connections make them, and nothing of the request
   tools, denials included. An answer belongs to the revision of the calling task and the alias, so two
   aliases of one tool can differ. `recordedPolicy` later answers a binding from its own entry
   alone.
-- **The connection behind each other source** that a binding names, as a fingerprint of its name, driver,
-  URL as it is written, header and secret's name. Neither the order of the keys nor the secret's value
-  counts, and of these the envelope itself holds the name alone. It is null for a source that had no working
-  connection, and one that is added later is not taken for it. It is null too for a name beside the server's
-  own tools, such as `kv/missing`, which no connection can have. What a source lists is not asked, so
-  nothing is decided of its tools before the [run asks it](#sources-of-tools).
+- **The connection behind each other source** that a binding names, as a fingerprint of its ID, driver, address,
+  header and account. Neither its name nor its secret counts, and of these the terms themselves hold the ID alone.
+  It is null for a source that had no working connection, and one that is added later is not taken for it. It is
+  null too for a name beside the server's own tools, such as `kv/missing`, which no connection can have. What a
+  source lists is not asked, so nothing is decided of its tools before the [run asks it](#sources-of-tools).
 
 A binding to a name that both a task and a tool have has no answer and fails when the run binds it. So does
 one to a name that no task, tool or source has, unless the run is a test, which asks no source, and its plan
