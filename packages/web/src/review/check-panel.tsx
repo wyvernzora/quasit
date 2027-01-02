@@ -54,7 +54,7 @@ function checkResult(examined: Examined, changed: readonly string[], names: Name
         {checkTitle(examined, changed)}
       </span>
       {blockerLines(examined, names).map((line, index) => (
-        <span key={index} className="text-[12.5px] font-medium [overflow-wrap:anywhere] text-bad">
+        <span key={index} className="text-[12.5px] font-medium [overflow-wrap:anywhere] whitespace-pre-wrap text-bad">
           {line}
         </span>
       ))}

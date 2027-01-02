@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { CheckFinding } from "@quasit/api/internal";
 
 import { ConsoleButton } from "../../controls/button.js";
@@ -53,7 +55,7 @@ function FoundProblems({ found, view, onGo }: Props & { readonly found: Extract<
     <>
       <h3 className="text-[13px] font-bold text-ink-2">{problemsHeading(count, 0)}</h3>
       {findings.map((finding, index) => (
-        <ProblemRow key={index} {...{ finding, taskId, onGo }} />
+        <ProblemRow key={String(index) + finding.message} {...{ finding, taskId, onGo }} />
       ))}
       {[...omittedText(omittedFindings), ...reasonsOf(found, view), ...elsewhereTexts(found.elsewhere)].map(text => (
         <p key={text} className="flex min-h-[30px] items-center gap-2 text-muted-foreground">
@@ -85,24 +87,54 @@ interface RowProps extends Pick<Props, "onGo"> {
   readonly taskId: string;
 }
 
-/** One problem: where it is and what the check says, as a link to its line of the code or to the overview's fields. */
-function ProblemRow({ finding, taskId, onGo }: RowProps) {
+/** So that two problems on one line are told apart. */
+const columnText = ({ column }: CheckFinding) => (column === undefined ? "" : ", column " + String(column));
+
+/** One problem by the first line of what the check says, and the lines after it once it is opened. */
+function ProblemRow({ finding, ...linked }: RowProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [message = "", ...others] = finding.message.split("\n");
+  const act = isOpen ? "Less" : "More";
+  return (
+    <div>
+      <div className="flex min-h-[30px] items-start gap-2">
+        <Icon name="failed" className="mt-[7px] text-bad" />
+        <ProblemLink {...linked} finding={{ ...finding, message }} />
+        {others.length > 0 && (
+          <ConsoleButton
+            small
+            aria-expanded={isOpen}
+            aria-label={act + " of " + placeText(finding) + columnText(finding)}
+            onClick={() => {
+              setIsOpen(!isOpen);
+            }}
+          >
+            {act}
+          </ConsoleButton>
+        )}
+      </div>
+      {isOpen && (
+        <p className="pl-6 font-mono text-[12.5px] [overflow-wrap:anywhere] whitespace-pre-wrap">{others.join("\n")}</p>
+      )}
+    </div>
+  );
+}
+
+/** Where a problem is and what it is, as a link to its line of the code or to the overview's fields. */
+function ProblemLink({ finding, taskId, onGo }: RowProps) {
   const { field, line = 1 } = finding;
   return (
-    <div className="flex min-h-[30px] items-start gap-2">
-      <Icon name="failed" className="mt-[7px] text-bad" />
-      <TextLink
-        href={tabHash(taskId, field === "source" ? "code" : "overview")}
-        className="min-w-0 py-[5px] font-medium [overflow-wrap:anywhere] no-underline"
-        onClick={() => {
-          if (field === "source") {
-            onGo(line);
-          }
-        }}
-      >
-        <strong>Error</strong> <span className="font-mono text-[12.5px]">{placeText(finding)}</span>{" "}
-        {faultText(finding)}
-      </TextLink>
-    </div>
+    <TextLink
+      href={tabHash(taskId, field === "source" ? "code" : "overview")}
+      className="min-w-0 py-[5px] font-medium [overflow-wrap:anywhere] no-underline"
+      onClick={() => {
+        if (field === "source") {
+          onGo(line);
+        }
+      }}
+    >
+      <strong>Error</strong> <span className="font-mono text-[12.5px]">{placeText(finding)}</span>{" "}
+      <span className="whitespace-pre-wrap">{faultText(finding)}</span>
+    </TextLink>
   );
 }

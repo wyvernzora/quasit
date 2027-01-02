@@ -508,8 +508,9 @@ nothing that is typed.
   narrowed to the task.
 
 What the check of the Draft finds stands at its field, and for the code at its line too, only while it
-is of the text that is shown. The code of a type error is shown where the server left out what its
-message quotes. The check that follows a save is of the tasks concerned alone, so the strip of another
+is of the text that is shown. The strip has the first line of what the compiler says, and **More** shows
+the others. The code of a type error stands beside an older finding, from which the server left out what
+it quotes. The check that follows a save is of the tasks concerned alone, so the strip of another
 one can say that the last check was not of it, and **Check** then checks the whole Draft.
 
 Not on the page for now, and to come back with a later change: the tab **History**; a control for each limit;
