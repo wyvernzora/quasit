@@ -1,4 +1,4 @@
-import { listPendingNotices, readSavedWorkflowStates } from "@quasit/api/internal";
+import { listPendingNotices } from "@quasit/api/internal";
 
 import { via } from "../api/client.js";
 import { readRun } from "../run/read.js";
@@ -11,10 +11,10 @@ import { detailReader, runDetail } from "./details.js";
 import { readEachMinute } from "./each-minute.js";
 import { problemsOf } from "./problems.js";
 import { seen } from "./seen.js";
+import { workflowStates } from "./workflow-states.js";
 
 /** What the badge, the header's button and the Notifications screen share. */
 export const endedRuns = readEachMinute(() => readEndedRuns(dayStart(Date.now())));
-export const workflowStates = readEachMinute(() => readSavedWorkflowStates({ via }));
 export const notices = readEachMinute(() => listPendingNotices({}, { via }));
 
 /** How each run that the screen lists failed, where the list does not tell. */

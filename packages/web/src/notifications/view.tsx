@@ -9,8 +9,9 @@ import { readingText, unreadText } from "./details.js";
 import { AttentionPanel, ShowFilter } from "./panel.js";
 import { markButton, useReads } from "./reads.js";
 import { runRow } from "./rows.js";
-import { details, endedRuns, notices, useProblems, useUnseenRuns, workflowStates } from "./use-attention.js";
+import { details, endedRuns, notices, useProblems, useUnseenRuns } from "./use-attention.js";
 import { emptyText, panelDrawn, type Show } from "./words.js";
+import { workflowStates } from "./workflow-states.js";
 
 /** Opening the screen reads at once what is else read each minute. */
 function readNow() {

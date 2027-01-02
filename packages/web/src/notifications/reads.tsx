@@ -11,8 +11,9 @@ import { settings } from "../saved/settings.js";
 
 import { seenToast } from "./attention.js";
 import { markSeen } from "./seen.js";
-import { endedRuns, notices, workflowStates } from "./use-attention.js";
+import { endedRuns, notices } from "./use-attention.js";
 import { readState, type Show } from "./words.js";
+import { workflowStates } from "./workflow-states.js";
 
 /** What the filter lists from: how each read stands, and what there is to tell of it. */
 export function useReads(show: Show) {

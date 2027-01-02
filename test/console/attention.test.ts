@@ -26,7 +26,10 @@ async function attentionScreens() {
   onTestFinished(() => {
     vi.doUnmock("../../packages/web/src/controls/button.js");
   });
-  const stores = await import("../../packages/web/src/notifications/use-attention.js");
+  const stores = {
+    ...(await import("../../packages/web/src/notifications/use-attention.js")),
+    ...(await import("../../packages/web/src/notifications/workflow-states.js")),
+  };
   const { problemsOf } = await import("../../packages/web/src/notifications/problems.js");
   const { NotificationsView } = await import("../../packages/web/src/notifications/view.js");
   const { ConnectionsScreen } = await import("../../packages/web/src/connections/view.js");

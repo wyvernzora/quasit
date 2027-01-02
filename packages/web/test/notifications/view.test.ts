@@ -16,7 +16,8 @@ test("a read that failed is told with a way to try again, and does not read as n
     "/v2/workflows/state": () => (server.isBack ? Response.json({ activationId: "a1", workflows: [] }) : refusal(503)),
     "/v2/workspace/read": body => (server.isBack ? published?.(body) : undefined) ?? refusal(503),
   });
-  const { endedRuns, notices, workflowStates } = await import("../../src/notifications/use-attention.js");
+  const { endedRuns, notices } = await import("../../src/notifications/use-attention.js");
+  const { workflowStates } = await import("../../src/notifications/workflow-states.js");
   const { NotificationsView } = await import("../../src/notifications/view.js");
   const { live } = await import("../../src/saved/members.js");
   for (const store of [endedRuns, live, notices, workflowStates]) {
