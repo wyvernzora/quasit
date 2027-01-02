@@ -208,7 +208,8 @@ export async function startTest(pressed: Pressed) {
   const action = startAction(taskId);
   const { run, refusal } = await startWanted({ taskId, action, testNow, panel: starting.signal });
   if (run) {
-    addTest(taskId, { runId: run.runId, versionId: run.test.versionId });
+    const { versionId, asked } = run.test;
+    addTest(taskId, { runId: run.runId, versionId, answers: "answers" in asked.given ? asked.given.answers : [] });
   }
   updateTests(taskId, { refusal, starting: undefined });
 }

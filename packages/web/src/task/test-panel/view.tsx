@@ -60,7 +60,7 @@ export function TaskTestPanel({ view, shown }: Props) {
         <TestModels offers={plan.offers} isSaving={isBeingSaved(view.session.useSnapshot())} allow={panel.allow} />
         <TestFooter {...{ taskId, plan }} onRun={run} />
         {tests.length > 0 && (
-          <TestResults tests={tests} versionId={view.linked.tasks.get(taskId)?.versionId} shown={shown} />
+          <TestResults {...{ taskId, tests, shown }} versionId={view.linked.tasks.get(taskId)?.versionId} />
         )}
       </div>
     </aside>
@@ -132,9 +132,10 @@ const panelHeading = (
   </div>
 );
 
-/** Ctrl or ⌘ Enter does what the run button does. */
-const runOnKey = (run: () => void) => (event: KeyboardEvent) => {
-  if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey)) {
+/** Ctrl or ⌘ Enter does what the run button does, except in a form, which it submits. */
+export const runOnKey = (run: () => void) => (event: KeyboardEvent) => {
+  const isShortcut = event.key === "Enter" && (event.ctrlKey || event.metaKey);
+  if (!isShortcut || (event.target as Element).closest("form")) {
     return;
   }
   event.preventDefault();

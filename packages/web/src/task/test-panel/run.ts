@@ -39,7 +39,8 @@ const uniqueBy = <Item>(items: readonly Item[], keyOf: (item: Item) => string) =
 const modesWith = (modes: Modes, recorded: RecordedAnswers): Modes =>
   new Map([...modes].filter(([id, mode]) => mode !== "pinned" || recorded.has(id)));
 
-type Given = Extract<Asked["given"], { readonly answers: unknown }>["answers"];
+/** The answers that a test is given, each for its target. */
+export type GivenAnswers = Extract<Asked["given"], { readonly answers: unknown }>["answers"];
 
 /** What is typed for the rows that the test reaches, or why it cannot be sent. */
 interface Reached {
@@ -51,7 +52,7 @@ interface Reached {
 
 /** The mocked answers by target, and why each that cannot be sent is refused. */
 function mocksOf({ rows, modes, mocks }: Reached) {
-  const answers: Given = [];
+  const answers: GivenAnswers = [];
   const errors = new Map<string, string>();
   for (const { id, target } of rows.filter(row => modeOf(row, modes) === "mocked")) {
     const typed = jsonObject(mocks.get(id) ?? "{}");
@@ -64,7 +65,7 @@ function mocksOf({ rows, modes, mocks }: Reached) {
   return { answers, errors };
 }
 
-const pinnedAnswers = ({ rows, modes, recorded }: Reached): Given =>
+const pinnedAnswers = ({ rows, modes, recorded }: Reached): GivenAnswers =>
   rows
     .filter(row => modeOf(row, modes) === "pinned")
     .flatMap(({ id, target }) =>
