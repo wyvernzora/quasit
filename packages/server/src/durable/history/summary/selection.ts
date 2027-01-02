@@ -36,11 +36,12 @@ export function selectionFor(
   return { attributes: attributesFor(asked), ...(statuses && { statuses }) };
 }
 
-function attributesFor({ task, test, workflow, origin }: RunsAsked): RunAttributes {
-  validText(...[task, workflow, origin].filter(text => text !== undefined));
+function attributesFor({ task, taskId, test, workflow, origin }: RunsAsked): RunAttributes {
+  validText(...[task, taskId, workflow, origin].filter(text => text !== undefined));
   return {
     // An empty name also asks for the runs that have none.
     ...(task && { task }),
+    ...(taskId !== undefined && { taskId }),
     ...(workflow !== undefined && { workflowId: workflow }),
     ...(origin !== undefined && { origin }),
     // A run that is no test need not say so, which the database would not find.

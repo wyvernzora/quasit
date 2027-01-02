@@ -1744,6 +1744,11 @@ paths:
           in: query
           description: Only the runs of the task with this name, as it was named when they were queued.
           schema: { $ref: '#/components/schemas/SavedId' }
+        - &taskIdFilter
+          name: taskId
+          in: query
+          description: Only the runs of the task with this ID, whatever it was named then.
+          schema: { $ref: '#/components/schemas/SavedId' }
         - &workflowFilter
           name: workflow
           in: query
@@ -1830,6 +1835,7 @@ paths:
             `7d` has 7 of a day and `30d` has 30 of a day. A day is exactly 24 hours.
           schema: { type: string, enum: [1h, 24h, 7d, 30d] }
         - *taskFilter
+        - *taskIdFilter
         - *workflowFilter
         - *testFilter
         - *originFilter
@@ -3723,6 +3729,7 @@ components:
         skipReason: { type: string, description: Of a `skipped` run. }
         task:
           { type: string, description: 'The name of the task, as it was when the run was queued.' }
+        taskId: { type: string }
         workflow:
           type: object
           description: The workflow that the run is of, with its name when the run was queued.

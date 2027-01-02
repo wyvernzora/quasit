@@ -54,7 +54,7 @@ async function guardedWorkflow(
 
 /** What lists of runs show and filter by. Nobody who asked and nothing of what the run is given is among it. */
 const labelsOf = ({ basis, origin }: RunSelectors, root: SelectedTask | undefined, { workflow }: Given) => ({
-  ...{ task: root?.name, origin },
+  ...{ task: root?.name, taskId: root?.id, origin },
   ...(workflow && { workflowId: workflow.id, workflowName: workflow.name }),
   ...(basis.kind === "test" && { test: true }),
 });

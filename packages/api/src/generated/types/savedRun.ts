@@ -25,6 +25,7 @@ export interface SavedRun {
   skipReason?: string;
   /** The name of the task, as it was when the run was queued. */
   task?: string;
+  taskId?: string;
   /** The workflow that the run is of, with its name when the run was queued. */
   workflow?: SavedRunWorkflow;
   origin?: RunOrigin;

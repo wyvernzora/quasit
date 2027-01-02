@@ -2481,6 +2481,14 @@
             }
           },
           {
+            "name": "taskId",
+            "in": "query",
+            "description": "Only the runs of the task with this ID, whatever it was named then.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
             "name": "workflow",
             "in": "query",
             "description": "Only the runs of the workflow with this ID, whatever it was named then.",
@@ -2640,6 +2648,14 @@
             "name": "task",
             "in": "query",
             "description": "Only the runs of the task with this name, as it was named when they were queued.",
+            "schema": {
+              "$ref": "#/components/schemas/SavedId"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "description": "Only the runs of the task with this ID, whatever it was named then.",
             "schema": {
               "$ref": "#/components/schemas/SavedId"
             }
@@ -6178,6 +6194,9 @@
           "task": {
             "type": "string",
             "description": "The name of the task, as it was when the run was queued."
+          },
+          "taskId": {
+            "type": "string"
           },
           "workflow": {
             "type": "object",

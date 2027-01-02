@@ -120,14 +120,20 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
   it("queues each run with what it was started for, and nothing of that in the clear", async () => {
     const workspace = await workspaceOf();
     const { admit, prepared, runs, setWorkflow, taskOf, workflowId, pool } = workspace;
-    const labels = { task: "greet", workflowId, workflowName: "daily" };
+    const labels = { task: "greet", taskId: taskOf("greet"), workflowId, workflowName: "daily" };
     const scheduled = { queue: "runs", workflowId, phase: null, actor: null };
     const started = { kind: "request" };
     const daily = { tone: "kind" };
     const rows: readonly (readonly [Start, object, object])[] = [
       [
         { kind: "task", taskId: taskOf("greet"), input: daily, actor },
-        { queue: "runs", workflowId: null, phase: null, actor, attributes: { task: "greet", origin: "request" } },
+        {
+          queue: "runs",
+          workflowId: null,
+          phase: null,
+          actor,
+          attributes: { task: "greet", taskId: taskOf("greet"), origin: "request" },
+        },
         { workflow: null, start: started, input: daily },
       ],
       [
@@ -145,14 +151,14 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
       ],
       [
         { kind: "failure", taskId: taskOf("told"), notice },
-        { ...scheduled, workflowId: null, attributes: { task: "told", origin: "failure" } },
+        { ...scheduled, workflowId: null, attributes: { task: "told", taskId: taskOf("told"), origin: "failure" } },
         { workflow: null, start: { kind: "failure" }, input: notice },
       ],
       [
         await provenTest(workspace),
         {
           ...{ queue: "test-runs", workflowId: null, phase: null, actor },
-          attributes: { task: "timed", origin: "request", test: true },
+          attributes: { task: "timed", taskId: taskOf("timed"), origin: "request", test: true },
         },
         { workflow: null, start: { kind: "test" }, input: null, test: { answers: null, modelGrants: [] } },
       ],

@@ -26,8 +26,8 @@ function readersOf(world: ClassifiedWorld, bounds?: ReadBounds) {
 
 const cursorOf = (place: unknown) => Buffer.from(JSON.stringify(place)).toString("base64url");
 
-const plain = { task: "greet", origin: "request" };
-const flow = { task: "greet", workflowId: "w1", workflowName: "Mornings", origin: "trigger" };
+const plain = { task: "greet", taskId: "t1", origin: "request" };
+const flow = { task: "greet", taskId: "t1", workflowId: "w1", workflowName: "Mornings", origin: "trigger" };
 
 withPostgres("the runs of saved tasks", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -37,7 +37,7 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     const at = Date.now() - 1_000;
     await world.storeAll({
       plain: { at, attributes: plain, completedAt: at + 5 },
-      other: { at: at + 1, attributes: { ...plain, task: "count" }, status: "ERROR" },
+      other: { at: at + 1, attributes: { ...plain, task: "count", taskId: "t2" }, status: "ERROR" },
       flowing: { at: at + 2, attributes: flow, status: "PENDING" },
       tested: { at: at + 3, attributes: { ...plain, test: true }, status: "ENQUEUED" },
     });
@@ -49,10 +49,13 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     expect(first.runs).toEqual([
       { ...plain, test: true, runId: "tested", status: "queued", rawStatus: "ENQUEUED", createdAt: at + 3 },
       {
-        ...{ task: "greet", workflow, origin: "trigger" },
+        ...{ task: "greet", taskId: "t1", workflow, origin: "trigger" },
         ...{ runId: "flowing", status: "running", rawStatus: "PENDING", createdAt: at + 2 },
       },
-      { ...plain, task: "count", runId: "other", status: "failed", rawStatus: "ERROR", createdAt: at + 1 },
+      {
+        ...{ ...plain, task: "count", taskId: "t2" },
+        ...{ runId: "other", status: "failed", rawStatus: "ERROR", createdAt: at + 1 },
+      },
     ]);
     expect(await listSavedRuns({ limit: 3, after }, { via })).toEqual({
       runs: [
@@ -61,6 +64,7 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     });
     const kept: readonly [ListSavedRunsParams, string][] = [
       [{ task: "count" }, "other"],
+      [{ taskId: "t2" }, "other"],
       [{ workflow: "w1" }, "flowing"],
       [{ origin: "trigger" }, "flowing"],
       [{ test: "true" }, "tested"],

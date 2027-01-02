@@ -22,6 +22,8 @@ export type ListSavedRunsParams = {
   status?: SavedRunStatus;
   /** Only the runs of the task with this name, as it was named when they were queued. */
   task?: SavedId;
+  /** Only the runs of the task with this ID, whatever it was named then. */
+  taskId?: SavedId;
   /** Only the runs of the workflow with this ID, whatever it was named then. */
   workflow?: SavedId;
   /** `true` for test runs only, `false` for the others only. */
