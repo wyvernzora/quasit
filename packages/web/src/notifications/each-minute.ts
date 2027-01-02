@@ -3,10 +3,23 @@ import { createStore, type Read, type Store } from "../saved/store.js";
 import { onAnotherHistory, workspace } from "../saved/workspace.js";
 
 const minute = 60_000;
+const isPageShown = () => document.visibilityState === "visible";
 
 export interface EachMinute<Value> extends Store<Read<Value>> {
   readonly refresh: () => void;
+  /**
+   * The same after something was changed: a read that goes on may be of what was before, so its answer is dropped.
+   * Answers whether it could be read and is shown, which it is not if this answer was dropped in turn.
+   */
+  readonly readAnew: () => Promise<boolean>;
 }
+
+/** What one read came to, with what was read `before` if it failed. */
+const outcomeOf = <Value>(load: () => Promise<Value>, before: () => Read<Value>): Promise<Read<Value>> =>
+  load().then(
+    value => ({ value }),
+    (error: unknown) => ({ ...before(), error: describe(error) }),
+  );
 
 /**
  * What is read as somebody begins to listen and then each minute, while the page is visible. The poll of the workspace
@@ -27,30 +40,28 @@ export function readEachMinute<Value>(load: () => Promise<Value>): EachMinute<Va
     set({});
   });
 
-  function readIfDue() {
-    const isDue = performance.now() - askedAt >= minute;
-    if (reading || !isDue || document.visibilityState !== "visible") {
-      return;
-    }
+  async function read() {
     askedAt = performance.now();
-    const asked = load().then(
-      value => ({ value }),
-      (error: unknown) => ({ ...store.snapshot(), error: describe(error) }),
-    );
+    const asked = outcomeOf(load, store.snapshot);
     reading = asked;
-    void asked.then(next => {
-      if (reading === asked) {
-        reading = undefined;
-        set(next);
-      }
-    });
+    const next = await asked;
+    if (reading !== asked) {
+      return false;
+    }
+    reading = undefined;
+    set(next);
+    return next.error === undefined;
   }
-
-  function refresh() {
-    if (!reading) {
-      askedAt = -Infinity;
-      readIfDue();
+  function readIfDue() {
+    if (!reading && performance.now() - askedAt >= minute && isPageShown()) {
+      void read();
     }
   }
-  return { ...store, refresh };
+  const refresh = () => void (reading ?? readAnew());
+  async function readAnew() {
+    askedAt = -Infinity;
+    reading = undefined;
+    return isPageShown() && read();
+  }
+  return { ...store, refresh, readAnew };
 }

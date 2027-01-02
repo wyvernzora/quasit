@@ -36,3 +36,29 @@ test("it is read at once and each minute while the page is visible, and a failed
   await vi.advanceTimersByTimeAsync(90_000);
   expect(load).toHaveBeenCalledTimes(3);
 });
+
+test("what was just changed is read anew, which is told, and the answer from before it is dropped", async () => {
+  savedApi({});
+  const page = { visibilityState: "visible" };
+  vi.stubGlobal("document", page);
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { readEachMinute } = await import("../../src/notifications/each-minute.js");
+  const before = Promise.withResolvers<string>();
+  const load = vi.fn(() => Promise.resolve("after")).mockReturnValueOnce(before.promise);
+  const store = readEachMinute(load);
+  onTestFinished(store.subscribe(() => undefined));
+  const dropped = store.readAnew();
+  const isRead = store.readAnew();
+  before.resolve("before");
+  expect(await isRead).toBe(true);
+  expect(await dropped).toBe(false);
+  expect(store.snapshot()).toEqual({ value: "after" });
+  expect(load).toHaveBeenCalledTimes(3);
+  page.visibilityState = "hidden";
+  expect(await store.readAnew()).toBe(false);
+  page.visibilityState = "visible";
+  load.mockRejectedValueOnce(new Error("offline"));
+  expect(await store.readAnew()).toBe(false);
+});
