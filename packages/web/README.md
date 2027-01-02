@@ -662,9 +662,11 @@ scheme, host or port than the secret was given for, until the secret is typed ag
   next is sent, and the one before is not sent as another command any more.
 - The secret typed stays in its field until it is saved or the drawer is closed or left, so that no later
   save leaves it out unnoticed. It is in no store, log or address, and no table shows it.
-- Each refusal stands at its field, the first of which takes the focus, or by the buttons. If nobody knows
-  what came of a save, the drawer offers to ask again or to leave it. Once the drawer is left, it is given
-  up, with its request, and a toast says that it is not known whether it was saved.
+- Each refusal stands at its field, the first of which takes the focus, or by the buttons. One because
+  of workflows that are switched on and would break names them all, as the change is taken once they
+  are switched off, and gives the first reason. If nobody knows what came of a save, the drawer offers
+  to ask again or to leave it. Once the drawer is left, it is given up, with its request, and a toast
+  says that it is not known whether it was saved.
 
 A connection's page, `#connections/<id>`, or its name in place of the ID, has its state as a chip,
 **Edit** and **Delete**, its details and its tools: each with whether its server claims that it only reads,

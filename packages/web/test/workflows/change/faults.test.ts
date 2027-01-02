@@ -4,14 +4,26 @@ import { ApiError } from "../../../src/api/client.js";
 import { faultsOf, placed } from "../../../src/workflows/change/faults.js";
 
 const refused = (details: object) => new ApiError(422, "refused", "refused", { ...details });
-const nameOf = (id: string) => ({ mail: "mail", w2: "weekly" })[id];
+const nameOf = (id: string) => ({ mail: "mail", w1: "daily", w2: "weekly", t1: "find", t2: "sort" })[id];
 
 test.each([
   [{ reason: "malformed", pointer: "/changes/0/name" }, { name: "This is not valid." }],
   [{ rejections: [{ code: "schedule_invalid" }] }, "The expression or the time zone is not valid, or never comes due."],
   [
     { refusals: [{ code: "no_grant", kind: "connection", id: "mail", tool: "send", workflowId: "w2" }] },
-    "weekly: Tasks may not call send of mail.",
+    "Switch off weekly first. Tasks may not call send of mail.",
+  ],
+  [
+    {
+      rejections: [
+        { code: "unverified_task", kind: "task", id: "t1", workflowId: "w1" },
+        { code: "unverified_task", kind: "task", id: "t1", workflowId: "w2" },
+        { code: "blocked_task", kind: "task", id: "t2", workflowId: "w2" },
+        { code: "unverified_task", kind: "task", id: "t2", workflowId: null },
+      ],
+    },
+    "Switch off daily and weekly first. Not all of find could be checked. 1 more reason. " +
+      "The task told about failures: Not all of sort could be checked.",
   ],
   [{ rejections: [{ code: "of_tomorrow" }] }, "The server refused this: of_tomorrow"],
 ])("%j is told in words, at its field if it has one", (details, told) => {

@@ -1,6 +1,7 @@
 import type { Rejection } from "@quasit/api/internal";
 
 import { ApiError, describe } from "../../api/client.js";
+import { counted } from "../../notifications/words.js";
 import { live } from "../../saved/members.js";
 import { settings } from "../../saved/settings.js";
 
@@ -67,6 +68,8 @@ export interface Fault extends Partial<Omit<Rejection, "code">> {
   readonly code: string;
   /** The part of the request at fault, where the server could not read it. */
   readonly pointer?: string;
+  /** Another workflow that is switched on and would break, which the server allows once it is switched off. */
+  readonly broken?: string;
   readonly text: string;
 }
 
@@ -81,7 +84,7 @@ export function liveName(id: string) {
   return (named ?? connections.find(({ connectionId }) => connectionId === id))?.name;
 }
 
-/** Why a command was refused, a reason each, and before it the workflow that it would break, if that is another one. */
+/** Why a command was refused, a reason each, with the workflow that it would break, if that is another one. */
 export function faultsOf(error: unknown, nameOf = liveName): readonly Fault[] {
   if (!(error instanceof ApiError)) {
     return [{ code: "", text: describe(error) }];
@@ -94,7 +97,9 @@ export function faultsOf(error: unknown, nameOf = liveName): readonly Fault[] {
     return found.map(one => {
       const broken = one.workflowId == null ? undefined : nameOf(one.workflowId);
       const text = sentence(one.code, one.id === undefined ? undefined : nameOf(one.id), one.tool);
-      return { ...one, text: (broken === undefined ? "" : broken + ": ") + text };
+      // The server's settings start the task that is told about failures, and no workflow does.
+      const told = one.workflowId === null ? "The task told about failures: " + text : text;
+      return { ...one, ...(broken !== undefined && { broken }), text: told };
     });
   }
   const text = reason === undefined ? describe(error) : sentence(reason);
@@ -107,11 +112,28 @@ export const reasonsOf = (error: unknown, workflowId: string) =>
     .map(({ text }) => text)
     .join(" ");
 
-/** The faults at the field that each is of, and the others in one line. */
+const listed = new Intl.ListFormat("en-GB");
+
+/** What to do about the workflows that a change would break, and why, where one reason stands for the others. */
+function switchOffTexts(faults: readonly Fault[]) {
+  const names = new Set(faults.flatMap(({ broken }) => broken ?? []));
+  const [reason, ...others] = new Set(faults.filter(({ broken }) => broken !== undefined).map(({ text }) => text));
+  return reason === undefined
+    ? []
+    : [
+        "Switch off " + listed.format(names) + " first. " + reason,
+        ...(others.length > 0 ? [counted(others.length, "more reason.", "more reasons.")] : []),
+      ];
+}
+
+/**
+ * The faults at the field that each is of, and the others in one line, which begins with the workflows that have to be
+ * switched off first.
+ */
 export function placed(faults: readonly Fault[], fieldOf: (fault: Fault) => string | undefined) {
   const errors: Record<string, string> = {};
-  const others: string[] = [];
-  for (const fault of faults) {
+  const others = switchOffTexts(faults);
+  for (const fault of faults.filter(({ broken }) => broken === undefined)) {
     const field = fieldOf(fault);
     if (field === undefined) {
       others.push(fault.text);
