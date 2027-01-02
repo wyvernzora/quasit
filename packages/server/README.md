@@ -1,127 +1,19 @@
 # @quasit/server
 
-The long-lived host for one workspace. It holds one [engine](../core/README.md) for the whole process
-instead of one per command, and it registers the task and connection drivers that every host uses.
-[Workflows](#workflows) start runs on the engine it holds, and the [HTTP API](#http-api) starts runs
-from outside the process and reads them back.
+The long-lived host of one installation. Its tasks, settings and runs are all in one Postgres database. It starts
+[durable runs](#durable-runs), polls sources, keeps schedules and serves the [HTTP API](#http-api) and the
+[web page](#web-page).
 
 ## Run the server
 
 ```sh
-quasit serve --workspace <path> [--ref <name>] [--memory] [--settings <file>] [--overlays] [--publish] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
 quasit serve [--hold] [--grace-seconds <n>] [--health-port <n>] [--api-port <n>]
-quasit list [--server <url>]
-quasit check [--server <url>] [--workspace <dir>] [--types <dir>]
-quasit run <task> [--server <url>] [--workspace <dir>] [--input <json> | --input-file <path>] ...
-quasit test [<task>...] [--server <url>] [--workspace <dir>]
-quasit settings export [--server <url>]
-quasit settings apply <file> [--server <url>]
-quasit publish --message <text> [--server <url>] [--workspace <dir>]
 ```
 
-The package's `quasit` executable has these commands. `serve`, described here, runs the
-server, for a workspace or, without `--workspace`, for the [tasks that are saved in a database](#serve-saved-tasks). `list`, `check`, `run`, `test`, `settings` and `publish` are the [client's](../client/README.md): `list` asks a running server's
-[HTTP API](#http-api) for everything its workspace can call, `check` asks it to check its
-workspace, `run` starts a [test run](#test-runs) and waits for it, `test` replays the saved
-cases, `settings` exports or applies the [settings document](#settings) and `publish`
-[publishes](#publish-a-draft) a checkout's changes, and none loads the server or the inference driver, which only `serve` imports. From a built checkout, run it
-as `node packages/server/dist/main.js serve ...`. The server writes
-nothing under its `--workspace` unless `--publish` lets it, so without it the workspace can be read-only. Without `--ref` it is a working tree, which the server
-only reads. With `--ref` it is
-a git repository and the server [runs a commit](#run-a-commit) of it. `--grace-seconds` is a whole
-number of seconds, at most 2147423, and defaults to 25. `--health-port` turns on the [health check](#health-check) and `--api-port` the
-[HTTP API](#http-api). `--overlays` lets a request to the API carry an overlay, changed task files
-that the server loads in place of the workspace's for that request alone; without it a request that
-carries one is refused before anything is loaded. `--publish` lets the
-server keep a [draft](#drafts) of changed task files on its deployed commit and
-[publish](#publish-a-draft) it as commits on its branch, so it needs `--ref`, and
-`--ref` must then name a local branch, such as `main`, `refs/heads/main` or a `HEAD` that is on a
-branch. The branch is resolved once, at start-up, which runs its commit when no deployed commit is
-stored, and every later [pull](#pull-a-newer-commit) follows it: a `HEAD` or another symbolic ref
-that then points at another branch changes nothing until the next start. A tag, an object name or a detached `HEAD` fails
-start-up with `--publish moves a branch, and --ref "<name>" names none`, and a `--ref` that names
-no commit fails as it does without `--publish`, with `Not a commit: "<name>": …`.
-`--settings` stores a
-[settings file](#settings) at start-up and needs `--memory`. No command, any other command, and for `serve` an unknown flag, a repeated
-flag, a bad value, a value that starts with `--`, `--publish` without `--ref` or an option of the one kind of server beside one of the other
-print the usage of `serve` to stderr and exit with status 2.
+`serve` is the one command of the package's `quasit` executable. From a built checkout, run it as
+`node packages/server/dist/main.js serve ...`. Any other arguments print the usage to stderr and exit with status 2.
 
-Run history, workflow state, [leases](#leases) and [key-value entries](#key-value-store) are kept in
-one of two places, and the server writes no file for any of them:
-
-- With `DATABASE_URL` set to a Postgres connection string, in that [database](#database). Workflow
-  cursors, leases, key-value entries and run history survive a restart.
-- With `--memory`, in memory. All are lost when the process ends, so this suits a dry run.
-
-Give exactly one. Without either, or with `DATABASE_URL` empty and no `--memory`, start-up fails
-with `Set DATABASE_URL to keep run history in Postgres, or pass --memory to keep it in memory until
-the server stops`. With both it fails with `DATABASE_URL and --memory both choose where run history
-is kept: give one`.
-
-The command writes one JSON object per line to stdout. At start-up it prints
-`{"level":"info","msg":"ready","workspace":"/abs/path","tasks":1,"workflows":0,"history":"memory"}`,
-where `tasks` counts the tasks found at start-up, 0 for a [workspace that does not load](#a-workspace-that-does-not-load), `workflows` the enabled [workflows](#workflows) of the
-[settings](#settings), broken ones included, and `history`
-says where run history is kept: `postgres` or `memory`. With `--overlays` the line also carries
-`"overlays":true`, and without it has no `overlays`, so overlays are off. With `--publish` it carries
-`"publish":true` in the same way. With `--ref` the line also carries `ref`, as
-given, and `commit`, the full object name of the [deployed commit](#deploying), or of the commit
-start-up read when its files do not load. A start-up failure prints a
-`{"level":"error","msg":"start-up failed",...}` line and exits with status 1. The line carries a
-message only when Quasit wrote it, such as a field path in a
-[settings file](#settings). A workflow that does not fit the tasks fails nothing: it is
-[broken](#broken-workflows), and the server starts with the others. Nor do the workspace's
-files: a workspace that does not load starts with no tasks. Any other failure, for example from the inference driver or the
-filesystem, is named by its stage and its error code, such as `EACCES`. A message quotes no value
-from the workspace files except names: the keys each format defines, connection names that pass
-the name rule, task names and the secret name under `secret`, so never put a secret
-where a name belongs. An unknown key or a connection name that breaks the rule is reported by the
-path of the object that holds it, never by itself.
-
-### A workspace that does not load
-
-Start-up fails only for what the API could not repair: a wrong option, a `--settings` file
-included, a workspace directory or git repository that cannot be opened, a ref that names no commit,
-a deployed commit the repository does not hold, a database or a port that cannot be opened. It never
-fails for what lies under the workspace. When the tasks do not load, because the catalog refuses a
-file or a mount or task name is [taken](#mounted-tasks) by the server's own tools, or because a
-file, a directory or a git object under the workspace cannot be read, such as `tasks/` or a task
-file without permission or a missing or corrupt git object, the server goes on with no tasks. The workspace is
-one unit, so one broken task leaves every task out. `GET /settings` and a successful `PUT /settings`
-then list first in `problems`
-`{ "path": "/workspace", "code": "workspace_invalid", "message": "<the refusal>" }`, where the message
-is the catalog's: it names the file by its path from the workspace root, or at a commit as
-`<first 12 characters of the commit>:<path>`, and can quote a key or a name from a file. When git
-failed to read the repository, as for a missing or corrupt git object, the message is
-`The repository could not be read` instead, with nothing of what git said. The server
-logs one `{"level":"error","msg":"workspace broken","code":"workspace_invalid","message":...}` line
-when the workspace stops loading, and none while it stays so. Over no tasks the rules of the settings
-give the rest: every enabled workflow is [broken](#broken-workflows) and starts nothing, the
-[failure task](#failure-notification) is broken and nothing is notified, and a run, a check or a
-listing of the contracts or the files fails by itself with the catalog's refusal, while
-[`GET /tasks`](#http-api) names each directory whose own task does not load beside the tasks that do. Over a repository git could not read, a run and
-the contracts are refused as `400` `invalid`, and what reads the repository again (a check, the files,
-the tasks, a task's history) is `503` `unavailable`. A settings write is weighed over no tasks too: an
-enabled workflow or a failure task that is new or changed is refused as naming an unknown task, so is
-a new or changed connection that cannot be used, and everything else is stored.
-
-The tasks are loaded again wherever the settings are worked out over them. A server that runs a
-commit loads them at start-up and at each [pull](#pull-a-newer-commit). A first start whose commit
-does not load does not store it as the deployed commit, so the next start resolves the ref again; a
-stored commit that stops loading stays stored. `POST /pull` loads what the ref names then, the same
-commit included: one that loads is deployed with no restart, and one that does not is refused and
-changes nothing. Over a working tree the tasks are read again for every run, so a run
-works as soon as the files are right, and the settings are worked out again at the next settings
-write that is checked against the tasks, stored or refused as `invalid`. A
-tree that stops loading while the server runs is found at the next of these in the same way.
-
-## Serve saved tasks
-
-Without `--workspace`, `serve` opens a [server of saved tasks](#opening-of-a-server-of-saved-tasks): its tasks, settings
-and runs are all in one database, and nothing of it is read from a directory. Give it a database of its own, which no
-server of a workspace has used.
-
-Make the key once, for as long as the database lives:
+Give the server a database of its own. Make the key once, for as long as the database lives:
 
 ```sh
 (umask 077 && set -C && openssl rand -base64 32 >quasit.key)
@@ -137,17 +29,52 @@ quasit serve --health-port 8080 --api-port 8081
 - `DATABASE_URL` and `QUASIT_ENCRYPTION_KEY` are required. The [key](#secrets) is the base64 of 32 random bytes. Keep a
   copy of it apart from the database: without it no stored secret and no record of a run can be read again.
 - `--hold` carries out no run, so that an operator can [look first](#while-the-runs-are-held).
-- `--grace-seconds`, `--health-port` and `--api-port` are as with a workspace, and so is `QUASIT_AUTH_PATH`. Without
-  `--api-port` nothing serves the API. Without `QUASIT_AUTH_PATH` nobody can
-  [sign in to a provider](#sign-in-to-a-provider).
-- The API's port has the [operations on saved tasks](#api-of-saved-tasks-and-cases), behind the
-  [same two checks](#http-api). If the server asks for a [token](#behind-a-proxy-that-signs-who-asks), the check of that
-  takes the place of the one of the `Host`. The other operations of the [HTTP API](#http-api), such as `/runs` and
-  `/tasks`, are `404`.
-- The [web page](#web-page) goes by these operations.
+- `--grace-seconds` is how long runs may go on after the first signal. It is a whole number, at most 2147423, and 25
+  by default.
+- `--health-port` turns on the [health check](#health-check) and the [metrics](#metrics), and `--api-port` the
+  [HTTP API](#http-api) and the page. Port 0 picks a free one.
+- `QUASIT_AUTH_PATH` names the [credential file](../driver-inference/README.md#openai-codex-oauth) of the model
+  providers. Without it nobody can [sign in to a provider](#sign-in-to-a-provider).
 - There is no login. Whoever reaches the port may do everything, which is why it listens on `127.0.0.1` alone, unless
   the server is [behind a proxy](#behind-a-proxy-that-signs-who-asks) that lets people in.
-- `/metrics` has the [metrics](#metrics) that begin with `quasit_inference_`, and no count of runs.
+
+Three keys are derived from the one in the variable, by HKDF (RFC 5869) with SHA-256, no salt and a name for each use:
+`quasit secrets 1` seals the values of secrets, `quasit receipts 1` authenticates commands and `quasit runs 1` seals what
+runs are given, do and answer. The server does not notice at its start that a database was written with another key. It
+says `ready`, and then `connection not built` with `secret_unreadable` for each connection with a secret. A run of the
+other key that had not ended **fails for good** with `record_unreadable`, and one that had ended is answered
+`500` with `damaged_run`. Start with `--hold` after a change of the variable: no run is taken up then, and those
+lines and answers tell whether the key is the right one.
+
+Both ports are bound first, so a port that is taken fails the start before the database is opened. Until all is open
+they answer `503`, or `401` to a request of the API without the [token](#behind-a-proxy-that-signs-who-asks) that the
+server asks for. Then the log has `{"level":"info","msg":"ready","runs":"running",...}` with `healthPort` and `apiPort`,
+or with `"runs":"held"`. Each line of the log is one JSON object on stdout. A start that fails prints one
+`start-up failed` line that names what could not be opened, closes what it had opened and exits with 1.
+
+The server can hold its runs without `--hold`, [most often](#held-runs) after two starts within 15 minutes that did not
+stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then. Only
+`"runs":"held"` in the `ready` line and the `runs held` line with its `reason` tell it. If that is `failed_launches` and
+no run is to blame, start once with `--hold`, stop, and start without it. [Held runs](#held-runs) says what else to do.
+
+The first `SIGTERM` or `SIGINT` closes both ports and gives the runs the grace. The second ends the grace. A signal during
+the start is acted on once the server is open. What is cut off is [taken up or marked](#evaluated-runs) by the next start.
+The time in which the process has to end counts from the signal all the same, also if the start never comes to its end.
+
+| Status | When                                                                                                         |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| 0      | Everything was closed                                                                                        |
+| 1      | The start failed, a run did not stop, a part did not close, or the [lock](#one-server-per-database) was lost |
+| 1      | The process was not done 60 seconds after the grace, the second signal or a start that failed                |
+| 2      | The arguments were wrong                                                                                     |
+
+With 1 the process ends at once, whatever still goes on in it, but for the 2 seconds at most that a slow reader of its
+output has to take the last lines. A server that could not close everything keeps the lock
+until then, so no other server has the database while a tool of this one still runs. A second signal while a run goes on
+usually ends with 1, since that leaves the run no time to stop.
+
+A supervisor must wait longer than the grace and those 60 seconds before it kills the process: 90 seconds with the
+default grace of 25.
 
 ### Sign in to a provider
 
@@ -175,44 +102,6 @@ The other way is a file that is made elsewhere. Sign in on a host as the
 `0600`. The server finds it without a restart. Use each such file in one place only, since a refresh rotates its tokens and
 nothing locks the file. Mount its directory and not the file alone, since each change puts a new file in its place.
 
-Three keys are derived from the one in the variable, by HKDF (RFC 5869) with SHA-256, no salt and a name for each use:
-`quasit secrets 1` seals the values of secrets, `quasit receipts 1` authenticates commands and `quasit runs 1` seals what
-runs are given, do and answer. The server does not notice at its start that a database was written with another key. It
-says `ready`, and then `connection not built` with `secret_unreadable` for each connection with a secret. A run of the
-other key that had not ended **fails for good** with `record_unreadable`, and one that had ended is answered
-`500` with `damaged_run`. Start with `--hold` after a change of the variable: no run is taken up then, and those
-lines and answers tell whether the key is the right one.
-
-Both ports are bound first, so a port that is taken fails the start before the database is opened. Until all is open
-they answer `503`, or `401` to a request of the API without the [token](#behind-a-proxy-that-signs-who-asks) that the
-server asks for. Then the log has `{"level":"info","msg":"ready","runs":"running",...}` with `healthPort` and `apiPort`,
-or with `"runs":"held"`. A start that fails prints one `start-up failed` line that names what could not be opened,
-closes what it had opened and exits with 1.
-
-The server can hold its runs without `--hold`, [most often](#held-runs) after two starts within 15 minutes that did not
-stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then. Only
-`"runs":"held"` in the `ready` line and the `runs held` line with its `reason` tell it. If that is `failed_launches` and
-no run is to blame, start once with `--hold`, stop, and start without it. [Held runs](#held-runs) says what else to do.
-
-The first `SIGTERM` or `SIGINT` closes both ports and gives the runs the grace. The second ends the grace. A signal during
-the start is acted on once the server is open. What is cut off is [taken up or marked](#evaluated-runs) by the next start.
-The time in which the process has to end counts from the signal all the same, also if the start never comes to its end.
-
-| Status | When                                                                                                         |
-| ------ | ------------------------------------------------------------------------------------------------------------ |
-| 0      | Everything was closed                                                                                        |
-| 1      | The start failed, a run did not stop, a part did not close, or the [lock](#one-server-per-database) was lost |
-| 1      | The process was not done 60 seconds after the grace, the second signal or a start that failed                |
-| 2      | The arguments were wrong                                                                                     |
-
-With 1 the process ends at once, whatever still goes on in it, but for the 2 seconds at most that a slow reader of its
-output has to take the last lines. A server that could not close everything keeps the lock
-until then, so no other server has the database while a tool of this one still runs. A second signal while a run goes on
-usually ends with 1, since that leaves the run no time to stop.
-
-A supervisor must wait longer than the grace and those 60 seconds before it kills the process: 90 seconds with the
-default grace of 25.
-
 ### Behind a proxy that signs who asks
 
 [Pomerium](https://www.pomerium.com/docs/capabilities/getting-users-identity) lets people in and signs a short-lived JWT
@@ -228,8 +117,7 @@ route to the server, and these three variables of the server:
 With all three, the port of the API and the page listens on every interface, and answers nothing without a valid token.
 With none, it listens on loopback and everybody is `local`. With some of them, or one that is empty or has white space
 around it, such as the line end of a file, the server does not start. Nor does it with a URL that has a user name or a
-password, or that is not `https`, unless that is `http` to `127.0.0.1` or `[::1]`. A server with `--workspace` reads
-none of the three and stays on loopback. The `ready` line has `asksForToken`.
+password, or that is not `https`, unless that is `http` to `127.0.0.1` or `[::1]`. The `ready` line has `asksForToken`.
 
 - A request needs exactly one such header. Its token has to be signed by a key of the proxy, with `ES256`, `ES384`,
   `ES512`, `RS256` or `ML-DSA-44`, `-65` or `-87`, and has to have that `iss` and `aud`, an `exp`, an `iat` and a `sub`
@@ -263,134 +151,11 @@ a token was accepted. None has a token, a name or the value of a claim.
 | `token keys unavailable` | The keys could not be read, with the code of the system, of TLS or of `jose` in `error`, if it has one                                |
 | `token keys available`   | They were read again                                                                                                                  |
 
-## Run a commit
-
-With `--ref <name>`, `--workspace` names a git repository, bare or not, and the server runs exactly
-what one commit holds, the [deployed commit](#deploying). The first start resolves `<name>`, a branch,
-a tag or a full object name, to a commit, and every start reads every workspace file from the
-deployed commit's object store: `tasks/` and
-[`mounts.yaml`](#mounted-tasks) through the [catalog](../catalog/README.md#reading-a-commit). The working tree and the index are
-never read, so a repository whose working tree is dirty, half deleted or absent, as in a bare
-clone, gives the same server. The repository is read with the catalog's
-[hardened `git` calls](../catalog/README.md#git-repositories), so the `git` executable must be on
-`PATH`. Nothing contacts a remote. Without `--publish` the server never writes the repository; with
-it, only a [publish](#publish-a-draft) does, writing objects and moving the branch.
-
-Every start-up check applies to what was read from the commit
-unchanged, with the same messages: mount names and task
-names. A [failure task](#failure-notification) that names no task of the commit is broken, as it is
-over a working tree.
-
-Start-up fails, naming the cause, for a path that is not a git repository and a name that is not a
-commit, as in `Not a commit: "main": ...`. A commit whose tasks do not load
-[starts with none](#a-workspace-that-does-not-load), naming the file as
-`<first 12 characters of the commit>:tasks/<path>`. A shallow repository fails with
-`<path> is a shallow clone, and ancestry cannot be trusted in a shallow repository: the clone must be complete`,
-so clone without `--depth` and do not fetch with it.
-
-Every run then records the commit, which the run's trace and `GET /runs` [show](#http-api) as
-`commit`, and the `ready` line carries `ref` and `commit`. A branch that moves changes nothing while
-the server runs: runs started after the move still record and run the deployed commit.
-
-## Deploying
-
-With `--ref` the server remembers the commit it runs, the deployed commit, which a
-[pull](#pull-a-newer-commit) moves, and with `--publish` a [publish](#publish-a-draft) too, in its
-[key-value store](#key-value-store), under the key `commit` of the namespace `quasit/deployment`.
-The key-value tools take only a namespace that matches their pattern, which has no `/`, so no task
-can read or change this entry.
-
-At start-up, a store without the entry deploys the commit that `--ref` names then, or with
-`--publish` [the branch it names](#run-the-server), and, when its
-files load, stores it as the last step of start-up, once the engine, the metrics, the listeners and the marking of unfinished
-runs have succeeded. A start that fails before then stores nothing, so the next start resolves the
-ref again, and a write that fails fails start-up. A store with the entry runs that commit, even when
-the ref has moved since, so a restart never deploys a commit by accident. A stored commit that the repository
-does not hold fails start-up with
-`The deployed commit <first 12 characters> is not a commit in the repository`. With `--memory` the
-store starts empty, so every start deploys the commit the ref names. With a [database](#database)
-the entry survives a restart, and the server reads and writes it only on the connection that holds
-its lock, not through the pool of the key-value store. A server that has lost that connection
-therefore fails to write it with `unavailable`, and a write already sent dies with the connection,
-so the entry never names a commit after another server has taken the lock.
-
-### Pull a newer commit
-
-`POST /pull` on the [HTTP API](#http-api) deploys what the ref names now, or with `--publish` what
-the branch resolved at start-up names now, as the [API document](#api-document) describes the
-answers and the refusals. The route exists only with
-`--ref`; without it the path answers `404` `not_found`. It takes no input: send no body or `{}`,
-which JSON's own whitespace may surround, as `application/json` like every `POST`. Anything else,
-a body of only whitespace included, is answered `400` `invalid`. The server never
-contacts a remote, so something else, such as the [sidecar](#run-a-commit-from-a-sidecar), keeps the
-repository fetched. A pull holds the [workspace lock](#publish-a-draft) for as long as it runs, so
-a pull asked for while a pull or a publish runs is refused at once as `409` `workspace_busy`, and
-a write or a revert of the [draft](#drafts) is refused the same way. Pulls also run in one queue
-with [settings writes](#settings), and a settings write asked for while a pull runs waits for it,
-so neither is checked against a state the other is about to change.
-From inside the container:
-
-```sh
-docker exec quasit node -e 'fetch("http://127.0.0.1:8081/pull", { method: "POST", headers: { "content-type": "application/json" } }).then(r => r.text()).then(console.log)'
-```
-
-The pull is a gate. It takes these steps in order, and a refusal at any of them leaves the server
-exactly as it was:
-
-1. It checks again that the repository is not shallow and resolves the ref. A ref that names the
-   deployed commit is answered at once, with `changed: false`, unless that commit's files do not
-   load.
-2. It refuses a commit that does not descend from the deployed commit as `not_fast_forward`, so the
-   deployed commit only moves forward. The step is skipped only while the deployed commit's files do
-   not load and it is not stored, as after a first start on such a commit.
-3. It loads the whole candidate as start-up would: its tasks and mounts,
-   and the mount and task names, which must not take the name of a
-   [working connection](#connections). A candidate that does not
-   load is refused as `rejected`. So is a candidate that lacks the task a working
-   [failure task](#failure-notification) names, with the reason
-   `Unknown task at /settings/server/onFailure`, and one whose tasks would
-   [break](#broken-workflows) an enabled workflow that works now, with a reason that names the
-   workflow's ID and the rule, as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. A
-   failure task or a workflow that is already broken refuses nothing.
-4. It stores the candidate as the deployed commit. A store that fails refuses the pull as
-   `unavailable`, and nothing switches.
-5. It switches while running. Runs that start from then on, whoever starts them, read the
-   candidate's tasks and record its commit. A run in flight keeps the tasks it started with, its
-   nested calls included, and finishes on its own commit. The failure task and the workflows are
-   checked again against the candidate's tasks, so a broken failure task whose task the candidate
-   adds is notified from then on, and a broken workflow that the candidate fixes starts, as at start-up. A
-   workflow that was running goes on with its timer, its cursor and any poll in flight, and its next
-   poll and run read the candidate's tasks.
-
-A pull answers `200` with `{ "commit", "previous", "changed" }`: the deployed commit
-now, the one before and whether the pull deployed a commit. A pull of a deployed commit whose files
-did not load and now do answers `changed: true` with `previous` equal to `commit`. A refusal answers `{ "code" }`: `409` `not_fast_forward`, `409` `workspace_busy`, `422` `rejected` or `503`
-`unavailable`, and `503` `closed` once shutdown has begun. Like every answer of the API it carries
-no message. Each pull logs one line: `pulled` with `from`, `to` and the `tasks` and `workflows` it runs
-now, or `pull refused` at `level: "error"` with `code`, `from`, `to` when it is known
-and `reason`, a sentence that may name a file but never a secret or a value from
-the connections. A refusal other than `closed` or `workspace_busy` is also [reported](#failure-notification) as
-`pull refused`. A pull that was still reading the repository when shutdown began is refused as
-`closed` once it resumes, whether its candidate passed the checks or not.
-
-### Reset the deployed commit
-
-To deploy what the ref names at the next start instead, for example after the branch's history was
-rewritten on purpose or after `--ref` was pointed at another branch, stop the server, delete the
-entry and start it:
-
-```sql
-DELETE FROM quasit_kv WHERE namespace = 'quasit/deployment';
-```
-
 ## Run in a container
 
 The `Dockerfile` at the repository root builds an image of this package with only its production
 dependencies. The image runs `quasit serve` as the unprivileged `node` user, with `node` itself as
-PID 1, so `SIGTERM` from the container runtime reaches the server. It has no package manager. To
-[run a commit](#run-a-commit) it holds the `git` executable from Debian's package, copied without
-the package's helper programs, and no `ssh` client, so git has no HTTP or SSH transport. The server
-gives it no remote and forbids it every transport.
+PID 1, so `SIGTERM` from the container runtime reaches the server. It has no package manager.
 
 CI publishes the image of the last commit of each push to `main`, once it has passed, as
 `ghcr.io/wyvernzora/quasit:<commit>` with the whole hash, for `linux/amd64`. A newer push stops the run of the one
@@ -401,55 +166,32 @@ To build one yourself:
 ```sh
 docker build --tag example/quasit-server .
 docker volume create quasit-credentials
-docker run --detach --name quasit --stop-timeout 35 --read-only --tmpfs /tmp \
-  --volume "$PWD/my-workspace:/workspace:ro" \
+docker run --detach --name quasit --stop-timeout 90 --read-only \
   --volume quasit-credentials:/credentials \
   --publish 127.0.0.1:8080:8080 \
   --env DATABASE_URL --env QUASIT_ENCRYPTION_KEY \
   example/quasit-server
 ```
 
-The default command is `serve --workspace /workspace --health-port 8080 --api-port 8081`. It sets
-neither storage option, so pass `DATABASE_URL` with `--env`, or give a command that adds
-`--memory`. The database must be reachable from the container, for example on a Docker network
-that both containers join. It needs two mounts:
+The default command is `serve --health-port 8080 --api-port 8081`. The database must be reachable from
+the container, for example on a Docker network that both containers join. The one mount, `/credentials`,
+holds the provider credential file `auth.json`, which the server replaces at each refresh. A new named volume
+takes the owner and mode of the image's directory, `node` and `0700`.
 
-| Mount          | Holds                                                                                                      |
-| -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it unless it publishes, so mount it `ro` |
-| `/credentials` | The provider credential file `auth.json`, which the server replaces at each refresh                        |
-
-To [serve saved tasks](#serve-saved-tasks), replace the command and leave out the mount of `/workspace`. The stop timeout
-has to be longer than the grace and 60 seconds, so 90 with the default grace in place of 35:
+Unless the server is [behind a proxy](#behind-a-proxy-that-signs-who-asks), the API listens on the container's
+loopback interface only, so publishing port 8081 does not reach it. Call it from inside the container, which
+has `node` but no `curl`, or from a container that shares its network namespace with
+`--network container:quasit`:
 
 ```sh
-docker run --detach --name quasit --stop-timeout 90 --read-only --tmpfs /tmp \
-  --volume quasit-credentials:/credentials \
-  --publish 127.0.0.1:8080:8080 \
-  --env DATABASE_URL --env QUASIT_ENCRYPTION_KEY \
-  example/quasit-server serve --health-port 8080 --api-port 8081
+docker exec quasit node -e 'fetch("http://127.0.0.1:8081/v2/runs").then(r => r.text()).then(console.log)'
 ```
 
-A new named volume takes the owner and mode of the image's directory, `node` and `0700`.
-
-A server that [publishes](#publish-a-draft) writes its repository, so mount it read-write and owned
-by `node`. The catalog builds each commit's tree in a temporary index under the temporary directory,
-so with `--read-only` keep the tmpfs at `/tmp`: that is where it goes.
-
-The API listens on the container's loopback interface only, so publishing port 8081 does not reach
-it. Call it from inside the container, which has `node` but no `curl`, or from a container that
-shares its network namespace with `--network container:quasit`:
-
-```sh
-docker exec quasit node -e 'fetch("http://127.0.0.1:8081/runs").then(r => r.text()).then(console.log)'
-```
-
-Set the [secrets](#secrets) that the [connections](#connections) name through the API once the server
-runs. Pass a provider's API key, such as `OPENAI_API_KEY`, with `--env` or `--env-file`. `QUASIT_AUTH_PATH`
-is set to `/credentials/auth.json`. For OpenAI Codex, a server of saved tasks lets one
-[sign in on its web page](#sign-in-to-a-provider). The other way is to sign in on a host as the
-[driver describes](../driver-inference/README.md#openai-codex-oauth) and to copy the file into the
-volume, where it belongs to `node` with mode `0600`:
+Set the [secrets](#secrets) that the connections name through the page or the API once the server runs. Pass a
+provider's API key, such as `OPENAI_API_KEY`, with `--env` or `--env-file`. `QUASIT_AUTH_PATH`
+is set to `/credentials/auth.json`. For OpenAI Codex one can [sign in on the web page](#sign-in-to-a-provider).
+The other way is to sign in on a host as the [driver describes](../driver-inference/README.md#openai-codex-oauth)
+and to copy the file into the volume, where it belongs to `node` with mode `0600`:
 
 ```sh
 docker run --rm --interactive --volume quasit-credentials:/credentials --entrypoint sh \
@@ -463,114 +205,33 @@ the server cannot read does not stop start-up either, but until it is repaired e
 `provider`, one with an API key from the environment too. Otherwise only a run whose provider has no
 credentials does.
 
-The container runtime's stop timeout must exceed `--grace-seconds`, with room for cancellation and
-the history flush. Docker's default of 10 seconds is below the default grace of 25 seconds, so set
-`--stop-timeout 35` with `docker run`, `stop_grace_period: 35s` in Compose or
-`terminationGracePeriodSeconds: 35` in Kubernetes, and 90 in each of them for saved tasks.
+The container runtime's stop timeout has to be longer than the grace and the [60 seconds](#run-the-server) after
+it. Docker's default of 10 seconds is not. With the default grace set `--stop-timeout 90` with `docker run`,
+`stop_grace_period: 90s` in Compose or `terminationGracePeriodSeconds: 90` in Kubernetes.
 
 Port 8080 is the [health check](#health-check) and [metrics](#metrics). It listens on all
-interfaces of the container, and once start-up has completed it serves the constant `ok` and the
-metrics. The image's `HEALTHCHECK` asks it
-every second during the first 30 seconds until the container first reports healthy, then every 30
-seconds, so the container reports healthy only once start-up has completed. A command that drops
-`--health-port 8080` also needs `--no-healthcheck`.
-Publish the port only where a probe or a scraper from outside needs it, because whoever reaches it
-can read the task names and workflow IDs in the metrics.
+interfaces of the container. The image's `HEALTHCHECK` asks it every second during the first 30 seconds
+until the container first reports healthy, then every 30 seconds, so the container reports healthy only once
+start-up has completed. A command that drops `--health-port 8080` also needs `--no-healthcheck`.
+Publish the port only where a probe or a scraper from outside needs it.
 
 `build/container-smoke.sh <image>` checks an image with Docker, `curl` and `jq` and no model
-provider. It starts the server with `--memory` and with no storage option, then on a Postgres
-container on a network it creates: it runs a polled TypeScript workflow, reads the run through the
-API inside the container, checks that a second server on the same database is refused, and lists
-the run from a new server with `--read-only` for the root filesystem, the workspace mounted
-read-only and no writable mount but `/credentials`, so any other write would fail the run. That
-check makes no model request, so it does not show that one writes no temporary file: keep the
-tmpfs at `/tmp` shown above. Last, a server with `--ref` and `--publish`, a read-only root, that
-tmpfs and a repository volume it owns, publishes a draft with the image's own `git`, and the script
-checks that `GET /commit`, a run started afterwards and the branch name the new commit, with the
-publisher of the settings as its author.
-
-### Run a commit from a sidecar
-
-To run committed tasks in a container, keep a full clone beside the server, for example with a
-[git-sync](https://github.com/kubernetes/git-sync) sidecar on a shared volume, and serve it with
-`--ref`. The server never fetches, so the sidecar is what brings new commits, and the server runs one
-only once it is [deployed](#deploying). This recipe mounts the repository read-only and lets the
-sidecar move `HEAD`, so the server cannot [publish](#publish-a-draft) in it: a server that publishes
-owns its repository.
-
-```sh
-docker volume create quasit-repository
-docker run --rm --user 0 --volume quasit-repository:/repository --entrypoint chown \
-  example/quasit-server 65533:65533 /repository
-docker run --detach --name quasit-sync --volume quasit-repository:/repository \
-  registry.k8s.io/git-sync/git-sync:v4.8.1 \
-  --repo=https://git.example.com/workspace.git --ref=main --root=/repository --link=current \
-  --depth=0 --submodules=recursive --git-gc=off --period=60s
-docker run --detach --name quasit --restart unless-stopped --stop-timeout 35 --read-only \
-  --tmpfs /tmp \
-  --volume quasit-repository:/repository:ro \
-  --volume quasit-credentials:/credentials \
-  --env DATABASE_URL \
-  example/quasit-server serve --workspace /repository --ref HEAD --health-port 8080 --api-port 8081
-```
-
-- The sidecar runs as uid 65533 and cannot write a new named volume, which belongs to root, so the
-  `chown` hands the volume to it before it starts. The server's `node` user only reads the volume,
-  so the files the sidecar writes must be readable by it.
-- The recipe pins git-sync v4.8.1 and relies on that version's layout of its root directory: the
-  root holds the `.git` store, and its `HEAD` is moved to each synced commit. git-sync does not
-  promise that layout across versions, so check it before changing the tag.
-- `--depth=0` is required. The sidecar's default depth of 1 makes a shallow clone, which the server
-  [refuses](#run-a-commit).
-- `--workspace` names the sidecar's root directory, the one that holds `.git`, not its `current`
-  link, which points at a checked-out worktree.
-- `--git-gc=off` is required. By default the sidecar collects every commit that its ref no longer
-  reaches after each sync, so once the branch's history is rewritten the deployed commit is gone
-  from the store. The [pull](#pull-a-newer-commit) is then refused as `rejected` and not as
-  `not_fast_forward`, the next start fails because the deployed commit is not a commit in the
-  repository, and the [source](#http-api) of the runs of those commits answers `404`. With `off`
-  the sidecar runs no garbage collection and keeps every commit it has fetched, so its store only
-  grows.
-- A workspace that mounts a submodule needs `--submodules=recursive`, so that the submodule's
-  store holds the commit the workspace records. The sidecar keeps that store in the git directory
-  of the worktree of the commit synced last, under `.git/worktrees`, and removes it with the
-  worktree, whatever `--git-gc` says. An older commit of the submodule stays readable only while a
-  branch or tag of the submodule's repository reaches it. If the submodule's history is rewritten
-  and nothing there still reaches the old commits, the mounted tasks of every earlier workspace
-  commit are gone: the running server goes on with what it loaded, but on its deployed commit it
-  starts again [with no tasks](#a-workspace-that-does-not-load) until a pull loads the commit synced
-  last, and the source of earlier runs answers `500` when it is next loaded.
-- `--ref HEAD` names the commit synced last when it is read. To pin one instead, give a full
-  object name. A tag works only if the sidecar itself syncs that tag: its store holds no tags, only
-  `refs/heads/git-sync`, so any other tag fails as `Not a commit`.
-- Start-up fails until the sidecar has moved `HEAD` to its first commit, so start the server after that or give it a restart policy, as
-  `--restart unless-stopped` does above. git-sync also moves `HEAD` before it has fetched a changed
-  submodule and published the link, so a server started in that moment can find a mount whose
-  submodule commit has not arrived yet and start with no tasks; a pull or a restart then loads it.
+provider. It starts the server without a database and then on a Postgres container of its own, looks at the
+ready line, the ports, the page and the user, and saves a task through the API, which has to be found valid.
+Then it checks that a second server on the same database is refused, and that a new server with
+`--read-only` and no writable mount but `/credentials` still has the task.
 
 ## Database
 
-When the environment sets `DATABASE_URL` to a Postgres connection string, the server keeps run
-history, workflow state, [leases](#leases), [key-value entries](#key-value-store) and, with a key,
-[secrets](#secrets) in that database through [its store](#store), tested against
-Postgres 19. The ready line
-says `"history":"postgres"`, and workflow cursors, leases and key-value entries survive a restart.
+`DATABASE_URL` is a Postgres connection string. The server was tested against Postgres 19. It creates the tables that
+are missing at its start, so an empty database needs no preparation; the role needs the right to create tables and
+schemas in it. The database must use the UTF8 encoding, or start-up fails.
 
-The connection string is a secret, like the [secrets](#secrets) that the connections name. No log line,
-start-up message or API response quotes it or anything the database or `pg` reports: a database
-that cannot be reached or refuses the login fails start-up with `Could not open the database`, and
-a failed query is answered or logged by its code only.
-
-The database is opened before the engine, after the workspace files have been read, or with `--ref`
-before them, because it holds the [deployed commit](#deploying). At start-up
-the server applies the schema, eleven tables whose statements are idempotent, so an empty database
-needs no preparation; the role needs the right to create tables in it. The database must use the
-UTF8 encoding, or start-up fails with `The database encoding is not UTF8`. If a later start-up stage
-fails, the database is closed with everything else, and the server exits with status 1.
+The connection string is a secret, like those that the connections name. No log line, start-up message or API
+response quotes it or anything the database or `pg` reports: a failed query is answered or logged by its code only.
 
 Run one server per database. Start-up takes a session-level advisory lock on a dedicated
-connection, and a second server on the same database fails start-up with
-`Another server is using the database` and exits with status 1, without opening anything else or
+connection, and a second server on the same database fails its start and exits with status 1, without
 disturbing the first. A server that dies without closing its connection keeps the lock until the
 database notices: the lock session tells Postgres to drop a silent peer after about a minute, and
 until then a replacement is refused in the same way, so let the supervisor retry. Connect to
@@ -578,43 +239,21 @@ Postgres directly or through a pooler in session mode: through a pooler in trans
 session-level lock does not work, and two servers can both obtain it.
 
 If the lock connection is lost while the server runs, for example because the database restarted
-or the session was terminated, another server may take the lock, so this one can no longer assume
-it is the only writer. It logs `{"level":"error","msg":"database lost"}` once, stops at once as for
-a second signal, cancelling what is running, prints `stopped` and exits with status 1, so that a
-supervisor restarts it. A connection that ends cleanly is noticed at once. A silent network
+or the session was terminated, another server may take the lock. The server logs
+`{"level":"error","msg":"database lost"}` once, stops at once as for a second signal and exits with status 1, so
+that a supervisor restarts it. A connection that ends cleanly is noticed at once. A silent network
 partition is noticed after about 20 seconds of failed keep-alive probes. Until then the server
 still writes through its other connections, so if the database released the lock sooner, as when
 it ended the session during the partition, another server can be writing too for up to about
 those 20 seconds.
 
-Start-up marks unfinished runs as interrupted as its last step but one, on the lock connection;
-the last stores the deployed commit when none is stored and its files load, and a start-up that fails there has marked
-the runs and never reports them. If that
-connection was lost earlier in start-up, for example while the inference driver was opening, the
-marking fails and marks nothing, so a server that has taken the lock meanwhile keeps its runs.
-Start-up then fails with `Lost the database lock`, or with `Database request failed` if the
-connection went silent instead, and the server exits with status 1 without printing `ready`,
-starting a workflow or answering an API request or a health probe with anything but `503`.
-
-A database that fails while the lock connection survives is not fatal. Each statement is bounded
-by a 5-second statement timeout, which the client backs with its own a second later, and a new
-connection by a 5-second connection timeout. Parameters in `DATABASE_URL` take precedence, so
-`statement_timeout` or `query_timeout` there changes these bounds or, with `0`, breaks them, as
-the [store](#timeouts) describes. A write that fails with the
-client's timeout may still be applied by the database later, since giving up does not cancel a
-statement already sent: a run or event reported as failed may be in history, and an older workflow
-cursor can be stored after a newer one, so a source must tolerate seeing items again. A run whose
-history cannot be written fails or is refused as with any history store, `GET /runs` answers
-`503` `unavailable`, and a workflow whose state cannot be read or written logs `poll failed` with
-`internal` and ticks again at its next interval.
-
-At shutdown the database closes last, after the engine has drained and the connections have
-closed, so cancelled runs and notifications record their outcomes.
+A database that fails while the lock connection survives is not fatal. Parameters in `DATABASE_URL` take
+precedence over what the server sets, so `statement_timeout` or `query_timeout` there changes its
+[time limits](#timeouts) or, with `0`, breaks them. At shutdown the database closes last.
 
 ## Saved tasks and cases
 
-`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. Only a
-[server of saved tasks](#serve-saved-tasks) uses it. A
+`src/saved/save/` keeps tasks and their test cases in Postgres as versions that never change. A
 text that an author writes is stored as the bytes that were sent. It need not be right: a version with a broken text
 is saved, so that a later edit can repair it. The result names a field that is blank or has a fault in its JSON, but
 never `source`. The preparation tells the rest, such as a `source` that does not compile, a schema whose type is not
@@ -669,9 +308,8 @@ call to be made.
 
 ### API of saved tasks and cases
 
-`savedApi` in `src/api/saved/app.ts` answers these operations. Only a
-[server of saved tasks](#serve-saved-tasks) has them. They are marked `x-internal` in the API document, so the
-`GET /openapi.json` of a server with a workspace leaves them out.
+`savedApi` in `src/api/saved/app.ts` answers these operations. The
+[API document](../api/openapi.yaml) has the parameters, bodies, answers and refusals of each.
 
 | Operation                                      | Answers                                                                                 |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -796,12 +434,12 @@ call to be made.
   are those of the connection that the settings had as the request came: what another one answers that is installed
   meanwhile is not told. One that is not installed yet, as right after a change, is `seen` or `unknown`.
 - A zero keeps its sign in both directions. Read and write these bodies with the functions of
-  `@quasit/api/internal`, since `JSON.stringify` alone drops it.
+  `@quasit/api`, since `JSON.stringify` alone drops it.
 
 ## Preparation of saved tasks
 
 `src/saved/prepare/` turns a version of a task that is stored in Postgres into what a run executes, and
-keeps it. Only a [server of saved tasks](#serve-saved-tasks) uses it.
+keeps it.
 
 `PreparationCoordinator` is given `decide` of the stores, reads of the same database and `prepare` of a
 `TaskPreparer`, which compiles in a process of its own. `prepare` takes the ID of a snapshot and the IDs of
@@ -932,8 +570,7 @@ they do not, each of them has the finding `incompatible`, whatever is mocked, an
 compared with an interface.
 
 With `// @ts-nocheck` a source turns off the check of its own code, its calls of tools included, as `as any` does for
-one expression. Only its default export is then still held to its contract. `POST /check` of the
-[HTTP API](#http-api) does the same.
+one expression. Only its default export is then still held to its contract.
 
 ### Limits
 
@@ -1036,8 +673,7 @@ locked.
 
 `openSavedServer` in `src/server/saved/open.ts` opens all that the sections from [Saved tasks and
 cases](#saved-tasks-and-cases) to [Notices of failures](#notices-of-failures) describe, with what reads and
-deletes the runs, and answers `api`, `runs`, `lost` and `close`. [`quasit serve` without a
-workspace](#serve-saved-tasks) calls it. A server with a workspace opens none of it.
+deletes the runs, and answers `api`, `runs`, `lost` and `close`. [`quasit serve`](#run-the-server) calls it.
 
 It is given the URL of the database, the key of the receipts, that of the secrets and those of the sealed records, the
 log, the grace of a shutdown, whether to hold the runs, and what opens the one inference driver. Since an opening can
@@ -1139,8 +775,7 @@ resolves. A poll that goes on is ended and stays undecided, which the next openi
 ## What a run of saved versions was made from
 
 A durable run has one argument, which is sealed. `src/saved/read/` proves that the argument and the saved versions
-of a run are those that it was admitted with, before a source is shown or a task of the run begins. Only a
-[server of saved tasks](#serve-saved-tasks) opens it.
+of a run are those that it was admitted with, before a source is shown or a task of the run begins.
 
 `RunSelectors` in `src/durable/admission/selectors.ts` says what an admission selected: the epoch and the origin, the
 activation or the rules and the case of a test, the settings, the snapshot with the digest of its members, the
@@ -1428,8 +1063,7 @@ what occupies the workflow. A run that waits for a gate that [may never open](#i
 The settings of saved tasks are the workflows, the connections and the rules for every run. They are stored as one
 version that never changes, and an activation makes one version live together with a snapshot of the tasks.
 `src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Only the
-[operations on saved tasks](#api-of-saved-tasks-and-cases) call them, and a server with a workspace goes by
-[its own settings](#settings).
+[operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
 
 A request has up to 200 changes, each of another thing, and names the activation that its sender saw:
 
@@ -1442,8 +1076,7 @@ A request has up to 200 changes, each of another thing, and names the activation
 
 The `setId` of a workflow is that of one of the [sets](#saved-tasks-and-cases), which tasks are in too, and it is in the
 default set without one. One that is not there is rejected as `workflow_set`. Nothing that a workflow does goes by its
-set, and no two workflows of a set have one name, letter case ignored. The settings of a server with a workspace have a
-[`folder`](#settings) instead.
+set, and no two workflows of a set have one name, letter case ignored.
 
 The value of a secret has at most 8,192 characters, settings have at most 1 MiB, and `maxBytes` is at most the
 67,108,864 that a durable run can have. A request is told apart by its ID like a save, and its receipt is bound to the
@@ -1705,9 +1338,7 @@ publication and is. It never puts two together, and a full check that nobody acc
 ## Progress of polls
 
 `src/store/polls/` keeps how far a source was read, and decides every poll once.
-[What carries out a poll](#how-a-poll-is-carried-out) calls it in a [server of saved
-tasks](#opening-of-a-server-of-saved-tasks). The [workflows](#workflows) that are served keep their cursor in the
-trigger store as before. It has two tables:
+[What carries out a poll](#how-a-poll-is-carried-out) calls it. It has two tables:
 
 | Table                 | What it holds                                                                                       |
 | --------------------- | --------------------------------------------------------------------------------------------------- |
@@ -1760,7 +1391,9 @@ request.
    whose connections are being installed, until that is done.
 2. **The poll is reserved**, unless it was stopped before. If nobody knows whether that was committed, the lock of the
    database is lost with it, and the source is not asked. The next server lets go of a reservation that arrived.
-3. **The source** is evaluated, with the settings of the producer and the cursor as its input. It is not a run: nothing
+3. **The source** is evaluated. Its input is `{ settings, cursor? }`: the settings of the producer, and the cursor that it
+   returned last, if there is one. Its output is `{ items: [...], cursor? }`, and the run of the target gets the fixed
+   input of the workflow with all `items` of the one poll. It is not a run: nothing
    it does is recorded, it is in no history, and nobody evaluates it a second time. What it does passes
    [the same checks](#a-check-before-each-request) as what a run does, with the poll as the owner: each request, each
    [local write](#local-writes) and each charge for a [model](#requests-to-models). Its time is that of the limits of its
@@ -1836,12 +1469,15 @@ The same reason is told anew for another timer, and after a poll took place. Ope
 the installation of what is live and the host of the runs, and close it before them. `close` asks for nothing more, stops
 the polls that go on and resolves once nothing of them does.
 
+The cursor is stored with the decision, so a run that was queued and then fails does not get its items again. A source
+therefore has to find unfinished items by itself, for example by a [lease](#leases) that expires, and to tolerate an item
+that it has given before.
+
 ## Decisions of schedules
 
 `src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only [the
 schedules of saved workflows](#schedules-of-saved-workflows) and [the entry of a
-run](#what-a-run-occupies-of-its-workflow) call it, in a [server of saved tasks](#serve-saved-tasks). The
-[workflows](#workflows) of a workspace keep the next time of a schedule in memory, and store nothing of it. It has two tables, and
+run](#what-a-run-occupies-of-its-workflow) call it. It has two tables, and
 `discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
 
 | Table                      | What it holds                                                                            |
@@ -1905,10 +1541,37 @@ Open it after the installation of what is live, the host of the runs and the fir
 [check of the live code](#checks-of-live-code-after-a-release), and close it before the installation. `close` decides
 nothing more and waits for what is being prepared or decided.
 
+### What a schedule names
+
+The run of a slot gets the fixed input of the workflow and `{ "items": [{ "scheduledAt": "2027-01-01T08:00:00.000Z" }] }`,
+which is the time that the expression names, in UTC, and not the moment at which the run was queued. So the input schema
+of its task has to declare `items`, as that of any workflow does.
+
+`timezone` is a zone name that the runtime knows, such as `Europe/Stockholm`, and `UTC` if none is given, whatever the
+zone of the machine. `cron` is five fields, minute, hour, day of month, month and day of week, or one of the
+nicknames `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`.
+A workflow is broken by an unknown or empty zone, by an expression with another number of fields or with a `:`, by one that the cron
+library rejects and by one that never matches, such as `0 0 31 2 *`. The fields take numbers,
+ranges, lists, steps, `*`, and month and day names. When both the day of month and the day of week
+are restricted, a day that matches either one runs, as in Vixie cron, and a `+` before the day of
+week, as in `0 9 1 * +MON`, requires both instead. `L` (last), `W` (nearest weekday) and `#` (nth
+weekday of the month) are accepted too, as in `0 9 L * *`, `0 9 15W * *` and `0 9 * * MON#1`.
+
+Changes to daylight saving time follow Vixie cron. An expression whose minute and hour fields hold
+no `*` and no step, such as `30 2 * * *` or `30 2,14 * * *`, runs a time that the clocks skip at the
+first minute after the gap, on the same day: in `America/New_York` on 14 March 2027 both run at
+03:00 local time instead of 02:30. When the expression also names that first minute, the two are
+one run: `0 2,3 * * *` runs once that night, at 03:00. A time that happens twice when the clocks go
+back runs once, at its first occurrence: `30 1 * * *` runs at 01:30 EDT on 7 November 2027 and not
+again at 01:30 EST.
+An expression with `*` or a step in its minute or hour field, such as `*/20 * * * *`, runs at the
+times that exist: none in the skipped hour, and on both passes through the repeated hour. Where a
+gap ends at midnight, as in `America/Nuuk` on 30 March 2024, no minute after it is left on that day,
+so `30 23 * * *` does not run that day.
+
 ## Notices of failures
 
-`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. Only a
-[server of saved tasks](#serve-saved-tasks) opens it, and not the [failure notification](#failure-notification) of a workspace. `quasit_failure_event` keeps
+`src/runs/notices/` decides once, for each failure, whether a run of the failure task tells of it. `quasit_failure_event` keeps
 each failure with its time, its code, its IDs and the names that the notice says, as they were then. It keeps no message
 of an error, input, cursor or credential. `quasit_notice` keeps what was decided, and a failure without a row there is
 pending.
@@ -1951,7 +1614,18 @@ A decision is final: `admitted`, `dismissed` or `suppressed`, which is because t
 it is the one that failed (`failure_task`). No failure is stored for a test or for a run that told of a failure, so look
 for a failed notification among the runs. `notification` only guards against one whose origin was not known.
 
-Four things differ from the served notifier:
+The input of the run of the failure task is one of these, and nothing else is told:
+
+```text
+{ "event": "run failed", "task": "<task>", "runId": "<run ID>", "code": "<error code>", "workflow": "<workflow ID>", "name": "<workflow name>" }
+{ "event": "run interrupted", "task": "<task>", "runId": "<run ID>", "workflow": "<workflow ID>", "name": "<workflow name>" }
+{ "event": "run refused", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<error code>" }
+{ "event": "source failing", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "source": "<source task>", "code": "<error code>" }
+{ "event": "workflow broken", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<error code>" }
+{ "event": "connection broken", "name": "<connection name>", "code": "<error code>" }
+```
+
+`workflow` and `name` of the first two are there only if a workflow started the run.
 
 - A source that fails is told of even if its workflow starts the failure task, but not if it is the failure task.
 - A run that an operator stopped is not told of.
@@ -1961,8 +1635,8 @@ Four things differ from the served notifier:
 ## Durable runs
 
 `src/durable/` runs work on [DBOS Transact](https://docs.dbos.dev), a durable execution library that keeps
-its journal in Postgres, so that a run outlives the process that started it. The runs
-of a [server of saved tasks](#serve-saved-tasks) go through it, and those of a workspace do not.
+its journal in Postgres, so that a run outlives the process that started it. All runs
+of the server go through it.
 
 `openDurableRuns` launches the library on a database, unless it [holds the runs](#held-runs) instead.
 It is given one function, the body of every run, which gets the run's ID and its input, a string, and
@@ -1984,8 +1658,7 @@ is none. A process has the library open once at a time.
   nothing if there is none. One that has succeeded or failed is left as it is. A step that is
   executing goes on to its end, and the run executes none after it. `cancel` and the lists leave alone
   what another application keeps in the same database; `start` and `result` go by the ID alone.
-- `engineEpoch` says what an unfinished run can be replayed by, and does not depend on the commit of
-  the tasks. A process executes only runs of its own epoch. `listOtherEpochs` lists the unfinished
+- `engineEpoch` says what an unfinished run can be replayed by. A process executes only runs of its own epoch. `listOtherEpochs` lists the unfinished
   runs of the others, which stay as they are for a process of theirs, except that the library
   cancels a run whose timeout has passed whatever its epoch. The queue's settings are stored once,
   for every epoch, and each launch writes its own: two processes running at once would both follow
@@ -2184,13 +1857,11 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 
 ### Admission
 
-`admitRun` answers the envelope that a run is to be started with: the task, its input, the plan of a test
-run and the workspace it was admitted from. It reads the workspace once and stores the root and every
-task that it reaches, each revision once, in the table `quasit_task_revisions` of the server's database.
-The envelope lists those revisions, so the run keeps its tasks when the workspace changes or its
-repository is gone. With each it has the SHA-256 of the task's JSON text as admission wrote it, not as a
-row that was there already has it. For a test run with an overlay it stores the tasks as the overlay made them, and the
-envelope holds the overlay's digest rather than its files.
+`admitRun` answers the envelope that a run of an open durable host is to be started with, which only the tests use. A
+[run of saved tasks](#starts-of-runs-of-saved-tasks) has an argument of its own, and the terms, the plan and the grants
+below in the same form. The envelope has the task, its input and the plan of a test run. It stores the root and every
+task that it reaches, each revision once, in the table `quasit_task_revisions`, and lists those revisions. With each it
+has the SHA-256 of the task's JSON text as admission wrote it, not as a row that was there already has it.
 
 The envelope also holds the run's seven [limits](../core/README.md#run-budgets-and-cancellation): core's
 defaults with the ceilings that the caller gives over them, as they were at admission, so that every
@@ -2221,10 +1892,10 @@ one to a name that no task, tool or source has, unless the run is a test, which 
 answers the call. `refuseOtherTerms`
 refuses terms that are not exactly those of the run's tasks.
 
-The plan of a test run is copied, checked and brought to one form before the workspace is read, and checked
+The plan of a test run is copied, checked and brought to one form before the tasks are read, and checked
 again when the envelope is opened. It has two members and no other: `live`, the targets that it lets the run
 call, and `answers` by target, at most one of each without an `input`. Every target is one exact name of up to
-1,024 characters. A pattern such as `kv/*`, which the served engine takes, is refused, so what a run may do can
+1,024 characters. A pattern such as `kv/*` is refused, so what a run may do can
 be read from its envelope. A refusal does not repeat what the plan says.
 
 Whoever starts a test run can consent to real model requests with `modelGrants`, beside the plan and never in
@@ -2245,7 +1916,7 @@ provider that tells none. A run that is no test is charged in the same way, with
 `maxTokens` in place of a grant. Core refuses by these first, so the rows never stop such a run. They tell what it may
 have spent, also if it was interrupted.
 
-A request that is refused stores nothing. Refused are an overlay without a test plan, an unknown task, a
+A request that is refused stores nothing. Refused are an unknown task, a
 `maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
 more than that: the run's records could not be sure to hold them. So is an envelope that
 [could not be sealed](#durable-journal-records), above all for the size of its test plan. A run is also
@@ -2354,7 +2025,7 @@ check of its owner`. A check that fails for any other reason ends the run as `in
 
 ### A check before each request
 
-The drivers of durable runs are not those of the served engine. `guardedDrivers` in
+`guardedDrivers` in
 `src/durable/discovery/sending/drivers.ts` has each request wait, once its socket is ready and before its first byte,
 for a check of its own, and asks once more in the same turn in which the request is sent. `openDurableHost` takes no
 other connections than those that `guardedHolder` makes with these drivers.
@@ -2520,8 +2191,6 @@ has the run afterwards.
   write again. A lease is neither renewed nor given back when the run ends, however it ends.
 - **Times to live** count by the database's clock, from when the change stopped waiting. `kv/get` and `kv/list`
   still tell what has expired by the server's clock.
-- **The leases are not those of other runs**: durable runs keep theirs in `quasit_lease_acquisitions`, and the
-  served engine in `quasit_leases`, so neither sees what the other claimed. The key-value entries are the same.
 
 The host is given `changes`: a pool of sessions on the database that has the runs, and a function that locks
 what grants a binding and answers whether it does. A change keeps its session while it waits, so the pool is
@@ -2649,7 +2318,7 @@ in which each was [charged](#requests-to-models), for the [API of saved tasks](#
 asked for the hours between two that it is given, eight days at most, and answers those that have a request, oldest
 first. The requests of test runs and of polls count as any other.
 
-An hour has the form that `GET /runs/tokens` gives it, with one member more. `tokens` has what is known to be used. How
+An hour has the form that `GET /v2/runs/tokens` gives it, with one member more. `tokens` has what is known to be used. How
 many requests of a task have a use that nobody knows is in `unknown`, which is left out if there are none. So a task
 that is only in `unknown` used something or nothing, and one with `0` in `tokens` used nothing.
 
@@ -2760,7 +2429,7 @@ status was listed. It answers the run as [the lists](#lists-and-statistics) show
   `captureConversation` on, and the server has it on now. A setting that is changed later can so hide a conversation but
   not reveal one. `admittedToShowConversation` in `src/saved/read/` tells the second for a run of saved tasks, from the
   settings that it is pinned to, and says no if those are gone or have another digest. If it cannot be told, the answer
-  is `unavailable`. Of a [test run](#test-runs), only the caller's disclosure counts. Whoever discloses a conversation
+  is `unavailable`. Of a test run, only the caller's disclosure counts. Whoever discloses a conversation
   discloses what is said in it too, such as the run's input, and the inputs and results of the calls that an agent made.
 - **What is not shown is kept all the same.** A run goes on by its steps, so these hold its whole conversation, sealed,
   whatever the setting says. `captured: false` in a fact, and `redacted` in the tree, mean that it may not be shown and
@@ -2893,103 +2562,48 @@ request it cannot parse gets `400`, or `431` when its headers are too large, an 
 without `Host` gets `400`, and an `Expect` other than `100-continue` gets `417`.
 
 The port listens on all interfaces, because a container's health probe arrives from outside the
-container's loopback. `/healthz` serves only that constant: nothing about the workspace, its tasks,
+container's loopback. `/healthz` serves only that constant: nothing about the installation, its tasks,
 its runs or the version is ever in its response. The same port serves [`/metrics`](#metrics). A
 `200` from `/healthz` means the server has started and is not shutting
-down. It does not mean that a provider, a connection or a trigger source works.
+down. It does not mean that a provider, a connection or a source works.
 
-The listener opens after the inference driver and the engine and before the unfinished runs are
-[marked](#failure-notification). It answers `200` only once they are marked and the workflows have
-started, just before the `ready` line. A port that cannot be bound, for example because it is in
-use, fails start-up with `The health port could not be opened (EADDRINUSE)` and leaves no run marked
-and nothing open. At shutdown the listener closes first, so probes fail while the server drains, and
-open connections are dropped, so an idle keep-alive or half-sent request cannot hold the process.
+The port is bound before the database is opened. One that cannot be bound, for example because it is in
+use, fails start-up with `The health port could not be opened (EADDRINUSE)`. At shutdown the listener closes
+first, so probes fail while the server drains, and open connections are dropped, so an idle keep-alive or
+half-sent request cannot hold the process.
 
 ## Metrics
 
 With `--health-port`, `GET /metrics` and `HEAD /metrics` on the same port answer the metrics in the
 Prometheus text format, version 0.0.4, as `text/plain; version=0.0.4; charset=utf-8`, through
-[`@prometheus-io/client`](https://github.com/prometheus/client_js). There is no flag and no port of
-their own: without `--health-port` nothing serves them. As for `/healthz`, they answer `503` with no
+[`@prometheus-io/client`](https://github.com/prometheus/client_js). As for `/healthz`, they answer `503` with no
 body until start-up has completed, any other method gets `405` with `Allow: GET, HEAD`, every
 response carries `Cache-Control: no-store`, and any other path, including `/metrics/` or one with a
 query, gets `404`.
 
-| Metric                                     | Type      | Labels                | Counts                                                                     |
-| ------------------------------------------ | --------- | --------------------- | -------------------------------------------------------------------------- |
-| `quasit_runs_total`                        | counter   | `task`, `outcome`     | Runs the server started that have finished                                 |
-| `quasit_run_duration_seconds`              | histogram | `task`                | Seconds from asking for each of those runs to its result                   |
-| `quasit_run_refusals_total`                | counter   | `code`                | Starts the engine refused, by error code                                   |
-| `quasit_trigger_polls_total`               | counter   | `workflow`, `outcome` | Ticks of workflows on a source task                                        |
-| `quasit_inference_sessions_active`         | gauge     |                       | Inference sessions that are opening, active or idle                        |
-| `quasit_inference_sessions_waiting`        | gauge     |                       | Inference session requests waiting for a free session                      |
-| `quasit_inference_sessions_opened_total`   | counter   |                       | Inference sessions opened                                                  |
-| `quasit_inference_prompts_completed_total` | counter   |                       | Inference prompts that succeeded                                           |
-| `quasit_inference_prompts_failed_total`    | counter   |                       | Inference prompts that failed, including those cancelled or timed out      |
-| `quasit_inference_prompts_cancelled_total` | counter   |                       | Inference prompts cancelled or timed out, which are also counted as failed |
-| `quasit_inference_prompt_seconds_total`    | counter   |                       | Seconds spent in inference prompts, summed                                 |
+| Metric                                     | Type    | Counts                                                                     |
+| ------------------------------------------ | ------- | -------------------------------------------------------------------------- |
+| `quasit_inference_sessions_active`         | gauge   | Inference sessions that are opening, active or idle                        |
+| `quasit_inference_sessions_waiting`        | gauge   | Inference session requests waiting for a free session                      |
+| `quasit_inference_sessions_opened_total`   | counter | Inference sessions opened                                                  |
+| `quasit_inference_prompts_completed_total` | counter | Inference prompts that succeeded                                           |
+| `quasit_inference_prompts_failed_total`    | counter | Inference prompts that failed, including those cancelled or timed out      |
+| `quasit_inference_prompts_cancelled_total` | counter | Inference prompts cancelled or timed out, which are also counted as failed |
+| `quasit_inference_prompt_seconds_total`    | counter | Seconds spent in inference prompts, summed                                 |
 
-A run counts once its result is known, whoever started it: a workflow, the [API](#http-api) or a
-[failure notification](#failure-notification). `outcome` is `succeeded`, `failed` or `cancelled`,
-as history records it, so a timeout is `failed`. A poll of a workflow's source runs without a run
-record and is not a run, and neither is a task that a run calls. A run that a program embedding the
-server starts on its `engine` is not counted. A start the engine refuses is counted in
-`quasit_run_refusals_total` by its code, such as `limit`, `timeout` or `unavailable`, and
-not in `quasit_runs_total`, even when history records it as a failed run and the answer names it
-by `runId`. That counter has no `task` label, and `POST /runs` with a task the workspace does not
-have is answered `404` before the engine sees it. When the tasks cannot be read, that check is
-skipped and the engine answers, as the [API](#http-api) describes, and its refusal is counted only
-by its code. Either way a name a client sends never becomes a label. A
-[test run under an overlay](#a-test-run-under-an-overlay) counts under the task `<overlay>`, whatever
-its task, because an overlay can name tasks the workspace does not have.
-The histogram's buckets are 0.1, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1200, 1800 and 3600
-seconds.
-
-Each tick of a workflow on a source task is counted under the [workflow's ID](#workflows) with one
-`outcome`: `items` when the poll returned items, whether or not their run was admitted, `empty`
-when it returned none, `failed` for a failed poll or trigger store, `cancelled` when shutdown or a
-[settings write](#workflows) that changed or removed the workflow cancelled it, and `skipped_polling` or `skipped_running` for a skipped
-tick. A
-[schedule](#schedules) is not polled, so it has no samples here.
-
-Only [shutdown](#shutdown) refuses a start as `closed` and cancels a run, and by then the listener
-that serves `/metrics` has closed, so a scrape never shows a `closed` refusal or a `cancelled` run.
-A scrape shows a `cancelled` poll only after a settings write has changed or removed a workflow.
-
-The `quasit_inference_` metrics copy the inference driver's
-[`stats()`](../driver-inference/README.md#limits-and-metrics) at each scrape, counted since the
-driver opened at start-up. The `prompts` counters count each prompt once. A scrape only reads counters in memory: it
-starts no run, no session and no model request, refreshes no credential and sends no database
-query.
-
-Label values are only task names from the workspace, workflow IDs from the settings, `<overlay>`, the outcomes above
-and Quasit error codes, so their number is bounded by the workspace's tasks and the workflows. The metrics never
-hold a payload, an item, a cursor, an item identifier, a run ID, a secret, a connection setting, a
-URL or an error message. Task names and workflow IDs are visible to whoever can reach the health
-port, which listens on every interface, so firewall or leave unpublished a port whose names should
-stay private. Each server counts on a registry of its own, from zero at start-up; no process
-metrics are exported.
+They copy the inference driver's [`stats()`](../driver-inference/README.md#limits-and-metrics) at each scrape, counted
+since the driver opened at start-up. A scrape only reads counters in memory: it starts no run and sends no model
+request and no database query. No metric has a label, and there is none of the runs or of the process.
 
 ## HTTP API
 
-With `--api-port <n>`, a port from 0 to 65535, the server answers HTTP on that port of `127.0.0.1`,
-and the `ready` line carries the port it listens on as `apiPort`. Port 0 picks a free one. Without
-the flag nothing listens and the line has no `apiPort`.
+With `--api-port` the server answers the [operations on saved tasks](#api-of-saved-tasks-and-cases), which the
+[API document](../api/openapi.yaml) describes, and the [web page](#web-page). Every other path is `404` `not_found`. The
+server does not answer the document itself.
 
-```sh
-quasit serve --workspace my-workspace --memory --api-port 8081
-curl -sS -H 'Content-Type: application/json' \
-  -d '{"task":"echo","input":{"hello":"world"}}' http://127.0.0.1:8081/runs
-# {"runId":"3490d2f2-6c7a-4116-8a16-81db37a9ba68"}
-curl -sS http://127.0.0.1:8081/runs/3490d2f2-6c7a-4116-8a16-81db37a9ba68
-```
-
-The API of a workspace listens on the loopback interface only, and no flag or option widens it. It authenticates
-nobody and it starts runs: whoever reaches the port can run any task in the workspace with any input
-and read the trace of every run.
-
-A web page in a browser on the same machine can also reach a loopback port, so every request
-passes two checks before anything else:
+Without a [proxy](#behind-a-proxy-that-signs-who-asks) the port listens on the loopback interface only, and no flag widens
+it. A web page in a browser on the same machine can also reach a loopback port, so every request passes two checks before
+anything else:
 
 - The `Host` header must name `localhost`, `127.0.0.1` or `[::1]`, with any port or none. Any other
   `Host` gets `403` `forbidden`, and a request without `Host` never reaches the API and gets `400`.
@@ -3001,821 +2615,18 @@ passes two checks before anything else:
   `POST` only after a CORS preflight, and the API answers no preflight and sends no
   `Access-Control-*` header, so the browser never sends the request.
 
-### API document
-
-`GET /openapi.json` answers the API's [OpenAPI 3.1 document](../api/openapi.yaml), behind the same
-checks as every route. It is the reference for every route of the API: its parameters,
-bodies, answers and refusals, status by status. The prose below says what those operations do. It describes
-`GET /openapi.json`, `GET /server`, `GET /commit`, `GET /contracts`, `GET /workflows/state`, `POST /workflows/<id>/run`, `GET /runs`,
-`GET /runs/stats`, `GET /runs/tokens`, `GET /runs/<runId>`, `GET /runs/<runId>/source/<task>`,
-`POST /runs`, `GET /history`, `GET /files`, `GET /tasks`, `GET /settings`, `PUT /settings`, `GET /secrets`, `PUT /secrets/<name>`, `DELETE /secrets/<name>`, `GET /draft`, `PUT /draft`, `DELETE /draft`, `POST /draft/publish`, `POST /pull`, `POST /check` and `POST /tasks`. A request to one of them is checked against the document before the route reads
-it, and one whose parameters or body break it is answered `400` with
-`{ "code": "invalid", "message" }`. The message names the part of the request, `path`, `query` or
-`body`, the path of the value at fault within it and the rule it breaks, such as
-`query/window must be equal to one of the allowed values`, and never the value. The path stops
-before the first key the document does not name, such as a secret's name, so
-`{ "secrets": { "<name>": 5 } }` is refused as `body/secrets must be string`. A required body left
-out is `must have required property 'body'`. A parameter the document declares as an integer, a
+Parameters and bodies are checked against the document. A parameter that the document declares as an integer, a
 number or a boolean is read as one only when it is written plainly, such as `12`, `-3`, `1.5` or
-`true`; anything else, such as `1e3`, `0x10`, `Infinity` or a value with a space, is refused as not
-of that type. An integer parameter too large to hold exactly is refused the same way. A number
-parameter is read as a double, as a number in a JSON body is, so digits beyond its precision are
-lost before it is checked. What a schema cannot say, such as a cursor that names no commit of a
-history, is still checked by the route after the document.
-
-Every response the API writes carries `Cache-Control: no-store` and, except for the
-[web page](#web-page) and its redirects, a JSON body. `HEAD` answers
-with the headers `GET` would send and no body. A failure's body is `{ "code": "<code>" }`, with `"runId"` when the
-engine gave the failed start a run ID. Only a refusal carries a message, in the server's words or in the words of the
-library that checked what was refused, such as the rule a request breaks or what the YAML parser found in a task's
-file, and it never carries what a task, a connection or the engine reported.
-
-`POST /runs` takes `{ "task": "<task name>", "input": { ... } }`. `input` is optional and defaults
-to `{}`. `test`, which makes the run a [test run](#test-runs), and with `--overlays` `overlay`, which
-a test run [runs under](#a-test-run-under-an-overlay), are the only other keys allowed. The
-[API document](#api-document) gives the shape of each. Once the engine has admitted the run, the API answers `202`
-with `{ "runId": "<run ID>" }` without waiting for the run to finish; the run can be read at once.
-The body is read only up to the `limits.maxBytes` of the [server settings](#server-settings) applied
-when the request arrives, or else 1,048,576 bytes, the API's
-own default and smaller than the engine's default budget. With `--overlays` it is read up to the
-26,214,400 bytes `POST /check` allows, or the `limits.maxBytes` if that is larger. It is counted while it is read, so a
-chunked body without a `Content-Length` is cut off too. A client that is still sending a larger body may see its connection
-reset instead of the `413`.
-
-`GET /runs` lists the run summaries in history newest first by `startedAt`, and among equal start times by `runId`
-in reverse code-unit order, so the order is total and the same on every request, at most `limit` of them, 50 unless
-given. `task`, `status`, `test`, `workflow` and `origin` narrow the list, all of them together; `workflow` keeps the
-runs that the [workflow](#settings) with that ID started, whatever it was named when they started. The
-[API document](#api-document) gives the parameters, the answer and the refusals.
-
-`next` is present exactly when at least one more matching run follows the last one in `runs`. Sending it back as
-`after`, with the same filters, answers the page after that run. A cursor is opaque: build none and read none, only
-send back one the server gave. It names a place in the order, not a run, so it keeps working after the run it was
-taken from is gone. Following `next` never answers a run twice and never skips a run that was there when the first
-page was read and still matches the filters. A run that starts while a client is paging normally sorts before the cursor and is not seen. One with
-the same start time as the cursor's run, or an older one, can appear on a later page.
-
-A parameter given twice or out of its rule is refused by the document's check, and an `after` within its rule that
-the server cannot read is `400` `invalid` without a message. Parameters the route does not know are
-ignored. Each request reads every run summary in history and filters and pages them in the server, so its cost grows
-with history whatever the filters and the page.
-
-`GET /runs/stats` answers figures for the runs that started in the window ending at the request,
-read from the same summaries as `GET /runs`. `to` is the server's clock at the request and `from` is
-`to` minus the window, which defaults to `24h`; a day is exactly 24 hours. `runs` counts the runs
-with `from <= startedAt < to`, and `previousRuns` the runs of the window just before it. `byStatus`
-always holds all five statuses, for the runs counted in `runs`. `durationMs` holds the median and the
-95th percentile of `endedAt - startedAt` over the counted runs that have ended, each by the
-nearest-rank method, the value at rank `ceil(p * n)` of the sorted durations, in whole
-milliseconds; it is absent when none of them has ended. `slices` divides the window into equal
-slices ending at `to`, oldest first, each with its `from`, the runs that started in it and how many
-of those `failed`. The slices roll with the request and are aligned to no clock or calendar, so no
-time zone enters. A run that starts exactly on the boundary of two slices is counted in the later
-one. `running` counts every run whose status is `running` at the request, whenever it started, and
-`oldestStartedAt` is the earliest start among them. `task`, `workflow`, `test` and `origin` narrow
-every figure as they narrow `GET /runs`. The [API document](#api-document) gives the parameters,
-the answer and the refusals. Like `GET /runs`, each request reads every run summary in history and
-counts in the server, so its cost grows with history whatever the window. The path cannot name a
-run: the server's run IDs are UUIDs, never `stats`, and the route is matched before
-`GET /runs/<runId>`.
-
-`GET /runs/tokens` answers the model tokens the server's runs spent, per task and hour.
-
-The server counts as it records each call's `finished` event: when the event's `usage` has a `totalTokens` that is a
-whole number from 1 to 2^53 − 1, that number is added to the count of the call's name, as its `started` event gives
-it, in the whole UTC hour that holds the event's `at`. That usage is the call's own and never its children's, so a
-nested call counts once, under its own name. A failed or cancelled call counts the tokens it spent, a
-[test run](#test-runs) counts like any other, and a run still in flight counts each call as it finishes. A call
-without `usage` or without such a `totalTokens`, or whose start this server did not record, counts nothing. The
-counts live in the server's [key-value store](#key-value-store), one entry per hour in the namespace `quasit/tokens`,
-its key the hour's start and its value an object from task name to tokens, which no task can bind. Each entry expires
-40 days after its last count, by the store's own expiry. With `--memory` they are lost when the server stops, and in
-the [database](#database) they survive a restart. Counts are written one at a time, so two calls that finish together
-both count, and a task name such as `__proto__` counts like any other. Counting never fails or holds up the recording
-of a call: a count that cannot be stored is logged as `tokens not counted` at `level: "error"` with its `reason`, a
-code, and loses that count and nothing else. Shutdown waits for a count under way.
-
-The answer covers the 192 whole UTC hours that end with the hour holding the request: `to` is the end of that hour
-and `from` 192 hours before it, eight days, enough to hold a client's own today and the six days before it in any
-time zone, a day of 25 hours among them. The hours are UTC's, so a zone whose offset is not a whole number of hours
-cannot split a count at its own midnight. The current hour is included while it runs. `hours` holds only the hours
-with a count, oldest first. The route takes no parameter, and any query string is refused, which the document cannot
-say, so the route refuses it itself, as `invalid` without a message. The [API document](#api-document) gives the
-answer and the refusals. Each request reads at most 192 entries, whatever the length of history. The path cannot
-name a run either, and the route is matched before `GET /runs/<runId>`.
-
-`GET /runs/<runId>` answers the run's summary and its trace events, exactly as the
-[run history](../core/README.md#run-history) records them, and `incompleteTail` when the run store reports a partial write at the end, which neither
-the Postgres nor the in-memory store does. `status` is `running` until the run has finished. Both
-endpoints include `endedAt`, in milliseconds since the Unix epoch as `startedAt` is, exactly when the run
-recorded its outcome, `succeeded`, `failed` or `cancelled`: it is the time of the trace's `ended` event. A
-running run has none, and neither has an `interrupted` one, since nothing saw when it stopped. Both
-endpoints include `commit`, the commit the run's tasks were read at, only for a run that recorded
-one, and leave the key out otherwise. A run records one when the server
-[runs a commit](#run-a-commit), and none when it reads a working tree. Both include `workflow`,
-`{ "id", "name" }`, for a run that a workflow started: the workflow's ID and its name when the run
-started. Any other run has no `workflow` key. Both include `origin`, what started the run:
-`request` for a run started through `POST /runs`, a [test run](#test-runs) included, which also has
-`test: true`; `trigger` for a run a workflow's trigger started, which also has `workflow`; and
-`failure` for a run of the [failure task](#failure-notification) that the server started to report a
-failure. Every run this server starts and records has an `origin`; one that a program embedding it
-starts through the engine without giving an origin has none. Neither field is worked out from another:
-`origin` is what the server said when it started the run. A `failure` run whose notice names a run,
-`run failed`, `run interrupted`, and `run refused` when it has a `runId`, also has `failedRun`, that
-run's ID, copied from the notice the server built, so a list can name it without reading the run's
-input. When the run it names could not be recorded at all, such as a triggered run refused because
-the history store was unavailable, `failedRun` still names it, and `GET /runs/<runId>` answers `404`
-for that ID. Any other run has no `failedRun` key. A read only reads history:
-it never calls a task, a tool or a model. The [API document](#api-document) gives the answer and
-the refusals.
-
-`GET /runs/<runId>/source/<task>` answers the files that define `<task>` at the commit the run recorded: its `task.yaml` first, then its one
-implementation file, with exactly the text that commit holds. It is there so that a trace can be
-read beside the code that ran, after the deployed commit has moved on. `<task>` is the rest of the
-path, slashes included, as in `/runs/<runId>/source/support/route-ticket`, and the task is found
-exactly as the [catalog](../catalog/README.md#reading-a-commit) finds it at that commit, a
-[mounted task](#mounted-tasks) at the submodule commit that commit records. It need not be a task
-the run called: the commit pins the whole workspace, so any task at that commit can be read through
-any run that executed it. The route exists only with `--ref`. It loads the whole commit as
-start-up does, once for the requests that ask for it: the server keeps the load of the commit asked
-for last, which requests for the same commit share, even while it runs. A request for another
-commit replaces it, and a load that fails is not kept. Whether the repository still holds the
-commit is asked on every request. It answers `404` `not_found` when the run is
-not in history, when the run recorded no commit, as a run of a server that read a working tree does,
-when the run [ran under an overlay](#a-test-run-under-an-overlay), whose files no commit holds and
-which history does not keep, so no source of it can say what ran,
-when the repository no longer holds the commit and when no task of that name exists at the commit. A commit that has
-been deployed can disappear, for example when the repository's history is rewritten and the old
-commits are collected, as by `git gc` once nothing refers to them, or with no rewrite here at all,
-when the repository borrows its objects from another store through `objects/info/alternates` and
-that store collects the commit. A borrowed store that is gone altogether cannot be read, which is
-`500` `internal`. A repository that holds the commit but whose
-tasks cannot be read there, as when a submodule's store is gone, answers `500` `internal` unless
-that commit's load is the one kept. The [API document](#api-document) gives the answer and the
-refusals.
-
-`GET /contracts` answers everything a run started now could call, as the
-[API document](#api-document) describes it. `tools` has one entry for each task, each of the
-server's own tools and each tool a connection publishes, sorted by name. `name` is what a manifest gives as `target`. `kind` is `task`, `host` for the
-[lease](#leases) and [key-value](#key-value-store) tools or `connection`. `driver` is a task's
-driver, and for a tool what a trace shows: `host` for the server's own, the connection's driver, such
-as `mcp` or `http`, for a connection's. `input` and `output` are the contract's JSON Schemas exactly
-as the engine holds them, so an MCP tool's input names the dialect that the MCP driver adds, and
-`schemaTier` is `foreign` for a connection tool whose schemas the engine checks as a third party's
-and absent otherwise. `readOnly` is `true` for a tool that declared that it only reads, such as
-`kv/get`, `kv/list` or an MCP tool with the [read-only hint](../driver-mcp/README.md#discovery), and
-absent on every other tool and on every task. It is the tool's own claim and enforces nothing. The tasks come from a fresh snapshot, of the working tree or of the
-[deployed commit](#deploying), which `commit` then names, as `GET /runs` names a run's.
-
-Every request asks each connection for its tools live, all at once, and gives each 5 seconds. A
-connection that fails, does not answer in time or lists what a run would refuse as a whole, such as
-a tool outside its own namespace or two tools of one name, is named in `unreachable`, sorted, and
-none of its tools is listed; the others still are, so `unreachable` is empty when every connection
-answered. A [broken connection](#connections) is named there too. A tool whose contract the engine cannot compile, which fails only the runs that bind it,
-is left out of `tools` and named in `unusable`, sorted, while the connection's other tools are
-listed; `unusable` is always present and empty when there is no such tool. A connection's own error
-and a schema's compile error are neither answered nor logged, because they can carry a URL, a
-credential or the server's text.
-
-No tool list is kept between requests, but the connection is the one runs use: an MCP session a
-listing opens is the session later runs and listings reuse, and a handshake that never completes is
-waited on by every run and listing that needs the session, each up to its own deadline. The answer
-has no size limit of its own: it holds every tool every connection lists. A listing calls no tool,
-task or model, starts no run and counts against no run's budget, so it can be asked while runs are
-in flight. Tasks that cannot be read are answered as a run's start is answered for them, with the
-catalog's code, such as `400` `invalid` for a broken task file, and without a `runId`; then no
-connection is asked.
-
-`GET /commit` answers the [deployed commit](#deploying) that a run started now would read, when the server runs a commit,
-and `{}` when it reads a working tree. `message` is the commit's subject, as git's `%s` reads it:
-its first line, or the lines of its first paragraph joined by spaces. `committedAt` is its
-committer date in milliseconds since the Unix epoch, as a run's `startedAt` is, or `0` when git
-reads no date, as for a commit dated before 1970. While
-the commit's files [do not load](#a-workspace-that-does-not-load) it is the commit start-up read,
-from which a pull moves, and which a run started now is refused for. It
-reads no task file and asks no connection, so a client can learn cheaply what the server runs, as
-the [client](../client/README.md) does before it sends a checkout's changes as an overlay. The
-subject and the date are read from the repository on each request, and a repository that cannot
-be read is `503` `unavailable`. The read is waited for as `GET /files` waits for its own, at most
-the deadline of a check and no longer once the client goes away, and past the deadline the answer
-is `504` `timeout`. The [API document](#api-document) gives the answer and the refusals.
-
-`GET /history?task=<name>` answers the commits reachable from the deployed commit that changed a file under the task's directory,
-newest first, at most 50, each named and described as `GET /commit` describes the deployed one.
-`<name>` is a task's name as `GET /tasks` gives it, and its directory is `tasks/<name>`. Commits are read along first parents, so a merge is
-listed when it changed the directory relative to its first parent, and a task that was moved has
-only the history of the directory it is in now. `cursor` is present when there are more commits:
-given back as `&cursor=<cursor>`, it answers the next page. It is the last listed commit's name,
-and any other value than the full object name of a commit reachable from the deployed commit is
-refused with `400` `invalid`. The server hands out only cursors on the first-parent chain it
-lists, but a cursor it did not hand out, such as a commit of a merged side branch, is accepted too:
-the page continues from that commit along its own first parents, which never leaves what is
-reachable from the deployed commit. The [API document](#api-document) gives the parameters, the
-answer and the refusals. An unknown task and one without a `path`, such as a [mounted task](#mounted-tasks), whose files this
-repository does not hold, are `404` `not_found`. The tasks are read afresh for each request, as
-`GET /files` reads its files, with the same deadline, so a deployed commit whose files [do not
-load](#a-workspace-that-does-not-load) is refused as `GET /files` refuses it, and a repository
-that cannot be read is `503` `unavailable`. The route exists only with `--ref`; without it the
-path is `404` `not_found`. Nothing is kept between requests.
-
-`GET /server` answers the version of the server package, read once from its `package.json` at
-start-up, and nothing else. It reads no task file, no setting and no store, so it
-answers the same also while the [workspace does not load](#a-workspace-that-does-not-load).
-
-`GET /settings` and `PUT /settings` read and replace the [settings document](#settings),
-`GET /workflows/state` answers [what each workflow last did and when it next runs](#workflow-state),
-`POST /workflows/<id>/run` [ticks a workflow once now](#run-a-workflow-once), and `GET /secrets`, `PUT /secrets/<name>` and `DELETE /secrets/<name>` list, set and remove the
-[secrets](#secrets) the connections send.
-
-`GET /files` answers the text of every task file of the workspace a run started now would read, the
-working tree or the [deployed commit](#deploying), which `commit` then names, as the
-[API document](#api-document) describes the answer, the parameter and the refusals. Each file is
-keyed by its path from the workspace root, the path an [overlay](#a-test-run-under-an-overlay) names
-it with, and the paths are sorted, so these are exactly the files an overlay may replace: each task's `task.yaml` and its
-implementation file under `tasks/`, and each of its saved cases, a
-[case file](../catalog/README.md#case-files) `cases/<name>.json` in its directory. A case file is
-read as text and never checked, so one that is not a valid case is listed as it is, to be seen and
-put right; one whose bytes are no text an overlay could hold, such as an empty file, and a symbolic
-link are left out. A [mounted task](#mounted-tasks)'s files and cases, a task in a namespace named
-`cases`, and any other file, such as a README, a file in `cases/` with another name or
-`mounts.yaml`, are not included. `overlays` says whether the server was started with
-`--overlays`. The workspace is
-read afresh for each request, with the checks every load gets; only this read
-reads case files, never a run or a check. The answer has no bound
-of its own on the number of files or their bytes, case files included: only the read's deadline
-below bounds it. An overlay sent back is held to the catalog's limits, 512 paths and 4 MiB of
-text, and a case file counts toward them as any file does. The answer waits for the read at
-most the deadline of a check, 60 seconds or the embedding host's `checkLimits`, and no longer once
-the client goes away, but the read itself is not stopped: it runs to its end and its result is
-dropped. A
-workspace the catalog refuses is answered `400` with `{ "code": "invalid", "message": "<the
-catalog's message>" }`, as an overlay it refuses is, and past the deadline `504` `timeout`. A
-repository that cannot be read, such as one whose git objects are gone, is no fault of the
-workspace: it is `503` `unavailable`, and the answer quotes nothing git printed.
-
-`GET /files?commit=<object name>` answers the same files as an earlier commit held them, so a page can compare two commits' files itself. The name must be the
-full object name of the deployed commit or of a commit reachable from it; any other name, an
-abbreviated one, one the repository does not hold, one that is not an ancestor, or the name of a
-tree or a blob, is `404` `not_found`, which does not say which of those it was. The commit is
-loaded as a [run's task source](#http-api) loads one and read as `GET /files` reads the deployed
-commit, afresh for each request and with the same deadline, so a commit whose files do not load is
-answered `400` with the catalog's message. The answer has no `overlays`, since
-no request lays an overlay over an old commit. A repository that cannot be read is `503` `unavailable`. A
-missing parameter answers as `GET /files` does; an empty or repeated one is refused by the document's
-check, and the parameter on a server without `--ref` is `400` `invalid` without a message.
-
-`GET /tasks` answers in `tasks` every task a run started now could start or call, of the working tree
-or the [deployed commit](#deploying), which `commit` then names, as `GET /files` names it, sorted by
-`name`, and in `unloaded` each directory whose task does not load, as the [API document](#api-document) describes the answer and the refusals. A task reads:
-
-```json
-{
-  "name": "support/route-ticket",
-  "driver": "typescript",
-  "description": "Route a ticket",
-  "path": "tasks/support/route-ticket",
-  "tools": [{ "alias": "classify", "target": "support/classify-message", "pinned": ["tone"] }]
-}
-```
-
-`name` is the task's directory below `tasks/`, or for a mounted task its mount's namespace and its directory in the mount. It is what a manifest gives as `target` and a workflow as `task`, and `driver` is the task's
-driver, as `GET /contracts` gives it. `path` is the task's directory from the workspace root, the
-prefix of its files' paths in `GET /files`. It is present exactly when `GET /files` lists the task's
-manifest, and every other task has `unlisted` instead, which says why an overlay cannot name its
-manifest: `mounted` for a [mounted task](#mounted-tasks), `cases` for a task in a directory named
-`cases`, and `long` for a task whose manifest path the [overlay rules](../catalog/README.md#overlays)
-cannot address, one over 1,024 UTF-8 bytes or with more than 32 directory names below `tasks/`,
-unless it is in a directory named `cases` too, which gives `cases`. A
-task has one of the two, never both. `GET /files` checks each file by itself, so it may
-still list the implementation of a task without a `path` whose own path is short enough. `tools`
-holds the manifest's bindings in the manifest's order, where a binding's
-`pinned` names the input properties the binding's `with` fixes, sorted, and is absent when it fixes
-none. The
-pinned values are never answered, since they can be anything the task's author wrote. No schema is
-answered; `GET /contracts` has them. The tasks are read afresh for each request, as `GET /files`
-reads its files: the answer waits for the read at most a check's deadline and no longer once the
-client goes away, a workspace refused for anything but one directory's own task is answered `400` with
-the catalog's message, a repository that cannot be read is `503` `unavailable` without git's, and past the deadline it is
-`504` `timeout`. No connection is asked, nothing is called or written and no
-run starts.
-
-`unloaded` names every directory under `tasks/` whose
-own task does not load, sorted by `path`, and is empty when all load:
-
-```json
-{ "path": "tasks/support/reply", "message": "tasks/support/reply/task.yaml: Missing manifest" }
-```
-
-`path` is the directory from the workspace root, `tasks/` and the task's name, also of one whose task would be listed with
-`unlisted` once it loads, and `message` the catalog's,
-the one `GET /files` is refused with when that directory is the first at fault. It names the file as
-[a workspace that does not load](#a-workspace-that-does-not-load) names one and can quote the file's
-source. While `unloaded` names any, every run is refused but one under an overlay that repairs them, so the tasks beside it are what could run
-once those are put right. A mounted task that does not load, a broken `mounts.yaml`, a name [taken](#mounted-tasks) by the server's own tools or a symbolic link is no one
-directory's own failure: the whole answer is then `400`, with nothing listed.
-
-`POST /tasks` answers the same for the workspace as an overlay changes it. Its body is `{}`, or
-with `--overlays` `{ "overlay": { ... } }`, the overlay in exactly the shape `POST /check` takes; no
-other key is allowed, and the body is read up to the ceiling `POST /check` reads, a larger one being
-`413` `limit`. Without `--overlays` a body with `overlay` alone is refused with `403` `overlays_off`
-before the overlay is read, and an overlay the catalog refuses is answered `400` with the catalog's
-message and a body of another shape with the rule it breaks, as `POST /check` answers them. The answer is what `GET /tasks` would answer were the
-overlay's files in the workspace: a task the overlay adds is listed with its `path`, one whose files
-it deletes is not, each task's `driver`, `description` and `tools` are its manifest's under the
-overlay, and `unloaded` names each directory whose task the overlay leaves broken. `{}` answers exactly what `GET /tasks` answers, and `commit` names the deployed commit the
-overlay was laid over. A saved case beside a task is accepted and changes nothing in the answer, as
-it changes nothing in a check, but a case written in a directory that holds no task under the
-overlay, or deleted in one that holds no task without it, is refused `400` with the catalog's
-message, which names its path. The tasks are read as `GET /tasks` reads them, with the same
-deadline and answers. Nothing else sees the overlay: no connection is asked, nothing is called or
-written, no run starts and the next `GET /tasks` reads the workspace as it is.
-
-```sh
-curl -sS -H 'Content-Type: application/json' \
-  -d '{"overlay":{"tasks/demo/farewell/task.yaml":null,"tasks/demo/farewell/task.ts":null}}' \
-  http://127.0.0.1:8081/tasks
-```
-
-`POST /check` checks the workspace a run started now would read, the working tree or the deployed
-commit, without running anything, and answers what it found. Its body is `{}`, or with `--overlays`
-`{ "overlay": { ... } }`, the [catalog's overlay](../catalog/README.md) of changed task files by
-their paths from the workspace root, checked in place of those files for that request alone; no
-other key is allowed. The overlay may also hold a task's saved cases, which are validated as the
-catalog validates a case and take no part in the check, so a check answers as it would without
-them; a case written in a directory that holds no task under the overlay, or deleted in one that
-holds no task without it, is reported as a diagnostic of its path, as a file the load refuses is. Without `--overlays` a body with `overlay` alone is refused with `403`
-`overlays_off` before the overlay is read, while one with another key beside it is `400` `invalid`. An overlay the catalog refuses is
-answered `400` with `{ "code": "invalid", "message": "<the catalog's message>" }`, which names the
-path at fault, and a body of another shape with the rule of the [API document](#api-document) it
-breaks. The body may be as large as an
-overlay at the catalog's default limits when every byte of its text is sent as a six-byte JSON
-escape: 26,214,400 bytes.
-
-```sh
-curl -sS -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8081/check
-```
-
-The answer is `200` with `{ ok, diagnostics, unreachable, unusable, unverified, references, unreferenced, types, commit? }`:
-
-- `diagnostics` holds each problem as `{ file, line?, column?, code, message }`, sorted by file and
-  then position. `file` is a path from the workspace root, for a [mounted task](#mounted-tasks) one
-  under its mount's `path`, and `line` and `column` count from 1. `ok` is true when it is empty.
-- `unreachable` and `unusable` are what `GET /contracts` would answer, from the same live listing
-  with the same deadline.
-- `unverified` holds each binding whose target lies in an unreachable connection's namespace, as
-  `{ file, alias, target }`, except one to a broken connection, which is a diagnostic with the code
-  `unavailable`. Nothing about such a binding can be known, so it is no diagnostic, and
-  its tool is typed as taking and returning `unknown`.
-- `references` holds each place a TypeScript task's `task.ts` names one of its tools, as
-  `{ file, alias, line, column }`, `file` the `task.ts` named as in `diagnostics`, sorted by file
-  and then position. `unreferenced` holds each binding of such a task that no reference names, as
-  `{ file, alias }` with `file` its `task.yaml`, as in `unverified`, sorted by file and then alias.
-  Both cover every TypeScript task the check typed, mounted ones included, and an unreferenced
-  binding is no diagnostic: it leaves `ok` as it is, even in a task that has diagnostics.
-- `types` holds the generated declarations of each TypeScript task under `tasks/`, by the path to
-  write them at, `tasks/<task directory>/types.d.ts`. Its first line
-  is the marker the [TypeScript driver](../driver-typescript/README.md#generated-types) writes. A
-  mounted task's types are not returned, since a checkout does not own its files.
-- `commit` names the commit that was checked, only when the server runs one, also when the
-  workspace does not load. It is the commit the load read, even when a pull lands during the check.
-
-What is checked, in order:
-
-1. The workspace loads, under the overlay. A workspace the catalog refuses is still answered `200`,
-   with one diagnostic for the file the catalog names, at the position its error gives when it
-   gives one, with `ok` false and no types. The catalog stops at its first problem, so only that
-   one is reported. It refuses some binding faults itself, so they come out this way, without a
-   position: an invalid or repeated alias, a mounted task's target outside the mount's grants and a
-   task named inside the namespace of a connection or of the server's own tools, which would make a
-   target ambiguous. A repository that cannot be read is no fault of the workspace, so it is no
-   diagnostic: the check is answered `503` `unavailable`, quoting nothing git printed.
-2. Every binding of every task, mounted and inference tasks included, binds as a run would bind it,
-   by the engine's own binding steps: the target exists, a recorded `revision` and `expected`
-   contract match, the server grants it, there is no cycle and the pins are valid against the
-   target's input. A binding that fails is a diagnostic in its task's `task.yaml` at its entry of
-   `tools`, or at its `with` when a pin is at fault, with the code a run of that task fails with.
-   Every failing binding is reported, not only the first. A tool named in `unusable` fails as its
-   connection, `unavailable`, as in a run.
-3. Each TypeScript task gets its declarations: `Input` and `Output` from its manifest, and
-   `Context`, whose `tools` has one read-only function per binding, typed from the target's
-   contract with the pinned properties taken out.
-4. Each `task.ts` is type-checked under `strict` against the library the sandbox provides, with no
-   DOM and no Node, both as itself and through its default export against
-   `(input: Input, context: Context) => Output | Promise<Output>`. A problem is a diagnostic in
-   `task.ts` with TypeScript's position, code `TS<number>` and message, and one of the default
-   export's shape is placed at the default export. A tool whose schemas cannot be converted is a
-   diagnostic `untyped` at its binding and is typed as unknown.
-5. Each typed `task.ts` is read, from its types, for the places it names its tools, as the
-   [TypeScript driver](../driver-typescript/README.md#generated-types) describes. A use of `tools`
-   or of the context that could hide which tool is meant, such as `Object.keys(tools)`,
-   `tools[name]` or a default export that is not a function of `task.ts` typed `Context`, is a
-   diagnostic `untraceable` in `task.ts` at that use, also in a task with type errors. The places
-   that name a tool are the answer's `references`, and the bindings none names `unreferenced`. Like any
-   diagnostic it makes `ok` false, so a [publish](#publish-a-draft) of a draft with one is refused.
-   A [pull](#pull-a-newer-commit) runs no check, neither the types nor this rule, so it deploys a
-   commit that fails them as it deploys any commit that loads.
-
-No task code runs, no task, tool or model is called, no run starts and nothing is written to the
-workspace, the repository or the store. Connections are asked for their tools as `GET /contracts`
-asks, and the answer and the log quote no connection's text beyond tool names, descriptions and
-schemas. Generating the types and type-checking run in a worker thread, so a check never holds up a
-run in flight, and one worker runs at a time while the checks behind it wait in line. A check has 60 seconds from
-its arrival for all of it, loading, listing and its wait in line included, and its worker's heap for long-lived objects is capped at
-512 MiB; past the deadline it answers `504` `timeout` and past the memory cap `413` `limit`. A
-client that goes away stops its check, its listing and its worker, and so does shutdown. A check that stops is logged as
-`check stopped` at `level: "error"` with its `reason`, `timeout`, `limit` or `cancelled`. An
-embedding host can set both bounds as `checkLimits`.
-
-This table sums up the codes across the routes, by status.
-
-| Status | Code                     | When                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `200`  |                          | A list of runs, the workspace's files or tasks, a pull, a check, the settings, the draft or its write or revert, a file of the [web page](#web-page), or a workflow's tick asked for whose poll returned no items                                                                                                                                                                                                                                                                                                                                                                                      |
-| `202`  |                          | A run was started, or a workflow's tick asked for started one                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `204`  |                          | A secret was set or deleted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `302`  |                          | `GET /` or `GET /ui`, redirected to the [web page](#web-page) at `/ui/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `400`  | `invalid`                | The body is not a JSON object of the shape above, its `test` is malformed or it has `overlay` without `test`, with `member` naming it, or for `/pull` and `/workflows/<id>/run` neither empty nor `{}`, an overlay the catalog refuses, a settings document or the `secrets` of its write that break a rule, a secret's name or body that breaks a rule, a draft whose body or overlay is refused, a `GET /runs` parameter is ill-formed, a `/files` `commit` given twice or empty or without `--ref`, the engine refuses the run with `invalid`, or the tasks cannot be read for `/files` or `/tasks` |
-| `403`  | `forbidden`              | The `Host` header names another host                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `403`  | `publish_off`            | `/draft` or `/draft/publish` with `--ref` and without `--publish`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `403`  | `overlays_off`           | A body carries an overlay without `--overlays`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `403`  | `secrets_off`            | `PUT` or `DELETE /secrets/<name>`, or a `PUT /settings` that carries any `secrets`, on a database without `QUASIT_ENCRYPTION_KEY`, with a `message` naming the variable                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `404`  | `not_found`              | No such path, `/pull` and `/draft` without `--ref` included, for `/files?commit=` a name that is not the full name of the deployed commit or an ancestor of it, no workflow of that ID, or no task of that name in the workspace                                                                                                                                                                                                                                                                                                                                                                       |
-| `405`  | `method_not_allowed`     | Another method on `/openapi.json`, `/runs`, `/runs/stats`, `/runs/tokens`, `/runs/<runId>`, `/runs/<runId>/source/<task>`, `/contracts`, `/commit`, `/server`, `/history`, `/files`, `/tasks`, `/check`, `/pull`, `/settings`, `/workflows/state`, `/workflows/<id>/run`, `/secrets`, `/secrets/<name>`, `/draft` or `/draft/publish`; `Allow` lists the methods                                                                                                                                                                                                                                       |
-| `409`  | `conflict`               | A `PUT /settings` or a write of the draft or its publish names a version other than the one stored, or a settings write changed or removed a workflow while its tick asked for was in flight                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `409`  | `invalid`                | A workflow asked to tick breaks a rule, with the `message` a settings write gives                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `409`  | `running`                | A workflow asked to tick has a tick in flight, or a run it started is active and it allows no overlap                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `409`  | `not_fast_forward`       | A [pull](#pull-a-newer-commit)'s candidate does not descend from the deployed commit, unless that commit does not load and is not stored                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `409`  | `workspace_busy`         | A pull, a publish, or a write or revert of the [draft](#drafts), asked for while a pull or a publish holds the [workspace lock](#publish-a-draft)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `409`  | `draft_dirty`            | A push to [`POST /draft/publish`](#publish-a-draft) while the draft holds files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `409`  | `stale`                  | A write of the draft or a push whose `base` is not the deployed commit, or a publish of a draft made on an older commit, with the `paths` of its files that differ in the deployed one                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `409`  | `behind`                 | A publish while the branch is not at the deployed commit, so a pull comes first                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `413`  | `limit`                  | The body is over the byte ceiling, or over 1,024 bytes for `/pull`, the engine refuses to start the run with `limit`, as for an input over a lower `maxBytes` in the task's manifest, a check's worker runs out of memory                                                                                                                                                                                                                                                                                                                                                                              |
-| `415`  | `unsupported_media_type` | A `POST` or `PUT` that is not `application/json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `422`  | `rejected`               | A pull's candidate does not load, takes a working connection's name or would break a working failure task or workflow, or a publish's check found problems, with `check`, or a step of the publish failed or was refused, with a `message`                                                                                                                                                                                                                                                                                                                                                             |
-| `500`  | `internal`               | The engine refuses the run with any other code, or something unexpected failed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `502`  | `poll_failed`            | The poll of a workflow's tick asked for failed, with the source's code as `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `503`  | `unavailable`            | Start-up has not completed, the engine refuses the run as `unavailable`, history cannot be read, the repository cannot be read for `/files`, `/tasks`, `/check`, a publish's check or a test run's overlay, a pull cannot store the deployed commit, the settings, the secrets or the draft cannot be read or stored, or for a workflow's tick asked for read or written                                                                                                                                                                                                                               |
-| `503`  | `closed`                 | The engine refuses the run with that code, or a pull or a workflow's tick is asked for once shutdown has begun                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `504`  | `timeout`                | The engine refuses to start the run with `timeout`, or a check, an overlay's load or a read of the files or the tasks passes its deadline                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-
-A request that does not reach the API, for example one whose `Host` cannot be parsed or an
-HTTP/1.0 request without `Host`, gets `400` `invalid`. Node answers some malformed requests itself,
-as for the [health check](#health-check), including an HTTP/1.1 request without `Host`, which gets
-`400` with no body.
-
-The task name is checked against the workspace before the engine sees it, so an unknown task leaves
-nothing in history. The `404` is decided on a snapshot of the tasks taken just before the start,
-so a task removed in between is answered as the engine's refusal, `503` `unavailable`, with a
-recorded failed run. When the tasks cannot be read, as while a broken task file is in place, the
-check is skipped and the engine answers, with a recorded failed run as for a workflow's run.
-
-A run the engine refuses to start is still recorded as failed in history, where it can appear a
-moment after the answer, and the body names it as `runId`. There are two exceptions. A closing
-engine admits and records nothing, and its `closed` answer names no run. And when the refusal is
-that history itself could not be written, the body still carries the `runId` the engine chose, and
-no run is stored under it unless the database applied the write that the server saw fail,
-which leaves the run `running` until a start-up marks it interrupted. A run whose input the task's schema rejects is admitted: it is
-answered `202` and then fails.
-
-A run started through the API is logged like a workflow's run but without `workflow` and `name`: `run started`
-with its `runId` and `task`, and `run finished` with the `runId`, the `task` and an `outcome` of
-`succeeded` or the failure code, at `level: "error"` for a failure. The input is never logged. When
-`onFailure` is set, a failed run is reported as [`run failed`](#failure-notification), unless it is
-a run of the failure task itself.
-
-### Test runs
-
-A test run tries a task with its effects off unless the request turns them on. Send `test` beside
-`task` and `input`:
-
-```json
-{
-  "task": "support/triage",
-  "input": { "id": "T-1" },
-  "test": {
-    "live": ["tickets/get", "kv/*"],
-    "answers": {
-      "tickets/classify": [{ "input": { "message": "..." }, "output": { "category": "order" } }],
-      "tickets/route": [{ "output": { "applied": true } }]
-    }
-  }
-}
-```
-
-`{}` is a valid `test`: nothing live and no answers. `live` lists targets, the names a manifest
-gives as `target`, each exact or `<prefix>/*` as a mount's `grants` are written. `answers` maps a
-target, a task, a connection's tool or one of the server's own, to a list of entries: an entry with
-`input` is a recorded call, and one without is the fixed answer for any input, at most one per
-target. The engine decides every call of the run's tree, nested tasks and an inference task's model
-included, on the input the target receives once a binding's `with` properties are merged, as the
-[core](../core/README.md#test-runs) describes: a call is `pinned` when a recorded entry has its
-input, else `mocked` when the target has a fixed answer, else a task call runs, else a connection or
-server tool call is `live` when `live` names it and `refused` otherwise. The root task always runs,
-and so do the model requests of an inference task that runs. A test run records the conversation of
-every inference task that runs, nested ones included, whatever `captureConversation` says in
-the [server settings](#server-settings). An answered inference task never runs and records none.
-
-An answer is checked against the target's contract and counts against the run's limits as the call
-would. A refused call is never made: it fails with `tool`, which the calling task can catch as any
-failed call, and a model reads, and the trace keeps as `errorText`, `Refused in a test run. Name it
-in live or give it an answer: <target>`, capped at 1,024 characters. Nothing becomes callable that a
-normal run of the task could not call: grants, mount confinement and every bind rule apply to `live` and to `answers`. An
-answer for a target the run never binds is no error. A connection that cannot list its tools still
-binds every tool the run binds from it, so a run recorded from a trace replays with every service
-away, as the core describes. Such a tool is never live: a call of it is answered or refused, and a
-run that never calls it succeeds without an answer for it. It keeps its binding's `with`, and its
-binding's `expected` schemas, when it has them, are the contract it is bound with. An inference
-task's model is shown its input schema only: the expected input without its pinned properties, or
-any object. A run whose `live` names
-one of its tools fails with `unavailable`.
-
-A test run's [`lease/*`](#leases) and [`kv/*`](#key-value-store) calls, when `live` names them, act
-on a lease store and a key-value store created for that run alone and dropped when it ends, in
-memory whatever the server keeps history in. This holds for every test run of the server, whether
-`POST /runs` or its `engine` starts it. A lease a test run claims is free to every other run,
-a lease another run holds is free to the test run, and nothing a test run writes survives it.
-
-A failed test run sends no [failure notification](#failure-notification), and a workflow never
-starts one. Its `run started` and `run finished` log lines carry `test: true`. It is recorded in
-history like any run: its summary and its `run` carry `test: true`, and each call's start in its
-trace carries `mode`, `pinned`, `mocked`, `live` or `refused`, none for a task call that ran, and
-`unlisted: true` for a tool bound without its connection. A run without `test` gains none of these
-keys. The response to `POST /runs` is the same for both.
-
-`test` is validated before a run is admitted, and a malformed one is answered `400` with
-`{ "code": "invalid", "message", "member": "<pointer>" }`, where `message` is the rule of the
-[API document](#api-document) it breaks and `member` is a JSON Pointer to what is wrong,
-such as `/test/live/2` or `/test/answers/tickets~1route/0/output`. Three rules the document's
-schema cannot state are checked after it, and one that breaks them is answered with `member` and
-no `message`: a target's length in bytes, the one answer without `input` a target may have and the
-number of answers in all. A target is text of at most
-1,024 UTF-8 bytes, well-formed, without control characters or `*`, made of nonempty segments
-joined by `/`, and a `live` entry is at most 1,024 bytes with its `/*`; an entry has `output`, a JSON object, an optional `input`, a JSON object, and no other
-key. `live` holds at most 1,024 targets, and `answers` at most 10,000 entries in all. The whole body
-is held to the route's byte ceiling like any other. A body refused for anything outside `test`
-names no `member`, except an `overlay` without `test`, as below. A body with more than one fault
-is refused for one of them.
-
-#### A test run under an overlay
-
-With `--overlays`, a test run can carry `overlay` beside `test`: the
-[catalog's overlay](../catalog/README.md) of changed task files by their paths from the workspace
-root, in exactly the shape `POST /check` takes. The run executes the workspace as the overlay
-changes it, and a saved case in the overlay is accepted and ignored, as for a check: the server never
-runs a case, which a client replays as a test run of its own: the task named by `task`, which can be one the overlay adds, and every call of its tree
-bind and run against the tasks loaded under the overlay, with the checks every load gets, such as a
-task name inside a connection's namespace or a mount's grants. Nothing else sees the overlaid
-tasks: deployed runs, workflows, `GET /contracts`, `GET /tasks`, `POST /check` without an overlay and every later
-run read the workspace as it is. It is a test run in every other respect.
-
-Without `--overlays` a body with `overlay` is refused `403` `overlays_off` before anything else in
-it is read. `overlay` without `test` is refused `400` with `{ "code": "invalid", "message",
-"member": "/overlay" }`, unless the overlay is not of the shape the API document gives one, which is
-refused first and names no member. An overlay the catalog refuses, or a workspace that does not load under it, is
-answered as `POST /check` answers an overlay it refuses: `400` with `{ "code": "invalid",
-"message": "<the catalog's message>" }`, but a repository git cannot read is `503` `unavailable`,
-with nothing of what git said. A task that does not exist under the overlay is `404`
-`not_found`. The load under the overlay has a check's deadline, 60 seconds or the embedding host's
-`checkLimits`, and is no longer waited for once the client goes away; past the deadline it is answered `504` `timeout`
-and no run starts.
-
-History records `overlayDigest`, the SHA-256 digest of the overlay's entries in any order, on the
-run's summary and `run`; a run without an overlay has no such key. The overlay's files are not
-stored, so `GET /runs/<runId>/source/<task>` answers `404` `not_found` for such a run.
-
-The listener opens together with the health check, after the inference driver and the engine and
-before the unfinished runs are marked, so a port that cannot be bound fails start-up with
-`The API port could not be opened (EADDRINUSE)` and leaves no run marked and nothing open. Until
-start-up has completed, every request gets `503` `unavailable`. At shutdown the listener closes
-first, together with the health check and before admission stops, and drops every open connection,
-including one whose request is still being answered. A run it already started is drained like any
-other admitted run.
-
-### Drafts
-
-A server that [runs a commit](#run-a-commit) and is started with `--publish` keeps one draft, which
-always exists. The draft is a `version`, the [deployed commit](#deploying) it was made on, as
-`base`, and a set of changed task files and saved cases in the shape of the
-[catalog's overlay](../catalog/README.md#overlays): each path from the workspace root to the file's
-text, or to `null` for a deletion. A draft with no file is clean, and its `base` is always the
-deployed commit, so a pull moves a clean draft's `base` without giving it a new `version`. A write
-does not check the draft against the workspace or run it, so a draft may hold files that do not
-load, since it is work in progress; only a [publish](#publish-a-draft) checks it and writes it to
-the repository. With `--ref` and without `--publish` every route below is refused with `403`
-`publish_off` before a body is read; without `--ref` none exists, and each is `404` `not_found`.
-The [API document](#api-document) gives the bodies, the answers and the refusals, status by status.
-
-- `GET /draft` answers `200` with `{ "version", "base", "overlay" }`, and `published` once a
-  publish has recorded it. A store that has never held the draft answers it clean at version 0.
-- `PUT /draft` takes `{ "version", "overlay" }` and an optional `base`, and nothing else, and
-  answers `200` with `{ "version", "base" }`. It replaces the draft's whole file set and keeps its
-  `base`. A `base` that is the full object name of the deployed commit also sets the draft's `base`
-  to it, in the same write; one that names another commit is refused with `409` `stale` and no
-  `paths`, and nothing changes, since the writer worked against a commit that is no longer
-  deployed. Any other `base` is `400` `invalid`. A write
-  that names any version but the stored one is refused with `409` `conflict` and no message, so a
-  client never overwrites a write it has not read, within the same store; of two writes made on one
-  version exactly one applies.
-- `DELETE /draft` reverts every file: it leaves the draft clean on the deployed commit and answers
-  `200` with `{ "version", "base" }`. It names no version.
-
-Each write, revert and publish gives the draft a new `version`, so its versions grow but not by
-one, and a version is never given twice for as long as the server keeps its store: with `--memory`
-a restart forgets the draft and starts the versions again at 0. While a
-[pull](#pull-a-newer-commit) or a publish holds the workspace lock, a write and a revert are
-refused at once with `409` `workspace_busy` and change nothing, so the draft a publish read cannot
-change under it.
-
-`published` is `{ "commit", "version" }`: it records that the draft at `version` was published as
-`commit`, by the last publish. For a [push](#publish-a-draft) `version` is that of the clean draft
-the push was published over, so no two publishes record one version. The publish records it as it
-leaves the draft clean on that commit, and the next publish replaces it; writes and reverts keep
-it. It does not say whose request made the commit: two clients that publish the same version, the
-same files, cannot tell which of them did, and the commit may carry the other's message. A pusher
-never read the version a push records, so one that lost its answer confirms with
-[`GET /commit`](#http-api), as `quasit publish` says to.
-
-Known limits:
-
-- `published` proves only the last publish: a client that lost its answer and finds another
-  publish recorded since cannot tell from the draft whether its own went through.
-- A store that fails after a publish has deployed leaves the draft's files and `base` as they were
-  and records no `published`; only the log line `draft not stored` says so.
-- A server with `--memory` forgets the versions and `published` when it restarts, so a version
-  read before the restart can name another draft after it.
-- A store that fails after a publish has moved the branch, at step 11, answers `503` `unavailable`
-  and leaves the new commit on the branch, undeployed; a later pull deploys it, and no `published`
-  records it.
-
-A writer resolves a draft that a [publish](#publish-a-draft) refused as `stale` by rewriting it
-against the deployed commit: for each path the refusal names, it either drops the path from the
-overlay or keeps its own text, and writes the result with `base` set to the deployed commit. The
-publish then compares nothing and the draft's text wins for every path it keeps. The server merges
-nothing and never looks into the files to resolve; a write is one store write under the version
-check.
-
-A body is checked against the API document first, so one of another shape is `400` `invalid` with
-the document check's message, such as `body must NOT have additional properties`. Then the overlay is validated as the catalog validates one, with
-the server's task formats and the default limits, and by nothing else; an empty overlay is
-accepted. One the catalog refuses is answered `400` with the catalog's message. No message quotes a file's text. The body is read
-up to the ceiling `POST /check` reads, and a larger one is `413` `limit`.
-
-The draft lives in the server's [key-value store](#key-value-store), under the key `draft` of the
-namespace `quasit/draft`, and the last version given under the key `last` of
-`quasit/draft-versions`. No task can bind either namespace. With `--memory` it is lost when the
-server stops and in the [database](#database) it survives a restart. Reads, writes and reverts run
-one at a time, and shutdown waits for one under way. A store that cannot be read or written is
-answered `503` `unavailable`. Each write is logged as `draft stored` with the `version`, each revert
-as `draft reverted` with the `version`, and each write or revert the route itself refuses, as
-`invalid` for its body, as `conflict`, as `stale` or as `workspace_busy`, as `draft refused` at
-`level: "error"` with its `code` and a `reason`, the message for `invalid`. A body over the ceiling,
-which is answered `413` `limit` before the route reads it, as for `PUT /settings`, and a request
-refused as `publish_off` are not logged. No entry quotes a file's text.
-
-### Publish a draft
-
-`POST /draft/publish` turns the [draft](#drafts) into a commit on the branch `--ref` names and
-deploys that commit, with no restart. The route exists where the draft's other routes do and is
-refused as they are: `403` `publish_off` without `--publish`, before a body is read, and `404`
-`not_found` without `--ref`. The body is exactly `{ "version", "message" }` and an optional
-`base`, or, for a push, `{ "overlay", "message", "base" }`, read up to the ceiling a
-[draft write](#drafts) reads, and a larger one is `413` `limit`: `version` is the draft's version
-that the publisher read, `message` the commit message, stored as given, and `base` the full object
-name of the commit the publish must land on directly, for a publisher that wants no forwarding. A
-push publishes the files of its `overlay`, which is validated as a draft write validates one, in
-place of the draft's, as [`quasit publish`](../client/README.md#publish-a-checkouts-changes) does
-with a checkout's changes, and never stores them as the draft: refused or not, it leaves the
-draft's files as they were. The [API document](#api-document) gives the body, the answers and the
-refusals, status by status. A body is checked against it first, so one of another shape is `400`
-`invalid` with the document check's message, such as `body must NOT have additional properties` or,
-for a push without `base`, `body must have property base when property overlay is present`. A pushed
-overlay that the catalog refuses is `400` `invalid` with the catalog's message.
-
-A publish whose body is accepted takes the workspace lock, which a [pull](#pull-a-newer-commit)
-also takes, and holds it until it has deployed or been refused. While another publish or a pull
-holds it, the publish is refused at once with `409` `workspace_busy`, and so are a pull and a
-write or revert of the draft; nothing waits for the lock. The lock lives in the server's process,
-since the server runs as one process on one host. A publish then also runs in the queue that pulls
-and [settings writes](#settings) share, so a settings write asked for while it runs waits for it,
-and neither is checked against a state the other is about to change. It takes these steps in
-order, and a refusal at any of them leaves the deployed commit, the branch, the draft and what
-runs exactly as they were, but for one at step 11, which leaves the branch at the new commit:
-
-1. Once shutdown has begun it is `503` `closed`.
-2. A `version` that is not the stored one is `409` `conflict`, so a publisher publishes exactly
-   what it read. A push over a draft that holds files is `409` `draft_dirty`, so it never replaces
-   changes made on the server; a clean draft is on the deployed commit, so a push compares nothing
-   in step 3 but its `base`.
-3. A publish whose `base` names another commit than the deployed one is `409` `stale`, with no
-   `paths`, before anything is compared, and its log line's `reason` says so, as in
-   `The publish named 0123456789ab, not the deployed commit`; one that names the deployed commit
-   goes on as one without `base`. Then a draft made on another commit than the deployed one, its
-   `base`, is compared with the deployed
-   commit by the catalog's [`differing`](../catalog/README.md#git-repositories): of the draft's
-   paths, those whose file is not the same in the two trees. When there are none, the publish goes
-   on exactly as for a draft made on the deployed commit: the check, the commit and the gate work on
-   the deployed commit, so the new commit's parent is the deployed commit and it keeps everything
-   the commits since `base` changed. A file changed and changed back in between is the same. The
-   stored draft is not rewritten, so after a later refusal it still records its old `base`.
-   Otherwise the publish is `409` with `{ "code": "stale", "paths": [...] }`, the differing paths
-   sorted, and its log line's `reason` gives the short `base` and the number of files, as in
-   `The draft was made on 0123456789ab, and 2 of its files differ in the deployed commit`, but no
-   path. A comparison that fails as a git command, as for a `base` the repository no longer holds,
-   is `422` `rejected` with `The draft's commit could not be compared with the deployed commit`.
-4. The repository is checked again not to be shallow, as a pull checks, and refused `422` `rejected`
-   with `The workspace is a shallow clone, …` if it is. The branch must be at the deployed commit; otherwise it is `409` `behind`: commits
-   arrived that no pull has deployed, and a pull comes first.
-5. A `message` that the catalog would not [write](../catalog/README.md#writing-a-commit), an empty
-   one, one with a NUL, or one that is not well-formed Unicode or holds a noncharacter, is `400`
-   `invalid` with the rule, as in `Expected text at /message`. So is a draft with no file:
-   `The draft changes nothing: it holds no file`.
-6. The workspace is checked under the draft's overlay exactly as [`POST /check`](#http-api) checks
-   it, its load, every binding and the types, holding the connections as a check does. A check
-   that is not `ok` is `422` with `{ "code": "rejected", "check": { "ok", "diagnostics",
-"unreachable", "unusable", "unverified", "references", "unreferenced" } }`, the check's diagnostics exactly as `POST /check`
-   answers them, without `types`: each names its file and position, and its message can quote the
-   source, as there, such as `Cannot find name 'x'.`. The log line quotes none of it. A check that stops, past its deadline or its memory
-   limit or because the client went away, is answered and logged as `POST /check` answers it. One
-   that cannot read the repository is `503` `unavailable`, which no log line says.
-7. The draft is written as one commit whose only parent is the deployed commit, with the catalog's
-   [`commit`](../catalog/README.md#writing-a-commit): the parent's tree with each path of the draft,
-   a saved case's as any other, set or removed, the [publisher](#server-settings) of the settings as author and committer, the
-   message as given, and no signature. A commit the catalog refuses is `422` with
-   `{ "code": "rejected", "message" }` and the catalog's sentence: files that change nothing, a path
-   that is no regular file in the parent, or a repository whose config defines hooks. A git command
-   that fails, as in a repository that cannot be written, is `422` with
-   `The commit could not be written`.
-8. The new commit passes the pull's own gate: its files are loaded from the commit itself, as
-   start-up would, and it must break neither the [failure task](#failure-notification) nor an enabled
-   workflow that works now. A refusal is `422` `{ "code": "rejected", "message" }` with the reason,
-   as in `Workflow <id>: Unknown task at /settings/workflows/0/task`. The commit is not always what
-   the check saw: deleting a task's files under an overlay takes its whole directory, but the
-   commit keeps the rest of it, such as a README or a case file the draft does not delete, and such
-   a commit does not load. A draft that deletes a task's files with each of its case files
-   removes its `cases/` from the commit too. Deleting every
-   task of the workspace also passes the check and is refused here, with
-   `<commit>:tasks: No such directory: <commit>:tasks`.
-9. Once shutdown has begun meanwhile it is `503` `closed`.
-10. The branch moves from the deployed commit to the new one only if it is still at the deployed
-    commit; one that moved meanwhile is `409` `behind`, and a branch that cannot be moved `503`
-    `unavailable`.
-11. The new commit is stored as the [deployed commit](#deploying). A store that fails is `503`
-    `unavailable`, and the branch is then one commit ahead of the deployed commit, which the log
-    line says; a pull deploys it.
-12. The server switches as a pull switches: runs that start from then on read the new commit and
-    record it, a run in flight finishes on its own commit, and the failure task and the workflows
-    are worked out again over the new tasks.
-13. The draft is left clean on the new commit, with `published` recording the commit and the
-    version published, for a push the version of the clean draft it was published over. A store that fails is logged as `draft not stored` and changes nothing
-    else: the draft keeps its files and its old `base`, and no `published` is recorded.
-
-A publish answers `200` with `{ "commit", "previous" }`: the new deployed commit and the one
-before. No answer of a publish quotes what git printed or names a path on disk.
-Where a git command fails, in step 3, 4, 7 or 8, the `message` is a fixed sentence for the step,
-such as `The ref could not be resolved` for a branch deleted behind the server, `The commit could
-not be written` or `The candidate could not be loaded`, and the log line's `reason` carries git's
-own first line, as for a pull. Every other answer is `{ "code" }`, with a `message` for `invalid`
-and for `rejected` in step 3 or 4, by the commit or by the gate, a `check` for `rejected` by the
-check, and `paths` for `stale` from the draft's files; a `stale` for a `base` the publish named
-carries none.
-Shutdown drops the open connections first, so a publish refused as `closed` usually reaches its
-client as no answer at all, as a pull does; its log line says `closed`. A request refused before
-its body is checked against the API document logs nothing. Any other publish logs `published` or
-`publish refused`, except one whose check does not finish: a check that stops logs `check stopped`,
-as `POST /check` does, and one that fails otherwise, as when it cannot read the repository, logs
-nothing. A publish that is deployed but whose draft could not be stored logs `draft not stored` after
-`published`. The line of a publish is `published` with `version`, `from`, `to` and the `tasks` and
-`workflows` the server runs now, or `publish refused` at `level: "error"` with `code`,
-`from`, `to` when a commit was written, and `reason`, a sentence that may name a file but never quotes a file's text, a secret or a
-value of the settings. A refused publish sends no [failure notification](#failure-notification):
-its caller has the answer.
-
-A publish works over a deployed commit whose files [do not load](#a-workspace-that-does-not-load)
-and repairs it: the check and the gate judge the result, and the problem is cleared as after a pull.
-A commit that a refused publish wrote stays in the object store, unreachable, until git collects
-it; the server does not collect it. With `--memory` the deployed commit is not remembered, so the
-next start deploys what the branch names, which the publish moved.
-
-What publishing asks of a deployment:
-
-- The repository must be writable by the server: `objects/` and the branch, and the temporary
-  index that the catalog builds the tree in needs a writable temporary directory. In a
-  [container](#run-in-a-container) with a read-only root, that is the tmpfs at `/tmp`.
-- A server that publishes owns its repository. The [sidecar recipe](#run-a-commit-from-a-sidecar)
-  mounts the repository read-only and moves `HEAD` itself, so a server run that way cannot publish.
-- The server never pushes. The commits it writes exist only in its repository until something
-  fetches them from there.
-- In a repository with a working tree, the working tree and the index are not updated. A
-  checked-out branch that a publish moves therefore shows the publish there as uncommitted changes
-  that undo it. A bare repository has no such state.
+`true`; anything else, such as `1e3`, `0x10`, `Infinity` or a value with a space, is refused, and so is an integer too
+large to hold exactly.
+
+Every response carries `Cache-Control: no-store`. A failure of the two checks, and one before the server is ready, has the
+body `{ "code": "<code>" }`.
 
 ### Web page
 
-The API's port also serves the [web page](../web/README.md) at `/ui/`, where an operator reads runs
-and their traces beside the code that ran, starts test runs and, with `--publish`, edits task files in the [draft](#drafts) and
-publishes them, checking them as they change if `--overlays` is set too, and lists the [workflows](#workflows) of the settings with what the server cannot run, switching each on or
-off. `GET /` and `GET /ui` redirect there with `302`. The page's files pass the same `Host`
-check as the API and carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
+The API's port also serves the [web page](../web/README.md) at `/ui/`. `GET /` and `GET /ui` redirect there with `302`.
+The page's files pass the same checks as the API and carry `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` and
 `Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'`, so the page loads
 nothing from anywhere else and runs no inline script. Styles alone may be inline, because the editor
 creates its style sheets at run time; the page never builds markup from untrusted text, so no style
@@ -3823,274 +2634,13 @@ can be injected. The page is read from the build of `@quasit/web` that the serve
 on, found once at start-up; when that build is missing, the server starts as usual and `/ui/` is
 `404` `not_found`.
 
-## Workflows
-
-A workflow starts a task on its own. Workflows are kept in the [settings document](#settings), not
-in the workspace, and are changed through `PUT /settings` with no commit and no restart. Each names
-a `task`, one `trigger`, an optional fixed `input`, whether it is `enabled` and optionally the
-`folder` people file it under, which changes nothing it does, and has an `id` that names it in
-history, log lines, failure notices and metrics whatever it is called. The server runs
-one trigger for each enabled workflow. A trigger on a source task polls that task and starts one
-run of the workflow's task for each poll that returns items. The source `schedule` is built in and
-starts runs at the times a cron expression names instead; see [Schedules](#schedules). A disabled
-workflow has no timer, polls nothing and starts nothing unless [asked to tick once](#run-a-workflow-once); runs it
-started before go on to their end.
-
-```json
-{
-  "id": "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11",
-  "name": "tickets-quick",
-  "task": "support/sweep-tickets",
-  "trigger": { "source": "support/claim-tickets", "every": 60, "with": { "leaseSeconds": 600 } },
-  "input": { "mode": "quick" },
-  "enabled": true
-}
-```
-
-`every` is in seconds and `overlap` defaults to `false`. A source task has a fixed shape. Its input
-is `{ settings, cursor? }`, where `settings` is the trigger's `with` and `cursor` is what the source
-returned last; the first poll has no `cursor` key. Its output is `{ items: [...], cursor? }`. The
-run starts the workflow's task with its fixed input and `items`, the whole list from one poll, as
-in `{ "mode": "quick", "items": [...] }`, and records the workflow, as `GET /runs` and
-`GET /runs/<runId>` [show](#http-api). The engine validates the task's input when each run starts,
-and a mismatch fails that run. Two workflows can start one task, each with its own input.
-
-A settings write checks each enabled workflow against the tasks the server runs now, before
-anything is stored: the task exists and its input schema declares `properties.items`; the fixed
-input holds no `items`, which only the trigger supplies; the task's input schema accepts the fixed
-input by the rule a binding's pinned `with` is checked by; the schema requires no property beyond
-`items` and those the input fixes; and the trigger fits its source. A task source exists, its
-output schema declares `properties.items` with `type: array`, and the trigger has `every`; a
-schedule has no `every` and valid [settings](#schedules). A workflow that breaks a rule is refused
-`400` `invalid` with the rule and its path, such as
-`Unknown source task at /settings/workflows/0/trigger/source`, which quotes no value. Each rule has
-a code, which [`problems`](#broken-workflows) and the log name: `unknown_task`,
-`input_without_items`, `input_holds_items`, `input_refused`, `input_incomplete`, `unknown_source`,
-`source_without_items`, `every_missing`, `every_unexpected` and `schedule_invalid`. A disabled
-workflow is checked for its shape only.
-
-The pinned-input rule refuses a fixed input over a schema with any of the top-level keywords `$ref`,
-`const`, `enum`, `allOf`, `anyOf`, `oneOf`, `not`, `if`, `then`, `else`, `dependencies`,
-`dependentRequired`, `dependentSchemas`, `patternProperties`, `propertyNames`, `minProperties` and
-`maxProperties`, so a task whose input schema uses one takes no fixed input. A workflow with no
-fixed input is not checked against those keywords, so such a schema can refuse every input it is
-given, and each run it refuses fails as `invalid`.
-
-A stored document replaces the running triggers before the `PUT` is answered. A workflow whose task,
-input and trigger are unchanged goes on with its timer, its cursor and any poll in flight, under its
-new name when it was renamed. Key order and defaults spelled out, such as `overlap: false` or
-`with: {}`, are no change. A workflow that is new, changed or enabled starts as at start-up, and
-one that is removed or disabled stops. A poll in flight of a workflow that changed or stopped is
-cancelled, even one whose source has already returned items: it starts no run, leaves the state as
-it was before the tick, putting the previous cursor back if it had already stored the new one, and
-logs `poll cancelled`. The runs it started go on, and a workflow that is changed still skips while
-a run it started before is active, unless it allows overlap.
-
-State is stored per workflow ID and source. A rename changes no state and stops nothing. A changed
-interval, `with` or `overlap` keeps the cursor, and a changed source starts that source without one.
-With a [database](#database), state stored under the old source is kept, so changing back resumes
-the cursor stored under it.
-
-### Broken workflows
-
-An enabled workflow that fails the check against the tasks the server runs now is broken: it starts
-nothing, and it stays `enabled` in the document, which the server never rewrites on its own. A
-stored document or a `--settings` file whose workflow names a task the workspace lacks does not stop
-start-up; the server starts with the others, so the settings can be repaired through the API. Which
-workflows are broken is worked out again at start-up, for every settings write that is checked against the tasks, stored or refused as `invalid`,
-and for every [pull](#pull-a-newer-commit), so a workflow starts by itself once
-its task or the workflow is fixed.
-
-Each workflow that becomes broken logs one `workflow broken` line at `level: "error"`, with
-`workflow`, `name` and the rule's `code`, and is [reported](#failure-notification) once. One that
-stays broken across a later write or pull is not reported again. `GET /settings` and a successful
-`PUT /settings` list what the server cannot run as `problems`, each
-`{ "path": "/settings/workflows/<i>/...", "code", "message" }`, with the first rule it breaks.
-Breakage blocks no other change: a `PUT` refuses only an enabled workflow that fails the check and
-is new or does other than the stored workflow with its ID. What a workflow does is its task, its
-input, its trigger and whether it is switched on, with defaults spelled out or left out alike, so a
-broken workflow sent back unchanged, or with only another `name` or `folder`, is stored and stays
-broken. A pull is refused only when an enabled workflow that works now would break.
-
-### Polling
-
-The paragraphs from here to [Schedules](#schedules) are about triggers on a source task. A
-schedule is not polled and has no cursor. Each workflow on a source task ticks once when it starts,
-at start-up or when a stored document starts it, and then every `every` seconds, measured between
-tick starts. The first tick at start-up runs just after the server has opened, so a signal received
-during start-up stops the server before any poll. Missed ticks are not replayed. A tick is skipped
-while the workflow's previous poll, or the start of the run it found items for, is still in
-flight. Unless the trigger sets `overlap: true`, a tick is also skipped while a run the workflow
-started is still active, and it does not poll, because a poll would claim items that cannot run
-yet. A poll or a run holds its workflow until its execution has stopped, not just until its result
-is known: after a timeout, `poll failed` or `run finished` is logged at once, but the workflow
-keeps skipping while a driver that ignores cancellation is still running. A poll or run that never
-stops keeps its workflow skipping until the server restarts.
-Otherwise a tick does this:
-
-1. It invokes the source with the stored cursor and without a run record, so polls leave nothing in
-   history.
-2. It stores the workflow's state as soon as the poll returns: the cursor the poll returned, or the
-   previous one if it returned none, and the time of the poll. A poll that fails, or whose output has
-   no `items` array (`invalid`), keeps the previous cursor and records its error code.
-3. If the poll returned items, it starts one recorded run of the workflow's task with them. An empty
-   poll starts nothing.
-
-A trigger store that fails to read or write ends the tick as a failed poll with `internal`, and no
-run starts. A store that never answers holds its tick, and with it the shutdown. The
-[database](#database)'s store gives up after its statement timeout instead.
-
-The cursor is stored before the run starts. A run that the engine refuses before it starts, for
-example because the server is closing, the task was removed or its input is over a byte limit,
-gets the previous cursor back, so the next poll is asked for the same items again. A run that was
-admitted and then fails, for any reason including a timeout or an input that the task's
-schema rejects, keeps the advanced cursor, and the host does not retry its items. Nor does it
-redeliver items after a crash. A source must therefore make unfinished items discoverable again by
-itself, for example through a lease that expires. A source that relies on its cursor alone can skip
-a batch. With `--memory`, workflow state lives in memory, so a restart loses every
-cursor and the next poll starts without one. With a database, the next poll continues from the
-stored cursor. Task code is read live for every poll and run.
-
-Each event of a workflow is one JSON line with its ID as `workflow` and its name now as `name`:
-`poll failed` with the `error` code, `run started` with the `runId`, `run finished` with the
-`runId` and an `outcome` of `succeeded` or the failure code, `run refused` with the `runId` and
-`error` code when the engine does not admit the run, `tick skipped` with a `reason` of `polling`
-or `running`, and `poll cancelled` when shutdown or a settings write that changes or stops the
-workflow cancels a poll in flight. Failures are logged at `level: "error"`; a cancelled poll is not
-a failure and is logged at `level: "info"`.
-No line holds a payload, an item, a cursor or a setting. A failed poll is also recorded in the
-workflow's state, and a failed run is kept in history. A [failure task](#failure-notification) can
-report both.
-
-### Schedules
-
-```json
-{ "source": "schedule", "with": { "cron": "0 * * * *", "timezone": "America/Los_Angeles" } }
-```
-
-The source `schedule` always means this builtin source, even when the workspace has a task named
-`schedule`. At each time the expression matches, the server starts one run of the workflow's task with
-`{ items: [{ scheduledAt }] }`, where `scheduledAt` is that time as an ISO 8601 string in UTC, such
-as `"2027-01-01T08:00:00.000Z"`. It is the time the expression names, not the moment the timer
-woke. The task's input schema must declare `items`, as for any trigger. A schedule has no `every`,
-no cursor and no state.
-
-A schedule does not fire when it starts: the first run is at the first matching time after the
-server starts, or after a stored document starts it. Times missed while the process was stalled are
-not replayed. The schedule fires once, for the latest of them, and then waits for the next time. A
-time that falls while a run the workflow started
-is still active is skipped and logged as `tick skipped` with reason `running`, unless `overlap` is
-true, and it is not made up later. So is a time that falls while a poll is in flight that the
-workflow made on a source before a settings write gave it this schedule: it is skipped with reason
-`polling`, whatever `overlap` says, until the source's execution has stopped. The skip is decided when the timer wakes: if the server was
-stalled past a time and the run ended meanwhile, the run for the latest due time starts. As for a
-polled workflow, a run stays active until its execution has stopped. A refused run is logged as
-`run refused` and the schedule fires again at the next time. The workflow logs `run started`,
-`run finished`, `run refused` and `tick skipped` with its ID and name, never with its expression or
-zone.
-
-`with` takes `cron`, which is required, and `timezone`, and no other key. `timezone` is a zone name
-the runtime knows, such as `Europe/Stockholm`, and defaults to `UTC` whatever the zone of the
-machine. `cron` is five fields, minute, hour, day of month, month and day of week, or one of the
-nicknames `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`.
-A write is refused, at the path of the setting, for `every`, for any other key, for an unknown or
-empty zone, for an expression with another number of fields or with a `:`, for one that the cron
-library rejects and for one that never matches, such as `0 0 31 2 *`. The fields take numbers,
-ranges, lists, steps, `*`, and month and day names. When both the day of month and the day of week
-are restricted, a day that matches either one runs, as in Vixie cron, and a `+` before the day of
-week, as in `0 9 1 * +MON`, requires both instead. `L` (last), `W` (nearest weekday) and `#` (nth
-weekday of the month) are accepted too, as in `0 9 L * *`, `0 9 15W * *` and `0 9 * * MON#1`.
-
-Changes to daylight saving time follow Vixie cron. An expression whose minute and hour fields hold
-no `*` and no step, such as `30 2 * * *` or `30 2,14 * * *`, runs a time that the clocks skip at the
-first minute after the gap, on the same day: in `America/New_York` on 14 March 2027 both run at
-03:00 local time instead of 02:30. When the expression also names that first minute, the two are
-one run: `0 2,3 * * *` runs once that night, at 03:00. A time that happens twice when the clocks go
-back runs once, at its first occurrence: `30 1 * * *` runs at 01:30 EDT on 7 November 2027 and not
-again at 01:30 EST.
-An expression with `*` or a step in its minute or hour field, such as `*/20 * * * *`, runs at the
-times that exist: none in the skipped hour, and on both passes through the repeated hour. Where a
-gap ends at midnight, as in `America/Nuuk` on 30 March 2024, no minute after it is left on that day,
-so `30 23 * * *` does not run that day.
-
-### Workflow state
-
-`GET /workflows/state` answers what the server remembers of each workflow between ticks and when it
-next ticks it, one entry for each workflow of the settings it runs on, in the document's order, as
-the [API document](#api-document) describes it. Times are milliseconds since the Unix epoch, as a run's `startedAt` is. `polledAt` is when the
-workflow's last poll finished and `error` the error code it failed with, both from the
-[stored state](#polling) of the workflow and its source, so a workflow switched off keeps them.
-`polledAt` is absent before the first poll, and `error` when the last poll succeeded. A schedule
-keeps no state, so it has neither. `nextAt` is when the scheduler will next tick the workflow, as
-its timer holds it: for a workflow on a source task, the moment it starts until its first tick, and
-then `every` after its last tick, which after a step of the machine's clock is still the time the
-tick will happen at; for a schedule, the next time its expression names after the last
-one it fired at, which a step of the machine's clock does not move. A workflow that is switched off
-or [broken](#broken-workflows) runs no trigger and has no `nextAt`, nor does any once shutdown has
-begun.
-
-The answer reads the settings the server runs on, the trigger store and the scheduler, and nothing
-else: it asks no connection and reads no task file and no run. A trigger store that cannot be read
-is `503` `unavailable`, and the server stays up. The route is there whenever `GET /settings` is,
-answers `GET` and `HEAD`, and starts nothing.
-
-### Run a workflow once
-
-`POST /workflows/<id>/run` ticks the workflow with that ID once now, exactly as its trigger ticks,
-and records the run it starts as the workflow's, with `origin: "request"`, so that
-`GET /runs?workflow=<id>&origin=request` lists it. It is not a test run. It is how a workflow is
-tried before it is switched on: a switched-off workflow ticks too, and still gets no timer. The
-route is there whenever `GET /settings` is and answers only `POST`. Its body is nothing or `{}`, as
-for [`POST /pull`](#pull-a-newer-commit), read up to 1,024 bytes; any other body is `400` `invalid`.
-
-The workflow is looked up in the settings the server runs on, and an ID that none has is `404`
-`not_found`. It is checked by the rules an enabled workflow is checked by, against the tasks the
-server runs now, whether it is switched on or off, so a [broken](#broken-workflows) workflow, or a
-switched-off one that would be broken, is refused `409` with `{ "code": "invalid", "message" }`, the
-message being the rule and its path as a settings write words it, such as
-`Unknown task at /settings/workflows/0/task`. The lookup and the check wait in the queue that
-settings writes, pulls and publishes share.
-
-On a source task the tick is one [poll](#polling) with the stored cursor and the trigger's `with`,
-which stores the cursor, `polledAt` and an `error` as a timer's tick does, followed by one run of
-the workflow's task with its fixed input and the items, when the poll returned any. On a schedule it
-is one run with `{ items: [{ scheduledAt }] }`, where `scheduledAt` is now, as an ISO 8601 string in
-UTC. The answer is sent as soon as what the tick did is known: `202` with `{ "runId" }` once the run
-is admitted, without waiting for it to end, and `200` with `{}` for a poll that returned no items.
-A poll that fails is `502` with `{ "code": "poll_failed", "error" }`, whatever the source failed
-with: `error` is the code the workflow's state stores, such as `timeout`, `unavailable`, `tool` or
-`invalid` for an output without an `items` array, so that a client never reads the source's fault
-as its own. A run the engine refuses is answered as `POST /runs` answers that. A trigger store that
-cannot be read or written is `503` `unavailable`, as for `GET /workflows/state`, the tick is logged
-as `poll failed` with `internal` and leaves nothing in flight, and the server stays up.
-
-A tick asked for never runs beside the workflow's own. It is refused `409` `running`, and does
-nothing, while a tick of the workflow, its timer's or another request's, is in flight, and, unless
-`overlap` is true, while a run the workflow started is active. A schedule's tick is the start of
-its run, which already counts as active. Every tick shares that guard, so while a tick asked for is
-in flight the timer's tick is skipped as `tick skipped` with reason `polling`, and a run it starts
-counts as one the workflow started for every later skip. The timer is not moved: `nextAt` in
-`GET /workflows/state` and a schedule's next time stay as they were. A settings write that changes
-the workflow's task, input or trigger, or removes the workflow, while its poll is in flight cancels
-the tick as it cancels a timer's poll in flight: it starts no run, puts the cursor back and logs
-`poll cancelled`, and the request is answered `409` `conflict`, since the workflow it asked for is
-no longer the one stored. A rename alone changes nothing and the tick goes on under the new name.
-Nor does switching the workflow on or off cancel the tick: a switched-off workflow may be run once,
-so the switch is no reason to drop a run that was asked for, and the tick starts its run. A
-schedule's tick is only the start of its run, so once it has started nothing cancels it. Shutdown cancels a tick in flight
-as it cancels a timer's poll, so it starts no run. It closes the API and drops its open connections
-first, so a request made once shutdown has begun is refused its connection rather than answered,
-and one in flight when it begins may get no answer at all. The log lines are a tick's own, `poll failed`,
-`poll cancelled`, `run started`, `run finished` and `run refused`, with the workflow's ID and name,
-and like every line of a workflow they quote no input.
-
 ## Leases
 
-Every workspace has two host tools for leases: named claims that expire by themselves, with which a
-workflow skips work that another run already has. A manifest requests them like any other tool, as
-`lease/claim` and `lease/release`, under an alias of its choice, and the server grants them as it
-grants every binding. A trace shows each call with the driver `host` and its full input and output.
-Both change what is held, so neither declares [`readOnly`](../core/README.md#tool-grants).
+The server has two tools of its own for leases, `lease/claim` and `lease/release`: named claims that expire by
+themselves, with which a workflow skips work that another run already has. A task is granted them like any other tool,
+under an alias of its choice. A trace shows each call with the driver `host`.
+Both change what is held, so neither declares [`readOnly`](../core/README.md#tool-grants). What a durable run does when a
+lease expires under it is told under [local writes](#local-writes).
 
 `lease/claim` takes `{ entries: [{ key, value? }, ...], ttlSeconds, limit? }` and returns
 `{ claimed: [...] }`. It tries the entries in order and wins each one whose key no unexpired lease
@@ -4118,66 +2668,19 @@ task that catches the failure [sees](../driver-typescript/README.md#failed-calls
 `tool`. A store that fails, such as a database that does not answer, fails the call with `tool`
 and no text.
 
-A lease has no owner. Nothing but `lease/release` or its expiry ends it: a run that ends, fails, is
-cancelled or is interrupted keeps the leases it took. The time-to-live must cover the whole interval
-from the claim to the end of the work on the item, so that the lease cannot expire while the work
-goes on. A polled source claims during its poll, before the workflow's run is admitted. The run can
-then take as long as its task took to open, which can include waiting for capacity, plus its
-timeout, the `timeoutMs` [limit](#server-settings). A run that fails without releasing
-keeps its item claimed until the lease expires, and the item can be delivered again from the first
-poll after that, so the time-to-live is also the least delay before the item is tried again. With `--memory`
-leases are lost when the server stops; in the [database](#database) they are kept across a
-restart, and expiry follows the server's clock.
+The time-to-live must cover the whole interval from the claim to the end of the work on the item, so that the lease
+cannot expire while the work goes on: the run can take as long as it waits in the queue, plus its timeout. A run that
+ends keeps the leases that it did not release until they expire, and the item can be delivered again from the first poll
+after that. So the time-to-live is also the least delay before the item is tried again.
 
-A claim can fail after it has won its keys: when its output pushes the run over its byte budget, or
-the caller's deadline passes during the call, the call fails and the keys stay held until they
-expire. Do not clean up by releasing every key the claim asked for: a lease has no owner, so that
-would also free the leases of other runs.
-
-The namespace `lease` belongs to these tools, so a [connection](#connections) named `lease` is
-refused with
-`Reserved for the server's own tools: the connection name at /settings/connections/lease`, and a task
-named inside it, such as `lease/claim`, is [refused](#mounted-tasks) too.
-
-A polled source can filter and claim in one call. This one lists open jobs, keys them by their
-group so that two jobs of one group are never worked on at once, and delivers at most five whose
-group nobody holds. The workflow releases each job's key, `group:<group>`, when it is done with it.
-
-```yaml
-# tasks/jobs/claim-open/task.yaml
-description: Claim open jobs that no run holds
-driver: typescript
-input: { type: object }
-output: { type: object, properties: { items: { type: array } }, required: [items] }
-tools:
-  - alias: list
-    target: jobs-api/request
-  - alias: claim
-    target: lease/claim
-```
-
-```ts
-// tasks/jobs/claim-open/task.ts
-export default async function claimOpen(_input: object, { tools }) {
-  const { status, json } = await tools.list({
-    method: 'GET',
-    path: '/jobs',
-    query: { state: 'open' },
-  });
-  if (status !== 200) throw new Error(`Listing jobs answered ${status}`);
-  const entries = json.jobs.map((job) => ({ key: `group:${job.group}`, value: job }));
-  const { claimed } = await tools.claim({ entries, ttlSeconds: 3600, limit: 5 });
-  return { items: claimed };
-}
-```
-
-A trigger on this source with `overlap: true` polls while earlier runs are still working, and each
-poll delivers only jobs whose group no run holds. A poll that wins nothing is an empty poll and
-starts no run.
+A polled source can filter and claim in one call. It lists the open items and claims each under a key such as
+`group:<group>`, with the item as its `value`, so that two items of one group are never worked on at once, and returns
+what it claimed as `items`. The workflow releases the keys when it is done. With `overlap` such a workflow is polled while
+earlier runs are still working, and each poll delivers only what no run holds.
 
 ## Key-value store
 
-Every workspace has four host tools for small pieces of runtime metadata that workflows keep between
+The server has four tools of its own for small pieces of runtime metadata that workflows keep between
 runs, such as when an item was last looked at, a marker that something was handled or a note about
 an item. A trace shows each call with the driver `host` and its full input and output. `kv/get` and
 `kv/list` declare [`readOnly: true`](../core/README.md#tool-grants), so the start of each of their
@@ -4191,24 +2694,13 @@ nothing.
 | `kv/delete` | `{ namespace, key }`                     | `{}`                                            |
 | `kv/list`   | `{ namespace, prefix?, after?, limit? }` | `{ entries: [{ key, value }, ...], next? }`     |
 
-The namespace is the manifest's decision, never the caller's. The server refuses a binding of any
-of the four tools unless its `with` [pins](../core/README.md#tool-grants) a string `namespace`, and
-the run then fails with `tool` before anything runs. The caller, a model included, sees each tool
+The namespace is the decision of whoever grants the tool, never the caller's. The server refuses a binding of any
+of the four tools unless it [pins](../core/README.md#tool-grants) a string `namespace`. The caller, a model included, sees each tool
 without a `namespace` property and cannot send one: a call that does fails as `invalid`, or as `tool`
 when a test run refuses it. So no
 caller chooses a namespace, each binding reaches only the namespace it pins, and two bindings with
 different namespaces, even in one task, never see each other's keys. Binding another task as a tool
 grants what that task does with its own bindings, which can reach namespaces of its own.
-
-```yaml
-tools:
-  - alias: get_note
-    target: kv/get
-    with: { namespace: notes }
-  - alias: save_note
-    target: kv/set
-    with: { namespace: notes }
-```
 
 `value` is any JSON value, `null` included, and `kv/set` requires it. `kv/get` answers
 `{ found: false }` for a key that holds nothing or whose entry has expired, so a stored `null` reads
@@ -4222,7 +2714,7 @@ follow, `next` is the last key returned: pass it as `after`, with the same `pref
 page. When none follow, there is no `next`. Paging this way returns every key once, apart from keys
 set or deleted between the calls, and an entry whose time-to-live runs out between them is not
 returned. Every input and output counts against the run's `maxBytes`
-[budget](../core/README.md#run-budgets-and-cancellation), 64 MiB unless the [server settings](#server-settings) set another,
+[budget](../core/README.md#run-budgets-and-cancellation), 64 MiB unless the [settings](#changes-of-the-settings-of-saved-tasks) set another,
 so a page of large values can exhaust it. That fails the whole run with `limit`, not only the call,
 even when the task catches the call's failure; give a smaller `limit` when values are large.
 
@@ -4247,407 +2739,41 @@ keeps it, but a TypeScript task that catches the failure
 [sees](../driver-typescript/README.md#failed-calls) only its code, `tool`. A store that
 fails, such as a database that does not answer, fails the call with `tool` and no text.
 
-With `--memory` entries are lost when the server stops; in the [database](#database) they are kept
-across a restart, and expiry follows the server's clock. Each `kv/set` also removes every expired
-entry, so they do not accumulate.
-
-The server keeps its own entries in namespaces with a `/`, out of every task's reach: the
-[deployed commit](#deploying) in `quasit/deployment`, the [settings document](#settings) in
-`quasit/settings`, the [draft](#drafts) in `quasit/draft`, the last version given to it in
-`quasit/draft-versions` and the [token counts](#http-api) in `quasit/tokens`.
-
-The namespace `kv` belongs to these tools, so a [connection](#connections) named `kv` is refused
-with `Reserved for the server's own tools: the connection name at /settings/connections/kv`, and
-a task named inside it, such as `kv/get`, is [refused](#mounted-tasks) too.
+Each `kv/set` also removes every expired entry, so they do not accumulate.
 
 Nothing here can serve as a lock: there is no set-if-absent or compare-and-set, and when two runs
 set one key, the last one wins. Use [leases](#leases) to keep two runs off the same work.
 
-A cooldown skips an item that was looked at within the last day. The entry under the item's ID
-expires a day after it was set, so `kv/get` finds it only within that day.
-
-```yaml
-# tasks/review/check-item/task.yaml
-description: Look at an item unless it was looked at within the last day
-driver: typescript
-input: { type: object, properties: { id: { type: string } }, required: [id] }
-output: { type: object, properties: { skipped: { type: boolean } }, required: [skipped] }
-tools:
-  - alias: last_seen
-    target: kv/get
-    with: { namespace: review }
-  - alias: mark_seen
-    target: kv/set
-    with: { namespace: review }
-```
-
-```ts
-// tasks/review/check-item/task.ts
-export default async function checkItem({ id }: { id: string }, { tools }) {
-  const { found } = await tools.last_seen({ key: `seen:${id}` });
-  if (found) return { skipped: true };
-  // ... look at the item ...
-  await tools.mark_seen({ key: `seen:${id}`, value: true, ttlSeconds: 86400 });
-  return { skipped: false };
-}
-```
-
-## Failure notification
-
-```json
-{ "server": { "onFailure": "ops/notify-failure" } }
-```
-
-`onFailure` in the [server settings](#server-settings) names a task, the failure task. Each notice
-goes to the failure task the settings name when it is sent. Without `onFailure` the server reports
-nothing and logs only the lines described above.
-
-A failure task that names no deployed task is broken. Start-up never fails for one, so the settings
-can be repaired through the API, and nothing is notified while it is broken. Whether it is broken
-is worked out again at start-up, for every stored document and for every
-[pull](#pull-a-newer-commit). When it becomes broken the server logs one `failure task broken` line at
-`level: "error"` with `code` `unknown_task`, and `problems` lists it as
-`{ "path": "/settings/server/onFailure", "code": "unknown_task", "message": "Unknown task at /settings/server/onFailure" }`.
-A `PUT` refuses `400` `invalid` a failure task that is new or changed and names no task, with
-`Unknown task at /settings/server/onFailure`; a broken one sent back unchanged is stored and stays
-broken. A pull is refused when its candidate lacks the task a working failure task names, and not
-for one that is already broken.
-
-The server reports a failure by starting one ordinary recorded run of the failure task, whose
-summary has `origin: "failure"` and, when the notice has a `runId`, `failedRun` with that ID, as
-[`GET /runs`](#http-api) shows. Its input is exactly one of these objects, with no error message,
-payload, item, cursor or setting:
-
-```text
-{ "event": "run failed", "task": "<task>", "runId": "<run ID>", "code": "<error code>", "workflow": "<workflow ID>", "name": "<workflow name>" }
-{ "event": "run refused", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "runId": "<run ID>", "code": "<error code>" }
-{ "event": "source failing", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "source": "<source task>", "code": "<error code>" }
-{ "event": "run interrupted", "task": "<task>", "runId": "<run ID>", "workflow": "<workflow ID>", "name": "<workflow name>" }
-{ "event": "workflow broken", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<rule code>" }
-{ "event": "connection broken", "name": "<connection name>", "code": "<problem code>" }
-{ "event": "pull refused", "code": "<refusal code>", "from": "<deployed commit>", "to": "<candidate commit>" }
-```
-
-`task`, where a notice has it, is the task the run ran or the workflow starts. A notice about a run
-that a workflow started carries the workflow's ID as `workflow` and its `name` when the run started;
-any other run's notice has neither.
-
-- `run failed`: a run that a workflow or the [HTTP API](#http-api) started ends with any error,
-  including `timeout` and `cancelled`. Each run notifies once, when its result is known.
-- `run refused`: the engine does not admit a run that a workflow asked for. `runId` is present when the
-  refusal carries one. Only the change to refusing notifies: after the first refusal, a workflow
-  notifies again only once one of its runs has been admitted, because a polled workflow asks for the
-  same batch on every tick.
-- `source failing`: a poll fails while the workflow's stored state holds no error from the poll
-  before. A source that stays down notifies once, and the first failure after a successful poll
-  notifies again. A poll that shutdown cancels changes nothing. A poll that fails with `cancelled`
-  for any other reason is a failed poll like any other.
-- `run interrupted`: a run in history has no outcome at start-up, because the process that ran it
-  ended without recording one, for example when it was killed. Before any workflow starts and before
-  the engine admits work, the server marks each such run as interrupted and starts one notification
-  for it. Start-up fails, naming this stage, if the runs cannot be marked. A run is marked once, so
-  a later start does not report it again, and a server that stops after marking a run and before
-  its notification has run loses that report.
-- `workflow broken`: an enabled workflow has become [broken](#broken-workflows). `code` is the rule's.
-  It notifies once, and again only after the workflow has been fixed or disabled in between.
-- `connection broken`: a [connection](#connections) has become broken. `code` is the problem's. It
-  notifies once, and again only after the connection has been fixed or removed in between.
-- `pull refused`: a [pull](#pull-a-newer-commit) is refused with `not_fast_forward`, `rejected` or
-  `unavailable`. `to` is present once the ref has been resolved. Every refusal notifies.
-
-Nothing whose `task` is the failure task is reported, whether its run was started by a
-notification, by a workflow or through the API, so a failing failure task produces log lines and no
-further run. Each notification logs `notification sent` at `level: "info"` or `notification failed`
-at `level: "error"`, with the `event`, the `runId`, `workflow` and `name` it is about where it has
-them, the failure task's own run as `notificationRunId` when there is one and, for a failure, the
-`error` code. Nothing retries a notification. A run that fails after shutdown has begun cannot notify,
-because the engine admits nothing, and the attempt logs `notification failed` with `closed`.
-
-## Server settings
-
-`server` of the [settings document](#settings) holds the server's own settings. Without it, or with
-an empty object, every setting has its default.
-
-```json
-{
-  "server": {
-    "limits": { "timeoutMs": 3600000, "maxTokens": 4000000 },
-    "captureConversation": true
-  }
-}
-```
-
-| Key                   | Meaning                                                                                                                                                           |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `limits`              | Optional. Ceilings for every run, by the engine's limit keys. Each is a nonnegative integer                                                                       |
-| `captureConversation` | Optional. `true` records every message each inference task exchanges with its model. Default `false`                                                              |
-| `maxSessions`         | Optional. Concurrent inference sessions for the whole process, from 1 to 2147483647. Default 8                                                                    |
-| `onFailure`           | Optional. The task that [reports each failure](#failure-notification). Default none                                                                               |
-| `publisher`           | Optional. `{ "name", "email" }`, both required: the author and committer of each commit a [publish](#publish-a-draft) writes. Default `Quasit <quasit@localhost>` |
-
-A [test run](#test-runs) records every conversation whatever `captureConversation` says.
-
-A `publisher` name or email is held to the rule the catalog
-[writes a commit](../catalog/README.md#writing-a-commit) by, and one that breaks it is refused with
-that rule at its path, as in `Expected no control character, < or > at /settings/server/publisher/name`:
-it must not be empty, hold a control character, `<` or `>`, start or end with an ASCII space or one
-of `. , : ; " \ '`, or be anything but well-formed Unicode with no noncharacter.
-
-Each limit given replaces the engine's [default ceiling](../core/README.md#run-budgets-and-cancellation) for
-every run, higher or lower. A manifest can still only lower it for its subtree, except
-`maxConcurrency`: a manifest sets that for its own invocation, and a child can go back up to the
-ceiling. The server opens the inference driver with its per-prompt ceilings at the largest it
-accepts, 2147483647, so the run's limits are the ones that apply, whatever the settings set now or
-later. A limit left unset is the engine's default ceiling, so an inference task is then held to
-30 minutes, 10,000 model requests and 100,000 tool calls per run.
-A TypeScript task can make at most the tool calls `maxToolCalls` leaves it when it starts, plus one.
-Each call the engine refuses fails with `limit`, which the task can catch; when other tasks in the
-run spend the budget after it starts, it can catch several. Each live TypeScript task holds a worker
-of about 14 MiB: 73 live workers measured 1.1 GB resident. `maxConcurrency` bounds one invocation's
-calls, not the run's, so a tree that fans out at every level multiplies, and only `maxToolCalls`,
-`maxDepth` and each invocation's `maxConcurrency` bound how many workers are live at once.
-
-Every inference task holds one session while it runs, and a task that finds all of them in use waits
-for one, first in, first out, within its caller's deadline. Its own timeout starts again once it has
-its session. Inference tasks that call inference tasks can fill every session with callers waiting on
-their callees, which then wait until their deadlines. `maxConcurrency` bounds the calls each task
-invocation has in flight, not the run: a task fanning out to inference tasks holds up to that many
-sessions, and each of them can call further inference tasks of its own. Several runs share the cap
-too. Raise `maxSessions` before raising `maxConcurrency` or running wide fan-outs at the same time.
-
-Every setting applies without a restart, once a write is stored. A run takes the limits and
-`captureConversation` applied when it starts and keeps them, its nested calls included, until it
-ends. `POST /runs` reads its body up to the `maxBytes` applied when the request arrives. A changed
-`maxSessions` reaches the running inference driver at once: a lowered cap closes no session, and a
-waiting task gets one only once fewer than the new cap are open. An unset `maxSessions` is the
-default, 8. A publish reads `publisher` when it writes its commit, so a change applies to the next
-publish.
-
-## Settings
-
-The server keeps one settings document: the workflows a deployment runs, the connections it
-reaches and its server settings, changed through the [HTTP API](#http-api) with no commit and no
-restart. The server runs the document's [workflows](#workflows), [connections](#connections) and
-[server settings](#server-settings).
-
-```json
-{
-  "workflows": [
-    {
-      "id": "0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11",
-      "name": "tickets-quick",
-      "task": "support/sweep-tickets",
-      "trigger": { "source": "schedule", "with": { "cron": "0 * * * *" } },
-      "input": { "mode": "quick" },
-      "enabled": true
-    }
-  ],
-  "connections": {
-    "tickets-api": {
-      "driver": "http",
-      "baseUrl": "https://tickets.internal.example",
-      "auth": { "header": "Authorization", "secret": "tickets-token" }
-    }
-  },
-  "server": { "limits": { "timeoutMs": 3600000 }, "captureConversation": true }
-}
-```
-
-Each of the three keys may be left out of a write and is always present in an answer, as `[]`, `{}`
-and `{}`. A workflow has a `name` of 1 to 100 characters with no control character and no white
-space at either end, unique among the workflows, a `task` name, one `trigger` with `source`, `every`,
-`with` and `overlap`, checked as the [catalog](../catalog/README.md#manifest) checks a trigger's
-shape, an optional `input` object and a required `enabled` boolean. Its `id` is a lower-case UUID, unique among the
-workflows; a workflow written without one is given one, and one that is sent is kept. An optional `folder`, such as
-`support/tickets`, files the workflow for people: one to eight parts joined by `/`, each a valid name by the rule a
-workflow's `name` follows, so neither end is a `/` and no part is empty. Without it the workflow is at the top level,
-and an empty string is refused. The server keeps it as sent and reads it for nothing else: it is in no run, log line
-or metric, and names stay unique across folders.
-`connections` maps each connection's name to its [entry](../connections/README.md#entries) and
-`server` holds the [server settings](#server-settings), where `onFailure` must be a task name. Every workflow's shape is checked, and an enabled workflow's fit to the tasks as
-[Workflows](#workflows) describes. A connection is checked as [Connections](#connections) describes,
-which contacts nothing. Every other key is refused, and everything else is kept
-as sent. A document may nest objects and arrays at most 32 levels deep, counting the document
-itself as the first; a deeper one is refused as `Expected at most 32 levels of nesting in
-/settings` before anything is stored, because the server could not compare it with the stored one.
-
-The document is kept with its `version`, 0 for a server that has stored none, when it answers the
-empty document, and one more with every write. Like the [deployed commit](#deploying), it lives in the
-server's key-value store, in memory or in the [database](#database), under a namespace,
-`quasit/settings`, that no task can bind, and only a server that holds the database's lock writes
-it. A document of a few hundred kilobytes is fine: the store sets no size limit on a value, and a
-write's body is read up to 1,048,576 bytes.
-
-`GET /settings` answers the stored document with its `version` and `problems`, as the
-[API document](#api-document) describes the answer and the refusals. `problems` lists a [workspace that does not load](#a-workspace-that-does-not-load) first, then the
-[broken workflows](#broken-workflows), [connections](#connections) and
-[failure task](#failure-notification), and is empty when none is. `PUT /settings`
-takes `{ "version", "settings" }`, with the version the client read, and replaces the whole
-document; `problems` is not part of the document and is refused inside `settings`. Writes run one
-at a time, in one queue with [pulls](#pull-a-newer-commit), so of two written on one version
-exactly one applies. The [API document](#api-document) gives the body, the answers and the
-refusals, status by status.
-
-A write may also carry `"secrets": { "<name>": "<value>", ... }`, the [secrets](#secrets) to set
-with the document, so that a connection and the secret it names are stored under one version
-check. Each name follows the rule of a secret's name and must be the `auth.secret` of a connection
-of the document written, so a write never sets a secret that no connection names. Each value
-follows the rule of a secret's value. The secrets are not part of the document: no answer, export
-or log line carries a value. In the write's turn in the queue the version is checked first, then
-the document as for any write, with each secret the write sets counted as set, so a new or changed
-connection that names one is not refused as broken. Only then are the secrets set and the document
-stored, and the connections are built with the new values before the write is answered. A conflict
-or a refusal sets no secret. An empty `secrets` is the same as none.
-
-A stored write answers `200` with the new version, the document as stored, IDs given, and
-`problems`, and is logged as `settings stored` with the version, and with `secrets`, the number of
-secrets set, when the write set any. A write that carries secrets to a server whose
-[secret store is off](#secrets) is refused `403` `secrets_off`, with the message
-`PUT /secrets/<name>` gives. A body is checked against the API document first, so a body or a
-document of the wrong shape, such as an unknown key, a value of the wrong type or a required key
-left out, is refused `400` with the document check's message, such as
-`body/settings/workflows/0 must NOT have additional properties`. Its path stops before the first
-key the document does not name, so neither a key the format does not define nor a connection's or
-a secret's name is repeated, unless the name is itself a key the document names, such as
-`header`. Then the document is checked as a settings file is, and a write that
-breaks one of those rules, such as `Duplicate workflow name at /settings/workflows/1/name`, an
-enabled workflow that the [check](#workflows) refuses, a connection that
-[Connections](#connections) refuses or a secret that no connection names, as
-`Expected only secrets that a connection names at /secrets`, is refused `400` with the settings
-code's message, which names the JSON path and the rule and quotes no value; a connection name that
-breaks the name rule is reported as `Invalid connection name at /settings/connections`. Every `400`
-is logged as `settings refused` with the message as `reason`. A store that cannot be read or
-written is `503` `unavailable`, and a secret that cannot be set leaves the document unwritten. The
-secrets and the document are kept in two stores with no shared transaction, so when the document
-cannot be stored after its secrets were, the secrets stay set, and the stored connections that
-name them send the new values.
-
-[`quasit settings export`](../client/README.md#move-the-settings) prints a server's document, and
-[`quasit settings apply <file>`](../client/README.md#move-the-settings) writes a file's document
-over the version it reads with `GET /settings`, so the settings of one server move to a file or to
-another server, workflow IDs included. Applied to another server, the document is a write like any
-other, refused when it holds an enabled workflow or a connection that is broken there and that the
-server does not already hold unchanged, whereas `--settings` starts with it and lists the problems.
-
-A server that keeps history in memory starts with the empty document, or with
-`--settings <file>` with the file's: start-up stores it as version 1. The file holds the
-`settings` object, in JSON-compatible YAML with no aliases, custom tags or duplicate keys, so JSON
-works too. A file
-that is missing, cannot be read or breaks a shape rule fails start-up with a message that names the
-file and, for a rule, the path in it, such as
-`/srv/quasit/settings.yaml: Duplicate workflow name at /workflows/1/name`, and quotes no value
-and no key the format does not define. A workflow of the file that does not fit the tasks is
-[broken](#broken-workflows), and so is a connection that cannot be built, and neither fails anything. A database
-keeps the document it was given, so `--settings` without `--memory` is a usage error. The output
-of `quasit settings export` redirected to a file is such a file.
-
-## Connections
-
-The server's connections are the `connections` of the [settings document](#settings), each a name
-and an entry for a [driver](../connections/README.md#entries), and a connection publishes its tools
-inside its own name, such as `tickets-api/request`. A stored document applies them before the `PUT`
-is answered, with no restart. Each run uses the connections offered when it starts, its nested calls
-included, until it ends. An entry that is structurally unchanged, key order ignored, keeps the
-connection it built, an MCP session included. One that is changed or removed is no longer offered,
-and is closed once every run that started with it has ended, and at the latest at shutdown.
-Building a connection contacts nothing.
-
-A connection is broken when it cannot be built with the server's [secrets](#secrets), because the
-secret it names under `secret` is not set, does not decrypt or cannot be read with the store off,
-or when a deployed task takes its name: a [mount](#mounted-tasks) of that name, or a task named inside its namespace. A broken
-connection stays in the document and is not offered: a run that binds one of its tools fails as
-`unavailable`, as does a binding to it in a [check](#http-api), not as an unknown tool. Start-up
-never fails for one, so the settings can be repaired through the API. Which connections are broken
-is worked out again at start-up, for every stored document, for every
-[pull](#pull-a-newer-commit) and for every write of a secret. Each that becomes broken logs one `connection broken` line at
-`level: "error"`, with its `name` and `code`, and is [reported](#failure-notification) once.
-`problems`, beside the [broken workflows](#broken-workflows), lists each as
-`{ "path": "/settings/connections/<name>/...", "code", "message" }`, where `code` is
-`secret_missing`, `secret_unreadable`, `secrets_off`, `taken_by_mount` or `taken_by_task`, and the
-message, such as
-`Secret tickets-token for connection tickets-api is not set at /settings/connections/tickets-api/auth/secret`,
-names the connection and the secret but no value.
-
-A `PUT` refuses `400` `invalid` a connection that is new or changed and would be broken, and the
-removal of a connection, or a rename, while a deployed task binds one of its tools, with
-`A deployed task binds a tool of the connection at /settings/connections/<name>`. A broken
-connection sent back unchanged is stored and stays broken. A name of the server's own tools, `kv`
-or `lease`, is refused for its shape, as
-`Reserved for the server's own tools: the connection name at /settings/connections/kv`. A pull is
-refused when its mounts or task names take the name of a working connection, and not for a
-connection that is already broken.
+A cooldown skips an item that was looked at within the last day: `kv/set` the item's ID with a `ttlSeconds` of 86,400 when
+it was looked at, and `kv/get` finds it only within that day.
 
 ## Secrets
 
-The server keeps secret values by name, set and removed through the [HTTP API](#http-api) with no
-restart and never read back. A name is 1 to 64 of `A-Z`, `a-z`, `0-9`, `_` and `-`. A value is
-text that can be sent as a header value: visible ASCII characters and spaces between them, at
-least one character.
+The server keeps secret values by name, set and deleted by a [change of the
+settings](#changes-of-the-settings-of-saved-tasks) and never read back. A connection names a secret in its credential and
+sends its value as the header. A value is text that can be sent as a header value: visible ASCII characters and spaces
+between them, at least one character. The server reads no secret from its environment.
 
-```sh
-curl -sS -X PUT -H 'Content-Type: application/json' \
-  -d '{"value":"Bearer made-up-token"}' http://127.0.0.1:8081/secrets/tickets-token
-curl -sS http://127.0.0.1:8081/secrets
-# {"enabled":true,"secrets":[{"name":"tickets-token","updatedAt":1767225600000}]}
-curl -sS -X DELETE http://127.0.0.1:8081/secrets/tickets-token
-```
-
-- `GET /secrets` lists each secret by its name, sorted, with the time of its last write, and marks
-  one whose stored value cannot be decrypted, as the [API document](#api-document) describes the
-  answer and the refusals. It never answers a value, a ciphertext, a length or a digest.
-- `PUT /secrets/<name>` with `{ "value": "..." }` creates or replaces the value and answers `204`,
-  logged as `secret set` with the `name`, as the [API document](#api-document) describes the body,
-  the answers and the refusals. A body is read up to 65,536 bytes, and a larger one gets `413`
-  `limit` before it is checked.
-- `DELETE /secrets/<name>` removes it and answers `204`, also when there is none, logged as
-  `secret deleted` with the `name`, as the [API document](#api-document) describes the answers and
-  the refusals. A body sent with it is not read.
-- A name that breaks the rule, and a `PUT` whose body is not an object, has no value, a value
-  that is not text or not a header value, or any other key, get `400`
-  `{ "code": "invalid", "message": "<rule>" }` from the API document's check, such as
-  `body/value must be string`, logged as `secret refused` with the message as `reason`. The
-  message quotes neither the value nor the name.
-- `503` `unavailable` when the store cannot be read or written. The server stays up. A write
-  answered so may still be applied by the database later, as the [database](#database) describes.
-
-A connection names a secret under `auth.secret` and sends its value as the header. A `PUT` or
-`DELETE` builds again each connection whose secret it changed before it answers, so the next run
-uses the new value with no restart and no write of the settings. A secret can also be set with
-the [settings write](#settings) that names it, under that write's version check. A connection
-whose secret is not set is [broken](#connections) with `secret_missing`, one whose value does not
-decrypt with `secret_unreadable`, and every connection that names a secret with `secrets_off`
-while the store is off. The server reads no secret from its environment.
-
-With `--memory` the values are kept in memory, in the clear, and are gone when the process ends, so
-its connections that name a secret start broken until it is set. That server neither needs nor
-reads `QUASIT_ENCRYPTION_KEY`.
-
-With a database, the values are kept in it, each sealed by `src/sealing/` as a Flattened JWE
+The values are kept in the database, each sealed by `src/sealing/` as a Flattened JWE
 ([RFC 7516](https://www.rfc-editor.org/rfc/rfc7516)), which the `jose` library writes and opens, and
 stored as its JSON text. The text is encrypted with `A256GCM` under a content key made for it alone,
-which is wrapped with `A256KW` under the server's key. The protected header is `alg`, `enc` and
+which is wrapped with `A256KW` under [the server's key for secrets](#run-the-server). The protected header is `alg`, `enc` and
 `kid`, the key's name, here `secrets`; a JWE with any other header or algorithm does not open. The
 secret's name is the context, the JWE's additional authenticated data, so a value moved under
 another name does not open. The database keeps the string and knows nothing of what it is.
 
-The key is what `QUASIT_ENCRYPTION_KEY` holds as standard base64 of exactly 32 bytes, such as the
-output of `openssl rand -base64 32`. The executable reads the variable once, before the server is
+The executable reads `QUASIT_ENCRYPTION_KEY` once, before the server is
 loaded or reads its options, and deletes it from `process.env`, so no child process inherits it and
 no code that reads `process.env` sees it. The deletion does not erase the process's initial
 environment: on Linux, code in the server's own process and other processes of its user can still
 read the key through `/proc/<pid>/environ`. A sandboxed task has no file access, so it cannot. The
 key is a secret like `DATABASE_URL`: no log line, message or answer quotes it.
 
-- Set to anything else, including the empty string, a line break or the URL-safe alphabet, it
-  fails start-up with `QUASIT_ENCRYPTION_KEY is not the base64 of exactly 32 bytes`, and the
-  server exits with status 1.
-- Not set, the server starts and runs with the secret store off: `GET /secrets` says so with
-  `enabled: false` and lists no secret, and `PUT` and `DELETE` answer `403`
-  `{ "code": "secrets_off", "message": "The secret store is off: set QUASIT_ENCRYPTION_KEY to keep secrets" }`
-  before the request is checked or its body read.
-- A stored value that does not open with the key, because it was written under another key or
-  what it holds was changed, is listed as `unreadable` and fails nothing else. Setting it again repairs
-  it. There is no key rotation: changing the key means setting every value again.
+- The variable holds standard base64 of exactly 32 bytes, such as the output of `openssl rand -base64 32`. Not set, or set
+  to anything else, including the empty string, a line break or the URL-safe alphabet, it fails start-up.
+- A stored value that does not open with the key, because it was written under another key or what it holds was changed,
+  is `secret_unreadable` and fails nothing but its connections. Setting it again repairs it. There is no key rotation:
+  changing the key means setting every value again.
 
 The encryption protects the values in the database, its dumps and its backups. It does not protect
 them from anyone who can reach the API: such a client cannot read a value back, but it can point a
@@ -4659,8 +2785,7 @@ connection at a URL of its choosing and receive the value in the connection's he
 A durable execution library stores whatever a workflow receives, what each of its steps returns and
 what either throws, in the clear, in its own tables and so in the database's log and backups.
 `src/durable/` holds what a run has to hand it instead: one sealed string, or a small value that
-says nothing of the run's content. Only a [server of saved
-tasks](#serve-saved-tasks) uses these modules, with a key derived from `QUASIT_ENCRYPTION_KEY`.
+says nothing of the run's content. The key is derived from `QUASIT_ENCRYPTION_KEY`.
 
 - **Sealing.** A record is sealed as a [secret](#secrets) is, as the JSON text of a Flattened JWE. A
   ring holds the keys by name: its current key seals, and any older one it still has opens what it
@@ -4772,176 +2897,35 @@ tasks](#serve-saved-tasks) uses these modules, with a key derived from `QUASIT_E
   the library gives a stored failure back as a plain error of that name. Anything else is
   `internal`. The real failure, when it must be kept, goes into a sealed frame.
 
-## Mounted tasks
-
-A workspace can mount another repository's directory of tasks, normally a git submodule, under a
-namespace with `mounts.yaml` at its root, as the [catalog](../catalog/README.md#mounts) describes.
-The server reads the mounts with the tasks and needs no setting for them. A mounted task binds only
-tools in its own namespace or granted to it; tasks under `tasks/` may bind mounted tasks, and a
-workflow may start one.
-
-A mount's namespace may not be `kv`, `lease` or the name of a working [connection](#connections). A
-mounted task may bind anything inside its own namespace without a grant, so a namespace equal to a
-tool source's name would hand the bundle all of that source's tools. The check fails with
-`mounts.yaml: The mount name <name> is taken by a connection` or
-`mounts.yaml: The mount name <name> is taken by the server's own tools`, and it runs on every read
-of the workspace, not only at start-up: for `kv` and `lease` the workspace
-[does not load](#a-workspace-that-does-not-load), and a taken name added
-to `mounts.yaml` while the server runs fails every run, as a broken task file does, until the file
-is fixed. A connection whose name a mount deployed at start-up takes is broken instead.
-
-The same holds for a task, under `tasks/` or mounted, whose name lies inside the namespace of a
-connection, `kv` or `lease`, that is whose name before its first slash is one of those, such as
-`lease/claim` or `tickets-api/request` beside a connection `tickets-api`. Its name would be the
-name of that source's tool too, and a binding to it would then reach the task or fail as ambiguous
-depending on what else the run binds. The check fails with
-`The task name <name> is inside the namespace of a connection` or
-`The task name <name> is inside the namespace of the server's own tools`, at start-up, for a
-[pull](#pull-a-newer-commit)'s candidate and on every read of a working tree, and for a connection
-only while it works: a connection whose namespace holds a task deployed at start-up is broken
-instead. A task named exactly
-`kv`, `lease` or like a connection, with no slash, is a task like any other.
-
-## What is read when
-
-The [connections](#connections) and [server settings](#server-settings) change with the settings,
-with no restart. The inference driver opens once, without a list of models. Tasks are read again for
-every run, so a task added or changed under `tasks/` or a mount runs without a restart. A task's
-saved test cases, in a `cases/` directory beside its files, are never read by a run or a check:
-only `GET /files` reads them, as text. The catalog accepts
-the tasks only as a whole: while any task is invalid the server runs
-[none](#a-workspace-that-does-not-load), and a broken task file added while it runs makes every run
-fail until the file is fixed. A task whose model Pi does
-not know, or whose provider has no credentials, fails only its own run. The `quasit` executable
-passes `QUASIT_AUTH_PATH`, when set, to the inference driver as the path of its
-[credential file](../driver-inference/README.md#openai-codex-oauth).
-
-When the server [runs a commit](#run-a-commit), the tasks and mounts are read once too, at start-up,
-from the [deployed commit](#deploying), and again only by a [pull](#pull-a-newer-commit) or a
-[publish](#publish-a-draft).
-
-The [workflows](#workflows) are checked against the tasks at start-up, on every settings write and on
-every pull and publish. A change to the working tree is not checked
-against them: a workflow whose task no longer fits fails its runs until a write or a restart
-checks it.
-
-A [test run under an overlay](#a-test-run-under-an-overlay), like a `POST /check` or a
-`POST /tasks` with one, loads the tasks afresh with the overlay over the working tree or the
-deployed commit, once for that run or request, and keeps nothing of that load.
-
-## Shutdown
-
-The first `SIGTERM` or `SIGINT` closes the health check and the API and stops every workflow and
-admission at once. Runs already admitted, including those the API started, get the grace period to
-finish. Then the server cancels what is left, waits for it to stop and closes the connections. A
-second signal cancels the remaining runs at once. A poll still in flight is cancelled at once,
-because every run is refused from then on: its source's signal aborts, it is logged as `poll
-cancelled` and the workflow's state is left as it was. Shutdown still waits for the source's
-execution to stop. A poll that had already returned items when shutdown began has its run refused
-with `closed`, which is logged as `run refused`, gives the previous cursor back and does not fail
-the shutdown. Shutdown waits for failure task runs the way it waits for the runs of workflows. Before the
-database closes, it waits for every [token count](#http-api) under way to be stored or to fail. The command
-prints a `stopping` line, a `cancelling` line for a second signal and `stopped` at the end, then
-exits with status 0. It exits with status 1 after a `shutdown failed` line if a driver fails to shut
-down, and after `stopped` when the [database](#database) was lost. With a database, it closes last.
-A line that cannot be written, for example after the reader of stdout has gone, is dropped and the
-drain goes on.
-
-The server waits for cancelled work to stop. A run whose driver ignores cancellation keeps `close`,
-and the process, waiting indefinitely, and so does a workflow whose state store never answers. The supervisor's kill is the backstop, and history then
-shows the run as interrupted. The next start marks it, and reports it as `run interrupted` when
-`onFailure` is set and the run is not one of the failure task's own.
-Set the supervisor's kill timeout above `--grace-seconds`, with room
-for cancellation and the history flush. A signal that arrives while the command is still loading,
-before it installs its handlers, ends the process with the default action; nothing is open yet.
-
 ## Trust
 
-The server assumes a single operator. It grants every tool binding that a workspace manifest
-requests, except a [key-value](#key-value-store) binding that pins no namespace, keeps the full input and output of every call in history and lets every run be read. Use
-a trusted workspace and protect the [database](#database) like the data it holds. The [HTTP API](#http-api) extends the same trust to
-every process on the machine that can reach its port. With `--publish` that includes
-[publishing](#publish-a-draft), which writes commits to the repository and moves its branch:
-whoever reaches the loopback port can change the code every later run executes. The
-[web page](#web-page) is served from the same port and authenticates nobody either: whoever can open
-it in a browser can do everything the API allows. That includes the [secrets](#secrets): no route answers a value, but
-whoever reaches the port can set a connection's URL and have the server send it the value.
-
-## Embed the host
-
-`openServer({ workspace, ref, memory, settings, overlays, publish, healthPort, apiPort, env, encryptionKey, inference, triggers, log })` opens
-the same host in a program. The optional `ref` [runs a commit](#run-a-commit) of the repository at
-`workspace`, as `--ref` does, and `overlays` and `publish` are `--overlays` and `--publish`; Start-up refuses `publish` without `ref` with
-`--publish keeps a draft of a deployed commit, and a working tree has none`, and with a `ref` that
-names no local branch as `--publish` does. `memory: true` keeps history and workflow state in memory, and exactly
-one of it and a non-empty `DATABASE_URL` in `env` must be given, as for [the command](#run-the-server).
-The optional `settings` is the path of a [settings file](#settings), as `--settings` is, and
-without `memory` start-up refuses it.
-`env` holds [`DATABASE_URL`](#database); no secret is read from it.
-`encryptionKey` is the text of `QUASIT_ENCRYPTION_KEY`, which seals the [secrets](#secrets) a
-database keeps; the command takes it out of the process's environment, and a program that embeds
-the host should do the same before it loads anything else. The
-optional `healthPort` opens the [health check](#health-check) and [metrics](#metrics), and the
-optional `apiPort` the [HTTP API](#http-api), on `127.0.0.1` only. `inference` receives the
-inference driver options, its per-prompt ceilings at the largest it accepts and the `maxSessions` of
-the [server settings](#server-settings) stored at start-up, opens the driver once, and the engine closes
-it; when the driver has `stats()`, the metrics read it, and when it has `setMaxSessions`, each
-`maxSessions` applied later reaches it. The engine always has the
-[lease tools](#leases) and the [key-value tools](#key-value-store), over the database's stores or,
-with `memory`, stores in memory. The
-optional `triggers` is the [`TriggerStore`](../core/README.md#trigger-state) for workflow state and defaults to the database's,
-or with `memory` to a store in memory. The optional `log` receives each workflow, notification, API
-run and pull event, and `database lost`, as an object. An exception it throws, or a promise it returns that
-rejects, is ignored. The result has the `engine`, the [deployed commit](#deploying), or the commit
-start-up read when its files do not load, as `commit`, or `undefined` without one, the counts of the tasks and the enabled workflows it runs as `tasks` and `workflows`, which a
-[pull](#pull-a-newer-commit) changes like `commit`, `history` (`postgres` or `memory`),
-`healthPort`, `apiPort`, `lost`, a promise that resolves once a lost database has been logged and the server has begun to close without grace, and
-`close({ graceMs })`,
-which stops the workflows and drains as described above. Each call returns the same promise, and a
-later call can only shorten the grace. `serveCommand` is the command above. Give it
-`exit`, which ends the process, if it may serve saved tasks: after a status of 1 something can still go on and hold the lock. `taskFormats` and
-`connectionDrivers` are the driver registrations the server uses.
+The server assumes that everybody who reaches its API may do everything. It keeps the full input and output of every call
+of a run, sealed, and lets every run be read. Protect the [database](#database) and its key like the data they hold.
+Without a [proxy](#behind-a-proxy-that-signs-who-asks) the same trust extends to every process on the machine that can
+reach the port. No operation answers the value of a [secret](#secrets), but whoever reaches the port can lead a connection
+to a URL of their own and have the server send it the value.
 
 ## Store
 
-The Postgres stores are in `src/store/`. `openPostgres(connectionString, options?)` opens a [RunStore](../core/src/store/run.ts), a
-[TriggerStore](../core/src/store/trigger.ts), a [LeaseStore](../core/src/store/lease.ts), a
-[KeyValueStore](../core/src/store/key-value.ts) and a table of [secrets](#secret-store) on a Postgres
-server. It uses `pg` and was tested against Postgres 19.
-
-```ts
-import { createEngine } from '@quasit/core';
-import { openPostgres } from './store/open/postgres.js';
-
-const db = await openPostgres(process.env.DATABASE_URL ?? '');
-void db.lost.then(() => stop('lost the database lock'));
-await db.runs.interruptUnfinished();
-const engine = createEngine({ tasks, drivers, history: { store: db.runs, canRead } });
-try {
-  // Serve runs. Keep trigger state in db.triggers, leases in db.leases and entries in db.keyValues.
-} finally {
-  await engine.close();
-  await db.close();
-}
-```
+The Postgres stores are in `src/store/`. `openPostgres(connectionString, options?)` takes the lock, creates the first
+tables and answers the key-value stores, `decide`, `lost` and `close`. The tables of the saved tasks come
+[after it](#order-of-the-opening). The other stores are functions over any `Queryable`, such as a `pg` Pool or Client, and
+take no lock and set no timeouts.
 
 Treat the connection string as a secret. No error the stores throw contains it, nor the host,
 user, database, statement or values that `pg` reports. Each failure is a `QuasitError` with a
-fixed message: `invalid` for a duplicate run or an append to a run that is unknown, ended or
-interrupted, and `unavailable` for anything the database or the connection did. A run ID, a failed run's ID, task
-name, trigger ID, lease key, or key-value namespace, key, prefix or `after` that is not well-formed
-Unicode or holds a NUL is refused with `invalid` before any query, because `pg` would send a lone
-surrogate as U+FFFD, so that two IDs named one row, and Postgres refuses a NUL in text. A run's
-commit that is not 40 or 64 lowercase hexadecimal characters is refused with `invalid` before any
-query too. The original error is kept as `cause`, which can name the host,
-user, database and values, so do not log causes where those must not appear.
+fixed message, `unavailable` for anything the database or the connection did. A lease key, or a key-value namespace,
+key, prefix or `after`, that is not well-formed Unicode or holds a NUL is refused with `invalid` before any query, because
+`pg` would send a lone surrogate as U+FFFD, so that two keys named one row, and Postgres refuses a NUL in text. The
+original error is kept as `cause`, which can name the host, user, database and values, so do not log causes where those
+must not appear.
 
 ### One server per database
 
 `openPostgres` first opens one connection and takes a session-level advisory lock with
 `pg_try_advisory_lock` on a fixed key. If another session holds it, the call rejects with
-`unavailable` and opens nothing else. Marking unfinished runs as interrupted assumes that no other
-writer exists, so run one Quasit server per database. Connect to Postgres directly or through a
+`unavailable` and opens nothing else. Taking up the unfinished runs assumes that no other
+server executes them, so run one Quasit server per database. Connect to Postgres directly or through a
 pooler in session mode. A session-level advisory lock does not work through a pooler in
 transaction mode, which hands each transaction whichever server connection is free, so two Quasit
 servers can both obtain it. With the lock held, it checks that the database's encoding is UTF8,
@@ -5007,99 +2991,39 @@ once.
 
 A write that fails with the client-side timeout, or because its connection failed, may still be
 applied by the database later: the statement was already sent, and the client giving up does not
-cancel it. So a run or an event reported as failed may be present in history, and a trigger state
-whose `set` failed may be stored after a newer `set` that succeeded, bringing back an older cursor.
-A trigger source must therefore tolerate seeing items again.
+cancel it. So what was reported as failed may be there all the same.
 
 ### Schema
 
-`applySchema(db)` creates eleven tables with idempotent statements: `quasit_runs` (run ID, task,
-start time, outcome, end time, the `at` of the run's `ended` event and null until it has one, an
-interrupted flag, an event count, the run's commit, null for a run
-without one, a test flag, true for a test run and false otherwise, and the digest of the overlay
-the run's tasks were read under, null for a run without one, the workflow's ID and name, null for a
-run no workflow started, the run's origin, and the ID of the run whose failure it reports, each null
-for a run without one), `quasit_run_events` (one row per
-event, keyed by run ID and sequence number), `quasit_trigger_states` (one row per trigger ID),
-`quasit_leases` (one row per lease key, with its expiry in milliseconds since the Unix epoch),
-`quasit_lease_acquisitions` (the leases of [durable runs](#local-writes): one row per lease key, with the
-ID of the claim that won it and its expiry in milliseconds since the Unix epoch by the database's clock),
-`quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds since the
-Unix epoch, null for an entry that never expires), `quasit_secrets` (one row per secret name,
-with a string as `text` and the time of its last write in milliseconds since the Unix
-epoch), `quasit_task_revisions` (one row per [task revision](#task-revisions), with the task),
-`quasit_run_interruption` (one row per durable run marked as interrupted, with the time of the mark
-in milliseconds since the Unix epoch, the [reason](#evaluated-runs), the position and the path of the first
-saved step that shows it, and how many do),
-`quasit_model_spend` (one row per [charged model request](#admission), with its task, its model and the tokens
-that it used, null until they are known) and
-`quasit_run_cancellation` (one row per run that somebody [asked to cancel](#requests-to-cancel), with who
-asked first, the time in milliseconds since the Unix epoch by the database's clock, and `confirmed` or
-`lost`, null while the request is pending).
-Events, trigger states, key-value values and tasks are stored as `JSON.stringify` text, not `jsonb`, which
+`applySchema(db)` in `src/store/schema.ts` creates the tables that do not belong to the saved tasks, and
+`applySavedTables(db)` in `src/store/saved/tables.ts` the others, which the sections about them describe. All statements
+are idempotent. The first are `quasit_kv` (one row per namespace and key, with the value and an expiry in milliseconds
+since the Unix epoch, null for an entry that never expires), `quasit_lease_acquisitions` (one row per
+[lease](#local-writes) key, with the ID of the claim that won it and its expiry by the database's clock), `quasit_secrets`
+(one row per secret name, with a string as `text` and the time of its last write), `quasit_run_interruption` (one row per
+run marked as interrupted, with the time of the mark, the [reason](#evaluated-runs), the position and the path of the first
+saved step that shows it, and how many do), `quasit_model_spend` (one row per [charged model request](#admission), with its
+task, its model and the tokens that it used, null until they are known) and `quasit_run_cancellation` (one row per run that
+somebody [asked to cancel](#requests-to-cancel), with who asked first, when, and `confirmed` or `lost`, null while the
+request is pending).
+
+Key-value values are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an
-idempotent statement cannot make to an existing table will need one. Concurrent `applySchema` calls can fail, which the lock prevents.
-
-`postgresRunStore(db)`, `postgresTriggerStore(db)`, `postgresLeaseStore(db, now?)`,
-`postgresKeyValueStore(db, now?)`, `postgresSecretStore(db, now?)`, `postgresTaskRevisionStore(db)`
-and `applySchema(db)` take any `Queryable`, such as a `pg` Pool or Client, for a host that manages its own connections. They take no lock and
-set no timeouts.
+idempotent statement cannot make to an existing table will need one. Tables that an earlier release made and this one
+does not use stay as they are. Concurrent `applySchema` calls can fail, which the lock prevents.
 
 ### Behaviour
 
-Every write is one statement. An append increments the run's event count and inserts the event
-in the same statement, an `ended` event setting the outcome and the end time with them, only while the run has no outcome and is not interrupted, so a sealed run
-rejects it atomically. The row lock that statement takes orders appends from every connection.
-Within one store instance, appends to one run wait for the previous one, so calls that are not
-awaited are stored in the order they were made. A failed append fails the appends queued behind
-it, so the trace has no gap.
-
-`interruptUnfinished()` marks every unfinished run in one `UPDATE`, so two instances calling it
-at once each return a different set of runs. The run store that `openPostgres` returns sends that
-`UPDATE` on the lock connection, not through the pool: once the lock session is gone, another
-server may hold the lock and have runs in progress, so the call then fails with `unavailable` and
-marks nothing, with the message `Lost the database lock` when the loss has been noticed.
-`postgresRunStore(db)` sends it through `db`. For the same reason `openPostgres` also returns
-`lockedKeyValues`, a second key-value store over the same entries whose statements all run on the
-lock connection, for an entry that only the server holding the lock may write. Once the lock
-session is gone, every call fails in the same way, and a write the session had already sent dies
-with it, even one that a table lock was holding, so it never lands after another server has taken
-the lock. A run without an outcome reads as `running` until
-it is marked. `list()` yields summaries newest first, by start
-time and then by run ID descending. The contract leaves the order open. `set` on the trigger store
-replaces the whole state. Within one store instance, `set` calls for one trigger wait for the
-previous one, so of calls that are not awaited the last one made is kept when none of them fails.
-A failed `set` does not fail the ones queued behind it, since each of them replaces the whole state
-anyway.
-
-#### Lease store
-
-The lease store follows the [LeaseStore](../core/README.md#leases) contract. It reads time only
-from its `now`, which defaults to `Date.now()`, and sends it as a query parameter: it never calls
-the database's `now()`. One server holds the database, so its clock is the only clock that sets
-or compares an expiry, and a test can move it without waiting.
-
-A claim is one statement. It reads the keys with their positions from one array parameter, keeps
-each key's first position, filters out keys that an unexpired lease holds, takes the rest in order
-up to the limit and upserts them with the new expiry. The conflict clause takes over a row only
-when its lease has expired, so a claim never extends a lease it lost and, when another connection
-won a key in the meantime, the claim loses that key instead of taking it too. The same statement
-deletes the expired rows of every other key, so expired leases do not accumulate. Release is one
-`DELETE`. An empty list sends no query.
-
-Within one store instance, claims and releases run one at a time in the order they were made, so
-a claim sees the result of the one before it and never wins fewer keys than it could have. A
-failed call does not fail the ones queued behind it. One store per database is assumed, which the
-advisory lock that `openPostgres` takes guarantees. Two stores on one database still never both win
-a key, but their concurrent claims can win fewer keys than were free when they started, because a
-rival took part of the selection, or fail with `unavailable`, because Postgres aborts one of two
-claims whose keys or sweeps cross as a deadlock.
+`openPostgres` answers two key-value stores over the same entries: `keyValues` over a pool, and `lockedKeyValues`, whose
+statements all run on the lock connection, for an entry that only the server holding the lock may write. Once the lock
+session is gone, every call of the second fails with `unavailable`, and a write the session had already sent dies
+with it, even one that a table lock was holding, so it never lands after another server has taken the lock.
 
 #### Key-value entries
 
-The key-value store follows the [KeyValueStore](../core/README.md#key-value-entries) contract. Like
-the lease store, it reads time only from its `now`, which defaults to `Date.now()`, and sends it as
+The key-value store follows the [KeyValueStore](../core/README.md#key-value-entries) contract. It
+reads time only from its `now`, which defaults to `Date.now()`, and sends it as
 a query parameter, never calling the database's `now()`. An entry whose expiry is at or before that
 time is left out of `get` and `list`. The arguments the contract refuses are refused with `invalid`
 before any query is sent.
@@ -5127,7 +3051,7 @@ code point order of its name, `set` replaces a row and `delete` removes one. Thi
 encrypts nor holds a key. It stores the string it is given as Postgres keeps text: one that holds a
 NUL character is refused as `unavailable`, and a lone surrogate reads back as U+FFFD. Its caller
 must seal a secret first, as the [server](#secrets) does, which makes a
-[SecretStore](../core/README.md#secrets) of this table. Like the lease store, it reads time only
+[SecretStore](../core/README.md#secrets) of this table. It reads time only
 from its `now`. Each operation is one statement.
 
 #### Task revisions
@@ -5136,7 +3060,7 @@ from its `now`. Each operation is one statement.
 was loaded from. `keep` inserts those that are not there and leaves a stored one as it is, so it can be
 repeated and raced. `read` gives the ones that are stored and leaves out the others. Each is one
 statement. Nothing deletes a row yet, so the table grows by every distinct revision ever kept.
-`openPostgres` does not return this store.
+`openPostgres` neither creates its table nor returns this store, which only the tests use.
 
 ### Tests
 
