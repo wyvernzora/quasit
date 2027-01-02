@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 
 import type { ToldRun } from "@quasit/api/internal";
 
+import { cn } from "../components/ui/utils.js";
 import { Chip } from "../controls/chip.js";
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
@@ -48,18 +49,21 @@ const inertLook =
   "cursor-not-allowed border-disabled-border bg-disabled text-disabled-foreground hover:bg-disabled " +
   "dark:border-disabled-border dark:text-disabled-foreground";
 
-type CommandButtonProps = Pick<ComponentProps<typeof ConsoleButton>, "look" | "disabled" | "title" | "children"> & {
+type CommandButtonProps = Pick<
+  ComponentProps<typeof ConsoleButton>,
+  "look" | "className" | "disabled" | "title" | "children"
+> & {
   /** It does nothing now, and keeps the focus that a disabled button would lose. */
   readonly isInert: boolean;
   readonly onPress: () => void;
 };
 
-function CommandButton({ isInert, onPress, ...props }: CommandButtonProps) {
+export function CommandButton({ isInert, onPress, className, ...props }: CommandButtonProps) {
   return (
     <ConsoleButton
       {...props}
       aria-disabled={isInert || undefined}
-      className={isInert ? inertLook : undefined}
+      className={cn(className, isInert && inertLook)}
       onClick={isInert ? undefined : onPress}
     />
   );
