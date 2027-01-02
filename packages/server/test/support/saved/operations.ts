@@ -106,8 +106,8 @@ export function operationsOn(workspace: SavedWorkspace) {
       Promise.resolve({
         generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
         builtins: workspace.present.installed.builtins,
-        connections: connections.map(({ id, name, address }) => ({
-          ...{ id, name, destination: address, contracts: present.contracts },
+        connections: connections.map(({ id, address }) => ({
+          ...{ id, destination: address, contracts: present.contracts },
         })),
       }),
     contracts: {

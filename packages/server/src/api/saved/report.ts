@@ -30,8 +30,7 @@ const wireTask = (task: TaskReport): SavedCheckReport["tasks"][number] => ({
 });
 
 /** Member by member, since what is stored can have more than an answer shows. */
-export const wireReport = ({ tasks, cases, workspace }: CheckReport): SavedCheckReport => ({
+export const wireReport = ({ tasks, cases }: CheckReport): SavedCheckReport => ({
   tasks: tasks.map(wireTask),
   cases: cases.map(({ caseId, ...found }) => ({ caseId, ...wireFindings(found) })),
-  workspace: wireFindings(workspace),
 });

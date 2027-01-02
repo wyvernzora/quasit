@@ -1,5 +1,6 @@
 import type { KeyValueStore } from "@quasit/core";
 
+import { calledIn } from "../../durable/admission/called.js";
 import type { ChangeHost } from "../../durable/changes/make.js";
 import type { ChangeOwner } from "../../durable/changes/owner.js";
 import { callSource } from "../../durable/discovery/dispatch.js";
@@ -79,5 +80,6 @@ export function carriedOut(
   const driversOf = driversFor(permitted, { owner, limits, test, tasks: saved.graph.tasks, leases, reading });
   // Core takes no run with a binding that is not granted, so a test binds also what it may not call.
   const policy = test ? () => true : saved.policy;
-  return { ...loadedRun({ ...saved, limits, driversOf, outside, policy }), leases };
+  const called = calledIn(body.selectors);
+  return { ...loadedRun({ ...saved, limits, driversOf, outside, policy }), called, leases };
 }

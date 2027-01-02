@@ -13,7 +13,7 @@ const context: CheckContext = {
   settings: { id: "s1", digest: "d1" },
   generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
   builtins: [{ id: id("b1"), name: "clock" }],
-  connections: [{ id: id("c1"), name: "mail", destination: "https://mail.example.test", contracts: "1" }],
+  connections: [{ id: id("c1"), destination: "https://mail.example.test", contracts: "1" }],
   test: scope.test,
 };
 const parts = subjectParts(scope, { a: ["b"], b: null });
@@ -33,17 +33,17 @@ const member = (name: string, calls: string) =>
 const ownCase = (name: string) =>
   `{"id":"case of ${name}","taskId":"${name}","name":"one","version":"case-${name}-v1","digest":"${"0".repeat(64)}"}`;
 const text =
-  `{"form":1,"evidence":{"subject":{"tasks":[${member("a", '["b"]')},${member("b", "null")}],` +
+  `{"form":2,"evidence":{"subject":{"tasks":[${member("a", '["b"]')},${member("b", "null")}],` +
   `"cases":[${ownCase("a")},${ownCase("b")}],"attemptId":"attempt","snapshotId":"s1",` +
-  '"contextId":"e4598e2d99dbddac9582dc059db0590b8da11c253c2d30063e4582c4b11fdfc4","scope":{"kind":"test","root":"a","caseId":"case of a"},' +
-  `"membershipDigest":"${subject.membershipDigest}"},"subjectDigest":"75d9510a5044be33460f00b13cb8a3f2a7db693e3510c05f5244efb2e06702f6","checkersVersion":1,` +
+  '"contextId":"675980c48c514ba3af9f6506c6c9999d72f2079dc6337389f6cd88888c69fd60","scope":{"kind":"test","root":"a","caseId":"case of a"},' +
+  `"membershipDigest":"${subject.membershipDigest}"},"subjectDigest":"c40a0b6f9ddc5d2ad9e0548aec9d3b5ce2428245dcc78e2579ce4e460ecbf4d3","checkersVersion":1,` +
   '"context":{"settings":{"id":"s1","digest":"d1"},' +
   '"generations":{"policy":"1","permissions":"1","credentials":"1","builtins":"1"},' +
-  '"builtins":[{"id":"b1","name":"clock"}],"connections":[{"id":"c1","name":"mail",' +
+  '"builtins":[{"id":"b1","name":"clock"}],"connections":[{"id":"c1",' +
   '"destination":"https://mail.example.test","contracts":"1"}],' +
   `"test":{"permissions":"${"1".repeat(64)}","fixtures":"${"2".repeat(64)}"}},` +
   `"outstanding":[{"taskId":"a","alias":"send","connection":"c1","tool":"send","contract":"${"0".repeat(64)}",` +
-  '"basis":"pinned"}],"checkedAt":1,"expiresAt":2,"checksum":"a45b7ae1eea469d0bf23c2fab4f1346463e1957c14dddafa801b8682a7b42e53"}}';
+  '"basis":"pinned"}],"checkedAt":1,"expiresAt":2,"checksum":"9ea690e213bc8b345a72a7b3f10b98bfaed9970d969f0d86581064fccf41c6b8"}}';
 
 // A change of the form or of a digest in it leaves evidence that nobody can read, unless the old form is read still.
 test("evidence is written as it always was, and read back as it was", () => {

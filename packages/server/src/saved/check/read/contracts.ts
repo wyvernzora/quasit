@@ -87,9 +87,9 @@ function knownConnection(
   answer: ConnectionAnswer,
   copy: Copy,
 ): KnownConnection {
-  const { id, name } = context;
+  const { id } = context;
   if (answer.state === "unknown") {
-    return { id, name, basis: null, tools: [] };
+    return { id, basis: null, tools: [] };
   }
   const isPresent = answer.destination === context.destination && answer.contracts === context.contracts;
   if (!isPresent && answer.state === "listed") {
@@ -99,12 +99,12 @@ function knownConnection(
   const given = answer.tools.filter(({ tool }) => names.has(tool));
   // A run takes nothing from a server that lists a tool twice.
   if (!isPresent || new Set(given.map(({ tool }) => tool)).size < given.length) {
-    return { id, name, basis: null, tools: [] };
+    return { id, basis: null, tools: [] };
   }
   const tools = given.map(({ tool, description, input, output, schemaTier }) =>
     copy({ tool, description, input, output, ...(schemaTier && { schemaTier }) }),
   );
-  return { id, name, basis: answer.state === "listed" ? "listed" : "same destination", tools };
+  return { id, basis: answer.state === "listed" ? "listed" : "same destination", tools };
 }
 
 async function knownBuiltins(

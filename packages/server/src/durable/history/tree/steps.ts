@@ -61,8 +61,8 @@ class StepFacts {
     return this.#facts;
   }
 
-  #open(path: string, { at, name, driver, input }: FrameBodies["open"], reachesOutside: boolean) {
-    const call: Draft<InvocationFact> = { type: "invocation", path, at, name, driver };
+  #open(path: string, { at, name, target, driver, input }: FrameBodies["open"], reachesOutside: boolean) {
+    const call: Draft<InvocationFact> = { type: "invocation", path, at, name, ...(target && { target }), driver };
     if (input !== undefined) {
       call.input = { captured: true, value: input };
     }

@@ -12,9 +12,9 @@ import {
 import { RecordRefusal, refusalCodes } from "../../../durable/refusal.js";
 import { toolPolicy } from "../../../engine/tools/policy.js";
 import { type Executed, executionDigest } from "../../identity/digest.js";
+import type { ProjectedBinding } from "../../link/project.js";
 import type { CheckJob, Interface, KnownBuiltin, KnownConnection, ToolInterface } from "../job.js";
 
-import type { NamedBinding } from "./names.js";
 import type { TaskNotes } from "./notes.js";
 import type { ReadTask } from "./tasks.js";
 
@@ -28,9 +28,9 @@ const contractOf = (name: string, { description, input, output }: Interface): Co
   output,
 });
 
-/** A tool of a connection under the name that the connection has now. */
-export const connectionTool = (connection: string, { tool, schemaTier, ...known }: ToolInterface): HostTool => ({
-  contract: contractOf(`${connection}/${tool}`, known),
+/** A tool of a connection as the engine calls it. */
+export const connectionTool = (connectionId: string, { tool, schemaTier, ...known }: ToolInterface): HostTool => ({
+  contract: contractOf(`${connectionId}/${tool}`, known),
   ...(schemaTier && { schemaTier }),
   execute: refuseUse,
 });
@@ -39,13 +39,13 @@ const builtinTools = (builtins: readonly KnownBuiltin[]): HostTool[] =>
   builtins.flatMap(({ name, known }) => (known ? [{ contract: contractOf(name, known), execute: refuseUse }] : []));
 
 /** What the server of a connection lists now, or nothing if it could not be asked. */
-const listedTools = ({ name, basis, tools }: KnownConnection): readonly [string, readonly HostTool[] | undefined] => [
-  name,
+const listedTools = ({ id, basis, tools }: KnownConnection): readonly [string, readonly HostTool[] | undefined] => [
+  id,
   basis === "listed"
     ? [
         ...sourceTools(
-          name,
-          tools.map(tool => connectionTool(name, tool)),
+          id,
+          tools.map(tool => connectionTool(id, tool)),
         ).values(),
       ]
     : undefined,
@@ -72,19 +72,19 @@ function executionOf(executed: Executed, { findings }: TaskNotes) {
   }
 }
 
-/** The task as a run would have it. Its revision is of all that it executes under the present names. */
-export function revisionOf({ notes, product }: ReadTask, named: readonly NamedBinding[]): TaskRevision | undefined {
+/** The task as a run would have it. Its revision is of all that it executes. */
+export function revisionOf({ notes, product }: ReadTask, named: readonly ProjectedBinding[]): TaskRevision | undefined {
   if (!product) {
     return undefined;
   }
-  const { name, digest: authored } = notes.member;
+  const { id: name, digest: authored } = notes.member;
   const { driver, artifact, contract, digest } = product;
   const tools = named.map(({ binding }) => binding);
-  const revision = executionOf({ authored, product: digest, name, bindings: tools }, notes);
+  const revision = executionOf({ authored, product: digest, bindings: tools }, notes);
   return revision && { revision, manifest: { name, driver, ...contract, tools }, artifact };
 }
 
-/** The tools that bindings can lead to. No two of either list have one name. */
+/** The tools that bindings can lead to. */
 export type Registered = Pick<CheckJob, "builtins" | "connections">;
 
 /** What a binding is held to, without the tasks. */

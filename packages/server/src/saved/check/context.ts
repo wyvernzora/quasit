@@ -5,11 +5,11 @@ import type { Digest } from "../identity/ids.js";
 import type { Named } from "../link/members.js";
 
 /** Change it whenever a checker, a compiler among them, can find something else for the same input. */
-export const checkersVersion = 2;
+export const checkersVersion = 3;
 
 const maxTextBytes = 16 * 1024 * 1024;
 
-export interface ConnectionContext extends Named {
+export interface ConnectionContext extends Pick<Named, "id"> {
   /** Which server it leads to, without a credential. */
   readonly destination: string;
   /** Changes whenever the tools of the server or their contracts may have. */
@@ -58,7 +58,7 @@ export function contextIdOf(context: CheckContext, version = checkersVersion): s
       [settings.id, settings.digest],
       [policy, permissions, credentials, generations.builtins],
       sortedRows(builtins.map(({ id, name }) => [id, name])),
-      sortedRows(connections.map(({ id, name, destination, contracts }) => [id, name, destination, contracts])),
+      sortedRows(connections.map(({ id, destination, contracts }) => [id, destination, contracts])),
       test ? [test.permissions, test.fixtures] : null,
     ],
     maxTextBytes,

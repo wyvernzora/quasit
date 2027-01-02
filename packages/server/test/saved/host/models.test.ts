@@ -6,6 +6,7 @@ import type { SavedModelGrant } from "../../../src/saved/admit/asked.js";
 import type { VersionId } from "../../../src/saved/identity/ids.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { modelServer, tokens } from "../../support/durable/model-server.js";
+import { everything, treesAt } from "../../support/durable/tree-reading.js";
 import {
   carryingOut,
   changingIds,
@@ -27,8 +28,11 @@ const replies = [
   { call: "submit_response", input: { done: true } },
 ];
 
-/** A test that may call what the tasks call, with a grant for the clerk that differs from the right one by this. */
-const testOf = (workspace: RunningWorkspace, input: object, grant?: Partial<SavedModelGrant>) => {
+/**
+ * A test that may call what the tasks call, unless it may call nothing live, with a grant for the clerk that differs
+ * from the right one by this.
+ */
+const testOf = (workspace: RunningWorkspace, input: object, grant?: Partial<SavedModelGrant>, isLive = true) => {
   const { mailId, taskOf, versionOf } = workspace;
   const own = { taskId: taskOf("clerk"), version: versionOf("clerk") as VersionId };
   const live = [
@@ -38,7 +42,7 @@ const testOf = (workspace: RunningWorkspace, input: object, grant?: Partial<Save
   const modelGrants = grant ? [{ ...own, ...named, maxRequests: 2, maxTokens: 1_000, ...grant }] : [];
   return provenTest(workspace, {
     root: taskOf("asking"),
-    may: { live, modelGrants },
+    may: { live: isLive ? live : [], modelGrants },
     given: { input: { ...input }, answers: [] },
   });
 };
@@ -63,7 +67,7 @@ withPostgres("a run of saved tasks that asks a model", (url, databaseName) => {
     { what: "a test with a grant for another model", grant: { model: "claude-sonnet-4-5" }, isPaid: false },
   ])("is charged for what it sends as $what", async ({ grant, isLive, isPaid }) => {
     const workspace = await runningWorkspace(url(), opening);
-    const { server, versionOf } = workspace;
+    const { server, versionOf, taskOf } = workspace;
     const provider = await modelServer(...replies);
     const runId = await queued(workspace, isLive ? startOf(workspace, "asking") : await testOf(workspace, {}, grant));
     const { output } = await carryingOut(workspace, {}, { provider });
@@ -72,8 +76,34 @@ withPostgres("a run of saved tasks that asks a model", (url, databaseName) => {
     const roles = provider.received.map(({ messages }) => messages.map(message => (message as { role: string }).role));
     expect(roles).toEqual(isPaid ? conversations : []);
     expect(server.calls.map(({ input }) => input)).toEqual(isPaid ? [letter] : []);
-    const charge = { path: "0/0", task: "clerk", revision: versionOf("clerk"), ...named, used: tokens };
+    const charge = { path: "0/0", task: taskOf("clerk"), revision: versionOf("clerk"), ...named, used: tokens };
     expect(await chargedTo(workspace, runId)).toEqual(isPaid ? [0, 1].map(attempt => ({ ...charge, attempt })) : []);
+  });
+
+  it("calls what the run reaches by the names that people gave it, to the model and in its tree", async () => {
+    const workspace = await runningWorkspace(url(), opening);
+    const { mailId, taskOf } = workspace;
+    const provider = await modelServer(...replies);
+    const runId = await queued(workspace, await testOf(workspace, {}, {}, false));
+    const { output } = await carryingOut(workspace, {}, { provider });
+    await expect(output(runId)).resolves.toEqual({ done: true });
+    const refusal = "Refused in a test run. Name it in live or give it an answer: mail/send";
+    expect(JSON.stringify(provider.received)).toContain(refusal);
+    expect(JSON.stringify(provider.received)).not.toMatch(new RegExp([mailId, taskOf("clerk")].join("|")));
+    const read = await treesAt(workspace.url);
+    const taskTarget = (name: string) => ({ kind: "task", id: taskOf(name) });
+    const sending = {
+      ...{ name: "mail/send", target: { kind: "connection", id: mailId, tool: "send" } },
+      errorText: { value: refusal },
+    };
+    const clerk = {
+      name: "clerk",
+      target: taskTarget("clerk"),
+      children: expect.arrayContaining([expect.objectContaining(sending)]) as unknown,
+    };
+    expect(await read({ id: runId }, everything)).toMatchObject({
+      tree: { calls: [{ name: "asking", target: taskTarget("asking"), children: [clerk] }] },
+    });
   });
 
   it.each([

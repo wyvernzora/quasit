@@ -3,13 +3,12 @@ import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react"
 import { ConsoleButton } from "../../controls/button.js";
 import { control, FormField, invalid } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
-import { settings } from "../../saved/settings.js";
 import { kindText } from "../entries.js";
 import { SetField } from "../set-field.js";
-import { setOf, typedSet } from "../sets.js";
+import { setError, setOf, typedSet } from "../sets.js";
 
 import { type Kind, kinds } from "./new.js";
-import { fullName, nameError, newSetError, type Taken } from "./name.js";
+import { fullName, nameError, type Taken } from "./name.js";
 
 interface Props {
   /** The set that it starts with. */
@@ -27,8 +26,7 @@ interface Props {
 function useTyped(startSet: string, taken: Taken) {
   const [name, setName] = useState<string>();
   const [set, setSet] = useState(startSet);
-  const connections = settings.useSnapshot().value?.connections.map(each => each.name) ?? [];
-  const errors = { name: nameError(name ?? "", typedSet(set), taken), set: newSetError(set, connections) };
+  const errors = { name: nameError(name ?? "", typedSet(set), taken), set: setError(set) };
   const isValid = errors.name === undefined && errors.set === undefined;
   return { name, set, errors, isValid, task: fullName(typedSet(set), name ?? ""), setName, setSet };
 }

@@ -9,11 +9,11 @@ import {
 import type { ToolTypes } from "@quasit/driver-typescript";
 
 import { toolTypes } from "../../../check/tool-types.js";
+import type { ProjectedBinding } from "../../link/project.js";
 import { interfaceDigest } from "../interface.js";
 
 import { assumption, checkAssumed } from "./assumed.js";
 import { noteDifferences } from "./expected.js";
-import type { NamedBinding } from "./names.js";
 import { type TaskNotes, targetKey } from "./notes.js";
 import { type Registered, registryOf } from "./registry.js";
 
@@ -21,7 +21,7 @@ import { type Registered, registryOf } from "./registry.js";
 export interface BoundTask {
   readonly notes: TaskNotes;
   /** Those of its bindings that lead somewhere. */
-  readonly named: readonly NamedBinding[];
+  readonly named: readonly ProjectedBinding[];
   readonly isWhole: boolean;
   /** Absent for a task that was not prepared, which nothing can be bound to. */
   readonly revision: TaskRevision | undefined;
@@ -67,13 +67,18 @@ interface Known {
   readonly differing: ReadonlySet<string>;
 }
 
-function keepInterface({ interfaces }: Known, { target }: NamedBinding, contract: Contract, schemaTier?: SchemaTier) {
+function keepInterface(
+  { interfaces }: Known,
+  { target }: ProjectedBinding,
+  contract: Contract,
+  schemaTier?: SchemaTier,
+) {
   const { input, output } = contract;
   interfaces.set(targetKey(target), { input, output, schemaTier });
 }
 
 /** Of a binding to a tool that could not be asked for. Without any interface it is left out, and nobody is blamed. */
-function typesOfAssumed(known: Known, { notes, revision }: BoundTask, named: NamedBinding) {
+function typesOfAssumed(known: Known, { notes, revision }: BoundTask, named: ProjectedBinding) {
   const { binding, target } = named;
   const found = assumption(named, known.connections);
   if (!found || !revision || target.kind !== "connection" || known.differing.has(targetKey(target))) {
@@ -94,7 +99,7 @@ function typesOfAssumed(known: Known, { notes, revision }: BoundTask, named: Nam
 }
 
 /** What the caller sees of one tool, or nothing if the binding does not hold or cannot be checked. */
-function typesOf(known: Known, task: BoundTask, named: NamedBinding, check: BindingCheck | undefined) {
+function typesOf(known: Known, task: BoundTask, named: ProjectedBinding, check: BindingCheck | undefined) {
   const { binding, target } = named;
   const { target: name } = binding;
   const contract = known.tools.get(name)?.contract ?? known.tasks.get(name)?.manifest;
@@ -118,7 +123,7 @@ function typesOf(known: Known, task: BoundTask, named: NamedBinding, check: Bind
 /** Check every binding as a run would bind it, a tool that nobody can ask for against what is assumed of it. */
 export function checkAllBindings(registered: Registered, tasks: readonly BoundTask[]): CheckedBindings {
   const prepared = new Map(
-    tasks.flatMap(({ notes, revision }) => (revision ? [[notes.member.name, revision] as const] : [])),
+    tasks.flatMap(({ notes, revision }) => (revision ? [[notes.member.id, revision] as const] : [])),
   );
   const registry = registryOf(registered);
   const checks = checkBindings({ ...registry, tasks: prepared });
@@ -134,7 +139,7 @@ export function checkAllBindings(registered: Registered, tasks: readonly BoundTa
   };
   for (const task of tasks) {
     const { notes, named, isWhole } = task;
-    const results = checks.get(notes.member.name) ?? [];
+    const results = checks.get(notes.member.id) ?? [];
     const seen = named
       .map((one, index) => typesOf(known, task, one, results[index]))
       .filter(type => type !== undefined);

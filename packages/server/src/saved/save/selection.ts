@@ -18,7 +18,7 @@ export interface Saving {
   readonly receiptKey: Uint8Array;
   /** Whether the principal may save, by what `session` reads in its transaction. */
   readonly maySave: (session: Queryable, principal: string) => Promise<boolean>;
-  /** What tools and checks go by besides the draft, by what `session` reads in its transaction. */
+  /** What checks go by besides the draft, by what `session` reads in its transaction. */
   readonly contextOf: (session: Queryable) => Promise<SaveContext>;
   /**
    * Hears that a save has committed, so that its check can begin, and also where a command that was carried out before is

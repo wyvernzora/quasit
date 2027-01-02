@@ -10,7 +10,7 @@ import type { Expansion, Reduction } from "./restriction.js";
 import type { Verification } from "./verify.js";
 
 /** Change it whenever the form of what is written changes, and go on to read the forms before it. */
-const formVersion = 1;
+const formVersion = 2;
 
 /**
  * By which rule a change was allowed. Change its version whenever it would allow something else for the same change.
@@ -59,7 +59,6 @@ export interface ChangeEvidence {
 
 const text = { type: "string" };
 const time = { type: "integer", minimum: 0 };
-const named = { id: text, name: text };
 
 const reduction = object(
   {
@@ -77,8 +76,8 @@ const expansion = object({ kind: { enum: ["workflow", "connection", "secret", "s
 const context = object({
   settings: object({ id: text, digest: text }),
   generations: object({ policy: text, permissions: text, credentials: text, builtins: text }),
-  builtins: list(object(named)),
-  connections: list(object({ ...named, destination: text, contracts: text })),
+  builtins: list(object({ id: text, name: text })),
+  connections: list(object({ id: text, destination: text, contracts: text })),
 });
 const assumed = object({
   ...{ taskId: text, alias: text, connection: text, tool: text, contract: text },

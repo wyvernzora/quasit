@@ -1,15 +1,14 @@
+import { engineNamesIn } from "../../link/names.js";
 import type { PreparationLimits } from "../../prepare/limits.js";
-import type { Named } from "../../link/members.js";
-import { isConnectionName, type SetNames } from "../../link/names.js";
 import type { CaseFields } from "../../save/authored.js";
 import { fitsReport } from "../answer.js";
 import type { CheckJob } from "../job.js";
-import type { CheckFailure, CheckFinding, CheckReport, CheckResult, TaskReport } from "../result.js";
+import type { CheckFailure, CheckReport, CheckResult, TaskReport } from "../result.js";
 import { requiredCases, requiredTasks } from "../scope.js";
 
 import { type BoundTask, checkAllBindings, type CheckedBindings } from "./bindings.js";
 import { type CaseSetting, checkCase, type CheckedCase, schemaChecks, storedCase } from "./cases.js";
-import { namedBindings, namesOf } from "./names.js";
+import { bindingNamer } from "./names.js";
 import { bounded, type TaskNotes, targetKey } from "./notes.js";
 import { revisionOf } from "./registry.js";
 import { type ReadTask, readTask } from "./tasks.js";
@@ -31,31 +30,14 @@ function recordsOf<Member extends { readonly id: string }, Sent extends { readon
   return found.length === ids.length ? found : undefined;
 }
 
-/** What the names have to be told apart for: of a review all that there is, else what the checked tasks lead to. */
-function usedNames({ subject, builtins, connections }: CheckJob, tasks: readonly ReadTask[]) {
-  const used = new Set<string>(tasks.flatMap(({ written }) => written?.tools ?? []).map(({ target }) => target.id));
-  const isUsed = ({ id }: Named) => subject.scope.kind === "review" || used.has(id);
-  const members = tasks.map(({ notes }) => notes.member);
-  return { tasks: members, builtins: builtins.filter(isUsed), connections: connections.filter(isUsed) };
-}
-
-function boundTask(task: ReadTask, names: SetNames | undefined): BoundTask {
-  const { notes, written } = task;
-  const named = names && written ? namedBindings(names, written.tools, notes) : [];
-  const isWhole = names !== undefined && named.length === written?.tools.length;
-  return { notes, named, isWhole, revision: revisionOf(task, named) };
-}
-
-/** Of what has a name that was refused, nothing is registered, as core would not take it. */
-function checkedBindings(job: CheckJob, tasks: readonly ReadTask[], found: CheckFinding[]) {
-  const used = usedNames(job, tasks);
-  const names = namesOf(used, found);
-  const connections = used.connections.filter(isConnectionName);
-  const registered = names ? { builtins: used.builtins, connections } : { builtins: [], connections: [] };
-  return checkAllBindings(
-    registered,
-    tasks.map(task => boundTask(task, names)),
-  );
+function checkedBindings({ builtins, connections }: CheckJob, tasks: readonly ReadTask[]) {
+  const namedOf = bindingNamer({ tasks: tasks.map(({ notes }) => notes.member), builtins, connections });
+  const boundTask = (task: ReadTask): BoundTask => {
+    const { notes, written } = task;
+    const named = written ? namedOf(written.tools, notes) : [];
+    return { notes, named, isWhole: named.length === written?.tools.length, revision: revisionOf(task, named) };
+  };
+  return checkAllBindings({ builtins, connections }, tasks.map(boundTask));
 }
 
 /** Those of the tasks that something keeps from being used: themselves, or a task that they reach. */
@@ -89,11 +71,8 @@ function taskReports(all: readonly TaskNotes[], mocked?: ReadonlySet<string>): r
 }
 
 function isThereIn({ subject, builtins, connections }: CheckJob): CaseSetting["isThere"] {
-  const members = { task: subject.tasks, builtin: builtins, connection: connections };
-  const ids = Object.fromEntries(
-    Object.entries(members).map(([kind, list]) => [kind, new Set<string>(list.map(({ id }) => id))]),
-  );
-  return target => ids[target.kind]?.has(target.id) === true;
+  const nameOf = engineNamesIn({ tasks: subject.tasks, builtins, connections });
+  return target => nameOf(target) !== undefined;
 }
 
 type Cases = readonly { readonly caseId: string; readonly one: CaseFields }[];
@@ -137,10 +116,9 @@ export async function checkSelection(job: CheckJob, limits: PreparationLimits): 
     return failed("damaged_record");
   }
   const tasks = taskRecords.map(({ member, record }) => readTask(record, member));
-  const found: CheckFinding[] = [];
-  const bindings = checkedBindings(job, tasks, found);
+  const bindings = checkedBindings(job, tasks);
   await checkTypes(tasks, bindings, limits);
   const checked = checkedCases(job, cases, tasks, bindings);
-  const report: CheckReport = { ...reportOf(job, tasks, checked), workspace: bounded(found) };
+  const report: CheckReport = reportOf(job, tasks, checked);
   return fitsReport(report) ? { state: "checked", attemptId, report } : failed("report_too_large");
 }

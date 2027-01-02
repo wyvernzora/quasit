@@ -4,7 +4,6 @@ import type { CheckEvidence } from "../check/run/evidence.js";
 import { reached } from "../check/scope.js";
 import type { CheckSubject } from "../check/subject.js";
 import type { ObjectId } from "../identity/ids.js";
-import type { Target } from "../link/target.js";
 import type { TaskFields } from "../save/authored.js";
 import { membershipDigest } from "../save/membership.js";
 
@@ -46,60 +45,43 @@ function basisOf({ basis, root }: RunSelectors, { subject, context }: CheckEvide
 const settingsOf = ({ basis, settings }: RunSelectors, { context }: CheckEvidence) =>
   basis.kind === "live" ? { id: settings.id, digest: settings.digest } : context.settings;
 
-/** What the things in a selection are called, by their IDs. A live run has no names of the things outside its snapshot. */
-interface Names {
-  readonly isLive: boolean;
-  readonly byId: ReadonlyMap<ObjectId, string>;
-}
+/** The names of the server's own tools, which the engine goes by. A live run can have been admitted with later ones. */
+const builtinsOf = ({ basis }: RunSelectors, { context }: CheckEvidence) =>
+  basis.kind === "test" ? new Map(context.builtins.map(({ id, name }) => [id, name])) : undefined;
 
-function namesOf({ basis }: RunSelectors, { subject, context }: CheckEvidence): Names {
-  const named = [...context.connections, ...context.builtins, ...subject.tasks];
-  return { isLive: basis.kind === "live", byId: new Map(named.map(({ id, name }) => [id, name])) };
-}
-
-/**
- * A test is admitted while its evidence still holds, so all that it binds has the name that the evidence has. A
- * connection or a built-in tool of a live run can have been renamed between the check and the admission, so there the
- * name is taken as admitted, with the tool that the link leads to.
- */
-function nameOf(target: Target, { isLive, byId }: Names, admitted = "") {
-  const toolName = target.kind === "connection" ? `/${target.tool}` : "";
-  const canBeRenamed = isLive && target.kind !== "task";
-  const name = canBeRenamed ? admitted.slice(0, admitted.length - toolName.length) : byId.get(target.id);
-  if (!name) {
-    throw new RunRefusal("selection_mismatch", "tasks");
-  }
-  return name + toolName;
-}
-
-const bindingsOf = ({ tools }: WrittenTask, names: Names, admitted: readonly SelectedBinding[]): SelectedBinding[] =>
+/** Only the admission knows what anything else was called then, and what a test asked to call. */
+const bindingsOf = (
+  { tools }: WrittenTask,
+  admitted: readonly SelectedBinding[],
+  builtins: ReturnType<typeof builtinsOf>,
+): SelectedBinding[] =>
   tools.map(({ alias, target }, index) => {
-    const name = nameOf(target, names, admitted[index]?.name);
-    // Only the admission knows what a test asked to call. A live run is admitted with nothing that it may not.
-    return { alias, target, name, allowed: names.isLive || (admitted[index]?.allowed ?? false) };
+    const { name = "", allowed = false } = admitted[index] ?? {};
+    const known = target.kind === "builtin" && builtins ? (builtins.get(target.id) ?? "") : name;
+    return { alias, target, name: known, allowed: !builtins || allowed };
   });
 
 function tasksOf(selectors: RunSelectors, { evidence, written }: StoredSelection): SelectedTask[] {
-  const { root, tasks: admitted } = selectors;
-  const { tasks } = evidence.subject;
-  const members = new Map(tasks.map(task => [task.id, task]));
-  const names = namesOf(selectors, evidence);
-  const admittedBindings = new Map(admitted.map(({ id, bindings }) => [id, bindings]));
-  return [...reached([root], tasks).found].flatMap(id => {
+  const { root, tasks } = selectors;
+  const builtins = builtinsOf(selectors, evidence);
+  const members = new Map(evidence.subject.tasks.map(task => [task.id, task]));
+  const admitted = new Map(tasks.map(task => [task.id, task]));
+  return [...reached([root], evidence.subject.tasks).found].flatMap(id => {
     const member = members.get(id);
     const task = written.get(id);
     if (!member || !task || member.product === null) {
       return [];
     }
-    const { version, name, driver, digest, abi, product } = member;
-    const bindings = bindingsOf(task, names, admittedBindings.get(id) ?? []);
+    const { version, driver, digest, abi, product } = member;
+    const { name = "", bindings: asked = [] } = admitted.get(id) ?? {};
+    const bindings = bindingsOf(task, asked, builtins);
     return [{ id, version, name, driver, authored: digest, abi, product, bindings }];
   });
 }
 
 /**
  * The selectors that the stored selection has for a run of this root and case, to compare with `admitted`. What nothing
- * stored can tell is taken from there: the epoch, the origin, the activation, what a test may call, and some names.
+ * stored can tell is taken from there: the epoch, the origin, the activation, what a test may call, and the names.
  */
 export function recomputedSelectors(admitted: RunSelectors, stored: StoredSelection): RunSelectors {
   const { members, evidence } = stored;

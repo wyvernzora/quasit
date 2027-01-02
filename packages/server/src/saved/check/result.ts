@@ -57,8 +57,6 @@ export interface CaseReport extends Findings {
 export interface CheckReport {
   readonly tasks: readonly TaskReport[];
   readonly cases: readonly CaseReport[];
-  /** Of no task or case alone, such as a connection's name. */
-  readonly workspace: Findings;
 }
 
 /** Why nothing is known of a snapshot. */
@@ -100,9 +98,8 @@ export function taskVerdict({ findings, blockedBy, isLocalComplete, unresolved }
 }
 
 /** Whether nothing at all stands against what was checked. It says nothing of the tasks that were not. */
-export const isClean = ({ tasks, cases, workspace }: CheckReport) =>
-  [workspace, ...cases].every(({ findings }) => findings.length === 0) &&
-  tasks.every(task => taskVerdict(task) === "valid");
+export const isClean = ({ tasks, cases }: CheckReport) =>
+  cases.every(({ findings }) => findings.length === 0) && tasks.every(task => taskVerdict(task) === "valid");
 
 /**
  * Whether nothing is wrong and nothing was left out, apart from the interfaces that nobody could ask for. Such an edge

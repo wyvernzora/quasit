@@ -31,10 +31,10 @@ export interface Reach {
 }
 
 /** What keeps a task from being executed. What only keeps it from using a connection is an `AccessFault` or a grant. */
-type Break = "unknown_task" | "unprepared_task" | "broken_link" | "ambiguous_name" | "unknown_connection";
+type Break = "unknown_task" | "unprepared_task" | "broken_link" | "unknown_connection";
 
 const breaks: ReadonlySet<string> = new Set<Break>([
-  ...(["unknown_task", "unprepared_task", "broken_link", "ambiguous_name", "unknown_connection"] as const),
+  ...(["unknown_task", "unprepared_task", "broken_link", "unknown_connection"] as const),
 ]);
 
 function connectionBlockers(situation: Situation, { connectionId: id, tool }: UsedTool): Blocker[] {
@@ -69,9 +69,6 @@ function stepOf(situation: Situation, id: string): Step {
   );
   const isUnprepared = task.product === null || !task.tools || task.contract === null;
   const own: Blocker[] = isUnprepared ? [blocked("unprepared_task")] : [];
-  if (!situation.projections) {
-    own.push(blocked("ambiguous_name"));
-  }
   if (lacksBuiltin(situation, id)) {
     own.push(blocked("broken_link"));
   }
@@ -84,7 +81,7 @@ function stepOf(situation: Situation, id: string): Step {
 
 /** Whether a link leads to a built-in tool that is gone. What else is gone is told of by itself. */
 function lacksBuiltin({ projections }: Situation, id: string) {
-  const projection = projections?.get(id);
+  const projection = projections.get(id);
   return projection?.state === "broken" && projection.broken.some(({ target }) => target.kind === "builtin");
 }
 
@@ -96,7 +93,7 @@ export const distinct = <Value>(values: readonly Value[]) => [
 /** The digest of everything in the closure, or nothing where a part of it cannot be executed. */
 function closureDigest({ projections }: Situation, taskIds: readonly string[]) {
   const executions = [...taskIds].sort().map(id => {
-    const projection = projections?.get(id);
+    const projection = projections.get(id);
     return projection?.state === "whole" ? [id, projection.execution] : undefined;
   });
   if (!executions.every(execution => execution !== undefined)) {

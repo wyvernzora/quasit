@@ -19,7 +19,7 @@ export interface ToolInterface extends Interface {
   readonly schemaTier?: SchemaTier;
 }
 
-export interface KnownConnection extends Named {
+export interface KnownConnection extends Pick<Named, "id"> {
   /** How its tools are known: from the server now, or from the same destination before. Null if they are not. */
   readonly basis: "listed" | "same destination" | null;
   /** Of those that the checked tasks call, the ones that the server has. */

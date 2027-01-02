@@ -60,7 +60,7 @@ function rejectionOf(id: string, report: TaskReport | undefined): Rejection | un
   return verdict === "valid" ? undefined : { code: codes[verdict ?? "incomplete"], kind: "task", id };
 }
 
-function resultOf({ tasks, workspace }: CheckReport, unchecked: readonly Checked[]): VerifyResult {
+function resultOf({ tasks }: CheckReport, unchecked: readonly Checked[]): VerifyResult {
   const reports = new Map<string, TaskReport>(tasks.map(report => [report.taskId, report]));
   const rejections: Rejection[] = unchecked.flatMap(({ workflowId, taskIds }) =>
     taskIds.flatMap(id => {
@@ -68,9 +68,6 @@ function resultOf({ tasks, workspace }: CheckReport, unchecked: readonly Checked
       return rejection ? [{ ...rejection, workflowId }] : [];
     }),
   );
-  if (workspace.findings.length > 0) {
-    rejections.push({ code: "invalid_workspace", kind: "server" });
-  }
   if (rejections.length > 0) {
     return { state: "rejected", rejections };
   }

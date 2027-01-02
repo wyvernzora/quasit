@@ -4,6 +4,7 @@ import type { TaskRevision, ToolBinding } from "@quasit/core";
 
 import type { SelectedTask } from "../../durable/admission/selectors.js";
 import { storedProduct } from "../check/content/tasks.js";
+import { engineName } from "../link/names.js";
 import { preparationAbis } from "../prepare/product.js";
 import type { ProvenTask, ProvenTasks } from "../read/proof.js";
 import { RunRefusal } from "../read/refusal.js";
@@ -21,9 +22,9 @@ export function refuseUnopened(tasks: readonly SelectedTask[]) {
   }
 }
 
-/** The tools of a task in its own order, each under the name that its target had when the run was admitted. */
+/** The tools of a task in its own order, each under the engine's name of its target. */
 function toolsOf({ selected, written }: ProvenTask): ToolBinding[] {
-  const names = new Map(selected.bindings.map(({ alias, name }) => [alias, name]));
+  const names = new Map(selected.bindings.map(({ alias, target, name }) => [alias, engineName(target, name)]));
   return written.tools.flatMap(binding => {
     const target = names.get(binding.alias);
     return target === undefined ? [] : [{ ...binding, target }];
@@ -36,11 +37,11 @@ function openedTask({ selected, written, product: bytes }: ProvenTasks["tasks"][
     throw new RunRefusal("damaged_record");
   }
   const { driver, contract, artifact } = product;
-  const manifest = { name: selected.name, driver, ...contract, tools: toolsOf({ selected, written }) };
+  const manifest = { name: selected.id, driver, ...contract, tools: toolsOf({ selected, written }) };
   return { revision: selected.version, manifest, artifact };
 }
 
-/** The tasks as core carries them out, in the same order. The name and the version that were selected tell them apart. */
+/** The tasks as core carries them out, in the same order. */
 export async function openedTasks(tasks: ProvenTasks["tasks"]): Promise<readonly TaskRevision[]> {
   const opened: TaskRevision[] = [];
   for (const task of tasks) {

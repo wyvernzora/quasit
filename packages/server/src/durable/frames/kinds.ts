@@ -1,6 +1,7 @@
 import type { Contract, JsonObject, QuasitError, Recorded, SchemaTier, TaskLimits, TestPlan } from "@quasit/core";
 
 import type { LeaseRecord } from "../../engine/tools/private/leases.js";
+import type { Target } from "../../saved/link/target.js";
 
 import type { AnswerBody, AskBody } from "./model.js";
 import type { SavedRunBody } from "./saved-run/body.js";
@@ -112,6 +113,11 @@ export interface DiscoveryBody {
 
 /** What core records of an open, and what the server adds to it. */
 export type OpenBody = Recorded<"open"> & {
+  /**
+   * Exactly what was called. Only a run of saved tasks has it. Its `name` is what that was called when the run was
+   * admitted, which other things can be called too.
+   */
+  readonly target?: Target;
   /** The call was refused because its caller's time was over. Never of the root. */
   readonly timeRefusal?: true;
 };

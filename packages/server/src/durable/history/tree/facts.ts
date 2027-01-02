@@ -1,5 +1,6 @@
 import type { Json, RecordedMessage, RunOutcome, RunSummary, TokenUsage } from "@quasit/core";
 
+import type { OpenBody } from "../../frames/kinds.js";
 import type { ModelAsk } from "../../frames/model.js";
 
 /** Content, with whether it may be shown to people. The saved steps hold it either way. */
@@ -18,6 +19,8 @@ export interface InvocationFact extends Fact {
   /** The ID that the model gave the tool call. Absent when no model made the call. */
   readonly callId?: string;
   readonly name: string;
+  /** Exactly what was called, if the run knows it by more than its name. */
+  readonly target?: NonNullable<OpenBody["target"]>;
   readonly driver: string;
   readonly input?: Restricted<Json>;
   /** Something outside of the run may have changed by it, and nobody knows whether it did. */

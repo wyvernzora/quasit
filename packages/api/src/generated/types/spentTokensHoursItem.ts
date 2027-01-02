@@ -12,8 +12,8 @@ import type { SpentTokensHoursItemUnknown } from './spentTokensHoursItemUnknown.
 export type SpentTokensHoursItem = {
   /** The start of the hour. */
   from: string;
-  /** What is known to be used, by the name of the task. */
+  /** What is known to be used, by the ID of the task. */
   tokens: SpentTokensHoursItemTokens;
-  /** How many requests of a task used nobody knows what, by its name. Absent if there are none. A task that is only here used something or nothing. */
+  /** How many requests of a task used nobody knows what, by its ID. Absent if there are none. A task that is only here used something or nothing. */
   unknown?: SpentTokensHoursItemUnknown;
 };

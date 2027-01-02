@@ -32,10 +32,9 @@ const taskCodes = ({ findings, blockedBy, isLocalComplete }: TaskReport) => [
 ];
 
 /** What a report says that is no evidence of anything. What is wrong with a case is told of its task. */
-export function reportRefusals({ tasks, cases, workspace }: CheckReport, members: MemberRows["cases"]) {
+export function reportRefusals({ tasks, cases }: CheckReport, members: MemberRows["cases"]) {
   const owners = new Map<string, string>(members.map(({ id, taskId }) => [id, taskId]));
   const refusals: RecheckRefusal[] = [
-    ...workspace.findings.map(({ code }) => ({ code })),
     ...tasks.flatMap(task => taskCodes(task).map(code => ({ code, taskId: task.taskId }))),
     ...cases.flatMap(({ caseId, findings }) =>
       findings.map(({ code }) => ({ code, taskId: owners.get(caseId) ?? caseId })),

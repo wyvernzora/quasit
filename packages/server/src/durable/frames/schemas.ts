@@ -12,7 +12,7 @@ import { closed, count, distinct, flag, json, listOf, maxUnits, type Schema, sha
 import { receipt } from "./receipt.js";
 import { agreeing, heldInOrder } from "./saved-run/rules.js";
 import { savedRun } from "./saved-run/schema.js";
-import { rootFirst, selectors } from "./saved-run/selectors.js";
+import { rootFirst, selectors, target } from "./saved-run/selectors.js";
 import { grantList, terms, toolList } from "./terms.js";
 import { testRules } from "./test-rules.js";
 
@@ -80,7 +80,7 @@ const bodies: Readonly<Record<FrameKind, Schema>> = {
   envelope,
   run: savedRun(limits),
   discovery: closed({ at: time, listing: listOf(source, "name") }),
-  open: closed({ at: safeCount, name: text, driver: text }, { ...callOptions, timeRefusal: flag }),
+  open: closed({ at: safeCount, name: text, driver: text }, { ...callOptions, target, timeRefusal: flag }),
   enter: closed({ at: safeCount, deadlineAt: safeCount }),
   result: tagged("status", [closed({ ...success, chargedBytes: safeCount }, { operation: receipt }), failedCall]),
   close: tagged("status", [closed(success), closed(failure)]),

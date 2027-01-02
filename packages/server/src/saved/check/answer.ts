@@ -78,7 +78,6 @@ const isAnswer = new Ajv2020().compile<CheckAnswer>(
     report: object({
       tasks: list(task),
       cases: list(object({ caseId: id, ...findings })),
-      workspace: object(findings),
     }),
   }),
 );
@@ -99,7 +98,7 @@ function isWithinReach(reports: CheckReport["tasks"], { tasks }: CheckSubject) {
   return reports.every(({ taskId, isLocalComplete }) => !(isLocalComplete && unread.has(taskId)));
 }
 
-function isOfSubject({ tasks, cases, workspace }: CheckReport, subject: CheckSubject) {
+function isOfSubject({ tasks, cases }: CheckReport, subject: CheckSubject) {
   // One set for all tasks, since each names those that block it.
   const taskIds = new Set<string>(subject.tasks.map(({ id: taskId }) => taskId));
   const caseIds = new Set(subject.cases.map(({ id: caseId }) => caseId));
@@ -116,7 +115,7 @@ function isOfSubject({ tasks, cases, workspace }: CheckReport, subject: CheckSub
     ) &&
     tasks.every(({ blockedBy }) => covers(blockedBy, taskIds, [])) &&
     isWithinReach(tasks, subject) &&
-    [workspace, ...tasks, ...cases].every(isCounted)
+    [...tasks, ...cases].every(isCounted)
   );
 }
 

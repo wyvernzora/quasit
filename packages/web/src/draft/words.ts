@@ -1,16 +1,12 @@
-import { ApiError, describe, unanswered } from "../api/client.js";
+import { describe, unanswered } from "../api/client.js";
 import { refusedText } from "../workflows/actions.js";
-
-const reservedText =
-  "A task has the name of a built-in tool, or one that begins with the name of a connection and a slash. Nothing is saved until it has another name.";
 
 /** Why a write failed, in the console's words: the server's refusal, or that it did not answer. */
 export function writeFailure(error: unknown) {
   if (unanswered(error)) {
     return "The server did not answer, so the change may not be saved.";
   }
-  const isReserved = error instanceof ApiError && error.details.reason === "reserved_name";
-  return isReserved ? reservedText : refusedText(describe(error));
+  return refusedText(describe(error));
 }
 
 /** Why a revert could not be stored, which it is until it is tried again. */

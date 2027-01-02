@@ -85,12 +85,7 @@ withPostgres("the checks of one server after another", (url, databaseName) => {
         held.answer(at, { ...checkedAs(subject), attemptId: "another" });
       },
       (at: number, subject: Awaited<ReturnType<typeof held.begun>>) => {
-        const none = { findings: [], omitted: 0 };
-        held.answer(at, {
-          state: "checked",
-          attemptId: subject.attemptId,
-          report: { tasks: [], cases: [], workspace: none },
-        });
+        held.answer(at, { state: "checked", attemptId: subject.attemptId, report: { tasks: [], cases: [] } });
       },
       (at: number) => {
         held.fail(at, new Error("The checker crashed"));

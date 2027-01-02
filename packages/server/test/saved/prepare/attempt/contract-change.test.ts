@@ -13,7 +13,8 @@ import { withPostgres } from "../../../support/store/database.js";
 // A process that loads the real formats can take seconds to start on a loaded machine.
 vi.setConfig({ testTimeout: 30_000 });
 
-interface StoredVersion extends Pick<LinkedTask, "id" | "version" | "name" | "authored" | "product"> {
+interface StoredVersion extends Pick<LinkedTask, "id" | "version" | "authored" | "product"> {
+  readonly name: string;
   readonly bytes: Uint8Array;
 }
 
@@ -29,8 +30,8 @@ async function identities({ pool }: SavedWorkspace) {
   const projections = projectSet({ tasks, builtins: [], connections: [] });
   return Object.fromEntries(
     projections.map(projection => {
-      const { name, version, authored } = projection;
-      const product = tasks.find(task => task.name === name)?.product;
+      const { id, version, authored } = projection;
+      const { name = "", product } = tasks.find(task => task.id === id) ?? {};
       const execution = projection.state === "whole" ? projection.execution : undefined;
       return [name, { version, authored, product, execution }];
     }),

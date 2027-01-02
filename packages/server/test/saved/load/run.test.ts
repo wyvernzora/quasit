@@ -85,7 +85,7 @@ withPostgres("what an admitted run is carried out with", (url, databaseName) => 
 
     const loaded = await loadRun(host, body);
     const [connection] = settings.connections;
-    expect(loaded.terms.sources).toEqual([{ name: "mail", identity: connection && usedIdentity(connection) }]);
+    expect(loaded.terms.sources).toEqual([{ name: connection?.id, identity: connection && usedIdentity(connection) }]);
     const calls: unknown[] = [];
     const standIn: EdgeDecorator = (caller, binding, tool) => ({
       ...tool,
@@ -94,18 +94,17 @@ withPostgres("what an admitted run is carried out with", (url, databaseName) => 
         return Promise.resolve(binding.target === "kv/get" ? { found: false } : { from: binding.target });
       },
     });
-    const grants = [
-      { callerRevision: workspace.versions.round ?? "", alias: "send", target: "mail/send", allowed: true },
-    ];
+    const send = `${connection?.id ?? ""}/send`;
+    const grants = [{ callerRevision: workspace.versions.round ?? "", alias: "send", target: send, allowed: true }];
     const listing: Listing = {
-      ...{ name: "mail", status: "listed", grants },
-      tools: [{ ...sent, driver: "http", schemaTier: "strict" }],
+      ...{ name: connection?.id ?? "", status: "listed", grants },
+      tools: [{ contract: { ...sent.contract, name: send }, driver: "http", schemaTier: "strict" }],
     };
     const output = await carriedOut(savedEnvelope(body, null), loaded, [listing], standIn);
-    expect(output).toEqual({ input, child: input, sent: { from: "mail/send" }, kept: { found: false } });
+    expect(output).toEqual({ input, child: input, sent: { from: send }, kept: { found: false } });
     expect(calls).toEqual([
-      ["round", "mail/send", input],
-      ["round", "kv/get", { key: "k", namespace: "notes" }],
+      [workspace.taskOf("round"), send, input],
+      [workspace.taskOf("round"), "kv/get", { key: "k", namespace: "notes" }],
     ]);
   });
 
@@ -175,8 +174,8 @@ withPostgres("what an admitted run is carried out with", (url, databaseName) => 
     const ofSaved = await everythingOf(host, saved);
     expect(await everythingOf(host, given)).toEqual(ofSaved);
     expect(JSON.stringify(ofSaved.envelope.input)).toBe(JSON.stringify(input));
-    expect(ofSaved.terms.sources).toEqual([{ name: "mail", identity: null }]);
-    expect(ofSaved.envelope.test?.modelGrants).toEqual([{ task: "echo", revision: versions.echo, ...grant }]);
+    expect(ofSaved.terms.sources).toEqual([{ name: mailId, identity: null }]);
+    expect(ofSaved.envelope.test?.modelGrants).toEqual([{ task: taskOf("echo"), revision: versions.echo, ...grant }]);
     const { graph, policy } = await loadRun(host, saved);
     const [root] = graph.reached;
     const allowed = root?.manifest.tools?.map(binding => [

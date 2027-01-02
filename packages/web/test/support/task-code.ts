@@ -11,7 +11,7 @@ type Target = SavedTask["tools"][number]["target"];
 const builtins = ["kv/get", "kv/set"];
 
 /** The target of a name: a tool of the server's own or of the connection `crm`, or else the task of the name. */
-function targetOf(name: string): Target {
+export function targetOf(name: string): Target {
   if (builtins.includes(name)) {
     return { kind: "builtin", id: "own " + name };
   }

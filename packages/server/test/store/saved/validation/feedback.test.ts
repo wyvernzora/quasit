@@ -24,10 +24,10 @@ withPostgres("the stored feedback on a draft", (url, databaseName) => {
   }
 
   it("is none in a form that is not known", async () => {
-    const report = { tasks: [], cases: [], workspace: { findings: [], omitted: 0 } };
+    const report = { tasks: [], cases: [] };
     const pool = await stored(reportBytes(report));
     expect(await readFeedback(pool)).toMatchObject({ report });
-    for (const other of [report, { form: 2, report }, null]) {
+    for (const other of [report, { form: 1, report }, null]) {
       await pool.query("UPDATE quasit_draft_feedback SET report = $1", [Buffer.from(JSON.stringify(other))]);
       expect(await readFeedback(pool)).toBeUndefined();
     }

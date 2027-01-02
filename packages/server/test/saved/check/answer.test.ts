@@ -7,11 +7,9 @@ import type { Digest } from "../../../src/saved/identity/ids.js";
 import { id } from "../../support/saved/saving.js";
 import { type Calls, cleanCase, cleanTask, subjectParts, testOf } from "../../support/saved/subjects.js";
 
-const none = { findings: [], omitted: 0 };
 const whole: CheckReport = {
   tasks: [cleanTask("a"), cleanTask("b")],
   cases: [cleanCase("a"), cleanCase("b")],
-  workspace: none,
 };
 const finding = { code: "TS2322", message: "This has another type", field: "source", line: 1, column: 2 } as const;
 const edge = {
@@ -36,7 +34,10 @@ test("a report of another attempt is no answer", () => {
 test.each<[string, unknown]>([
   ["nothing", undefined],
   ["a case less", { ...whole, cases: [cleanCase("a")] }],
-  ["too many findings", { ...whole, workspace: { findings: Array(maxFindings + 1).fill(finding), omitted: 0 } }],
+  [
+    "too many findings",
+    { ...whole, cases: [{ ...cleanCase("a"), findings: Array(maxFindings + 1).fill(finding) }, cleanCase("b")] },
+  ],
 ])("a report with %s is no answer to a review", (_name, report) => {
   expect(read(report)).toBeUndefined();
 });
@@ -146,12 +147,11 @@ test("only a task that was checked whole and has nothing against it is valid", (
   expect(taskVerdict({ ...task, blockedBy: [id("b")], findings: [finding] })).toBe("invalid");
 });
 
-test("a report is clean only if no task, case or other part has anything against it", () => {
+test("a report is clean only if no task or case has anything against it", () => {
   const found = { findings: [finding], omitted: 0 };
   expect(isClean(whole)).toBe(true);
   expect(isClean({ ...whole, tasks: [{ ...cleanTask("a"), unresolved: [edge] }, cleanTask("b")] })).toBe(false);
   expect(isClean({ ...whole, cases: [{ ...cleanCase("a"), ...found }, cleanCase("b")] })).toBe(false);
-  expect(isClean({ ...whole, workspace: found })).toBe(false);
 });
 
 test("a report is sound also where an outside interface is outstanding, and for no other reason", () => {
@@ -162,6 +162,5 @@ test("a report is sound also where an outside interface is outstanding, and for 
   expect(sound({ ...outstanding, blockedBy: [id("b")] })).toBe(false);
   expect(sound({ ...outstanding, findings: [finding] })).toBe(false);
   const found = { findings: [finding], omitted: 0 };
-  expect(isSound({ ...whole, workspace: found })).toBe(false);
   expect(isSound({ ...whole, cases: [{ ...cleanCase("a"), ...found }] })).toBe(false);
 });

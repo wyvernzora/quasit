@@ -155,9 +155,6 @@ withPostgres("a change of the settings", (url, databaseName) => {
     );
     expect(await change([{ ...mail, connectionId: mailId, tools: [] }])).toMatchObject(broken("no_grant"));
     expect(await change([{ op: "deleteSecret", name: "token" }])).toMatchObject(broken("missing_secret"));
-    // A task has a name below this one.
-    const ambiguous = await change([{ ...mail, connectionId: mailId, name: "crm" }]);
-    expect(ambiguous).toMatchObject({ state: "rejected", rejections: [{ code: "ambiguous_name" }] });
     // The new destination is asked nothing, since nobody has allowed it yet.
     expect(await change([away])).toMatchObject(broken("unverified_task"));
     expect((await pool.query("SELECT FROM quasit_activation WHERE cause = 'operation'")).rowCount).toBe(2);

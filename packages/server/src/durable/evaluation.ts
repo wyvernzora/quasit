@@ -3,6 +3,7 @@ import { evaluateRun, type EvaluationHost, type JsonObject, type TaskCatalog, ty
 import type { Queryable } from "../store/queryable.js";
 import type { LogEntry } from "../triggers/run.js";
 
+import type { Called } from "./admission/called.js";
 import { refuseAsked } from "./cancellation/before-attempt.js";
 import { refuseRequested } from "./cancellation/requested.js";
 import { encodeJson } from "./encode-json.js";
@@ -48,6 +49,8 @@ export interface PreparedRun {
 export interface LoadedRun {
   /** The tasks it was admitted with. */
   readonly tasks: TaskCatalog;
+  /** For a run whose tasks the engine knows by ID. */
+  readonly called?: Called;
   /**
    * Ask the sources of the run's tools. It is called only while no attempt has recorded what they answered, and must not
    * settle once `closing` aborts.
@@ -202,21 +205,23 @@ interface Attempt extends Conditions {
   readonly begin: () => void;
 }
 
-async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, endsAt }: Run, attempt: Attempt) {
+async function evaluate(run: Run, attempt: Attempt) {
+  const { envelope, tasks, called, discover, hostOf, now, deadlineAt, endsAt } = run;
   const { id, keys, keyId, steps, storing, stopping, stopStep, cutoff, begin, clock } = attempt;
   if (steps.size === 0) {
     // Here and not in the first step, which would keep it. What an earlier attempt has saved is read all the same.
     refuseOver(clock);
   }
-  const { limits, ...run } = envelope;
+  const { limits, ...asked } = envelope;
   // Core records the root's input before it charges it, so that alone can be over the limit.
-  const inputBytes = Buffer.byteLength(encodeJson(run.input, Infinity));
+  const inputBytes = Buffer.byteLength(encodeJson(asked.input, Infinity));
   const maxBytes = Math.max(limits.maxBytes, inputBytes);
   const operations = privateOperations(now);
   const handedOff = new Set<string>();
-  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, stop: stopStep, cutoff, now };
+  const recording = { id, keys, keyId, maxBytes, steps, operations, handedOff, storing, called, cutoff, now };
   const { journal, discovery, revoke } = await openJournal({
     ...recording,
+    stop: stopStep,
     // It never settles once a close has begun, so the run then either begins anew at the next launch or goes on.
     discover: () => discover(attempt).finally(begin),
   });
@@ -224,7 +229,7 @@ async function evaluate({ envelope, tasks, discover, hostOf, now, deadlineAt, en
     (signal, stop) =>
       evaluateRun(
         { ...hostOf(discovery.listing, { ...attempt, stop, operations, handedOff }), tasks, limits },
-        { ...run, signal, deadlineAt, clock: { now, endsAt } },
+        { ...asked, signal, deadlineAt, clock: { now, endsAt } },
         journal,
       ),
     { stopping, revoke },

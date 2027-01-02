@@ -18,10 +18,7 @@ const task = (taskId: string, given: Partial<SavedCheckReport["tasks"][number]>)
   ...given,
 });
 const linesOf = (report: Partial<SavedCheckReport>) =>
-  blockerLines(
-    { state: "unfinished", view: viewOf(), report: { tasks: [], cases: [], workspace: none, ...report } },
-    names,
-  );
+  blockerLines({ state: "unfinished", view: viewOf(), report: { tasks: [], cases: [], ...report } }, names);
 
 test("names the case of a finding, the field and which fixture", () => {
   const findings = [

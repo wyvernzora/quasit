@@ -43,13 +43,6 @@ export type Ruling =
   | { readonly state: "rejected"; readonly rejections: readonly Rejection[] }
   | { readonly state: "unavailable"; readonly reason: CheckFailure };
 
-/** What is wrong with the change as a whole, or nothing. */
-function brokenBy({ before, after, judgement }: Change): readonly Rejection[] {
-  // Nothing of one name could be reached any more, by a workflow that is switched on later either.
-  const isAmbiguous = after.projections === undefined && before.projections !== undefined;
-  return isAmbiguous ? [{ code: "ambiguous_name" }] : judgement.broken;
-}
-
 /** The connections that lead where they lead today, as whom they do today. */
 function unmovedIn({ before, after }: Change): ReadonlySet<string> {
   const leadsTo = ({ connections }: Situation, id: string) => {
@@ -89,7 +82,7 @@ export async function ruleOn(options: VerifyOptions, change: Change, asked: Aske
           rejections: findings.expansions.map(expansion => ({ code: "not_a_restriction", ...expansion })),
         };
   }
-  const broken = brokenBy(change);
+  const { broken } = change.judgement;
   if (broken.length > 0) {
     return { state: "rejected", rejections: broken };
   }

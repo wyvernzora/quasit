@@ -126,7 +126,6 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   invalid: [400, "invalid", "malformed"],
   used_id: [422, "rejected", "used_id"],
   ownerless: [422, "rejected", "ownerless"],
-  reserved_name: [422, "rejected", "reserved_name"],
   installation: [409, "conflict", "installation"],
   restoreEpoch: [409, "conflict", "restore_epoch"],
   conflict: [409, "conflict", "reused"],

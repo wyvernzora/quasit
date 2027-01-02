@@ -34,8 +34,6 @@ export async function contextFor(
  */
 export const saveContextOf =
   ({ contextOf }: Pick<CheckRules, "contextOf">) =>
-  async (session: Queryable): Promise<SaveContext> => {
-    const context = await contextOf(session, { kind: "save" });
-    const { builtins, connections } = context;
-    return { contextId: contextIdOf(context), builtins, connections };
-  };
+  async (session: Queryable): Promise<SaveContext> => ({
+    contextId: contextIdOf(await contextOf(session, { kind: "save" })),
+  });

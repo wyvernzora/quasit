@@ -12,7 +12,6 @@ const refusals = {
   unconfirmed: "Confirm the removal: what was never published can be impossible to recover",
   used_id: "The request to save creates a task with the ID of another",
   ownerless: "The request to save leaves a case without its task",
-  reserved_name: "The request to save leaves a task with the name of a tool that is no task",
   /** An integer in a pin beyond what a double holds exactly, which would be saved as a number near it. */
   inexact_number: "A pin has an integer that is too large to be kept exactly. Write it as a string",
   installation: "The request to save is for another installation",

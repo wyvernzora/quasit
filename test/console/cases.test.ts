@@ -108,7 +108,7 @@ async function openedCase(version: Awaited<ReturnType<Opened["caseNamed"]>>): Pr
   const { linkedNow } = await import("../../packages/web/src/tasks/linked.js");
   const [whole = expect.fail("The case is not read")] = await readCases([version]);
   const source = caseSource(whole, linkedNow());
-  const modes = new Map(source.recorded.map(({ id = "" }) => [id, "pinned"] as const));
+  const modes = new Map(source.recorded.map(({ id }) => [id, "pinned"] as const));
   return { ...nothing, input: JSON.stringify(source.input), modes, source };
 }
 

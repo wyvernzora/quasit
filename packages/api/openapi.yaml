@@ -3897,7 +3897,10 @@ components:
           description: >
             The `id` by which the answer of a model asked for it. Absent if that is not known, and if
             the conversation of the run may not be shown.
-        name: { type: string, description: The name of the task or of the tool. }
+        name:
+          type: string
+          description: What the task or the tool was called when the run was admitted.
+        target: { $ref: '#/components/schemas/SavedTarget' }
         driver: { type: string, description: What carries it out. }
         status:
           type: string
@@ -4168,12 +4171,12 @@ components:
               from: { type: string, description: The start of the hour. }
               tokens:
                 type: object
-                description: What is known to be used, by the name of the task.
+                description: What is known to be used, by the ID of the task.
                 additionalProperties: { type: integer, minimum: 0 }
               unknown:
                 type: object
                 description: >
-                  How many requests of a task used nobody knows what, by its name. Absent if there are
+                  How many requests of a task used nobody knows what, by its ID. Absent if there are
                   none. A task that is only here used something or nothing.
                 additionalProperties: { type: integer, minimum: 1 }
     SaveRequest:
@@ -4698,7 +4701,6 @@ components:
             - inexact_number
             - used_id
             - ownerless
-            - reserved_name
             - installation
             - restore_epoch
             - reused
@@ -4785,7 +4787,7 @@ components:
         What a check found. It looked at the tasks and the test cases that are listed, and at no
         other.
       additionalProperties: false
-      required: [tasks, cases, workspace]
+      required: [tasks, cases]
       properties:
         tasks:
           type: array
@@ -4794,16 +4796,6 @@ components:
           type: array
           description: A check that follows a save looks at none.
           items: { $ref: '#/components/schemas/CaseCheckReport' }
-        workspace:
-          type: object
-          description: What is of no task or test case alone, such as the name of a connection.
-          additionalProperties: false
-          required: [findings, omittedFindings]
-          properties:
-            findings:
-              type: array
-              items: { $ref: '#/components/schemas/CheckFinding' }
-            omittedFindings: { type: integer, description: How many more there are. }
     TaskCheckReport:
       type: object
       additionalProperties: false
@@ -5120,12 +5112,12 @@ components:
               test), `other_test` (of other permissions or answers), `outdated_check` (expired, or
               something that it went by has changed).
             - `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can
-              run), `broken_link` (calls something that is not there), `ambiguous_name` (two things
-              have one name), `input_refused` (does not take the input), `unrecordable` (given
-              something too large or too deep to be stored), `grants_refused` (a model grant is over
-              the limits of a run), `not_checked` (not in the form that its check saw: a test
-              is checked again, live code waits for the server to do that), `not_granted` (calls a
-              built-in tool without the `namespace` that it has to pin).
+              run), `broken_link` (calls something that is not there), `input_refused` (does not
+              take the input), `unrecordable` (given something too large or too deep to be stored),
+              `grants_refused` (a model grant is over the limits of a run), `not_checked` (not in
+              the form that its check saw: a test is checked again, live code waits for the server
+              to do that), `not_granted` (calls a built-in tool without the `namespace` that it has
+              to pin).
             - `connection`, where it helps to change the settings: `unknown_connection` (not there),
               `unknown_account` (they do not say whose account it uses), `missing_secret` (its
               secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the
@@ -5446,7 +5438,6 @@ components:
             - `unknown_task`: there is no such task.
             - `unprepared_task`: there is no code of the task that this server can run.
             - `broken_link`: the task calls something that is not there.
-            - `ambiguous_name`: two things that tasks can call have one name.
             - `unknown_connection`: there is no such connection.
             - `unknown_account`: the settings do not say whose account the connection uses.
             - `missing_secret`: the secret of the connection has no value.
@@ -5475,7 +5466,6 @@ components:
             - `invalid_task`: the check found something wrong with the task.
             - `blocked_task`: a task that it calls cannot be used.
             - `unverified_task`: not all of the task could be checked.
-            - `invalid_workspace`: a name that the checked tasks use is of more than one thing.
             - `unauthorized`: the caller may not change the settings any more.
         kind: { type: string, enum: [workflow, connection, secret, task, server] }
         id: { type: string, description: 'The ID of what is at fault, or the name of a secret.' }
@@ -6549,9 +6539,8 @@ components:
         `report_too_large` is a check that found too much for one answer. No check can be asked for
         in parts: what it is of has to become smaller, which is the Draft, or the candidate of a
         review. A change of the settings checks what is live, as far as it lets workflows reach
-        more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than one may be, with the
-        heads as they are now. `reserved_name` is a task that would have the name of a built-in tool
-        or one that begins with the name of a connection and a slash, also where no edit gave it.
+        more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than
+        one may be, with the heads as they are now.
         `unknown_item` is an item that the review does not require. None of the items is accepted
         then. `too_many_runs` is a request for figures of more runs than are counted at once.
       content: *savedFailure

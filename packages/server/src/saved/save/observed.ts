@@ -1,5 +1,4 @@
 import type { VersionId } from "../identity/ids.js";
-import type { Named } from "../link/members.js";
 
 import type { SavedMembers } from "./membership.js";
 
@@ -11,11 +10,9 @@ export interface Heads {
   readonly codeSeq: bigint;
 }
 
-/** What else the names of tools lead to now, and the context that a check of the result is made in. */
+/** The context that a check of the result is made in. */
 export interface SaveContext {
   readonly contextId: string;
-  readonly builtins: readonly Named[];
-  readonly connections: readonly Named[];
 }
 
 /** One coherent read of the draft and of what is live, on which a command is prepared. */

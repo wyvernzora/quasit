@@ -118,21 +118,18 @@ withPostgres("the saves of the draft", (url, databaseName) => {
     });
   });
 
-  it("refuses a name that comes twice, a member that the document does not have, and the name of a tool", async () => {
+  it("refuses a name that comes twice and a member that the document does not have", async () => {
     const { appWith, via } = await apiWorkspace(url(), opening);
     const tool = { alias: "call", target: { kind: "builtin", id: "kv/get" }, revision: "r" };
     const text = JSON.stringify(await savingNow(via, [createTask("one", "", [tool])]));
     const repeated = text.replace('"versions":', '"edits":[],"versions":');
     const middle = repeated.length / 2;
-    const reserved = JSON.stringify(await savingNow(via, [createTask("one"), createTask("mail/x")]));
     expect([
       await posted(appWith(), path, [repeated.slice(0, middle), repeated.slice(middle)]),
       await posted(appWith(), path, [text]),
-      await posted(appWith(), path, [reserved]),
     ]).toMatchObject([
       { status: 400, body: { code: "invalid", reason: "repeated_name" } },
       { status: 400, body: { code: "invalid", reason: "malformed", pointer: "/edits/0/tools/0" } },
-      { status: 422, body: { code: "rejected", reason: "reserved_name", pointer: "/edits/1/name" } },
     ]);
   });
 });

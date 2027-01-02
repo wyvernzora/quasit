@@ -8,6 +8,6 @@
  */
 
 /**
- * How many requests of a task used nobody knows what, by its name. Absent if there are none. A task that is only here used something or nothing.
+ * How many requests of a task used nobody knows what, by its ID. Absent if there are none. A task that is only here used something or nothing.
  */
 export type SpentTokensHoursItemUnknown = {[key: string]: number};

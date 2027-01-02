@@ -87,7 +87,7 @@ export function madeCase({ tree, selection, incomplete }: ToldRun, given: GivenA
   if (!root.input || !root.output) {
     return unmade((root.input ? "its output" : "its input") + " is not told");
   }
-  const idOf = ({ task, name }: Call) => (task ? selection.tasks.find(each => each.name === name)?.taskId : undefined);
+  const idOf = ({ target }: Call) => (target?.kind === "task" ? target.id : undefined);
   const hasRun = (call: Call) => call.driver === "typescript" && !isAnswered(call, idOf(call), given);
   const reached = reachedCalls(root, hasRun);
   const answered = reached.filter(call => !hasRun(call));

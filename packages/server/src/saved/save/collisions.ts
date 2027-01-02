@@ -1,11 +1,7 @@
-import { namespace } from "@quasit/core";
-
 import { SaveRefusal } from "../commands/refusal.js";
-import type { Edit, SaveRequest } from "../commands/request.js";
 import type { ObjectId } from "../identity/ids.js";
 
 import type { SavedMembers } from "./membership.js";
-import type { SaveContext } from "./observed.js";
 import type { FailedPrecondition } from "./preconditions.js";
 import type { ProposedDraft } from "./proposed.js";
 
@@ -56,25 +52,4 @@ export function takenName(proposed: ProposedDraft, draft: SavedMembers): FailedP
   return holder && caseId !== undefined
     ? { precondition: "absentCaseName", taskId: holder.taskId, name: holder.name, actual: caseId }
     : undefined;
-}
-
-const givesName = (edit: Edit, name: string) =>
-  (edit.op === "createTask" || edit.op === "renameTask") && edit.name === name;
-
-/**
- * Refuses a task with the name of a built-in tool, or with one inside a connection. No edit need have given it: a
- * connection can come later than the task, and so can a tool of the server.
- */
-export function refuseReservedNames(
-  { tasks }: ProposedDraft,
-  { edits }: SaveRequest,
-  { builtins, connections }: SaveContext,
-) {
-  const tools = new Set(builtins.map(({ name }) => name));
-  const sources = new Set<string | undefined>(connections.map(({ name }) => name));
-  const reserved = [...tasks.values()].find(({ name }) => tools.has(name) || sources.has(namespace(name)));
-  if (reserved) {
-    const index = edits.findIndex(edit => givesName(edit, reserved.name));
-    throw new SaveRefusal("reserved_name", index < 0 ? "" : `/edits/${String(index)}/name`);
-  }
 }

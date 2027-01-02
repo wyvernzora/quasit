@@ -46,9 +46,9 @@ withPostgres("the reads of the saved workspace", (url, databaseName) => {
     const ofAnother = await told();
     await removeCheck(pool);
     // Cut off, since only the form of a report matters here and not what it found.
-    await replaceFeedback(pool, { ...asked, attemptId: "attempt" }, Buffer.from('{"form":1,"report":{'));
+    await replaceFeedback(pool, { ...asked, attemptId: "attempt" }, Buffer.from('{"form":2,"report":{'));
     const checked = await told();
-    await pool.query("UPDATE quasit_draft_feedback SET report = $1", [Buffer.from('{"form":2,"report":{}}')]);
+    await pool.query("UPDATE quasit_draft_feedback SET report = $1", [Buffer.from('{"form":1,"report":{}}')]);
     expect([pending, inAnotherContext]).toEqual(["pending", "pending"]);
     expect([ofAnother, checked, await told()]).toEqual(["unchecked", "checked", "unchecked"]);
   });

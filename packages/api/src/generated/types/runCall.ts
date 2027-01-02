@@ -10,6 +10,7 @@ import type { RunCallOutput } from './runCallOutput.js';
 import type { RunCallRetriesItem } from './runCallRetriesItem.js';
 import type { RunCallStatus } from './runCallStatus.js';
 import type { RunTurn } from './runTurn.js';
+import type { SavedTarget } from './savedTarget.js';
 import type { TokenUsage } from './tokenUsage.js';
 
 /**
@@ -21,8 +22,9 @@ export interface RunCall {
   path: string;
   /** The `id` by which the answer of a model asked for it. Absent if that is not known, and if the conversation of the run may not be shown. */
   callId?: string;
-  /** The name of the task or of the tool. */
+  /** What the task or the tool was called when the run was admitted. */
   name: string;
+  target?: SavedTarget;
   /** What carries it out. */
   driver: string;
   /** `unfinished` is a call whose end is not known. It still goes on, unless it is `incomplete` too. */

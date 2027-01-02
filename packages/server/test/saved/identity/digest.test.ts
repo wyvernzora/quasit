@@ -24,7 +24,6 @@ function projected(binding = pinned, parts = written, product = "0".repeat(64)) 
   const task = {
     id: "a" as ObjectId,
     version: "v1" as VersionId,
-    name: "main",
     product: product as Digest,
     authored: authoredDigest(
       parts.map(part => Buffer.from(part)),
@@ -75,12 +74,10 @@ it.each<[string, Digest, Digest]>([
 
 const binding = { ...pinned, target: "kv/get" };
 const zeros = "0".repeat(64) as Digest;
-const executed = { authored: zeros, product: zeros, name: "main", bindings: [binding] };
+const executed = { authored: zeros, product: zeros, bindings: [binding] };
 
-it.each([
-  ["name of the task", { ...executed, name: "other" }],
-  ["alias", { ...executed, bindings: [{ ...binding, alias: "other" }] }],
-])("another %s is another execution", (_, other) => {
+it("another alias is another execution", () => {
+  const other = { ...executed, bindings: [{ ...binding, alias: "other" }] };
   expect(executionDigest(other)).not.toBe(executionDigest(executed));
 });
 

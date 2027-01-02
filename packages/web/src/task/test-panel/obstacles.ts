@@ -13,7 +13,6 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ["unknown_task", "there is no such task"],
   ["unprepared_task", "the server cannot run the code of the task"],
   ["broken_link", "the task calls something that is not there"],
-  ["ambiguous_name", "two things that tasks can call have one name"],
   ["input_refused", "the task does not take this input"],
   ["unrecordable", "the input or an answer is too large or too deep"],
   ["grants_refused", "the settings let no run ask a model that much"],

@@ -10,7 +10,7 @@ export interface SelectedBinding {
   readonly alias: string;
   /** The exact thing that the link leads to. */
   readonly target: Target;
-  /** What the target was called then, by which the run binds it. */
+  /** What the target was called then, for people. Only a tool of the server's own is bound by it. */
   readonly name: string;
   /**
    * Whether the run may call it. No run is admitted with a tool that the settings or the policy refuse, so this is false
@@ -23,7 +23,7 @@ export interface SelectedBinding {
 export interface SelectedTask {
   readonly id: ObjectId;
   readonly version: VersionId;
-  /** The name that the task had in the snapshot. */
+  /** What the task was called then, for people. */
   readonly name: string;
   readonly driver: string;
   /** `taskDigest` of what its author wrote. */

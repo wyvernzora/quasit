@@ -33,7 +33,7 @@ const evidence: ChangeEvidence = {
   ...{ decidedAt: 1, expiresAt: 2 },
 };
 const text =
-  '{"operation":1,"evidence":{"rule":"configuration","ruleVersion":1,"validationId":"v1","predecessorId":"a1",' +
+  '{"operation":2,"evidence":{"rule":"configuration","ruleVersion":1,"validationId":"v1","predecessorId":"a1",' +
   '"snapshotId":"s1","settings":{"id":"e1","digest":"d1"},"reductions":[{"kind":"server_narrowed"},' +
   '{"kind":"secret_renewed","id":"token"}],"expansions":[{"kind":"workflow","id":"w1"}],"blocked":["w2",null],' +
   '"check":{"taskIds":["a"],"assumed":[{"taskId":"a",' +

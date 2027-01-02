@@ -16,7 +16,7 @@ const maxTextBytes = 16 * 1024 * 1024;
 const authoredVersion = 4;
 
 /** Change it whenever the same links are projected differently, or the form of what `executionDigest` digests changes. */
-const linkerVersion = 2;
+const linkerVersion = 3;
 
 /**
  * Of the form of what `productsDigest` digests. Accepted checks are stored by that digest for good and without this
@@ -37,8 +37,6 @@ export function authoredDigest(parts: readonly Uint8Array[], tools: readonly Lin
 export interface Executed {
   readonly authored: Digest;
   readonly product: Digest;
-  /** The task's own name in the set. */
-  readonly name: string;
   readonly bindings: readonly Omit<ToolBinding, "revision">[];
 }
 
@@ -46,9 +44,12 @@ function bindingIdentity({ alias, target, expected, with: pins }: Executed["bind
   return [alias, target, expected ? [expected.input, expected.output] : null, pins ?? null];
 }
 
-/** What one task executes under the names of one set. It says nothing of what the tasks it calls contain. */
-export function executionDigest({ authored, product, name, bindings }: Executed) {
-  return digestOf(["quasit saved execution", linkerVersion, authored, product, name, bindings.map(bindingIdentity)]);
+/**
+ * What one task executes in one set, whatever anything there is called. It says nothing of what the tasks it calls
+ * contain.
+ */
+export function executionDigest({ authored, product, bindings }: Executed) {
+  return digestOf(["quasit saved execution", linkerVersion, authored, product, bindings.map(bindingIdentity)]);
 }
 
 /** A task of a check, and what its version was prepared to for one ABI of its driver. */

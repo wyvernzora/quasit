@@ -6,8 +6,8 @@ import { id } from "../../support/saved/saving.js";
 
 const digest = (digit: string) => digit.repeat(64) as Digest;
 
-const mail = { id: id("c1"), name: "mail", destination: "https://mail.example.test", contracts: "1" };
-const chat = { id: id("c2"), name: "chat", destination: "https://chat.example.test", contracts: "1" };
+const mail = { id: id("c1"), destination: "https://mail.example.test", contracts: "1" };
+const chat = { id: id("c2"), destination: "https://chat.example.test", contracts: "1" };
 const untested: CheckContext = {
   settings: { id: "s1", digest: "d1" },
   generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
@@ -37,7 +37,7 @@ test("the order in which connections and tools are read makes no other context",
 });
 
 test("the version of the checkers is part of a context, and the ID of a version stays what it was", () => {
-  const first = "20c2d30598e85581cc5a47fc94d26b0b346a40bca4f726639f7428cd2aff4d4b";
+  const first = "2e75ea0ee17e6bd68c505d57dfb868639bdd58b6b7841d2a67cf5770ca90593a";
   expect(contextIdOf(context, 1)).toBe(first);
   expect(contextIdOf(context, 2)).not.toBe(first);
 });

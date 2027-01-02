@@ -5,10 +5,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import type { CheckJob } from "../../../src/saved/check/job.js";
 import { preparer, startedProcesses } from "../../support/processes.js";
-import { reportOf, verdicts } from "../../support/saved/reports.js";
-import { id } from "../../support/saved/saving.js";
 import { testOf } from "../../support/saved/subjects.js";
-import { callOf, type GivenSelection, interfaceOf, selection, toolCall } from "../../support/saved/selections.js";
+import { selection } from "../../support/saved/selections.js";
 import { stored } from "../../support/saved/stored-task.js";
 
 // A process that loads the real formats can take seconds to start on a loaded machine.
@@ -77,30 +75,6 @@ it("a process that is killed during a check is replaced", async () => {
   expect(await result).toEqual(unavailable("exited"));
   expect(await tasks.check(job())).toMatchObject(checked);
   expect(log).toEqual(["start 1", "end 1", "start 2"]);
-});
-
-const known = interfaceOf({ type: "object" }, { type: "object" });
-const listed = (name: string) => ({
-  connections: [{ id: id("c1"), name, basis: "listed" as const, tools: [{ tool: "send", ...known }] }],
-  tasks: { a: { tools: [toolCall("c1", "send")] } },
-});
-const builtin = (name: string) => callOf({ kind: "builtin", id: id(name) }, {}, name);
-
-it.each<[string, GivenSelection, string, string]>([
-  ["a connection with a slash", listed("m/n"), "connection_name", "ambiguous_name"],
-  [
-    "two built-in tools of one name",
-    {
-      builtins: ["b1", "b2"].map(name => ({ id: id(name), name: "same", known })),
-      tasks: { a: { tools: ["b1", "b2"].map(builtin) } },
-    },
-    "ambiguous_names",
-    "",
-  ],
-])("a name that is refused is told, and ends no check: %s", async (_name, given, code, fault) => {
-  const report = reportOf(await preparer().check(selection(given)));
-  expect(report.workspace.findings.map(finding => finding.code)).toEqual([code]);
-  expect(verdicts(report)).toEqual({ a: fault ? "invalid " + fault : "incomplete" });
 });
 
 it("a report is held to the subject that the caller keeps", async () => {

@@ -133,14 +133,12 @@ function useChecks(shown: Members | undefined): Checks {
   return { check, checked, heads: heads?.draftId === shown?.snapshotId ? heads : undefined };
 }
 
-/** What is known of the faults of a task and of the workspace, whose names can keep every save from the draft. */
+/** What is known of the faults of a task. */
 export function useFound(taskId: string, session: SessionState) {
   const shown = draft.useSnapshot().value;
   const checks = useChecks(shown);
-  const [ofNow] = currentReports(checks);
   return {
     found: foundOf(taskId, session, shown?.tasks.get(taskId)?.versionId, checks),
-    ofWorkspace: ofNow?.workspace.findings ?? [],
     isAsked: whole.store.useSnapshot().isAsked ?? false,
     failures: useFailures(taskId, shown?.snapshotId),
   };

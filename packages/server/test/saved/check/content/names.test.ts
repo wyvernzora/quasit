@@ -1,33 +1,11 @@
 import { expect, it, vi } from "vitest";
 
-import { isSound } from "../../../../src/saved/check/result.js";
 import { check, verdicts } from "../../../support/saved/reports.js";
 import { id } from "../../../support/saved/saving.js";
-import { testOf } from "../../../support/saved/subjects.js";
-import { type GivenSelection, interfaceOf, objectOf } from "../../../support/saved/selections.js";
+import { interfaceOf, objectOf } from "../../../support/saved/selections.js";
 
 // Each check starts a compiler, which can take seconds on a loaded machine.
 vi.setConfig({ testTimeout: 60_000 });
-
-const connection = (name: string) => ({ id: id("c1"), name, basis: null, tools: [] });
-
-it.each<[string, GivenSelection, string]>([
-  [
-    "a slash in the name of an unused connection",
-    { tasks: { a: {} }, connections: [connection("m/n")] },
-    "connection_name",
-  ],
-  [
-    "a task inside an unused connection",
-    { tasks: { a: {}, "m/n": {} }, connections: [connection("m")] },
-    "ambiguous_names",
-  ],
-])("a review refuses %s, and a test that does not use it does not", async (_name, given, code) => {
-  const report = await check(given);
-  expect(report.workspace.findings.map(finding => finding.code)).toEqual([code]);
-  expect(isSound(report)).toBe(false);
-  expect(isSound(await check({ ...given, scope: testOf("a") }))).toBe(true);
-});
 
 /** A schema that has its member from a definition, whose name and title others have too. */
 const named = (type: string) => ({
@@ -54,7 +32,7 @@ export default async (_: object, { tools }: Context) => {
     tasks: { a: reads("one", "number"), b: reads("two", "string") },
     connections: [
       {
-        ...connection("m"),
+        id: id("c1"),
         basis: "listed" as const,
         tools: [foreign(first, "one"), foreign(second, "two")].map(tool => ({
           ...tool,

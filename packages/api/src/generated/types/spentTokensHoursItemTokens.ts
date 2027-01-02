@@ -8,6 +8,6 @@
  */
 
 /**
- * What is known to be used, by the name of the task.
+ * What is known to be used, by the ID of the task.
  */
 export type SpentTokensHoursItemTokens = {[key: string]: number};

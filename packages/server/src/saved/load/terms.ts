@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import { namespace, type ToolPolicy } from "@quasit/core";
+import type { ToolPolicy } from "@quasit/core";
 
 import type { Graph } from "../../durable/admission/graph.js";
 import type { RunSelectors, SelectedBinding } from "../../durable/admission/selectors.js";
@@ -38,13 +38,13 @@ export function allowedTargets(tasks: SelectedTasks) {
     bindingsOf.get(version)?.find(binding => binding.allowed && binding.alias === alias)?.target;
 }
 
-/** The connections that the run may ask, by the names that it has for them. */
+/** The identity of each connection that the run may ask. */
 function usedConnections(tasks: SelectedTasks, { connections }: SavedSettings) {
   const byId = new Map<string, SavedConnection>(connections.map(connection => [connection.id, connection]));
-  return new Map(
-    allowedBindings(tasks).flatMap(({ target, name }) => {
+  return new Map<string, ReturnType<typeof usedIdentity>>(
+    allowedBindings(tasks).flatMap(({ target }) => {
       const connection = target.kind === "connection" ? byId.get(target.id) : undefined;
-      return connection ? [[namespace(name), usedIdentity(connection)] as const] : [];
+      return connection ? [[connection.id, usedIdentity(connection)] as const] : [];
     }),
   );
 }
@@ -69,7 +69,7 @@ export function savedTerms(
   const targetOf = allowedTargets(tasks);
   const policy: ToolPolicy = ({ revision }, { alias }) => targetOf(revision, alias) !== undefined;
   const used = usedConnections(tasks, settings);
-  const connections = { identity: (name: string) => used.get(name) ?? null };
+  const connections = { identity: (id: string) => used.get(id) ?? null };
   const host = { tools, policy: test ? () => true : policy, connections };
   return { terms: currentTerms(graph, host, test ? "private" : "server"), policy };
 }

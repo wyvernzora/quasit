@@ -72,7 +72,6 @@ export const failures = {
   inexact_number: { code: "invalid", reason: "inexact_number" },
   used_id: { code: "rejected", reason: "used_id" },
   ownerless: { code: "rejected", reason: "ownerless" },
-  reserved_name: { code: "rejected", reason: "reserved_name" },
   installation: { code: "conflict", reason: "installation" },
   restoreEpoch: { code: "conflict", reason: "restore_epoch" },
   /** The ID of the request is of another command. */

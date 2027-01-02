@@ -110,23 +110,12 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
         withRoot(right, { version: workspace.versionOf("unrelated") as never }),
         damaged("selection_mismatch", "tasks"),
       ],
-      ["a name", withRoot(right, { name: "renamed" }), damaged("selection_mismatch", "tasks")],
       ["an ABI", withRoot(right, { abi: "typescript-0" }), damaged("selection_mismatch", "tasks")],
       ["a source", withRoot(right, { authored: otherDigest }), damaged("selection_mismatch", "tasks")],
       ["a prompt", withLast(right, { product: otherDigest }), damaged("selection_mismatch", "tasks")],
       [
         "a target",
         withRoot(right, { bindings: [{ ...ask, target: { kind: "task", id: workspace.unrelated } }, clock, send] }),
-        damaged("selection_mismatch", "tasks"),
-      ],
-      [
-        "a task by another name",
-        withRoot(right, { bindings: [{ ...ask, name: "renamed" }, clock, send] }),
-        damaged("selection_mismatch", "tasks"),
-      ],
-      [
-        "a connection by another name",
-        withRoot(right, { bindings: [ask, clock, { ...send, name: "evil/send" }] }),
         damaged("selection_mismatch", "tasks"),
       ],
       [
@@ -297,10 +286,6 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     );
     const otherCheck = await workspace.admit({ ...selectors, validation: { id: "v3", checksum: unused.checksum } });
     expect(await workspace.source(otherCheck.id)).toEqual(damaged("selection_mismatch", "validation"));
-    const wrongTool = withRoot(selectors, { bindings: [ask, clock, { ...send, name: "mail/read" }] });
-    await expect(provenRun(workspace.db, wrongTool)).rejects.toMatchObject({ selector: "tasks" });
-    const nameless = withRoot(selectors, { bindings: [ask, clock, { ...send, name: "" }] });
-    await expect(provenRun(workspace.db, nameless)).rejects.toMatchObject({ selector: "tasks" });
     const forbidden = withRoot(selectors, { bindings: [ask, clock, { ...send, allowed: false }] });
     await expect(provenRun(workspace.db, forbidden)).rejects.toMatchObject({ selector: "tasks" });
     const toolTooFew = withRoot(selectors, { bindings: [ask, clock] });

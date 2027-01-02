@@ -46,7 +46,7 @@ const blockersOf = (faults: readonly Fault[]) => distinct(faults.map(({ blocker 
  * What is wrong with a task until it is prepared, or until a server has other built-in tools. Nobody decides anything
  * when that ends, so nobody would check then what was changed meanwhile.
  */
-const passing: ReadonlySet<string> = new Set(["unprepared_task", "broken_link", "ambiguous_name"]);
+const passing: ReadonlySet<string> = new Set(["unprepared_task", "broken_link"]);
 
 /**
  * Anything wrong with what is new, and only what was not wrong before with what stays. What is blocked only for now

@@ -18,8 +18,6 @@ import {
 import { fakeKey } from "../../support/fake-key.js";
 import { withPostgres } from "../../support/store/database.js";
 
-const connection = { id: "k1", name: "tickets" };
-
 /** Calls `after` once a statement of a decision that writes is done, with how many have been. */
 function watchWrites(saving: Saving, after: (written: number) => Promise<void>): Saving {
   let written = 0;
@@ -237,13 +235,11 @@ withPostgres("the commit of a save", (url, databaseName) => {
     await createTasks(workspace, ["b"]);
     late.release();
     expect(completed(await moved).heads.draftSeq).toBe(2n);
-    // A name with a slash refuses every draft, until the settings are changed.
-    present.context = { ...present.context, connections: [{ ...connection, name: "a/b" }] as never };
     const command = await workspace.command({ edits: [createTask("c")] });
     const held = heldReads(workspace.saving);
     const changed = saveDraft(held.saving, command);
     await held.selected;
-    present.context = { contextId: "x2", builtins: [], connections: [connection] as never };
+    present.context = { contextId: "x2" };
     held.release();
     expect(completed(await changed).check).toMatchObject({ contextId: "x2", scope: { coverage: "all" } });
   });
@@ -267,7 +263,7 @@ withPostgres("the commit of a save", (url, databaseName) => {
       ...saving,
       contextOf: () => {
         context += 1;
-        return Promise.resolve({ contextId: String(context), builtins: [], connections: [] });
+        return Promise.resolve({ contextId: String(context) });
       },
     };
     const command = await workspace.command({ edits: [createTask("a")] });

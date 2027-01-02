@@ -29,7 +29,6 @@ export function reportOn(subject: CheckSubject, broken: readonly (ObjectId | und
       findings: broken.includes(taskId) ? [finding] : [],
     })),
     cases: requiredCases(subject).map(caseId => ({ caseId, ...none })),
-    workspace: none,
   };
 }
 

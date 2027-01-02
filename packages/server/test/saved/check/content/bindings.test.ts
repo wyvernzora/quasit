@@ -20,7 +20,6 @@ vi.setConfig({ testTimeout: 60_000 });
 const mail = interfaceOf(objectOf({ to: "string", text: "string" }), objectOf({ sent: "boolean" }));
 const connection = (basis: KnownConnection["basis"], tools = [{ tool: "send", ...mail }]): KnownConnection => ({
   id: id("c1"),
-  name: "mail",
   basis,
   tools,
 });

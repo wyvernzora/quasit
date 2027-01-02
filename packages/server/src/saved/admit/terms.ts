@@ -57,7 +57,7 @@ function askedBy(asked: Asked): IsAsked {
   return target => target.kind === "task" || live.has(targetKey(target));
 }
 
-/** A test that answers for a connection needs it to be there, for its name, but not that anybody may use it. */
+/** A test that answers for a connection needs it to be there, but not that anybody may use it. */
 function isInTheWay(asked: Asked, { code, kind, id, tool }: Blocker) {
   if (asked.kind === "live" || kind !== "connection" || code === "unknown_connection") {
     return true;
@@ -71,16 +71,28 @@ function isInTheWay(asked: Asked, { code, kind, id, tool }: Blocker) {
 export const wasChecked = (checked: readonly CheckedTask[], { id, version, abi, product }: CheckedTask) =>
   checked.some(task => task.id === id && task.version === version && task.abi === abi && task.product === product);
 
+/** What the target of a whole link is called now, for people. `ownName` is that of a tool of the server's own. */
+function nameOf({ tasks, connections }: Situation, target: Target, ownName: string) {
+  switch (target.kind) {
+    case "task":
+      return tasks.get(target.id)?.name ?? "";
+    case "connection":
+      return `${connections.get(target.id)?.name ?? ""}/${target.tool}`;
+    case "builtin":
+      return ownName;
+  }
+}
+
 /** One task of a closure in which nothing is broken, with what the run may not use of it. */
 function selectedTask({ situation, checked }: TermsRead, taskId: string, isAsked: IsAsked) {
   const task = situation.tasks.get(taskId);
-  const projection = situation.projections?.get(taskId);
+  const projection = situation.projections.get(taskId);
   if (!task?.product || projection?.state !== "whole") {
     throw new QuasitError(codes.internal, "A task that a run reaches is broken, and nothing told of it");
   }
   const { id, version, name, driver, digest, abi, product } = task;
   const bindings = projection.tools.map(({ binding, target }) => ({
-    ...{ alias: binding.alias, target, name: binding.target },
+    ...{ alias: binding.alias, target, name: nameOf(situation, target, binding.target) },
     allowed: isAsked(target),
   }));
   const isDenied = projection.tools.some(

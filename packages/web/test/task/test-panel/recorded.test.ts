@@ -83,15 +83,3 @@ test("an answer is for its own input alone once a call with another one failed",
   });
   expect(recordedWith(failed(1))).toMatchObject({ answers: [{ output: { place: 1 } }], unanswered: 0 });
 });
-
-test("the answers of a name that two targets have now are left out", () => {
-  const root = entry("triage", "typescript", ["crm/find_contact", "crm/find_contact"]);
-  const [first = expect.fail(), second = expect.fail()] = root.tools;
-  const other = { ...first, target: { ...first.target, id: "other" } };
-  const known = knownOf([root]);
-  const connections = ["crm-id", "other"].map(connectionId => ({ connectionId, name: "crm" })) as never;
-  const linked = { ...known.linked, connections };
-  const rows = rowsOf("triage", { ...known, linked }, { ...root, tools: [other, second] });
-  const { answers, left } = recordedFor(rows, sourceOf([call(1, "crm/find_contact", tool)]));
-  expect([rows.length, answers.size, left]).toEqual([2, 0, ["crm/find_contact"]]);
-});

@@ -107,7 +107,7 @@ export function observe({ live = {}, heads, context, ...draft }: Given): Observe
     draft: members,
     live: stored(live).members,
     authored,
-    context: { contextId: "x1", builtins: [], connections: [], ...context },
+    context: { contextId: "x1", ...context },
   };
 }
 
@@ -121,7 +121,7 @@ type Prepared = Extract<ReturnType<typeof prepareSave>, { state: "prepared" }>;
 
 /** The edits are as `byIds` takes them. */
 export const prepare = async ({ edits, ...sent }: Sent, observed: Observed) =>
-  prepareSave(await accept(requestText({ ...sent, edits: byIds(edits, observed.context) })), observed);
+  prepareSave(await accept(requestText({ ...sent, edits: byIds(edits) })), observed);
 
 /** What comes of edits that fit. */
 export async function prepared(sent: Sent, observed: Observed) {

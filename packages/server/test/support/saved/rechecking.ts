@@ -71,7 +71,7 @@ export async function recheckWorkspace(
       const { rows } = await session.query(readSettings);
       const [{ id, digest, bytes }] = rows as [SettingsRow];
       const connections = decodeSettings({ digest, bytes }).connections.map(one => ({
-        ...{ id: one.id, name: one.name, destination: one.address, contracts: "1" },
+        ...{ id: one.id, destination: one.address, contracts: "1" },
       }));
       return { ...(await reviewed.rules.contextOf(session, scope)), settings: { id, digest }, connections };
     },

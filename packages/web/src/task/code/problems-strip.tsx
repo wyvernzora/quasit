@@ -21,7 +21,7 @@ interface Props {
  * many errors lie in other tasks; or that the check goes on, or that the last one was not of this task.
  */
 export function ProblemsStrip({ view, onGo }: Props) {
-  const { found, ofWorkspace, failures, isAsked } = view.faults;
+  const { found, failures, isAsked } = view.faults;
   const onCheck = () => void checkWhole(view.session.task.taskId);
   return (
     <section
@@ -31,7 +31,6 @@ export function ProblemsStrip({ view, onGo }: Props) {
       {failures.map(failure => (
         <ReadFailure key={failure.error} what="The check" {...failure} />
       ))}
-      {ofWorkspace.map(workspaceProblem)}
       {(found.state === "reading" || isAsked) && <Reading what="The check" error={undefined} onRetry={onCheck} />}
       {found.state === "unchecked" && !isAsked && (
         <p className="flex min-h-[30px] flex-wrap items-center gap-2 text-muted-foreground">
@@ -45,17 +44,6 @@ export function ProblemsStrip({ view, onGo }: Props) {
     </section>
   );
 }
-
-/** What is wrong with no task alone, which is told on the page of each, since it can keep all of them from being saved. */
-const workspaceProblem = (finding: CheckFinding) => (
-  <p key={finding.code} className="flex min-h-[30px] items-center gap-2">
-    <Icon name="failed" className="text-bad" />
-    <span>
-      <strong>Error of the workspace</strong> {faultText(finding)}.
-      {finding.code === "ambiguous_names" && " Nothing is saved until one of them has another name."}
-    </span>
-  </p>
-);
 
 function FoundProblems({ found, view, onGo }: Props & { readonly found: Extract<Found, { readonly state: "found" }> }) {
   const { findings, omittedFindings } = found.report;

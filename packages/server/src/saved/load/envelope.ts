@@ -1,14 +1,17 @@
 import type { Answer, JsonObject } from "@quasit/core";
 
-import type { RunSelectors } from "../../durable/admission/selectors.js";
+import type { RunSelectors, SelectedBinding } from "../../durable/admission/selectors.js";
 import type { EnvelopeBody, TestRules } from "../../durable/frames/kinds.js";
 import type { SavedRunBody } from "../../durable/frames/saved-run/body.js";
 import { targetKey } from "../check/content/notes.js";
+import { engineName } from "../link/names.js";
 import type { Target } from "../link/target.js";
 import type { ProvenCase } from "../read/case.js";
 import { RunRefusal } from "../read/refusal.js";
 
 const parsed = (text: string) => JSON.parse(text) as JsonObject;
+
+const nameOf = ({ target, name }: SelectedBinding) => engineName(target, name);
 
 interface TargetAnswer extends Answer {
   readonly target: Target;
@@ -21,9 +24,9 @@ const answersIn = ({ written }: ProvenCase): readonly TargetAnswer[] =>
     return { target: fixture.target, ...input, output: parsed(fixture.outputText) };
   });
 
-/** The answers by the name that a target has in the run. One of what no task of the run calls is never used. */
+/** The answers by the engine's name of each target. One of what no task of the run calls is never used. */
 function answersByName(tasks: RunSelectors["tasks"], given: readonly TargetAnswer[]) {
-  const names = new Map(tasks.flatMap(({ bindings }) => bindings.map(one => [targetKey(one.target), one.name])));
+  const names = new Map(tasks.flatMap(({ bindings }) => bindings.map(one => [targetKey(one.target), nameOf(one)])));
   const answers = new Map<string, Answer[]>();
   for (const { target, input, output } of given) {
     const name = names.get(targetKey(target));
@@ -36,14 +39,10 @@ function answersByName(tasks: RunSelectors["tasks"], given: readonly TargetAnswe
   return Object.fromEntries(answers);
 }
 
-/** What a saved case answers in a run that selected these tasks, by the name that each target has there. */
-export const answersOfCase = ({ tasks }: Pick<RunSelectors, "tasks">, given: ProvenCase) =>
-  answersByName(tasks, answersIn(given));
-
 /** What the test may really call beside its tasks, which run unless they are answered. */
 const liveTools = (tasks: RunSelectors["tasks"]) => {
   const allowed = tasks.flatMap(({ bindings }) => bindings.filter(one => one.allowed && one.target.kind !== "task"));
-  return [...new Set(allowed.map(({ name }) => name))];
+  return [...new Set(allowed.map(nameOf))];
 };
 
 function testRules({ selectors, test }: SavedRunBody, given: ProvenCase | null): TestRules | undefined {
@@ -58,7 +57,7 @@ function testRules({ selectors, test }: SavedRunBody, given: ProvenCase | null):
     modelGrants: test.modelGrants.flatMap(({ taskId, version, ...grant }) =>
       tasks
         .filter(task => task.id === taskId && task.version === version)
-        .map(({ name: task, version: revision }) => ({ task, revision, ...grant })),
+        .map(({ id: task, version: revision }) => ({ task, revision, ...grant })),
     ),
   };
 }
@@ -79,5 +78,5 @@ export function savedEnvelope(body: SavedRunBody, given: ProvenCase | null): Sav
     throw new RunRefusal("selection_mismatch", root ? "basis" : "root");
   }
   const test = testRules(body, given);
-  return { task: root.name, input, limits, ...(test && { test }) };
+  return { task: root.id, input, limits, ...(test && { test }) };
 }

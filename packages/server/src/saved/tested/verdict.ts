@@ -5,7 +5,7 @@ import type { FrameBodies, OpenBody } from "../../durable/frames/kinds.js";
 import type { RunTrace, ShownStep } from "../../durable/history/inspect/trace.js";
 import { rootPath } from "../../durable/interruption/tree.js";
 import { stepTags } from "../../durable/step-name.js";
-import { answersOfCase } from "../load/envelope.js";
+import { targetKey } from "../check/content/notes.js";
 import type { ProvenCase } from "../read/case.js";
 
 /** What answered a call of a test. The API document says what each is. */
@@ -85,18 +85,19 @@ function modeOf({ mode = "refused", driver, input }: OpenBody, end: End | undefi
   return end?.status === "succeeded" ? mode : "refused";
 }
 
-/** The calls of a run, whose targets with recorded answers are `recorded`. */
+/** The calls of a run, whose targets with recorded answers are `recorded`, by `targetKey`. */
 function callsOf(trace: RunTrace, recorded: ReadonlySet<string>): TestedCall[] {
   const entered = enteredIn(trace);
   const ends = new Map(trace.steps.filter(isEnd).map(({ path, body }) => [path, body]));
   const calls = trace.steps.filter(isOpen).filter(({ path }) => path !== rootPath);
   return calls.map(({ path, body }) => {
-    const { name: target, mode: planned, input } = body;
+    const { name, target, mode: planned, input } = body;
     const mode = entered.has(path) ? "ran" : modeOf(body, ends.get(path));
     // Without either the call ended before anybody looked for an answer.
     const isLookedFor = planned !== undefined || input !== undefined;
-    const isMissed = recorded.has(target) && isLookedFor && planned !== "pinned" && mode !== "rejected";
-    return { path, target, mode, isMissed };
+    const hasRecorded = target !== undefined && recorded.has(targetKey(target));
+    const isMissed = hasRecorded && isLookedFor && planned !== "pinned" && mode !== "rejected";
+    return { path, target: name, mode, isMissed };
   });
 }
 
@@ -136,8 +137,8 @@ export function verdictOf(test: ProvenTest, trace: RunTrace): Verdict {
   if (trace.incomplete.includes("active")) {
     return { outcome: "pending" };
   }
-  const answers = Object.entries(answersOfCase(test.selectors, test.case));
-  const recorded = new Set(answers.filter(([, all]) => all.some(({ input }) => input)).map(([target]) => target));
+  const answers = test.case.written.fixtures.filter(({ kind }) => kind === "recorded");
+  const recorded = new Set(answers.map(({ target }) => targetKey(target)));
   const calls = callsOf(trace, recorded);
   const shortfall = shortfallOf(trace, calls);
   if (shortfall) {

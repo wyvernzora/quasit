@@ -8,8 +8,8 @@ import type { LinkedBinding, Target } from "../../../src/saved/link/target.js";
 const named = (id: string, name: string): Named => ({ id: id as ObjectId, name });
 const digest = "0".repeat(64) as Digest;
 
-const task = (id: string, name: string, tools: readonly LinkedBinding[] = []): LinkedTask => ({
-  ...{ ...named(id, name), version: `${id}-v1` as VersionId },
+const task = (id: string, tools: readonly LinkedBinding[] = []): LinkedTask => ({
+  ...{ id: id as ObjectId, version: `${id}-v1` as VersionId },
   ...{ product: digest, authored: digest, tools },
 });
 
@@ -33,9 +33,9 @@ function projectionOf(set: LinkedSet, id: string) {
   return found;
 }
 
-it("a removed target stays broken when another task takes its name, beside a link that is whole", () => {
+it("a link to a target that is gone is broken, beside one that is whole", () => {
   const tools = [calling("fetch", toTask("b")), calling("read", toBuiltin("get"))];
-  const set = setOf([task("a", "main", tools), task("c", "media/fetch")], { builtins: [named("get", "kv/get")] });
+  const set = setOf([task("a", tools), task("c")], { builtins: [named("get", "kv/get")] });
   const projection = projectionOf(set, "a");
   expect(projection).toMatchObject({ state: "broken", broken: [{ alias: "fetch", target: toTask("b") }] });
   expect(projection).not.toHaveProperty("tools");
@@ -44,44 +44,26 @@ it("a removed target stays broken when another task takes its name, beside a lin
 
 it("a target is looked up among the members of its own kind", () => {
   const read = calling("read", toBuiltin("b"));
-  const set = setOf([task("a", "main", [read]), task("b", "media/fetch")]);
+  const set = setOf([task("a", [read]), task("b")]);
   expect(projectionOf(set, "a")).toMatchObject({ state: "broken", broken: [read] });
 });
 
-it("each kind of target is followed by its identity, whatever it is called", () => {
+it("the engine calls a task and a connection by their IDs, and a tool of the server by its name", () => {
   const tools = [
     calling("fetch", toTask("b")),
     calling("list", toolOf("c1", "issues/list")),
     calling("read", toBuiltin("get")),
   ];
-  const set = setOf([task("a", "main", tools), task("b", "media/get")], {
+  const set = setOf([task("a", tools), task("b")], {
     builtins: [named("get", "kv/get")],
-    connections: [named("c1", "desk")],
+    connections: [{ id: "c1" as ObjectId }],
   });
   expect(projectionOf(set, "a")).toMatchObject({
     state: "whole",
     tools: [
-      { binding: { alias: "fetch", target: "media/get" }, target: toTask("b") },
-      { binding: { alias: "list", target: "desk/issues/list" }, target: toolOf("c1", "issues/list") },
+      { binding: { alias: "fetch", target: "b" }, target: toTask("b") },
+      { binding: { alias: "list", target: "c1/issues/list" }, target: toolOf("c1", "issues/list") },
       { binding: { alias: "read", target: "kv/get" }, target: toBuiltin("get") },
     ],
   });
-});
-
-it.each<[string, LinkedSet, string]>([
-  ["the same task names", setOf([task("a", "one"), task("b", "one")]), "Duplicate tool name: one"],
-  [
-    "a task inside a connection",
-    setOf([task("a", "tickets/list")], { connections: [named("t", "tickets")] }),
-    "Tools of others are named inside the connection: tickets",
-  ],
-  [
-    "a name that leads to another target",
-    setOf([task("a", "main", [calling("call", toolOf("c", "c"))]), task("b", "a/b/c")], {
-      connections: [named("c", "a/b")],
-    }),
-    'The name "a/b/c" does not lead to the target of call of main',
-  ],
-])("a set is refused for %s", (_, set, message) => {
-  expect(() => projectSet(set)).toThrow(message);
 });

@@ -23,8 +23,8 @@ export interface LoadedSavedRun extends SavedTerms {
 }
 
 /**
- * Read all that a run is carried out with but its case. It looks up no name, setting or grant of
- * today, and compiles nothing.
+ * Read all that a run is carried out with but its case. It looks up no setting or grant of today, and
+ * compiles nothing.
  *
  * Rejects with a `RunRefusal` for what is wrong with this run alone. Any other rejection, as of a database that is
  * away, says nothing of it.

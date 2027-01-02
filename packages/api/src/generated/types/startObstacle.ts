@@ -21,12 +21,12 @@ export interface StartObstacle {
      *   test), `other_test` (of other permissions or answers), `outdated_check` (expired, or
      *   something that it went by has changed).
      * - `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can
-     *   run), `broken_link` (calls something that is not there), `ambiguous_name` (two things
-     *   have one name), `input_refused` (does not take the input), `unrecordable` (given
-     *   something too large or too deep to be stored), `grants_refused` (a model grant is over
-     *   the limits of a run), `not_checked` (not in the form that its check saw: a test
-     *   is checked again, live code waits for the server to do that), `not_granted` (calls a
-     *   built-in tool without the `namespace` that it has to pin).
+     *   run), `broken_link` (calls something that is not there), `input_refused` (does not
+     *   take the input), `unrecordable` (given something too large or too deep to be stored),
+     *   `grants_refused` (a model grant is over the limits of a run), `not_checked` (not in
+     *   the form that its check saw: a test is checked again, live code waits for the server
+     *   to do that), `not_granted` (calls a built-in tool without the `namespace` that it has
+     *   to pin).
      * - `connection`, where it helps to change the settings: `unknown_connection` (not there),
      *   `unknown_account` (they do not say whose account it uses), `missing_secret` (its
      *   secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the

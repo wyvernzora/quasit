@@ -1,5 +1,6 @@
 import type { ToldRun } from "@quasit/api/internal";
 
+import { targetKey } from "../../draft/task-values.js";
 import { exactJson } from "../../format/exact-json.js";
 import { shortRun } from "../../runs/words.js";
 import type { Call } from "../../trace/call-tree.js";
@@ -26,10 +27,9 @@ export interface Recorded {
 /** The answers of a run by what they are for: the ID of a row's target. */
 export type RecordedAnswers = ReadonlyMap<string, Recorded>;
 
-/** What was answered for one target, by its `id`, or else for a task by its ID or a tool by the name that it had. */
+/** What was answered for one target, which has the `id` of the rows that are of it. */
 interface RecordedTarget extends Recorded {
-  readonly id?: string;
-  readonly taskId?: string | undefined;
+  readonly id: string;
   readonly name: string;
 }
 
@@ -68,10 +68,7 @@ function recordedOf(calls: readonly Call[]): Recorded {
   return { answers: isForAny ? answers.map(({ output }) => ({ output })) : answers, unanswered };
 }
 
-/**
- * What a test can take from a run, or nothing where its input or its tasks are not told. A call has a name alone: that
- * of a task is found among those that the run was of, since the task can have another one by now.
- */
+/** What a test can take from a run, or nothing where its input or its tasks are not told. */
 export function runSource({ run: { runId }, selection, tree }: ToldRun): RunSource | undefined {
   const calls = flatCalls(callsOf(tree)).map(({ call }) => call);
   // A call of which it is not known what made it can stand in the place of the run's own.
@@ -81,36 +78,23 @@ export function runSource({ run: { runId }, selection, tree }: ToldRun): RunSour
     return undefined;
   }
   const inOrder = calls.filter(call => call !== root).sort((one, other) => one.startedAt - other.startedAt);
-  const byTarget = Map.groupBy(inOrder, ({ task, name }) => JSON.stringify([task, name]));
-  const recorded = [...byTarget.values()].flatMap(ofTarget => {
-    const [{ task, name } = { task: false, name: "" }] = ofTarget;
+  const byTarget = Map.groupBy(inOrder, ({ target }) => (target ? targetKey(target) : ""));
+  const recorded = [...byTarget].flatMap(([id, ofTarget]) => {
     const told = recordedOf(ofTarget);
-    const taskId = task ? (selection.tasks.find(each => each.name === name)?.taskId ?? "") : undefined;
-    return told.answers.length > 0 ? [{ taskId, name, ...told }] : [];
+    return told.answers.length > 0 ? [{ id, name: ofTarget[0]?.name ?? "", ...told }] : [];
   });
   return { name: "run " + shortRun(runId), input, recorded };
 }
 
-const isFor = ({ id, taskId, name }: RecordedTarget, { id: rowId, target, node }: CallPath) =>
-  id !== undefined
-    ? id === rowId
-    : target.kind === "task"
-      ? target.id === taskId
-      : taskId === undefined && node.target === name;
-
-/**
- * The answers of a run or a case for the rows that there are, and the names of what is not for exactly one target of
- * them.
- */
+/** The answers of a run or a case for the rows that there are, and the names of what is for none of them. */
 export function recordedFor(rows: readonly CallPath[], source: RunSource | undefined) {
   const answers = new Map<string, Recorded>();
   const left: string[] = [];
   for (const recorded of source?.recorded ?? []) {
-    const [target, ...others] = new Set(rows.filter(row => isFor(recorded, row)).map(({ id }) => id));
-    if (target === undefined || others.length > 0) {
-      left.push(recorded.name);
+    if (rows.some(({ id }) => id === recorded.id)) {
+      answers.set(recorded.id, recorded);
     } else {
-      answers.set(target, recorded);
+      left.push(recorded.name);
     }
   }
   return { answers, left };

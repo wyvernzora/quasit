@@ -7,7 +7,6 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { CaseCheckReport } from './caseCheckReport.js';
-import type { SavedCheckReportWorkspace } from './savedCheckReportWorkspace.js';
 import type { TaskCheckReport } from './taskCheckReport.js';
 
 /**
@@ -17,6 +16,4 @@ export interface SavedCheckReport {
   tasks: TaskCheckReport[];
   /** A check that follows a save looks at none. */
   cases: CaseCheckReport[];
-  /** What is of no task or test case alone, such as the name of a connection. */
-  workspace: SavedCheckReportWorkspace;
 }

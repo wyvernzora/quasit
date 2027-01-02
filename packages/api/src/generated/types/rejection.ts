@@ -20,7 +20,6 @@ export interface Rejection {
      * - `unknown_task`: there is no such task.
      * - `unprepared_task`: there is no code of the task that this server can run.
      * - `broken_link`: the task calls something that is not there.
-     * - `ambiguous_name`: two things that tasks can call have one name.
      * - `unknown_connection`: there is no such connection.
      * - `unknown_account`: the settings do not say whose account the connection uses.
      * - `missing_secret`: the secret of the connection has no value.
@@ -49,7 +48,6 @@ export interface Rejection {
      * - `invalid_task`: the check found something wrong with the task.
      * - `blocked_task`: a task that it calls cannot be used.
      * - `unverified_task`: not all of the task could be checked.
-     * - `invalid_workspace`: a name that the checked tasks use is of more than one thing.
      * - `unauthorized`: the caller may not change the settings any more.
      */
   code: string;

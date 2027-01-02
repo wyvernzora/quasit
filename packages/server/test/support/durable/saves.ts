@@ -89,7 +89,7 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
   setup.release();
 
   const present: { context: SaveContext; installed: Installed; maySave: boolean } = {
-    context: { contextId: "x1", builtins: [], connections: [] },
+    context: { contextId: "x1" },
     installed: { builtins: [], connections: [] },
     maySave: true,
   };

@@ -98,7 +98,7 @@ withPostgres("the attempts of a check", (url, databaseName) => {
   });
 
   const generations = { policy: "1", permissions: "1", credentials: "1", builtins: "1" };
-  const mail = { name: "mail", destination: "https://mail.example.test", contracts: "1" };
+  const mail = { destination: "https://mail.example.test", contracts: "1" };
 
   it.each<[string, (context: CheckContext) => Partial<CheckContext>]>([
     ["permission", () => ({ generations: { ...generations, permissions: "2" } })],

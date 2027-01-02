@@ -8,7 +8,7 @@ import type { Queryable } from "../queryable.js";
 export interface SpentHour {
   /** The start of the hour, in the form of ISO 8601. */
   readonly from: string;
-  /** What is known to be used, by the task that asked. A task of which nothing is known is not here. */
+  /** What is known to be used, by the ID of the task that asked. A task of which nothing is known is not here. */
   readonly tokens: Readonly<Record<string, number>>;
   /** How many requests of each task have a use that nobody knows, which is not one of zero. Absent if there are none. */
   readonly unknown?: Readonly<Record<string, number>>;
@@ -42,7 +42,7 @@ export async function spentHours(db: Queryable, from: number, to: number): Promi
 }
 
 function spentHour(hour: number, tasks: readonly TaskHour[]): SpentHour {
-  // Entries, so that no name of a task reaches a prototype.
+  // Entries, so that no text of a row reaches a prototype.
   const known = tasks.flatMap(({ task, tokens }) => (tokens === null ? [] : [[task, tokens] as const]));
   const unknown = tasks.flatMap(({ task, unknown: count }) => (count === 0 ? [] : [[task, count] as const]));
   return {

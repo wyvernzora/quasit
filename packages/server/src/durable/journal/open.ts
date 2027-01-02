@@ -5,11 +5,14 @@ import {
   type Journal,
   journalProtocol,
   type JournalStep,
+  maxToolErrorText,
   type Recorded,
   ReplayError,
   type SavedStep,
 } from "@quasit/core";
 
+import type { Target } from "../../saved/link/target.js";
+import type { Called } from "../admission/called.js";
 import type { FrameBodies, FrameKind, Listing, OperationReceipt } from "../frames/kinds.js";
 import type { FrameSealing, StepHead } from "../frames/seal.js";
 import type { KeyRing } from "../key-ring.js";
@@ -47,6 +50,8 @@ export interface RunRecording {
   /** Ask the sources of the run's tools, unless an earlier attempt did. What it throws is stored as the run's failure. */
   readonly discover: () => Promise<readonly Listing[]>;
   readonly storing: Storing;
+  /** What its steps tell of what the engine knows by ID. Without it the engine has the names themselves. */
+  readonly called?: Called | undefined;
   /** The private state that the run's calls act on, restored to what the saved steps say. */
   readonly operations: PrivateOperations;
   /** The paths of the calls whose request was handed over to be sent. */
@@ -63,7 +68,8 @@ export interface RunRecording {
  * attempts saved is refused with a `ReplayError` unless it begins with the run's discovery.
  */
 export async function openJournal(recording: RunRecording) {
-  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, stop, cutoff, now } = recording;
+  const { id, keys, keyId, maxBytes, steps, discover, operations, handedOff, storing, called } = recording;
+  const { stop, cutoff, now } = recording;
   if (steps.size > 0 && steps.get(0) !== discoveryName) {
     throw new ReplayError("The saved steps do not begin with the run's discovery");
   }
@@ -84,7 +90,7 @@ export async function openJournal(recording: RunRecording) {
         const at = now();
         const { kind, path } = step;
         const marked = async () => {
-          const body = await write(at);
+          const body = labelled(await write(at), called);
           const marks = { ...timeRefusalOf(step), ...receiptOf(step, operations), ...handOffOf(path, body, handedOff) };
           return { ...body, at, ...marks } as FrameBodies[typeof kind];
         };
@@ -108,6 +114,20 @@ export async function openJournal(recording: RunRecording) {
   };
 }
 
+/** What core records of a call or its end, with the names that people have for what the engine knows by ID. */
+function labelled<Body extends object>(body: Body, called: Called | undefined): Body {
+  if (!called) {
+    return body;
+  }
+  const { name, message, errorText } = body as { name?: string; message?: string; errorText?: string };
+  return {
+    ...body,
+    ...(name !== undefined && called.targetOf(name)),
+    ...(message !== undefined && { message: called.told(message).slice(0, maxToolErrorText) }),
+    ...(errorText !== undefined && { errorText: called.told(errorText).slice(0, maxToolErrorText) }),
+  };
+}
+
 /** The journal's own mark of a call that was refused for time, which core records in its name alone. */
 const timeRefusalOf = ({ kind, subject }: JournalStep) =>
   kind === "open" && subject.refusal?.error === codes.timeout ? { timeRefusal: true } : {};
@@ -126,9 +146,16 @@ const handOffOf = (path: string, body: object, handedOff: ReadonlySet<string>) =
 
 const isGivenUp = (error: unknown) => error === codes.timeout || error === codes.cancelled;
 
+interface Marks {
+  timeRefusal?: true;
+  operation?: OperationReceipt;
+  handedOff?: true;
+}
+
 /** What core gave to be recorded, without what the journal itself adds. */
 function asCores<Body extends object>(body: Body) {
-  const recorded: Body & { timeRefusal?: true; operation?: OperationReceipt; handedOff?: true } = { ...body };
+  const recorded: Body & { target?: Target } & Marks = { ...body };
+  delete recorded.target;
   delete recorded.timeRefusal;
   delete recorded.handedOff;
   delete recorded.operation;

@@ -35,10 +35,11 @@ function endingOf({ status, startedAt, finishedAt, incomplete, output, error, er
 
 /** The call with those that it made. */
 function callOf(told: RunCall): Call {
-  const { path, name, driver, startedAt, input, retries, usage, incomplete, uncertainEffect } = told;
+  const { path, name, target, driver, startedAt, input, retries, usage, incomplete, uncertainEffect } = told;
   const turns = told.children.filter(child => child.kind === "turn");
   return {
     ...{ id: path, name, driver, task: taskDrivers.includes(driver), startedAt, ...endingOf(told) },
+    ...(target && { target }),
     ...(input !== undefined && { input: payloadOf(input) }),
     ...(usage && { usage }),
     ...(incomplete && { incomplete }),

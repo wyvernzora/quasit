@@ -20,8 +20,8 @@ const context: CheckContext = {
     { id: id("set"), name: "kv/set" },
   ],
   connections: [
-    { id: id("c1"), name: "mail", destination: "https://mail.example.test", contracts: "g1" },
-    { id: id("c2"), name: "tickets", destination: "https://tickets.example.test", contracts: "g1" },
+    { id: id("c1"), destination: "https://mail.example.test", contracts: "g1" },
+    { id: id("c2"), destination: "https://tickets.example.test", contracts: "g1" },
   ],
 };
 const here = { destination: "https://mail.example.test", contracts: "g1" };
@@ -42,8 +42,8 @@ function source(answer: ConnectionAnswer | (() => Promise<ConnectionAnswer>), gi
   return { ...asked, known: (given_ = limits) => knownContracts(asked, context, links, given_) };
 }
 
-const nothing = { id: "c1", name: "mail", basis: null, tools: [] };
-const unused = { id: "c2", name: "tickets", basis: null, tools: [] };
+const nothing = { id: "c1", basis: null, tools: [] };
+const unused = { id: "c2", basis: null, tools: [] };
 
 it("asks once, and only for what a task calls", async () => {
   const other = { ...send, tool: "drop" };
@@ -53,7 +53,7 @@ it("asks once, and only for what a task calls", async () => {
       { id: "get", name: "kv/get", known: mail },
       { id: "set", name: "kv/set" },
     ],
-    connections: [{ id: "c1", name: "mail", basis: "listed", tools: [send] }, unused],
+    connections: [{ id: "c1", basis: "listed", tools: [send] }, unused],
   });
   expect(asked.builtins.mock.calls.map(([ids]) => ids)).toEqual([["get"]]);
   expect(asked.connection.mock.calls.map(([{ id: which, wanted }]) => [which, wanted])).toEqual([["c1", ["send"]]]);

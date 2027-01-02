@@ -14,7 +14,7 @@ export interface DraftFeedback extends CheckedDraft {
 }
 
 /** Change it whenever the form of a report changes. Feedback in another form is taken for none. */
-const formVersion = 1;
+const formVersion = 2;
 
 /** The report as it is stored, which fits since it `fitsReport`. Encode it before a decision. */
 export const reportBytes = (report: CheckReport): Uint8Array =>

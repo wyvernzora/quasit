@@ -1,4 +1,5 @@
 import type { CallFinished, CallStarted, ConversationMessage, RunEvent, RunOutcome } from "@quasit/api";
+import type { SavedTarget } from "@quasit/api/internal";
 
 import { finish, type OfCall, startedCall } from "./call-records.js";
 
@@ -8,6 +9,8 @@ export interface Call
     Pick<CallStarted, "name" | "driver" | "mode" | "unlisted" | "input" | "queuedAt">,
     Pick<CallFinished, "output" | "error" | "errorText" | "usage"> {
   id: string;
+  /** Exactly what was called, which only a saved run tells. */
+  target?: SavedTarget;
   /** Whether the target is a task, which the trace says by recording its revision. */
   task: boolean;
   /** `running` until it finishes, `unfinished` when the run is no longer running and the call never finished. */

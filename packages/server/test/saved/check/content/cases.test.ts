@@ -85,7 +85,6 @@ it("one check takes one interface for a tool that nobody can ask for, and a test
     [{ ...differ, alias: "callee" }],
   ]);
   expect(review.cases.map(({ findings }) => findings)).toEqual([[], []]);
-  expect(review.workspace.findings).toEqual([]);
   expect(isClean(await check({ ...given, scope: ownTest }))).toBe(true);
 });
 

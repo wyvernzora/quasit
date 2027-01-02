@@ -66,7 +66,7 @@ test.each<[string, Side, Side, ReturnType<typeof move> | []]>([
   ["another time", {}, { workflow: { producer: hourly } }, move(true, true)],
   ["another interval", polling(), polling(120_000), move(true, true)],
   ["another input", {}, { workflow: { input: { at: "noon" } } }, move(true, false)],
-  ["another name of its connection", notify, { ...notify, mail: { name: "post" } }, move(true, false)],
+  ["another name of its connection", notify, { ...notify, mail: { name: "post" } }, []],
   ["another account", notify, { ...notify, mail: { auth: { ...auth, account: "other" } } }, move(true, false)],
   ["another secret", notify, { ...notify, mail: { auth: { ...auth, secret: "next" } }, held: ["next"] }, []],
   ["a tool that it does not call", notify, { ...notify, mail: { tools: ["read", "send"] } }, []],
@@ -107,7 +107,6 @@ const lost = callOf({ kind: "builtin", id: "gone" as ObjectId }, {}, "gone");
 test.each<[string, Side]>([
   ["unprepared_task", { tasks: { ...tasks, notify: { ...tasks.notify, source: "export default (: => ;" } } }],
   ["broken_link", { tasks: { ...tasks, notify: { ...tasks.notify, tools: [toolCall("mail", "send"), lost] } } }],
-  ["ambiguous_name", { tasks: { ...tasks, "post/one": {}, "other/one": {} }, mail: { name: "post" } }],
 ])("nothing else waits unchecked behind %s, which can end without a change", (code, blocked) => {
   const poll = { kind: "poll", taskId: "poll", everyMs: 60_000, settings: { a: 1, b: 2 } } as const;
   const waiting = (given: Side = {}) =>
@@ -118,7 +117,6 @@ test.each<[string, Side]>([
     });
   const elsewhere: Side[] = [
     { mail: { address: "https://other.example.test/" } },
-    { mail: { tools: ["send", "read"], name: "other" } },
     { workflow: { input: { b: 2, a: 1 } } },
     { workflow: { producer: { ...poll, settings: { b: 2, a: 1 } } } },
   ];
@@ -135,8 +133,8 @@ test.each<[string, Side]>([
     ]);
   };
   expect(judge(failing(), failing()).broken).toEqual([]);
-  const renamed = judge(failing(), failing({ name: "other" })).broken;
-  expect(renamed).toContainEqual(expect.objectContaining({ code, workflowId: null }));
+  const moved = judge(failing(), failing({ address: "https://other.example.test/" })).broken;
+  expect(moved).toContainEqual(expect.objectContaining({ code, workflowId: null }));
 });
 
 test.each<[string, Side, { readonly code: string; readonly tool?: string }]>([

@@ -16,8 +16,8 @@ interface Found {
 
 const reportOf = (examined: Examined) => (examined.state === "unfinished" ? examined.report : undefined);
 
-const errorCount = ({ tasks, cases, workspace }: SavedCheckReport) =>
-  [...tasks, ...cases, workspace].reduce((sum, found) => sum + found.findings.length + found.omittedFindings, 0);
+const errorCount = ({ tasks, cases }: SavedCheckReport) =>
+  [...tasks, ...cases].reduce((sum, found) => sum + found.findings.length + found.omittedFindings, 0);
 
 /** What the check came to: what it passed for, how many errors it found, or else that something stands against it. */
 export function checkTitle(examined: Examined, changed: readonly string[]) {
@@ -69,7 +69,6 @@ export function blockerLines(examined: Examined, names: Names) {
     ? [
         ...report.tasks.flatMap(task => faultLines(task, names)),
         ...report.cases.flatMap(one => foundLines("case " + names.case(one.caseId), one)),
-        ...foundLines("the workspace", report.workspace),
         ...report.tasks.flatMap(task => unaskedLines(task, names)),
       ]
     : [];

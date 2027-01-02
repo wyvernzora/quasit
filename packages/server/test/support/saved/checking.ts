@@ -24,12 +24,15 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
     settings: { id: String(live?.settings_id), digest: emptySettingsDigest },
     generations: { policy: "1", permissions: "1", credentials: "1", builtins: "1" },
     builtins: [],
-    connections: [{ id: "c1" as ObjectId, name: "mail", destination: "https://mail.example.test", contracts: "1" }],
+    connections: [{ id: "c1" as ObjectId, destination: "https://mail.example.test", contracts: "1" }],
   };
   const setContext = (changed: Partial<CheckContext>) => {
     context = { ...context, ...changed };
-    present.context = { ...present.context, contextId: contextIdOf(context) };
-    present.installed = context;
+    present.context = { contextId: contextIdOf(context) };
+    present.installed = {
+      builtins: context.builtins,
+      connections: context.connections.map(({ id }) => ({ id, name: id === "c1" ? "mail" : id })),
+    };
   };
   setContext({});
   const allowed = new Set(["ann", "ben"]);

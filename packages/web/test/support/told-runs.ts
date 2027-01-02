@@ -1,8 +1,10 @@
 import type { RunCall, SavedRun, ToldRun } from "@quasit/api/internal";
 
+import { targetOf } from "./task-code.js";
+
 export const calledAs = (path: string, given: Partial<RunCall> = {}): RunCall => ({
   ...{ kind: "invocation", path, name: "support/route", driver: "typescript", status: "succeeded", startedAt: 100 },
-  ...{ retries: [], children: [], ...given },
+  ...{ retries: [], children: [], target: targetOf(given.name ?? "support/route"), ...given },
 });
 
 const tasks = [{ taskId: "t1", versionId: "v1", name: "support/route" }];

@@ -17,7 +17,9 @@ export interface TurnNode extends Pick<TurnFact, "index" | "attempt" | "at"> {
 }
 
 export interface InvocationNode
-  extends Pick<InvocationFact, "path" | "callId" | "name" | "driver" | "uncertainEffect">, Pick<CloseFact, "error"> {
+  extends
+    Pick<InvocationFact, "path" | "callId" | "name" | "target" | "driver" | "uncertainEffect">,
+    Pick<CloseFact, "error"> {
   readonly kind: "invocation";
   /** An invocation without a recorded end is `unfinished`. It is still under way unless it is also `incomplete`. */
   readonly status: InvocationSummary["status"];

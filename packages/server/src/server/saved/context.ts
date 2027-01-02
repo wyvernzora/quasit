@@ -29,7 +29,7 @@ export function contextsOf(contracts: Pick<InstalledContracts, "generationOf">) 
     generations: { ...ofRelease, credentials: await secretChanges(session) },
     builtins,
     connections: connections.map(connection => ({
-      ...{ id: connection.id, name: connection.name, destination: connection.address },
+      ...{ id: connection.id, destination: connection.address },
       contracts: contracts.generationOf(connection),
     })),
   });

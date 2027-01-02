@@ -9,7 +9,7 @@ import type { CheckSubject } from "../subject.js";
 import type { CheckEvidence } from "./evidence.js";
 
 /** Change it whenever the form of what is written changes, and go on to read the forms before it. */
-const formVersion = 1;
+const formVersion = 2;
 
 const text = { type: "string" };
 const digest = { type: "string", pattern: "^[0-9a-f]{64}$" };
@@ -38,7 +38,7 @@ const context = object(
     settings: object({ id: text, digest: text }),
     generations: object({ policy: text, permissions: text, credentials: text, builtins: text }),
     builtins: list(object(named)),
-    connections: list(object({ ...named, destination: text, contracts: text })),
+    connections: list(object({ id: text, destination: text, contracts: text })),
     test: object({ permissions: digest, fixtures: digest }),
   },
   "test",

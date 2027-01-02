@@ -54,7 +54,7 @@ function isIncomplete(span: Span, isRunning: boolean) {
 }
 
 function invocationNode(span: Span, view: View): InvocationNode {
-  const { path, callId, name, driver, at, uncertainEffect } = span.fact;
+  const { path, callId, name, target, driver, at, uncertainEffect } = span.fact;
   const incomplete = isIncomplete(span, view.isRunning);
   const usage = totalUsage([span.attempts], !!span.close && !incomplete);
   return {
@@ -62,6 +62,7 @@ function invocationNode(span: Span, view: View): InvocationNode {
     path,
     ...(callId !== undefined && { callId }),
     name,
+    ...(target && { target }),
     driver,
     startedAt: at,
     ...ending(span),

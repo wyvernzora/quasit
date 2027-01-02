@@ -7,7 +7,6 @@ const reasons: ReadonlyMap<string, string> = new Map([
   ["unknown_task", "there is no such task"],
   ["unprepared_task", "the server cannot run the code of the task"],
   ["broken_link", "the task calls something that is not there"],
-  ["ambiguous_name", "two things that tasks can call have one name"],
   ["unknown_connection", "there is no such connection"],
   ["unknown_account", "the settings do not say whose account the connection uses"],
   ["missing_secret", "the secret of the connection has no value"],

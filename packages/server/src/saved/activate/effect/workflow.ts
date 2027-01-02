@@ -35,21 +35,16 @@ export interface WorkflowState extends Started {
   readonly effective: EffectiveWorkflow;
 }
 
-/** The digest of every access that the used tools have, or lack, and of the name that each connection is called by. */
+/** The digest of every access that the used tools have, or lack. */
 export function authorityOf({ connections, held }: Situation, used: readonly UsedTool[]) {
   const byConnection = Map.groupBy(used, ({ connectionId }) => connectionId);
   const rows = [...byConnection].map(([id, tools]) => {
     const connection = connections.get(id);
     const access = connection && accessOf(connection, held);
     const names = [...new Set(tools.map(({ tool }) => tool))].sort();
-    return [
-      id,
-      connection?.name ?? null,
-      access ?? null,
-      names.map(tool => [tool, connection !== undefined && isGranted(connection, tool)]),
-    ];
+    return [id, access ?? null, names.map(tool => [tool, connection !== undefined && isGranted(connection, tool)])];
   });
-  const text = JSON.stringify(["quasit saved authority", 1, rows.map(row => JSON.stringify(row)).sort()]);
+  const text = JSON.stringify(["quasit saved authority", 2, rows.map(row => JSON.stringify(row)).sort()]);
   return createHash("sha256").update(text).digest("hex");
 }
 

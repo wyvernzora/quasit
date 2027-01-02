@@ -14,8 +14,11 @@ export const everything = {
 };
 
 /** What reads the trees of the runs of a database, by sessions of its own. */
-export async function treesOf(database: string, rule?: ConversationRule, replaced: Partial<RunSources> = {}) {
-  const url = databaseUrl(database);
+export const treesOf = (database: string, rule?: ConversationRule, replaced?: Partial<RunSources>) =>
+  treesAt(databaseUrl(database), rule, replaced);
+
+/** As `treesOf`, where a URL leads. */
+export async function treesAt(url: string, rule?: ConversationRule, replaced: Partial<RunSources> = {}) {
   const sessions = await openSealedReads({ url });
   onTestFinished(() => sessions.close());
   const db = openPool(url);

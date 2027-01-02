@@ -45,7 +45,10 @@ test("the button warns of each live write of a connection, and not of the server
 
 test("a test names its task, its input, what may be called and what is answered, each target once", () => {
   const recorded = [
-    { name: "kv/get", unanswered: 0, answers: [{ input: { key: "1" }, output: { found: true } }, { output: {} }] },
+    {
+      ...{ id: idOf("kv/get"), name: "kv/get", unanswered: 0 },
+      answers: [{ input: { key: "1" }, output: { found: true } }, { output: {} }],
+    },
   ];
   const plan = planOf(
     { "crm/update_contact": "mocked", "crm/find_contact": "live", "kv/get": "pinned" },
