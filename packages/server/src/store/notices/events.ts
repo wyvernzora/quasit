@@ -41,6 +41,18 @@ export interface FailureKey {
 }
 
 /**
+ * What the kind of a failed workflow is stored as. It is also in the ID of the run that tells of the failure, so with
+ * another one a failure would be told of twice.
+ */
+const storedWorkflow = "workflow";
+
+/** A kind by the name that it has wherever it is not stored. */
+export type ToldKind = Exclude<FailureKey["kind"], typeof storedWorkflow> | "workflow";
+
+export const storedKind = (told: ToldKind): FailureKey["kind"] => (told === "workflow" ? storedWorkflow : told);
+export const toldKind = (stored: FailureKey["kind"]): ToldKind => (stored === storedWorkflow ? "workflow" : stored);
+
+/**
  * That a run or a subject failed. The kind, the subject and the episode are its key. It names no version of anything
  * and holds nothing of an error but its code, so it can be read whatever is in force by then. Its row also has what a
  * notice of it says.

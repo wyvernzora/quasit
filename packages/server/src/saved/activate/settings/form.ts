@@ -140,7 +140,13 @@ export function encodeSettings({ workflows, connections, server }: SavedSettings
   return { bytes, digest: digestOf(bytes) };
 }
 
-const hasForm = new Ajv2020().compile<SavedSettings & { readonly form: number }>(settingsSchema);
+/** The names that settings are stored by. Their digest covers them, so they stay whatever else has another name. */
+interface StoredSettings extends Pick<SavedSettings, "connections" | "server"> {
+  readonly form: number;
+  readonly workflows: readonly SavedWorkflow[];
+}
+
+const hasForm = new Ajv2020().compile<StoredSettings>(settingsSchema);
 
 function readSettings({ bytes, digest }: SettingsBytes): SavedSettings | undefined {
   if (digestOf(bytes) !== digest) {
@@ -153,8 +159,8 @@ function readSettings({ bytes, digest }: SettingsBytes): SavedSettings | undefin
   if (!hasForm(stored)) {
     return undefined;
   }
-  const { workflows, connections, server } = stored;
-  return { workflows, connections, server };
+  const { workflows: storedWorkflows, connections, server } = stored;
+  return { workflows: storedWorkflows, connections, server };
 }
 
 /** The settings that were stored. Throws for bytes that are not theirs, and tells nothing of what it found. */

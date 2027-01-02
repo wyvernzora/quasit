@@ -7,7 +7,7 @@ import { cursorValue, writeCursor } from "../../runs/list.js";
 import { dismissNotice } from "../../runs/notices/dismiss.js";
 import { acceptDismissal } from "../../runs/notices/dismissal/command.js";
 import type { DismissalOutcome } from "../../runs/notices/dismissal/outcome.js";
-import type { FailureKey } from "../../store/notices/events.js";
+import { storedKind, type ToldKind, toldKind } from "../../store/notices/events.js";
 import { type PendingFailure, pendingFailures } from "../../store/notices/pending.js";
 import type { Asking } from "../guard.js";
 
@@ -21,7 +21,7 @@ const pageSize = 50;
 
 const queryParameters = queryOf("listPendingNotices");
 
-const isPlace = compileWire<[number, FailureKey["kind"], string, string]>({
+const isPlace = compileWire<[number, ToldKind, string, string]>({
   ...{ type: "array", minItems: 4, items: false },
   prefixItems: [{ type: "number" }, ...["FailureKind", "SavedId", "FailureEpisode"].map(wireSchema)],
 });
@@ -32,7 +32,7 @@ function placeOf(cursor: string) {
     throw new FormRefusal("malformed");
   }
   const [occurredAt, kind, subject, episode] = value;
-  return { occurredAt, kind, subject, episode };
+  return { occurredAt, kind: storedKind(kind), subject, episode };
 }
 
 function wireNotice({ notices }: SavedServices, pending: PendingFailure): PendingNotice {
@@ -40,6 +40,7 @@ function wireNotice({ notices }: SavedServices, pending: PendingFailure): Pendin
   const blockers = new Set(notices.blockers(failure)?.map(({ code }) => code));
   return {
     ...failure,
+    kind: toldKind(failure.kind),
     ...(task !== null && { task }),
     ...(workflowId !== null && { workflowId }),
     ...(blockers.size > 0 && { blockers: [...blockers] }),
@@ -50,10 +51,10 @@ async function noticePage(services: SavedServices, after: string | undefined): P
   const place = after === undefined ? {} : { after: placeOf(after) };
   // One more than are told, so that it is known whether others follow.
   const found = await pendingFailures(services.saving.reads, { limit: pageSize + 1, ...place });
-  const page = found.slice(0, pageSize);
-  const last = found.length > page.length ? page.at(-1) : undefined;
+  const notices = found.slice(0, pageSize).map(failure => wireNotice(services, failure));
+  const last = found.length > notices.length ? notices.at(-1) : undefined;
   return {
-    notices: page.map(failure => wireNotice(services, failure)),
+    notices,
     ...(last && { next: writeCursor([last.occurredAt, last.kind, last.subject, last.episode]) }),
   };
 }

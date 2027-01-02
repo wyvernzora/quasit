@@ -9,7 +9,7 @@ import type { AppliedChanges } from "../settings/apply.js";
 import { type OperationRule, type ScopedCheck, scopedCheck } from "./evidence.js";
 import type { Judgement } from "./judgement.js";
 import type { Rejection } from "./rejection.js";
-import { type Expansion, findingsOf, type Reduction } from "./restriction.js";
+import { type Expansion, findingsOf, type Reduction, toldKind } from "./restriction.js";
 import { verify, type VerifyOptions } from "./verify.js";
 
 /** Both sides of a change, with what it does between them. */
@@ -79,7 +79,10 @@ export async function ruleOn(options: VerifyOptions, change: Change, asked: Aske
       ? { state: "allowed", rule: "restriction", ...findings, check: null }
       : {
           state: "rejected",
-          rejections: findings.expansions.map(expansion => ({ code: "not_a_restriction", ...expansion })),
+          rejections: findings.expansions.map(expansion => ({
+            ...{ code: "not_a_restriction", ...expansion },
+            kind: toldKind(expansion.kind),
+          })),
         };
   }
   const { broken } = change.judgement;

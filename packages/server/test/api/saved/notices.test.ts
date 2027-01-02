@@ -17,11 +17,13 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const never = () => Promise.resolve(false);
 const patience = { timeout: 20_000, interval: 20 };
-const connectionKey: FailureKey = { kind: "connection", subject: "c1", episode: "1" };
-const runKey = (subject: string): FailureKey => ({ kind: "run", subject, episode: "1" });
+const connectionKey = { kind: "connection", subject: "c1", episode: "1" } as const;
+const runKey = (subject: string) => ({ kind: "run", subject, episode: "1" }) as const;
+
+type Dismissal = Parameters<typeof dismissNotice>[0];
 
 /** What the dismissal is answered, which has to be a decision. */
-async function resultOf(request: Parameters<typeof dismissNotice>[0], via: Sender) {
+async function resultOf(request: Dismissal, via: Sender) {
   const answered = await dismissNotice(request, { via });
   return answered.state === "completed" ? answered.result : undefined;
 }
@@ -37,6 +39,10 @@ const storeMany = `INSERT INTO quasit_failure_event
     ('run', '${longest}', 1, 'timeout', 100, 't1', 'triage', NULL, 'w1', 'daily'),
     ('run', 'second', 1, 'failed', 100, 't1', 'triage', NULL, NULL, NULL),
     ('source_failure', 'w1', 2, 'tool', 100, 't2', 'triage', 'feed', NULL, 'daily')`;
+
+/** One more than a page, as an earlier release stored them. */
+const storeBroken = `INSERT INTO quasit_failure_event (kind, subject, episode, reason, occurred_at, name)
+  SELECT 'workflow', 'w' || n, 1, 'provider', n, 'daily' FROM generate_series(1, 51) AS n`;
 
 /** When an operator dismisses a failure while the run that tells of it is being started, and what is decided then. */
 const races = [
@@ -93,7 +99,7 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
       await storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal");
       await storeRunFailure(db, "r1", "failed", { task: { id: "t1", name: "triage" } });
     });
-    const requestOf = async (failure = connectionKey, reason = "known") => {
+    const requestOf = async (failure: Dismissal["failure"] = connectionKey, reason = "known") => {
       const { requestId } = await workspace.stamp();
       return { requestId, failure, reason };
     };
@@ -181,6 +187,23 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
       expect([status, body]).toEqual([400, { code: "invalid", reason: why, pointer: "/reason" }]);
     }
     expect(await pending(via)).toEqual(["c1", "r1"]);
+  });
+
+  it("tells of a broken workflow by its kind, pages from it and takes that back, however the kind is stored", async () => {
+    const { via, pool, requestOf, pending } = await failing();
+    await pool.query("DELETE FROM quasit_failure_event");
+    await pool.query(storeBroken);
+    const first = await listPendingNotices({}, { via });
+    const key = { kind: "workflow", subject: "w50", episode: "1" } as const;
+    expect(first.notices.at(-1)).toMatchObject(key);
+    const second = await listPendingNotices({ after: there(first.next) }, { via });
+    expect(second.notices.map(({ subject }) => subject)).toEqual(["w51"]);
+
+    expect(await resultOf(await requestOf(key), via)).toMatchObject({ disposition: "dismissed" });
+    expect((await pool.query("SELECT kind, subject FROM quasit_notice")).rows).toEqual([
+      { kind: "workflow", subject: "w50" },
+    ]);
+    expect(await pending(via)).not.toContain("w50");
   });
 
   it("dismisses nothing for an operator who loses the right before the decision", async () => {

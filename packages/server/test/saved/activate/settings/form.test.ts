@@ -50,6 +50,15 @@ it("writes the same bytes for the same settings in another order", () => {
   );
 });
 
+it("keeps the names that settings are stored by, with which an earlier release wrote these", () => {
+  const scheduled = [scheduledWorkflow("w1", "t1", { name: "daily" })];
+  const text =
+    '{"form":2,"workflows":[{"id":"w1","name":"daily","setId":null,"enabled":true,"taskId":"t1","producer":{"kind":"schedule","cron":"0 8 * * *","timezone":"UTC"},"input":{},"overlap":false}],"connections":[],"server":{"limits":{},"captureConversation":false,"maxSessions":null,"failureTaskId":null}}';
+  const stored = { bytes: Buffer.from(text), digest: sha256(Buffer.from(text)) };
+  expect(Buffer.from(encodeSettings(settingsOf({ workflows: scheduled })).bytes).toString()).toBe(text);
+  expect(decodeSettings(stored).workflows).toEqual(scheduled);
+});
+
 it("reads the settings that an installation starts with", () => {
   expect(decodeSettings({ bytes: new Uint8Array(), digest: emptySettingsDigest })).toEqual(emptySettings);
 });

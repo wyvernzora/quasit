@@ -1,5 +1,5 @@
 import type { Refusal } from "../../saved/admit/refusal.js";
-import type { FailureKey } from "../../store/notices/events.js";
+import { type FailureKey, toldKind } from "../../store/notices/events.js";
 import { type PendingFailure, pendingFailures } from "../../store/notices/pending.js";
 import type { LogEntry } from "../../server/log-sink.js";
 
@@ -13,7 +13,7 @@ const idNames: Partial<Record<FailureKey["kind"], string>> = { run: "runId", con
 
 /** What the log says of a failure: the ID of what failed, and what is told of it. */
 const namesOf = ({ kind, subject, reason, task, workflowId }: PendingFailure): LogEntry => ({
-  kind,
+  kind: toldKind(kind),
   ...(workflowId !== null && { workflowId }),
   [idNames[kind] ?? "workflowId"]: subject,
   ...(task !== null && { task }),

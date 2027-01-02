@@ -21,12 +21,18 @@ export type Reduction =
   /** Limits that are no higher, less that is kept, or no failure task any more. */
   | { readonly kind: "server_narrowed" };
 
+/** What the evidence of a change stores as the kind of a workflow. */
+const storedWorkflow = "workflow";
+
 /** What a change adds or puts in the place of something else, so that nobody can tell from it alone what it allows. */
 export interface Expansion {
-  readonly kind: "workflow" | "connection" | "secret" | "server";
+  readonly kind: typeof storedWorkflow | "connection" | "secret" | "server";
   /** The server has none. */
   readonly id?: string;
 }
+
+/** The kind by the name that it has wherever it is not stored. */
+export const toldKind = (kind: Expansion["kind"]) => (kind === storedWorkflow ? "workflow" : kind);
 
 interface Finding {
   readonly reductions: readonly Reduction[];
@@ -52,7 +58,7 @@ function workflowFindings({ before, after }: Compared): Finding[] {
       return reduced();
     }
     const isSwitchedOff = was?.enabled && sameWorkflow({ ...was, enabled: false }, workflow);
-    return isSwitchedOff ? reduced({ kind: "workflow_disabled", id }) : expanded({ kind: "workflow", id });
+    return isSwitchedOff ? reduced({ kind: "workflow_disabled", id }) : expanded({ kind: storedWorkflow, id });
   });
   return [...removed.map(({ id }) => reduced({ kind: "workflow_removed", id })), ...kept];
 }
