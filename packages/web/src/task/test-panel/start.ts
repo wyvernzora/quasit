@@ -3,6 +3,7 @@ import { checkTest } from "@quasit/api/internal";
 import { via } from "../../api/client.js";
 import { checkWhole } from "../../draft/findings.js";
 import { unsavedTask } from "../../draft/session.js";
+import { exactJson } from "../../format/exact-json.js";
 import { commandOf, startRun } from "../../saved/command.js";
 import { draft } from "../../saved/members.js";
 import { flush, isDraftShown, isPending, pendingPlaces } from "../../saved/pending.js";
@@ -11,7 +12,7 @@ import { refreshWorkspace, workspace } from "../../saved/workspace.js";
 import { entryOf, type Linked } from "../../tasks/saved.js";
 import { toolList } from "../grant-tool/tools.js";
 
-import { callPaths } from "./call-paths.js";
+import { type Asked, callPaths } from "./call-paths.js";
 import { foundText, isOutdated, refusalText } from "./obstacles.js";
 import { testPlan, type Typed } from "./run.js";
 import { addTest, testsOf, updateTests } from "./store.js";
@@ -28,7 +29,7 @@ const linkedNow = (): Linked => ({
 });
 
 /** The test as the panel shows it now, of the task as the draft has it, or nothing while the draft does not have it. */
-function testNow(taskId: string, typed: Typed) {
+function typedTest(taskId: string, typed: Typed) {
   const { snapshotId } = draft.snapshot().value ?? {};
   const linked = linkedNow();
   const task = linked.tasks.get(taskId);
@@ -41,14 +42,7 @@ function testNow(taskId: string, typed: Typed) {
   return { snapshotId, versionId: task.versionId, plan };
 }
 
-type Now = NonNullable<ReturnType<typeof testNow>>;
-
-/**
- * All that the user was shown of a test and agreed to: the draft that it is of, what is sent, and what of that writes.
- * One is only started while all of it is as it was when it was checked.
- */
-const shownOf = ({ snapshotId, plan: { asked, writes } }: Now) =>
-  JSON.stringify([snapshotId, asked, writes.map(({ id }) => id)]);
+type Now = NonNullable<ReturnType<typeof typedTest>>;
 
 export interface Pressed {
   readonly taskId: string;
@@ -59,7 +53,37 @@ export interface Pressed {
 }
 
 /** Why the button has to be pressed again. */
-class NotStarted extends Error {}
+export class NotStarted extends Error {}
+
+/**
+ * All that the user was shown of a test and agreed to: the draft that it is of, what is sent, and what of that writes.
+ * One is only started while all of it is as it was when it was checked.
+ */
+interface Test {
+  readonly snapshotId: string;
+  /** The version of its task. */
+  readonly versionId: string;
+  readonly asked: Asked;
+  readonly writes: readonly string[];
+}
+
+/** A test to start, which can become another one while it is checked. */
+interface Wanted {
+  readonly taskId: string;
+  /** The command that starts it. */
+  readonly action: string;
+  /** The test as it is when this is called. Throws a `NotStarted` where there is none that may start. */
+  readonly testNow: () => Test;
+  /** Aborted once the panel that it is from is gone. */
+  readonly panel?: AbortSignal;
+}
+
+/** Neither where nobody knows whether it was started. */
+interface Started {
+  readonly run?: { readonly runId: string; readonly test: Test };
+  /** Why nothing was started. */
+  readonly refusal?: string;
+}
 
 /** Throws where what is typed now is no test that the button was pressed for. */
 function requireAllowed({ plan: { offers, writes, note, asked } }: Now, pressed: ReadonlySet<string>) {
@@ -102,81 +126,77 @@ async function saveAndRead() {
   }
 }
 
-/** Save what is typed, and answer the test that the panel holds then. */
-async function savedTest({ taskId, typed, writes }: Pressed) {
-  await saveAndRead();
-  const now = testNow(taskId, typed());
+/** The test that the panel holds. */
+function panelTest({ taskId, typed, writes }: Pressed): Test {
+  const now = typedTest(taskId, typed());
   if (!now) {
     throw new NotStarted("Nothing was started, since the draft does not have the task.");
   }
-  return { ...now, asked: requireAllowed(now, writes) };
+  const { snapshotId, versionId, plan } = now;
+  return { snapshotId, versionId, asked: requireAllowed(now, writes), writes: plan.writes.map(({ id }) => id) };
 }
 
-type Test = Awaited<ReturnType<typeof savedTest>>;
-
-function isStillShown({ taskId, typed }: Pressed, test: Test) {
-  const now = testNow(taskId, typed());
+function isStillWanted({ testNow }: Wanted, test: Test) {
   // What was saved meanwhile can be known before it is read.
   const { value, error } = workspace.snapshot();
   const isNewest = error === undefined && value?.heads.draftId === test.snapshotId;
-  return isNewest && !isPending() && now !== undefined && shownOf(now) === shownOf(test);
+  return isNewest && !isPending() && exactJson(testNow()) === exactJson(test);
 }
 
-/** The test that the panel holds and its check, or nothing where the panel shows another one by the end of that. */
-async function checkedTest(pressed: Pressed) {
-  const { taskId } = pressed;
-  const test = await savedTest(pressed);
+/** The test that is wanted once all is saved, and its check, or nothing where another one is wanted by the end of that. */
+async function checkedTest(wanted: Wanted) {
+  const { taskId, testNow } = wanted;
+  await saveAndRead();
+  const test = testNow();
   const { snapshotId, asked } = test;
   const { heads, report, validation } = await checkTest({ snapshotId, ...asked }, { via });
-  if (heads.draftId !== snapshotId || !isStillShown(pressed, test)) {
+  if (heads.draftId !== snapshotId || !isStillWanted(wanted, test)) {
     return undefined;
   }
   if (!validation) {
     void checkWhole(taskId);
     throw new NotStarted(foundText(report, taskId, linkedNow()));
   }
-  return { ...test, validationId: validation.validationId };
+  return { test, validationId: validation.validationId };
 }
 
-/** Check the test and start it. Answers whether it is settled, which it is not if another one is shown by then. */
-async function tryOnce(pressed: Pressed, panel: AbortSignal) {
-  const { taskId } = pressed;
-  const test = await checkedTest(pressed).finally(() => {
-    if (panel.aborted) {
+/** Check the test and start it. Answers what came of that, or nothing if another one is wanted by then. */
+async function tryOnce(wanted: Wanted): Promise<Started | undefined> {
+  const checked = await checkedTest(wanted).finally(() => {
+    if (wanted.panel?.aborted) {
       throw new NotStarted("Nothing was started, since the panel was left or opened anew.");
     }
   });
-  if (!test) {
-    return false;
+  if (!checked) {
+    return undefined;
   }
-  const { snapshotId, validationId, versionId, asked } = test;
-  const settled = await startRun(startAction(taskId), { kind: "test", snapshotId, validationId, ...asked });
+  const { test, validationId } = checked;
+  const { snapshotId, asked } = test;
+  const settled = await startRun(wanted.action, { kind: "test", snapshotId, validationId, ...asked });
   if (settled?.state === "refused") {
     throw settled.error;
   }
-  if (settled) {
-    addTest(taskId, { runId: settled.answer.result.runId, versionId });
-  }
-  return true;
+  return settled ? { run: { runId: settled.answer.result.runId, test } } : {};
 }
 
-/** Try until the test that was checked is the one that is shown. Answers why none was started. */
-async function tryStart(pressed: Pressed, panel: AbortSignal) {
+/** Save what is typed, and try until the test that was checked is the one that is wanted, and start that very one. */
+export async function startWanted(wanted: Wanted): Promise<Started> {
   for (let checks = 0; checks < mostChecks; checks += 1) {
     try {
-      if (await tryOnce(pressed, panel)) {
-        return undefined;
+      const started = await tryOnce(wanted);
+      if (started) {
+        return started;
       }
     } catch (error) {
       if (!isOutdated(error)) {
-        return error instanceof NotStarted ? error.message : refusalText(error, linkedNow());
+        return { refusal: error instanceof NotStarted ? error.message : refusalText(error, linkedNow()) };
       }
     }
   }
-  return "Nothing was started, since the test changed each time that it was checked. Run it again.";
+  return { refusal: "Nothing was started, since the test changed each time that it was checked. Run it again." };
 }
 
-/** Save what is typed, check the test that the panel holds then, and start that very one. One at a time for a task. */
+/** Start the test that the panel holds. One at a time for a task. */
 export async function startTest(pressed: Pressed) {
   const { taskId } = pressed;
   if (testsOf(taskId).starting) {
@@ -184,5 +204,11 @@ export async function startTest(pressed: Pressed) {
   }
   const starting = new AbortController();
   updateTests(taskId, { starting, refusal: undefined });
-  updateTests(taskId, { refusal: await tryStart(pressed, starting.signal), starting: undefined });
+  const testNow = () => panelTest(pressed);
+  const action = startAction(taskId);
+  const { run, refusal } = await startWanted({ taskId, action, testNow, panel: starting.signal });
+  if (run) {
+    addTest(taskId, { runId: run.runId, versionId: run.test.versionId });
+  }
+  updateTests(taskId, { refusal, starting: undefined });
 }

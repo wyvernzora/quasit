@@ -131,6 +131,18 @@ test("a tool that is not chosen may not be called, and a mode that changes after
   expect(starts.map(({ start }) => [start.validationId, start.may.live])).toEqual([["check2", [live]]]);
 });
 
+test("an input that loses only the sign of its zero during a check is checked anew", async () => {
+  const { starts, next, typed, press } = await openedPanel(reader);
+  typed.now = { ...typed.now, input: '{"n":-0}' };
+  next.onCheck = () => {
+    typed.now = { ...typed.now, input: '{"n":0}' };
+  };
+  await press();
+  expect(starts.map(({ start }) => [start.validationId, start.given])).toEqual([
+    ["check2", { input: { n: 0 }, answers: [] }],
+  ]);
+});
+
 test("a write that became live after the press starts nothing until the button that says so is pressed", async () => {
   const { starts, next, typed, press } = await openedPanel(reader);
   next.onCheck = () => {
