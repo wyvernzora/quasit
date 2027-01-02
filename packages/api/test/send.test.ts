@@ -1,7 +1,6 @@
 import { expect, test, vi } from "vitest";
 
 import * as api from "../src/index.js";
-import * as unserved from "../src/unserved.js";
 
 const answer = { answered: true };
 
@@ -13,7 +12,7 @@ test("every operation of the document is an exported function", () => {
   );
   expect(ids.length).toBeGreaterThan(0);
   const functions = Object.entries(api).flatMap(([name, value]) => (typeof value === "function" ? [name] : []));
-  expect(functions.filter(name => !(name in unserved)).sort()).toEqual(ids.sort());
+  expect(functions.sort()).toEqual(ids.sort());
 });
 
 test("an operation with a path parameter hands over its URL and method, and resolves with the answer", async () => {

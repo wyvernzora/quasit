@@ -11,15 +11,10 @@ export interface ApiParameter {
   readonly schema: ApiSchema;
 }
 
-/** A reference to another part of the document, such as `#/components/parameters/RunId`. */
-export interface ApiReference {
-  readonly $ref: string;
-}
-
 /** The parts of an operation that code reads; the rest is for people and for tools that read the document. */
 export interface ApiOperation {
   readonly operationId: string;
-  readonly parameters?: readonly (ApiParameter | ApiReference)[];
+  readonly parameters?: readonly ApiParameter[];
   readonly requestBody?: {
     readonly required?: boolean;
     readonly content: Readonly<Record<string, { readonly schema: ApiSchema }>>;

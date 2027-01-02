@@ -2,7 +2,7 @@ import type { Context } from "hono";
 
 import { apiDocument } from "@quasit/api";
 
-import { find, parametersSchema } from "../../request/schema.js";
+import { parametersOf as declaredBy, parametersSchema } from "../../request/schema.js";
 import { type CheckedParameters, parameterValues } from "../../request/values.js";
 import { compileWire, wireSchema } from "../../request/wire.js";
 import type { BodyInput, BodyReader } from "../../saved/input/reader.js";
@@ -45,10 +45,10 @@ export function bodyOf<Body>(component: string, also: object = {}) {
 
 /** Holds the parameters of a request to what the document says of its operation, and answers those in one place. */
 const parametersOf = (place: keyof CheckedParameters) => (operationId: string) => {
-  const found = find(apiDocument, operationId);
-  const areParameters = compileWire(parametersSchema(found));
+  const declared = declaredBy(apiDocument, operationId);
+  const areParameters = compileWire(parametersSchema(declared));
   return (c: Context) => {
-    const values = parameterValues(c, found);
+    const values = parameterValues(c, declared);
     if (!areParameters(values)) {
       throw new FormRefusal("malformed");
     }

@@ -1,11 +1,4 @@
-export {
-  type ApiDocument,
-  apiDocument,
-  type ApiOperation,
-  type ApiParameter,
-  type ApiReference,
-  type ApiSchema,
-} from "./document.js";
+export { type ApiDocument, apiDocument, type ApiOperation, type ApiParameter, type ApiSchema } from "./document.js";
 export { listActivations, readSelection, readWorkspace, saveDraft } from "./generated/client.js";
 export { acknowledgeReview, activateReview, examineReview, openReview } from "./generated/client.js";
 export { checkDraft, checkTest, lookupReceipt, readDraftCheck, requestRun } from "./generated/client.js";
@@ -97,38 +90,3 @@ export type { ConversationMessage } from "./generated/types/conversationMessage.
 export type { PromptMessage } from "./generated/types/promptMessage.js";
 export type { TokenUsage } from "./generated/types/tokenUsage.js";
 export type { Sender } from "./send.js";
-export {
-  readCommit,
-  listTasks,
-  listOverlaidTasks,
-  readWorkspaceFiles,
-  checkWorkspace,
-  startRun,
-  readRun,
-  readTaskSource,
-  readRunStats,
-  readDraft,
-  writeDraft,
-} from "./unserved.js";
-export type {
-  OverlayBody,
-  Diagnostic,
-  CheckAnswer,
-  ListedTask,
-  WorkspaceTasks,
-  ReadCommit200,
-  ReadWorkspaceFiles200Files,
-  Draft,
-  StartRunBody,
-  CallStartedMode,
-  RunOutcome,
-  RunStatus,
-  CallStarted,
-  CallFinished,
-  RunEvent,
-  ReadRun200,
-  ReadRunStatsWindow,
-  ReadRunStatsParams,
-  RunStatsSlicesItem,
-  RunStats,
-} from "./unserved.js";

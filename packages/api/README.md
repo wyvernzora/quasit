@@ -18,9 +18,7 @@ the `RequestInit`, and sends them. The origin, the deadline, the redirects and w
 and how, are its to settle, and a call without it rejects. A path parameter is put in the URL as it
 is, not encoded.
 
-`@quasit/api/internal` is another name for the same exports. `src/unserved.ts` is written by hand: it has functions and
-types of operations that no server answers any more, for the parts of the console that still name them and are on none
-of its screens.
+`@quasit/api/internal` is another name for the same exports.
 
 ## Lint and generate
 
@@ -68,6 +66,6 @@ tool an agent can call, which skip or mangle what does not follow these rules:
 - A `oneOf` of objects told apart by one member, as connections are by `driver`, names that member
   as its `discriminator`, beside `type: object`: the server checks a value by the one schema the
   member names, so a refusal gives that schema's rule and not another's.
-- A parameter that is an integer, a number or a boolean says so with `type` in its own schema, as
-  one name and not a list, and not behind a `$ref`: the server reads the parameter's text as that
-  type before it checks it.
+- A parameter stands at its operation, in `path` or `query`, and is text or an integer. An integer
+  says so with `type` in its own schema and not behind a `$ref`: the server reads the parameter's text
+  as that type before it checks it. With a parameter in another form the server does not start.

@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 
-import type { Found } from "./schema.js";
+import type { ApiParameter } from "@quasit/api";
 
 /** A request's path and query parameters, each as its schema's type. */
 export interface CheckedParameters {
@@ -9,42 +9,28 @@ export interface CheckedParameters {
 }
 
 const integer = /^-?(0|[1-9]\d*)$/;
-const decimal = /^-?(0|[1-9]\d*)(\.\d+)?$/;
 
 /**
- * A parameter's text as the type its schema declares, when it is that type written plainly, such as `12`, `-3`,
- * `1.5` or `true`. Anything else stays text, which the schema then refuses: `1e3`, `0x10`, ` 5` and `Infinity` are
- * no numbers here, and an integer is one only when it can be held exactly, so the value checked is the one `Number`
- * and `parseFloat` both give a route. A number is read as a double, as a JSON body's number is, so digits beyond
- * its precision are gone before the schema sees it.
+ * An integer that is written plainly, such as `12` or `-3`, and can be held exactly. Anything else stays text, which
+ * the schema then refuses: `1e3`, `0x10` and ` 5` are no integers here.
  */
-function typed(text: string, type: unknown) {
-  if (type === "boolean" && (text === "true" || text === "false")) {
-    return text === "true";
-  }
-  if (type === "integer" && integer.test(text) && Number.isSafeInteger(Number(text))) {
-    return Number(text);
-  }
-  if (type === "number" && decimal.test(text)) {
-    return Number(text);
-  }
-  return text;
-}
+const integerOf = (text: string) => (integer.test(text) && Number.isSafeInteger(Number(text)) ? Number(text) : text);
 
 /**
  * The request's path and query parameters that the operation declares, each as its schema's type. A query parameter
  * given more than once is all its values as text, which the schema of a single value refuses.
  */
-export function parameterValues(c: Context, { parameters }: Found): CheckedParameters {
+export function parameterValues(c: Context, parameters: readonly ApiParameter[]): CheckedParameters {
   const path: Record<string, unknown> = {};
   const query: Record<string, unknown> = {};
-  for (const { name, in: place, schema } of parameters.map(({ parameter }) => parameter)) {
-    const values = place === "query" ? c.req.queries(name) : place === "path" ? [c.req.param(name)] : undefined;
+  for (const { name, in: place, schema } of parameters) {
+    const values = place === "query" ? c.req.queries(name) : [c.req.param(name)];
     const [first, ...rest] = values ?? [];
     if (first === undefined) {
       continue;
     }
-    (place === "query" ? query : path)[name] = rest.length === 0 ? typed(first, schema.type) : values;
+    const value = schema.type === "integer" ? integerOf(first) : first;
+    (place === "query" ? query : path)[name] = rest.length === 0 ? value : values;
   }
   return { path, query };
 }

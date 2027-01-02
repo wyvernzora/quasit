@@ -1,4 +1,4 @@
-import type { ReadRunStatsParams, RunStats } from "@quasit/api";
+import type { ReadSavedRunStatsParams, SavedRunStats } from "@quasit/api";
 
 import { statsQuery, statsTally } from "../../../runs/stats.js";
 
@@ -14,7 +14,7 @@ interface ActiveRuns {
   readonly oldestCreatedAt?: string;
 }
 
-export interface ClassifiedStats extends Omit<RunStats, "byStatus" | "running"> {
+export interface ClassifiedStats extends Omit<SavedRunStats, "byStatus" | "active"> {
   readonly byStatus: Readonly<Record<ClassifiedStatus, number>>;
   /** The unfinished runs, whenever they were created. */
   readonly active: Readonly<Record<(typeof unfinished)[number], ActiveRuns>>;
@@ -24,7 +24,7 @@ export interface ClassifiedStats extends Omit<RunStats, "byStatus" | "running"> 
  * Figures for the runs created in the window that ends at `to`, and for every unfinished run whenever it was created.
  * Each run is to be added once.
  */
-export function classifiedTally(asked: ReadRunStatsParams, to: number) {
+export function classifiedTally(asked: ReadSavedRunStatsParams, to: number) {
   const query = statsQuery(asked);
   const from = to - query.windowMs;
   const figures = statsTally(query, to);
@@ -48,17 +48,7 @@ export function classifiedTally(asked: ReadRunStatsParams, to: number) {
       }
     },
     answer(): ClassifiedStats {
-      const { runs, previousRuns, durationMs, slices, ...window } = figures.answer();
-      const range = { from: window.from, to: window.to };
-      return {
-        ...range,
-        runs,
-        previousRuns,
-        byStatus,
-        ...(durationMs && { durationMs }),
-        slices,
-        active: active.answer(),
-      };
+      return { ...figures.answer(), byStatus, active: active.answer() };
     },
   };
 }

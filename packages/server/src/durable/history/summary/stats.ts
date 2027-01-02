@@ -1,4 +1,4 @@
-import type { ReadRunStatsParams } from "@quasit/api";
+import type { ReadSavedRunStatsParams } from "@quasit/api";
 import { codes, QuasitError } from "@quasit/core";
 
 import { readRunPage, type RunPosition } from "../metadata.js";
@@ -10,7 +10,7 @@ import { selectionFor, unfinishedStatuses } from "./selection.js";
 import { type ClassifiedStats, classifiedTally } from "./tally.js";
 
 export interface ClassifiedStatsQuery {
-  readonly asked: ReadRunStatsParams;
+  readonly asked: ReadSavedRunStatsParams;
   readonly to: number;
   /** As that of a list. */
   readonly signal?: AbortSignal;
