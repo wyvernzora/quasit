@@ -647,8 +647,9 @@ which cannot be changed once saved, **URL**, **Secret**, a password field that i
 server, **Header**, and **Account**, whose the secret is. Escape, the close button and **Cancel** close
 it, but not while a save goes on, and the focus goes back to what opened it. Leaving the screen, or opening
 another connection's page, lets the drawer go, and a save then says in a toast what came of it. What the
-page refuses by itself is what was left out, a name that breaks the server's rule, and one that is the
-name of another connection's secret, which would be written over.
+page refuses by itself is what was left out, a URL that is none, a name that breaks the server's rule,
+one that is the name of another connection's secret, which would be written over, and a URL with another
+scheme, host or port than the secret was given for, until the secret is typed again.
 
 - A save sends the connection and the secret typed in one request, by `changeEntry` in
   `workflows/change/`. The secret is kept under the name that the connection gives it or else its own.

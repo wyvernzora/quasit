@@ -1092,10 +1092,11 @@ values of its secrets by a keyed digest.
   no check, and it can leave workflows blocked. Any other difference is rejected as `not_a_restriction`, whatever
   else is in the request.
 
-An account is the operator's own name for whose credential a secret is. It can only be given with the value. A
-connection whose account is `null` may not be used. Another account is another access, and a new value of the same
-account is none. A connection is not asked for its tools while only a proposal leads it where it does. So to move one
-that an enabled workflow uses, switch the workflow off, move the connection, and switch the workflow on again.
+An account is the operator's own name for whose credential a secret is. It can only be given with the value. So can
+another scheme, host or port that the value is sent to. A connection whose account is `null` may not be used. Another
+account is another access, and a new value of the same account is none. A connection is not asked for its tools while
+only a proposal leads it where it does. So to move one that an enabled workflow uses, switch the workflow off, move the
+connection, and switch the workflow on again.
 
 ### Order of a change
 
@@ -2710,9 +2711,9 @@ key is a secret like `DATABASE_URL`: no log line, message or answer quotes it.
   changing the key means setting every value again.
 
 The encryption protects the values in the database, its dumps and its backups. It does not protect
-them from anyone who can reach the API: such a client cannot read a value back, but it can point a
-connection at a URL of its choosing and receive the value in the connection's header, as
-[Trust](#trust) says.
+them from anyone who can reach the API: such a client cannot read a value back, but it can use it
+through the connections that send it. To another scheme, host or port the value goes only with a
+change that gives it, as [Trust](#trust) says.
 
 ## Durable journal records
 
@@ -2832,8 +2833,9 @@ says nothing of the run's content. The key is derived from `QUASIT_ENCRYPTION_KE
 The server assumes that everybody who reaches its API may do everything. It keeps the full input and output of every call
 of a run, sealed, and lets every run be read. Protect the [database](#database) and its key like the data they hold.
 Without a [proxy](#behind-a-proxy-that-signs-who-asks) the same trust extends to every process on the machine that can
-reach the port. No operation answers the value of a [secret](#secrets), but whoever reaches the port can lead a connection
-to a URL of their own and have the server send it the value.
+reach the port. No operation answers the value of a [secret](#secrets), and a stored one is sent only to the scheme, host
+and port that it was given for: a connection that leads elsewhere needs the value again. Whoever reaches the port can
+still use the secret there, by what a connection may call.
 
 ## Store
 

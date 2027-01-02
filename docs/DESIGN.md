@@ -552,9 +552,10 @@ operations, so dispatch, grants and tracing need no change.
   set through its API and never read back, and never one from the host's
   environment. In the database each value is sealed as a JWE under
   a key the host gives at start-up. The
-  encryption protects the database, its dumps and its backups. It does not
-  protect a secret from whoever can reach the API: that client chooses
-  where a connection sends its secret. Setting or removing a secret builds
+  encryption protects the database, its dumps and its backups. Whoever can
+  reach the API can use a stored secret through its connection, but not
+  have it sent elsewhere: another scheme, host or port needs the value
+  again. Setting or removing a secret builds
   the connections that name it again, with no restart. Refreshing
   third-party OAuth credentials is out of scope.
 - **Definition.** A connection is a [setting](#settings), changed through
