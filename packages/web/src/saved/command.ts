@@ -217,5 +217,9 @@ export async function changeSettings(
   return settled;
 }
 
-export const startRun = (action: string, start: api.StartRequest["start"]) =>
-  commandOf(action).begin(api.requestRun, ({ heads, requestId }) => ({ ...placeOf(heads), requestId, start }));
+/** Start a run, unless `requireWanted` throws right before the request goes out, which is then refused with that. */
+export const startRun = (action: string, start: api.StartRequest["start"], requireWanted?: () => void) =>
+  commandOf(action).begin(api.requestRun, ({ heads, requestId }) => {
+    requireWanted?.();
+    return { ...placeOf(heads), requestId, start };
+  });

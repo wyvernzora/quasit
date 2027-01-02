@@ -30,6 +30,8 @@ interface Next {
   /** Before the next check has ended, and after it, when the answer is on its way. */
   onCheck?: (() => unknown) | undefined;
   onAnswer?: (() => unknown) | undefined;
+  /** While the workspace is read. */
+  onWorkspace?: (() => unknown) | undefined;
   readonly starts: (() => Response)[];
   tools: typeof tools;
   isWorkspaceDown?: boolean;
@@ -83,6 +85,11 @@ async function openedPanel(task: NamedTask, ...others: NamedTask[]) {
   vi.stubGlobal("fetch", async (path: string, init: { readonly body?: string }) => {
     if (path === "/v2/workspace" && next.isWorkspaceDown) {
       return refusal(503);
+    }
+    if (path === "/v2/workspace") {
+      const { onWorkspace } = next;
+      next.onWorkspace = undefined;
+      onWorkspace?.();
     }
     if (path === "/v2/workspace/read" && next.isDraftSlow) {
       await pause(5_000);
@@ -307,6 +314,21 @@ test("a start that was not sent is given up once its panel is left, and one that
     return completed(starts[0] ?? expect.fail("Nothing was sent"));
   });
   expect(await press()).toMatchObject({ tests: [{ n: 1, runId: "r1" }], refusal: undefined });
+});
+
+test("a panel that is left while the workspace is read before the start sends nothing", async () => {
+  const { next, checks, starts, press, leave } = await openedPanel(reader);
+  next.onAnswer = () => {
+    // The workspace is read before a start only once what is held of it is half an hour old.
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    next.onWorkspace = leave;
+  };
+  expect(await press()).toMatchObject({
+    tests: [],
+    refusal: "Nothing was started, since the panel was left or opened anew.",
+  });
+  expect(checks).toHaveLength(1);
+  expect(starts).toEqual([]);
 });
 
 test.each<[string, (opened: Opened) => Response]>([

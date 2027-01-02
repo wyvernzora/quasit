@@ -155,17 +155,19 @@ async function checkedTest(wanted: Wanted) {
 
 /** Check the test and start it. Answers what came of that, or nothing if another one is wanted by then. */
 async function tryOnce(wanted: Wanted): Promise<Started | undefined> {
-  const checked = await checkedTest(wanted).finally(() => {
+  const requirePanel = () => {
     if (wanted.panel?.aborted) {
       throw new NotStarted("Nothing was started, since the panel was left or opened anew.");
     }
-  });
+  };
+  const checked = await checkedTest(wanted).finally(requirePanel);
   if (!checked) {
     return undefined;
   }
   const { test, validationId } = checked;
   const { snapshotId, asked } = test;
-  const settled = await startRun(wanted.action, { kind: "test", snapshotId, validationId, ...asked });
+  const start = { kind: "test" as const, snapshotId, validationId, ...asked };
+  const settled = await startRun(wanted.action, start, requirePanel);
   if (settled?.state === "refused") {
     throw settled.error;
   }
