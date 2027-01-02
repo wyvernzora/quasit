@@ -19,7 +19,6 @@ import type { Opening } from "../../support/durable/local-writes-host.ts";
 import { localWritesProcess } from "../../support/durable/local-writes-process.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { storedRun } from "../../support/durable/recorded.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const inNotes = "with: { namespace: notes }";
 
@@ -37,7 +36,7 @@ async function started(limits: Partial<TaskLimits> = {}, options: Opening = {}) 
   const { database, revisions, keyValues } = await hostedDatabase();
   await createWriteTables(database);
   await keyValues.set("notes", "one", "before");
-  const run = await admitted({ revisions }, await repository(files), { limits });
+  const run = await admitted({ revisions }, files, { limits });
   const host = await localWritesProcess(database, options);
   const start = () => host.start(run);
   return { database, id: run.id, host, start };

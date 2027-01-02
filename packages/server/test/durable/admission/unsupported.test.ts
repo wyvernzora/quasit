@@ -4,7 +4,7 @@ import { codes } from "@quasit/core";
 
 import { admitting, admittingChanged, calling, withRevisions } from "../../support/admission.js";
 import { toolOf } from "../../support/durable/graph.js";
-import { inference } from "../../support/server-workspace.js";
+import { inference } from "../../support/task-files.js";
 
 const writers = ["lease/claim", "lease/release", "kv/set", "kv/delete"];
 

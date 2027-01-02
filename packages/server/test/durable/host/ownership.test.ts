@@ -18,7 +18,6 @@ import {
 import type { HostedOptions } from "../../support/durable/hosting.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { interruptions, storedRun } from "../../support/durable/recorded.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 /** Goes on to its second call whatever its first ends with. */
 const files = scriptOf(
@@ -39,7 +38,7 @@ async function begun(options: HostedOptions, keep: (database: string, desk: Desk
   const { database } = stored;
   const desk = await deskOf({ first: "1", second: "2" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   const old = await hostedProcess(database, { connections, ...seldom, ...options });
   await keep(database, desk);
   await startRun(old, run);

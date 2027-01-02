@@ -29,7 +29,6 @@ import { durableTest } from "../../support/durable/test.ts";
 import { logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { driverOf, events, type Handler } from "../../support/durable/world.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const wholeMs = 600_000;
 const answer = { from: "desk/first", input: {} };
@@ -65,7 +64,7 @@ async function waiting(durable: DurableWorker, nth: number) {
   const world = scripted({ desk: [toolOf("desk/first")] });
   const { connections } = world;
   const body = "try { return await tools.first({}); } catch { return {}; }";
-  const files = await repository(scriptOf("jobs/root", body, { first: "desk/first" }));
+  const files = scriptOf("jobs/root", body, { first: "desk/first" });
   const { id, ...run } = await admitted(stored, files, { identity: connections.identity });
   const owner = holdOwner(id, nth);
   onTestFinished(runsTime.reset);
@@ -109,7 +108,7 @@ durableTest.for(endings)(
   async ({ status, end }, { durable }) => {
     const stored = await hostedDatabase();
     const { connections } = scripted({ desk: [toolOf("desk/first")] });
-    const files = await repository(scriptOf("jobs/root", "return {};", { first: "desk/first" }));
+    const files = scriptOf("jobs/root", "return {};", { first: "desk/first" });
     const run = await admitted(stored, files, { identity: connections.identity });
     const left = Promise.withResolvers<JsonObject>();
     const leave = () => {
@@ -275,7 +274,7 @@ durableTest.for(
 it("runs that call a tool until their time is over all end as that, on a healthy database", async () => {
   const stored = await hostedDatabase();
   const body = "for (;;) { await tools.value({ key: 'one' }); }";
-  const files = await repository(scriptOf("jobs/root", body, { value: ["kv/get", "with: { namespace: notes }"] }));
+  const files = scriptOf("jobs/root", body, { value: ["kv/get", "with: { namespace: notes }"] });
   const limits = { timeoutMs: 1_500, maxToolCalls: 100_000 };
   const runs = await Promise.all(Array.from({ length: 16 }, () => admitted(stored, files, { limits })));
   const server = await hostedProcess(stored.database);

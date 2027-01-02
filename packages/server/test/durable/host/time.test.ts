@@ -12,7 +12,6 @@ import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const root = scriptOf("jobs/root", "return await tools.first({});", { first: "desk/first" });
 const rootLimited = {
@@ -72,7 +71,7 @@ async function started(durable: DurableWorker, files: typeof root, readMs: numbe
   const world = scripted({ desk: [toolOf("desk/first")] });
   const { connections } = world;
   const own = files === root ? { limits: { timeoutMs: 300_000 } } : {};
-  const run = await admitted(stored, await repository(files), { identity: connections.identity, ...own });
+  const run = await admitted(stored, files, { identity: connections.identity, ...own });
   onTestFinished(runsTime.reset);
   const start = () => startHere(durable, run, { revisions: slowRevisions(stored, readMs), connections }, quickly);
   return { world, id: run.id, start };

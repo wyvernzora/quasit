@@ -15,7 +15,6 @@ import { contentHost } from "../../support/durable/sending.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { driverOf } from "../../support/durable/world.ts";
 import { databaseUrl, openPool } from "../../support/store/database.js";
-import { repository } from "../../support/ref-workspace.js";
 
 durableTest("a second close of the host cuts off at once what the first one lets go on", async ({ durable }) => {
   // The process has one library, which the host launches in place of the worker.
@@ -43,7 +42,7 @@ durableTest("a second close of the host cuts off at once what the first one lets
     );
   const runs = await open();
   runs.ready();
-  const files = await repository(scriptOf("jobs/root", "return await tools.only({});", { only: "desk/first" }));
+  const files = scriptOf("jobs/root", "return await tools.only({});", { only: "desk/first" });
   const run = await admitted(stored, files, { identity: connections.identity });
   await runs.start({ id: run.id, input: run.sealed, timeoutMs: 600_000, attributes: {} });
   await expect.poll(() => execute.mock.calls, patience).toHaveLength(1);

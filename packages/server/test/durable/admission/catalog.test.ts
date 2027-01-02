@@ -1,57 +1,24 @@
-import { rm } from "node:fs/promises";
-
 import { expect, it } from "vitest";
 
-import { overlayDigest, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
 
-import { taskFormats } from "../../../src/server/drivers.js";
-import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
 import { admittedCatalog, digestOf } from "../../../src/durable/admission/catalog.js";
-import {
-  admissionHost,
-  calling,
-  catalogAt,
-  graph,
-  only,
-  reachable,
-  pinsOf,
-  withRevisions,
-} from "../../support/admission.js";
-import { repository } from "../../support/ref-workspace.js";
-import { put } from "../../support/server-workspace.js";
+import { admissionHost, graph, only, reachable, pinsOf, withRevisions } from "../../support/admission.js";
+import { catalogOf } from "../../support/task-files.js";
 
 const request = { task: "jobs/root", input: {} };
 
 withRevisions("the catalog of an admitted run", stored => {
-  it("holds the tasks as they were, after they changed and the repository is gone", async () => {
-    const { root, head } = await repository(graph);
-    const before = await (await catalogAt(root, head)).snapshot();
-    const envelope = await admitRun(admissionHost(await catalogAt(root, head), stored().store), request);
-    await put(root, { ...calling("jobs/root", "later", ["jobs/step"]), ...calling("jobs/step", "later") });
-    const later = await (await catalogAt(root, commit(root))).snapshot();
-    expect(later.tasks.get("jobs/step")).not.toEqual(before.tasks.get("jobs/step"));
-    await rm(root, { recursive: true });
+  it("holds the tasks as they were admitted", async () => {
+    const before = await catalogOf(graph).snapshot();
+    const envelope = await admitRun(admissionHost(catalogOf(graph), stored().store), request);
     const snapshot = await (await admittedCatalog(stored().store, envelope)).snapshot();
-    expect(snapshot).toStrictEqual({ commit: head, tasks: only(before, reachable) });
-  });
-
-  it("holds the tasks of a test run as its overlay made them", async () => {
-    const { root, head } = await repository(graph);
-    const catalog = await catalogAt(root, head);
-    const overlay = parseOverlay({ ...calling("jobs/deep", "only in the overlay") }, taskFormats);
-    const expected = only(await catalog.overlaid(overlay), reachable);
-    const envelope = await admitRun(admissionHost(catalog, stored().store), { ...request, test: {}, overlay });
-    await rm(root, { recursive: true });
-    const snapshot = await (await admittedCatalog(stored().store, envelope)).snapshot();
-    expect(snapshot).toStrictEqual({ commit: head, overlayDigest: overlayDigest(overlay), tasks: expected });
-    expect(JSON.stringify(snapshot.tasks.get("jobs/deep")?.artifact)).toContain("only in the overlay");
+    expect(snapshot).toStrictEqual({ tasks: only(before, reachable) });
   });
 
   it("is refused if a revision is not stored, which another run's does not depend on", async () => {
-    const { root, head } = await repository(graph);
-    const catalog = await catalogAt(root, head);
+    const catalog = catalogOf(graph);
     const envelope = await admitRun(admissionHost(catalog, stored().store), request);
     const other = await admitRun(admissionHost(catalog, stored().store), { ...request, task: "jobs/other" });
     const step = pinsOf(await catalog.snapshot(), ["jobs/step"])[0]?.revision ?? "";
@@ -65,13 +32,11 @@ withRevisions("the catalog of an admitted run", stored => {
     expect([...tasks.keys()].sort()).toEqual(["jobs/deep", "jobs/other"]);
   });
 
-  /** Admit a run over a new repository, and answer its envelope with what it says of some of its tasks. */
-  async function admittedOver(names: readonly string[], overlay?: ReturnType<typeof parseOverlay>) {
-    const { root, head } = await repository(graph);
-    const catalog = await catalogAt(root, head);
-    const given = overlay ? { ...request, test: {}, overlay } : request;
-    const admit = () => admitRun(admissionHost(catalog, stored().store), given);
-    const pins = pinsOf(await (overlay ? catalog.overlaid(overlay) : catalog.snapshot()), names);
+  /** Admit a run and answer its envelope with what it says of some of its tasks. */
+  async function admittedOver(names: readonly string[]) {
+    const catalog = catalogOf(graph);
+    const admit = () => admitRun(admissionHost(catalog, stored().store), request);
+    const pins = pinsOf(await catalog.snapshot(), names);
     return { envelope: await admit(), admit, revisions: pins.map(({ revision }) => revision) };
   }
 

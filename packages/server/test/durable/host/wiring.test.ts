@@ -15,7 +15,6 @@ import {
 import { soon } from "../../support/durable/sending.ts";
 import { preparingHere, startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const inNotes = "with: { namespace: notes }";
 const caught = `const end = (call: Promise<unknown>) => call.catch(() => "refused");`;
@@ -34,7 +33,7 @@ it("a test run reaches no source and no value of the server", async () => {
   );
   const planned = { content: [{ type: "text", text: "planned" }] };
   const test = { answers: { "desk/planned": [{ output: planned }] }, live: ["kv/get"] };
-  const run = await admitted(stored, await repository(root), { connections, test });
+  const run = await admitted(stored, root, { connections, test });
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
   await expect(hostedOutput(server, run.id)).resolves.toEqual({ planned, other: "refused", value: { found: false } });
@@ -49,7 +48,7 @@ it("a run reads the server's values, by what the server's policy grants when it 
     `${caught}\nreturn { value: await end(tools.value({ key: "one" })), list: await end(tools.list({})) };`,
     { value: ["kv/get", inNotes], list: ["kv/list", inNotes] },
   );
-  const run = await admitted(stored, await repository(root));
+  const run = await admitted(stored, root);
   expect(run.body.terms.grants.map(({ allowed }) => allowed)).toEqual([true, true]);
   const server = await hostedProcess(stored.database, { refuses: "kv/list" });
   await startRun(server, run);
@@ -69,7 +68,7 @@ const limits = {
 
 it("a run is prepared with all the limits of its envelope, over and under core's own", async () => {
   const stored = await hostedDatabase();
-  const run = await admitted(stored, await repository(scriptOf("jobs/root", "return {};")), { limits });
+  const run = await admitted(stored, scriptOf("jobs/root", "return {};"), { limits });
   const { envelope } = await preparingHere(stored)(run.id, run.sealed);
   expect(await envelope({ ...soon, closing: new AbortController().signal })).toMatchObject({ limits });
   for (const [name, own] of Object.entries(limitsFor())) {
@@ -79,7 +78,7 @@ it("a run is prepared with all the limits of its envelope, over and under core's
 
 durableTest("a run pauses between the reads of its tasks as the schedule says", async ({ durable }) => {
   const stored = await hostedDatabase();
-  const run = await admitted(stored, await repository(scriptOf("jobs/root", "return { read: true };")));
+  const run = await admitted(stored, scriptOf("jobs/root", "return { read: true };"));
   const reads: number[] = [];
   const read = (revisions: readonly string[]) => {
     reads.push(performance.now());

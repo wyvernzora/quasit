@@ -5,9 +5,6 @@
   },
   "references": [
     {
-      "path": "../catalog"
-    },
-    {
       "path": "../core"
     }
   ]

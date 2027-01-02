@@ -8,10 +8,6 @@
     "dist"
   ],
   "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
     "./case": {
       "types": "./dist/case/index.d.ts",
       "default": "./dist/case/index.js"
@@ -19,9 +15,5 @@
   },
   "scripts": {
     "build": "tsc -b"
-  },
-  "dependencies": {
-    "@quasit/core": "workspace:*",
-    "yaml": "2.9.0"
   }
 }

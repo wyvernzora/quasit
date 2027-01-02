@@ -1,10 +1,5 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { expect, test, vi } from "vitest";
 
-import { expect, onTestFinished, test, vi } from "vitest";
-
-import { filesystemCatalog } from "@quasit/catalog";
 import { codes, type HostTool } from "@quasit/core";
 import { createTypeScriptDriver, typescriptTask } from "@quasit/driver-typescript";
 
@@ -12,24 +7,8 @@ import { callsOf } from "../../../core/test/support/recording/observations.js";
 import { evaluatorFor } from "../support/evaluation.js";
 import { contract, lookup, schema, task } from "../support/tasks.js";
 
-test("filesystem tasks receive only bound aliases and explicit schemas override TypeScript annotations", async () => {
-  const root = await mkdtemp(join(tmpdir(), "quasit-tasks-"));
-  onTestFinished(() => rm(root, { recursive: true, force: true }));
-  const path = join(root, "tasks", "load");
-  await mkdir(path, { recursive: true });
-  await writeFile(
-    join(path, "task.yaml"),
-    `
-driver: typescript
-description: Private metadata
-input: ${JSON.stringify(schema)}
-output: ${JSON.stringify(schema)}
-tools: [{ alias: read, target: store/get }]
-`,
-  );
-  await writeFile(
-    join(path, "task.ts"),
-    `
+test("a task receives only bound aliases, and explicit schemas override its TypeScript annotations", async () => {
+  const { payload } = typescriptTask.prepare({})(`
     interface Item { id: number | string }
     interface Context { tools: { read(item: Item): Promise<Item> } }
     export default async function load(input: Item, context: Context): Promise<Item> {
@@ -39,10 +18,10 @@ tools: [{ alias: read, target: store/get }]
       if (input.id === 2) return { id: "wrong" };
       return context.tools.read(input);
     }
-  `,
-  );
+  `);
+  const load = task("load", payload.source as string, { input: schema, output: schema, tools: [lookup] });
   const execute = vi.fn<HostTool["execute"]>().mockResolvedValueOnce({ id: "wrong" }).mockResolvedValue({ id: 4 });
-  const { evaluate } = evaluatorFor(filesystemCatalog({ typescript: typescriptTask }, root), [{ contract, execute }]);
+  const { evaluate } = evaluatorFor([load], [{ contract, execute }]);
   for (const id of ["wrong", 1, 2, 3]) {
     await expect(evaluate("load", { id })).rejects.toMatchObject({ code: codes.invalid });
   }

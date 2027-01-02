@@ -13,7 +13,6 @@ import {
   scriptOf,
   startRun,
 } from "../../support/durable/hosted.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const fixes = "with: { filter: { zero: -0, one: 1 }, limit: 2 }";
 /** What the sandbox tells of each end: the sign of its zero and the order of its fields. */
@@ -40,7 +39,7 @@ const answers = { "desk/find": [fixed, pinned], "desk/miss": [pinned] };
 
 it("a recorded answer is for the very input of its call, through the sandbox and the records", async () => {
   const stored = await hostedDatabase();
-  const run = await admitted(stored, await repository(files), { test: { answers } });
+  const run = await admitted(stored, files, { test: { answers } });
   const server = await hostedProcess(stored.database);
   await startRun(server, run);
   const byPin = ["z zero", "-0"];

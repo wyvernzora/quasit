@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { caseText, parseCase } from "@quasit/catalog";
+import { parseCase } from "@quasit/catalog/case";
 
 test("a case defaults its input to {} and its live targets and answers to none", () => {
   expect(parseCase("{}")).toEqual({ case: { input: {}, live: [], answers: {} } });
@@ -47,66 +47,10 @@ test.each([
   expect(parseCase(text)).toEqual({ fault });
 });
 
-test("a case keeps a name of up to 120 characters, printed first", () => {
+test("a case keeps a name of up to 120 characters", () => {
   // Each of these characters is two code units, and counts as one character.
   const saved = { name: "🚚".repeat(120), input: {}, live: [], answers: {} };
-  const text = caseText(saved);
-  expect(text).toBe(`{\n  "name": "${saved.name}",\n  "input": {}\n}\n`);
-  expect(parseCase(text)).toEqual({ case: saved });
-});
-
-test("a case prints in the format's order without empty members, every object inside as it is, and reads back the same", () => {
-  const saved = {
-    expect: { b: 1, a: [{ d: 1, c: 2 }] },
-    answers: { "z/z": [{ output: { y: 1, x: 2 }, input: { q: 1, p: 2 } }], "a/a": [{ output: {} }] },
-    live: [],
-    input: { b: 2, a: 1 },
-  };
-  const text = caseText(saved);
-  expect(text).toBe(
-    `{
-  "input": {
-    "b": 2,
-    "a": 1
-  },
-  "answers": {
-    "z/z": [
-      {
-        "output": {
-          "y": 1,
-          "x": 2
-        },
-        "input": {
-          "q": 1,
-          "p": 2
-        }
-      }
-    ],
-    "a/a": [
-      {
-        "output": {}
-      }
-    ]
-  },
-  "expect": {
-    "b": 1,
-    "a": [
-      {
-        "d": 1,
-        "c": 2
-      }
-    ]
-  }
-}
-`,
-  );
-  const read = parseCase(text);
-  expect(read).toEqual({ case: saved });
-  // toEqual ignores the order of keys, so the order is compared as text.
-  expect("case" in read && caseText(read.case)).toBe(text);
-  expect(caseText({ input: {}, live: ["b", "a"], answers: {} })).toBe(
-    '{\n  "input": {},\n  "live": [\n    "b",\n    "a"\n  ]\n}\n',
-  );
+  expect(parseCase(JSON.stringify(saved))).toEqual({ case: saved });
 });
 
 /** A case whose input nests `levels` objects, the input itself the first, around a number. */

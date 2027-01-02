@@ -12,7 +12,6 @@ import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const wholeMs = 600_000;
 const call = "await tools.first({});";
@@ -23,7 +22,7 @@ async function started(durable: DurableWorker, body: string, execute: HostTool["
   onTestFinished(runsTime.reset);
   const stored = await hostedDatabase();
   const { connections } = scripted({ desk: [toolOf("desk/first", { execute })] });
-  const files = await repository(scriptOf("jobs/root", body, { first: "desk/first" }));
+  const files = scriptOf("jobs/root", body, { first: "desk/first" });
   const given = { identity: connections.identity, limits: { maxToolCalls: 1 } };
   const run = await admitted(stored, files, given);
   let leftToGoMs = goneMs;

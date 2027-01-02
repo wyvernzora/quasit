@@ -26,7 +26,6 @@ import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { events, type Handler } from "../../support/durable/world.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const list = "list a.sentinel sentinel-1";
 const call = "a/one a.sentinel sentinel-1";
@@ -220,7 +219,7 @@ durableTest("a call finds the request itself before the host has come to it", as
     return [toolOf("a/one")];
   });
   const files = scriptOf("jobs/root", "return tools.first({}).catch(() => ({}));", { first: "a/one" });
-  const run = await admitted(stored, await repository(files), { identity: world.connections.identity });
+  const run = await admitted(stored, files, { identity: world.connections.identity });
   await startHere(durable, run, { revisions: stored.revisions, connections: world.connections });
   await expect.poll(listing.come, patience).toBe(1);
   const passes = holdingPasses();
@@ -256,7 +255,7 @@ durableTest.for([
   async ({ held, steps, path }, { durable }) => {
     const { database } = durable;
     const stored = await hostedDatabase();
-    const run = await admitted(stored, await repository(settingTwice), { test: { live: ["kv/set"] } });
+    const run = await admitted(stored, settingTwice, { test: { live: ["kv/set"] } });
     const { ask } = asking(database);
     const turn = holdingStep(run.id, held);
     await startHere(durable, run, { revisions: stored.revisions });

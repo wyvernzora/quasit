@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 
 import { onTestFinished } from "vitest";
 
-import type { Overlay } from "@quasit/catalog";
 import type { JsonObject, TaskLimits, TestPlan } from "@quasit/core";
 
 import { serveMcp, text } from "../../../../driver-mcp/test/mcp-server.js";
@@ -14,8 +13,8 @@ import type { EnvelopeBody, FrameKind } from "../../../dist/durable/frames/kinds
 import { applySchema } from "../../../dist/store/schema.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
 import { postgresTaskRevisionStore, taskRevisionTable } from "../../../dist/store/task-revisions/store.js";
-import { admissionHost, catalogAt } from "../admission.js";
-import { binding, manifest } from "../check-workspace.js";
+import { admissionHost } from "../admission.js";
+import { binding, catalogOf, manifest, type TaskFiles } from "../task-files.js";
 import { asAdmin, createDatabase, databaseUrl, openPool, randomName } from "../store/database.js";
 
 import { builtRing } from "./built-ring.ts";
@@ -103,7 +102,6 @@ interface Admission {
   readonly input?: JsonObject;
   readonly limits?: Partial<TaskLimits>;
   readonly test?: TestPlan;
-  readonly overlay?: Overlay;
   readonly connections?: JsonObject;
   /** The fingerprint of a connection, unless it is told by `connections`. */
   readonly identity?: (name: string) => string | null;
@@ -116,14 +114,10 @@ const identityIn = (connections: JsonObject) => (name: string) => {
   return entry === undefined ? null : connectionIdentity(name, entry as JsonObject);
 };
 
-/** Admit a run of `jobs/root` as the workspace is at `head`, and seal what it is started with. */
-export async function admitted(
-  { revisions }: Pick<Hosted, "revisions">,
-  at: { root: string; head: string },
-  given: Admission = {},
-) {
+/** Admit a run of `jobs/root` as the files have it, and seal what it is started with. */
+export async function admitted({ revisions }: Pick<Hosted, "revisions">, files: TaskFiles, given: Admission = {}) {
   const { connections = {}, input = {}, change, identity = identityIn(connections), ...rest } = given;
-  const host = admissionHost(await catalogAt(at.root, at.head), revisions, { connections: { identity } });
+  const host = admissionHost(catalogOf(files), revisions, { connections: { identity } });
   const asked = await admitRun(host, { task: "jobs/root", input, ...rest });
   const body = change?.(asked) ?? asked;
   const id = randomUUID();

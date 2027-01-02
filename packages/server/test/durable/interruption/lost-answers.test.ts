@@ -21,7 +21,6 @@ import {
 import { credential } from "../../support/durable/hosting.ts";
 import { expectNothingDone, storedRows } from "../../support/durable/killed.ts";
 import { interruptions } from "../../support/durable/recorded.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const asked = "request-sentinel";
 const said = "answer-sentinel";
@@ -111,7 +110,7 @@ it("a call is sent once if its answer was lost, whether the host goes on or is k
   const host = await hostedProcess(database, { connections });
   const ids = new Map<string, string>();
   for (const [name, { tool, input }] of peers) {
-    const run = await admitted(stored, await repository(calling(name, tool, input)), { connections });
+    const run = await admitted(stored, calling(name, tool, input), { connections });
     await startRun(host, run);
     ids.set(name, run.id);
   }

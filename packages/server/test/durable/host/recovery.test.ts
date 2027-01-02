@@ -15,7 +15,6 @@ import {
   statusOf,
 } from "../../support/durable/hosted.ts";
 import { interruptions } from "../../support/durable/recorded.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const caught = `const end = (call: Promise<unknown>) => call.then(() => "answered", () => "refused");`;
 
@@ -75,7 +74,7 @@ it.each([
   const { database } = stored;
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   // The first list is that of the discovery.
   const nth = held === "list" ? 2 : 1;
   desk.hold(held, nth);
@@ -107,7 +106,7 @@ it.each([
   const { database } = stored;
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   const server = await hostedProcess(database, { connections, holdsBefore: next });
   await startRun(server, run);
   await expect.poll(() => outline(database, run.id), patience).toEqual(whole.slice(0, saved));
@@ -127,7 +126,7 @@ it("a run that was not killed records the same steps", async () => {
   const stored = await hostedDatabase();
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
   const step = { first: "answered", second: "answered" };

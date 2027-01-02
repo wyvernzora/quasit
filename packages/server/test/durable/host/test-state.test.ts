@@ -1,9 +1,7 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { parseOverlay } from "@quasit/catalog";
 import { inMemoryKeyValueStore, type JsonObject, type KeyValueStore, type ToolPolicy } from "@quasit/core";
 
-import { taskFormats } from "../../../src/server/drivers.js";
 import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { runsTime } from "../../support/durable/clock.ts";
 import { outputOfRun } from "../../support/durable/sourced.ts";
@@ -13,7 +11,6 @@ import { localWritesProcess } from "../../support/durable/local-writes-process.t
 import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { columnsHolding } from "../../support/durable/traces.ts";
-import { repository } from "../../support/ref-workspace.js";
 import { asAdmin } from "../../support/store/admin.ts";
 
 const inNotes = "with: { namespace: notes }";
@@ -59,7 +56,7 @@ const live = ["kv/set", "kv/get"];
 durableTest("a test run that sets a value gets that, and reaches none that the server stores", async ({ durable }) => {
   const stored = await hostedDatabase();
   const { asked, own } = await trapped();
-  const run = await admitted(stored, await repository(nested), { test: { live } });
+  const run = await admitted(stored, nested, { test: { live } });
   expect(run.body.terms.state).toBe("private");
   onTestFinished(runsTime.reset);
   // It is asked between the issue of a call and its turn.
@@ -105,7 +102,7 @@ durableTest("what the plan answers or refuses changes no private state", async (
     "lease/claim": [{ input: { entries: [{ key: "work" }], ttlSeconds: 1 }, output: { claimed: ["work"] } }],
   };
   const test = { live: ["kv/set", "kv/get", "kv/delete", "lease/claim"], answers };
-  const run = await admitted(stored, await repository(mocking), { test });
+  const run = await admitted(stored, mocking, { test });
   await startHere(durable, run, { revisions: stored.revisions, ...own });
   expect(await outputOfRun(durable, run.id)).toEqual({
     pinned: [{}, { found: false }],
@@ -120,10 +117,7 @@ durableTest("what the plan answers or refuses changes no private state", async (
 
 const everyWriter = {
   ...scriptOf("jobs/root", "return tools.step(input);", { step: "jobs/step" }),
-  ...scriptOf("jobs/step", "return {};"),
-};
-const overlay = parseOverlay(
-  scriptOf(
+  ...scriptOf(
     "jobs/step",
     `${caught}
     const entries = [{ key: "work", value: input }, { key: "more" }];
@@ -141,17 +135,16 @@ const overlay = parseOverlay(
       all: ["kv/list", inNotes],
     },
   ),
-  taskFormats,
-);
+};
 
-it("two test runs at once change no table of the server by any alias, though an overlay makes them write", async () => {
+it("two test runs at once change no table of the server by any alias", async () => {
   const { database, revisions, keyValues } = await hostedDatabase();
   await keyValues.set("notes", "one", "production");
   await createWriteTables(database);
-  const workspace = await repository(everyWriter);
+  const workspace = everyWriter;
   const test = { live: ["kv/set", "kv/delete", "lease/claim", "lease/release", "kv/get", "kv/list"] };
   const inputs = [{ of: "first" }, { of: "second" }];
-  const admit = (input: JsonObject) => admitted({ revisions }, workspace, { test, overlay, input });
+  const admit = (input: JsonObject) => admitted({ revisions }, workspace, { test, input });
   const runs = await Promise.all(inputs.map(admit));
   const host = await localWritesProcess(database);
   await Promise.all(runs.map(host.start));

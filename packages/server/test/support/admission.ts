@@ -1,9 +1,7 @@
 import { afterAll, beforeAll, beforeEach } from "vitest";
 
-import { gitCatalog, gitRepository } from "@quasit/catalog";
 import { inMemoryKeyValueStore, inMemoryLeaseStore, type TaskRevision, type TaskSnapshot } from "@quasit/core";
 
-import { taskFormats } from "../../src/server/drivers.js";
 import { type AdmissionHost, admitRun } from "../../src/durable/admission/admit.js";
 import { digestOf } from "../../src/durable/admission/catalog.js";
 import type { TaskPin } from "../../src/durable/frames/kinds.js";
@@ -17,8 +15,7 @@ import {
 } from "../../src/store/task-revisions/store.js";
 
 import { openPool, withPostgres } from "./store/database.js";
-import { binding, manifest } from "./check-workspace.js";
-import { repository } from "./ref-workspace.js";
+import { binding, catalogOf, manifest } from "./task-files.js";
 
 interface StoredRevisions {
   readonly store: TaskRevisionStore;
@@ -80,9 +77,6 @@ export const graph = {
   ...calling("jobs/other", "other", ["jobs/deep"]),
 };
 
-export const catalogAt = async (root: string, commit: string) =>
-  gitCatalog(taskFormats, await gitRepository(root), commit);
-
 /** The server's own tools and policy, without a connection unless `given` has some. */
 export const admissionHost = (
   catalog: AdmissionHost["catalog"],
@@ -97,15 +91,14 @@ export const admissionHost = (
   ...given,
 });
 
-/** Admit a run of `jobs/root` from a repository of its own that holds `files`. */
+/** Admit a run of `jobs/root` as `files` have it. */
 export async function admitting(
   files: Record<string, string>,
   store: TaskRevisionStore,
   given: Partial<Parameters<typeof admitRun>[1]> = {},
   own: Partial<AdmissionHost> = {},
 ) {
-  const { root, head } = await repository(files);
-  return admitRun(admissionHost(await catalogAt(root, head), store, own), { task: "jobs/root", input: {}, ...given });
+  return admitRun(admissionHost(catalogOf(files), store, own), { task: "jobs/root", input: {}, ...given });
 }
 
 /** Admit a run of `task` once `jobs/root` and the `jobs/step` it calls are as `change` makes them, as no file can. */
@@ -115,12 +108,10 @@ export async function admittingChanged(
   task = "jobs/root",
 ) {
   const files = { ...calling("jobs/root", "root", ["jobs/step"]), ...calling("jobs/step", "step") };
-  const { root, head } = await repository(files);
-  const catalog = await catalogAt(root, head);
-  const loaded = await catalog.snapshot();
+  const loaded = await catalogOf(files).snapshot();
   const tasks = new Map([...loaded.tasks.values()].map(change).map(changed => [changed.manifest.name, changed]));
-  const changedCatalog = { ...catalog, snapshot: () => Promise.resolve({ ...loaded, tasks }) };
-  return admitRun(admissionHost(changedCatalog, store), { task, input: {} });
+  const changed = { snapshot: () => Promise.resolve({ ...loaded, tasks }) };
+  return admitRun(admissionHost(changed, store), { task, input: {} });
 }
 
 /** The snapshot's tasks of these names. */

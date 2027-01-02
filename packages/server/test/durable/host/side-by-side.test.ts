@@ -12,7 +12,6 @@ import {
   scriptOf,
   startRun,
 } from "../../support/durable/hosted.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const files = scriptOf(
   "jobs/root",
@@ -28,7 +27,7 @@ it("calls to a connection made at once are under way together", async () => {
   const stored = await hostedDatabase();
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   desk.hold("first");
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);

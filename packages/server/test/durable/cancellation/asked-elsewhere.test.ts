@@ -14,7 +14,6 @@ import {
   scriptOf,
   startRun,
 } from "../../support/durable/hosted.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 /** Makes its second call once it has the answer to its first, and would end well whatever that fails with. */
 const files = scriptOf(
@@ -31,7 +30,7 @@ async function queued() {
   const stored = await hostedDatabase();
   const desk = await deskOf({ first: "one", second: "two" });
   const { connections } = desk;
-  const workspace = await repository(files);
+  const workspace = files;
   const server = durableProcess();
   await server.ask("host", stored.database, { connections });
   const start = async () => {

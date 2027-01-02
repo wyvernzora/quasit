@@ -25,7 +25,6 @@ import { contentHost } from "../../support/durable/sending.ts";
 import { type Server, startSourced } from "../../support/durable/sourced.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import type { Handler } from "../../support/durable/world.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 /** Once its first call is answered, it writes an entry, calls a task that makes a call, and makes one more itself. */
 const files = {
@@ -51,7 +50,7 @@ it("a run under way as a close begins goes on in its grace, and leaves the next 
   const { database } = stored;
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   desk.hold("first");
   const server = await hostedProcess(database, { connections });
   await startRun(server, run);

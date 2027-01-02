@@ -27,7 +27,6 @@ import { durableTest } from "../../support/durable/test.ts";
 import { columnsHolding, logged } from "../../support/durable/traces.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { driverOf, events, type Handler } from "../../support/durable/world.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 import { type History, takenUp } from "./attempted.ts";
 import { watchedSealing } from "./sealing.ts";
@@ -60,7 +59,7 @@ async function started(durable: DurableWorker, root: Handler, first?: HostTool["
   const desk = Object.values(tools).map(name => toolOf(name));
   const world = scripted({ desk: first ? [toolOf(tools.first, { execute: first }), ...desk.slice(1)] : desk });
   const { connections, requests, leases } = world;
-  const run = await admitted(stored, await repository(files), { identity: connections.identity, input });
+  const run = await admitted(stored, files, { identity: connections.identity, input });
   const driver = driverOf({ "jobs/root": root });
   const open = vi.fn<TaskDriver["open"]>((...given) => driver.open(...given));
   const read = vi.fn((revisions: readonly string[]) => stored.revisions.read(revisions));

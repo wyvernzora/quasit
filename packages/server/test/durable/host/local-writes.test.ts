@@ -14,7 +14,6 @@ import { atCommit, createWriteTables, dispatched, written } from "../../support/
 import type { Held } from "../../support/durable/local-writes-host.ts";
 import { localWritesProcess } from "../../support/durable/local-writes-process.ts";
 import { interruptions } from "../../support/durable/recorded.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const inNotes = "with: { namespace: notes }";
 
@@ -44,7 +43,7 @@ async function stored(database: string) {
 async function begun(call: string, held: Held) {
   const { database, revisions } = await hostedDatabase();
   await createWriteTables(database);
-  const run = await admitted({ revisions }, await repository(writing(call)));
+  const run = await admitted({ revisions }, writing(call));
   const host = await localWritesProcess(database, { held });
   await host.start(run);
   return { database, id: run.id, host };
@@ -123,7 +122,7 @@ it("a run that nothing stops makes each of its writes, and tells its task no pri
   const { database, revisions } = await hostedDatabase();
   await createWriteTables(database);
   const call = `tools.claim({ entries: [{ key: "one", value: null }, { key: "two" }], ttlSeconds: 600 })`;
-  const run = await admitted({ revisions }, await repository(writing(call)));
+  const run = await admitted({ revisions }, writing(call));
   const host = await localWritesProcess(database);
   await host.start(run);
   const ask = () => host.result(run.id);

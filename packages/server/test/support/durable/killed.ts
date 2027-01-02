@@ -3,7 +3,6 @@ import { expect } from "vitest";
 import type { TaskLimits, TestPlan } from "@quasit/core";
 
 import { asAdmin } from "../store/admin.ts";
-import { repository } from "../ref-workspace.js";
 
 import type { Cut } from "./cutting.ts";
 import {
@@ -64,7 +63,7 @@ export async function hostToKill(answers: Record<string, string> = {}) {
   const host = await hostedProcess(database, { connections, isHindered: true });
   const ids: string[] = [];
   const admit = async (files: Files, limits: Partial<TaskLimits> = {}, test?: TestPlan) =>
-    admitted(stored, await repository(files), { connections, limits, ...(test && { test }) });
+    admitted(stored, files, { connections, limits, ...(test && { test }) });
   return {
     database,
     desk,

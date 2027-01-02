@@ -63,14 +63,7 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
 
-  packages/catalog:
-    dependencies:
-      '@quasit/core':
-        specifier: workspace:*
-        version: link:../core
-      yaml:
-        specifier: 2.9.0
-        version: 2.9.0
+  packages/catalog: {}
 
   packages/connections:
     dependencies:
@@ -104,10 +97,6 @@ importers:
       '@quasit/core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
-      '@quasit/catalog':
-        specifier: workspace:*
-        version: link:../catalog
 
   packages/driver-mcp:
     dependencies:
@@ -142,10 +131,6 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
-    devDependencies:
-      '@quasit/catalog':
-        specifier: workspace:*
-        version: link:../catalog
 
   packages/server:
     dependencies:
@@ -164,9 +149,6 @@ importers:
       '@quasit/api':
         specifier: workspace:*
         version: link:../api
-      '@quasit/catalog':
-        specifier: workspace:*
-        version: link:../catalog
       '@quasit/connections':
         specifier: workspace:*
         version: link:../connections
@@ -206,9 +188,6 @@ importers:
       stream-json:
         specifier: 3.9.1
         version: 3.9.1
-      yaml:
-        specifier: 2.9.0
-        version: 2.9.0
     devDependencies:
       '@electric-sql/pglite':
         specifier: 0.6.3
@@ -216,6 +195,9 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      yaml:
+        specifier: 2.9.0
+        version: 2.9.0
 
   packages/web:
     devDependencies:

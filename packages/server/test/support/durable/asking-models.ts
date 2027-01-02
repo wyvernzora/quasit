@@ -1,8 +1,7 @@
 import type { JsonObject } from "@quasit/core";
 
 import { asAdmin } from "../store/admin.ts";
-import { binding } from "../check-workspace.js";
-import { repository } from "../ref-workspace.js";
+import { binding } from "../task-files.js";
 
 import { admitted, type Desk, type Hosted, hostedProcess, recordedStep } from "./hosted.ts";
 import type { HostedOptions } from "./hosting.ts";
@@ -24,7 +23,7 @@ export const admittedAsking = async (
   stored: Hosted,
   { connections }: Desk,
   files: Record<string, string> = askingTask,
-) => admitted(stored, await repository(files), { connections, input: { note: "sentinel-input" } });
+) => admitted(stored, files, { connections, input: { note: "sentinel-input" } });
 
 /** A host whose requests to models go to the provider, and have a key unless the options say otherwise. */
 export const askingProcess = (

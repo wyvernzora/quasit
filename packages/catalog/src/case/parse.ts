@@ -18,13 +18,13 @@ const isAnswer = (value: unknown) =>
  * well clear of any bound a driver holds a value to: a case holds its input one level down and a recorded answer's
  * output four, while the TypeScript driver bounds each value at 64 levels below its own root.
  */
-export const maxCaseDepth = 128;
+const maxCaseDepth = 128;
 
 /**
  * Whether a JSON value holds only finite numbers, and nothing more than `depth` levels below it. `JSON.parse` reads
  * `1e400` as Infinity, which prints as `null`. The walk keeps its own stack, so no nesting exhausts the call stack.
  */
-export function finite(value: unknown, depth = Infinity): boolean {
+function finite(value: unknown, depth = Infinity): boolean {
   const stack: [unknown, number][] = [[value, 0]];
   for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
     const [item, level] = next;

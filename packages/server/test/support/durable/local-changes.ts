@@ -6,7 +6,6 @@ import { localChanges } from "../../../dist/durable/changes/make.js";
 import type { ChangeOwner, RunOwner } from "../../../dist/durable/changes/owner.js";
 import { asAdmin } from "../store/admin.ts";
 import { databaseUrl, openPool } from "../store/database.js";
-import { repository } from "../ref-workspace.js";
 
 import { taskOf } from "./graph.ts";
 import { admitted, hostedDatabase, patience, scriptOf } from "./hosted.ts";
@@ -21,7 +20,7 @@ import { storedRun } from "./recorded.ts";
 export async function ownedRun() {
   const { database, revisions } = await hostedDatabase();
   await createWriteTables(database);
-  const run = await admitted({ revisions }, await repository(scriptOf("jobs/root", "return {};")));
+  const run = await admitted({ revisions }, scriptOf("jobs/root", "return {};"));
   const host = await localWritesProcess(database, { held: { at: "before", step: 0 } });
   await host.start(run);
   const claim = () => storedRun(database, run.id).then(row => row?.owner_xid);

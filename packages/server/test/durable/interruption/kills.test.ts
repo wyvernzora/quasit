@@ -23,7 +23,6 @@ import {
   storedMarks,
   storedRows,
 } from "../../support/durable/killed.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 /** Makes one call after another, whatever they end with. */
 const files = scriptOf(
@@ -49,7 +48,7 @@ async function world() {
   const stored = await hostedDatabase();
   const desk = await deskOf({ first: "1", second: "2", third: "3" });
   const { connections } = desk;
-  const workspace = await repository(files);
+  const workspace = files;
   const admit = () => admitted(stored, workspace, { connections });
   return { database: stored.database, desk, connections, admit };
 }

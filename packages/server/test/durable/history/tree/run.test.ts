@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { engineEpoch } from "../../../../dist/durable/library.js";
-import { binding } from "../../../support/check-workspace.js";
+import { binding } from "../../../support/task-files.js";
 import { admittedAsking, askingProcess, askingTask, look, submit } from "../../../support/durable/asking-models.ts";
 import { deskOf, hostedDatabase, hostedOutput, patience, scriptOf, startRun } from "../../../support/durable/hosted.ts";
 import { modelServer, type Reply, sentinels } from "../../../support/durable/model-server.ts";

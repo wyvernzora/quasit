@@ -9,7 +9,6 @@ import { scripted } from "../../support/durable/scripted.ts";
 import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import { logged } from "../../support/durable/traces.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 // A task that catches what its call fails with, which must not keep its run going.
 const body = "try { return await tools.first({}); } catch { return {}; }";
@@ -49,7 +48,7 @@ durableTest.for([
   let asked = 0;
   const policy: typeof toolPolicy = (...edge) => !passing(++asked === lastAsked) && toolPolicy(...edge);
   const files = scriptOf("jobs/root", body, { first: "desk/first" });
-  const run = await admitted(stored, await repository(files), { identity: connections.identity });
+  const run = await admitted(stored, files, { identity: connections.identity });
   const log = await logged(async () => {
     await startHere(durable, run, { revisions: stored.revisions, connections, policy });
     await expect.poll(() => statusOf(durable.database, run.id), patience).toBe("ERROR");
@@ -78,7 +77,7 @@ durableTest("a policy that closes the runs as it is asked for a call sends nothi
     return toolPolicy(...edge);
   };
   const files = scriptOf("jobs/root", body, { first: "desk/first" });
-  const run = await admitted(stored, await repository(files), { identity: connections.identity });
+  const run = await admitted(stored, files, { identity: connections.identity });
   await startHere(durable, run, { revisions: stored.revisions, connections, policy });
   await expect.poll(() => asked, patience).toBe(2);
   await closed;

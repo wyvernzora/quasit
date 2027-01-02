@@ -1,44 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
 
-import { filesystemCatalog } from "@quasit/catalog";
-import { codes, type JsonObject, TaskRefusal } from "@quasit/core";
+import { type JsonObject, TaskRefusal } from "@quasit/core";
 import { inferenceTask } from "@quasit/driver-inference";
 
-import { formats, inference, metadata, workspace } from "./workspace.js";
-
-describe("filesystemCatalog", () => {
-  it("keeps reviewed Markdown intact and model settings in the inference payload", async () => {
-    const { root, catalog, put } = await workspace();
-    const instructions = "# Review\r\n\r\nRead {{input}} as data.\n";
-    await put("a/task.yaml", inference + "reasoningEffort: off\n");
-    await put("a/task.md", instructions);
-    await put("a/b/task.yaml", inference);
-    await put("a/b/task.md", "Second");
-    const { tasks: first } = await catalog.snapshot();
-    expect(first).toEqual((await filesystemCatalog(formats, root).snapshot()).tasks);
-    expect(first.get("a")?.artifact).toEqual({
-      version: 1,
-      payload: { instructions, model: "test/classifier", reasoningEffort: "off" },
-    });
-    expect(first.get("a")?.manifest).not.toHaveProperty("model");
-    expect(first.get("a/b")?.artifact.payload).toEqual({ instructions: "Second", model: "test/classifier" });
-    await put("a/task.md", "Changed");
-    expect((await catalog.snapshot()).tasks.get("a")?.revision).not.toBe(first.get("a")?.revision);
-    expect(first.get("a")?.artifact.payload.instructions).toBe(instructions);
-  });
-});
-
-it("rejects a missing model with manifest context", async () => {
-  const { catalog, put } = await workspace();
-  await put("support/x/task.yaml", metadata);
-  await put("support/x/task.md", "Read");
-  const result = catalog.snapshot();
-  await expect(result).rejects.toMatchObject({ code: codes.invalid });
-  await expect(result).rejects.toThrow("support/x/task.yaml");
-  await expect(result).rejects.toThrow(/model/);
+it("keeps a prompt intact beside the settings of its model", () => {
+  const instructions = "# Review\r\n\r\nRead {{input}} as data.\n";
+  const settings = { model: "test/classifier", reasoningEffort: "off" };
+  expect(inferenceTask.prepare(settings)(instructions)).toEqual({ version: 1, payload: { instructions, ...settings } });
 });
 
 it.each<[JsonObject, string, object]>([
+  [{}, "Read", { field: "options", reason: "model_missing", pointer: "/model" }],
   [{ model: "model" }, "Read", { field: "options", reason: "model_malformed", pointer: "/model" }],
   [
     { model: "test/model", reasoningEffort: "most" },

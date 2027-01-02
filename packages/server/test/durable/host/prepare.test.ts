@@ -1,8 +1,5 @@
-import { rm } from "node:fs/promises";
-
 import { expect, it, vi } from "vitest";
 
-import { commit } from "../../../../../test/git-fixture.js";
 import type { EnvelopeBody } from "../../../dist/durable/frames/kinds.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import {
@@ -22,8 +19,6 @@ import { credential } from "../../support/durable/hosting.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { soon } from "../../support/durable/sending.ts";
 import { preparingHere } from "../../support/durable/started-here.ts";
-import { repository } from "../../support/ref-workspace.js";
-import { put } from "../../support/server-workspace.js";
 
 const large = "x".repeat(300_000);
 
@@ -46,7 +41,7 @@ it("a run taken up by another process is the one that was admitted, whatever has
   const { database } = stored;
   const desk = await deskOf({ large, wait: "waited" });
   const { connections } = desk;
-  const workspace = await repository(versionOf("admitted"));
+  const workspace = versionOf("admitted");
   const run = await admitted(stored, workspace, { connections, limits: { maxToolCalls: 3, maxBytes: 4_000_000 } });
   const server = await hostedProcess(database, { connections });
   desk.hold("list");
@@ -55,11 +50,7 @@ it("a run taken up by another process is the one that was admitted, whatever has
   await server.kill();
   desk.release("list");
 
-  await put(workspace.root, versionOf("published"));
-  const published = { root: workspace.root, head: commit(workspace.root) };
-  const later = await admitted(stored, published, { connections });
-  await put(workspace.root, versionOf("drafted"));
-  await rm(workspace.root, { recursive: true });
+  const later = await admitted(stored, versionOf("published"), { connections });
 
   const next = await hostedProcess(database, { connections, isRotated: true });
   const output = { says: "admitted", length: large.length, step: "admitted", over: "refused" };
@@ -79,11 +70,11 @@ const failing = scriptOf("jobs/root", 'throw new Error("begun");');
 
 it("a member of the input called maxBytes is no limit, and an input over the limit is recorded", async () => {
   const stored = await hostedDatabase();
-  const workspace = await repository(echo);
+  const workspace = echo;
   // More than the room that a record has beside its values.
   const input = { maxBytes: 1, text: "a".repeat(100_000) };
   const within = await admitted(stored, workspace, { input, limits: { maxBytes: 1_000_000 } });
-  const over = await admitted(stored, await repository(failing), { input, limits: { maxBytes: 40 } });
+  const over = await admitted(stored, failing, { input, limits: { maxBytes: 40 } });
   const server = await hostedProcess(stored.database);
   await startRun(server, within);
   await expect(hostedOutput(server, within.id)).resolves.toEqual({ given: input });
@@ -98,7 +89,7 @@ const tasks = "quasit_task_revisions";
 it("a run waits out a database that does not answer the read of its tasks", async () => {
   const stored = await hostedDatabase();
   const { database } = stored;
-  const run = await admitted(stored, await repository(echo));
+  const run = await admitted(stored, echo);
   const server = await hostedProcess(database, { schedule: { soonMs: [50], slowMs: 200 } });
   const unlock = await holdLock(database, `BEGIN; LOCK TABLE ${tasks}`);
   const waiting = { level: "warn", msg: "run waiting for its stored tasks", code: "stored_tasks_unavailable" };
@@ -126,9 +117,9 @@ it.each([
 ])("a run whose stored $what ends at once with one line, and another goes on", async ({ change, index }) => {
   const stored = await hostedDatabase();
   const { database } = stored;
-  const lost = await admitted(stored, await repository(binding));
+  const lost = await admitted(stored, binding);
   await asAdmin(change, database, [lost.body.snapshot.tasks[index]?.revision]);
-  const other = await admitted(stored, await repository(scriptOf("jobs/root", "return { other: true };")));
+  const other = await admitted(stored, scriptOf("jobs/root", "return { other: true };"));
   const server = await hostedProcess(database, { schedule: { soonMs: [600_000], slowMs: 600_000 } });
   await startRun(server, lost);
   await startRun(server, other);
@@ -154,7 +145,7 @@ const granting =
 
 it("the rules of a test run are checked before a task is read, which one that has ended never needs", async () => {
   const stored = await hostedDatabase();
-  const workspace = await repository(echo);
+  const workspace = echo;
   const read = vi.fn((revisions: readonly string[]) => stored.revisions.read(revisions));
   const prepare = preparingHere({ revisions: { read } });
   const over = await admitted(stored, workspace, { change: granting(1_000_000) });
@@ -175,7 +166,7 @@ it.each<[string, string, (body: EnvelopeBody) => EnvelopeBody]>([
   const stored = await hostedDatabase();
   const desk = await deskOf({ large: "", wait: "" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(versionOf("admitted")), { connections, change });
+  const run = await admitted(stored, versionOf("admitted"), { connections, change });
   const server = await hostedProcess(stored.database, { connections });
   await startRun(server, run);
   await expect(server.ask("result", run.id)).rejects.toThrow(`SafeFailure: ${code}`);

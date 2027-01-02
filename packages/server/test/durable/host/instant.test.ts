@@ -10,7 +10,6 @@ import {
   scriptOf,
   startRun,
 } from "../../support/durable/hosted.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 /** A child that reads its clock before and after its call, and a root that does after its child. */
 const files = {
@@ -33,7 +32,7 @@ it("each task has the time it was called, also after its own calls", async () =>
   const stored = await hostedDatabase();
   const { database } = stored;
   const { connections } = await deskOf({ first: "1" });
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   const server = await hostedProcess(database, { connections });
   await startRun(server, run);
   const answer = await hostedOutput(server, run.id);

@@ -20,7 +20,6 @@ import { createWriteTables, dispatched, revoke, written } from "../../support/du
 import type { Opening } from "../../support/durable/local-writes-host.ts";
 import { localWritesProcess } from "../../support/durable/local-writes-process.ts";
 import { holdLock } from "../../support/durable/lock.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 const inNotes = "with: { namespace: notes }";
 const caught = `const caught = (call: Promise<unknown>) => call.catch(({ code }: any) => code);`;
@@ -31,7 +30,7 @@ type Given = NonNullable<Parameters<typeof admitted>[2]>;
 async function started(files: Record<string, string>, given: Given = {}, options: Opening = {}) {
   const { database, revisions, keyValues } = await hostedDatabase();
   await createWriteTables(database);
-  const run = await admitted({ revisions }, await repository(files), given);
+  const run = await admitted({ revisions }, files, given);
   const host = await localWritesProcess(database, options);
   await host.start(run);
   const output = () => hostedOutput({ ask: () => host.result(run.id) } as never, run.id);
@@ -162,7 +161,7 @@ it("a write is bounded, stays in its namespace and is refused once its binding i
   const { database, revisions } = await hostedDatabase();
   await createWriteTables(database);
   await revoke(database, "revoked");
-  const run = await admitted({ revisions }, await repository(refusing));
+  const run = await admitted({ revisions }, refusing);
   const host = await localWritesProcess(database);
   await host.start(run);
   const ends = ["tool", "invalid", "tool", {}, { found: false }, "tool"];

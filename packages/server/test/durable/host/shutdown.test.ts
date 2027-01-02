@@ -27,7 +27,6 @@ import { startHere } from "../../support/durable/started-here.ts";
 import { durableTest } from "../../support/durable/test.ts";
 import type { DurableWorker } from "../../support/durable/worker.ts";
 import { asAdmin } from "../../support/store/admin.ts";
-import { repository } from "../../support/ref-workspace.js";
 
 /** Tells what its one call ended with, also a call that was stopped. */
 const files = scriptOf(
@@ -44,7 +43,7 @@ it("a close while the sources of a run are asked leaves the run to the next laun
   const { database } = stored;
   const desk = await deskOf({ first: "1" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   desk.hold("list");
   const server = await hostedProcess(database, { connections });
   await startRun(server, run);
@@ -67,7 +66,7 @@ it("a close while a run waits for its stored tasks ends the wait and leaves the 
   const { database } = stored;
   const desk = await deskOf({ first: "1" });
   const { connections } = desk;
-  const run = await admitted(stored, await repository(files), { connections });
+  const run = await admitted(stored, files, { connections });
   const server = await hostedProcess(database, { connections, schedule: { soonMs: [], slowMs: 600_000 } });
   const unlock = await holdLock(database, "BEGIN; LOCK TABLE quasit_task_revisions");
   await startRun(server, run);
@@ -111,7 +110,7 @@ function retryingSoon() {
 /** A run of a task that calls this one tool, once the call has reached it. */
 async function runCalling(durable: DurableWorker, stored: Hosted, { connections }: Scripted, target: string) {
   const files = scriptOf("jobs/root", "return await tools.only({});", { only: target });
-  const run = await admitted(stored, await repository(files), { identity: connections.identity });
+  const run = await admitted(stored, files, { identity: connections.identity });
   await startHere(durable, run, { revisions: stored.revisions, connections });
   await expect.poll(() => outline(durable.database, run.id), patience).toHaveLength(4);
   return run.id;
