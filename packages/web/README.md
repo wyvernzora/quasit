@@ -5,9 +5,7 @@ It is a client of the server's [HTTP API](../server/README.md#http-api) and hold
 every run, check and write is a request to the server, made by a function of
 [`@quasit/api`](../api/README.md)'s generated client and sent by the page's one sender, `via` in
 `src/api/client.ts`. What it answers has the type generated from the API's document, which the page
-neither converts nor checks. The rule of a task's saved cases is the
-[catalog's](../catalog/README.md#case-files), imported from its entry `@quasit/catalog/case` alone,
-the only one a browser can load.
+neither converts nor checks.
 
 ## Build and run
 
@@ -112,8 +110,8 @@ in it. Each screen reads again what it shows.
 
 What is edited on a [task's page](#tasks) is saved to the Draft of the [saved tasks](#saved-tasks), which
 the header and the [review](#draft-review) tell of. The code that edits the draft of a git workspace
-(`src/draft/store.ts` and what it uses) is left for the saved cases and the history of a task, which are
-not on its page yet.
+(`src/draft/store.ts` and what it uses) is left for the cases in a review and the history of a task,
+which are not on the page yet.
 
 ## Saved tasks
 
@@ -456,7 +454,7 @@ known, the dialog of a second new task stays open and says so.
 ### A task's page
 
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
-**Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
+**Test**, **Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
 renamed. The header has the kind, whether the Draft changes the task, and the description with a pencil
 to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
 
@@ -491,6 +489,7 @@ nothing that is typed.
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip and beside the
   [test panel](#the-test-panel).
+- **Test** has the [saved cases](#saved-cases) of the task.
 - **Runs** and **Workflows** are the tables of the [runs](#runs) and the [workflows](#workflows),
   narrowed to the task.
 
@@ -500,9 +499,9 @@ message quotes. The check that follows a save is of the tasks concerned alone, s
 one can say that the last check was not of it, and **Check** then checks the whole Draft. What is wrong
 with the names of the workspace, which keeps every save from the Draft, is on the strip of each task.
 
-Not on the page for now, and to come back with a later change: the tabs **Test**, with the saved cases, and
-**History**; a control for each limit; **Grant to a task**, which grants this one to others; the revert of a
-task; that the code never calls a grant; and that a workflow is broken.
+Not on the page for now, and to come back with a later change: the tab **History**; a control for each limit;
+**Grant to a task**, which grants this one to others; the revert of a task; that the code never calls a grant; and
+that a workflow is broken.
 
 ### The test panel
 
@@ -514,7 +513,8 @@ another by then, or the check has ended, it is checked again without a word, at 
 connection that came to write for real after the press starts nothing: the button, which says so by then, has to
 be pressed again. Nothing starts either while something typed in any task is not saved, which the panel names,
 or while the draft cannot be read after the save. A start that was not sent yet is given up once the page of
-the task is left or the panel is opened from a run. It goes on while another tab of the task is shown.
+the task is left or the panel is opened from a run or a saved case. It goes on while another tab of the task is
+shown.
 
 What is wrong with the test is told under the button for as long as the panel is open, and what the check
 finds in the task at **Problems**. A start is a [command](#saved-tasks), so one of which the answer was lost
@@ -559,6 +559,38 @@ be the name that it has now. What is found for no target, or for more than one, 
 and what the run withholds is not offered. A target answers any input alike if the run gave it only one, and else
 each input with the first answer to it. A call that failed counts as an input without an answer, which the row
 tells. The run is held only while the page is loaded.
+
+Opened from a [saved case](#saved-cases), it takes the input of the case in the same way, and each answer of the
+case is pinned to its target at once, for the very input that it was recorded for. An answer whose target the
+task cannot call any more is named in the box as left out.
+
+Under a test that succeeded, **Save test 1 as a case** asks for a name and saves a new case to the draft: the
+input, the output as what is expected, and the answer to each call. A task that ran in the test runs in the case
+too, so its own calls are answered and not itself. Each answer goes to its target by the name that this has at the
+moment of the save: a task is known by its ID, a tool by its name in the test. In place of the button it says why
+no case can be made: an input or output that the run does not tell, a tool that failed, two answers to one input, or
+a task that was answered for one input and ran for another. A save that would answer for something that the task
+cannot call any more is refused.
+
+### Saved cases
+
+The tab **Test** lists the cases of the task in the draft by name, each with its mark as new or changed there, what
+it expects in brief, and its last result. Its count is in the tab. A case of which a text is no JSON object says so,
+and can be neither run nor opened in the panel.
+
+**Run** and **Run all** go one case at a time. Each is a [test](#the-test-panel) of the case by its ID, over what is
+typed and saved first, with nothing live and no model allowed. One that comes to a prompt task without an answer for
+it is not judged, so no case of a prompt task itself is. The verdict is the server's (`GET
+/v2/runs/{runId}/test-result`, see [the result of a case](../server/README.md#the-result-of-a-case)): **Passed**,
+**Failed** with what stopped the run or what it gave, or **Not judged** with why. It is of the versions of the case
+and of each task that the run could reach. Once the draft has another one of these, the row says "Not run as it is
+now", and what came of the earlier one. Results are kept while the page is loaded, since the API does not tell which
+run was the last test of a case.
+
+**Rename** and **Delete** are edits of the draft that go to the case by its ID, and only while it is the version that
+the row showed. A deletion asks first, as a case that was never published cannot be had back. The texts of a case
+cannot be edited by hand: a test that was changed in the panel is saved as a new one. All saves of the cases of a task
+are one [command](#saved-tasks), so after a lost answer none is sent twice.
 
 ## Connections
 
