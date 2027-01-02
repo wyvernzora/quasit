@@ -1,3 +1,4 @@
+import { DBOS } from "@dbos-inc/dbos-sdk";
 import type { Pool, PoolClient, QueryResult } from "pg";
 
 import type { ChangeHost } from "../../../dist/durable/changes/make.js";
@@ -63,7 +64,8 @@ export function changeHost(
   return {
     sessions: {
       connect: (async () => {
-        await asAdmin("INSERT INTO dispatched DEFAULT VALUES", database);
+        // A run that marks itself between its steps takes its session here too, and that is no change.
+        await (DBOS.isInWorkflow() || asAdmin("INSERT INTO dispatched DEFAULT VALUES", database));
         return sent(await pool.connect(), send);
       }) as Pool["connect"],
     },

@@ -6,6 +6,7 @@ import type { LogEntry } from "../server/log-sink.js";
 import type { Called } from "./admission/called.js";
 import { refuseAsked } from "./cancellation/before-attempt.js";
 import { refuseRequested } from "./cancellation/requested.js";
+import type { Sessions } from "./changes/transaction.js";
 import { encodeJson } from "./encode-json.js";
 import { failureLine, preparationLine } from "./failure-line.js";
 import type { EnvelopeBody, Listing } from "./frames/kinds.js";
@@ -62,11 +63,10 @@ export interface LoadedRun {
 
 export interface Evaluating {
   readonly keys: KeyRing;
-  /**
-   * The database with the library's tables and the server's, in which a run that cannot go on is marked and the requests
-   * to cancel runs are found.
-   */
+  /** The database with the library's tables and the server's, in which marks and requests to cancel runs are found. */
   readonly db: Queryable;
+  /** Of the same database, for the transaction that marks a run that cannot go on. */
+  readonly sessions: Sessions;
   /** Open a run by its ID and its sealed envelope. It must record no step and read nothing else. */
   readonly prepare: (id: string, envelope: string) => Promise<PreparedRun>;
   /** Never throws. */
@@ -81,7 +81,8 @@ export interface Evaluating {
 const noSteps: ReadonlyMap<number, string> = new Map();
 
 /** A body that evaluates each run against its journal. The run's input is its sealed envelope, its result a sealed close. */
-export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule, time }: Evaluating): RunBody {
+export function evaluatingBody(evaluating: Evaluating): RunBody {
+  const { keys, db, sessions, prepare, log, schedule = readSchedule, time } = evaluating;
   return async (id, sealed, closing, { park, cutoff, storing, allStored, fence }) => {
     const { reading, begin } = readingUntil({ schedule, log, closing }, cutoff);
     // Now, so that all that comes before the run's time is known is counted, however the system clock is set meanwhile.
@@ -92,7 +93,7 @@ export function evaluatingBody({ keys, db, prepare, log, schedule = readSchedule
       const { load, ...prepared } = await prepare(id, sealed);
       const keyId = sealingKeyId(sealed);
       lineOf = failureLine;
-      const endBySteps = () => answeredSteps({ id, keys, keyId, ...prepared }, { db, fence }, reading);
+      const endBySteps = () => answeredSteps({ id, keys, keyId, ...prepared }, { db, sessions, fence }, reading);
       const result = await endBySteps();
       if (result !== undefined) {
         return result;

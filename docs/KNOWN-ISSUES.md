@@ -315,12 +315,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/server/src/durable/journal/step-stops.ts`). Nothing of it is stored. A local change that
   finds the owner lost stops the attempt at once. A fix would ask for the owner now and then while a
   step is carried out.
-- **A request to cancel can be lost to the mark of an interrupted run.** The statement that writes the
-  mark (`packages/server/src/durable/interruption/mark.ts`) writes none while a request is not decided,
-  but it sees what was committed when it began. A request that is committed while it waits for the lock
-  on the run's row is not seen. The run then ends as interrupted and the request is `lost`, as if it had
-  come a moment later, or the run is cancelled and keeps the mark beside that. A fix would take the lock
-  and look in two statements of one transaction.
 - **The gate of a cancelled durable run stays in memory until the runs are launched anew.**
   `runAttempts` in `packages/server/src/durable/cancellation/attempts.ts` keeps every closed gate, as an
   attempt can still come. Each takes one small entry. A fix would forget those of runs that ended long

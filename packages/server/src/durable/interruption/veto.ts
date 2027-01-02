@@ -3,6 +3,7 @@ import { QuasitError } from "@quasit/core";
 import type { FoundInterruption } from "../../store/interruptions/store.js";
 import { type Asking, refuseAsked } from "../cancellation/before-attempt.js";
 import { CancellationRequestedError } from "../cancellation/requested.js";
+import type { Sessions } from "../changes/transaction.js";
 import { sealFrame } from "../frames/seal.js";
 import { stopsRun } from "../library.js";
 import { type Reading, refuseStopped } from "../patient-read.js";
@@ -20,7 +21,7 @@ export class RunInterrupted extends SafeFailure {
   }
 }
 
-/** The run could not be marked. It may have a mark all the same, since the answer to the statement can be lost. */
+/** The run could not be marked. It may have a mark all the same, since the answer to its commit can be lost. */
 export class MarkFailed extends Error {
   constructor(readonly found: FoundInterruption) {
     super("The run could not be marked as interrupted");
@@ -32,6 +33,11 @@ interface TakenRun extends Omit<FoundRun, "envelope"> {
   readonly envelope: (reading: Reading) => Promise<FoundRun["envelope"]>;
 }
 
+interface Ending extends Asking {
+  /** For the transaction that marks the run. */
+  readonly sessions: Sessions;
+}
+
 /**
  * Decide what becomes of the run by what it has saved, before anything of it but its envelope is read. One whose root
  * has ended ends as that did. Any other that has saved something ends here too, once it has its mark. A mark that it
@@ -41,7 +47,7 @@ interface TakenRun extends Omit<FoundRun, "envelope"> {
  */
 export async function answeredSteps(
   { envelope, ...found }: TakenRun,
-  asking: Asking,
+  asking: Ending,
   reading: Reading,
 ): Promise<string | undefined> {
   const { id } = found;
@@ -76,10 +82,10 @@ async function finish({ id, keys, envelope }: FoundRun, close: RootClose, readin
 async function interrupt(
   id: string,
   interruption: FoundInterruption,
-  asking: Asking,
+  asking: Ending,
   reading: Reading,
 ): Promise<never> {
-  await markInterrupted(asking.db, id, interruption, reading).catch(async (error: unknown) => {
+  await markInterrupted(asking.sessions, id, interruption, reading).catch(async (error: unknown) => {
     if (error instanceof CancellationRequestedError) {
       await refuseAsked(id, asking, reading);
     }

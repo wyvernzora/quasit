@@ -9,12 +9,12 @@ import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
 import { openDurableRuns } from "../../../dist/durable/runs.js";
 import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
-import type { Queryable } from "../../../dist/store/queryable.js";
 import { postgresTaskRevisionStore } from "../../../dist/store/task-revisions/store.js";
 import { fakeKey } from "../fake-key.ts";
 import { databaseUrl } from "../store/admin.ts";
 
 import { builtRing } from "./built-ring.ts";
+import { losingCommits } from "./commits.ts";
 import { hinderingSandboxes, stopAtCuts } from "./cutting.ts";
 import { noting } from "./evaluated.ts";
 import { guardedHolder } from "./guarded-holder.ts";
@@ -68,11 +68,14 @@ function countedHost(url: string, { connections = {}, isRotated = false, schedul
   };
   const host = {
     keys: isRotated ? rotatedRing : builtRing,
-    db: options.holdsAfterMark ? unanswering(pool) : pool,
+    db: pool,
     revisions: { read },
     connections: readyConnections({ acquire: () => counted(holder.acquire(), leases) }),
     // Of this host all bindings stay granted, and the run itself is the library's.
-    changes: { sessions: pool, holdPermission: () => Promise.resolve(true) },
+    changes: {
+      sessions: options.holdsAfterMark ? losingCommits(pool, ["unanswered"], unheard) : pool,
+      holdPermission: () => Promise.resolve(true),
+    },
     keyValues: postgresKeyValueStore(pool),
     policy: ((caller, binding, target) =>
       binding.target !== options.refuses && toolPolicy(caller, binding, target)) satisfies ToolPolicy,
@@ -126,13 +129,8 @@ export async function openHostedWorker(database: string, options: HostedOptions 
   };
 }
 
-/** Carries out each statement, and never says so of one that writes. */
-const unanswering = (db: Queryable): Queryable => ({
-  query: async (text, values) => {
-    const answer = await db.query(text, values);
-    return text.includes("INSERT") ? new Promise(() => undefined) : answer;
-  },
-});
+/** A run of this host changes nothing that is stored, so its first commit is that of its mark. */
+const unheard = () => new Promise<never>(() => undefined);
 
 /** Count what the library that is launched reads and begins of its runs' steps. */
 function countSteps(asked: { saved: number; begun: number }) {

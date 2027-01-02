@@ -38,7 +38,7 @@ FROM quasit_run_interruption WHERE run_id = $1`;
 const readInterruptions = `SELECT run_id AS "runId", detected_at AS "detectedAt", reason, position, path, count
 FROM quasit_run_interruption WHERE run_id = ANY($1)`;
 
-/** Only reads. The execution that owns the run writes its mark, in a statement that also reads the durable library's table. */
+/** Only reads. The execution that owns the run writes its mark, while it holds the run. */
 export function postgresInterruptionStore(db: Queryable) {
   return {
     /** Why the run was interrupted, or undefined if it was not. */

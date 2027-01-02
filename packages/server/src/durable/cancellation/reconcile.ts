@@ -1,11 +1,12 @@
 import { type CancellationIntent, readCancellations, resolveCancellation } from "../../store/cancellation/store.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { Sessions } from "../changes/transaction.js";
+import { endingOf, holdRun } from "../ending/decide.js";
 import type { Occupying } from "../occupying.js";
 
 import { type CancellingLibrary, cancelInTransaction, prepareToCancel } from "./cancel-workflow.js";
 import { type CloseGate, unlessAborted } from "./gate.js";
-import { cancelledStatus, lockedRun, unfinishedStatuses } from "./run-row.js";
+import { cancelledStatus, lockedRun } from "./run-row.js";
 import { decide, inTransaction } from "./transaction.js";
 
 /** What the one host that executes the runs of the database decides their cancellations with. */
@@ -63,13 +64,15 @@ export async function reconcileCancellation(
 const intentOf = async (session: Queryable, runId: string) => (await readCancellations(session, [runId])).get(runId);
 
 async function decideLocked(session: Queryable, runId: string, cancel: () => Promise<void>) {
-  const run = await lockedRun(session, runId);
-  // Read only now, since whoever decides holds the run.
-  const intent = await intentOf(session, runId);
-  if (!run || intent?.resolution !== null) {
-    return intent;
+  const run = await holdRun(session, runId);
+  if (!run) {
+    return intentOf(session, runId);
   }
-  if (!unfinishedStatuses.includes(run.status)) {
+  const ending = endingOf(run, { by: "cancel" });
+  if (ending === "unasked") {
+    return run.request;
+  }
+  if (ending === "ended") {
     // Also when it was cancelled, which does not say by whom.
     return resolveCancellation(session, runId, "lost");
   }

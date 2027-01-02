@@ -73,7 +73,7 @@ export function openSavedHost(
 }
 
 async function openHost(
-  { keys, db, log, schedule }: RunningHost,
+  { keys, db, changes, log, schedule }: DurableHost | SavedDurableHost,
   prepareOn: (opened: Pick<PreparingHost, "driver" | "sender">) => Evaluating["prepare"],
   options: LibraryOptions & StartUpOptions & { readonly occupying?: Occupying },
   replaced: Partial<typeof opening> = {},
@@ -85,7 +85,7 @@ async function openHost(
     await Promise.all([driver.close(), sender.close()]);
   };
   const prepare = prepareOn({ driver, sender });
-  const body = evaluatingBody({ keys, db, prepare, log, ...(schedule && { schedule }) });
+  const body = evaluatingBody({ keys, db, sessions: changes.sessions, prepare, log, ...(schedule && { schedule }) });
   try {
     const runs = await open.runs({ ...options, body, log: logSink(log) });
     let closing: Promise<CloseResult> | undefined;

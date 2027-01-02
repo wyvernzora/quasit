@@ -3,8 +3,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { expect, onTestFinished, vi } from "vitest";
 
+import { lockedRun } from "../../../dist/durable/cancellation/run-row.js";
+import { requestCancellation } from "../../../dist/store/cancellation/store.js";
 import { asAdmin } from "../../support/store/admin.ts";
 import { asking, holdingDecisions } from "../../support/durable/asking.ts";
+import { lockWaiters } from "../../support/durable/cancelling.ts";
 import { marking, preparing } from "../../support/durable/evaluated.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
 import { statusOf } from "../../support/durable/hosted.ts";
@@ -120,6 +123,32 @@ durableTest.for(requests)("a run that is asked to be cancelled $when has no mark
   await sleep(500);
   expect(await statusOf(durable.database, id)).toBe("PENDING");
   decisions.open();
+  expect(await resolution(id)).toBe("confirmed");
+  await expect(durable.runs().result(id)).rejects.toThrow("cancelled");
+  expect(await interruptions(durable.database, id)).toEqual([]);
+});
+
+durableTest("a run is not marked if a request is committed while its mark waits for its row", async ({ durable }) => {
+  const id = await closedInCall(durable);
+  await durable.launch();
+  const { pool, resolution } = asking(durable.database);
+  const { send } = marking;
+  onTestFinished(() => {
+    marking.send = send;
+  });
+  marking.send = async statement => {
+    marking.send = send;
+    const other = await pool.connect();
+    await other.query("BEGIN");
+    await lockedRun(other, id);
+    await requestCancellation(other, { runId: id, actor: "ada", ended: false });
+    const sent = statement();
+    await lockWaiters(durable.database, 1);
+    await other.query("COMMIT");
+    other.release();
+    return sent;
+  };
+  durable.runs().ready();
   expect(await resolution(id)).toBe("confirmed");
   await expect(durable.runs().result(id)).rejects.toThrow("cancelled");
   expect(await interruptions(durable.database, id)).toEqual([]);

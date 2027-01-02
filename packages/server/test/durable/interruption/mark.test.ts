@@ -5,6 +5,7 @@ import type { PoolClient } from "pg";
 import { expect, it, onTestFinished } from "vitest";
 
 import { postgresInterruptionStore } from "../../../dist/store/interruptions/store.js";
+import { lockWaiters } from "../../support/durable/cancelling.ts";
 import { durableProcess } from "../../support/durable/child.ts";
 import { holdLock } from "../../support/durable/lock.ts";
 import { executed, hold, release, storedRun } from "../../support/durable/recorded.ts";
@@ -37,15 +38,15 @@ async function outcomeOf({ database, server }: Marking, input: string) {
   return JSON.parse((await executed(database, input))[1] ?? "") as unknown;
 }
 
-/** Whether a statement that marks a run waits for a lock. */
+/** Whether a mark waits for a lock, before it looks at its run or for the run's row. */
 async function isWaiting(database: string) {
   const blocked = `SELECT FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
-    AND query LIKE '%INTO quasit_run_interruption%'`;
+    AND (query = 'SELECT FROM quasit_run_interruption' OR query LIKE '%owner_xid AS claim%FOR NO KEY UPDATE')`;
   return (await asAdmin(blocked, database)).rowCount === 1;
 }
 
-/** A run whose statement has been sent and waits, before it has looked at the run's owner. */
-async function beforeStatement({ database, server }: Marking) {
+/** A run whose mark has a session and waits, before it has looked at the run's owner. */
+async function beforeLook({ database, server }: Marking) {
   const unlock = await holdLock(database, "BEGIN; LOCK TABLE quasit_run_interruption");
   await server.ask("start", "one", { input: "once" });
   await expect.poll(() => isWaiting(database), patience).toBe(true);
@@ -55,7 +56,7 @@ async function beforeStatement({ database, server }: Marking) {
 it("an execution that is replaced right before it marks its run leaves no mark", async () => {
   const taken = await marking();
   const { database, server: old } = taken;
-  const unlock = await beforeStatement(taken);
+  const unlock = await beforeLook(taken);
   const before = await storedRun(database, "one");
   old.pause();
   await hold(database, "one");
@@ -79,13 +80,29 @@ it("an execution that is replaced right before it marks its run leaves no mark",
 it("a run that is cancelled right before it is marked has no mark and ends as cancelled", async () => {
   const cancelled = await marking();
   const { database, server } = cancelled;
-  const unlock = await beforeStatement(cancelled);
+  const unlock = await beforeLook(cancelled);
   await server.ask("cancel", "one");
   expect(await storedRun(database, "one")).toMatchObject({ status: "CANCELLED", owner_xid: null });
   await unlock();
   await expect.poll(async () => (await executed(database, "one")).length, patience).toBe(2);
   expect(await markOf(database, "one")).toBeUndefined();
   expect((await executed(database, "one"))[1]).toContain("Workflow one has been cancelled");
+});
+
+it("the run stays locked until its mark is written", async () => {
+  const { database, server } = await marking();
+  // It lets the mark look, and not write.
+  const unlock = await holdLock(database, "BEGIN; LOCK TABLE quasit_run_interruption IN SHARE MODE");
+  await server.ask("start", "one", { input: "once" });
+  await lockWaiters(database, 1);
+  const free = await asAdmin(
+    "SELECT FROM dbos.workflow_status WHERE workflow_uuid = 'one' FOR NO KEY UPDATE SKIP LOCKED",
+    database,
+  );
+  expect(free.rowCount).toBe(0);
+  await unlock();
+  await server.ask("result", "one");
+  expect(await markOf(database, "one")).toMatchObject(first);
 });
 
 /** Cancel the run by the library's own statements, in the client's transaction. */
@@ -138,7 +155,7 @@ const databaseClock = async (database: string) => {
   return Math.floor((rows as { now: number }[])[0]?.now ?? NaN);
 };
 
-/** The type of each column of the library's table of runs that the mark reads, and the columns of its primary key. */
+/** The type of the claim in the library's table of runs, and that of each column of its primary key. */
 const runTable = async (database: string) => {
   const columns = `SELECT attname AS name, format_type(atttypid, atttypmod) AS type,
     attnum = ANY(SELECT unnest(conkey) FROM pg_constraint WHERE conrelid = attrelid AND contype = 'p') AS key
