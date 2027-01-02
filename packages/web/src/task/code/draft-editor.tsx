@@ -27,6 +27,16 @@ interface Props {
 const fill = EditorView.theme({
   "&": { height: "100%", fontSize: "12.5px", backgroundColor: "#fff", color: "#000", colorScheme: "light" },
   ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "19px" },
+  // The library draws these two marks with `data:` images, which the page's security policy blocks.
+  ".cm-lintRange-error": {
+    backgroundImage: "none",
+    textDecoration: "underline wavy var(--bad)",
+    textDecorationSkipInk: "none",
+  },
+  ".cm-lint-marker-error": {
+    content: "normal",
+    background: "radial-gradient(circle closest-side, var(--bad) 65%, transparent 70%)",
+  },
 });
 
 /**
