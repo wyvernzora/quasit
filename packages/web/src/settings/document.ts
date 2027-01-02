@@ -2,6 +2,9 @@ import type { Settings, SettingsProblem as Problem, Workflow } from "@quasit/api
 
 export type { Problem, Settings, Workflow };
 
+/** Whether a trigger is a schedule. One that polls a task called `schedule` has an interval, which no schedule has. */
+export const isSchedule = ({ source, every }: Workflow["trigger"]) => source === "schedule" && every === undefined;
+
 const workflowsPath = "/settings/workflows/";
 
 /** The first problem of the workflow at `index` of the document, if the server lists one. */

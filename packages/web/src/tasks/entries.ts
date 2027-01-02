@@ -1,6 +1,13 @@
 import type { ListedTask, WorkspaceTasks } from "@quasit/api";
 
-import { type Problem, rowStatus, type Settings, type Workflow, workflowProblem } from "../settings/document.js";
+import {
+  isSchedule,
+  type Problem,
+  rowStatus,
+  type Settings,
+  type Workflow,
+  workflowProblem,
+} from "../settings/document.js";
 
 /** A task that does not load, described by why and without a driver. */
 interface UnloadedTask extends Pick<ListedTask, "name" | "description" | "tools"> {
@@ -37,8 +44,8 @@ export interface Starter {
   readonly status: "on" | "off" | "broken";
 }
 
-/** Whether a workflow's trigger polls the task `name`. A schedule's source is the built-in `schedule`, not a task. */
-const polls = ({ trigger }: Workflow, name: string) => trigger.source !== "schedule" && trigger.source === name;
+/** Whether a workflow's trigger polls the task `name`. */
+const polls = ({ trigger }: Workflow, name: string) => trigger.source === name && !isSchedule(trigger);
 
 /** The workflows `match` picks, in the document's order, each with its state. */
 function picked(workflows: readonly Workflow[], problems: readonly Problem[], match: (workflow: Workflow) => boolean) {

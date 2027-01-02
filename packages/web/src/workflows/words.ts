@@ -2,6 +2,7 @@ import type { Trigger } from "@quasit/api";
 
 import { count } from "../runs/metrics.js";
 import { startedText } from "../runs/words.js";
+import { isSchedule } from "../settings/document.js";
 
 /** The units the design writes an interval in, largest first: its id, its name in the unit select, and its seconds. */
 export const units = [
@@ -37,8 +38,9 @@ export const lastRunText = (at: number, now: number) => startedText(at, now).rep
 export type TriggerWords = { readonly text: string } | { readonly cron: string; readonly zone: string };
 
 /** How the workflows list says a trigger: "polls support/claim-tickets every 60 s", or a schedule's expression and zone. */
-export function triggerWords({ source, every, with: settings }: Trigger): TriggerWords {
-  if (source === "schedule") {
+export function triggerWords(trigger: Trigger): TriggerWords {
+  const { source, every, with: settings } = trigger;
+  if (isSchedule(trigger)) {
     const { cron, timezone } = settings ?? {};
     return {
       cron: typeof cron === "string" ? cron : "",

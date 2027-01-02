@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 
-import { taskRows } from "../../src/tasks/entries.js";
+import { startedNames, taskRows } from "../../src/tasks/entries.js";
 import { draftMarks, entryOf, settingsOf, usedName } from "../../src/tasks/saved.js";
+import { triggerWords, wordsText } from "../../src/workflows/words.js";
 import { savedTask } from "../support/saved-draft.js";
 
 const linkTo = (kind: "task" | "connection", id: string, tool?: string) => ({
@@ -27,6 +28,20 @@ test("a task's row has the live workflows that start and poll it, found by its I
     { started: ["sweep (polls)"], told: false, callers: [] },
     { starters: [{ workflow: { trigger: { every: 60 } }, status: "on" }], told: true, callers: ["ops/route"] },
   ]);
+});
+
+test("a task that is called schedule is polled by what polls it, and no schedule does", () => {
+  const poll = { producer: { kind: "poll", taskId: "t1", everyMs: 60_000 }, enabled: true, input: {} };
+  const daily = { ...poll, producer: { kind: "schedule", cron: "@daily", timezone: "UTC" } };
+  const workflows = [
+    { ...poll, workflowId: "w1", name: "polling", taskId: "t2" },
+    { ...daily, workflowId: "w2", name: "daily", taskId: "t2" },
+  ];
+  const live = { workflows, server: { failureTaskId: null } } as unknown as Parameters<typeof settingsOf>[0];
+  const settings = settingsOf(live, taskId => (taskId === "t1" ? "schedule" : "ops/sweep"));
+  expect(startedNames(settings.workflows, "schedule")).toEqual(["polling (polls)"]);
+  const words = settings.workflows.map(({ trigger }) => wordsText(triggerWords(trigger)));
+  expect(words).toEqual(["polls schedule every 60 s", "@daily, UTC"]);
 });
 
 test("what is live is not of a new task that has the name of the one it uses", () => {
