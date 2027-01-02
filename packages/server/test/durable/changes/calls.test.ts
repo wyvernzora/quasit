@@ -34,10 +34,13 @@ async function started(files: Record<string, string>, given: Given = {}, options
   return { database, keyValues, id: run.id, host, output };
 }
 
-/** Adds its number to what the entry holds, ten times that. The lower its number, the longer it takes to get to it. */
+/**
+ * Adds its number to what the entry holds, ten times that. The lower its number, the longer it takes to get to it, but
+ * far less than `cpuMs` of the sandbox, which also counts the time that a task waits for a processor.
+ */
 const step = scriptOf(
   "jobs/step",
-  `for (let turn = 0; turn < 3_000_000 / input.n ** 3; turn += 1) { Math.sqrt(turn); }
+  `for (let turn = 0; turn < 300_000 / input.n ** 3; turn += 1) { Math.sqrt(turn); }
   const { value = 0 } = await tools.get({ key: "sum" });
   await tools.set({ key: "sum", value: value * 10 + input.n });
   return { saw: value };`,

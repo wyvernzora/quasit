@@ -2559,13 +2559,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/server/test/saved/input/content.test.ts` take the value they expect from `JSON.parse` of
   the same text, so the reader is compared with what it is built on. A fix would write the expected
   values out.
-- **Two tests of calls made side by side need the tasks to start in turn.** In
-  `packages/server/test/durable/changes/calls.test.ts` the root starts three tasks at once, and the
-  tests expect their writes to be issued in the order in which the tasks were started. Each task has a
-  sandbox of its own, and the sandboxes can begin in any order. On a host with a load of about 175 the
-  first task began last, so another write met the limit and the values differed, and both tests failed.
-  Each call was made in the order in which it was issued, as it should be. A fix would let the tasks
-  begin one after another, or hold the values to the order that was recorded.
 - **Some rules of the due time of a schedule have no test.** No case of
   `packages/server/test/triggers/occurrences.test.ts` calls `dueOccurrence` around a local hour that a
   clock change skips. Nor does a test fail if `decideSlot` in
