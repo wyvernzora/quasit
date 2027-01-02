@@ -181,6 +181,25 @@ withPostgres("examining a review", (url, databaseName) => {
     expect(await required()).toEqual([item]);
   });
 
+  it("asks for what is live in another version where it goes back", async () => {
+    const workspace = await reviewWorkspace(url(), opening);
+    const { a } = await createTasks(workspace, ["a"]);
+    const taskId = a?.taskId ?? "";
+    const check = unable(taskId);
+    const published = async () => {
+      const { review, required } = await workspace.finished({}, { check });
+      const stored = await readReview(workspace.reviewing.reads, review.reviewId, "ann");
+      await workspace.publish(stored?.finished?.validationId ?? "");
+      return { required, activationId: await workspace.liveId() };
+    };
+    const first = await published();
+    await workspace.edit({ op: "editTask", taskId, source: "export default () => 2;\n" });
+    await published();
+    const back = { operation: "rollback", targetId: first.activationId };
+    expect((await workspace.finished(back, { check })).required).toEqual(first.required);
+    expect(first.required).toHaveLength(1);
+  });
+
   it("still asks for what a review was finished with, also where another one would not be", async () => {
     const { workspace, item, reviewId, required } = await withAssumed();
     const { reads } = workspace.reviewing;
