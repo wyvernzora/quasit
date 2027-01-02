@@ -425,8 +425,7 @@ field for each property where the task's schema can be drawn so, and are one JSO
 
 ## Tasks
 
-The tasks screen goes by the [saved tasks](#saved-tasks). `quasit serve` does not mount their API yet,
-so under it the screen says that the tasks could not be read.
+The tasks screen goes by the [saved tasks](#saved-tasks).
 
 `#tasks` lists the tasks of the Draft beside a **Sets** panel. A task named `<set>/<task>` is in that
 set, and one named `<task>` is in the default set, which the console calls **Default**. A set holds no
