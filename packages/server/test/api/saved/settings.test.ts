@@ -99,6 +99,27 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
     }
   });
 
+  it("checks a change again by itself, once, where a connection told its tools since the check", async () => {
+    const { services, viaOf, operations } = await apiWorkspace(url(), opening);
+    const { operating } = services;
+    let news = 1;
+    const contextOf: typeof operating.contextOf = async (...asked) => {
+      const context = await operating.contextOf(...asked);
+      if (news > 0) {
+        news -= 1;
+        operations.present.contracts += "+";
+      }
+      return context;
+    };
+    const via = await viaOf({ operating: { ...operating, contextOf } });
+    const added = await changed(via, [mail, token]);
+    expect([added.state, news]).toEqual(["completed", 0]);
+
+    news = Infinity;
+    const again = changeSettings(await requestBy(via, [{ op: "deleteSecret", name: "token" }]), { via });
+    await expect(again).rejects.toMatchObject({ status: 503, body: { code: "unavailable" } });
+  });
+
   it("says where a secret is wrong, and nothing of what it is", async () => {
     const { via, appWith, operations } = await apiWorkspace(url(), opening);
     const before = await operations.rows();

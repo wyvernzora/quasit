@@ -1954,17 +1954,14 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/server/src/server/saved/upkeep.ts`), and the schedules open only after the first answer or
   the fourth look. A change every few seconds after the start, while the checks are busy, keeps them
   closed for as long. A fix would count the half minute from the start.
-- **The first check after a connection was added can be out of date at once.** The check goes by what
-  the server knows of the tools of a connection (`packages/server/src/server/saved/context.ts`), and
-  it learns them only after the change that adds it. A publication by a check from before is refused
-  with `409`. The next check is right. A fix would ask the connection before the change is told as
-  done.
-- **A change of the settings right after a connection was added can answer `503`.** The server asks
-  the new connection for its tools once the change that adds it has committed. If the answer arrives
-  between the check of the next change and its commit, the context of that check is another one
-  (`packages/server/src/server/saved/contracts.ts`), and the change is refused as `unavailable` with a
-  line in the log. With a tool server that takes 300 ms the first of three changes failed. Another try
-  succeeds, and nothing is stored wrongly. A fix would check such a change again by itself.
+- **A publication right after a connection was added can be refused.** The check goes by what the server
+  knows of the tools of a connection (`packages/server/src/server/saved/context.ts`), and it learns them
+  only after the change that adds it. A review that was opened before that is refused with `409` and the
+  reason `context`, when it is examined or when it is published. With a tool server that takes 300 ms each
+  review that was opened at once was refused. The next one is right. The server cannot check such a review
+  again by itself, since the context that a review was opened in is part of its row for good and is what
+  the results of its cases are of. A fix would wait for the first answer of each connection before a review
+  is opened, or before the change that adds one is told as done.
 - **Runs can be launched after the lock is lost while the server opens.** The durable library is
   launched before the opening asks for the lock for the last time
   (`packages/server/src/server/saved/open.ts`). If the lock goes in that time, the records of the

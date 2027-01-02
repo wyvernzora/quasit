@@ -72,6 +72,15 @@ export function told(c: Context, outcome: OperationOutcome) {
   }
 }
 
+/**
+ * Check a change once more where what it was checked with became another between the check and the commit, as when a
+ * connection that was just added tells its tools. The second time it is decided from the start, by what is so then.
+ */
+async function operateAnew(...asked: Parameters<typeof operate>) {
+  const outcome = await operate(...asked);
+  return outcome.state === "unavailable" && outcome.reason === "context_changed" ? operate(...asked) : outcome;
+}
+
 export function settingsRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
   const { operating, live, reader, installationId } = services;
   const settingsPath = "/v2/settings";
@@ -81,7 +90,7 @@ export function settingsRoutes(app: Hono<Asking>, services: SavedServices): [str
   );
   app.post(changesPath, allowed(services, operating.mayOperate), async c => {
     const command = await acceptOperation(reader, bodyInput(c), { principal: c.var.principal, installationId });
-    return told(c, await operate({ ...operating, gates: live.gates }, command));
+    return told(c, await operateAnew({ ...operating, gates: live.gates }, command));
   });
   return [
     [settingsPath, "GET, HEAD"],
