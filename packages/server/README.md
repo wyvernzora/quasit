@@ -2550,10 +2550,9 @@ anything else:
   `POST` only after a CORS preflight, and the API answers no preflight and sends no
   `Access-Control-*` header, so the browser never sends the request.
 
-Parameters and bodies are checked against the document. A parameter that the document declares as an integer, a
-number or a boolean is read as one only when it is written plainly, such as `12`, `-3`, `1.5` or
-`true`; anything else, such as `1e3`, `0x10`, `Infinity` or a value with a space, is refused, and so is an integer too
-large to hold exactly.
+Parameters and bodies are checked against the document. A parameter is text or an integer. An
+integer is read only when it is written plainly, such as `12` or `-3`; anything else, such as `1.5`, `1e3`, `0x10` or a
+value with a space, is refused, and so is one too large to hold exactly.
 
 Every response carries `Cache-Control: no-store`. A failure of the two checks, and one before the server is ready, has the
 body `{ "code": "<code>" }`.
