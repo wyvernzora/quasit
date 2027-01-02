@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 import * as api from "@quasit/api";
 
 import { describe, via } from "../api/client.js";
@@ -32,9 +30,6 @@ function change(next: PublishedState) {
 }
 
 export const publishedState = () => state;
-
-/** Published, for a component, which renders again when another commit is shown. */
-export const usePublished = () => useSyncExternalStore(subscribe, publishedState);
 
 /** What a read of the commit came to. */
 type Outcome = api.ReadCommit200 | { readonly error: string };

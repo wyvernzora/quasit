@@ -3,12 +3,6 @@ import type { Diagnostic } from "@quasit/api";
 import type { TasksAnswer } from "../../tasks/entries.js";
 import { shortName } from "../../tasks/sets.js";
 
-/**
- * A note, which keeps nothing from running: a schema the check could not convert to types, typed as unknown, or a grant
- * the code never calls.
- */
-export const isNote = ({ code }: Diagnostic) => code === "untyped" || code === "unreferenced";
-
 /** The task a file belongs to: the one with the longest directory that holds it, since tasks may hold other tasks. */
 export const ownerOf = (file: string, paths: readonly string[]) =>
   paths

@@ -197,5 +197,3 @@ export function operationsOn(workspace: SavedWorkspace) {
 /** An installation whose settings are changed. */
 export const operatingWorkspace = async (url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) =>
   operationsOn(await savedWorkspace(url, opening));
-
-export type OperatingWorkspace = Awaited<ReturnType<typeof operatingWorkspace>>;
