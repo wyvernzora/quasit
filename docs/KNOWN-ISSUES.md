@@ -199,6 +199,25 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   resolution from nothing also pairs pi-ai with 8.14.1 and installs pi-ai twice for the inference
   driver, once beside the copy of pi-coding-agent. The frozen lockfile that every install here uses
   keeps one. A fix would be an override that gives the workspace one `undici`.
+- **A refreshed token that cannot be written is lost.** The provider gives a new pair of tokens before
+  `modify` in `packages/driver-inference/src/credentials/file.ts` can store it. If the disk is full or
+  not writable just then, the run fails, and the file keeps the old pair, which the provider may
+  refuse from then on though the page says signed in. Somebody has to sign in again. A fix would keep
+  the new pair in memory, use it and store it with the next change.
+- **Nothing locks the credential file between processes.** If Pi's command line or a second server
+  changes the file while the server runs, the later write wins, and a refreshed token can be lost
+  (`packages/driver-inference/src/credentials/file.ts`). The README allows one process alone. A fix
+  would hold a lock file around each change.
+- **A sign-out can be told as failed and still be done.** It waits behind every refresh of a token that
+  is under way or in line (`packages/driver-inference/src/credentials/file.ts`). If the provider hangs
+  and several runs wait for a token, that takes longer than the 30 seconds of a request. The page then
+  says that it did not work, and the credential goes a little later. A sign-in that begins meanwhile can
+  end as `unavailable` though nobody asked the provider. A fix would let a sign-out go first and end
+  the refreshes before it.
+- **A provider that refuses a sign-in and one that cannot be reached are told as the same.** Pi tells
+  them apart only by the text of its error, so both are `unavailable`
+  (`packages/driver-inference/src/sign-in/attempt.ts`), and the page cannot say whether to wait or to
+  change something at the provider. A fix needs kinds of errors in Pi.
 
 ## Server
 
@@ -2086,6 +2105,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   (`packages/server/src/saved/polls/`). Four of them took 20 seconds. The process ends by force a minute
   after the grace all the same. A fix would end what waits when the close begins, as it does for the
   polls themselves.
+- **A sign-in to a provider that gets no code is logged twice.** The request that began it logs its
+  failure, and the end of the attempt is logged as well
+  (`packages/server/src/api/saved/providers.ts`). It is noise. A fix would leave the second line out
+  if the attempt never had a code.
 
 ## Console
 
@@ -2376,6 +2399,18 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   (`packages/web/src/tasks/save-dialog.tsx`). If nobody knows what came of the first, the second is not
   sent. Its dialog stays with what was typed, and the line about the first tells why. A fix would keep
   the second from being sent while the first waits.
+- **A restart of the server takes the code of a sign-in from the page without a word.** An attempt
+  lives in the process, so after a restart the page shows that nobody is signed in and no attempt
+  (`packages/web/src/settings/provider-row.tsx`). Who enters the code at the provider then does so in
+  vain. A fix would have the page remember that it had a code and say what became of it.
+- **After a sign-out, a page does not tell why a later sign-in of another window failed.** It goes on
+  saying that the sign-out is done until it begins a sign-in itself or is loaded again
+  (`packages/web/src/settings/provider-row.tsx`). A fix would remember which attempt the sign-out
+  followed.
+- **The focus is lost if a sign-in ends while it is on Cancel.** Somebody who tabs there without
+  pressing it has the button taken away by the next poll
+  (`packages/web/src/settings/provider-row.tsx`). A fix would move the focus to the line that tells
+  the end.
 
 ## Build
 
