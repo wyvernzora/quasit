@@ -647,9 +647,11 @@ tells. The run is held only while the page is loaded.
 
 Once two tests have started, **Compare** sets two of them side by side, the newest two at first and again after each
 new one. It says which input value changed, or how many calls differ with the same input, and whether the result
-changed. The table has each input value that differs, by its path of keys, with a key that has a dot or a space in
-quotes, and each call that either test made, by the targets down to it and its position among the calls of the same
-one. What is called is known by its ID, so that a rename between the tests changes nothing. A row is marked
+changed. The table has each input value that differs, by its path, such as `items[0].text`, or `[0]` for a place at
+the root. A key that has a dot, a space, a `[` or a `"` is in quotes. Two arrays of the same length are compared place
+by place, and arrays of another length, or with more than 20 differences, are shown whole. The table also has each call that either test made, by the
+targets down to it and its position among the calls of the same one. What is called is known by its ID, so that a
+rename between the tests changes nothing. A row is marked
 "differs" if the values or the ends of the two calls are not the same as exact JSON, where `-0` is not `0`. Two outputs
 that read alike in brief are shown by the first value that differs. The row of a test's own call also has how the run
 ended, which can have been stopped once that call had its end. A call that one test did not make is "Not called".

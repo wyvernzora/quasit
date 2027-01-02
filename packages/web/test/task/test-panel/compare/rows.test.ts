@@ -60,6 +60,46 @@ test.each<[string, ToldRun, ToldRun, ReturnType<typeof marked>]>([
     [["Input a, order of keys", '{"b":1,"c":2}', '{"c":2,"b":1}', "differs"]],
   ],
   [
+    "a field in an array of objects",
+    testOf({ items: [{ id: 1, text: "a" }] }, []),
+    testOf({ items: [{ id: 1, text: "b" }] }, []),
+    [["Input items[0].text", '"a"', '"b"', "differs"]],
+  ],
+  ["a plain value in an array", testOf([1, 2], []), testOf([1, 3], []), [["Input [1]", "2", "3", "differs"]]],
+  [
+    "an array in an array",
+    testOf({ grid: [[1, 2]] }, []),
+    testOf({ grid: [[1, 3]] }, []),
+    [["Input grid[0][1]", "2", "3", "differs"]],
+  ],
+  [
+    "arrays of another length whole",
+    testOf({ items: [1] }, []),
+    testOf({ items: [1, 2] }, []),
+    [["Input items", "[1]", "[1,2]", "differs"]],
+  ],
+  [
+    "arrays that differ nearly everywhere whole",
+    testOf({ items: Array.from({ length: 21 }, () => 1) }, []),
+    testOf({ items: Array.from({ length: 21 }, () => 2) }, []),
+    [["Input items", "[" + "1,".repeat(20) + "1]", "[" + "2,".repeat(20) + "2]", "differs"]],
+  ],
+  [
+    "an array against an object whole",
+    testOf({ items: [1] }, []),
+    testOf({ items: { 0: 1 } }, []),
+    [["Input items", "[1]", '{"0":1}', "differs"]],
+  ],
+  [
+    "a key with a bracket apart from a place",
+    testOf({ "a[0]": 1, a: [2] }, []),
+    testOf({ "a[0]": 3, a: [4] }, []),
+    [
+      ['Input "a[0]"', "1", "3", "differs"],
+      ["Input a[0]", "2", "4", "differs"],
+    ],
+  ],
+  [
     "a call that the rest of a cut run may have",
     testOf({}, [], { incomplete: ["limit"] }),
     testOf({}, [sent]),
