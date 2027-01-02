@@ -42,7 +42,7 @@ function otherwiseText({ target, task }: CallPath) {
 export function pinText({ answers, unanswered }: Recorded, from: string, row: CallPath) {
   const fixed = answers.find(({ input }) => input === undefined);
   if (fixed) {
-    return "Answers " + brief(fixed.output) + ", recorded in " + from + ".";
+    return "Answers any input with " + brief(fixed.output) + ", recorded in " + from + ".";
   }
   return [
     "Answers " + counted(answers.length, "call") + " as recorded in " + from + ".",

@@ -24,11 +24,13 @@ test("choosing a run takes its input, every default mode, and its answers over t
   expect(taken.mocks).toEqual(byTarget({ "kv/get": '{"change":-0}', "loops/ping": '{"a":1}' }));
 });
 
-test("a pinned row names the calls of the run that it leaves out, which an answer to any input leaves none of", () => {
+test("a pinned row names the calls of the run that it leaves out, or says that it answers any input", () => {
   const [row = expect.fail()] = rowsOf("helpdesk/triage").filter(({ id }) => id === idOf("kv/get"));
   const answers = [{ input: { id: 1 }, output: {} }];
   expect(pinText({ answers, unanswered: 1 }, "r1", row)).toBe(
     "Answers 1 call as recorded in r1. Left out, as failed or not told: 1 call. A call with another input is refused.",
   );
-  expect(pinText({ answers: [{ output: {} }], unanswered: 0 }, "r1", row)).toBe("Answers {}, recorded in r1.");
+  expect(pinText({ answers: [{ output: {} }], unanswered: 0 }, "r1", row)).toBe(
+    "Answers any input with {}, recorded in r1.",
+  );
 });
