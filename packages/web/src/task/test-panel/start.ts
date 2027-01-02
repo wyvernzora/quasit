@@ -48,6 +48,9 @@ export interface Pressed {
 /** Why the button has to be pressed again. */
 export class NotStarted extends Error {}
 
+/** The test that was checked is not the one that is wanted any more, so that one is checked. */
+class Changed extends Error {}
+
 /**
  * All that the user was shown of a test and agreed to: the draft that it is of, what is sent, and what of that writes.
  * One is only started while all of it is as it was when it was checked.
@@ -167,7 +170,12 @@ async function tryOnce(wanted: Wanted): Promise<Started | undefined> {
   const { test, validationId } = checked;
   const { snapshotId, asked } = test;
   const start = { kind: "test" as const, snapshotId, validationId, ...asked };
-  const settled = await startRun(wanted.action, start, requirePanel);
+  const settled = await startRun(wanted.action, start, () => {
+    requirePanel();
+    if (!isStillWanted(wanted, test)) {
+      throw new Changed();
+    }
+  });
   if (settled?.state === "refused") {
     throw settled.error;
   }
@@ -183,7 +191,7 @@ export async function startWanted(wanted: Wanted): Promise<Started> {
         return started;
       }
     } catch (error) {
-      if (!isOutdated(error)) {
+      if (!(error instanceof Changed) && !isOutdated(error)) {
         return { refusal: error instanceof NotStarted ? error.message : refusalText(error, linkedNow()) };
       }
     }

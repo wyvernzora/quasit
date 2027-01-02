@@ -331,6 +331,20 @@ test("a panel that is left while the workspace is read before the start sends no
   expect(starts).toEqual([]);
 });
 
+test("an input that changes while the workspace is read before the start is checked anew", async () => {
+  const { next, starts, typed, press } = await openedPanel(reader);
+  next.onAnswer = () => {
+    vi.setSystemTime(Date.now() + 31 * 60_000);
+    next.onWorkspace = () => {
+      typed.now = { ...typed.now, input: '{"n":1}' };
+    };
+  };
+  await press();
+  expect(starts.map(({ start }) => [start.validationId, start.given])).toEqual([
+    ["check2", { input: { n: 1 }, answers: [] }],
+  ]);
+});
+
 test.each<[string, (opened: Opened) => Response]>([
   ["started", ({ completed, starts }) => completed(starts[0] ?? expect.fail("Nothing was sent"))],
   ["refused", () => refusal(400, "inexact_number")],
