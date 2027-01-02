@@ -1,9 +1,13 @@
 import { expect, test, vi } from "vitest";
 
+// Imported first, since the editor's library looks at `document` as it loads, of which `openedConsole` has a part.
+import { withoutEditor } from "../../packages/web/test/support/comparison.js";
 import { buttonTag, markup, textOf } from "../../packages/web/test/support/markup.js";
 import { changed, published, saved } from "../../packages/server/test/support/saved/commands.js";
 
 import { openedConsole } from "./opened-console.js";
+
+vi.mock("../../packages/web/src/review/changes/comparison.js", async original => withoutEditor(await original()));
 
 const connection = { op: "setConnection", name: "mail", driver: "mcp", address: "http://127.0.0.1:9/", auth: null };
 const schema = '{"type":"object"}';
@@ -99,8 +103,13 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
   await showReview();
   await accept(openReviewNow()?.examined?.view.required[0]?.itemId ?? "");
   expect(textOf(review())).toContain("route Code");
+  const changedLine = `Code -${sourceOf("first")}+${sourceOf("second")}`.trimEnd();
+  await waitFor(() => {
+    expect(textOf(review())).toContain(changedLine);
+  });
   await edit(sourceOf("third"));
   await publish(shown);
+  expect(textOf(review())).toContain(changedLine);
   expect(textOf(review())).toContain(
     "Publish refused Something that this review rests on was saved again since it was opened. Review again",
   );

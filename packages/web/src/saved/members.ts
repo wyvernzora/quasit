@@ -126,6 +126,24 @@ function inTurn<Result>(work: () => Promise<Result>): Promise<Result> {
   return turn;
 }
 
+interface TaskVersion {
+  readonly taskId: string;
+  readonly versionId: string;
+}
+
+/**
+ * Tasks whole as the given versions: those that are held, and the rest by what the selected set has. A version that
+ * this set has no more is left out.
+ */
+export const readVersions = (selected: Selected, wanted: readonly TaskVersion[]): Promise<SavedTask[]> =>
+  inTurn(async () => {
+    const held = wanted.flatMap(({ versionId }) => taskVersions.get(versionId) ?? []);
+    const unread = wanted.filter(({ versionId }) => !taskVersions.has(versionId)).map(({ taskId }) => taskId);
+    const read = (await readWhole(selected, unread)).flatMap(({ tasks }) => tasks);
+    const versionIds = new Set(wanted.map(({ versionId }) => versionId));
+    return [...held, ...read.filter(({ versionId }) => versionIds.has(versionId))];
+  });
+
 /** The Draft, read again when its snapshot is another one or something has another name. */
 export const draft = followed<Members>({
   keyOf: now => keyFor(now.heads.draftId, now),

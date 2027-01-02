@@ -2080,6 +2080,14 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
   memory.
+- **The comparison of a review leaves two things untold.** That line ends changed is said only where nothing
+  else of the field differs. And of a removal of more than 2,000 lines the library shows the start and the
+  end, and the rest only for a pointer, whatever **Show all lines** says, without a character at each of its
+  edges (`packages/web/src/review/changes/comparison.tsx`). A fix would say the first beside the lines, and
+  correct the second in the library.
+- **Two very different long texts hold up the page while they are compared.** The library minds its time
+  limit in a part of its work only. Two texts of 600 KB in which every line differs took four seconds
+  (`packages/web/src/review/changes/comparison.tsx`). A fix would compare them in a worker.
 - **A problem with odd text can take much room.** The review shows all lines of each finding, so the name of
   a module with hundreds of line breaks makes it very long, and a name of hundreds of letters makes the
   tooltip in the editor wider than the window (`packages/web/src/review/check-panel.tsx`). The strip under

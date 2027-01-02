@@ -1,4 +1,5 @@
 import { ChangedTasks, type ChangedRow } from "./changed-tasks.js";
+import { Changes } from "./changes/view.js";
 import { CheckPanel } from "./check-panel.js";
 import type { Names } from "./names.js";
 import type { ReviewOpen } from "./opened/store.js";
@@ -14,8 +15,8 @@ interface Props {
 }
 
 /**
- * The review of a draft with changes: the Publish panel, the changed tasks and the check beside what there is to accept
- * and who calls what changes.
+ * The review of a draft with changes: the Publish panel, the changed tasks and the check beside what there is to accept,
+ * what changes in each task and who calls it.
  */
 export function ReviewBody({ open, rows, names }: Props) {
   const { examined, look } = open;
@@ -38,6 +39,7 @@ export function ReviewBody({ open, rows, names }: Props) {
             error={open.acceptError}
             names={names}
           />
+          <Changes open={open} tasks={view.changes.tasks} rows={rows} />
           <Reach view={view} names={names} />
         </section>
       )}

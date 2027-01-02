@@ -170,6 +170,14 @@ In the right column **To accept** has a box for each tool that the server could 
 its use was checked against instead. A box is ticked once the server has the acceptance, and stays so.
 While something else stands against the changes the server takes none, so the boxes are off, as they
 are once the review does not hold any more or its check could not be read.
+Then each changed task has a panel with the lines that change, one comparison for each field that
+differs: the removed lines with "−" above the added ones with "+", and the equal lines further off
+folded until they are pressed or **Show all lines** is. The library `@codemirror/merge` makes it, and nothing can be edited in it.
+A tool is compared as JSON, with the name and the ID of what it calls. A new task shows its fields whole, and a
+removed one those that it had, once it is opened. With more than three such tasks only the first is
+open. What is compared are the versions that the examination names and no others. The page reads
+them once and keeps them with the review, so a later save changes nothing of what is shown. Where
+the draft had another version before one was read, the panel says so and compares nothing.
 **Called by** lists the tasks that stay as they are and call one that changes, and the workflows that
 could not start before either, which keep nobody from publishing. In a window below 768 pixels the
 columns stand below each other.

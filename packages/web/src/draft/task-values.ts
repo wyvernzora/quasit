@@ -41,9 +41,14 @@ export const targetKey = (target: SavedTool["target"]) =>
 const toolText = (tool: EditedTool) =>
   JSON.stringify([tool.alias, targetKey(tool.target), tool.expected, pinnedOf(tool) ?? tool.withText]);
 
-/** All that is saved of a tool, to be read beside another version of it, with the name of what it calls. */
-export const toolJson = (tool: EditedTool, calls: string) =>
-  JSON.stringify({ alias: tool.alias, calls, expected: tool.expected, with: pinnedOf(tool) ?? tool.withText }, null, 2);
+/**
+ * All that is saved of a tool, to be read beside another version of it, with the name of what it calls. Two targets can
+ * have one name.
+ */
+export const toolJson = (tool: EditedTool, calls: string) => {
+  const { alias, target, expected } = tool;
+  return JSON.stringify({ alias, calls, target, expected, with: pinnedOf(tool) ?? tool.withText }, null, 2);
+};
 
 const textOf = (values: TaskValues, key: keyof TaskValues) =>
   key === "tools" ? values.tools.map(toolText).join() : values[key];

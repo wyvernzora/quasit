@@ -39,13 +39,16 @@ export function reviewServer({ openings = [], looks = [], view = viewOf(), publi
   const server = {
     ...{ asked: [] as string[], draftId: "d1", opened: 0, published: false, codeSeq: "2", labelSeq: "1" },
     tasks: [] as NamedTask[],
+    live: [] as NamedTask[],
   };
   const made = () => server.published && { liveId: "a2", codeSeq: server.codeSeq };
   const heads = () => headsOf({ draftId: server.draftId, labelSeq: server.labelSeq, ...made() });
   const answers: Record<string, (body: string) => Response | Promise<Response>> = {
     "/v2/workspace": () => json(workspaceOf(heads())),
-    "/v2/workspace/read": () => {
-      const { draftId: snapshotId, tasks } = server;
+    "/v2/workspace/read": body => {
+      const isLive = "activationId" in (JSON.parse(body) as object);
+      const snapshotId = isLive ? "s1" : server.draftId;
+      const tasks = isLive ? server.live : server.tasks;
       return json({ heads: heads(), snapshotId, tasks, cases: [], list: { tasks, cases: [] } });
     },
     "/v2/reviews": async () => {

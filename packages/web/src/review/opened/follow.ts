@@ -4,6 +4,7 @@ import { ApiError, unanswered, via } from "../../api/client.js";
 import { commandOf } from "../../saved/command.js";
 import { flush, isPending } from "../../saved/pending.js";
 import { refreshWorkspace, workspace } from "../../saved/workspace.js";
+import { readChanged } from "../changes/read.js";
 import { failureText, isNothingChanged, overRefusal } from "../refusals.js";
 
 import { addAccepted, enter, openReviewNow, type ReviewOpen, update } from "./store.js";
@@ -82,6 +83,7 @@ async function show(reviewId: string, examined: Examination | undefined) {
   } else {
     update(reviewId, { look: "done", lookError: undefined, examined });
     addAccepted(reviewId, examined.view.acknowledged);
+    void readChanged(reviewId);
   }
 }
 

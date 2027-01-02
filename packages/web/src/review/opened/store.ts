@@ -1,4 +1,4 @@
-import type { Examination, OpenedReview } from "@quasit/api/internal";
+import type { Examination, OpenedReview, SavedTask } from "@quasit/api/internal";
 
 import { createStore } from "../../saved/store.js";
 import type { Refusal } from "../refusals.js";
@@ -21,6 +21,10 @@ export interface ReviewOpen {
   readonly acceptError?: string | undefined;
   /** Why it was not published, or cannot be any more. */
   readonly refusal?: Refusal | undefined;
+  /** The changed tasks as before and after, by version, once they are read. One that could not be read is not in it. */
+  readonly versions?: ReadonlyMap<string, SavedTask>;
+  /** Why they could not be read, if the last attempt failed. */
+  readonly versionsError?: string | undefined;
   /** Says that it was published by this activation, for one whose publication was given up before anybody knew. */
   readonly tellPublished?: ((activationId: string) => void) | undefined;
 }
