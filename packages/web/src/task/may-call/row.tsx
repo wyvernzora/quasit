@@ -6,9 +6,11 @@ import { Icon } from "../../controls/icon.js";
 import { TextLink } from "../../controls/text-link.js";
 import { type EditedTool, pinnedIn, pinnedText } from "../../draft/task-values.js";
 import { taskHash } from "../../routes/hashes.js";
-import { rowsFor, TextField } from "../fields/text-field.js";
+import { TextField } from "../fields/text-field.js";
+import { toolList } from "../grant-tool/tools.js";
 import type { TaskView } from "../view.js";
 
+import { interfaceOf } from "./grants.js";
 import type { ToolRow } from "./rows.js";
 import { Tick } from "./tick.js";
 
@@ -116,10 +118,11 @@ interface PinnedProps {
 }
 
 /** What a grant pins, as the text of its JSON: as it was typed while it is the same object, for the caret to stay. */
-function PinnedField({ tool, label, view: { session, values }, error }: PinnedProps) {
+function PinnedField({ tool, label, view: { session, values, linked }, error }: PinnedProps) {
   const saved = pinnedText(tool);
   const [typed, setTyped] = useState(saved);
   const text = sameObject(typed, saved) ? typed : saved;
+  const tools = toolList.useSnapshot().value;
   return (
     <TextField
       name={"with/" + tool.alias}
@@ -127,7 +130,8 @@ function PinnedField({ tool, label, view: { session, values }, error }: PinnedPr
       original={saved}
       text={text}
       error={error}
-      rows={rowsFor(text)}
+      schema={interfaceOf(tool, linked, tools)?.input}
+      isPartial
       onType={withText => {
         setTyped(withText);
         const change = { ...tool, withText, with: pinnedIn(withText) ?? tool.with ?? {} };

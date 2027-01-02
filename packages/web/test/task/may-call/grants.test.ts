@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import type { EditedTool } from "../../../src/draft/task-values.js";
-import { type Known, nodeOf } from "../../../src/task/may-call/grants.js";
+import { interfaceOf, type Known, nodeOf } from "../../../src/task/may-call/grants.js";
 import { savedTask } from "../../support/saved-draft.js";
 
 type Target = EditedTool["target"];
@@ -44,4 +44,24 @@ test("a grant says what it leads to, and whether it writes once the tools were r
     ["kv/get", "Reads, built in"],
     ["crm/find", "Writes, crm"],
   ]);
+});
+
+test("what a target takes and gives is known of a task, and of a tool once the tools were read", () => {
+  const input = { title: "In" };
+  const output = { title: "Out" };
+  const texts = { inputSchemaText: JSON.stringify(input), outputSchemaText: JSON.stringify(output) };
+  const typed = { ...linked, tasks: new Map([["t1", { ...savedTask({ name: "a/find" }), ...texts }]]) };
+  const read = { builtins: [], connections: [{ connectionId: "crm-id", tools: [{ name: "find", input, output }] }] };
+  const known = granted.map(each => interfaceOf(each, typed, read as never));
+  expect(known.map(each => each && { input: each.input, output: each.output })).toEqual([
+    { input, output },
+    undefined,
+    { input, output },
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(interfaceOf(tool("look", { kind: "connection", id: "crm-id", tool: "find" }), typed, undefined)).toBe(
+    undefined,
+  );
 });

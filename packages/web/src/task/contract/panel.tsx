@@ -2,9 +2,10 @@ import { Chip } from "../../controls/chip.js";
 import { Help, Panel, PanelTitle } from "../../controls/panel.js";
 import { errorsOf } from "../../draft/findings.js";
 import { fieldLabels, type TextKey } from "../../draft/task-values.js";
-import { rowsFor, TextField } from "../fields/text-field.js";
+import { TextField } from "../fields/text-field.js";
 import { editedText, type TaskView } from "../view.js";
 
+import { schemaOf } from "./schemas.js";
 import { inputNote, outputNote } from "./words.js";
 
 /** What the task takes and returns, each as the text of its schema, with who passes the one and reads the other. */
@@ -61,7 +62,7 @@ function TextBoxes({ view: { session, values, original, faults }, keys }: BoxesP
           original={original[key]}
           text={values[key]}
           error={errorsOf(faults.found, key)}
-          rows={rowsFor(...keys.map(each => values[each]))}
+          schema={schemaOf(key, session.task.driver)}
           onType={text => {
             session.edit({ [key]: text });
           }}

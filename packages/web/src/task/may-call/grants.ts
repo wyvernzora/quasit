@@ -1,6 +1,7 @@
 import type { ToolList } from "@quasit/api/internal";
 
 import type { EditedTool } from "../../draft/task-values.js";
+import { type Schema, schemaIn } from "../../json/served-schema.js";
 import { calledText } from "../../tasks/entries.js";
 import { type Linked, targetName } from "../../tasks/saved.js";
 
@@ -13,11 +14,28 @@ export interface Known {
   readonly unbuilt: readonly string[];
 }
 
-/** Whether a tool only reads, or nothing where that is not known, as until the tools were read. */
-export function readOnlyOf({ target }: Pick<EditedTool, "target">, tools: ToolList | undefined): boolean | undefined {
+type Tool = ToolList["connections"][number]["tools"][number];
+
+/** The tool that a grant leads to, or nothing where that is a task or not known, as until the tools were read. */
+function toolOf({ target }: Pick<EditedTool, "target">, tools: ToolList | undefined): Tool | undefined {
   const own = tools?.builtins.find(({ id }) => id === target.id);
   const connection = tools?.connections.find(({ connectionId }) => connectionId === target.id);
-  return (own ?? connection?.tools.find(({ name }) => "tool" in target && name === target.tool))?.readOnly;
+  return own ?? connection?.tools.find(({ name }) => "tool" in target && name === target.tool);
+}
+
+/** Whether a tool only reads, or nothing where that is not known. */
+export const readOnlyOf = (...of: Parameters<typeof toolOf>) => toolOf(...of)?.readOnly;
+
+/** The schemas of what a grant leads to takes and gives, each where it is known. */
+export function interfaceOf(
+  grant: Pick<EditedTool, "target">,
+  linked: Linked,
+  tools: ToolList | undefined,
+): { readonly input: Schema | undefined; readonly output: Schema | undefined } | undefined {
+  const task = grant.target.kind === "task" ? linked.tasks.get(grant.target.id) : undefined;
+  return task
+    ? { input: schemaIn(task.inputSchemaText), output: schemaIn(task.outputSchemaText) }
+    : toolOf(grant, tools);
 }
 
 /** What a grant leads to. */
