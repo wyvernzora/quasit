@@ -74,12 +74,9 @@ a failure in its place; then why the Draft or what is live could not be read, wi
 **Try again**, or "No changes. Editing a task’s code starts a draft." Escape or a click outside closes
 it. Beside it, while the Draft changes any task or could not be read, **Review**, solid violet, opens
 the [draft's review](#draft-review). Then comes a box to ask for a change to the code, disabled and marked
-**Planned**, since asking is not available yet. On the right, when [`GET /settings`](../server/README.md#settings) lists
-problems, a warning button counts them ("1 problem", "2 problems") and opens the
-[notifications](#notifications) narrowed to them. With no problem it shows nothing. The count comes
-from the settings document, read when the page loads and when the [notifications](#notifications),
-the [workflows](#workflows), the [tasks](#tasks), the [runs](#runs), the
-[connections](#connections) or the [draft's review](#draft-review) are opened.
+**Planned**, since asking is not available yet. On the right, while something does not work, a
+warning button counts the problems ("1 problem", "2 problems") and opens the [notifications](#notifications)
+narrowed to them. With no problem it shows nothing.
 
 The frame is built from [shadcn/ui](https://ui.shadcn.com) components on Tailwind CSS, themed with
 the console's own colours in `src/console.css`: shadcn's variables plus the console's tokens for
@@ -122,7 +119,7 @@ its page yet.
 
 `src/saved/` is what screens build on that go by the
 [API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. All screens do but the [settings](#settings) and the [notifications](#notifications). Each store
+files. All screens do but the [settings](#settings). Each store
 there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds the `value` read last and
 the `error` of a later read that
 failed. While the workspace was never read, each has the error of that.
@@ -237,43 +234,56 @@ pressed, such as **Review again**, gives it to the title too.
 ## Notifications
 
 The notifications screen, `#notifications`, lists under **Needs attention** what needs it: first the
-runs that failed today, are not tests and are not marked as seen, the latest failure first, then the problems of
-[`GET /settings`](../server/README.md#settings) in the server's order. **Show** narrows the list to
-**Everything**, **Problems** or **Failed runs**, and the address holds the choice as
-`#notifications?show=problems` or `?show=failed`. A chip beside the heading counts the rows listed:
-"3 need attention" with both kinds, "2 problems" or "1 failed run" with one, or **All clear**; with
-no row a sentence says that nothing has failed today and every workflow can run, that there are no
-problems, or that no run has failed today.
+runs of today that failed or were interrupted, are not tests and are not marked as seen, the latest end
+first, then the problems. **Show** narrows the list to **Everything**, **Problems** or **Failed runs**, and
+the address holds the choice as `#notifications?show=problems` or `?show=failed`. A chip beside the heading
+counts the rows listed: "3 need attention" with both kinds, "2 problems" or "1 failed run" with one, or
+**All clear**; with no row a sentence says that nothing has failed today and no problem is known, that
+none is known, or that no run has failed today.
 
-The failed runs are one `GET /runs?status=failed&test=false&limit=100`, of which those that failed
-since the browser's local midnight count, the midnight worked out at each read. A run counts by when
-it failed, so one that started the day before still does. The server lists runs by their start, so a
-run that started before the 100 read and failed after them is not listed. It is read when the page
-loads, every 60 seconds while the page is visible, and at once when the screen is opened; the
-sidebar's count shares it, adding the problems of the settings document the header holds. A read
-that fails keeps what the last one answered and shows the failure with **Try again**: its rows stay
-listed, as do the rows of the other read, but with no row left the panel is not drawn, since the
-sentence for nothing to attend to would speak for the read that failed. When all 100 runs read need
-attention, a sentence under the rows says that the newest 100 are shown and links to the runs
-narrowed to failed ones.
+Today begins at the browser's local midnight, worked out at each read. A run counts by its end, or by when
+it was queued if no end is recorded. The runs are read from `GET /v2/runs`, once for each of the two
+statuses, back to midnight, to 100 runs or for three requests, as one request looks at a bounded number of
+runs. When older ones of today can be missing, a sentence under the rows says so and links to the failed
+runs. The list goes by when a run was queued, so one that waited or ran over midnight is found only if it is
+on a page that is read.
 
-A failed run's row shows its short ID and the task's last segment, how it failed, when it started
-("Today 03:12:11") after the name of the workflow that started it, if one did, and **Open run** with
-its short ID. How it failed is read from the run's trace once per run while the page is loaded, at
-most five at a time and only for the rows shown: the first call to fail and its error, or the error
-the run ended with before its first call, as the run page words them, then "A write had already
-completed." when one of its writes had. Until then the row reads "Reading the
-run…", and after a failed read "The run could not be read." A problem's row names what its path is
-about: a connection, opened at `#connections/<name>`; a workflow by its name in the same settings
-answer, opened on its Configuration tab; the task told about failures, which opens Settings; the
-workspace; or the server. It shows the server's message and "Now".
+| Problem      | Listed when                                                                                                                                                                                                                                                               | Opens                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Connection   | The live settings tell that it cannot be used. Whether its service answers is not asked.                                                                                                                                                                                  | Its page                                                                                |
+| Workflow     | It is on, and something blocks it, its source failed the last time or waits for somebody to choose where it goes on, its source found what does not fit its task, or the last time of its schedule was refused today. What is `closed` opens by itself and is no problem. | The connection or the task at fault if the first reason names one, or its Configuration |
+| Failure task | It cannot be told of failures that wait. One row for all, with what to repair.                                                                                                                                                                                            | The connections, or the failure task if one is set                                      |
+
+A time of a schedule that was refused started no run, so its row says which time that was and why: what the
+run would be given does not fit its task, or something that it needs was not there. It cannot be marked as
+seen, and goes with the next time of the schedule or the day. What a source found while something was not
+there is offered again by itself, so that is not listed. The server tells the first 20 blockers of a
+workflow, and the row how many more there are.
+
+What is listed comes from the live settings, `GET /v2/workflows/state` and the first page of
+`GET /v2/notices`, and the names from the live tasks. The settings and the tasks are read when others are
+live. The runs, the states and the notices are read when the page loads, when the screen is opened, and once
+a minute, by the poll of the workspace. Nothing is read while the page is hidden: what is due then is read
+once it is shown. So a problem that was repaired can stay for a minute. The sidebar's count and the header's
+button go by the same reads. Each read that fails is told with **Try again** and keeps what it answered
+before: its rows stay listed, as do those of the other reads, but with no row left the panel is not drawn,
+since the sentence for nothing to attend to would speak for the read that failed.
+
+A run's row shows its short ID and the task's whole name, how it failed, when it started after the name of
+its workflow, if it has one, and **Open run** with its short ID. How it failed is told by the list for a run
+that was interrupted or stopped. For any other it is read from the run, only for the rows shown and once
+while the page is loaded: the call that failed first and its error, or what the run's page says of its end. The
+server reads two runs at once for everybody, so they are read one after the other, and one that it is too
+busy for is asked for again after a second. Until then the row reads "Reading the run…". Any other failure
+ends the round, the rows left say that their run could not be read yet, and the next round begins within
+the minute.
 
 **Mark failed runs as seen**, shown with the panel while a failed run needs attention, whatever
-**Show** lists, keeps when the last of them failed in the browser's `localStorage`, and says how many
-it marked. A run that failed then or earlier is neither listed nor counted again; it stays on the
-Runs screens. A page keeps the later of that time and the one another page of the same browser kept
-before it. What the browser kept and cannot read back as a time counts as nothing kept. The server
-keeps no such mark, so each browser has its own.
+**Show** lists, keeps the ID of each of them with its end in the browser's `localStorage`, says how many
+it marked, and gives the focus to the title. Such a run is neither listed nor counted again; it stays on the
+Runs screens. What one page marks counts on the other pages of the same browser at once, and marking adds
+to what they marked. The runs that ended before yesterday are dropped then. What the browser kept and cannot
+read back as such IDs counts as nothing kept. The server keeps no such mark, so each browser has its own.
 
 ## Runs
 
