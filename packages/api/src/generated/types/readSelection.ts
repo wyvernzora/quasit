@@ -26,9 +26,4 @@ export interface ReadSelection {
      * @maxItems 200
      */
   caseIds: SavedId[];
-  /**
-     * Names of tasks to look for.
-     * @maxItems 200
-     */
-  names: SavedId[];
 }

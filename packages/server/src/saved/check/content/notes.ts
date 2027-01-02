@@ -1,4 +1,5 @@
 import type { ObjectId } from "../../identity/ids.js";
+import type { Target } from "../../link/target.js";
 import { maxFindings, maxMessage } from "../answer.js";
 import type { CheckFinding, Findings, UnresolvedEdge } from "../result.js";
 import type { SubjectTask } from "../subject.js";
@@ -19,6 +20,10 @@ export const bounded = (found: readonly CheckFinding[]): Findings => ({
     .map(finding => ({ ...finding, message: finding.message.slice(0, maxMessage).toWellFormed() })),
   omitted: Math.max(0, found.length - maxFindings),
 });
+
+/** A target that is not there has no name to tell. */
+export const toldTarget = (target: Target) =>
+  target.kind === "connection" ? `connection ${target.id}, tool ${target.tool}` : `${target.kind} ${target.id}`;
 
 /** The one name of a target, whatever it is called. */
 export const targetKey = (target: { readonly kind: string; readonly id: ObjectId; readonly tool?: string }) =>

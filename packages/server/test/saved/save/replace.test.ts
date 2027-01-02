@@ -10,10 +10,7 @@ const tasksOf = (tasks: readonly { taskId: string; versionId: string; name: stri
 it("replaces the only match with the text as it is written", async () => {
   const { given, request, expected } = saveBreakingCaller;
   const observed = observe({ tasks: tasksOf(given.tasks) });
-  const { newTasks, members } = await prepared(
-    { versions: [taskAt("t1", "tv1")], reads: [taskAt("t2", "tv2")], edits: request.edits as never },
-    observed,
-  );
+  const { newTasks, members } = await prepared({ versions: [taskAt("t1", "tv1")], edits: request.edits }, observed);
   expect(newTasks.map(({ authored }) => decodeTask(authored).source)).toEqual([expected.result.tasks[0].source]);
   expect(members.tasks.slice(1)).toEqual(observed.draft.tasks.slice(1));
 });

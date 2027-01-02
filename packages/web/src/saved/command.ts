@@ -189,21 +189,11 @@ export function commandOf(action: string): Command {
 const placeOf = ({ installationId, restoreEpoch }: api.WorkspaceHeads) => ({ installationId, restoreEpoch });
 
 /**
- * Save edits, unless what they rest on is another by now. Nothing but these lists says what that is:
- * - `versions`: of each member that is edited, the version that its author began from.
- * - `reads`: of each other task that an edit chooses by name, as a tool or a fixture with `select`, or gives a case to,
- *   its version. Keep the ID of such a task, and take its name and its version from `draft` at the moment of the save,
- *   so that it is still the one that was meant if it was renamed or saved meanwhile. A choice whose task is not listed
- *   links to whatever has the name by then.
- * - `absentNames`: each name that an edit gives or chooses and that no task had.
- *
- * None of them holds the name of a connection: `mail/send` links to the connection that is called `mail` by then. The
- * edit of a case is stored also if somebody else changed its task meanwhile, which the run of the case shows.
+ * Save edits, unless what they rest on is another by now, which `versions` says: of each member that is edited, the
+ * version that its author began from. The edit of a case is stored also if somebody else changed its task meanwhile,
+ * which the run of the case shows.
  */
-export const saveEdits = (
-  action: string,
-  edits: Pick<api.SaveRequest, "edits" | "versions" | "reads" | "absentNames">,
-) =>
+export const saveEdits = (action: string, edits: Pick<api.SaveRequest, "edits" | "versions">) =>
   commandOf(action).begin(api.saveDraft, ({ heads, requestId }) => ({
     ...{ ...placeOf(heads), requestId, draftSeq: heads.draftSeq, codeSeq: heads.codeSeq },
     ...edits,

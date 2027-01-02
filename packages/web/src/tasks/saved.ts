@@ -1,4 +1,4 @@
-import type { LiveSettings, SavedTask } from "@quasit/api/internal";
+import type { LiveSettings, SavedTarget, SavedTask } from "@quasit/api/internal";
 
 import { type Members, taskAt } from "../saved/members.js";
 import type { Settings, Workflow } from "../settings/document.js";
@@ -6,41 +6,42 @@ import type { Settings, Workflow } from "../settings/document.js";
 import type { TaskEntry } from "./entries.js";
 
 type Tasks = Members["tasks"];
-type Link = SavedTask["tools"][number]["link"];
 export type DraftMark = "In draft" | "Changed in draft";
 
 /** What the links of a task lead to, by ID. */
 export interface Linked {
   readonly tasks: Tasks;
+  /** Each of these is missing until the settings are read. */
   readonly connections: LiveSettings["connections"] | undefined;
+  readonly builtins: LiveSettings["builtins"] | undefined;
 }
 
-/** The name that what a link leads to has now, which is none where that is gone. What is not read is as it was written. */
-function nameNow({ spelling, target: { id = "", kind, tool = "" } }: Link, { tasks, connections }: Linked) {
-  if (kind === "connection" && connections) {
-    const connection = connections.find(({ connectionId }) => connectionId === id);
-    return connection && connection.name + "/" + tool;
+/** The name that what a link leads to has now, or none where that is gone or not read. */
+function nameNow(target: SavedTarget, { tasks, connections, builtins }: Linked) {
+  if (target.kind === "connection") {
+    const connection = connections?.find(({ connectionId }) => connectionId === target.id);
+    return connection && connection.name + "/" + target.tool;
   }
-  if (kind === "task") {
-    return tasks.get(id)?.name;
-  }
-  return kind === "unresolved" ? undefined : spelling;
+  return target.kind === "task" ? tasks.get(target.id)?.name : builtins?.find(({ id }) => id === target.id)?.name;
 }
 
-/** What a grant is shown as, which is as it was written where it leads nowhere. */
-export const targetName = (link: Link, linked: Linked) => nameNow(link, linked) ?? link.spelling;
+/** What a grant is shown as. Nothing tells the name of what is gone, so that is told by its kind and its ID. */
+export function targetName(target: SavedTarget, linked: Linked) {
+  const kind = target.kind === "connection" ? target.tool + " of connection" : target.kind.replace("builtin", "tool");
+  return nameNow(target, linked) ?? kind + " " + target.id;
+}
 
-/**
- * A saved task as the list and the overview draw it. A grant that leads nowhere is none: another task may have the name
- * by now.
- */
+const isRead = ({ kind }: SavedTarget, { connections }: Linked) => kind === "task" || connections !== undefined;
+
+/** A saved task as the list and the overview draw it. A grant that leads nowhere is none. */
 export const entryOf = ({ name, driver, description, tools }: SavedTask, linked: Linked): TaskEntry => ({
   // Its path names no file any more, only the task.
   ...{ name, driver, description, path: name },
-  tools: tools.flatMap(({ alias, link, with: pinned = {} }) => {
-    const target = nameNow(link, linked);
-    return target === undefined ? [] : [{ alias, target, pinned: Object.keys(pinned) }];
-  }),
+  tools: tools
+    .filter(({ target }) => !isRead(target, linked) || nameNow(target, linked) !== undefined)
+    .map(({ alias, target, with: pinned = {} }) => ({
+      ...{ alias, target: targetName(target, linked), pinned: Object.keys(pinned) },
+    })),
 });
 
 /** The name of a task that something live uses, or its ID where another task of the draft has that name by now. */

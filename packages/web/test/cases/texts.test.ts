@@ -7,7 +7,7 @@ import { savedCase } from "../support/saved-draft.js";
 
 const answerOf = (name: string, outputText = "{}"): SavedCase["fixtures"][number] => ({
   kind: "mock",
-  link: { spelling: name, target: { kind: "task", id: "id of " + name } },
+  target: { kind: "task", id: "id of " + name },
   outputText,
 });
 

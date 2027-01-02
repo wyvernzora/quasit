@@ -1,6 +1,5 @@
-import type { ToolBinding } from "@quasit/core";
-
 import type { ObjectId, VersionId } from "../identity/ids.js";
+import type { LinkedBinding, Target } from "../link/target.js";
 
 export interface TaskOriginal {
   readonly taskId: ObjectId;
@@ -30,20 +29,13 @@ export interface TaskText {
   readonly limitsText: string;
 }
 
-type Pins = Pick<ToolBinding, "alias" | "expected" | "with">;
-
-/** `retain` keeps the link that this alias of the original has, wherever it leads. `select` chooses by name anew. */
-export type ToolEdit = Pins &
-  ({ readonly select: string; readonly retain?: never } | { readonly retain: string; readonly select?: never });
-
 /** An answer for a call: a recorded one for exactly this input, or a mock for any input that has none recorded. */
-export type FixtureText =
+type FixtureText =
   | { readonly kind: "recorded"; readonly inputText: string; readonly outputText: string }
   | { readonly kind: "mock"; readonly outputText: string };
 
-/** `retain` keeps the link of the fixture that has this index in the version that was seen, wherever it leads. */
-export type FixtureEdit = FixtureText &
-  ({ readonly select: string; readonly retain?: never } | { readonly retain: number; readonly select?: never });
+/** An answer that a case has for the calls of one target. */
+export type Fixture = FixtureText & { readonly target: Target };
 
 /** What a case has beside its name and its owner. Each text is JSON as its author spells it, valid or not. */
 export interface CaseText {
@@ -56,18 +48,14 @@ export interface CaseText {
 export interface EditCase extends Partial<CaseText> {
   readonly op: "editCase";
   readonly caseId: string;
-  readonly fixtures?: readonly FixtureEdit[];
+  readonly fixtures?: readonly Fixture[];
 }
-
-/** The name is that of a task which the same request creates. */
-export type Owner =
-  { readonly taskId: ObjectId; readonly taskName?: never } | { readonly taskName: string; readonly taskId?: never };
 
 /** Replaces each field that is given. `tools` is the whole list. */
 export interface EditTask extends Partial<TaskText> {
   readonly op: "editTask";
   readonly taskId: ObjectId;
-  readonly tools?: readonly ToolEdit[];
+  readonly tools?: readonly LinkedBinding[];
 }
 
 /** Takes something out of the draft that may be nowhere else. */
@@ -91,23 +79,29 @@ interface WithCases {
 
 export type Edit =
   | (Pick<TaskText, "source"> &
-      Partial<TaskText> & { readonly op: "createTask"; readonly name: string; readonly tools?: readonly ToolEdit[] })
+      Partial<TaskText> & {
+        readonly op: "createTask";
+        /** Of its author's choice, and one that no task has had. */
+        readonly taskId: ObjectId;
+        readonly name: string;
+        readonly tools?: readonly LinkedBinding[];
+      })
   | EditTask
   /** Puts `newText`, as it is written, in place of the only `oldText` in the source. */
   | { readonly op: "replace"; readonly taskId: ObjectId; readonly oldText: string; readonly newText: string }
   | { readonly op: "renameTask"; readonly taskId: ObjectId; readonly name: string }
   | (Removal & WithCases & { readonly op: "deleteTask" })
   | (ToLive & WithCases & { readonly op: "discardTask" })
-  | (Owner &
-      Pick<CaseText, "inputText"> & {
-        readonly op: "createCase";
-        readonly name: string;
-        readonly expectedOutputText?: string;
-        readonly fixtures?: readonly FixtureEdit[];
-      })
+  | (Pick<CaseText, "inputText"> & {
+      readonly op: "createCase";
+      readonly taskId: ObjectId;
+      readonly name: string;
+      readonly expectedOutputText?: string;
+      readonly fixtures?: readonly Fixture[];
+    })
   | EditCase
   | { readonly op: "renameCase"; readonly caseId: string; readonly name: string }
-  | (Owner & { readonly op: "moveCase"; readonly caseId: string })
+  | { readonly op: "moveCase"; readonly caseId: string; readonly taskId: ObjectId }
   | (Removal & { readonly op: "deleteCase"; readonly caseId: string })
   | (ToLive & { readonly op: "discardCase"; readonly caseId: string })
   /** Makes the draft what Live is. It is the only edit of its request. */
@@ -127,9 +121,5 @@ export interface SaveRequest {
   readonly codeSeq: string;
   /** Of each member that is edited. */
   readonly versions: readonly Original[];
-  /** Of each other member that the edits rest on. */
-  readonly reads: readonly Original[];
-  /** Names that no task had. */
-  readonly absentNames: readonly string[];
   readonly edits: readonly Edit[];
 }

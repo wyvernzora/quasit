@@ -6,12 +6,9 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { SavedLinkTarget } from './savedLinkTarget.js';
+import type { SavedId } from './savedId.js';
 
-/**
- * What a tool or an answer of a case leads to. The name is the one that its author chose by, and nothing looks it up again.
- */
-export interface SavedLink {
-  spelling: string;
-  target: SavedLinkTarget;
-}
+export type LiveSettingsBuiltinsItem = {
+  id: SavedId;
+  name: string;
+};

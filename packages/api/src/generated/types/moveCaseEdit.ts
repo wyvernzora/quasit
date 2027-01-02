@@ -11,22 +11,9 @@ import type { SavedId } from './savedId.js';
 /**
  * Gives a case to another task.
  */
-export type MoveCaseEdit = ({
+export interface MoveCaseEdit {
+  op: 'moveCase';
+  caseId: SavedId;
+  /** The task that owns the case from now on. */
   taskId: SavedId;
-} & {
-  op: 'moveCase';
-  caseId: SavedId;
-  /** The task that owns the case from now on. */
-  taskId?: SavedId;
-  /** The name of an owner that the same request creates, in place of its ID. */
-  taskName?: SavedId;
-}) | ({
-  taskName: SavedId;
-} & {
-  op: 'moveCase';
-  caseId: SavedId;
-  /** The task that owns the case from now on. */
-  taskId?: SavedId;
-  /** The name of an owner that the same request creates, in place of its ID. */
-  taskName?: SavedId;
-});
+}

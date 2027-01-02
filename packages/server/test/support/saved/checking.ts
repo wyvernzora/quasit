@@ -29,6 +29,7 @@ export async function checkingWorkspace(url: string, opening: Pick<ReturnType<ty
   const setContext = (changed: Partial<CheckContext>) => {
     context = { ...context, ...changed };
     present.context = { ...present.context, contextId: contextIdOf(context) };
+    present.installed = context;
   };
   setContext({});
   const allowed = new Set(["ann", "ben"]);

@@ -14,7 +14,7 @@ import type { SavedId } from './savedId.js';
  * The first thing that is not as the author saw it, or that an edit cannot be applied to as it is.
  */
 export interface FailedPrecondition {
-  /** A head, or the `version` of a member that is edited, `read` or live. `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again. */
+  /** A head, or the `version` of a member that is edited, or the one that is live. `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again. */
   precondition: FailedPreconditionPrecondition;
   taskId?: SavedId;
   caseId?: SavedId;

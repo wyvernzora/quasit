@@ -25,6 +25,7 @@ export type { SaveResult } from "./generated/types/saveResult.js";
 export type { SaveRequest } from "./generated/types/saveRequest.js";
 export type { SavedCase } from "./generated/types/savedCase.js";
 export type { SavedFailure } from "./generated/types/savedFailure.js";
+export type { SavedTarget } from "./generated/types/savedTarget.js";
 export type { SavedTask } from "./generated/types/savedTask.js";
 export type { SavedWorkspace } from "./generated/types/savedWorkspace.js";
 export type { SelectionCursor } from "./generated/types/selectionCursor.js";

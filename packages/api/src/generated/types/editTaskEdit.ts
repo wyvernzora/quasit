@@ -7,8 +7,8 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { SavedId } from './savedId.js';
+import type { SavedTool } from './savedTool.js';
 import type { TaskDriver } from './taskDriver.js';
-import type { ToolEdit } from './toolEdit.js';
 
 /**
  * Replaces each field that is given. The tools are the whole list.
@@ -23,5 +23,5 @@ export interface EditTaskEdit {
   inputSchemaText?: string;
   outputSchemaText?: string;
   limitsText?: string;
-  tools?: ToolEdit[];
+  tools?: SavedTool[];
 }

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { decodeTask } from "../../../src/saved/save/authored.js";
 import { saveDraft } from "../../../src/saved/save/save.js";
 import { decisions } from "../../support/durable/decisions.js";
 import {
@@ -11,6 +12,7 @@ import {
   savedRows,
   savedWorkspace,
 } from "../../support/durable/saves.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { withPostgres } from "../../support/store/database.js";
 
 const edit = (task: { taskId: string } | undefined, source: string) => ({
@@ -30,7 +32,7 @@ withPostgres("a save of the draft", (url, databaseName) => {
     expect(first).toMatchObject({
       requestId: command.request.requestId,
       actor: principal,
-      result: { tasks: [{ name: "greet", taskId: command.newIds[0] }], cases: [], diagnostics: [] },
+      result: { tasks: [{ name: "greet", taskId: taskIdOf("greet") }], cases: [], diagnostics: [] },
       heads: { draftId: first.result.draftId, draftSeq: 1n, codeSeq: 0n, visibleSeq: 1n },
       check: { snapshotId: first.result.draftId, contextId: "x1", scope: { draft: 1n } },
     });
@@ -61,12 +63,22 @@ withPostgres("a save of the draft", (url, databaseName) => {
       failed: { precondition: "version", taskId: a?.taskId, expected: a?.versionId, actual: versions[0] },
       heads: { draftSeq: 3n },
     });
-    const resting = { versions: [c], reads: [a], edits: [edit(c, "// c\n")] };
-    expect(await workspace.save(resting, saw)).toMatchObject({
-      state: "conflict",
-      failed: { precondition: "read", taskId: a?.taskId },
-    });
     expect(await savedRows(workspace.pool)).toEqual(before);
+  });
+
+  it("links what was chosen once two tasks have swapped names between the choice and its save", async () => {
+    const workspace = await workspaceOf();
+    const { a, b, c } = await createTasks(workspace, ["a", "b", "c"]);
+    const saw = await workspace.seen();
+    const rename = (task: typeof a, name: string) => ({ op: "renameTask", taskId: task?.taskId, name });
+    completed(await workspace.save({ versions: [a, b], edits: [rename(a, "b"), rename(b, "a")] }));
+    const tools = [{ alias: "callee", target: { kind: "task", id: a?.taskId } }];
+    const choosing = { versions: [c], edits: [{ op: "editTask", taskId: c?.taskId, tools }] };
+    const [linked] = completed(await workspace.save(choosing, saw)).result.tasks;
+    const { rows } = await workspace.pool.query("SELECT authored FROM quasit_task_version WHERE id = $1", [
+      linked?.versionId,
+    ]);
+    expect(decodeTask((rows as { authored: Buffer }[])[0]?.authored ?? Buffer.of()).tools).toEqual(tools);
   });
 
   it("refuses edits that rest on a name that something had in between, or on a task that was edited and put back", async () => {
@@ -86,7 +98,7 @@ withPostgres("a save of the draft", (url, databaseName) => {
     });
     expect(await workspace.members()).toEqual({ names: ["a"], versions: [a?.versionId], cases: [] });
     const before = await savedRows(workspace.pool);
-    expect(await workspace.save({ absentNames: ["x"], edits: [createTask("x")] }, saw)).toMatchObject({
+    expect(await workspace.save({ edits: [{ ...createTask("x"), taskId: taskIdOf("other") }] }, saw)).toMatchObject({
       state: "conflict",
       failed: { precondition: "unchanged", guard: ["task name", "x"], expected: "1", actual: "3" },
     });
@@ -125,7 +137,6 @@ withPostgres("a save of the draft", (url, databaseName) => {
     const workspace = await workspaceOf();
     const { a } = await createTasks(workspace, ["a"]);
     const adding = await workspace.command({
-      reads: [a],
       edits: [{ op: "createCase", taskId: a?.taskId, name: "one", inputText: "{}" }],
     });
     const removing = await workspace.command({
@@ -134,11 +145,11 @@ withPostgres("a save of the draft", (url, databaseName) => {
     });
     const [held, other] = first === "the case" ? [adding, removing] : [removing, adding];
     const { saving, selected, release } = heldReads(workspace.saving);
-    const late = saveDraft(saving, held);
+    const late = saveDraft(saving, held).catch((error: unknown) => error);
     await selected;
     completed(await saveDraft(workspace.saving, other));
     release();
-    expect(await late).toMatchObject({ state: "conflict", heads: { draftSeq: 2n } });
+    expect(await late).toMatchObject(first === "the case" ? { reason: "ownerless" } : { state: "conflict" });
     const { names, cases } = await workspace.members();
     expect({ names, owners: cases.map(({ taskId }) => taskId) }).toEqual(
       first === "the case" ? { names: [], owners: [] } : { names: ["a"], owners: [a?.taskId] },
@@ -152,7 +163,7 @@ withPostgres("a save of the draft", (url, databaseName) => {
       await workspace.stamp("case inventory", a?.taskId ?? ""),
       await workspace.stamp("case inventory", b?.taskId ?? ""),
     ];
-    const adding = { reads: [a], edits: [{ op: "createCase", taskId: a?.taskId, name: "one", inputText: "{}" }] };
+    const adding = { edits: [{ op: "createCase", taskId: a?.taskId, name: "one", inputText: "{}" }] };
     const [one] = completed(await workspace.save(adding)).result.cases;
     expect(await inventories()).toEqual(["2", undefined]);
     const seenAt = (versionId = one?.versionId) => [{ caseId: one?.caseId, versionId }];
@@ -161,7 +172,6 @@ withPostgres("a save of the draft", (url, databaseName) => {
     expect(await inventories()).toEqual(["3", undefined]);
     const moving = {
       versions: seenAt(edited?.versionId),
-      reads: [b],
       edits: [{ op: "moveCase", caseId: one?.caseId, taskId: b?.taskId }],
     };
     completed(await workspace.save(moving));

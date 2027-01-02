@@ -14,7 +14,7 @@ test("a task's page opens a new workflow for the task by its ID, which it keeps 
   const task = savedTask();
   const session = sessionOf(task);
   const { values } = session.snapshot().edits.mine;
-  const linked = { tasks: new Map([[task.taskId, task]]), connections: [] };
+  const linked = { tasks: new Map([[task.taskId, task]]), connections: [], builtins: [] };
   const row = taskRow(entryOf(task, linked), [], undefined, []);
   const faults = { found: [], isStale: false } as unknown as Parameters<typeof TaskOverview>[0]["view"]["faults"];
   const view = {

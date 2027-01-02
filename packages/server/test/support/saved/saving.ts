@@ -1,16 +1,17 @@
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import { acceptSave, issueSaveWindow } from "../../../src/saved/commands/accept.js";
-import type { Edit, SaveRequest } from "../../../src/saved/commands/request.js";
+import type { SaveRequest } from "../../../src/saved/commands/request.js";
 import type { ObjectId, VersionId } from "../../../src/saved/identity/ids.js";
 import { BodyReader } from "../../../src/saved/input/reader.js";
 import type { LinkedBinding } from "../../../src/saved/link/target.js";
-import { caseDigest, encodeCase, encodeTask, type StoredCase, taskDigest } from "../../../src/saved/save/authored.js";
+import { caseDigest, type CaseFields, encodeCase, encodeTask, taskDigest } from "../../../src/saved/save/authored.js";
 import type { SavedMembers } from "../../../src/saved/save/membership.js";
 import type { Observed } from "../../../src/saved/save/observed.js";
 import { prepareSave } from "../../../src/saved/save/prepare.js";
 import { fakeKey } from "../fake-key.js";
 
 import { producer } from "./body-streams.js";
+import { byIds } from "./by-name.js";
 import { plainContract } from "./contract.js";
 import { observedAt, saveBreakingCaller } from "./examples.js";
 
@@ -28,7 +29,7 @@ export type Sent = Partial<Omit<SaveRequest, "edits">> & { readonly edits: reado
 export function requestText(sent: Sent) {
   const { request } = saveBreakingCaller;
   const requestId = requestIdOf(requestWindow, "nonce-1");
-  return JSON.stringify({ ...request, requestId, versions: [], reads: [], ...sent });
+  return JSON.stringify({ ...request, requestId, versions: [], ...sent });
 }
 
 export const accept = (body: string, by = authority) =>
@@ -62,7 +63,7 @@ interface CaseGiven {
   readonly version?: string;
   readonly inputText?: string;
   readonly expectedOutputText?: string;
-  readonly fixtures?: StoredCase["fixtures"];
+  readonly fixtures?: CaseFields["fixtures"];
 }
 
 interface SetGiven {
@@ -118,10 +119,12 @@ export function savedOver(observed: Observed, { members, newTasks, newCases }: P
 
 type Prepared = Extract<ReturnType<typeof prepareSave>, { state: "prepared" }>;
 
-export const prepare = async (sent: Sent, observed: Observed) => prepareSave(await accept(requestText(sent)), observed);
+/** The edits are as `byIds` takes them. */
+export const prepare = async ({ edits, ...sent }: Sent, observed: Observed) =>
+  prepareSave(await accept(requestText({ ...sent, edits: byIds(edits, observed.context) })), observed);
 
 /** What comes of edits that fit. */
-export async function prepared(sent: Omit<Sent, "edits"> & { readonly edits: readonly Edit[] }, observed: Observed) {
+export async function prepared(sent: Sent, observed: Observed) {
   const preparation = await prepare(sent, observed);
   if (preparation.state !== "prepared") {
     throw new Error("Not prepared: " + JSON.stringify(preparation.failed));

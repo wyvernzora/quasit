@@ -7,8 +7,7 @@ import type { ToolBinding } from "@quasit/core";
 import { authoredDigest, executionDigest, productsDigest } from "../../../src/saved/identity/digest.js";
 import type { Digest, ObjectId, VersionId } from "../../../src/saved/identity/ids.js";
 import { projectSet } from "../../../src/saved/link/project.js";
-import { linkSet } from "../../../src/saved/link/resolve.js";
-import type { Link } from "../../../src/saved/link/target.js";
+import type { Target } from "../../../src/saved/link/target.js";
 import { subjectParts } from "../../support/saved/subjects.js";
 
 const pinned: Omit<ToolBinding, "target" | "revision"> = {
@@ -18,18 +17,23 @@ const pinned: Omit<ToolBinding, "target" | "revision"> = {
 };
 const written = ["description: Made up", "export default 1"];
 
+const target = { kind: "builtin", id: "get" as ObjectId } as const;
+
 /** A task that binds the built-in `kv/get` as given, projected. */
 function projected(binding = pinned, parts = written, product = "0".repeat(64)) {
   const task = {
     id: "a" as ObjectId,
     version: "v1" as VersionId,
     name: "main",
-    parts: parts.map(part => Buffer.from(part)),
     product: product as Digest,
-    tools: [{ ...binding, link: { select: "kv/get" } }],
+    authored: authoredDigest(
+      parts.map(part => Buffer.from(part)),
+      [{ ...binding, target }],
+    ),
+    tools: [{ ...binding, target }],
   };
   const builtins = [{ id: "get" as ObjectId, name: "kv/get" }];
-  const [projection] = projectSet(linkSet({ tasks: [task], builtins, connections: [] }));
+  const [projection] = projectSet({ tasks: [task], builtins, connections: [] });
   if (projection?.state !== "whole") {
     throw new Error("Expected a whole projection");
   }
@@ -57,8 +61,7 @@ it("where one authored part ends is part of what was authored", () => {
   expect(moved.execution).not.toBe(projected().execution);
 });
 
-const linked = (target: Link["target"], spelling = "x/y", alias = "call") =>
-  authoredDigest([], [{ alias, link: { spelling, target } }]);
+const linked = (to: Target) => authoredDigest([], [{ alias: "call", target: to }]);
 const id = (text: string) => text as ObjectId;
 const remote = { kind: "connection", id: id("one"), tool: "list" } as const;
 

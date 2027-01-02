@@ -4,13 +4,13 @@ import type { CheckEvidence } from "../check/run/evidence.js";
 import { reached } from "../check/scope.js";
 import type { CheckSubject } from "../check/subject.js";
 import type { ObjectId } from "../identity/ids.js";
-import type { LinkedBinding, Target } from "../link/target.js";
+import type { Target } from "../link/target.js";
 import type { TaskFields } from "../save/authored.js";
 import { membershipDigest } from "../save/membership.js";
 
 import { RunRefusal } from "./refusal.js";
 
-export type WrittenTask = TaskFields<LinkedBinding>;
+export type WrittenTask = TaskFields;
 
 /** What is stored of the selection of a run. */
 export interface StoredSelection {
@@ -72,15 +72,11 @@ function nameOf(target: Target, { isLive, byId }: Names, admitted = "") {
   return name + toolName;
 }
 
-/** Leaves out a binding that leads nowhere, with which no run is admitted. */
 const bindingsOf = ({ tools }: WrittenTask, names: Names, admitted: readonly SelectedBinding[]): SelectedBinding[] =>
-  tools.flatMap(({ alias, link: { target } }, index) => {
-    if (target.kind === "unresolved") {
-      return [];
-    }
+  tools.map(({ alias, target }, index) => {
     const name = nameOf(target, names, admitted[index]?.name);
     // Only the admission knows what a test asked to call. A live run is admitted with nothing that it may not.
-    return [{ alias, target, name, allowed: names.isLive || (admitted[index]?.allowed ?? false) }];
+    return { alias, target, name, allowed: names.isLive || (admitted[index]?.allowed ?? false) };
   });
 
 function tasksOf(selectors: RunSelectors, { evidence, written }: StoredSelection): SelectedTask[] {

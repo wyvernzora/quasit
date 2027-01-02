@@ -22,8 +22,8 @@ test("a task is saved, the draft moves and its check ends, and nothing is publis
   const source = "export default () => ({ done: true });\n";
   const schema = '{"type":"object"}';
   const contract = { description: "Ends", inputSchemaText: schema, outputSchemaText: schema };
-  const edits = [{ op: "createTask" as const, name: "plain", source, ...contract }];
-  const saved = await saveEdits("create", { edits, versions: [], reads: [], absentNames: ["plain"] });
+  const edits = [{ op: "createTask" as const, taskId: crypto.randomUUID(), name: "plain", source, ...contract }];
+  const saved = await saveEdits("create", { edits, versions: [] });
   expect(saved).toMatchObject({ state: "completed", answer: { result: { tasks: [{ name: "plain" }] } } });
   await vi.waitFor(() => {
     const now = workspace.snapshot().value;
@@ -41,42 +41,6 @@ test("a task is saved, the draft moves and its check ends, and nothing is publis
   }
 });
 
-test("a save that rests on a name which moved since its author looked is refused", { timeout: 60_000 }, async () => {
-  const { via } = await openedConsole();
-  const { saveEdits } = await import("../../packages/web/src/saved/command.js");
-  const { draft } = await import("../../packages/web/src/saved/members.js");
-  const { refreshWorkspace } = await import("../../packages/web/src/saved/workspace.js");
-  const source = "export default () => 1;\n";
-  const createTask = (name: string) => ({ op: "createTask" as const, name, source });
-  const { tasks } = await savedBy(via, [createTask("foo"), createTask("other")]);
-  const stop = draft.subscribe(() => undefined);
-  const shown = (...names: string[]) =>
-    vi.waitFor(() => {
-      const { value } = draft.snapshot();
-      expect([...(value?.tasks.values() ?? [])].map(({ name }) => name).sort()).toEqual(names);
-      const foo = [...(value?.tasks.values() ?? [])].find(({ name }) => name === "foo") ?? expect.fail();
-      return { taskId: foo.taskId, versionId: foo.versionId };
-    }, 10_000);
-  const seen = await shown("foo", "other");
-
-  const renames = tasks.map(({ name, taskId }) => ({ op: "renameTask", taskId, name: name === "foo" ? "old" : "foo" }));
-  await savedBy(
-    via,
-    renames,
-    tasks.map(({ taskId, versionId }) => ({ taskId, versionId })),
-  );
-  await refreshWorkspace();
-  const moved = await shown("foo", "old");
-  const caller = { ...createTask("caller"), tools: [{ alias: "foo", select: "foo" }] };
-  const edits = { edits: [caller], versions: [], absentNames: ["caller"] };
-  expect(await saveEdits("create", { ...edits, reads: [seen] })).toMatchObject({
-    state: "refused",
-    error: { details: { reason: "stale", failed: { precondition: "read", taskId: seen.taskId } } },
-  });
-  expect(await saveEdits("create", { ...edits, reads: [moved] })).toMatchObject({ state: "completed" });
-  stop();
-});
-
 type Edits = Parameters<typeof saveEdits>[1];
 /** The task as `draft` shows it, and its case as its author saw it. */
 interface Shown {
@@ -90,13 +54,16 @@ const elsewhere = {
     versions: [seenCase],
     edits: [{ op: "editCase", caseId: seenCase.caseId, inputText: "[]" }],
   }),
-  "a new case of it": ({ task: { taskId, versionId } }: Shown): Partial<Edits> => ({
-    reads: [{ taskId, versionId }],
+  "a new case of it": ({ task: { taskId } }: Shown): Partial<Edits> => ({
     edits: [{ op: "createCase", taskId, name: "two", inputText: "{}" }],
   }),
-  "a caller that newly chooses it": ({ task: { taskId, versionId, name } }: Shown): Partial<Edits> => ({
-    reads: [{ taskId, versionId }],
-    edits: [{ op: "createTask", name: "caller", source: "", tools: [{ alias: "called", select: name }] }],
+  "a caller that newly chooses it": ({ task: { taskId } }: Shown): Partial<Edits> => ({
+    edits: [
+      {
+        ...{ op: "createTask", taskId: crypto.randomUUID(), name: "caller", source: "" },
+        tools: [{ alias: "called", target: { kind: "task", id: taskId } }],
+      },
+    ],
   }),
 };
 
@@ -119,7 +86,7 @@ async function typedPage(place: keyof typeof elsewhere) {
   const told: (readonly [place: string, state: string | undefined])[] = [];
   const type = (name: string, editsNow: () => Partial<Edits>) => {
     const takeBack = setPending(name, async () => {
-      const edits = { edits: [], versions: [], reads: [], absentNames: [], ...editsNow() };
+      const edits = { edits: [], versions: [], ...editsNow() };
       const settled = await command.saveEdits(name, edits);
       told.push([name, settled?.state]);
       if (settled?.state === "completed") {

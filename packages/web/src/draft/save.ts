@@ -11,7 +11,7 @@ export const failedPrecondition = (error: unknown): string | undefined =>
 
 /** Whether a save was refused as what it edits, names or leads to is not as its author saw it. */
 export const isOutrun = (error: unknown) =>
-  ["version", "read", "absentName", "unchanged"].includes(failedPrecondition(error) ?? "");
+  ["version", "absentName", "unchanged"].includes(failedPrecondition(error) ?? "");
 
 /** Answers once `work` has ended, or once nobody knows what came of the command that it sends as `action`. */
 export async function endedOrUnknown(action: string, work: Promise<unknown>) {

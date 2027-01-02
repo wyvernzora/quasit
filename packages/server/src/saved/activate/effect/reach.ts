@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 
 import type { Executable } from "../../changes/workflow.js";
-import type { LinkedBinding } from "../../link/target.js";
 
 import { accessFault, type AccessFault, isGranted } from "./access.js";
 import type { Situation } from "./situation.js";
@@ -64,7 +63,7 @@ function stepOf(situation: Situation, id: string): Step {
   if (!task) {
     return { calls: [], used: [], blockers: [blocked("unknown_task")] };
   }
-  const targets = (task.tools ?? []).map(({ link }: LinkedBinding) => link.target);
+  const targets = (task.tools ?? []).map(({ target }) => target);
   const used = targets.flatMap(target =>
     target.kind === "connection" ? [{ connectionId: target.id, tool: target.tool }] : [],
   );
@@ -73,7 +72,7 @@ function stepOf(situation: Situation, id: string): Step {
   if (!situation.projections) {
     own.push(blocked("ambiguous_name"));
   }
-  if (isUnresolved(situation, id)) {
+  if (lacksBuiltin(situation, id)) {
     own.push(blocked("broken_link"));
   }
   return {
@@ -83,13 +82,10 @@ function stepOf(situation: Situation, id: string): Step {
   };
 }
 
-/** Whether a link leads to nothing, or to a built-in tool that is gone. What else is gone is told of by itself. */
-function isUnresolved({ projections }: Situation, id: string) {
+/** Whether a link leads to a built-in tool that is gone. What else is gone is told of by itself. */
+function lacksBuiltin({ projections }: Situation, id: string) {
   const projection = projections?.get(id);
-  return (
-    projection?.state === "broken" &&
-    projection.broken.some(({ link: { target } }) => target.kind === "unresolved" || target.kind === "builtin")
-  );
+  return projection?.state === "broken" && projection.broken.some(({ target }) => target.kind === "builtin");
 }
 
 /** Each value once, by what it says. */

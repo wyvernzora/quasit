@@ -5613,8 +5613,7 @@
         "additionalProperties": false,
         "required": [
           "taskIds",
-          "caseIds",
-          "names"
+          "caseIds"
         ],
         "properties": {
           "activationId": {
@@ -5647,14 +5646,6 @@
           "caseIds": {
             "type": "array",
             "description": "Test cases to read whole.",
-            "maxItems": 200,
-            "items": {
-              "$ref": "#/components/schemas/SavedId"
-            }
-          },
-          "names": {
-            "type": "array",
-            "description": "Names of tasks to look for.",
             "maxItems": 200,
             "items": {
               "$ref": "#/components/schemas/SavedId"
@@ -5695,8 +5686,7 @@
           "requestWindow",
           "snapshotId",
           "tasks",
-          "cases",
-          "absentNames"
+          "cases"
         ],
         "properties": {
           "heads": {
@@ -5724,13 +5714,6 @@
             "description": "Those of `caseIds` that the set has, in no order.",
             "items": {
               "$ref": "#/components/schemas/SavedCase"
-            }
-          },
-          "absentNames": {
-            "type": "array",
-            "description": "Those of `names` that no task of the set has.",
-            "items": {
-              "$ref": "#/components/schemas/SavedId"
             }
           }
         }
@@ -5881,15 +5864,16 @@
         "additionalProperties": false,
         "required": [
           "alias",
-          "link"
+          "target"
         ],
         "properties": {
           "alias": {
             "type": "string",
-            "description": "What the task calls the tool."
+            "description": "What the task calls the tool.",
+            "pattern": "^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$"
           },
-          "link": {
-            "$ref": "#/components/schemas/SavedLink"
+          "target": {
+            "$ref": "#/components/schemas/SavedTarget"
           },
           "expected": {
             "$ref": "#/components/schemas/ToolInterface",
@@ -5923,46 +5907,6 @@
         "type": "object",
         "description": "Members of the input that the author sets, which the task cannot set itself.",
         "additionalProperties": true
-      },
-      "SavedLink": {
-        "type": "object",
-        "description": "What a tool or an answer of a case leads to. The name is the one that its author chose by, and nothing looks it up again.\n",
-        "additionalProperties": false,
-        "required": [
-          "spelling",
-          "target"
-        ],
-        "properties": {
-          "spelling": {
-            "type": "string"
-          },
-          "target": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "kind"
-            ],
-            "properties": {
-              "kind": {
-                "type": "string",
-                "enum": [
-                  "task",
-                  "builtin",
-                  "connection",
-                  "unresolved"
-                ]
-              },
-              "id": {
-                "$ref": "#/components/schemas/SavedId",
-                "description": "Of the task, the server's own tool or the connection."
-              },
-              "tool": {
-                "type": "string",
-                "description": "Which tool of the connection."
-              }
-            }
-          }
-        }
       },
       "SavedCase": {
         "type": "object",
@@ -6005,33 +5949,7 @@
             "type": "array",
             "description": "Answers that stand in for calls.",
             "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "kind",
-                "link",
-                "outputText"
-              ],
-              "properties": {
-                "kind": {
-                  "type": "string",
-                  "description": "A recorded answer is for the one input in `inputText`. A mock is for any other.\n",
-                  "enum": [
-                    "recorded",
-                    "mock"
-                  ]
-                },
-                "link": {
-                  "$ref": "#/components/schemas/SavedLink"
-                },
-                "inputText": {
-                  "type": "string",
-                  "description": "Of a recorded answer only."
-                },
-                "outputText": {
-                  "type": "string"
-                }
-              }
+              "$ref": "#/components/schemas/CaseFixture"
             }
           }
         }
@@ -7112,8 +7030,6 @@
           "draftSeq",
           "codeSeq",
           "versions",
-          "reads",
-          "absentNames",
           "edits"
         ],
         "properties": {
@@ -7138,20 +7054,6 @@
             "description": "The version that was seen of each member that is edited.",
             "items": {
               "$ref": "#/components/schemas/SavedOriginal"
-            }
-          },
-          "reads": {
-            "type": "array",
-            "description": "The version that was seen of each other member that the edits rest on.",
-            "items": {
-              "$ref": "#/components/schemas/SavedOriginal"
-            }
-          },
-          "absentNames": {
-            "type": "array",
-            "description": "Names that no task had.",
-            "items": {
-              "$ref": "#/components/schemas/SavedId"
             }
           },
           "edits": {
@@ -7261,6 +7163,7 @@
         "additionalProperties": false,
         "required": [
           "op",
+          "taskId",
           "name",
           "source"
         ],
@@ -7268,6 +7171,9 @@
           "op": {
             "type": "string",
             "const": "createTask"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/NewId"
           },
           "name": {
             "$ref": "#/components/schemas/SavedId",
@@ -7297,10 +7203,15 @@
           "tools": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ToolEdit"
+              "$ref": "#/components/schemas/SavedTool"
             }
           }
         }
+      },
+      "NewId": {
+        "type": "string",
+        "description": "A UUID in lower case, made by the sender, that nothing has had.",
+        "pattern": "^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$"
       },
       "EditTaskEdit": {
         "type": "object",
@@ -7343,7 +7254,7 @@
           "tools": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ToolEdit"
+              "$ref": "#/components/schemas/SavedTool"
             }
           }
         }
@@ -7476,30 +7387,9 @@
         "additionalProperties": false,
         "required": [
           "op",
+          "taskId",
           "name",
           "inputText"
-        ],
-        "oneOf": [
-          {
-            "required": [
-              "taskId"
-            ],
-            "properties": {
-              "taskId": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          },
-          {
-            "required": [
-              "taskName"
-            ],
-            "properties": {
-              "taskName": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          }
         ],
         "properties": {
           "op": {
@@ -7509,10 +7399,6 @@
           "taskId": {
             "$ref": "#/components/schemas/SavedId",
             "description": "The task that owns the case from now on."
-          },
-          "taskName": {
-            "$ref": "#/components/schemas/SavedId",
-            "description": "The name of an owner that the same request creates, in place of its ID."
           },
           "name": {
             "$ref": "#/components/schemas/CaseName"
@@ -7528,7 +7414,7 @@
             "description": "The whole list.",
             "maxItems": 1000,
             "items": {
-              "$ref": "#/components/schemas/FixtureEdit"
+              "$ref": "#/components/schemas/CaseFixture"
             }
           }
         }
@@ -7565,7 +7451,7 @@
             "description": "The whole list.",
             "maxItems": 1000,
             "items": {
-              "$ref": "#/components/schemas/FixtureEdit"
+              "$ref": "#/components/schemas/CaseFixture"
             }
           }
         }
@@ -7598,29 +7484,8 @@
         "additionalProperties": false,
         "required": [
           "op",
-          "caseId"
-        ],
-        "oneOf": [
-          {
-            "required": [
-              "taskId"
-            ],
-            "properties": {
-              "taskId": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          },
-          {
-            "required": [
-              "taskName"
-            ],
-            "properties": {
-              "taskName": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          }
+          "caseId",
+          "taskId"
         ],
         "properties": {
           "op": {
@@ -7633,10 +7498,6 @@
           "taskId": {
             "$ref": "#/components/schemas/SavedId",
             "description": "The task that owns the case from now on."
-          },
-          "taskName": {
-            "$ref": "#/components/schemas/SavedId",
-            "description": "The name of an owner that the same request creates, in place of its ID."
           }
         }
       },
@@ -7728,112 +7589,38 @@
         "maxLength": 120,
         "pattern": "^(?=[^]*\\S)[^\\p{Cc}]+$"
       },
-      "ToolEdit": {
-        "type": "object",
-        "description": "A tool that a task has. `select` chooses what has this name now. `retain` keeps what the tool of this alias led to in the version that was seen.\n",
-        "additionalProperties": false,
-        "required": [
-          "alias"
-        ],
-        "oneOf": [
-          {
-            "required": [
-              "select"
-            ],
-            "properties": {
-              "select": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          },
-          {
-            "required": [
-              "retain"
-            ],
-            "properties": {
-              "retain": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          }
-        ],
-        "properties": {
-          "alias": {
-            "type": "string",
-            "pattern": "^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$"
-          },
-          "select": {
-            "$ref": "#/components/schemas/SavedId"
-          },
-          "retain": {
-            "$ref": "#/components/schemas/SavedId"
-          },
-          "expected": {
-            "$ref": "#/components/schemas/ToolInterface"
-          },
-          "with": {
-            "$ref": "#/components/schemas/PinnedInput"
-          }
-        }
-      },
-      "FixtureEdit": {
+      "CaseFixture": {
         "type": "object",
         "description": "An answer that stands in for calls, with the members that its `kind` names.",
         "oneOf": [
           {
-            "$ref": "#/components/schemas/RecordedEdit"
+            "$ref": "#/components/schemas/RecordedFixture"
           },
           {
-            "$ref": "#/components/schemas/MockEdit"
+            "$ref": "#/components/schemas/MockFixture"
           }
         ],
         "discriminator": {
           "propertyName": "kind"
         }
       },
-      "RecordedEdit": {
+      "RecordedFixture": {
         "type": "object",
         "description": "An answer to this very input.",
         "additionalProperties": false,
         "required": [
           "kind",
+          "target",
           "inputText",
           "outputText"
-        ],
-        "oneOf": [
-          {
-            "required": [
-              "select"
-            ],
-            "properties": {
-              "select": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          },
-          {
-            "required": [
-              "retain"
-            ],
-            "properties": {
-              "retain": {
-                "$ref": "#/components/schemas/FixturePlace"
-              }
-            }
-          }
         ],
         "properties": {
           "kind": {
             "type": "string",
             "const": "recorded"
           },
-          "select": {
-            "$ref": "#/components/schemas/SavedId",
-            "description": "Stands in for what has this name now."
-          },
-          "retain": {
-            "$ref": "#/components/schemas/FixturePlace",
-            "description": "Stands in for what the fixture at this place did in the version that was seen."
+          "target": {
+            "$ref": "#/components/schemas/SavedTarget"
           },
           "inputText": {
             "type": "string"
@@ -7843,58 +7630,27 @@
           }
         }
       },
-      "MockEdit": {
+      "MockFixture": {
         "type": "object",
         "description": "An answer to any input that has none recorded.",
         "additionalProperties": false,
         "required": [
           "kind",
+          "target",
           "outputText"
-        ],
-        "oneOf": [
-          {
-            "required": [
-              "select"
-            ],
-            "properties": {
-              "select": {
-                "$ref": "#/components/schemas/SavedId"
-              }
-            }
-          },
-          {
-            "required": [
-              "retain"
-            ],
-            "properties": {
-              "retain": {
-                "$ref": "#/components/schemas/FixturePlace"
-              }
-            }
-          }
         ],
         "properties": {
           "kind": {
             "type": "string",
             "const": "mock"
           },
-          "select": {
-            "$ref": "#/components/schemas/SavedId",
-            "description": "Stands in for what has this name now."
-          },
-          "retain": {
-            "$ref": "#/components/schemas/FixturePlace",
-            "description": "Stands in for what the fixture at this place did in the version that was seen."
+          "target": {
+            "$ref": "#/components/schemas/SavedTarget"
           },
           "outputText": {
             "type": "string"
           }
         }
-      },
-      "FixturePlace": {
-        "type": "integer",
-        "minimum": 0,
-        "maximum": 999
       },
       "SaveCompleted": {
         "type": "object",
@@ -8140,7 +7896,7 @@
         "properties": {
           "precondition": {
             "type": "string",
-            "description": "A head, or the `version` of a member that is edited, `read` or live. `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again.\n",
+            "description": "A head, or the `version` of a member that is edited, or the one that is live. `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again.\n",
             "enum": [
               "draftSeq",
               "codeSeq",
@@ -8148,7 +7904,6 @@
               "liveId",
               "ownerGeneration",
               "version",
-              "read",
               "liveVersion",
               "absentName",
               "absentCaseName",
@@ -8249,7 +8004,7 @@
               "unlisted",
               "unconfirmed",
               "inexact_number",
-              "unknown_task",
+              "used_id",
               "ownerless",
               "reserved_name",
               "installation",
@@ -8864,7 +8619,8 @@
           },
           "tool": {
             "type": "string",
-            "minLength": 1
+            "description": "Not `*`, and without `/*` at its end.",
+            "pattern": "^(?!(?:[^]*/)?\\*$)[^]+$"
           }
         }
       },
@@ -10234,6 +9990,7 @@
           "settingsId",
           "workflows",
           "connections",
+          "builtins",
           "server",
           "secrets",
           "installation"
@@ -10262,6 +10019,26 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/LiveConnection"
+            }
+          },
+          "builtins": {
+            "type": "array",
+            "description": "The server's own tools, for the names of what tasks link to.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/SavedId"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
             }
           },
           "server": {

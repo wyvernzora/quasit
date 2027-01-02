@@ -95,7 +95,7 @@ const nothing = { mocks: new Map<never, never>(), allowances: new Map<never, nev
 async function mockedTest({ taskId, draft }: Opened): Promise<Typed> {
   const { targetKey } = await import("../../packages/web/src/draft/task-values.js");
   const { tools = [] } = draft.snapshot().value?.tasks.get(taskId) ?? {};
-  const [send = "", rank = ""] = tools.map(tool => targetKey(tool.link));
+  const [send = "", rank = ""] = tools.map(tool => targetKey(tool.target));
   const answers = [[send, '{"ok":"yes"}'] as const, [rank, '{"level":"high"}'] as const];
   const modes = new Map(answers.map(([id]) => [id, "mocked"] as const));
   return { ...nothing, input: '{"to":"Ada"}', modes, mocks: new Map(answers) };
@@ -105,8 +105,9 @@ async function mockedTest({ taskId, draft }: Opened): Promise<Typed> {
 async function openedCase(version: Awaited<ReturnType<Opened["caseNamed"]>>): Promise<Typed> {
   const { readCases } = await import("../../packages/web/src/saved/members.js");
   const { caseSource } = await import("../../packages/web/src/cases/source.js");
+  const { linkedNow } = await import("../../packages/web/src/tasks/linked.js");
   const [whole = expect.fail("The case is not read")] = await readCases([version]);
-  const source = caseSource(whole);
+  const source = caseSource(whole, linkedNow());
   const modes = new Map(source.recorded.map(({ id = "" }) => [id, "pinned"] as const));
   return { ...nothing, input: JSON.stringify(source.input), modes, source };
 }

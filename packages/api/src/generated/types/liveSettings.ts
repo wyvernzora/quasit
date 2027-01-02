@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { LiveConnection } from './liveConnection.js';
+import type { LiveSettingsBuiltinsItem } from './liveSettingsBuiltinsItem.js';
 import type { LiveSettingsInstallation } from './liveSettingsInstallation.js';
 import type { LiveWorkflow } from './liveWorkflow.js';
 import type { RequestWindow } from './requestWindow.js';
@@ -23,6 +24,8 @@ export interface LiveSettings {
   settingsId: SavedId;
   workflows: LiveWorkflow[];
   connections: LiveConnection[];
+  /** The server's own tools, for the names of what tasks link to. */
+  builtins: LiveSettingsBuiltinsItem[];
   server: RunRules;
   /** The names that a value is kept under, whether or not a connection uses it. */
   secrets: string[];

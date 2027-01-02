@@ -23,6 +23,4 @@ export interface SelectionRead {
   tasks: SavedTask[];
   /** Those of `caseIds` that the set has, in no order. */
   cases: SavedCase[];
-  /** Those of `names` that no task of the set has. */
-  absentNames: SavedId[];
 }

@@ -6,6 +6,7 @@ import type { Asked } from "../../../src/task/test-panel/call-paths.js";
 import type { Typed } from "../../../src/task/test-panel/run.js";
 import { refusal } from "../../support/saved-api.js";
 import { draftServer } from "../../support/saved-draft.js";
+import { connectionOf, settingsOf } from "../../support/settings-api.js";
 import { byTarget, entry, idOf, tools } from "../../support/task-code.js";
 
 beforeEach(() => {
@@ -46,6 +47,10 @@ function testServer(server: ReturnType<typeof draftServer>) {
   const completed = ({ requestId }: Pick<Started, "requestId">) =>
     Response.json({ state: "completed", requestId, result: { runId: "r1" }, heads: server.heads });
   const answers: Record<string, (body: string) => Response | Promise<Response>> = {
+    "/v2/settings": () =>
+      Response.json(
+        settingsOf({ heads: server.heads, connections: [connectionOf({ connectionId: "crm-id", name: "crm" })] }),
+      ),
     "/v2/tools": () => Response.json(next.tools),
     "/v2/checks/test": async body => {
       checks.push(JSON.parse(body) as Checked);
@@ -90,7 +95,9 @@ async function openedPanel(task: SavedTask, ...others: SavedTask[]) {
   const { startTest } = await import("../../../src/task/test-panel/start.js");
   const { leavePanel, testsOf } = await import("../../../src/task/test-panel/store.js");
   const { readTools } = await import("../../../src/task/grant-tool/tools.js");
+  const { settings } = await import("../../../src/saved/settings.js");
   draft.subscribe(() => undefined);
+  settings.subscribe(() => undefined);
   await vi.advanceTimersByTimeAsync(100);
   const { taskId } = task;
   const typed: { now: Typed } = {

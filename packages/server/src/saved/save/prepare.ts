@@ -58,6 +58,6 @@ export function prepareSave(command: SaveCommand, observed: Observed): SavePrepa
     draftId: snapshotIdOf(command.idSeed, digest),
     membershipDigest: digest,
     isChanged: digest !== membershipDigest(before),
-    guarded: guardedIdentities({ request, before, after: members, proposed }),
+    guarded: guardedIdentities({ request, before, after: members }),
   };
 }

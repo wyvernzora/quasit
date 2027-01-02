@@ -21,12 +21,12 @@ export function refuseUnopened(tasks: readonly SelectedTask[]) {
   }
 }
 
-/** The tools of a task in its own order, each leading to what its link led to when the run was admitted. */
+/** The tools of a task in its own order, each under the name that its target had when the run was admitted. */
 function toolsOf({ selected, written }: ProvenTask): ToolBinding[] {
   const names = new Map(selected.bindings.map(({ alias, name }) => [alias, name]));
-  return written.tools.flatMap(({ link, ...binding }) => {
+  return written.tools.flatMap(binding => {
     const target = names.get(binding.alias);
-    return link.target.kind === "unresolved" || target === undefined ? [] : [{ ...binding, target }];
+    return target === undefined ? [] : [{ ...binding, target }];
   });
 }
 

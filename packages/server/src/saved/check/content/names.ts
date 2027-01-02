@@ -5,7 +5,7 @@ import { currentName, refuseConnectionNames, type SetNames, setNames } from "../
 import type { LinkedBinding, Target } from "../../link/target.js";
 import type { CheckFinding } from "../result.js";
 
-import type { TaskNotes } from "./notes.js";
+import { type TaskNotes, toldTarget } from "./notes.js";
 
 /** A binding under the name that its target has in the snapshot. */
 export interface NamedBinding {
@@ -46,8 +46,7 @@ export function namesOf(set: LinkableSet, found: CheckFinding[]) {
 
 /** Nothing for a link that leads nowhere, which is noted. */
 function namedBinding(names: SetNames, linked: LinkedBinding, notes: TaskNotes): NamedBinding | undefined {
-  const { link, ...rest } = linked;
-  const { target } = link;
+  const { target, ...rest } = linked;
   const { alias } = rest;
   const fault = (code: string, message: string) => {
     notes.findings.push({ code, message, field: "tools", alias });
@@ -57,8 +56,8 @@ function namedBinding(names: SetNames, linked: LinkedBinding, notes: TaskNotes):
     fault("ambiguous_name", "The name of what this binding leads to means something else");
     return undefined;
   }
-  if (target.kind === "unresolved" || name === undefined) {
-    fault("broken_link", "What this binding leads to is not there");
+  if (name === undefined) {
+    fault("broken_link", `What this binding leads to is not there: ${toldTarget(target)}`);
     return undefined;
   }
   return { binding: { ...rest, target: name }, target };

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 
 import { isClean, isSound } from "../../../../src/saved/check/result.js";
-import type { StoredCase } from "../../../../src/saved/save/authored.js";
+import type { CaseFields } from "../../../../src/saved/save/authored.js";
 import { check, checkJob, verdicts } from "../../../support/saved/reports.js";
 import { id } from "../../../support/saved/saving.js";
 import { testOf } from "../../../support/saved/subjects.js";
@@ -29,12 +29,16 @@ const caller: GivenTask = {
   output: objectOf({ done: "boolean" }),
   tools: [toolCall("c1", "send", { expected: mail })],
 };
-type Fixture = StoredCase["fixtures"][number];
-const toMail = { spelling: "", target: { kind: "connection", id: id("c1"), tool: "send" } } as const;
-const mock = (outputText: string, link: Fixture["link"] = toMail): Fixture => ({ kind: "mock", link, outputText });
+type Fixture = CaseFields["fixtures"][number];
+const toMail = { kind: "connection", id: id("c1"), tool: "send" } as const;
+const mock = (outputText: string, target: Fixture["target"] = toMail): Fixture => ({
+  kind: "mock",
+  target,
+  outputText,
+});
 const recorded = (inputText: string, outputText = '{"sent":true}'): Fixture => ({
   kind: "recorded",
-  link: toMail,
+  target: toMail,
   inputText,
   outputText,
 });
@@ -105,10 +109,7 @@ it.each<[string, Partial<GivenCase>, object]>([
   [
     "an answer for what is gone",
     {
-      fixtures: [
-        ...(whole.fixtures ?? []),
-        mock("{}", { spelling: "secret", target: { kind: "task", id: id("gone") } }),
-      ],
+      fixtures: [...(whole.fixtures ?? []), mock("{}", { kind: "task", id: id("gone") })],
     },
     { code: "broken_target", field: "fixtures", fixture: 1 },
   ],
@@ -125,8 +126,8 @@ it("an answer in place of a task is held to what that task gives now", async () 
     a: { ...caller, source: calls, tools: [taskCall("b")] },
     b: { input: mail.input, ...(output && { output }), source: "export default () => ({ sent: true });\n" },
   });
-  const link = { spelling: "", target: { kind: "task", id: id("b") } } as const;
-  const fixtures = [mock('{"sent":true}', link)];
+  const target = { kind: "task", id: id("b") } as const;
+  const fixtures = [mock('{"sent":true}', target)];
   expect(isClean(await reportOn({ fixtures }, tasks(mail.output)))).toBe(true);
   const report = await reportOn({ fixtures }, tasks(objectOf({ sent: "string" })));
   expect(report.cases[0]?.findings).toMatchObject([{ code: "schema_mismatch", fixture: 0 }]);

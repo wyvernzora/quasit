@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import type { Edit } from "../../../src/saved/commands/request.js";
 import { prepareSave } from "../../../src/saved/save/prepare.js";
+import { byIds, taskIdOf } from "../../support/saved/by-name.js";
 import {
   accept,
   caseAt,
@@ -32,7 +32,7 @@ it("moves and renames a case, and rests on both tasks and both names", async () 
     { op: "moveCase", caseId: "c", taskId: id("b") },
     { op: "renameCase", caseId: "c", name: "y" },
   ] as const;
-  const saved = await prepared({ versions: [caseAt("c")], reads: [taskAt("b")], edits }, observe(draft));
+  const saved = await prepared({ versions: [caseAt("c")], edits }, observe(draft));
   expect(saved.members.cases.find(one => one.id === "c")).toMatchObject({ taskId: "b", name: "y" });
   expect(saved.newTasks).toEqual([]);
   expect(saved.guarded.toSorted()).toEqual([
@@ -55,24 +55,10 @@ it("rests on the names that a rename, a creation and a removal of a task give an
   expect(names.toSorted()).toEqual(["one", "three", "two", "uno"]);
 });
 
-it("rests on each read and each absent name that a request lists, though no edit touches them", async () => {
-  const sent = { reads: [taskAt("b"), caseAt("d")], absentNames: ["free"], edits: [create] as const };
-  const { guarded } = await prepared(sent, observe(draft));
-  expect(guarded).toEqual(
-    expect.arrayContaining([
-      ["task", "b"],
-      ["case", "d"],
-      ["task name", "free"],
-    ]),
-  );
-});
-
-it.each<[string, Omit<Sent, "edits">, readonly Edit[]]>([
-  ["edits to what it was", { versions: [caseAt("c")] }, [{ op: "editCase", caseId: "c", inputText: "{}" }]],
-  ["reads", { reads: [caseAt("c")] }, []],
-])("rests on the owner of a case that a request %s, beside another change", async (_does, sent, edits) => {
+it("rests on the owner of a case that is edited to what it was, beside another change", async () => {
   const observed = observe({ ...draft, live: draft });
-  const saved = await prepared({ ...sent, edits: [create, ...edits] }, observed);
+  const edit = { op: "editCase", caseId: "c", inputText: "{}" };
+  const saved = await prepared({ versions: [caseAt("c")], edits: [create, edit] }, observed);
   expect(saved).toMatchObject({ isChanged: true, newCases: [] });
   expect(saved.guarded).toContainEqual(["task", "a"]);
 });
@@ -123,10 +109,10 @@ it("discards the whole draft only as both heads were seen", async () => {
 it.each<[string, Sent, object, object]>([
   ["a newer publication", { edits: [create] }, { heads: { codeSeq: 42n } }, { precondition: "codeSeq", actual: "42" }],
   [
-    "a stale read",
-    { reads: [taskAt("a", "a-v0")], edits: [create] },
+    "another version of a task than the one that was seen",
+    { versions: [taskAt("a", "a-v0")], edits: [create] },
     {},
-    { precondition: "read", taskId: "a", expected: "a-v0", actual: "a-v1" },
+    { precondition: "version", taskId: "a", expected: "a-v0", actual: "a-v1" },
   ],
   [
     "a case to remove that was seen in another version",
@@ -145,7 +131,7 @@ it.each<[string, Sent, object, object]>([
   ],
   [
     "a taken name of a case",
-    { reads: [taskAt("a")], edits: [{ op: "createCase", taskId: "a", name: "x", inputText: "" }] },
+    { edits: [{ op: "createCase", taskId: "a", name: "x", inputText: "" }] },
     {},
     { precondition: "absentCaseName", taskId: "a", name: "x", actual: "c" },
   ],
@@ -154,7 +140,7 @@ it.each<[string, Sent, object, object]>([
 });
 
 it.each([
-  ["two tasks one name", [create, create], "duplicate"],
+  ["two tasks one name", [create, { ...create, taskId: taskIdOf("other") }], "duplicate"],
   [
     "a case to a task that is removed",
     [
@@ -200,7 +186,7 @@ it("prepares one command twice to one whole result, and on a later draft with th
     { op: "createCase", taskName: "three", name: "z", inputText: "{}" },
     { op: "editTask", taskId: "a", source: "edited" },
   ];
-  const command = await accept(requestText({ versions: [taskAt("a")], edits }));
+  const command = await accept(requestText({ versions: [taskAt("a")], edits: byIds(edits) }));
   const first = prepareSave(command, start);
   expect(prepareSave(command, start)).toStrictEqual(first);
 

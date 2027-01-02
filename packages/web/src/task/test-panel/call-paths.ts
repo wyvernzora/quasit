@@ -38,11 +38,9 @@ export const isPrompt = (task: SavedTask | undefined) => task?.driver === "infer
 // each target once, so that every one can be set however many paths reach it.
 export const pathCeiling = 300;
 
-/** What a task may call, each target once. What leads nowhere cannot be set, and the check of the draft tells of it. */
-function targetsOf(tools: Root["tools"], known: Known) {
-  const grants = grantsOf(tools, known).filter(({ tool }) => tool.link.target.kind !== "unresolved");
-  return new Map(grants.map(({ tool, node }) => [targetKey(tool.link), { tool, node }]));
-}
+/** What a task may call, each target once. */
+const targetsOf = (tools: Root["tools"], known: Known) =>
+  new Map(grantsOf(tools, known).map(({ tool, node }) => [targetKey(tool.target), { tool, node }]));
 
 const isMissing = ({ kind, id }: Target, { tasks, connections }: Known["linked"]) =>
   kind === "task"
@@ -63,7 +61,7 @@ export function callPaths(root: Root, known: Known): { readonly rows: readonly C
         cut = true;
         return;
       }
-      const target = tool.link.target as Target;
+      const { target } = tool;
       const task = target.kind === "task" ? known.linked.tasks.get(target.id) : undefined;
       const row: CallPath = {
         ...{ key: parent ? parent.key + " › " + node.target : node.target, id, target, node, task },

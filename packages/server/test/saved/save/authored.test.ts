@@ -5,16 +5,17 @@ import { expect, it } from "vitest";
 import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import {
   caseDigest,
+  type CaseFields,
   decodeCase,
   decodeTask,
   encodeCase,
   encodeTask,
-  type StoredCase,
   taskDigest,
 } from "../../../src/saved/save/authored.js";
 import { encodeFields } from "../../../src/saved/save/fields.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
 import { plainContract } from "../../support/saved/contract.js";
+import { byIds, taskIdOf } from "../../support/saved/by-name.js";
 import { accept, id, observe, plainCase, prepared, requestText } from "../../support/saved/saving.js";
 
 const awkward = '﻿export default () => "$& $1 $$ é😀";\r\n\t\0 \n';
@@ -28,11 +29,11 @@ const contract = {
 } as const;
 const pins = { zone: -0, note: "a\r\n" };
 const tools: LinkedBinding[] = [
-  { alias: "b", link: { spelling: "kv/get", target: { kind: "builtin", id: id("k") } }, with: pins },
-  { alias: "a", link: { spelling: "x/y/z", target: { kind: "connection", id: id("c"), tool: "y/z" } } },
+  { alias: "b", target: { kind: "builtin", id: id("k") }, with: pins },
+  { alias: "a", target: { kind: "connection", id: id("c"), tool: "y/z" } },
   {
     alias: "c",
-    link: { spelling: "gone", target: { kind: "unresolved" } },
+    target: { kind: "task", id: id("gone") },
     expected: { input: { required: ["b", "a"] }, output: {} },
   },
 ];
@@ -47,7 +48,7 @@ it("saves what was written byte for byte, and tells each change of it apart", as
   };
   const edits = [
     { op: "createTask", ...task },
-    { op: "createCase", taskName: "one", name: "signed zero", inputText },
+    { op: "createCase", taskId: taskIdOf("one"), name: "signed zero", inputText },
   ] as const;
   const { newTasks, newCases, diagnostics } = await prepared({ edits }, observe({}));
   const [savedTask] = newTasks;
@@ -61,9 +62,14 @@ it("saves what was written byte for byte, and tells each change of it apart", as
   });
   expect(diagnostics).toEqual([]);
 
-  const caseOf = (text: string) => ({ op: "createCase", taskName: "one", name: "signed zero", inputText: text });
+  const caseOf = (text: string) => ({
+    op: "createCase",
+    taskId: taskIdOf("one"),
+    name: "signed zero",
+    inputText: text,
+  });
   const texts = [inputText, inputText.trim(), inputText.replace("-0", "0"), '{"2":1.0e0,"10":"later\\r\\n","zone":-0}'];
-  const intents = texts.map(async text => accept(requestText({ edits: [edits[0], caseOf(text)] })));
+  const intents = texts.map(async text => accept(requestText({ edits: byIds([edits[0], caseOf(text)]) })));
   const bytes = (await Promise.all(intents)).map(({ receipt }) => Buffer.from(receipt.intent).toString("hex"));
   expect(new Set(bytes).size).toBe(texts.length);
   const digests = texts.map(text =>
@@ -111,17 +117,16 @@ it("reads no bytes but its own, and says nothing of them", () => {
   expect(() => decodeTask(one)).toThrow("A saved version cannot be read");
 });
 
-const link = (target: LinkedBinding["link"]["target"], spelling = "x/y") => ({ spelling, target });
-const answered: StoredCase = {
+const answered: CaseFields = {
   name: "one",
   taskId: id("a"),
   inputText,
   expectedOutputText: ' {"10":-0,"2":1.0}\r\n',
   fixtures: [
-    { kind: "recorded", link: link({ kind: "task", id: id("t") }), inputText: ' { "a":-0 }', outputText: "{}\r\n" },
-    { kind: "recorded", link: link({ kind: "task", id: id("t") }), inputText: "", outputText: "not JSON" },
-    { kind: "mock", link: link({ kind: "connection", id: id("k"), tool: "a/b" }), outputText: '{"\\u0061":1e0}' },
-    { kind: "mock", link: link({ kind: "unresolved" }), outputText: "" },
+    { kind: "recorded", target: { kind: "task", id: id("t") }, inputText: ' { "a":-0 }', outputText: "{}\r\n" },
+    { kind: "recorded", target: { kind: "task", id: id("t") }, inputText: "", outputText: "not JSON" },
+    { kind: "mock", target: { kind: "connection", id: id("k"), tool: "a/b" }, outputText: '{"\\u0061":1e0}' },
+    { kind: "mock", target: { kind: "builtin", id: id("kv/get") }, outputText: "" },
   ],
 };
 
@@ -136,8 +141,8 @@ it("digests every decision about a case", () => {
   if (first?.kind !== "recorded" || !second || third?.kind !== "mock" || !last) {
     throw new Error("Expected four fixtures");
   }
-  const having = (...fixtures: StoredCase["fixtures"]) => ({ ...answered, fixtures });
-  const cases: StoredCase[] = [
+  const having = (...fixtures: CaseFields["fixtures"]) => ({ ...answered, fixtures });
+  const cases: CaseFields[] = [
     answered,
     { ...answered, name: "two" },
     { ...answered, taskId: id("b") },
@@ -149,17 +154,16 @@ it("digests every decision about a case", () => {
     having(second, first, third, last),
     having({ ...first, inputText: '{ "a":0 }' }, second, third, last),
     having({ ...first, outputText: "{}" }, second, third, last),
-    having({ kind: "mock", link: first.link, outputText: first.outputText }, second, third, last),
-    having({ ...first, link: { ...first.link, spelling: "x/z" } }, second, third, last),
-    having({ ...first, link: link({ kind: "task", id: id("u") }) }, second, third, last),
-    having({ ...first, link: link({ kind: "builtin", id: id("t") }) }, second, third, last),
-    having(first, second, { ...third, link: link({ kind: "connection", id: id("k"), tool: "a/c" }) }, last),
+    having({ kind: "mock", target: first.target, outputText: first.outputText }, second, third, last),
+    having({ ...first, target: { kind: "task", id: id("u") } }, second, third, last),
+    having({ ...first, target: { kind: "builtin", id: id("t") } }, second, third, last),
+    having(first, second, { ...third, target: { kind: "connection", id: id("k"), tool: "a/c" } }, last),
   ];
   expect(new Set(cases.map(one => caseDigest(encodeCase(one)))).size).toBe(cases.length);
 });
 
-const tool = ["call", "kv/get", ["builtin", "k"], null, null];
-const written = ["quasit saved task 3", "one", "typescript", "", "{}", ...Object.values(plainContract)];
+const tool = ["call", ["builtin", "k"], null, null];
+const written = ["quasit saved task 4", "one", "typescript", "", "{}", ...Object.values(plainContract)];
 
 it.each<[string, readonly string[]]>([
   ["another form", ["quasit saved task 1", ...written.slice(1)]],
@@ -176,8 +180,8 @@ it.each<[string, readonly string[]]>([
   expect(inspect(error)).not.toContain("secret");
 });
 
-const recorded = ["recorded", '["x",["unresolved"]]', "{}", "{}"];
-const storedCase = ["quasit saved case 2", "one", "a", "{}", "not compared", "", ...recorded];
+const recorded = ["recorded", '["task","x"]', "{}", "{}"];
+const storedCase = ["quasit saved case 3", "one", "a", "{}", "not compared", "", ...recorded];
 
 it.each<[string, readonly string[]]>([
   ["another form", storedCase.with(0, "quasit saved case 1")],

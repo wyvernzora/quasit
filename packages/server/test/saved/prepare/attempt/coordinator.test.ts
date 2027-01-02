@@ -186,7 +186,6 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
     const early = coordinator.prepare(await workspace.pending(a?.taskId));
     const request = await begun(0);
     await workspace.save({
-      reads: [a],
       edits: [
         { op: "createCase", taskId: a?.taskId, name: "one", inputText: "{}" },
         createTask("caller", "// calls\n", [{ alias: "callee", select: "a" }]),

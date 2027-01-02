@@ -6,7 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { SavedCaseFixturesItem } from './savedCaseFixturesItem.js';
+import type { CaseFixture } from './caseFixture.js';
 import type { SavedId } from './savedId.js';
 
 /**
@@ -25,5 +25,5 @@ export interface SavedCase {
      */
   expectedOutputText: string | null;
   /** Answers that stand in for calls. */
-  fixtures: SavedCaseFixturesItem[];
+  fixtures: CaseFixture[];
 }

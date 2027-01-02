@@ -16,7 +16,7 @@ export type FailedPrecondition =
       readonly actual: string;
     }
   | (Subject & {
-      readonly precondition: "version" | "read" | "liveVersion";
+      readonly precondition: "version" | "liveVersion";
       /** Null for a member that is not there. */
       readonly expected: VersionId | null;
       readonly actual: VersionId | null;
@@ -80,14 +80,14 @@ function staleHead({ draftSeq, codeSeq, edits }: SaveRequest, heads: Heads): Fai
     : undefined;
 }
 
-function staleMember({ versions, reads, edits }: SaveRequest, { draft, live }: Observed): Failed {
+function staleMember({ versions, edits }: SaveRequest, { draft, live }: Observed): Failed {
   const inDraft = versionsOf(draft);
   const inLive = versionsOf(live);
   const listed = new Set(versions.map(memberKey));
   const discards = edits.filter(isDiscard);
   const missing = discards.filter(edit => !listed.has(memberKey(edit)));
   const stale = (
-    precondition: "read" | "version" | "liveVersion",
+    precondition: "version" | "liveVersion",
     member: Original | Discard,
     expected: VersionId | null,
   ): Failed => {
@@ -95,19 +95,10 @@ function staleMember({ versions, reads, edits }: SaveRequest, { draft, live }: O
     return actual === expected ? undefined : { precondition, ...subjectOf(member), expected, actual };
   };
   return (
-    firstFailed(reads, read => stale("read", read, read.versionId)) ??
     firstFailed(versions, one => stale("version", one, one.versionId)) ??
     firstFailed(missing, edit => stale("version", edit, null)) ??
     firstFailed(discards, edit => stale("liveVersion", edit, edit.liveVersionId))
   );
-}
-
-function takenName({ absentNames }: SaveRequest, { draft }: Observed): Failed {
-  const holders = new Map(draft.tasks.map(({ id, name }) => [name, id]));
-  return firstFailed(absentNames, name => {
-    const actual = holders.get(name);
-    return actual === undefined ? undefined : { precondition: "absentName", name, actual };
-  });
 }
 
 function staleInventory({ edits }: SaveRequest, { draft }: Observed): Failed {
@@ -131,7 +122,4 @@ function staleInventory({ edits }: SaveRequest, { draft }: Observed): Failed {
  * nothing was changed and changed back, which only the sequences of the last changes can.
  */
 export const failedPrecondition = (request: SaveRequest, observed: Observed): FailedPrecondition | undefined =>
-  staleHead(request, observed.heads) ??
-  staleMember(request, observed) ??
-  takenName(request, observed) ??
-  staleInventory(request, observed);
+  staleHead(request, observed.heads) ?? staleMember(request, observed) ?? staleInventory(request, observed);

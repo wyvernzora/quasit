@@ -7,9 +7,9 @@ import { exactJson } from "../../format/exact-json.js";
 import { commandOf, startRun } from "../../saved/command.js";
 import { draft } from "../../saved/members.js";
 import { flush, isDraftShown, isPending, pendingPlaces } from "../../saved/pending.js";
-import { settings } from "../../saved/settings.js";
 import { refreshWorkspace, workspace } from "../../saved/workspace.js";
-import { entryOf, type Linked } from "../../tasks/saved.js";
+import { linkedNow } from "../../tasks/linked.js";
+import { entryOf } from "../../tasks/saved.js";
 import { toolList } from "../grant-tool/tools.js";
 
 import { type Asked, callPaths } from "./call-paths.js";
@@ -22,11 +22,6 @@ export const startAction = (taskId: string) => "test/" + taskId;
 
 /** How often a test is checked that changes while it is. */
 const mostChecks = 5;
-
-const linkedNow = (): Linked => ({
-  tasks: draft.snapshot().value?.tasks ?? new Map<never, never>(),
-  connections: settings.snapshot().value?.connections,
-});
 
 /** The test as the panel shows it now, of the task as the draft has it, or nothing while the draft does not have it. */
 function typedTest(taskId: string, typed: Typed) {

@@ -26,7 +26,7 @@ const texts: Readonly<Record<Kind, { readonly source: string; readonly options: 
 };
 
 /** What creates a task with the smallest texts that pass the check and run with the input `{}`. */
-export const newTask = (name: string, driver: Kind): SaveRequest["edits"][number] => ({
-  ...{ op: "createTask", name, driver, ...texts[driver], description: "Describe what this task does" },
+export const newTask = (taskId: string, name: string, driver: Kind): SaveRequest["edits"][number] => ({
+  ...{ op: "createTask", taskId, name, driver, ...texts[driver], description: "Describe what this task does" },
   ...{ inputSchemaText: emptyObject, outputSchemaText: emptyObject },
 });

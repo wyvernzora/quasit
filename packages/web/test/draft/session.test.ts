@@ -130,38 +130,11 @@ test("another task changed elsewhere, or a publication, shows nothing and loses 
   expect([isSaved(), shown().mine]).toEqual([true, "B"]);
 });
 
-test("a grant goes along with its task, and never to another that has its name now", async () => {
-  const foo = savedTask({ taskId: "t2", name: "foo" });
-  const bar = savedTask({ taskId: "t3", name: "bar" });
-  const { server, session } = await openedSession(savedTask(), foo, bar);
-  const { refreshWorkspace } = await import("../../src/saved/workspace.js");
-  const { linkToTask } = await import("../../src/draft/task-values.js");
-  session.edit({ tools: [foo, bar].map(task => ({ alias: task.name, link: linkToTask(task) })) });
-  server.tasks.delete("t3");
-  server.put(savedTask({ taskId: "t2", name: "renamed", versionId: "t2-2" }), savedTask({ taskId: "t4", name: "bar" }));
-  await refreshWorkspace();
-  await vi.advanceTimersByTimeAsync(1_000);
-  expect(server.saves).toMatchObject([
-    {
-      reads: [{ taskId: "t2", versionId: "t2-2" }],
-      absentNames: ["bar"],
-      edits: [
-        {
-          tools: [
-            { alias: "foo", select: "renamed" },
-            { alias: "bar", select: "bar" },
-          ],
-        },
-      ],
-    },
-  ]);
-});
-
 test("what a tool pins stays typed when it is broken while its save waits for another", async () => {
   const { server, session, isSaved } = await openedSession(savedTask());
   const { inTurn } = await import("../../src/draft/save.js");
   const held = Promise.withResolvers<undefined>();
-  const get = { alias: "get", link: { spelling: "kv/get", target: { kind: "builtin", id: "get" } } } as const;
+  const get = { alias: "get", target: { kind: "builtin", id: "get" } } as const;
   void inTurn("other", () => held.promise);
   session.edit({ tools: [{ ...get, withText: "{}" }] });
   await vi.advanceTimersByTimeAsync(1_000);
@@ -351,12 +324,12 @@ test("what is typed back to what is saved is saved without being sent", async ()
 });
 
 test("a conflict shows each field that was typed as the two have it, and names the others that moved", async () => {
-  const get = { alias: "get", link: { spelling: "ops/get", target: { kind: "task", id: "t2" } } } as const;
+  const get = { alias: "get", target: { kind: "task", id: "t2" } } as const;
   const { server, session } = await openedSession(savedTask({ tools: [get] }));
   const { refreshWorkspace } = await import("../../src/saved/workspace.js");
   const { SaveState } = await import("../../src/draft/save-state.js");
   session.edit({ tools: [{ ...get, with: { a: 1 } }] });
-  const other = { ...get, link: { ...get.link, target: { kind: "task", id: "t3" } } } as const;
+  const other = { ...get, target: { kind: "task", id: "t3" } } as const;
   const tools = [{ ...other, with: { a: 1 }, expected: { input: { type: "object" }, output: {} } }];
   server.put(savedTask({ tools, description: "Theirs", versionId: "t1-2" }));
   await refreshWorkspace();

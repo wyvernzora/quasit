@@ -2,8 +2,8 @@ import { isDeepStrictEqual } from "node:util";
 
 import { codes, namespace, QuasitError } from "@quasit/core";
 
-import type { LinkableSet, LinkableTask, Named } from "./members.js";
-import type { Link, LinkedBinding, Target } from "./target.js";
+import type { LinkableSet, Named } from "./members.js";
+import type { LinkedBinding, Target } from "./target.js";
 
 function refuseRepeated(what: string, values: readonly string[]) {
   const seen = new Set<string>();
@@ -12,14 +12,6 @@ function refuseRepeated(what: string, values: readonly string[]) {
       throw new QuasitError(codes.invalid, `Duplicate ${what}: ${value}`);
     }
     seen.add(value);
-  }
-}
-
-/** One of a linked set too: what comes from storage is not held to the types. */
-function refuseRetainedAndSelected({ name, tools = [] }: LinkableTask) {
-  const ambiguous = tools.find(({ link }) => "target" in link && "select" in link);
-  if (ambiguous) {
-    throw new QuasitError(codes.invalid, `A link is both retained and selected: ${ambiguous.alias} of ${name}`);
   }
 }
 
@@ -32,7 +24,6 @@ function refuseAmbiguous({ tasks, builtins, connections }: LinkableSet) {
   const tools = namesOf([...tasks, ...builtins]);
   refuseRepeated("tool name", tools);
   refuseRepeated("connection name", namesOf(connections));
-  tasks.forEach(refuseRetainedAndSelected);
   const taken = new Set(tools.map(namespace));
   const ambiguous = connections.find(({ name }) => taken.has(name));
   if (ambiguous) {
@@ -69,11 +60,11 @@ export function setNames(set: LinkableSet) {
    * Whether a connection has the tool is not known here: only its server can tell. None is led to by a name that core
    * reads as a pattern of names where a test says what it may call.
    */
-  function connectionTarget(name: string): Link["target"] {
+  function connectionTarget(name: string): Target | undefined {
     const source = namespace(name);
     const id = source === undefined ? undefined : connectionIds.get(source);
     if (source === undefined || id === undefined || name.endsWith("/*")) {
-      return { kind: "unresolved" };
+      return undefined;
     }
     return { kind: "connection", id, tool: name.slice(source.length + 1) };
   }
@@ -94,9 +85,8 @@ export type SetNames = ReturnType<typeof setNames>;
  * What the target of a binding of `caller` is called in the set, or nothing if the link is broken there. The evaluator
  * goes by the name alone, so a name that would lead it to anything but the target refuses the set.
  */
-export function currentName({ alias, link }: LinkedBinding, caller: string, names: SetNames) {
-  const { target } = link;
-  const name = target.kind === "unresolved" ? undefined : names.nameOf(target);
+export function currentName({ alias, target }: LinkedBinding, caller: string, names: SetNames) {
+  const name = names.nameOf(target);
   if (name !== undefined && !isDeepStrictEqual(names.targetOf(name), target)) {
     throw new QuasitError(codes.invalid, `The name "${name}" does not lead to the target of ${alias} of ${caller}`);
   }

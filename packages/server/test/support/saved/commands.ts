@@ -16,6 +16,8 @@ import {
   type StartRequest,
 } from "@quasit/api/internal";
 
+import { byIds, type Installed } from "./by-name.js";
+
 /** The ID for a command that is sent now. */
 export const commandId = async (via: Sender) => `${(await readWorkspace({ via })).requestWindow}.${randomUUID()}`;
 
@@ -27,11 +29,18 @@ export function settled<Outcome extends { readonly state: string }>(outcome: Out
   return outcome as Extract<Outcome, { readonly state: "completed" }>;
 }
 
-/** Save these edits, by an author who has just read. */
+/** Save these edits, as `byIds` takes them, by an author who has just read. */
 export async function saved(via: Sender, edits: readonly object[], versions: readonly object[] = []) {
+  const { builtins, connections } = await readLiveSettings({ via });
+  const named = connections.map(({ connectionId: id, name }) => ({ id, name }));
+  const installed = { builtins, connections: named } as unknown as Installed;
   const { installationId, restoreEpoch, draftSeq, codeSeq } = (await readWorkspace({ via })).heads;
-  const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions, reads: [], absentNames: [] };
-  const request = { ...seen, requestId: await commandId(via), edits } as unknown as SaveRequest;
+  const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions };
+  const request = {
+    ...seen,
+    requestId: await commandId(via),
+    edits: byIds(edits, installed),
+  } as unknown as SaveRequest;
   return settled(await saveDraft(request, { via })).result;
 }
 

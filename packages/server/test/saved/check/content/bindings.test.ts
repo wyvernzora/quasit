@@ -94,7 +94,7 @@ it("a tool that the server does not have, a connection that is gone and a lost l
   const tasks = {
     a: { tools: [toolCall("c1", "drop")] },
     b: { tools: [toolCall("gone", "send")] },
-    c: { tools: [callOf({ kind: "unresolved" }), taskCall("gone", {}, "other")] },
+    c: { tools: [callOf({ kind: "builtin", id: id("gone") }), taskCall("gone", {}, "other")] },
   };
   expect(verdicts(await check({ tasks, connections: [connection("listed")] }))).toEqual({
     a: "invalid missing_tool",

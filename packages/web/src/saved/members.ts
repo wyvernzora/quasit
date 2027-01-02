@@ -25,7 +25,7 @@ export interface Members {
 type Selected = Pick<ReadSelection, "activationId" | "snapshotId">;
 type SetName = "draft" | "live";
 
-const nothing = { taskIds: [], caseIds: [], names: [] };
+const nothing = { taskIds: [], caseIds: [] };
 
 /**
  * What was read whole, by version. A version never changes and its ID is used once, whatever is restored, so it is read

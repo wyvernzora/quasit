@@ -14,6 +14,9 @@ import type { SavedId } from './savedId.js';
 export interface ConnectionTarget {
   kind: 'connection';
   id: SavedId;
-  /** @minLength 1 */
+  /**
+     * Not `*`, and without `/*` at its end.
+     * @pattern ^(?!(?:[^]*\/)?\*$)[^]+$
+     */
   tool: string;
 }

@@ -9,7 +9,7 @@ it("is stale where the set is gone by the end of the read, which then found less
     query: (text: string) =>
       Promise.resolve({ rows: text.includes("FROM quasit_workspace") ? drafts.splice(0, 1) : [] }),
   };
-  expect(await readSelection(reads as never, { taskIds: [], caseIds: [], names: [], list: {} })).toMatchObject({
+  expect(await readSelection(reads as never, { taskIds: [], caseIds: [], list: {} })).toMatchObject({
     state: "stale",
     heads: { draftId: "d2" },
   });

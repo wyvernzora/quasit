@@ -16,6 +16,7 @@ import { initializeInstallation } from "../../../src/store/saved/bootstrap.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import { applySavedTables } from "../../../src/store/saved/tables.js";
 import type { PostgresOptions } from "../../../dist/store/open/postgres.js";
+import { byIds, type Installed } from "../saved/by-name.js";
 import { plainContract } from "../saved/contract.js";
 import { accept, key } from "../saved/saving.js";
 import { openPool, randomName } from "../store/database.js";
@@ -28,9 +29,11 @@ export const principal = "someone@example.test";
 type Decisions = ReturnType<typeof decisions>;
 type Seen = Pick<SaveRequest, "installationId" | "restoreEpoch" | "draftSeq" | "codeSeq">;
 /** Lists of the request as a client could send them. */
-type Sent = Partial<Record<"versions" | "reads" | "absentNames", readonly unknown[]>> & {
+interface Sent {
+  readonly versions?: readonly unknown[];
+  /** As `byIds` takes them. */
   readonly edits: readonly unknown[];
-};
+}
 type Completed = Extract<SaveOutcome, { state: "completed" }>;
 
 export function completed(outcome: SaveOutcome): Completed {
@@ -85,8 +88,9 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
   await setup.query("COMMIT");
   setup.release();
 
-  const present: { context: SaveContext; maySave: boolean } = {
+  const present: { context: SaveContext; installed: Installed; maySave: boolean } = {
     context: { contextId: "x1", builtins: [], connections: [] },
+    installed: { builtins: [], connections: [] },
     maySave: true,
   };
 
@@ -117,7 +121,8 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
     const { rows } = await pool.query("SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now");
     const window = issueSaveWindow(key, { restoreEpoch, principal, now: (rows[0] as { now: number }).now });
     const requestId = requestIdOf(window, randomUUID());
-    const request = { ...heads, restoreEpoch, requestId, versions: [], reads: [], absentNames: [], ...sent };
+    const edits = byIds(sent.edits, present.installed);
+    const request = { ...heads, restoreEpoch, requestId, versions: [], ...sent, edits };
     return accept(JSON.stringify(request, signedZero), { principal, installationId });
   }
 

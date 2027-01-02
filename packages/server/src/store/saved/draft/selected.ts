@@ -20,14 +20,6 @@ WHERE member.snapshot_id = $1 AND member.${kind}_id = ANY($2::text[])`;
 export const selectedVersions = async (db: Queryable, snapshotId: string, kind: MemberKind, ids: readonly string[]) =>
   (await guarded(db.query(versionsSql(kind), [snapshotId, ids]))).rows as SelectedVersion[];
 
-const readTaken = "SELECT name FROM quasit_snapshot_task WHERE snapshot_id = $1 AND name = ANY($2::text[])";
-
-/** Those of the names that a task of the snapshot has. */
-export async function takenNames(db: Queryable, snapshotId: string, names: readonly string[]) {
-  const { rows } = await guarded(db.query(readTaken, [snapshotId, names]));
-  return new Set((rows as { readonly name: string }[]).map(({ name }) => name));
-}
-
 /** Whether the snapshot is there. Nothing is ever taken out of one that is. */
 export async function hasSnapshot(db: Queryable, snapshotId: string) {
   return (await guarded(db.query("SELECT FROM quasit_snapshot WHERE id = $1", [snapshotId]))).rows.length > 0;

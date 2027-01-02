@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 
-import { linkToTask } from "../../../src/draft/task-values.js";
 import { offeredFrom } from "../../../src/task/grant-to-task/offered.js";
 import { pickerSets } from "../../../src/task/grant-tool/sets.js";
 import { savedTask } from "../../support/saved-draft.js";
@@ -8,7 +7,7 @@ import { savedTask } from "../../support/saved-draft.js";
 const calls = (name: string, ...called: string[]) =>
   savedTask({
     ...{ taskId: name, name },
-    tools: called.map(target => ({ alias: "other", link: linkToTask(savedTask({ taskId: target, name: "was" })) })),
+    tools: called.map(target => ({ alias: "other", target: { kind: "task" as const, id: target } })),
   });
 
 const tasks = [

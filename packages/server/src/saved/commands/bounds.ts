@@ -1,4 +1,4 @@
-import type { CaseText, FixtureText, TaskText } from "./request.js";
+import type { CaseText, Fixture, TaskText } from "./request.js";
 
 /** A text of a task that its author writes, by the name that a request gives it. */
 export type AuthoredField = Exclude<keyof TaskText, "driver">;
@@ -30,12 +30,12 @@ export const caseTextFields = ["inputText", "expectedOutputText"] as const satis
 export type CaseField = (typeof caseTextFields)[number] | "fixtures";
 
 interface CaseTexts extends CaseText {
-  readonly fixtures: readonly FixtureText[];
+  readonly fixtures: readonly Fixture[];
 }
 
 const bytesIn = (texts: readonly string[]) => texts.reduce((sum, text) => sum + Buffer.byteLength(text), 0);
 
-const textsOf = (fixture: FixtureText) =>
+const textsOf = (fixture: Fixture) =>
   fixture.kind === "recorded" ? [fixture.inputText, fixture.outputText] : [fixture.outputText];
 
 /** The field with which the texts of a case together come to more than one text may have. */

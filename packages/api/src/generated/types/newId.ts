@@ -6,14 +6,9 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { SavedCaseFixturesItemKind } from './savedCaseFixturesItemKind.js';
-import type { SavedLink } from './savedLink.js';
 
-export type SavedCaseFixturesItem = {
-  /** A recorded answer is for the one input in `inputText`. A mock is for any other. */
-  kind: SavedCaseFixturesItemKind;
-  link: SavedLink;
-  /** Of a recorded answer only. */
-  inputText?: string;
-  outputText: string;
-};
+/**
+ * A UUID in lower case, made by the sender, that nothing has had.
+ * @pattern ^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+ */
+export type NewId = string;

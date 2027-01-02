@@ -1,8 +1,9 @@
 import { compileForeignSchema, compileSchema, type JsonObject } from "@quasit/core";
 
 import { caseTextFields } from "../../commands/bounds.js";
+import type { Target } from "../../link/target.js";
 import type { Product } from "../../prepare/product.js";
-import { caseDigest, decodeCase, type StoredCase } from "../../save/authored.js";
+import { caseDigest, decodeCase, type CaseFields } from "../../save/authored.js";
 import type { SavedDiagnostic } from "../../save/diagnostic.js";
 import { allCaseDiagnostics } from "../../save/findings.js";
 import type { SavedCase } from "../../save/membership.js";
@@ -10,7 +11,7 @@ import type { CaseRecord } from "../job.js";
 import type { CheckFinding } from "../result.js";
 
 import type { CheckedBindings, TargetInterface } from "./bindings.js";
-import { targetKey } from "./notes.js";
+import { targetKey, toldTarget } from "./notes.js";
 
 export interface CaseSetting {
   readonly fits: Fits;
@@ -18,7 +19,7 @@ export interface CaseSetting {
   readonly contracts: ReadonlyMap<string, Product["contract"] | undefined>;
   readonly interfaces: CheckedBindings["interfaces"];
   /** Whether the snapshot, or the server beside it, has the thing. */
-  readonly isThere: (target: StoredCase["fixtures"][number]["link"]["target"]) => boolean;
+  readonly isThere: (target: Target) => boolean;
 }
 
 export interface CheckedCase {
@@ -29,7 +30,7 @@ export interface CheckedCase {
 }
 
 /** The case, or nothing for bytes that are not the ones that the snapshot selects. */
-export function storedCase({ authored }: CaseRecord, { name, taskId, digest }: SavedCase): StoredCase | undefined {
+export function storedCase({ authored }: CaseRecord, { name, taskId, digest }: SavedCase): CaseFields | undefined {
   try {
     const one = decodeCase(authored);
     return caseDigest(authored) === digest && one.name === name && one.taskId === taskId ? one : undefined;
@@ -64,7 +65,7 @@ const mismatches = {
 type ComparedField = (typeof caseTextFields)[number];
 
 /** What is wrong with the texts of these fields, each of which is a JSON object if it is there. */
-function textFindings(one: StoredCase, fields: readonly ComparedField[], { contracts, fits }: CaseSetting) {
+function textFindings(one: CaseFields, fields: readonly ComparedField[], { contracts, fits }: CaseSetting) {
   const contract = contracts.get(one.taskId);
   if (!contract) {
     return [];
@@ -75,17 +76,16 @@ function textFindings(one: StoredCase, fields: readonly ComparedField[], { contr
     .map((field): CheckFinding => ({ code: "schema_mismatch", message: mismatches[field], field }));
 }
 
-type StoredFixture = StoredCase["fixtures"][number];
+type StoredFixture = CaseFields["fixtures"][number];
 
 /**
  * What is wrong with an answer beside its texts. One for what no checked task calls is never used, and is left alone, as
  * is one for a tool of which the tasks expect different interfaces.
  */
 function fixtureFault(one: StoredFixture, { interfaces, isThere, fits }: CaseSetting) {
-  const { link, outputText } = one;
-  const { target } = link;
-  if (target.kind === "unresolved" || !isThere(target)) {
-    return { code: "broken_target", message: "What this answers for is not there" };
+  const { target, outputText } = one;
+  if (!isThere(target)) {
+    return { code: "broken_target", message: `What this answers for is not there: ${toldTarget(target)}` };
   }
   const known = interfaces.get(targetKey(target));
   if (known && one.kind === "recorded" && !fits(one.inputText, known.input, known.schemaTier)) {
@@ -98,7 +98,7 @@ function fixtureFault(one: StoredFixture, { interfaces, isThere, fits }: CaseSet
 }
 
 /** Hold a case to its task and to what that calls. Nothing is run. */
-export function checkCase(caseId: string, one: StoredCase, setting: CaseSetting): CheckedCase {
+export function checkCase(caseId: string, one: CaseFields, setting: CaseSetting): CheckedCase {
   const findings = allCaseDiagnostics(caseId, one).map(findingOf);
   const isSound = (field: string, fixture?: number) =>
     !findings.some(finding => finding.field === field && finding.fixture === fixture);
@@ -112,8 +112,8 @@ export function checkCase(caseId: string, one: StoredCase, setting: CaseSetting)
     const fault = fixtureFault(answer, setting);
     if (fault) {
       found.push({ ...fault, field: "fixtures", fixture });
-    } else if (answer.kind === "mock" && answer.link.target.kind !== "unresolved") {
-      mocked.add(targetKey(answer.link.target));
+    } else if (answer.kind === "mock") {
+      mocked.add(targetKey(answer.target));
     }
   });
   return { caseId, findings: [...findings, ...found], mocked };

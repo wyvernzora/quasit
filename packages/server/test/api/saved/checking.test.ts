@@ -79,12 +79,13 @@ withPostgres("the checks of the saved draft", (url, databaseName) => {
   it("checks one test by itself, and gives what its start needs where nothing stands against it", async () => {
     const { via } = await apiWorkspace(url(), opening, selectedCase.given);
     const { heads } = selectedCase.given;
-    const asked = { snapshotId: "d43", root: "t4", may: { live: [], modelGrants: [] }, given: { caseId: "c4" } };
+    const { taskId } = selectedCase.request.test;
+    const asked = { snapshotId: "d43", root: taskId, may: { live: [], modelGrants: [] }, given: { caseId: "c4" } };
     const usable = await checkTest(asked, { via });
     // The task that is broken in the same draft has nothing to do with it.
     expect(usable).toMatchObject({
-      ...{ state: "checked", heads, snapshotId: "d43", scope: { isWhole: false, root: "t4", caseId: "c4" } },
-      report: { tasks: [{ taskId: "t4", verdict: "valid" }], cases: [{ caseId: "c4", findings: [] }] },
+      ...{ state: "checked", heads, snapshotId: "d43", scope: { isWhole: false, root: taskId, caseId: "c4" } },
+      report: { tasks: [{ taskId, verdict: "valid" }], cases: [{ caseId: "c4", findings: [] }] },
       validation: { validationId: expect.any(String) as string, expiresAt: expect.any(Number) as number },
     });
     const broken = await checkTest({ ...asked, root: "t2", given: { input: {}, answers: [] } }, { via });

@@ -24,7 +24,7 @@ test("a task without a case still tells what is not known of its cases", async (
   const { saveAction } = await import("../../../src/cases/edits.js");
   const { TaskCases } = await import("../../../src/task/cases/tab.js");
   void startRun(startAction("t1"), { kind: "task", taskId: "t1", input: {} });
-  void saveToDraft(saveAction("t1"), { edits: [], versions: [], reads: [], absentNames: [] });
+  void saveToDraft(saveAction("t1"), { edits: [], versions: [] });
   await vi.runAllTimersAsync();
   const shown = textOf(markup(TaskCases, { taskId: "t1", cases: [] }));
   expect(shown).toContain("It is not known whether the test was started.");

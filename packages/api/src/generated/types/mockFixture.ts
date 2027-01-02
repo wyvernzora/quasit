@@ -6,28 +6,13 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { FixturePlace } from './fixturePlace.js';
-import type { SavedId } from './savedId.js';
+import type { SavedTarget } from './savedTarget.js';
 
 /**
  * An answer to any input that has none recorded.
  */
-export type MockEdit = ({
-  select: SavedId;
-} & {
+export interface MockFixture {
   kind: 'mock';
-  /** Stands in for what has this name now. */
-  select?: SavedId;
-  /** Stands in for what the fixture at this place did in the version that was seen. */
-  retain?: FixturePlace;
+  target: SavedTarget;
   outputText: string;
-}) | ({
-  retain: FixturePlace;
-} & {
-  kind: 'mock';
-  /** Stands in for what has this name now. */
-  select?: SavedId;
-  /** Stands in for what the fixture at this place did in the version that was seen. */
-  retain?: FixturePlace;
-  outputText: string;
-});
+}

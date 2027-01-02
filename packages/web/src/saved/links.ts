@@ -3,10 +3,10 @@ import type { SavedTask } from "@quasit/api/internal";
 import type { Members } from "./members.js";
 
 type Tasks = Members["tasks"];
-type Target = SavedTask["tools"][number]["link"]["target"];
+type Target = SavedTask["tools"][number]["target"];
 
 const tasksWith = (tasks: Tasks, isSought: (target: Target) => boolean) =>
-  [...tasks.values()].filter(({ tools }) => tools.some(({ link }) => isSought(link.target)));
+  [...tasks.values()].filter(({ tools }) => tools.some(({ target }) => isSought(target)));
 
 export const callersOf = (tasks: Tasks, taskId: string) =>
   tasksWith(tasks, ({ kind, id }) => kind === "task" && id === taskId);
@@ -23,9 +23,9 @@ export const usersOf = (tasks: Tasks, connectionId: string, tool?: string) =>
 export function reachedFrom(tasks: Tasks, taskId: string): readonly SavedTask[] {
   const reached = new Set([taskId]);
   for (const id of reached) {
-    for (const { link } of tasks.get(id)?.tools ?? []) {
-      if (link.target.kind === "task" && link.target.id !== undefined) {
-        reached.add(link.target.id);
+    for (const { target } of tasks.get(id)?.tools ?? []) {
+      if (target.kind === "task") {
+        reached.add(target.id);
       }
     }
   }

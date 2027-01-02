@@ -3424,7 +3424,7 @@ components:
     ReadSelection:
       type: object
       additionalProperties: false
-      required: [taskIds, caseIds, names]
+      required: [taskIds, caseIds]
       properties:
         activationId:
           $ref: '#/components/schemas/SavedId'
@@ -3454,11 +3454,6 @@ components:
           description: Test cases to read whole.
           maxItems: 200
           items: { $ref: '#/components/schemas/SavedId' }
-        names:
-          type: array
-          description: Names of tasks to look for.
-          maxItems: 200
-          items: { $ref: '#/components/schemas/SavedId' }
     SelectionCursor:
       type: object
       description: Where a list goes on. It holds for its own set only.
@@ -3471,7 +3466,7 @@ components:
     SelectionRead:
       type: object
       additionalProperties: false
-      required: [heads, requestWindow, snapshotId, tasks, cases, absentNames]
+      required: [heads, requestWindow, snapshotId, tasks, cases]
       properties:
         heads: { $ref: '#/components/schemas/WorkspaceHeads' }
         requestWindow: { $ref: '#/components/schemas/RequestWindow' }
@@ -3487,10 +3482,6 @@ components:
           type: array
           description: Those of `caseIds` that the set has, in no order.
           items: { $ref: '#/components/schemas/SavedCase' }
-        absentNames:
-          type: array
-          description: Those of `names` that no task of the set has.
-          items: { $ref: '#/components/schemas/SavedId' }
     SelectionList:
       type: object
       additionalProperties: false
@@ -3564,10 +3555,13 @@ components:
     SavedTool:
       type: object
       additionalProperties: false
-      required: [alias, link]
+      required: [alias, target]
       properties:
-        alias: { type: string, description: What the task calls the tool. }
-        link: { $ref: '#/components/schemas/SavedLink' }
+        alias:
+          type: string
+          description: What the task calls the tool.
+          pattern: '^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$'
+        target: { $ref: '#/components/schemas/SavedTarget' }
         expected:
           $ref: '#/components/schemas/ToolInterface'
           description: The interface that the author pinned, if any.
@@ -3584,25 +3578,6 @@ components:
       type: object
       description: Members of the input that the author sets, which the task cannot set itself.
       additionalProperties: true
-    SavedLink:
-      type: object
-      description: >
-        What a tool or an answer of a case leads to. The name is the one that its author chose by,
-        and nothing looks it up again.
-      additionalProperties: false
-      required: [spelling, target]
-      properties:
-        spelling: { type: string }
-        target:
-          type: object
-          additionalProperties: false
-          required: [kind]
-          properties:
-            kind: { type: string, enum: [task, builtin, connection, unresolved] }
-            id:
-              $ref: '#/components/schemas/SavedId'
-              description: Of the task, the server's own tool or the connection.
-            tool: { type: string, description: Which tool of the connection. }
     SavedCase:
       type: object
       description: >
@@ -3624,19 +3599,7 @@ components:
         fixtures:
           type: array
           description: Answers that stand in for calls.
-          items:
-            type: object
-            additionalProperties: false
-            required: [kind, link, outputText]
-            properties:
-              kind:
-                type: string
-                description: >
-                  A recorded answer is for the one input in `inputText`. A mock is for any other.
-                enum: [recorded, mock]
-              link: { $ref: '#/components/schemas/SavedLink' }
-              inputText: { type: string, description: Of a recorded answer only. }
-              outputText: { type: string }
+          items: { $ref: '#/components/schemas/CaseFixture' }
     Activation:
       type: object
       additionalProperties: false
@@ -4224,8 +4187,6 @@ components:
         - draftSeq
         - codeSeq
         - versions
-        - reads
-        - absentNames
         - edits
       properties:
         installationId: { $ref: '#/components/schemas/SavedId' }
@@ -4241,14 +4202,6 @@ components:
           type: array
           description: The version that was seen of each member that is edited.
           items: { $ref: '#/components/schemas/SavedOriginal' }
-        reads:
-          type: array
-          description: The version that was seen of each other member that the edits rest on.
-          items: { $ref: '#/components/schemas/SavedOriginal' }
-        absentNames:
-          type: array
-          description: Names that no task had.
-          items: { $ref: '#/components/schemas/SavedId' }
         edits:
           type: array
           description: >
@@ -4298,9 +4251,10 @@ components:
       type: object
       description: Creates a task.
       additionalProperties: false
-      required: [op, name, source]
+      required: [op, taskId, name, source]
       properties:
         op: { type: string, const: createTask }
+        taskId: { $ref: '#/components/schemas/NewId' }
         name:
           $ref: '#/components/schemas/SavedId'
           description: >
@@ -4316,7 +4270,11 @@ components:
         limitsText: { type: string }
         tools:
           type: array
-          items: { $ref: '#/components/schemas/ToolEdit' }
+          items: { $ref: '#/components/schemas/SavedTool' }
+    NewId:
+      type: string
+      description: A UUID in lower case, made by the sender, that nothing has had.
+      pattern: '^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$'
     EditTaskEdit:
       type: object
       description: Replaces each field that is given. The tools are the whole list.
@@ -4335,7 +4293,7 @@ components:
         limitsText: { type: string }
         tools:
           type: array
-          items: { $ref: '#/components/schemas/ToolEdit' }
+          items: { $ref: '#/components/schemas/SavedTool' }
     ReplaceEdit:
       type: object
       description: Puts a text in place of the only `oldText` in the source. Each is taken as it is written.
@@ -4398,21 +4356,12 @@ components:
       type: object
       description: Creates a test case.
       additionalProperties: false
-      required: [op, name, inputText]
-      oneOf:
-        - { required: [taskId], properties: { taskId: { $ref: '#/components/schemas/SavedId' } } }
-        - {
-            required: [taskName],
-            properties: { taskName: { $ref: '#/components/schemas/SavedId' } },
-          }
+      required: [op, taskId, name, inputText]
       properties:
         op: { type: string, const: createCase }
         taskId:
           $ref: '#/components/schemas/SavedId'
           description: The task that owns the case from now on.
-        taskName:
-          $ref: '#/components/schemas/SavedId'
-          description: The name of an owner that the same request creates, in place of its ID.
         name: { $ref: '#/components/schemas/CaseName' }
         inputText: { type: string }
         expectedOutputText: { type: string }
@@ -4420,7 +4369,7 @@ components:
           type: array
           description: The whole list.
           maxItems: 1000
-          items: { $ref: '#/components/schemas/FixtureEdit' }
+          items: { $ref: '#/components/schemas/CaseFixture' }
     EditCaseEdit:
       type: object
       description: Replaces each field that is given.
@@ -4438,7 +4387,7 @@ components:
           type: array
           description: The whole list.
           maxItems: 1000
-          items: { $ref: '#/components/schemas/FixtureEdit' }
+          items: { $ref: '#/components/schemas/CaseFixture' }
     RenameCaseEdit:
       type: object
       description: Gives a case another name.
@@ -4452,22 +4401,13 @@ components:
       type: object
       description: Gives a case to another task.
       additionalProperties: false
-      required: [op, caseId]
-      oneOf:
-        - { required: [taskId], properties: { taskId: { $ref: '#/components/schemas/SavedId' } } }
-        - {
-            required: [taskName],
-            properties: { taskName: { $ref: '#/components/schemas/SavedId' } },
-          }
+      required: [op, caseId, taskId]
       properties:
         op: { type: string, const: moveCase }
         caseId: { $ref: '#/components/schemas/SavedId' }
         taskId:
           $ref: '#/components/schemas/SavedId'
           description: The task that owns the case from now on.
-        taskName:
-          $ref: '#/components/schemas/SavedId'
-          description: The name of an owner that the same request creates, in place of its ID.
     DeleteCaseEdit:
       type: object
       description: Removes a case.
@@ -4510,71 +4450,32 @@ components:
       description: Not blank, and without control characters.
       maxLength: 120
       pattern: '^(?=[^]*\S)[^\p{Cc}]+$'
-    ToolEdit:
-      type: object
-      description: >
-        A tool that a task has. `select` chooses what has this name now. `retain` keeps what the
-        tool of this alias led to in the version that was seen.
-      additionalProperties: false
-      required: [alias]
-      oneOf:
-        - { required: [select], properties: { select: { $ref: '#/components/schemas/SavedId' } } }
-        - { required: [retain], properties: { retain: { $ref: '#/components/schemas/SavedId' } } }
-      properties:
-        alias: { type: string, pattern: '^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$' }
-        select: { $ref: '#/components/schemas/SavedId' }
-        retain: { $ref: '#/components/schemas/SavedId' }
-        expected: { $ref: '#/components/schemas/ToolInterface' }
-        with: { $ref: '#/components/schemas/PinnedInput' }
-    FixtureEdit:
+    CaseFixture:
       type: object
       description: An answer that stands in for calls, with the members that its `kind` names.
       oneOf:
-        - { $ref: '#/components/schemas/RecordedEdit' }
-        - { $ref: '#/components/schemas/MockEdit' }
+        - { $ref: '#/components/schemas/RecordedFixture' }
+        - { $ref: '#/components/schemas/MockFixture' }
       discriminator: { propertyName: kind }
-    RecordedEdit:
+    RecordedFixture:
       type: object
       description: An answer to this very input.
       additionalProperties: false
-      required: [kind, inputText, outputText]
-      oneOf:
-        - { required: [select], properties: { select: { $ref: '#/components/schemas/SavedId' } } }
-        - {
-            required: [retain],
-            properties: { retain: { $ref: '#/components/schemas/FixturePlace' } },
-          }
+      required: [kind, target, inputText, outputText]
       properties:
         kind: { type: string, const: recorded }
-        select:
-          $ref: '#/components/schemas/SavedId'
-          description: Stands in for what has this name now.
-        retain:
-          $ref: '#/components/schemas/FixturePlace'
-          description: Stands in for what the fixture at this place did in the version that was seen.
+        target: { $ref: '#/components/schemas/SavedTarget' }
         inputText: { type: string }
         outputText: { type: string }
-    MockEdit:
+    MockFixture:
       type: object
       description: An answer to any input that has none recorded.
       additionalProperties: false
-      required: [kind, outputText]
-      oneOf:
-        - { required: [select], properties: { select: { $ref: '#/components/schemas/SavedId' } } }
-        - {
-            required: [retain],
-            properties: { retain: { $ref: '#/components/schemas/FixturePlace' } },
-          }
+      required: [kind, target, outputText]
       properties:
         kind: { type: string, const: mock }
-        select:
-          $ref: '#/components/schemas/SavedId'
-          description: Stands in for what has this name now.
-        retain:
-          $ref: '#/components/schemas/FixturePlace'
-          description: Stands in for what the fixture at this place did in the version that was seen.
+        target: { $ref: '#/components/schemas/SavedTarget' }
         outputText: { type: string }
-    FixturePlace: { type: integer, minimum: 0, maximum: 999 }
     SaveCompleted:
       type: object
       additionalProperties: false
@@ -4695,11 +4596,11 @@ components:
         precondition:
           type: string
           description: >
-            A head, or the `version` of a member that is edited, `read` or live. `absentName` and
-            `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a
-            replacement whose `oldText` is not there exactly once. `textBytes` is a text that is
-            too large. `unchanged` is something that was changed since, though it can look the
-            same again.
+            A head, or the `version` of a member that is edited, or the one that is live.
+            `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases.
+            `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a
+            text that is too large. `unchanged` is something that was changed since, though it can
+            look the same again.
           enum:
             - draftSeq
             - codeSeq
@@ -4707,7 +4608,6 @@ components:
             - liveId
             - ownerGeneration
             - version
-            - read
             - liveVersion
             - absentName
             - absentCaseName
@@ -4796,7 +4696,7 @@ components:
             - unlisted
             - unconfirmed
             - inexact_number
-            - unknown_task
+            - used_id
             - ownerless
             - reserved_name
             - installation
@@ -5116,7 +5016,10 @@ components:
       properties:
         kind: { type: string, const: connection }
         id: { $ref: '#/components/schemas/SavedId' }
-        tool: { type: string, minLength: 1 }
+        tool:
+          type: string
+          description: Not `*`, and without `/*` at its end.
+          pattern: '^(?!(?:[^]*/)?\*$)[^]+$'
     SavedModelGrant:
       type: object
       additionalProperties: false
@@ -5838,6 +5741,7 @@ components:
         - settingsId
         - workflows
         - connections
+        - builtins
         - server
         - secrets
         - installation
@@ -5854,6 +5758,16 @@ components:
         connections:
           type: array
           items: { $ref: '#/components/schemas/LiveConnection' }
+        builtins:
+          type: array
+          description: The server's own tools, for the names of what tasks link to.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: { $ref: '#/components/schemas/SavedId' }
+              name: { type: string }
         server: { $ref: '#/components/schemas/RunRules' }
         secrets:
           type: array

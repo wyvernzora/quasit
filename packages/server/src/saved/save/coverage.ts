@@ -14,7 +14,7 @@ import type { PreparedSave } from "./prepare.js";
 const maxReadBytes = 32 * 1024 * 1024;
 
 const callees = (authored: Uint8Array) =>
-  decodeTask(authored).tools.flatMap(({ link }) => (link.target.kind === "task" ? [link.target.id] : []));
+  decodeTask(authored).tools.flatMap(({ target }) => (target.kind === "task" ? [target.id] : []));
 
 /** The stored task versions of a prepared draft, with their sizes. */
 function storedVersions(taskSizes: StoredMembers["taskSizes"], { members, newTasks }: PreparedSave) {

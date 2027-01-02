@@ -31,6 +31,7 @@ async function settingsNow(services: SavedServices, principal: string): Promise<
     requestWindow: await windowAfter(services, principal, heads),
     settingsId,
     ...wireSettings(settings),
+    builtins: services.starting.tools.map(({ id, tool }) => ({ id, name: tool.contract.name })),
     secrets: [...held],
     installation: { isUnread, unbuilt: problems.map(({ connectionId, code }) => ({ connectionId, code })) },
   };

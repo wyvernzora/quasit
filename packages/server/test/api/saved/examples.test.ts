@@ -25,8 +25,6 @@ it("reads everything from one observation", () => {
   expect(expected.tasks).toEqual(given.tasks.filter(({ taskId }) => request.taskIds.some(id => id === taskId)));
   const asked: readonly string[] = request.caseIds;
   expect(expected.cases).toEqual(given.cases.filter(({ caseId }) => asked.includes(caseId)));
-  const taken: readonly string[] = given.tasks.map(({ name }) => name);
-  expect(expected.absentNames).toEqual(request.names.filter(name => !taken.includes(name)));
 });
 
 it("gives the commands of one read its window, and each a nonce of its own", () => {
@@ -91,17 +89,17 @@ it("names each version under the one task or case that owns it", () => {
   expect([...owners].filter(([, { size }]) => size > 1)).toEqual([]);
 });
 
-it("names the stale read, and leaves the Draft as it was", () => {
+it("names the version that is stale, and leaves the Draft as it was", () => {
   const { given, request, expected } = staleRead;
-  const [read] = request.reads;
+  const [edits, seen] = request.versions;
   const [current, edited] = given.tasks;
-  expect(request.versions[0].versionId).toBe(edited.versionId);
+  expect(edits.versionId).toBe(edited.versionId);
   expect(matchesOf(edited.source, request.edits[0].oldText)).toBe(1);
-  expect(current.versionId).not.toBe(read.versionId);
+  expect(current.versionId).not.toBe(seen.versionId);
   expect(expected.failed).toEqual({
-    precondition: "read",
+    precondition: "version",
     taskId: current.taskId,
-    expected: read.versionId,
+    expected: seen.versionId,
     actual: current.versionId,
   });
   expect(expected.heads).toEqual(given.heads);

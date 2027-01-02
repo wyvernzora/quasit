@@ -25,7 +25,11 @@ function toolsOf(picked: readonly Offered[], held: readonly string[], textOf: (i
   const aliases = newAliases(picked, held);
   return picked.map((item, index): EditedTool => {
     const pinned = pinnedIn(textOf(item)) ?? {};
-    return { alias: aliases[index] ?? "", link: item.link, ...(Object.keys(pinned).length > 0 && { with: pinned }) };
+    return {
+      alias: aliases[index] ?? "",
+      target: item.leadsTo,
+      ...(Object.keys(pinned).length > 0 && { with: pinned }),
+    };
   });
 }
 

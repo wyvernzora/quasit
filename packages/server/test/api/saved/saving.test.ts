@@ -7,6 +7,7 @@ import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, principal } from "../../support/durable/saves.js";
 import { apiWorkspace, posted, type seed, there } from "../../support/saved/api.js";
+import { byIds } from "../../support/saved/by-name.js";
 import { noMatch, saveBesideUnrelatedError, saveBreakingCaller, staleRead } from "../../support/saved/examples.js";
 import { id } from "../../support/saved/saving.js";
 import { withPostgres } from "../../support/store/database.js";
@@ -24,13 +25,13 @@ async function inWindow(request: object & { readonly requestId: string }, via: S
 async function savingNow(via: Sender, edits: readonly object[], nonce = "n1") {
   const { heads, requestWindow } = await readWorkspace({ via });
   const { installationId, restoreEpoch, draftSeq, codeSeq } = heads;
-  const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions: [], reads: [], absentNames: [] };
-  return { ...seen, requestId: `${requestWindow}.${nonce}`, edits } as unknown as SaveRequest;
+  const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions: [] };
+  return { ...seen, requestId: `${requestWindow}.${nonce}`, edits: byIds(edits) } as unknown as SaveRequest;
 }
 
 const toGreet: LinkedBinding = {
   alias: "greet",
-  link: { spelling: "greet", target: { kind: "task", id: id("t1") } },
+  target: { kind: "task", id: id("t1") },
 };
 
 /** The tasks of an example, in which `shout` has the tool that its source calls. */
@@ -56,13 +57,13 @@ withPostgres("the saves of the draft", (url, databaseName) => {
     const taskIds = result.tasks.map(({ taskId }) => taskId);
     expect(check).toMatchObject({ isOfAllTasks: false, changed: changed ?? taskIds, callers });
     const caseIds = result.cases.map(({ caseId }) => caseId);
-    const read = await readSelection({ taskIds, caseIds, names: [] }, { via });
+    const read = await readSelection({ taskIds, caseIds }, { via });
     expect(read.tasks).toEqual(expected.result.tasks.map((task, at) => ({ ...task, ...result.tasks[at], tools: [] })));
     expect(read.cases).toEqual(expected.result.cases.map((one, at) => ({ ...one, ...result.cases[at] })));
   });
 
   it.each([
-    { name: "another version of what was read", ...staleRead, status: 409, reason: "stale" },
+    { name: "another version of what was seen", ...staleRead, status: 409, reason: "stale" },
     { name: "a replacement without a match", ...noMatch, status: 409, reason: "not_one_match" },
     {
       ...{ name: "a text that is too large", given: noMatch.given, status: 422, reason: "text_too_large" },
@@ -85,7 +86,7 @@ withPostgres("the saves of the draft", (url, databaseName) => {
   it("keeps the sign of a zero in a pin and the spelling of a case, both there and back", async () => {
     const { via } = await apiWorkspace(url(), opening);
     const inputText = '{ "zone": -0, "10": "later", "2": "sooner" }';
-    const tools = [{ alias: "call", select: "kv/get", with: { zone: -0 } }];
+    const tools = [{ alias: "call", target: { kind: "builtin", id: "kv/get" }, with: { zone: -0 } }];
     await saveDraft(
       await savingNow(via, [
         createTask("one", "", tools),
@@ -93,10 +94,10 @@ withPostgres("the saves of the draft", (url, databaseName) => {
       ]),
       { via },
     );
-    const { list } = await readSelection({ taskIds: [], caseIds: [], names: [], list: {} }, { via });
+    const { list } = await readSelection({ taskIds: [], caseIds: [], list: {} }, { via });
     const taskIds = there(list).tasks.map(({ taskId }) => taskId);
     const caseIds = there(list).cases.map(({ caseId }) => caseId);
-    const { tasks, cases } = await readSelection({ taskIds, caseIds, names: [] }, { via });
+    const { tasks, cases } = await readSelection({ taskIds, caseIds }, { via });
     expect(tasks[0]?.tools[0]?.with).toStrictEqual({ zone: -0 });
     expect(cases[0]?.inputText).toBe(inputText);
   });
@@ -119,9 +120,9 @@ withPostgres("the saves of the draft", (url, databaseName) => {
 
   it("refuses a name that comes twice, a member that the document does not have, and the name of a tool", async () => {
     const { appWith, via } = await apiWorkspace(url(), opening);
-    const tool = { alias: "call", select: "kv/get", revision: "r" };
+    const tool = { alias: "call", target: { kind: "builtin", id: "kv/get" }, revision: "r" };
     const text = JSON.stringify(await savingNow(via, [createTask("one", "", [tool])]));
-    const repeated = text.replace('"reads":', '"edits":[],"reads":');
+    const repeated = text.replace('"versions":', '"edits":[],"versions":');
     const middle = repeated.length / 2;
     const reserved = JSON.stringify(await savingNow(via, [createTask("one"), createTask("mail/x")]));
     expect([

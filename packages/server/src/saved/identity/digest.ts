@@ -13,7 +13,7 @@ import type { Digest } from "./ids.js";
 const maxTextBytes = 16 * 1024 * 1024;
 
 /** Change it whenever the form of what `authoredDigest` digests changes. */
-const authoredVersion = 3;
+const authoredVersion = 4;
 
 /** Change it whenever the same links are projected differently, or the form of what `executionDigest` digests changes. */
 const linkerVersion = 2;
@@ -30,7 +30,7 @@ const digestOf = (value: Json) => sha256(encodeJson(value, maxTextBytes));
 
 /** What an author decided: the exact bytes of each part, in order, and what each alias leads to, in order. */
 export function authoredDigest(parts: readonly Uint8Array[], tools: readonly LinkedBinding[]) {
-  const links = tools.map(({ alias, link }): Json => [alias, [link.spelling, ...targetTuple(link.target)]]);
+  const links = tools.map(({ alias, target }): Json => [alias, [...targetTuple(target)]]);
   return digestOf(["quasit saved authored", authoredVersion, parts.map(sha256), links]);
 }
 

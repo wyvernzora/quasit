@@ -6,7 +6,7 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { FixtureEdit } from './fixtureEdit.js';
+import type { CaseFixture } from './caseFixture.js';
 import type { SavedId } from './savedId.js';
 
 /**
@@ -25,5 +25,5 @@ export interface EditCaseEdit {
      * The whole list.
      * @maxItems 1000
      */
-  fixtures?: FixtureEdit[];
+  fixtures?: CaseFixture[];
 }

@@ -1,12 +1,11 @@
 import { preparationAbis } from "../../../dist/saved/prepare/product.js";
 import type { PreparationRequest } from "../../../dist/saved/prepare/outcome.js";
 import type { ObjectId, VersionId } from "../../../dist/saved/identity/ids.js";
-import type { LinkedBinding } from "../../../dist/saved/link/target.js";
 import { encodeTask, taskDigest, type TaskFields } from "../../../dist/saved/save/authored.js";
 
 import { plainContract } from "./contract.ts";
 
-export type StoredFields = Partial<TaskFields<LinkedBinding>>;
+export type StoredFields = Partial<TaskFields>;
 
 /** A stored task, as the set that selects it tells of it. */
 export function stored(given: StoredFields): PreparationRequest {

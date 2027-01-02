@@ -3,13 +3,12 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { type Json, type JsonObject } from "@quasit/core";
 
 import { encodeJson } from "../../durable/encode-json.js";
-import { type Link, type LinkedBinding, type TargetTuple, targetTuple } from "../link/target.js";
+import { type LinkedBinding, type Target, type TargetTuple, targetTuple } from "../link/target.js";
 
 const maxToolBytes = 16 * 1024 * 1024;
 
 type PinsText = readonly [expected: readonly [input: JsonObject, output: JsonObject] | null, pins: JsonObject | null];
-type LinkText = readonly [spelling: string, target: TargetTuple];
-type ToolText = readonly [alias: string, spelling: string, target: TargetTuple, ...pins: PinsText];
+type ToolText = readonly [alias: string, target: TargetTuple, ...pins: PinsText];
 
 type Schema = Readonly<Record<string, unknown>>;
 
@@ -24,16 +23,12 @@ const nullable = (schema: Schema) => ({ anyOf: [{ type: "null" }, schema] });
 const text = { type: "string" };
 const object = { type: "object" };
 const target = {
-  oneOf: [
-    tuple({ const: "unresolved" }),
-    tuple({ enum: ["task", "builtin"] }, text),
-    tuple({ const: "connection" }, text, text),
-  ],
+  oneOf: [tuple({ enum: ["task", "builtin"] }, text), tuple({ const: "connection" }, text, text)],
 };
 
 const ajv = new Ajv2020();
-const isLinkText = ajv.compile<LinkText>(tuple(text, target));
-const isToolText = ajv.compile<ToolText>(tuple(text, text, target, nullable(tuple(object, object)), nullable(object)));
+const isTarget = ajv.compile<TargetTuple>(target);
+const isToolText = ajv.compile<ToolText>(tuple(text, target, nullable(tuple(object, object)), nullable(object)));
 
 /** What is stored, held to its form. Throws a plain error for anything else. */
 function parsed<Value>(stored: string, isValue: (value: unknown) => value is Value): Value {
@@ -44,42 +39,37 @@ function parsed<Value>(stored: string, isValue: (value: unknown) => value is Val
   return value;
 }
 
-const jsonText = (value: LinkText | ToolText | PinsText) => encodeJson(value as unknown as Json, maxToolBytes);
+const jsonText = (value: TargetTuple | ToolText | PinsText) => encodeJson(value as unknown as Json, maxToolBytes);
 
-const targetOf = ([kind, id, tool]: TargetTuple) =>
-  ({ kind, ...(id !== undefined && { id }), ...(tool !== undefined && { tool }) }) as Link["target"];
+const targetOf = ([kind, id, tool]: TargetTuple): Target => (kind === "connection" ? { kind, id, tool } : { kind, id });
 
 const pinsOf = ({ expected, with: pins }: LinkedBinding): PinsText => [
   expected ? [expected.input, expected.output] : null,
   pins ?? null,
 ];
 
-/** The JSON text of `[spelling, target]`. */
-export const encodeLink = ({ spelling, target: to }: Link) => jsonText([spelling, targetTuple(to)]);
+/** The JSON text of its tuple. */
+export const encodeTarget = (to: Target) => jsonText(targetTuple(to));
 
-export function decodeLink(stored: string): Link {
-  const [spelling, to] = parsed(stored, isLinkText);
-  return { spelling, target: targetOf(to) };
-}
+export const decodeTarget = (stored: string) => targetOf(parsed(stored, isTarget));
 
 /** What a tool pins, alone. */
 export const encodePins = (tool: LinkedBinding) => jsonText(pinsOf(tool));
 
 /**
- * The JSON text of `[alias, spelling, target, [input, output], with]`, with null for what is absent.
+ * The JSON text of `[alias, target, [input, output], with]`, with null for what is absent.
  *
  * What a tool pins is kept as a value: neither the order of names that read as integers, which JavaScript sorts, nor
  * the spelling of a number is. A fraction with more digits than a double holds is rounded to the nearest one, so that
  * `0.12345678901234567890` is stored as `0.12345678901234568`.
  */
-export const encodeTool = (tool: LinkedBinding) =>
-  jsonText([tool.alias, tool.link.spelling, targetTuple(tool.link.target), ...pinsOf(tool)]);
+export const encodeTool = (tool: LinkedBinding) => jsonText([tool.alias, targetTuple(tool.target), ...pinsOf(tool)]);
 
 export function decodeTool(stored: string): LinkedBinding {
-  const [alias, spelling, to, expected, pins] = parsed(stored, isToolText);
+  const [alias, to, expected, pins] = parsed(stored, isToolText);
   return {
     alias,
-    link: { spelling, target: targetOf(to) },
+    target: targetOf(to),
     ...(expected && { expected: { input: expected[0], output: expected[1] } }),
     ...(pins && { with: pins }),
   };

@@ -2,7 +2,6 @@ import type { SavedTask, SaveRequest } from "@quasit/api/internal";
 
 export type SavedTool = SavedTask["tools"][number];
 type SaveEdit = SaveRequest["edits"][number];
-export type ToolEdit = NonNullable<Extract<SaveEdit, { readonly op: "editTask" }>["tools"]>[number];
 
 /** A tool of a task being edited. What is pinned is JSON, so its text is kept beside it once somebody typed it. */
 export interface EditedTool extends SavedTool {
@@ -34,23 +33,17 @@ const keys = Object.keys(fieldLabels) as (keyof TaskValues)[];
 export const valuesOf = (task: SavedTask) =>
   Object.fromEntries(keys.map(key => [key, task[key]])) as unknown as TaskValues;
 
-/** What a link leads to, as text that is the same however it is spelled. */
-export const targetKey = ({ target }: SavedTool["link"]) => JSON.stringify([target.kind, target.id, target.tool]);
+/** What a link leads to, as text. */
+export const targetKey = (target: SavedTool["target"]) =>
+  JSON.stringify([target.kind, target.id, "tool" in target ? target.tool : null]);
 
-/** What tells a tool from another: a link that leads somewhere is its target, whatever name that was written by. */
+/** What tells a tool from another. */
 const toolText = (tool: EditedTool) =>
-  JSON.stringify([
-    ...[tool.alias, targetKey(tool.link), tool.link.target.kind === "unresolved" && tool.link.spelling],
-    ...[tool.expected, pinnedOf(tool) ?? tool.withText],
-  ]);
+  JSON.stringify([tool.alias, targetKey(tool.target), tool.expected, pinnedOf(tool) ?? tool.withText]);
 
-/** All that is saved of a tool, to be read beside another version of it. */
-export const toolJson = (tool: EditedTool) =>
-  JSON.stringify(
-    { alias: tool.alias, ...tool.link, expected: tool.expected, with: pinnedOf(tool) ?? tool.withText },
-    null,
-    2,
-  );
+/** All that is saved of a tool, to be read beside another version of it, with the name of what it calls. */
+export const toolJson = (tool: EditedTool, calls: string) =>
+  JSON.stringify({ alias: tool.alias, calls, expected: tool.expected, with: pinnedOf(tool) ?? tool.withText }, null, 2);
 
 const textOf = (values: TaskValues, key: keyof TaskValues) =>
   key === "tools" ? values.tools.map(toolText).join() : values[key];
@@ -80,63 +73,18 @@ export const pinnedText = ({ withText, with: pinned }: Pick<EditedTool, "with" |
 
 const pinnedOf = (tool: EditedTool) => pinnedIn(pinnedText(tool));
 
-/** Whether a tool leads where the one of its alias in `original` did, whose link an edit then keeps. */
-const isKept = (original: readonly SavedTool[], tool: SavedTool) =>
-  original.some(each => each.alias === tool.alias && targetKey(each.link) === targetKey(tool.link));
-
-type Tasks = ReadonlyMap<string, SavedTask>;
-
-export const linkToTask = ({ taskId, name }: SavedTask) =>
-  ({ spelling: name, target: { kind: "task", id: taskId } }) as const;
-
-/** The tools with each new link to a task under the name that this has in `tasks`, since an edit links it by that. */
-export const linkedAnew = (
-  original: readonly SavedTool[],
-  tools: readonly EditedTool[],
-  tasks: Tasks,
-): readonly EditedTool[] =>
+/** The whole list of a task's tools as it is sent, without the texts that were typed. */
+const sentTools = (tools: readonly EditedTool[]): SavedTool[] =>
   tools.map(tool => {
-    const task = isKept(original, tool) ? undefined : tasks.get(tool.link.target.id ?? "");
-    return task ? { ...tool, link: linkToTask(task) } : tool;
-  });
-
-/**
- * What the new links of an edit rest on: the version in `tasks` of each task, and the name of each that is not there,
- * which would link to whatever has that name by now.
- */
-export function chosenBy(original: readonly SavedTool[], tools: readonly EditedTool[], tasks: Tasks) {
-  const links = tools
-    .filter(tool => ["task", "unresolved"].includes(tool.link.target.kind) && !isKept(original, tool))
-    .map(({ link }) => ({ name: link.spelling, task: tasks.get(link.target.id ?? "") }));
-  const versions = links.flatMap(({ task }) => (task ? [[task.taskId, task.versionId] as const] : []));
-  return {
-    reads: [...new Map(versions)].map(([taskId, versionId]) => ({ taskId, versionId })),
-    absentNames: [...new Set(links.filter(({ task }) => !task).map(({ name }) => name))],
-  };
-}
-
-/** The whole list of a task's tools as an edit has it: each that leads where it did keeps its link, by its alias. */
-export function toolEdits(original: readonly SavedTool[], tools: readonly EditedTool[]): ToolEdit[] {
-  return tools.map(tool => {
-    const { alias, link, expected } = tool;
+    const { alias, target, expected } = tool;
     const pinned = pinnedOf(tool) ?? {};
-    return {
-      ...{ alias, ...(isKept(original, tool) ? { retain: alias } : { select: link.spelling }) },
-      ...(expected && { expected }),
-      ...(Object.keys(pinned).length > 0 && { with: pinned }),
-    };
+    return { alias, target, ...(expected && { expected }), ...(Object.keys(pinned).length > 0 && { with: pinned }) };
   });
-}
-
-interface Change {
-  readonly base: { readonly values: TaskValues };
-  readonly values: TaskValues;
-}
 
 /** What gives the `changed` fields of the task the values that they have in `values`, and nothing else of it. */
-export function taskEdit(taskId: string, { base, values }: Change, changed: readonly (keyof TaskValues)[]): SaveEdit {
+export function taskEdit(taskId: string, values: TaskValues, changed: readonly (keyof TaskValues)[]): SaveEdit {
   const { tools, ...texts } = Object.fromEntries(changed.map(key => [key, values[key]])) as Partial<TaskValues>;
-  return { op: "editTask", taskId, ...texts, ...(tools && { tools: toolEdits(base.values.tools, tools) }) };
+  return { op: "editTask", taskId, ...texts, ...(tools && { tools: sentTools(tools) }) };
 }
 
 /** Why values cannot be sent at all: the server takes every text, but what a tool pins only as an object. */

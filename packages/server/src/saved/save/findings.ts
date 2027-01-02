@@ -4,7 +4,7 @@ import { type AuthoredField, authoredFields, caseTextFields } from "../commands/
 import type { ObjectId } from "../identity/ids.js";
 import { targetTuple } from "../link/target.js";
 
-import type { StoredCase, TaskFields } from "./authored.js";
+import type { CaseFields, TaskFields } from "./authored.js";
 import { objectDiagnostics, type SavedDiagnostic, textProblem } from "./diagnostic.js";
 
 /** What is told of one member. The rest is counted: a case alone can have thousands. */
@@ -35,9 +35,9 @@ export const taskFindings = (taskId: ObjectId, task: TaskFields, written: Writte
       .map(({ field, ...problem }) => ({ subject: { kind: "task", taskId, field }, ...problem })),
   );
 
-const targetFaults = {
-  unresolved_target: "Nothing that this answers for has been found",
-  repeated_mock: "An earlier fixture already answers every call of this target",
+const repetition = {
+  code: "repeated_mock",
+  message: "An earlier fixture already answers every call of this target",
 } as const;
 
 const contradiction = {
@@ -45,25 +45,22 @@ const contradiction = {
   message: "An earlier fixture has another answer to this input of this target",
 } as const;
 
-/** What is wrong with the target of each fixture. Two names of one target are still one target. */
-function targetFaultsOf(fixtures: StoredCase["fixtures"]): readonly (keyof typeof targetFaults | undefined)[] {
+/** Whether an earlier fixture is a mock of the same target, for each of them. */
+function repeatedMocks(fixtures: CaseFields["fixtures"]): readonly boolean[] {
   const mocked = new Set<string>();
-  return fixtures.map(({ kind, link }) => {
-    if (link.target.kind === "unresolved") {
-      return "unresolved_target";
-    }
-    const identity = JSON.stringify(targetTuple(link.target));
+  return fixtures.map(({ kind, target }) => {
+    const identity = JSON.stringify(targetTuple(target));
     const isRepeated = kind === "mock" && mocked.has(identity);
     if (kind === "mock") {
       mocked.add(identity);
     }
-    return isRepeated ? "repeated_mock" : undefined;
+    return isRepeated;
   });
 }
 
 type FixtureSubject = Omit<Extract<SavedDiagnostic["subject"], { field: "fixtures" }>, "part">;
 
-const fixtureTextDiagnostics = (subject: FixtureSubject, one: StoredCase["fixtures"][number]) => [
+const fixtureTextDiagnostics = (subject: FixtureSubject, one: CaseFields["fixtures"][number]) => [
   ...(one.kind === "recorded" ? objectDiagnostics({ ...subject, part: "inputText" }, one.inputText) : []),
   ...objectDiagnostics({ ...subject, part: "outputText" }, one.outputText),
 ];
@@ -71,27 +68,26 @@ const fixtureTextDiagnostics = (subject: FixtureSubject, one: StoredCase["fixtur
 /** Equal for two texts that a run of a saved case takes for the same. */
 const exactText = (text: string) => matchedText(JSON.parse(text) as Json, "exact");
 
-type Recorded = Extract<StoredCase["fixtures"][number], { kind: "recorded" }>;
+type Recorded = Extract<CaseFields["fixtures"][number], { kind: "recorded" }>;
 
 /** Whether an earlier answer to the input of this one is another. Each text has to be JSON. */
-function isContradicting(earlier: Map<string, string>, { link, inputText, outputText }: Recorded) {
-  const call = JSON.stringify(targetTuple(link.target)) + exactText(inputText);
+function isContradicting(earlier: Map<string, string>, { target, inputText, outputText }: Recorded) {
+  const call = JSON.stringify(targetTuple(target)) + exactText(inputText);
   const output = exactText(outputText);
   const known = earlier.get(call) ?? output;
   earlier.set(call, known);
   return known !== output;
 }
 
-function fixtureDiagnostics(caseId: string, fixtures: StoredCase["fixtures"]): SavedDiagnostic[] {
-  const faults = targetFaultsOf(fixtures);
+function fixtureDiagnostics(caseId: string, fixtures: CaseFields["fixtures"]): SavedDiagnostic[] {
+  const repeated = repeatedMocks(fixtures);
   const recorded = new Map<string, string>();
   return fixtures.flatMap((one, fixture) => {
     const subject = { kind: "case", caseId, field: "fixtures", fixture } as const;
-    const code = faults[fixture];
     const found = fixtureTextDiagnostics(subject, one);
-    const isCompared = one.kind === "recorded" && !code && found.length === 0;
+    const isCompared = one.kind === "recorded" && found.length === 0;
     return [
-      ...(code ? [{ subject: { ...subject, part: "target" } as const, code, message: targetFaults[code] }] : []),
+      ...(repeated[fixture] ? [{ subject: { ...subject, part: "target" } as const, ...repetition }] : []),
       ...found,
       ...(isCompared && isContradicting(recorded, one)
         ? [{ subject: { ...subject, part: "outputText" } as const, ...contradiction }]
@@ -100,7 +96,7 @@ function fixtureDiagnostics(caseId: string, fixtures: StoredCase["fixtures"]): S
   });
 }
 
-const caseDiagnostics = (caseId: string, one: StoredCase, written: Written): readonly SavedDiagnostic[] => [
+const caseDiagnostics = (caseId: string, one: CaseFields, written: Written): readonly SavedDiagnostic[] => [
   ...caseTextFields.flatMap(field => {
     const text = written.has(field) ? one[field] : null;
     return text === null ? [] : objectDiagnostics({ kind: "case", caseId, field }, text);
@@ -108,9 +104,9 @@ const caseDiagnostics = (caseId: string, one: StoredCase, written: Written): rea
   ...(written.has("fixtures") ? fixtureDiagnostics(caseId, one.fixtures) : []),
 ];
 
-export const caseFindings = (caseId: string, one: StoredCase, written: Written): Findings =>
+export const caseFindings = (caseId: string, one: CaseFields, written: Written): Findings =>
   bounded(caseDiagnostics(caseId, one, written));
 
 /** Of every field, however many there are. */
-export const allCaseDiagnostics = (caseId: string, one: StoredCase) =>
+export const allCaseDiagnostics = (caseId: string, one: CaseFields) =>
   caseDiagnostics(caseId, one, new Set([...caseTextFields, "fixtures"]));

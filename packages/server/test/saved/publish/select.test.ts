@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, createTasks } from "../../support/durable/saves.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { collected } from "../../support/saved/checking.js";
 import {
   createCase,
@@ -68,7 +69,11 @@ withPostgres("selecting what was reviewed", (url, databaseName) => {
     ["an edit of the owner of a case", "edited", ({ workspace, idOf }) => workspace.edit(edit(idOf("owner"), source))],
     ["a case of a changed task", "edited", ({ workspace, idOf }) => workspace.edit(createCase(idOf("edited"), "new"))],
     ["an edit of a caller", "edited", ({ workspace, callerId }) => workspace.edit(edit(callerId, source))],
-    ["another task under an old name", "edited", ({ workspace }) => workspace.edit(createTask("renamed"))],
+    [
+      "another task under an old name",
+      "edited",
+      ({ workspace }) => workspace.edit({ ...createTask("renamed"), taskId: taskIdOf("another") }),
+    ],
     [
       "another whole draft",
       "replaced",

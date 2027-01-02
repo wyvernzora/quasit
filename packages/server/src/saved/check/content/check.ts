@@ -1,7 +1,7 @@
 import type { PreparationLimits } from "../../prepare/limits.js";
 import type { Named } from "../../link/members.js";
 import { isConnectionName, type SetNames } from "../../link/names.js";
-import type { StoredCase } from "../../save/authored.js";
+import type { CaseFields } from "../../save/authored.js";
 import { fitsReport } from "../answer.js";
 import type { CheckJob } from "../job.js";
 import type { CheckFailure, CheckFinding, CheckReport, CheckResult, TaskReport } from "../result.js";
@@ -33,11 +33,7 @@ function recordsOf<Member extends { readonly id: string }, Sent extends { readon
 
 /** What the names have to be told apart for: of a review all that there is, else what the checked tasks lead to. */
 function usedNames({ subject, builtins, connections }: CheckJob, tasks: readonly ReadTask[]) {
-  const used = new Set<string>(
-    tasks
-      .flatMap(({ written }) => written?.tools ?? [])
-      .flatMap(({ link }) => ("id" in link.target ? [link.target.id] : [])),
-  );
+  const used = new Set<string>(tasks.flatMap(({ written }) => written?.tools ?? []).map(({ target }) => target.id));
   const isUsed = ({ id }: Named) => subject.scope.kind === "review" || used.has(id);
   const members = tasks.map(({ notes }) => notes.member);
   return { tasks: members, builtins: builtins.filter(isUsed), connections: connections.filter(isUsed) };
@@ -97,10 +93,10 @@ function isThereIn({ subject, builtins, connections }: CheckJob): CaseSetting["i
   const ids = Object.fromEntries(
     Object.entries(members).map(([kind, list]) => [kind, new Set<string>(list.map(({ id }) => id))]),
   );
-  return target => target.kind !== "unresolved" && ids[target.kind]?.has(target.id) === true;
+  return target => ids[target.kind]?.has(target.id) === true;
 }
 
-type Cases = readonly { readonly caseId: string; readonly one: StoredCase }[];
+type Cases = readonly { readonly caseId: string; readonly one: CaseFields }[];
 
 function checkedCases(job: CheckJob, cases: Cases, tasks: readonly ReadTask[], { interfaces }: CheckedBindings) {
   const contracts = new Map(tasks.map(({ notes, product }) => [notes.member.id, product?.contract]));

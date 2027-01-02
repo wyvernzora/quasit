@@ -2,6 +2,7 @@ import type { CaseVersion, SavedCase } from "@quasit/api/internal";
 
 import { changeText, saveAction } from "../../cases/edits.js";
 import { caseSource } from "../../cases/source.js";
+import { linkedNow } from "../../tasks/linked.js";
 import { runCases, startAction, useIsRunning } from "../../cases/tests.js";
 import { brokenText } from "../../cases/texts.js";
 import { ConsoleButton } from "../../controls/button.js";
@@ -43,7 +44,7 @@ export function TaskCases({ taskId, cases }: Props) {
   const run = useRun(taskId);
   const say = useSay();
   const open = (whole: SavedCase) => {
-    const source = caseSource(whole);
+    const source = caseSource(whole, linkedNow());
     openFrom(taskId, source);
     showPanel(taskId);
     say(openedText(source), "info");

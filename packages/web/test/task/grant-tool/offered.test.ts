@@ -2,16 +2,18 @@ import { expect, test } from "vitest";
 
 import type { ToolList } from "@quasit/api/internal";
 
-import { type EditedTool, linkToTask } from "../../../src/draft/task-values.js";
+import type { EditedTool } from "../../../src/draft/task-values.js";
 import { offeredTo } from "../../../src/task/grant-tool/offered.js";
 import { namedTools, silentConnections } from "../../../src/task/grant-tool/tools.js";
 import { savedTask } from "../../support/saved-draft.js";
 
-const grantOf = (link: EditedTool["link"]) => ({ alias: "a", link });
+type Target = EditedTool["target"];
+const grantOf = (target: Target) => ({ alias: "a", target });
+const toTask = (id: string) => ({ kind: "task", id }) as const;
 const taskOf = (taskId: string, name: string, ...called: string[]) =>
   savedTask({
     ...{ taskId, name },
-    tools: called.map(id => grantOf(linkToTask(savedTask({ taskId: id, name: "was" })))),
+    tools: called.map(id => grantOf(toTask(id))),
   });
 
 const members = [
@@ -42,10 +44,10 @@ const connections = [
   { connectionId: "c1", name: "crm" },
   { connectionId: "c2", name: "zendesk" },
 ] as never;
-const linked = { tasks: new Map(members.map(task => [task.taskId, task])), connections };
+const builtins = list.builtins.map(({ id, name }) => ({ id, name }));
+const linked = { tasks: new Map(members.map(task => [task.taskId, task])), connections, builtins };
 
-const offered = (...granted: EditedTool["link"][]) =>
-  offeredTo("a", granted.map(grantOf), linked, namedTools(list, linked));
+const offered = (...granted: Target[]) => offeredTo("a", granted.map(grantOf), linked, namedTools(list, linked));
 
 test("every other task is offered, then every tool", () => {
   expect(offered().map(({ target, title, line, writes }) => [target, title, line, writes])).toEqual([
@@ -65,22 +67,20 @@ test("every other task is offered, then every tool", () => {
 });
 
 test("a target that is granted is off by its ID, and so is a task that reaches this one, at any distance", () => {
-  const off = (...granted: EditedTool["link"][]) =>
+  const off = (...granted: Target[]) =>
     offered(...granted).flatMap(each => (each.off ? [[each.target, each.off]] : []));
   expect(off()).toEqual([
     ["ops/caller", "Would call itself"],
     ["top", "Would call itself"],
   ]);
   const find = { kind: "connection", id: "c1", tool: "find" } as const;
-  const renamed = { spelling: "old/b", target: { kind: "task", id: "b" } } as const;
-  expect(off(renamed, { spelling: "mail/find", target: find })).toEqual([
+  expect(off(toTask("b"), find)).toEqual([
     ["ops/b", "Already granted"],
     ["ops/caller", "Would call itself"],
     ["top", "Would call itself"],
     ["crm/find", "Already granted"],
   ]);
-  // A grant of a task that is gone is none of the task that has its name now.
-  expect(off({ spelling: "ops/b", target: { kind: "task", id: "gone" } })).toEqual(off());
+  expect(off(toTask("gone"))).toEqual(off());
 });
 
 test("a tool of the server's own that requires a namespace needs one pinned, and no other tool does", () => {

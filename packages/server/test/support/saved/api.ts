@@ -207,7 +207,12 @@ export async function apiWorkspace(
   const operations = await served({
     installationId: (await workspace.seen()).installationId,
     saving: { ...workspace.saving, contextOf: saveContextOf(rules), onSaved: () => void checks.draft.wake() },
-    ...{ operating: settings.operating, rules, checks: checks.selections, starting: {} as Requesting },
+    ...{
+      operating: settings.operating,
+      rules,
+      checks: checks.selections,
+      starting: { tools: [] as unknown } as Requesting,
+    },
     readView: read => inView(pool, read),
   });
   return { ...{ pool, save, publish, hooks, settled, operations: settings }, ...operations };

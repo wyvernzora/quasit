@@ -6,7 +6,7 @@ import { affectedText } from "../../../src/connections/page/affected.js";
 import { workflowOf } from "../../support/settings-api.js";
 
 const calling = (kind: "connection" | "task", id: string) =>
-  ({ tools: [{ link: { target: { kind, id } } }] }) as unknown as SavedTask;
+  ({ tools: [{ target: { kind, id } }] }) as unknown as SavedTask;
 
 test("a broken connection affects the workflows of each task that reaches it", () => {
   const tasks = new Map(

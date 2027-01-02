@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { LinkedBinding } from "../../link/target.js";
 import { contractIn } from "../../prepare/contract.js";
 import { decodeProduct, preparationAbis, type Product } from "../../prepare/product.js";
 import { readDiagnostic } from "../../prepare/stored-outcome.js";
@@ -14,17 +13,13 @@ import type { TaskNotes } from "./notes.js";
 export interface ReadTask {
   readonly notes: TaskNotes;
   /** What its author wrote, if it can be read. */
-  readonly written?: TaskFields<LinkedBinding>;
+  readonly written?: TaskFields;
   /** What it was prepared to, if it was and that can be read. */
   readonly product?: Product;
 }
 
 /** The product that a version was prepared to, or nothing for bytes that are not the selected ones of this server's ABI. */
-export function storedProduct(
-  bytes: Uint8Array,
-  member: Pick<SubjectTask, "abi" | "product">,
-  written: TaskFields<LinkedBinding>,
-) {
+export function storedProduct(bytes: Uint8Array, member: Pick<SubjectTask, "abi" | "product">, written: TaskFields) {
   const { abi, product: digest } = member;
   const { driver } = written;
   if (digest === null || abi !== preparationAbis[driver]) {

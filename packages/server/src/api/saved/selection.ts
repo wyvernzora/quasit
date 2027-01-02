@@ -42,7 +42,7 @@ export function selectionRoutes(app: Hono<Asking>, services: SavedServices): [st
       case "too large":
         return refuse(c, failures.selection_too_large);
       default: {
-        const { heads, snapshotId, list, tasks, cases, absentNames } = read;
+        const { heads, snapshotId, list, tasks, cases } = read;
         return answer(c, {
           heads: wireHeads(heads),
           requestWindow: await windowAfter(services, c.var.principal, heads),
@@ -50,7 +50,6 @@ export function selectionRoutes(app: Hono<Asking>, services: SavedServices): [st
           ...(list && { list: wireList(list, snapshotId) }),
           tasks: tasks.map(wireTask),
           cases: cases.map(wireCase),
-          absentNames: [...absentNames],
         } satisfies SelectionRead);
       }
     }

@@ -47,8 +47,7 @@ const observedOf = (tasks: readonly Task[]) =>
 
 it("reads back each field of a task and a case as the example wrote it", async () => {
   const { given, request, expected } = saveBesideUnrelatedError;
-  const { edits, absentNames } = request;
-  const { newTasks, newCases, diagnostics } = await prepared({ edits, absentNames }, observedOf(given.tasks));
+  const { newTasks, newCases, diagnostics } = await prepared({ edits: request.edits }, observedOf(given.tasks));
   expect(newTasks.map(({ authored }) => decodeTask(authored))).toEqual([
     { ...writtenOf(expected.result.tasks[0]), tools: [] },
   ]);
@@ -61,8 +60,8 @@ it("reads back each field of a task and a case as the example wrote it", async (
 
 it("changes only the source and the output schema of the task whose caller breaks", async () => {
   const { given, request, expected } = saveBreakingCaller;
-  const sent = { versions: [taskAt("t1", "tv1")], reads: [taskAt("t2", "tv2")], edits: request.edits };
-  const { newTasks, diagnostics } = await prepared(sent as never, observedOf(given.tasks));
+  const sent = { versions: [taskAt("t1", "tv1")], edits: request.edits };
+  const { newTasks, diagnostics } = await prepared(sent, observedOf(given.tasks));
   const [saved] = expected.result.tasks;
   expect(newTasks.map(({ authored }) => decodeTask(authored))).toEqual([{ ...writtenOf(saved), tools: [] }]);
   expect(saved.outputSchemaText).not.toBe(coherentRead.expected.tasks[0].outputSchemaText);

@@ -22,7 +22,7 @@ export interface LiveTask extends MemberRow {
 export type LiveTasks = ReadonlyMap<string, LiveTask>;
 
 const calledBy = (tools: readonly LinkedBinding[] | null) =>
-  (tools ?? []).flatMap(({ link: { target } }) => (target.kind === "task" ? [target.id] : []));
+  (tools ?? []).flatMap(({ target }) => (target.kind === "task" ? [target.id] : []));
 
 /** The bindings of these tasks, each of which is there. One whose bytes are not its own has none. */
 async function bindingsOf(db: Queryable, tasks: readonly MemberRow[]) {

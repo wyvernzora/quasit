@@ -6,5 +6,10 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { MockFixture } from './mockFixture.js';
+import type { RecordedFixture } from './recordedFixture.js';
 
-export type SavedLinkTargetKind = 'task' | 'builtin' | 'connection' | 'unresolved';
+/**
+ * An answer that stands in for calls, with the members that its `kind` names.
+ */
+export type CaseFixture = RecordedFixture | MockFixture;

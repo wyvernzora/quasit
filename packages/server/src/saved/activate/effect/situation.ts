@@ -20,7 +20,7 @@ export interface Situation {
 
 /** A task without a product or whose bindings were not read has none of either here, and is never taken for whole. */
 const linkedTask = ({ id, name, version, digest, product, tools }: LiveTask): LinkedTask => ({
-  ...{ id, name, version, authored: digest, parts: [] },
+  ...{ id, name, version, authored: digest },
   product: product ?? ("" as LinkedTask["product"]),
   tools: tools ?? [],
 });

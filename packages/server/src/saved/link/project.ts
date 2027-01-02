@@ -5,7 +5,7 @@ import type { Digest } from "../identity/ids.js";
 
 import type { LinkedSet, LinkedTask } from "./members.js";
 import { currentName, type SetNames, setNames } from "./names.js";
-import type { Link, LinkedBinding, Target } from "./target.js";
+import type { LinkedBinding, Target } from "./target.js";
 
 /** A binding under today's names, beside the exact target that a policy decides about. */
 export interface ProjectedBinding {
@@ -13,11 +13,8 @@ export interface ProjectedBinding {
   readonly target: Target;
 }
 
-/** A link that was never resolved, or whose target is not in the set. */
-export interface BrokenLink {
-  readonly alias: string;
-  readonly link: Link;
-}
+/** A link whose target is not in the set. */
+export type BrokenLink = Pick<LinkedBinding, "alias" | "target">;
 
 type Projected = Pick<LinkedTask, "id" | "version" | "name" | "authored">;
 
@@ -31,19 +28,15 @@ export type Projection =
   | (Projected & { readonly state: "broken"; readonly broken: readonly BrokenLink[] });
 
 function projectBinding(caller: string, binding: LinkedBinding, names: SetNames): ProjectedBinding | BrokenLink {
-  const { link, ...rest } = binding;
-  const { target } = link;
+  const { target, ...rest } = binding;
   const name = currentName(binding, caller, names);
-  if (target.kind === "unresolved" || name === undefined) {
-    return { alias: rest.alias, link };
-  }
-  return { binding: { ...rest, target: name }, target };
+  return name === undefined ? { alias: rest.alias, target } : { binding: { ...rest, target: name }, target };
 }
 
 function projectTask({ id, version, name, authored, product, tools }: LinkedTask, names: SetNames): Projection {
   const projected = tools.map(binding => projectBinding(name, binding, names));
   const identity = { id, version, name, authored };
-  const broken = projected.filter(entry => "link" in entry);
+  const broken = projected.filter(entry => "alias" in entry);
   if (broken.length > 0) {
     return { ...identity, state: "broken", broken };
   }

@@ -5,7 +5,7 @@ import { countedSets, pickerSets, shownGroups } from "../../../src/task/grant-to
 
 const item = (target: string, origin: Origin): Offered => ({
   id: target,
-  link: { spelling: target, target: { kind: "builtin" } },
+  leadsTo: { kind: "builtin", id: target },
   target,
   origin,
   title: target,

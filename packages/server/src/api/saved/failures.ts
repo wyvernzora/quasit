@@ -70,7 +70,7 @@ export const failures = {
   unlisted: { code: "invalid", reason: "unlisted" },
   unconfirmed: { code: "invalid", reason: "unconfirmed" },
   inexact_number: { code: "invalid", reason: "inexact_number" },
-  unknown_task: { code: "rejected", reason: "unknown_task" },
+  used_id: { code: "rejected", reason: "used_id" },
   ownerless: { code: "rejected", reason: "ownerless" },
   reserved_name: { code: "rejected", reason: "reserved_name" },
   installation: { code: "conflict", reason: "installation" },

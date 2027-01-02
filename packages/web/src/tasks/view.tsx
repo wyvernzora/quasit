@@ -37,7 +37,10 @@ export function TasksView({ active, at }: Props) {
   useEffect(() => {
     guardLeave(isPending);
   }, [isPending]);
-  const linked = { tasks: drafted?.tasks ?? new Map<string, never>(), connections: running?.connections };
+  const linked = {
+    tasks: drafted?.tasks ?? new Map<string, never>(),
+    ...{ connections: running?.connections, builtins: running?.builtins },
+  };
   const entries = [...linked.tasks.values()]
     .map(task => entryOf(task, linked))
     .sort((one, other) => byName(one.name, other.name));

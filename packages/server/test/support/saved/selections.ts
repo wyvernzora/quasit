@@ -8,7 +8,7 @@ import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import { preparationLimits } from "../../../src/saved/prepare/limits.js";
 import { preparationAbis } from "../../../src/saved/prepare/product.js";
 import { prepareTask } from "../../../src/saved/prepare/task.js";
-import { caseDigest, encodeCase, encodeTask, type StoredCase, taskDigest } from "../../../src/saved/save/authored.js";
+import { caseDigest, type CaseFields, encodeCase, encodeTask, taskDigest } from "../../../src/saved/save/authored.js";
 import { membershipDigest } from "../../../src/saved/save/membership.js";
 import { taskFormats } from "../../../src/server/drivers.js";
 
@@ -23,7 +23,7 @@ export interface GivenTask {
   readonly tools?: readonly LinkedBinding[];
 }
 
-export interface GivenCase extends Partial<Omit<StoredCase, "name" | "taskId">> {
+export interface GivenCase extends Partial<Omit<CaseFields, "name" | "taskId">> {
   readonly of: string;
 }
 
@@ -47,9 +47,9 @@ export const interfaceOf = (input: JsonObject, output: JsonObject): Interface =>
 
 type Pins = Pick<LinkedBinding, "with" | "expected">;
 
-export const callOf = (target: LinkedBinding["link"]["target"], pins: Pins = {}, alias = "callee"): LinkedBinding => ({
+export const callOf = (target: LinkedBinding["target"], pins: Pins = {}, alias = "callee"): LinkedBinding => ({
   alias,
-  link: { spelling: "as it was called", target },
+  target,
   ...pins,
 });
 

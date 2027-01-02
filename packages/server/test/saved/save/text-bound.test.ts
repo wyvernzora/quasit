@@ -4,6 +4,7 @@ import type { SaveCommand } from "../../../src/saved/commands/accept.js";
 import type { Edit } from "../../../src/saved/commands/request.js";
 import { decodeTask } from "../../../src/saved/save/authored.js";
 import { prepareSave } from "../../../src/saved/save/prepare.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { accept, caseAt, id, observe, prepare, prepared, requestText, taskAt } from "../../support/saved/saving.js";
 
 const bound = 1_048_576;
@@ -31,11 +32,11 @@ it("lets a replacement end at the bound, and answers one past it with nothing of
 const long = "a".repeat(bound + 1);
 
 it.each<[string, Edit, string]>([
-  ["createTask", { op: "createTask", name: "two", source: long }, "source"],
+  ["createTask", { op: "createTask", taskId: taskIdOf("two"), name: "two", source: long }, "source"],
   ["editCase", { op: "editCase", caseId: "c", expectedOutputText: long }, "expectedOutputText"],
 ])("holds the text of `%s` to the bound, whatever a body may hold", async (_op, edit, field) => {
   const command = await accept(
-    requestText({ versions: [taskAt("a"), caseAt("c")], edits: [{ op: "createTask", name: "x", source: "" }] }),
+    requestText({ versions: [taskAt("a"), caseAt("c")], edits: [{ op: "deleteCase", caseId: "c", confirm: true }] }),
   );
   const observed = observe({ tasks: [{ id: "a", name: "one" }], cases: [{ id: "c", taskId: "a", name: "x" }] });
   const larger: SaveCommand = { ...command, request: { ...command.request, edits: [edit] } };
@@ -52,10 +53,10 @@ it.each(["description", "limitsText"] as const)("holds `%s` to 64 KiB, at the ex
 });
 
 it("holds the texts of a case together to the bound, also those that an edit leaves", async () => {
-  const link = { spelling: "one", target: { kind: "task", id: id("a") } } as const;
+  const target = { kind: "task", id: id("a") } as const;
   const fixtures = [
-    { kind: "recorded", link, inputText: "x".repeat(100), outputText: "x".repeat(200) },
-    { kind: "mock", link, outputText: "é".repeat(50) },
+    { kind: "recorded", target, inputText: "x".repeat(100), outputText: "x".repeat(200) },
+    { kind: "mock", target, outputText: "é".repeat(50) },
   ] as const;
   const one = { id: "c", taskId: "a", name: "x", inputText: "{}", expectedOutputText: "x".repeat(300), fixtures };
   const observed = observe({ tasks: [{ id: "a", name: "one" }], cases: [one] });

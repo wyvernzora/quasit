@@ -6,10 +6,10 @@ import { callersOf, reachedFrom, usersOf } from "../../src/saved/links.js";
 import { type Members, taskAt } from "../../src/saved/members.js";
 import { connectionAt } from "../../src/saved/settings.js";
 
-type Target = SavedTask["tools"][number]["link"]["target"];
+type Target = SavedTask["tools"][number]["target"];
 
 const task = (taskId: string, name: string, ...targets: readonly Target[]) =>
-  [taskId, { taskId, name, tools: targets.map(target => ({ link: { target } })) } as unknown as SavedTask] as const;
+  [taskId, { taskId, name, tools: targets.map(target => ({ target })) } as unknown as SavedTask] as const;
 
 const setOf = (...tasks: readonly (readonly [string, SavedTask])[]): Members => ({
   ...{ snapshotId: "s", cases: [], tasks: new Map(tasks) },
@@ -21,7 +21,7 @@ test("links are followed by ID, each task once though they lead back to it", () 
   const { tasks } = setOf(
     task("t1", "one", { kind: "task", id: "t2" }),
     task("t2", "two", { kind: "task", id: "t1" }, { kind: "connection", id: "c1", tool: "send" }),
-    task("t3", "three", { kind: "connection", id: "t1", tool: "list" }, { kind: "unresolved" }),
+    task("t3", "three", { kind: "connection", id: "t1", tool: "list" }),
     task("t4", "four", { kind: "task", id: "t1" }),
   );
   expect(idsOf(reachedFrom(tasks, "t4"))).toEqual(["t4", "t1", "t2"]);

@@ -78,9 +78,11 @@ const greetSaved = {
   source: 'export default () => ({ greeting: "$& hello" });\r\n',
   outputSchemaText: givesText.replaceAll("text", "greeting"),
 } as const;
+/** As whoever creates it chose it. */
+const farewellId = "7a7f1c0e-9d53-4c11-8a57-1f0c6f1f8b04";
 const farewell = {
   ...contract,
-  taskId: "t4",
+  taskId: farewellId,
   versionId: "tv43",
   name: "farewell",
   description: "Says goodbye.",
@@ -105,17 +107,17 @@ const greetCase = {
 const expectedOutputText = '{ "text": "bye" }\r\n';
 const recorded = { kind: "recorded", inputText: '{ "2": -0 }', outputText: '{ "greeting": "once" }' } as const;
 const mock = { kind: "mock", outputText: '{ "greeting": "always" }' } as const;
-const toGreet = { spelling: "greet", target: { kind: "task", id: "t1" } } as const;
+const toGreet = { target: { kind: "task", id: "t1" } } as const;
 const farewellCase = {
   caseId: "c4",
   versionId: "cv43",
-  taskId: "t4",
+  taskId: farewellId,
   name: "signed zero",
   inputText,
   expectedOutputText,
   fixtures: [
-    { ...recorded, link: toGreet },
-    { ...mock, link: toGreet },
+    { ...recorded, ...toGreet },
+    { ...mock, ...toGreet },
   ],
 } as const;
 
@@ -130,13 +132,12 @@ const shoutBroken = {
 
 export const coherentRead = {
   given: { heads: reviewed, tasks: [greet, shout, count], cases: [greetCase] },
-  request: { taskIds: ["t1"], caseIds: ["c1"], names: ["farewell"] },
+  request: { taskIds: ["t1"], caseIds: ["c1"] },
   expected: {
     heads: reviewed,
     requestWindow: "w41",
     tasks: [greet],
     cases: [greetCase],
-    absentNames: ["farewell"],
   },
 } as const;
 
@@ -148,8 +149,6 @@ export const saveBreakingCaller = {
     requestId: "w41.n1",
     ...observedAtReview,
     versions: [{ taskId: "t1", versionId: "tv1" }],
-    reads: [{ taskId: "t2", versionId: "tv2" }],
-    absentNames: [],
     edits: [
       { op: "replace", taskId: "t1", oldText: 'text: "hahaha, hello"', newText: 'greeting: "$& hello"' },
       { op: "editTask", taskId: "t1", outputSchemaText: greetSaved.outputSchemaText },
@@ -185,11 +184,10 @@ export const saveBesideUnrelatedError = {
     draftSeq: "42",
     codeSeq: "41",
     versions: [],
-    reads: [],
-    absentNames: ["farewell"],
     edits: [
       {
         op: "createTask",
+        taskId: farewell.taskId,
         name: "farewell",
         driver: farewell.driver,
         source: farewell.source,
@@ -201,13 +199,13 @@ export const saveBesideUnrelatedError = {
       },
       {
         op: "createCase",
-        taskName: "farewell",
+        taskId: farewell.taskId,
         name: "signed zero",
         inputText,
         expectedOutputText,
         fixtures: [
-          { ...recorded, select: "greet" },
-          { ...mock, select: "greet" },
+          { ...recorded, ...toGreet },
+          { ...mock, ...toGreet },
         ],
       },
     ],
@@ -221,29 +219,33 @@ export const saveBesideUnrelatedError = {
     check: {
       snapshotId: "d43",
       contextId: "x1",
-      scope: { kind: "changed", taskIds: ["t4"] },
+      scope: { kind: "changed", taskIds: [farewellId] },
       state: "passed",
       diagnostics: [],
     },
   },
 } as const;
 
-/** Its own edit would apply, but it was written from a version of t1 that is no longer in the Draft. */
+/** One of its edits would apply, but the other was written from a version of t1 that is no longer in the Draft. */
 export const staleRead = {
   given: { heads: savedOnce, tasks: [greetSaved, shout, count] },
   request: {
     ...installation,
     requestId: "w41.n3",
     ...observedAtReview,
-    versions: [{ taskId: "t2", versionId: "tv2" }],
-    reads: [{ taskId: "t1", versionId: "tv1" }],
-    absentNames: [],
-    edits: [{ op: "replace", taskId: "t2", oldText: ".toUpperCase()", newText: ".toLowerCase()" }],
+    versions: [
+      { taskId: "t2", versionId: "tv2" },
+      { taskId: "t1", versionId: "tv1" },
+    ],
+    edits: [
+      { op: "replace", taskId: "t2", oldText: ".toUpperCase()", newText: ".toLowerCase()" },
+      { op: "renameTask", taskId: "t1", name: "hello" },
+    ],
   },
   expected: {
     code: "conflict",
     requestId: "w41.n3",
-    failed: { precondition: "read", taskId: "t1", expected: "tv1", actual: "tv42" },
+    failed: { precondition: "version", taskId: "t1", expected: "tv1", actual: "tv42" },
     heads: savedOnce,
   },
 } as const;
@@ -259,8 +261,6 @@ const refusedReplacement = (requestId: string, oldText: string, matches: number)
       { taskId: "t3", versionId: "tv3" },
       { taskId: "t1", versionId: "tv1" },
     ],
-    reads: [],
-    absentNames: [],
     edits: [
       { op: "replace", taskId: "t3", oldText: "3", newText: "4" },
       { op: "replace", taskId: "t1", oldText, newText: "bye" },
@@ -282,13 +282,13 @@ export const selectedCase = {
   request: {
     snapshotId: "d43",
     contextId: "x1",
-    test: { taskId: "t4", taskVersionId: "tv43", caseId: "c4", caseVersionId: "cv43" },
+    test: { taskId: farewellId, taskVersionId: "tv43", caseId: "c4", caseVersionId: "cv43" },
   },
   expected: {
     check: {
       snapshotId: "d43",
       contextId: "x1",
-      scope: { kind: "test", taskId: "t4", taskVersionId: "tv43", caseId: "c4", caseVersionId: "cv43" },
+      scope: { kind: "test", taskId: farewellId, taskVersionId: "tv43", caseId: "c4", caseVersionId: "cv43" },
       state: "passed",
       diagnostics: [],
     },

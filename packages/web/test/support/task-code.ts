@@ -2,12 +2,11 @@ import type { SavedTask, ToolList } from "@quasit/api/internal";
 
 import { callPaths, type Root } from "../../src/task/test-panel/call-paths.js";
 import type { Known } from "../../src/task/may-call/grants.js";
-import { entryOf } from "../../src/tasks/saved.js";
+import { entryOf, type Linked } from "../../src/tasks/saved.js";
 
 import { savedTask } from "./saved-draft.js";
 
-type Link = SavedTask["tools"][number]["link"];
-type Target = Link["target"];
+type Target = SavedTask["tools"][number]["target"];
 
 const builtins = ["kv/get", "kv/set"];
 
@@ -22,8 +21,8 @@ function targetOf(name: string): Target {
 
 /** What the modes and the answers of a target are held by. */
 export const idOf = (name: string) => {
-  const { kind, id, tool } = targetOf(name);
-  return JSON.stringify([kind, id, tool]);
+  const target = targetOf(name);
+  return JSON.stringify([target.kind, target.id, "tool" in target ? target.tool : null]);
 };
 
 /** A map by target, from one by name. */
@@ -36,7 +35,7 @@ export const entry = (name: string, driver: SavedTask["driver"], targets: readon
     ...{ taskId: "id of " + name, name, driver, options: '{"model":"lab/small"}' },
     tools: targets.map((target, index) => ({
       alias: "a" + String(index),
-      link: { spelling: target, target: targetOf(target) },
+      target: targetOf(target),
     })),
   });
 
@@ -64,9 +63,16 @@ export const tools: ToolList = {
   connections: [{ connectionId: "crm-id", state: "listed", tools: [tool("find_contact"), tool("update_contact")] }],
 };
 
+/** What the links of a draft with these tasks lead to. */
+export const linkedTo = (draft: readonly SavedTask[]): Linked => ({
+  tasks: new Map(draft.map(task => [task.taskId, task])),
+  connections: [{ connectionId: "crm-id", name: "crm" }] as unknown as Linked["connections"],
+  builtins: builtins.map(name => ({ id: "own " + name, name })),
+});
+
 /** What is known where the draft has these tasks. */
 export function knownOf(draft: readonly SavedTask[], given: Partial<Known> = {}): Known {
-  const linked = { tasks: new Map(draft.map(task => [task.taskId, task])), connections: undefined };
+  const linked = linkedTo(draft);
   return { linked, entries: draft.map(task => entryOf(task, linked)), tools, unbuilt: [], ...given };
 }
 
@@ -77,6 +83,9 @@ export const task = (name: string, draft = tasks): SavedTask => {
   }
   return found;
 };
+
+/** The small helpdesk, with what its links lead to. */
+export const helpdesk = linkedTo(tasks);
 
 /** The rows of a task's tree. */
 export const rowsOf = (name: string, known = knownOf(tasks), root: Root = task(name)) => callPaths(root, known).rows;

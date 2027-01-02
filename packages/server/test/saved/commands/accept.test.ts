@@ -7,11 +7,12 @@ import { BodyReader } from "../../../src/saved/input/reader.js";
 import { keyedDigest } from "../../../src/store/saved/receipts/keyed-digest.js";
 import { isAuthentic, parseRequestId } from "../../../src/store/saved/receipts/request-id.js";
 import { producer } from "../../support/saved/body-streams.js";
+import { byIds } from "../../support/saved/by-name.js";
 import { observedAt, saveBreakingCaller } from "../../support/saved/examples.js";
 import { accept, authority, key, requestText, requestWindow, taskAt } from "../../support/saved/saving.js";
 
 const { request } = saveBreakingCaller;
-const text = requestText({ versions: request.versions as never, reads: request.reads as never, edits: request.edits });
+const text = requestText({ versions: request.versions as never, edits: request.edits });
 
 it("keeps the bytes as they came, so that another spelling of the same edits is another intent", async () => {
   const command = await accept(text);
@@ -32,7 +33,7 @@ it.each<[string, Parameters<typeof requestText>[0]]>([
   ["version", { versions: [taskAt("t9")], edits: [] }],
   ["removal", { edits: [{ op: "discardDraft", draftId: "d41", liveId: "a40", confirm: true }] }],
 ])("says in the preconditions which %s was expected", async (_case, sent) => {
-  const create = { op: "createTask", name: "one", source: "" };
+  const [create] = byIds([{ op: "createTask", name: "one", source: "" }]);
   const plain = await accept(requestText({ edits: [create] }));
   const other = await accept(requestText({ ...sent, edits: sent.edits.length > 0 ? sent.edits : [create] }));
   const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

@@ -5,20 +5,20 @@ import { changed } from "../../packages/server/test/support/saved/commands.js";
 
 import { openedConsole } from "./opened-console.js";
 
-/** A tool of a server that does not answer, so its author writes down what it takes. */
-const unasked = {
-  ...{ alias: "send", select: "mail/send" },
-  expected: { input: { type: "object" }, output: { type: "object" } },
-};
 const connection = { op: "setConnection", name: "mail", driver: "mcp", address: "http://127.0.0.1:9/", auth: null };
 const schema = '{"type":"object"}';
 const sourceOf = (end: string) => `export default () => ({ ${end}: true });\n`;
-const restsOn = { versions: [], reads: [], absentNames: [] };
-const route = {
-  op: "createTask" as const,
-  ...{ name: "route", source: sourceOf("first"), tools: [unasked] },
+/** Its tool is of a server that does not answer, so its author writes down what that takes. */
+const routeOver = (connectionId: string) => ({
+  ...{ op: "createTask" as const, taskId: crypto.randomUUID(), name: "route", source: sourceOf("first") },
   ...{ description: "Routes", inputSchemaText: schema, outputSchemaText: schema },
-};
+  tools: [
+    {
+      ...{ alias: "send", target: { kind: "connection" as const, id: connectionId, tool: "send" } },
+      expected: { input: { type: "object" }, output: { type: "object" } },
+    },
+  ],
+});
 
 /** The console's modules, and its stores followed as the page does. */
 async function page() {
@@ -52,7 +52,8 @@ const waitFor = (check: () => void) => vi.waitFor(check, 20_000);
 test("what was typed is reviewed, accepted and published, and a later save keeps the next review from it", async () => {
   vi.stubGlobal("location", { hash: "#draft" });
   const { via } = await openedConsole();
-  await changed(via, [{ ...connection, tools: "all" }]);
+  const { result } = await changed(via, [{ ...connection, tools: "all" }]);
+  const route = routeOver(result.created[0] ?? "");
   const { accept, draft, header, openReviewNow, publish, saveEdits, setPending, showReview, review, workspace, close } =
     await page();
   await waitFor(() => {
@@ -60,7 +61,7 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
   });
 
   const isSaved = setPending("route", async () => {
-    await saveEdits("route", { ...restsOn, edits: [route], absentNames: ["route"] });
+    await saveEdits("route", { versions: [], edits: [route] });
     isSaved();
   });
   await showReview();
@@ -88,7 +89,6 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
     });
     for (const { taskId, versionId } of draft.snapshot().value?.tasks.values() ?? []) {
       const settled = await saveEdits("route", {
-        ...restsOn,
         edits: [{ op: "editTask", taskId, source }],
         versions: [{ taskId, versionId }],
       });

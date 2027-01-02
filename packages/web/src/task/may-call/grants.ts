@@ -26,10 +26,10 @@ export interface Known {
 }
 
 /** Whether a tool only reads, or nothing where that is not known, as until the tools were read. */
-export function readOnlyOf({ link: { target } }: EditedTool, tools: ToolList | undefined): boolean | undefined {
+export function readOnlyOf({ target }: EditedTool, tools: ToolList | undefined): boolean | undefined {
   const own = tools?.builtins.find(({ id }) => id === target.id);
   const connection = tools?.connections.find(({ connectionId }) => connectionId === target.id);
-  return (own ?? connection?.tools.find(({ name }) => name === target.tool))?.readOnly;
+  return (own ?? connection?.tools.find(({ name }) => "tool" in target && name === target.tool))?.readOnly;
 }
 
 function verbOf(tool: EditedTool, tools: ToolList | undefined) {
@@ -42,7 +42,7 @@ type Described = Pick<CallNode, "sub" | "icon" | "broken">;
 const missing: Described = { sub: "Does not exist", icon: "broken" };
 
 /** A tool of a connection, or that there is none such any more where the connections were read. */
-function connectionNode({ link: { target } }: EditedTool, verb: string, { linked, unbuilt }: Known): Described {
+function connectionNode({ target }: EditedTool, verb: string, { linked, unbuilt }: Known): Described {
   const connection = linked.connections?.find(({ connectionId }) => connectionId === target.id);
   if (!connection) {
     return linked.connections ? missing : { sub: "", icon: "conn" };
@@ -53,8 +53,8 @@ function connectionNode({ link: { target } }: EditedTool, verb: string, { linked
 }
 
 function nodeOf(tool: EditedTool, known: Known): CallNode {
-  const { kind, id = "" } = tool.link.target;
-  const target = targetName(tool.link, known.linked);
+  const { kind, id } = tool.target;
+  const target = targetName(tool.target, known.linked);
   const { writes, verb } = verbOf(tool, known.tools);
   const node = { target, title: target, ...(writes && { writes: true as const }) };
   if (kind === "builtin") {

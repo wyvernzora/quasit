@@ -34,11 +34,8 @@ async function openedTask() {
     return [...(draft.snapshot().value?.tasks.values() ?? [])][0] ?? expect.fail("The draft is not read");
   }, 10_000);
   const { sessionOf } = await import("../../packages/web/src/draft/session.js");
-  const linked = () => ({
-    tasks: draft.snapshot().value?.tasks ?? new Map<never, never>(),
-    connections: settings.snapshot().value?.connections,
-  });
-  return { mail, linked, session: sessionOf(task) };
+  const { linkedNow } = await import("../../packages/web/src/tasks/linked.js");
+  return { mail, linked: linkedNow, session: sessionOf(task) };
 }
 
 /** Starts the test that is typed in the panel of a task, and answers what it shows once that has ended. */
@@ -72,12 +69,12 @@ test("a task is tested with its write refused, then mocked, and then from that r
   const offered = namedTools(toolList.snapshot().value ?? expect.fail("The tools are not read"), linked());
   const linkTo = (name: string) => {
     const { target } = offered.find(tool => tool.name === name) ?? expect.fail("There is no " + name);
-    return { spelling: name, target };
+    return target;
   };
   const [known, send] = [linkTo("kv/get"), linkTo("mail/send")];
   const tools = [
-    { alias: "known", link: known, with: { namespace: "greet" } },
-    { alias: "send", link: send },
+    { alias: "known", target: known, with: { namespace: "greet" } },
+    { alias: "send", target: send },
   ];
   session.edit({ source, tools });
   const shown = await testPanel(session.task.taskId);

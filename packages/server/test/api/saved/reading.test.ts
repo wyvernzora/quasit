@@ -10,12 +10,12 @@ import { decisions } from "../../support/durable/decisions.js";
 import { createTask, createTasks } from "../../support/durable/saves.js";
 import { withPostgres } from "../../support/store/database.js";
 
-const nothing = { taskIds: [], caseIds: [], names: [] };
+const nothing = { taskIds: [], caseIds: [] };
 
 withPostgres("the reads of the saved workspace", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  it("answers the heads, the members and the absent names of one draft as they were written", async () => {
+  it("answers the heads and the members of one draft as they were written", async () => {
     const { given, request, expected } = coherentRead;
     const { via } = await apiWorkspace(url(), opening, given);
     const { heads, capabilities, draftCheck } = await readWorkspace({ via });
@@ -24,10 +24,7 @@ withPostgres("the reads of the saved workspace", (url, databaseName) => {
       capabilities: { save: true, check: true },
       draftCheck: "unchecked",
     });
-    const read = await readSelection(
-      { ...request, taskIds: ["t1", "gone"], caseIds: ["c1"], names: ["greet", "farewell"] },
-      { via },
-    );
+    const read = await readSelection({ ...request, taskIds: ["t1", "gone"], caseIds: ["c1"] }, { via });
     expect(read).toEqual({
       ...expected,
       requestWindow: expect.stringMatching(/^1\.1\.\d+\.[\w-]{43}$/) as string,
@@ -87,7 +84,7 @@ withPostgres("the reads of the saved workspace", (url, databaseName) => {
     const { via, publish } = workspace;
     const { first } = await createTasks(workspace, ["first"]);
     await publish();
-    await createTasks(workspace, ["second"]);
+    const { second } = await createTasks(workspace, ["second"]);
     for (let published = 0; published < 50; published += 1) {
       await publish();
     }
@@ -103,11 +100,11 @@ withPostgres("the reads of the saved workspace", (url, databaseName) => {
       undefined,
     ]);
     const { activationId } = there(activations[0]);
-    const { tasks, absentNames } = await readSelection(
-      { ...nothing, activationId, taskIds: [there(first).taskId], names: ["second"] },
+    const { tasks } = await readSelection(
+      { ...nothing, activationId, taskIds: [there(first).taskId, there(second).taskId] },
       { via },
     );
-    expect([tasks.map(({ name }) => name), absentNames]).toEqual([["first"], ["second"]]);
+    expect(tasks.map(({ name }) => name)).toEqual(["first"]);
     await expect(listActivations({ after: "gone" }, { via })).rejects.toMatchObject({ status: 404 });
     await expect(readSelection({ ...nothing, activationId: "gone" }, { via })).rejects.toMatchObject({ status: 404 });
   });

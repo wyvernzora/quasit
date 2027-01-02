@@ -23,7 +23,7 @@ export async function readTools() {
 export interface NamedTool {
   readonly tool: ToolList["connections"][number]["tools"][number];
   readonly name: string;
-  readonly target: SavedTool["link"]["target"];
+  readonly target: SavedTool["target"];
 }
 
 /** The tools of the server's own, then those of each connection under the name that this has now. */

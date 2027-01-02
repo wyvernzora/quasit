@@ -10,7 +10,7 @@ import { withPostgres } from "../../support/store/database.js";
 
 /** A tool of the one connection that there is. Its server cannot be asked, so its author pins what it takes. */
 const unasked = {
-  ...{ alias: "send", select: "mail/send" },
+  ...{ alias: "send", target: { kind: "connection", id: "c1", tool: "send" } },
   expected: { input: { type: "object" }, output: { type: "object" } },
 };
 

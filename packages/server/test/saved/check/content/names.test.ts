@@ -48,7 +48,7 @@ export default async (_: object, { tools }: Context) => {
   return { given: value === undefined };
 };
 `,
-    tools: [{ alias: "callee", link: { spelling: "", target: { kind: "connection", id: id("c1"), tool } } }] as const,
+    tools: [{ alias: "callee", target: { kind: "connection", id: id("c1"), tool } }] as const,
   });
   const job = (first: typeof own, second: typeof own) => ({
     tasks: { a: reads("one", "number"), b: reads("two", "string") },

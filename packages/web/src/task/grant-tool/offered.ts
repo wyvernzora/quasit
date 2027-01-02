@@ -1,6 +1,6 @@
 import type { SavedTask } from "@quasit/api/internal";
 
-import { type EditedTool, linkToTask, targetKey } from "../../draft/task-values.js";
+import { type EditedTool, type SavedTool, targetKey } from "../../draft/task-values.js";
 import { callersOf } from "../../saved/links.js";
 import type { Members } from "../../saved/members.js";
 import { kindText } from "../../tasks/entries.js";
@@ -18,7 +18,7 @@ export type Origin = { readonly set: string } | { readonly connection: string } 
 export interface Offered {
   /** Tells it from every other, and stays when it or another is renamed. */
   readonly id: string;
-  readonly link: EditedTool["link"];
+  readonly leadsTo: SavedTool["target"];
   /** Its full name as it is now. */
   readonly target: string;
   readonly origin: Origin;
@@ -32,10 +32,10 @@ export interface Offered {
 }
 
 export function taskOffered(task: SavedTask): Offered {
-  const { name, driver } = task;
-  const link = linkToTask(task);
+  const { taskId, name, driver } = task;
+  const leadsTo = { kind: "task", id: taskId } as const;
   return {
-    ...{ id: targetKey(link), link, target: name, origin: { set: setOf(name) } },
+    ...{ id: targetKey(leadsTo), leadsTo, target: name, origin: { set: setOf(name) } },
     ...{ title: shortName(name), line: kindText(driver) + " task", writes: false },
   };
 }
@@ -46,10 +46,9 @@ const isNamespaced = ({ tool: { input }, target }: NamedTool) =>
 
 function toolOffered(named: NamedTool): Offered {
   const { tool, name, target } = named;
-  const link = { spelling: name, target };
   const writes = !tool.readOnly;
   const verb = writes ? "Writes" : "Reads";
-  const common = { id: targetKey(link), link, target: name, writes };
+  const common = { id: targetKey(target), leadsTo: target, target: name, writes };
   if (target.kind === "builtin") {
     const namespaced = isNamespaced(named) && { namespaced: true as const };
     return { ...common, origin: { builtIn: true }, title: name, line: verb + ", built in", ...namespaced };
@@ -82,12 +81,12 @@ export function offeredTo(
   tools: readonly NamedTool[],
 ): Offered[] {
   const callers = reaching(tasks, taskId);
-  const held = new Set(granted.map(({ link }) => targetKey(link)));
+  const held = new Set(granted.map(({ target }) => targetKey(target)));
   return [...othersThan(taskId, tasks).map(taskOffered), ...tools.map(toolOffered)].map(each => {
     if (held.has(each.id)) {
       return { ...each, off: "Already granted" };
     }
-    const { kind, id } = each.link.target;
+    const { kind, id } = each.leadsTo;
     return kind === "task" && callers.has(id) ? { ...each, off: "Would call itself" } : each;
   });
 }

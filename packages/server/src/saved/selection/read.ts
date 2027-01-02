@@ -3,7 +3,7 @@ import type { ReadSelection } from "@quasit/api/internal";
 import type { Queryable } from "../../store/queryable.js";
 import { MissingRecords, readContents, type SizedVersion } from "../../store/saved/draft/contents.js";
 import { readHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
-import { hasSnapshot, selectedVersions, takenNames } from "../../store/saved/draft/selected.js";
+import { hasSnapshot, selectedVersions } from "../../store/saved/draft/selected.js";
 import { activatedPair } from "../../store/saved/operations/live.js";
 import { decodeCase, decodeTask } from "../save/authored.js";
 
@@ -19,7 +19,6 @@ export interface SelectedMembers {
   readonly list: MemberList | undefined;
   readonly tasks: readonly Decoded<ReturnType<typeof decodeTask>>[];
   readonly cases: readonly Decoded<ReturnType<typeof decodeCase>>[];
-  readonly absentNames: readonly string[];
 }
 
 export type SelectionRead =
@@ -59,19 +58,17 @@ async function decoded<Fields>(
 async function membersOf(
   db: Queryable,
   snapshotId: string,
-  { taskIds, caseIds, names, list }: ReadSelection,
+  { taskIds, caseIds, list }: ReadSelection,
 ): Promise<SelectedMembers | "too large"> {
   const tasks = await selectedVersions(db, snapshotId, "task", taskIds);
   const cases = await selectedVersions(db, snapshotId, "case", caseIds);
   if ([...tasks, ...cases].reduce((sum, { bytes }) => sum + bytes, 0) > maxSelectionBytes) {
     return "too large";
   }
-  const taken = await takenNames(db, snapshotId, names);
   return {
     list: list && (await memberList(db, snapshotId, list.after)),
     tasks: await decoded(db, "task", tasks, decodeTask),
     cases: await decoded(db, "case", cases, decodeCase),
-    absentNames: names.filter(name => !taken.has(name)),
   };
 }
 

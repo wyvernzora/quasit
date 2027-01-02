@@ -2,7 +2,7 @@ import type { RunSelectors, SelectedCase } from "../../durable/admission/selecto
 import type { Queryable } from "../../store/queryable.js";
 import { caseBytes } from "../../store/saved/check/records.js";
 import { preparationLimits } from "../prepare/limits.js";
-import { caseDigest, decodeCase, type StoredCase } from "../save/authored.js";
+import { caseDigest, decodeCase, type CaseFields } from "../save/authored.js";
 
 import { RunRefusal } from "./refusal.js";
 
@@ -10,7 +10,7 @@ import { RunRefusal } from "./refusal.js";
 export interface ProvenCase {
   readonly selected: SelectedCase;
   /** What its author wrote, from bytes that have the digest. */
-  readonly written: StoredCase;
+  readonly written: CaseFields;
 }
 
 /**

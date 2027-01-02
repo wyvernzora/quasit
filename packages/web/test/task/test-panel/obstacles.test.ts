@@ -13,7 +13,7 @@ test("a check that finds a fault in a case alone says it, and sends nobody to th
     cases: [{ caseId: "c1", findings, omittedFindings: 0 }],
     workspace: { findings: [], omittedFindings: 0 },
   };
-  expect(foundText(report, "t1", { tasks: new Map(), connections: undefined })).toBe(
+  expect(foundText(report, "t1", { tasks: new Map(), connections: undefined, builtins: undefined })).toBe(
     "Nothing was started, since the check does not let this test pass. Expected output: This is not what the task gives.",
   );
 });

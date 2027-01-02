@@ -15,7 +15,7 @@ export function brokenText({ inputText, expectedOutputText, fixtures }: SavedCas
     [fieldName("inputText"), inputText],
     [fieldName("expectedOutputText"), expectedOutputText],
     ...fixtures.flatMap((fixture, index) => [
-      [fieldName("fixtures", index), fixture.inputText],
+      [fieldName("fixtures", index), fixture.kind === "recorded" ? fixture.inputText : undefined],
       [fieldName("fixtures", index), fixture.outputText],
     ]),
   ] as const;

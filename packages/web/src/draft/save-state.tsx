@@ -1,4 +1,6 @@
 import { ConsoleButton } from "../controls/button.js";
+import { linkedNow } from "../tasks/linked.js";
+import { targetName } from "../tasks/saved.js";
 import { FieldVersions } from "../task/fields/versions.js";
 
 import { type Edits, inConflict } from "./edits/state.js";
@@ -8,7 +10,9 @@ import { typedKeys } from "./task-edits.js";
 import { changedKeys, fieldLabels, type TaskValues, toolJson } from "./task-values.js";
 
 const shownText = (values: TaskValues, key: keyof TaskValues) =>
-  key === "tools" ? values.tools.map(toolJson).join("\n") : values[key];
+  key === "tools"
+    ? values.tools.map(tool => toolJson(tool, targetName(tool.target, linkedNow()))).join("\n")
+    : values[key];
 
 /**
  * Why what was typed into a task is not saved, over its tabs: a refusal, a save nobody knows of, a conflict, or that the

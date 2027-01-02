@@ -11,7 +11,7 @@ export interface TaskLinks {
 
 /** Nothing for bytes that are not those that the snapshot selects. */
 export function linksIn(...stored: Parameters<typeof storedTask>): TaskLinks | undefined {
-  const targets = storedTask(...stored)?.tools.map(({ link }) => link.target);
+  const targets = storedTask(...stored)?.tools.map(({ target }) => target);
   if (!targets) {
     return undefined;
   }

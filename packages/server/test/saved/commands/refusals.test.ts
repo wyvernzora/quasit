@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
 
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { accept, authority, caseAt, requestText, type Sent, taskAt } from "../../support/saved/saving.js";
 
-const create = { op: "createTask", name: "one", source: "" };
+const create = { op: "createTask", taskId: taskIdOf("one"), name: "one", source: "" };
 const replace = { op: "replace", taskId: "a", oldText: "x", newText: "y" };
-const tool = { alias: "call", select: "kv/get" };
+const tool = { alias: "call", target: { kind: "builtin", id: "kv/get" } };
 const withTool = (changes: object) => ({ edits: [{ ...create, tools: [{ ...tool, ...changes }] }] });
 const a = taskAt("a");
 const removal = { op: "deleteTask", taskId: "a", cases: [caseAt("c")], confirm: true };
@@ -27,17 +28,12 @@ it.each<[string, Sent, string, string]>([
     "contradictory",
     "/edits/1",
   ],
-  ["a link both kept and chosen", withTool({ retain: "call" }), "malformed", "/edits/0/tools/0"],
+  ["an ID of a task that is no UUID", { edits: [{ ...create, taskId: "one" }] }, "malformed", "/edits/0/taskId"],
   ["a revision of what a tool leads to", withTool({ revision: "v1" }), "malformed", "/edits/0/tools/0"],
   ["the alias of an answer", withTool({ alias: "submit_response" }), "malformed", "/edits/0/tools/0/alias"],
-  ["a member listed twice", { versions: [a], reads: [taskAt("a", "v2")], edits: [create] }, "duplicate", "/versions"],
+  ["a member listed twice", { versions: [a, taskAt("a", "v2")], edits: [create] }, "duplicate", "/versions"],
   ["an edit without its version", { edits: [replace] }, "unlisted", "/edits/0"],
-  [
-    "a case for a task that was not read",
-    { edits: [{ op: "createCase", taskId: "a", name: "one", inputText: "{}" }] },
-    "unlisted",
-    "/edits/0/taskId",
-  ],
+  ["two tasks of one ID", { edits: [create, { ...create, name: "two" }] }, "contradictory", "/edits/1"],
   ["an unconfirmed removal", { versions: [a], edits: [{ ...removal, confirm: false }] }, "unconfirmed", "/edits/0"],
   [
     "a removal that says nothing",

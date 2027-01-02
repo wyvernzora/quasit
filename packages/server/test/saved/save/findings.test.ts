@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
 
-import type { FixtureEdit } from "../../../src/saved/commands/request.js";
-import type { Link } from "../../../src/saved/link/target.js";
+import type { Fixture } from "../../../src/saved/commands/request.js";
 import type { SavedDiagnostic } from "../../../src/saved/save/diagnostic.js";
 import { decodeResult, encodeResult, saveResult } from "../../../src/saved/save/result.js";
 import { caseAt, id, observe, prepared, taskAt } from "../../support/saved/saving.js";
@@ -13,8 +12,10 @@ const tasks = [
 const drafted = observe({ tasks, cases: [{ id: "c", taskId: "a", name: "x" }] });
 const broken = '{"secret":1,}';
 
-const mock = (select: string, outputText = "{}") => ({ kind: "mock", select, outputText }) as const;
-const answering = (...fixtures: readonly FixtureEdit[]) => ({ op: "editCase", caseId: "c", fixtures }) as const;
+const fetch = { kind: "task", id: id("b") } as const;
+const ticket = (tool: string) => ({ kind: "connection", id: id("n"), tool }) as const;
+const mock = (target: Fixture["target"], outputText = "{}") => ({ kind: "mock", target, outputText }) as const;
+const answering = (...fixtures: readonly Fixture[]) => ({ op: "editCase", caseId: "c", fixtures }) as const;
 
 const codesOf = (diagnostics: readonly SavedDiagnostic[]) =>
   diagnostics.map(({ subject, code }) => [Object.values(subject).slice(2).join(" "), code]);
@@ -35,9 +36,9 @@ it.each([
 
 it("tells apart every text of a case and of its fixtures", async () => {
   const fixtures = [
-    mock("fetch"),
-    { kind: "recorded", select: "fetch", inputText: broken, outputText: "" },
-    mock("nowhere", '"secret"'),
+    mock(fetch),
+    { kind: "recorded", target: fetch, inputText: broken, outputText: "" },
+    mock({ kind: "task", id: id("nowhere") }, '"secret"'),
   ] as const;
   const edits = [{ ...answering(...fixtures), inputText: "[]", expectedOutputText: "" }] as const;
   const { diagnostics } = await prepared({ versions: [caseAt("c")], edits }, drafted);
@@ -46,27 +47,21 @@ it("tells apart every text of a case and of its fixtures", async () => {
     ["expectedOutputText", "malformed"],
     ["fixtures 1 inputText", "malformed"],
     ["fixtures 1 outputText", "malformed"],
-    ["fixtures 2 target", "unresolved_target"],
     ["fixtures 2 outputText", "not_object"],
   ]);
-  expect(JSON.stringify(diagnostics)).not.toMatch(/secret|nowhere|fetch/);
+  expect(JSON.stringify(diagnostics)).not.toMatch(/secret|nowhere/);
 });
 
-it("allows one answer to every call of a target, by whatever names it was chosen", async () => {
-  const connections = [{ id: id("n"), name: "tickets" }];
-  const link = (spelling: string, target: Link["target"]) => ({ spelling, target });
-  const renamed = { kind: "mock", link: link("get", { kind: "task", id: id("b") }), outputText: "{}" } as const;
-  const cases = [{ id: "c", taskId: "a", name: "x", fixtures: [renamed] }];
-  const observed = observe({ tasks, cases, context: { connections } });
+it("allows one answer to every call of a target", async () => {
   const fixtures = [
-    { kind: "mock", retain: 0, outputText: "{}" },
-    { kind: "recorded", select: "fetch", inputText: "{}", outputText: "{}" },
-    mock("tickets/list"),
-    mock("fetch"),
-    mock("tickets/get"),
-    mock("tickets/list"),
+    mock(fetch),
+    { kind: "recorded", target: fetch, inputText: "{}", outputText: "{}" },
+    mock(ticket("list")),
+    mock(fetch),
+    mock(ticket("get")),
+    mock(ticket("list")),
   ] as const;
-  const { diagnostics } = await prepared({ versions: [caseAt("c")], edits: [answering(...fixtures)] }, observed);
+  const { diagnostics } = await prepared({ versions: [caseAt("c")], edits: [answering(...fixtures)] }, drafted);
   expect(codesOf(diagnostics)).toEqual([
     ["fixtures 3 target", "repeated_mock"],
     ["fixtures 5 target", "repeated_mock"],
@@ -83,23 +78,17 @@ it.each([
   ["an output that is no JSON", earlier.input, broken, [["fixtures 2 outputText", "malformed"]]],
 ])("saves a case that has a second recorded answer, with %s", async (_, inputText, outputText, found) => {
   const fixtures = [
-    { kind: "recorded", select: "tickets/get", inputText, outputText: "{}" },
-    { kind: "recorded", select: "fetch", inputText: earlier.input, outputText: earlier.output },
-    { kind: "recorded", select: "fetch", inputText, outputText },
+    { kind: "recorded", target: ticket("get"), inputText, outputText: "{}" },
+    { kind: "recorded", target: fetch, inputText: earlier.input, outputText: earlier.output },
+    { kind: "recorded", target: fetch, inputText, outputText },
   ] as const;
-  const observed = observe({
-    ...{ tasks, cases: [{ id: "c", taskId: "a", name: "x" }] },
-    context: { connections: [{ id: id("n"), name: "tickets" }] },
-  });
-  const saved = await prepared({ versions: [caseAt("c")], edits: [answering(...fixtures)] }, observed);
+  const saved = await prepared({ versions: [caseAt("c")], edits: [answering(...fixtures)] }, drafted);
   expect(saved.newCases).toHaveLength(1);
   expect(codesOf(saved.diagnostics)).toEqual(found);
 });
 
 it("says nothing of a field that no edit wrote", async () => {
-  const fixtures = [
-    { kind: "mock", link: { spelling: "gone", target: { kind: "unresolved" } }, outputText: "" },
-  ] as const;
+  const fixtures = [mock({ kind: "task", id: id("gone") }, "")];
   const texts = { inputText: broken, expectedOutputText: broken, fixtures };
   const observed = observe({ tasks, cases: [{ id: "c", taskId: "a", name: "x", ...texts }] });
   const edits = [
@@ -114,18 +103,18 @@ it("says nothing of a field that no edit wrote", async () => {
 
 it("tells twenty faults of a member at most and counts the others, so that a result fits its receipt", async () => {
   // Nearly as many fixtures as one request can have.
-  const each = { kind: "mock", select: "f", outputText: "" } as const;
+  const each = mock(fetch, "");
   const edits = Array.from({ length: 12 }, (_, index) => ({
     ...{ op: "createCase", taskId: id("a"), name: `case ${String(index)}` },
-    ...{ inputText: "", fixtures: Array<typeof each>(900).fill(each) },
+    ...{ inputText: "", fixtures: Array<typeof each>(600).fill(each) },
   }));
-  const saved = await prepared({ reads: [taskAt("a")], edits: edits as never }, drafted);
+  const saved = await prepared({ edits }, drafted);
   expect(saved.diagnostics).toHaveLength(12 * 20);
-  expect(saved.omittedDiagnostics).toBe(12 * (1 + 900 * 2 - 20));
+  expect(saved.omittedDiagnostics).toBe(12 * (1 + 600 * 2 - 1 - 20));
   expect(saved.diagnostics.slice(0, 3)).toMatchObject([
     { subject: { field: "inputText" } },
-    { subject: { field: "fixtures", fixture: 0, part: "target" } },
     { subject: { field: "fixtures", fixture: 0, part: "outputText" } },
+    { subject: { field: "fixtures", fixture: 1, part: "target" } },
   ]);
   const nothing = { saved: [], replaced: [], removed: [] };
   const result = saveResult("d42", { tasks: nothing, cases: nothing }, saved);

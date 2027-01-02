@@ -43,11 +43,11 @@ test("a tool that is refused says what its call comes to, and what does not exis
   );
   const names = ["crm/update_contact", "helpdesk/gone"];
   const caller = entry("caller", "typescript", names);
-  const linked = { tasks: new Map([[caller.taskId, caller]]), connections: [] };
+  const linked = { tasks: new Map([[caller.taskId, caller]]), connections: [], builtins: [] };
   const missing = rowsOf("caller", knownOf([caller], { linked }), caller);
   const live = modesOf({ "crm/update_contact": "live" });
   expect(missing.map(each => [each.key, rowText(each, { index: rowIndex(missing), modes: live })])).toEqual(
-    names.map(name => [name, { text: "" }]),
+    ["update_contact of connection crm-id", "task id of helpdesk/gone"].map(name => [name, { text: "" }]),
   );
 });
 

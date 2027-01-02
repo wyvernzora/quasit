@@ -1,6 +1,5 @@
 import type { TaskText } from "../commands/request.js";
 import { currentName, refuseConnectionNames, type SetNames, setNames } from "../link/names.js";
-import { linkTo, linkTools } from "../link/resolve.js";
 
 import { type CaseFields, caseDigest, encodeCase, encodeTask, taskDigest, type TaskFields } from "./authored.js";
 import { versionIdOf } from "./derived-id.js";
@@ -49,19 +48,16 @@ function newTask(
   { names, writtenIn }: Making,
 ) {
   const { name, driver } = task;
-  const fields = { ...task, tools: linkTools(task.tools, names.targetOf) };
-  fields.tools.forEach(tool => currentName(tool, name, names));
-  const member = { id, version, name, digest: taskDigest(fields) };
-  return { member, driver, authored: encodeTask(fields), ...taskFindings(id, task, writtenIn({ taskId: id })) };
+  task.tools.forEach(tool => currentName(tool, name, names));
+  const member = { id, version, name, digest: taskDigest(task) };
+  return { member, driver, authored: encodeTask(task), ...taskFindings(id, task, writtenIn({ taskId: id })) };
 }
 
-function newCase(id: string, one: CaseFields, { seed, names, writtenIn }: Making) {
+function newCase(id: string, one: CaseFields, { seed, writtenIn }: Making) {
   const { name, taskId } = one;
-  const linked = one.fixtures.map(fixture => ({ ...fixture, link: linkTo(fixture.link, names.targetOf) }));
-  const fields = { ...one, fixtures: linked };
-  const authored = encodeCase(fields);
+  const authored = encodeCase(one);
   const member = { id, taskId, name, version: versionIdOf(seed, "case", id), digest: caseDigest(authored) };
-  return { member, authored, ...caseFindings(id, fields, writtenIn({ caseId: id })) };
+  return { member, authored, ...caseFindings(id, one, writtenIn({ caseId: id })) };
 }
 
 interface Made<Member> extends Findings {
@@ -80,7 +76,7 @@ function settled<Member extends SavedTask | SavedCase, New extends Made<Member>>
   return bytes && Buffer.compare(bytes, made.authored) === 0 ? { member: original } : { member: made.member, made };
 }
 
-/** Links and encodes what was edited, against the names of everything that is saved together. */
+/** Encodes what was edited, held to the names of everything that is saved together. */
 export function versionsOf(proposed: ProposedDraft, observed: Observed, seed: string): Versions {
   const { draft, authored, context } = observed;
   const { builtins, connections } = context;

@@ -52,6 +52,7 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
       ...{ heads: restricted.heads, settingsId: restricted.result.settingsId, ownerGeneration: "0" },
       requestWindow: expect.any(String) as string,
       connections: [less],
+      builtins: [],
       workflows: [
         {
           ...{ ...workflow, workflowId, set: null, input: {}, overlap: false },

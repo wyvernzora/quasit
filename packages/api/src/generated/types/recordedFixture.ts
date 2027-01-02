@@ -6,10 +6,14 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { MockEdit } from './mockEdit.js';
-import type { RecordedEdit } from './recordedEdit.js';
+import type { SavedTarget } from './savedTarget.js';
 
 /**
- * An answer that stands in for calls, with the members that its `kind` names.
+ * An answer to this very input.
  */
-export type FixtureEdit = RecordedEdit | MockEdit;
+export interface RecordedFixture {
+  kind: 'recorded';
+  target: SavedTarget;
+  inputText: string;
+  outputText: string;
+}

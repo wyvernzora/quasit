@@ -18,6 +18,7 @@ import { finishCommand, startCommand } from "../../../src/store/saved/receipts/s
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, principal } from "../../support/durable/saves.js";
 import { apiOfStarts, refusalOf } from "../../support/saved/api.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { key } from "../../support/saved/saving.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -32,8 +33,15 @@ withPostgres("the lookup of a command", (url, databaseName) => {
     const started = await requestRun({ ...(await stamp()), start: { kind: "workflow", workflowId } }, { via });
     const saved = await saveDraft(
       {
-        ...{ ...(await stamp()), draftSeq, codeSeq, versions: [], reads: [], absentNames: [] },
-        edits: [{ ...createTask("another", "export default () => ({});\n"), op: "createTask", tools: [] }],
+        ...{ ...(await stamp()), draftSeq, codeSeq, versions: [] },
+        edits: [
+          {
+            ...createTask("another", "export default () => ({});\n"),
+            op: "createTask",
+            taskId: taskIdOf("another"),
+            tools: [],
+          },
+        ],
       },
       { via },
     );

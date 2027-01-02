@@ -14,15 +14,11 @@ interface TargetAnswer extends Answer {
   readonly target: Target;
 }
 
-/** What a saved case answers, as a test has it that is given its answers. One that answers for nothing is left out. */
+/** What a saved case answers, as a test has it that is given its answers. */
 const answersIn = ({ written }: ProvenCase): readonly TargetAnswer[] =>
-  written.fixtures.flatMap(fixture => {
-    const { target } = fixture.link;
-    if (target.kind === "unresolved") {
-      return [];
-    }
+  written.fixtures.map(fixture => {
     const input = fixture.kind === "recorded" && { input: parsed(fixture.inputText) };
-    return [{ target, ...input, output: parsed(fixture.outputText) }];
+    return { target: fixture.target, ...input, output: parsed(fixture.outputText) };
   });
 
 /** The answers by the name that a target has in the run. One of what no task of the run calls is never used. */

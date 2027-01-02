@@ -7,13 +7,16 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { PinnedInput } from './pinnedInput.js';
-import type { SavedLink } from './savedLink.js';
+import type { SavedTarget } from './savedTarget.js';
 import type { ToolInterface } from './toolInterface.js';
 
 export interface SavedTool {
-  /** What the task calls the tool. */
+  /**
+     * What the task calls the tool.
+     * @pattern ^(?!submit_response$)[a-zA-Z0-9_-]{1,64}$
+     */
   alias: string;
-  link: SavedLink;
+  target: SavedTarget;
   /** The interface that the author pinned, if any. */
   expected?: ToolInterface;
   with?: PinnedInput;

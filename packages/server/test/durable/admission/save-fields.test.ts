@@ -58,14 +58,14 @@ withPostgres("the contract of a task and the fixtures of a case in a save", (url
   it("reads back exactly what was written, and tells its faults the same in every retry", async () => {
     const { workspace, command, outcome, main, helper, one } = await withAnswers();
     expect(decodeTask(await authoredOf(workspace, "task", main?.versionId))).toMatchObject(contract);
-    const link = { spelling: "helper", target: { kind: "task", id: helper?.taskId } };
+    const target = { kind: "task", id: helper?.taskId };
     expect(decodeCase(await authoredOf(workspace, "case", one?.versionId))).toStrictEqual({
       ...answers,
       name: "one",
       taskId: main?.taskId,
       fixtures: [
-        { kind: "recorded", link, inputText: '{ "a":-0 }', outputText: "{}\r\n" },
-        { kind: "mock", link, outputText: '{"secret":1,}' },
+        { kind: "recorded", target, inputText: '{ "a":-0 }', outputText: "{}\r\n" },
+        { kind: "mock", target, outputText: '{"secret":1,}' },
       ],
     });
     const { diagnostics, omittedDiagnostics } = outcome.result;
@@ -117,7 +117,7 @@ withPostgres("the contract of a task and the fixtures of a case in a save", (url
       ]);
     expect(await stamps()).toEqual(["1", "1", undefined, "1"]);
     const versions = [{ caseId: one?.caseId, versionId: one?.versionId }];
-    const fixtures = [{ kind: "mock", retain: 1, outputText: "{}" }];
+    const fixtures = [{ kind: "mock", select: "helper", outputText: "{}" }];
     const edited = completed(
       await workspace.save({ versions, edits: [{ op: "editCase", caseId: one?.caseId, fixtures }] }),
     );
@@ -129,7 +129,6 @@ withPostgres("the contract of a task and the fixtures of a case in a save", (url
     const moved = completed(
       await workspace.save({
         versions: [{ caseId: one?.caseId, versionId: edited.result.cases[0]?.versionId }],
-        reads: [{ taskId: helper?.taskId, versionId: helper?.versionId }],
         edits: [{ op: "moveCase", caseId: one?.caseId, taskId: helper?.taskId }],
       }),
     );
@@ -137,37 +136,7 @@ withPostgres("the contract of a task and the fixtures of a case in a save", (url
     const both = [main?.taskId, helper?.taskId].toSorted();
     expect(moved.check?.scope).toMatchObject({ coverage: { changed: both } });
     const { fixtures: kept } = decodeCase(await authoredOf(workspace, "case", moved.result.cases[0]?.versionId));
-    expect(kept).toMatchObject([{ link: { target: { kind: "task", id: helper?.taskId } } }]);
-  });
-
-  it("refuses an answer for a name that something else took since, and one that was kept by no place", async () => {
-    const { workspace, helper, one } = await withAnswers();
-    const saw = await workspace.seen();
-    completed(
-      await workspace.save({
-        versions: [{ taskId: helper?.taskId, versionId: helper?.versionId }],
-        edits: [
-          { op: "deleteTask", taskId: helper?.taskId, cases: [], confirm: true },
-          { ...createTask("helper"), description: "Another" },
-        ],
-      }),
-    );
-    const before = await savedRows(workspace.pool);
-    const versions = [{ caseId: one?.caseId, versionId: one?.versionId }];
-    const answering = (fixture: object) => ({
-      versions,
-      edits: [{ op: "editCase", caseId: one?.caseId, fixtures: [{ kind: "mock", outputText: "{}", ...fixture }] }],
-    });
-    expect(await workspace.save(answering({ select: "helper" }), saw)).toMatchObject({
-      state: "conflict",
-      failed: { precondition: "unchanged", guard: ["task name", "helper"], expected: "1", actual: "2" },
-    });
-    await expect(workspace.save(answering({ retain: 2 }))).rejects.toMatchObject({ reason: "malformed" });
-    expect(await savedRows(workspace.pool)).toEqual(before);
-    // What is kept still stands for the task that is gone.
-    const kept = completed(await workspace.save(answering({ retain: 0 }), saw)).result.cases[0];
-    const { fixtures } = decodeCase(await authoredOf(workspace, "case", kept?.versionId));
-    expect(fixtures).toMatchObject([{ link: { target: { kind: "task", id: helper?.taskId } } }]);
+    expect(kept).toMatchObject([{ target: { kind: "task", id: helper?.taskId } }]);
   });
 
   it("puts back the answers of Live, and keeps every version that a set selects", async () => {

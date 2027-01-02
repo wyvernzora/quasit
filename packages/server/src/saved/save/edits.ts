@@ -1,6 +1,6 @@
 import { authoredFields, oversizedCaseField, oversizedField } from "../commands/bounds.js";
 import { SaveRefusal } from "../commands/refusal.js";
-import type { Edit, EditCase, EditTask, Owner, TaskText } from "../commands/request.js";
+import type { Edit, EditCase, EditTask, TaskText } from "../commands/request.js";
 import type { SaveCommand } from "../commands/accept.js";
 import type { ObjectId } from "../identity/ids.js";
 
@@ -9,7 +9,6 @@ import { countMatches } from "./matches.js";
 import type { SavedMembers } from "./membership.js";
 import type { FailedPrecondition } from "./preconditions.js";
 import { present, type ProposedDraft } from "./proposed.js";
-import { fixturesOf, toolsOf } from "./retained.js";
 
 interface Batch {
   readonly draft: ProposedDraft;
@@ -29,20 +28,6 @@ function oversized(fields: TaskFields | CaseFields, edit: number): FailedPrecond
   return field && { precondition: "textBytes", edit, field };
 }
 
-const pointerTo = (index: number, field: string) => `/edits/${String(index)}/${field}`;
-
-function ownerOf({ taskId, taskName }: Owner, { command }: Batch, index: number): ObjectId {
-  if (taskId !== undefined) {
-    return taskId;
-  }
-  const isOwner = (one: Edit) => one.op === "createTask" && one.name === taskName;
-  const created = command.newIds[command.request.edits.findIndex(isOwner)];
-  if (created === undefined) {
-    throw new SaveRefusal("unknown_task", pointerTo(index, "taskName"));
-  }
-  return created;
-}
-
 /** What a new task has where its author says nothing. Without a contract it is unfinished, and none is made up. */
 const unwritten = {
   driver: "typescript",
@@ -57,21 +42,21 @@ const unwritten = {
 const givenTexts = (edit: Partial<TaskText>): Partial<TaskText> =>
   Object.fromEntries(authoredFields.flatMap(field => (edit[field] === undefined ? [] : [[field, edit[field]]])));
 
-function editedFields(edit: Partial<Omit<EditTask, "op">>, fields: TaskFields, index: number) {
+function editedFields(edit: Partial<Omit<EditTask, "op">>) {
   const { driver, tools } = edit;
   return {
     ...(driver !== undefined && { driver }),
     ...givenTexts(edit),
-    ...(tools !== undefined && { tools: toolsOf(tools, fields.tools, pointerTo(index, "tools")) }),
+    ...(tools !== undefined && { tools }),
   };
 }
 
-function editedCase(edit: Partial<Omit<EditCase, "op">>, originals: CaseFields["fixtures"], index: number) {
+function editedCase(edit: Partial<Omit<EditCase, "op">>) {
   const { inputText, expectedOutputText, fixtures } = edit;
   return {
     ...(inputText !== undefined && { inputText }),
     ...(expectedOutputText !== undefined && { expectedOutputText }),
-    ...(fixtures !== undefined && { fixtures: fixturesOf(fixtures, originals, pointerTo(index, "fixtures")) }),
+    ...(fixtures !== undefined && { fixtures }),
   };
 }
 
@@ -82,14 +67,16 @@ function removeTask({ draft }: Batch, taskId: ObjectId, cases: readonly { readon
 
 const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
   createTask(edit, batch, index) {
-    const unedited = { ...unwritten, name: edit.name, source: edit.source, tools: [] };
-    const fields = { ...unedited, ...editedFields(edit, unedited, index) };
-    const id = present(batch.command.newIds[index]);
-    return oversized(batch.draft.createTask(id, fields), index);
+    const { taskId, name, source } = edit;
+    if ([...batch.draft.tasks.keys(), ...batch.live.tasks.map(({ id }) => id)].includes(taskId)) {
+      throw new SaveRefusal("used_id", `/edits/${String(index)}/taskId`);
+    }
+    const fields = { ...unwritten, name, source, tools: [], ...editedFields(edit) };
+    return oversized(batch.draft.createTask(taskId, fields), index);
   },
   editTask(edit, { draft }, index) {
     return oversized(
-      draft.editTask(edit.taskId, fields => editedFields(edit, fields, index)),
+      draft.editTask(edit.taskId, () => editedFields(edit)),
       index,
     );
   },
@@ -122,15 +109,14 @@ const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
     return undefined;
   },
   createCase(edit, batch, index) {
-    const { name, inputText } = edit;
-    const unedited = { name, taskId: ownerOf(edit, batch, index), inputText, expectedOutputText: null, fixtures: [] };
-    const fields = { ...unedited, ...editedCase(edit, [], index) };
+    const { name, taskId, inputText } = edit;
+    const fields = { name, taskId, inputText, expectedOutputText: null, fixtures: [], ...editedCase(edit) };
     const id = present(batch.command.newIds[index]);
     return oversized(batch.draft.createCase(id, fields), index);
   },
   editCase(edit, { draft }, index) {
     return oversized(
-      draft.editCase(edit.caseId, ({ fixtures }) => editedCase(edit, fixtures, index)),
+      draft.editCase(edit.caseId, () => editedCase(edit)),
       index,
     );
   },
@@ -140,10 +126,9 @@ const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
       index,
     );
   },
-  moveCase(edit, batch, index) {
-    const taskId = ownerOf(edit, batch, index);
+  moveCase({ caseId, taskId }, { draft }, index) {
     return oversized(
-      batch.draft.editCase(edit.caseId, () => ({ taskId })),
+      draft.editCase(caseId, () => ({ taskId })),
       index,
     );
   },

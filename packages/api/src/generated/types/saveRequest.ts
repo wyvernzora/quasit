@@ -23,10 +23,6 @@ export interface SaveRequest {
   codeSeq: Sequence;
   /** The version that was seen of each member that is edited. */
   versions: SavedOriginal[];
-  /** The version that was seen of each other member that the edits rest on. */
-  reads: SavedOriginal[];
-  /** Names that no task had. */
-  absentNames: SavedId[];
   /**
      * They are carried out together. Two that decide the same of one member are refused.
      * @minItems 1

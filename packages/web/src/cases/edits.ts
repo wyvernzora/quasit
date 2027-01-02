@@ -1,12 +1,12 @@
-import type { CaseVersion, SaveRequest } from "@quasit/api/internal";
+import type { CaseVersion, SavedTarget, SaveRequest } from "@quasit/api/internal";
 
 import { failedPrecondition, inTurn, isOutrun, saveToDraft } from "../draft/save.js";
 import { writeFailure } from "../draft/words.js";
 import { reachedFrom } from "../saved/links.js";
 import { draft, type Members } from "../saved/members.js";
 import { isDraftShown } from "../saved/pending.js";
-import { settings } from "../saved/settings.js";
 import { refreshWorkspace } from "../saved/workspace.js";
+import { linkedNow } from "../tasks/linked.js";
 import { targetName } from "../tasks/saved.js";
 
 import type { MadeAnswer, MadeCase } from "./made.js";
@@ -17,7 +17,7 @@ export const saveAction = (taskId: string) => "cases/" + taskId;
 /** What such a save may have done, where nobody knows. */
 export const changeText = "the change to the cases of this task was saved";
 
-type Edits = Pick<SaveRequest, "edits" | "versions" | "reads">;
+type Edits = Pick<SaveRequest, "edits" | "versions">;
 
 /** What came of a save, which is nothing where nobody knows. */
 export type Ending = "saved" | { readonly refusal: string } | undefined;
@@ -46,7 +46,7 @@ async function save(taskId: string, editsOf: (now: Members) => Edits): Promise<E
       if (!isShown || !value) {
         throw new NotSent("The draft could not be read, so nothing was saved.");
       }
-      return saveToDraft(action, { ...editsOf(value), absentNames: [] });
+      return saveToDraft(action, editsOf(value));
     });
     return settled?.state === "refused" ? { refusal: refusalText(settled.error) } : settled && "saved";
   } catch (error) {
@@ -54,38 +54,34 @@ async function save(taskId: string, editsOf: (now: Members) => Edits): Promise<E
   }
 }
 
-/** The name that what gave an answer has now. Without one the answer would stand in for something else, or nothing. */
-function selectOf({ taskId, name }: MadeAnswer, ownerId: string, tasks: Members["tasks"]) {
-  const linked = { tasks, connections: settings.snapshot().value?.connections };
-  const links = reachedFrom(tasks, ownerId).flatMap(({ tools }) => tools.map(({ link }) => link));
-  const called = links.find(link =>
+/** What gave an answer: a task by its ID, or the tool that the task can call now under the name that the run told. */
+function targetOf({ taskId, name }: MadeAnswer, ownerId: string, tasks: Members["tasks"]): SavedTarget {
+  const targets = reachedFrom(tasks, ownerId).flatMap(({ tools }) => tools.map(({ target }) => target));
+  const linked = { ...linkedNow(), tasks };
+  const found = targets.find(target =>
     taskId === undefined
-      ? !["task", "unresolved"].includes(link.target.kind) && targetName(link, linked) === name
-      : link.target.id === taskId && tasks.has(taskId),
+      ? target.kind !== "task" && targetName(target, linked) === name
+      : target.id === taskId && tasks.has(taskId),
   );
-  if (!called) {
+  if (!found) {
     throw new NotSent("Nothing was saved: the task cannot call " + name + " any more, which the case answers for.");
   }
-  return targetName(called, linked);
+  return found;
 }
 
-/** Save a new case of a task. Each answer is for what gave it, whatever name that has by now. */
+/** Save a new case of a task. */
 export const createCase = (taskId: string, name: string, { answers, ...texts }: MadeCase) =>
   save(taskId, ({ tasks }) => {
     const fixtures = answers.map(answer => ({
-      ...{ kind: "recorded" as const, select: selectOf(answer, taskId, tasks) },
+      ...{ kind: "recorded" as const, target: targetOf(answer, taskId, tasks) },
       ...{ inputText: answer.inputText, outputText: answer.outputText },
     }));
-    const chosen = new Set([taskId, ...answers.flatMap(answer => answer.taskId ?? [])]);
-    const reads = [...chosen]
-      .flatMap(id => tasks.get(id) ?? [])
-      .map(task => ({ taskId: task.taskId, versionId: task.versionId }));
-    return { edits: [{ op: "createCase", taskId, name, ...texts, fixtures }], versions: [], reads };
+    return { edits: [{ op: "createCase", taskId, name, ...texts, fixtures }], versions: [] };
   });
 
 /** Edit one case, as long as it is still the version that the user saw. */
 const editCase = ({ taskId, caseId, versionId }: CaseVersion, edit: Edits["edits"][number]) =>
-  save(taskId, () => ({ edits: [edit], versions: [{ caseId, versionId }], reads: [] }));
+  save(taskId, () => ({ edits: [edit], versions: [{ caseId, versionId }] }));
 
 export const renameCase = (seen: CaseVersion, name: string) =>
   editCase(seen, { op: "renameCase", caseId: seen.caseId, name });

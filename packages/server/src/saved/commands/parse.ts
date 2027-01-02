@@ -2,8 +2,9 @@ import type { Json } from "@quasit/core";
 
 import { compileWire, wireSchema } from "../../request/wire.js";
 import { isSavedTaskName } from "../identity/names.js";
+import type { LinkedBinding } from "../link/target.js";
 
-import type { Edit, EditCase, EditTask, Original, SaveRequest, ToolEdit } from "./request.js";
+import type { Edit, EditCase, EditTask, Original, SaveRequest } from "./request.js";
 import { SaveRefusal } from "./refusal.js";
 
 /** What a schema cannot say is not checked, a missing `confirm` included. */
@@ -27,7 +28,7 @@ const removedCases = (edit: Extract<Edit, { cases: unknown }>) =>
 type Claim = readonly [member: MemberKey, part: string];
 
 function claimsOf(edit: Edit): Claim[] {
-  if (edit.op === "createTask" || edit.op === "createCase" || edit.op === "discardDraft") {
+  if (edit.op === "createCase" || edit.op === "discardDraft") {
     return [];
   }
   const member = memberKey(edit);
@@ -37,7 +38,8 @@ function claimsOf(edit: Edit): Claim[] {
   if ("cases" in edit) {
     return [member, ...removedCases(edit).map(memberKey)].map(claimed => [claimed, "all"]);
   }
-  return [[member, edit.op === "deleteCase" || edit.op === "discardCase" ? "all" : edit.op]];
+  const isWhole = ["createTask", "deleteCase", "discardCase"].includes(edit.op);
+  return [[member, isWhole ? "all" : edit.op]];
 }
 
 function areContradictory(parts: readonly string[]) {
@@ -75,17 +77,11 @@ function refuseRepeated(values: readonly string[], pointer: string) {
 const keysOf = (originals: readonly Original[]) => originals.map(memberKey);
 
 /** A discarded member may be unlisted, which says that the draft does not have it. */
-function refuseUnlisted(edit: Edit, { versions, reads }: SaveRequest, pointer: string) {
-  const listed = keysOf(versions);
-  const [edited] = edit.op.startsWith("discard") ? [] : claimsOf(edit);
-  if (edited && !listed.includes(edited[0])) {
+function refuseUnlisted(edit: Edit, { versions }: SaveRequest, pointer: string) {
+  const isSeen = !/^(create|discard)/.test(edit.op);
+  const [edited] = isSeen ? claimsOf(edit) : [];
+  if (edited && !keysOf(versions).includes(edited[0])) {
     throw new SaveRefusal("unlisted", pointer);
-  }
-  if ((edit.op === "createCase" || edit.op === "moveCase") && edit.taskId !== undefined) {
-    const owner = memberKey({ taskId: edit.taskId });
-    if (![...listed, ...keysOf(reads)].includes(owner)) {
-      throw new SaveRefusal("unlisted", pointer + "/taskId");
-    }
   }
 }
 
@@ -103,7 +99,7 @@ export function isExact(value: Json): boolean {
   return typeof value !== "object" || value === null || Object.values(value).every(isExact);
 }
 
-function refuseInexact(tools: readonly ToolEdit[], pointer: string) {
+function refuseInexact(tools: readonly LinkedBinding[], pointer: string) {
   for (const [index, tool] of tools.entries()) {
     if (!isExact(tool.with ?? null)) {
       throw new SaveRefusal("inexact_number", `${pointer}/${String(index)}/with`);
@@ -114,7 +110,7 @@ function refuseInexact(tools: readonly ToolEdit[], pointer: string) {
   }
 }
 
-function checkTools(tools: readonly ToolEdit[], pointer: string) {
+function checkTools(tools: readonly LinkedBinding[], pointer: string) {
   refuseRepeated(
     tools.map(({ alias }) => alias),
     pointer,
@@ -148,8 +144,7 @@ export function parseSaveRequest(body: Json): SaveRequest {
       throw new SaveRefusal("malformed", "/" + field);
     }
   }
-  refuseRepeated(keysOf([...value.versions, ...value.reads]), "/versions");
-  refuseRepeated(value.absentNames, "/absentNames");
+  refuseRepeated(keysOf(value.versions), "/versions");
   value.edits.forEach((edit, index) => {
     checkEdit(edit, value, `/edits/${String(index)}`);
   });

@@ -6,21 +6,17 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { CaseFixture } from './caseFixture.js';
 import type { CaseName } from './caseName.js';
-import type { FixtureEdit } from './fixtureEdit.js';
 import type { SavedId } from './savedId.js';
 
 /**
  * Creates a test case.
  */
-export type CreateCaseEdit = ({
+export interface CreateCaseEdit {
+  op: 'createCase';
+  /** The task that owns the case from now on. */
   taskId: SavedId;
-} & {
-  op: 'createCase';
-  /** The task that owns the case from now on. */
-  taskId?: SavedId;
-  /** The name of an owner that the same request creates, in place of its ID. */
-  taskName?: SavedId;
   name: CaseName;
   inputText: string;
   expectedOutputText?: string;
@@ -28,21 +24,5 @@ export type CreateCaseEdit = ({
      * The whole list.
      * @maxItems 1000
      */
-  fixtures?: FixtureEdit[];
-}) | ({
-  taskName: SavedId;
-} & {
-  op: 'createCase';
-  /** The task that owns the case from now on. */
-  taskId?: SavedId;
-  /** The name of an owner that the same request creates, in place of its ID. */
-  taskName?: SavedId;
-  name: CaseName;
-  inputText: string;
-  expectedOutputText?: string;
-  /**
-     * The whole list.
-     * @maxItems 1000
-     */
-  fixtures?: FixtureEdit[];
-});
+  fixtures?: CaseFixture[];
+}

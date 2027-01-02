@@ -90,15 +90,15 @@ function useCreate() {
   return async (task: string, kind: Kind) => {
     const from = location.hash;
     setCreating(true);
+    const taskId = crypto.randomUUID();
     const saved = await inTurn(action, () =>
-      saveToDraft(action, { edits: [newTask(task, kind)], versions: [], reads: [], absentNames: [task] }),
+      saveToDraft(action, { edits: [newTask(taskId, task, kind)], versions: [] }),
     );
     setCreating(false);
     if (saved?.state === "refused") {
       say(refusedCreation(task, saved.error), "info");
     }
-    const taskId = saved?.state === "completed" ? saved.answer.result.tasks[0]?.taskId : undefined;
-    if (taskId === undefined) {
+    if (saved?.state !== "completed") {
       return;
     }
     // Another dialog can be open by now, which would close with what was typed into it.

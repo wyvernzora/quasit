@@ -5,7 +5,6 @@ import { codes, type Json, QuasitError } from "@quasit/core";
 import { encodeJson } from "../../durable/encode-json.js";
 import { issueCommandWindow, parseRequestId, requirePrincipal } from "../../store/saved/receipts/request-id.js";
 import type { Command } from "../../store/saved/receipts/store.js";
-import type { ObjectId } from "../identity/ids.js";
 import { freeze } from "../input/freeze.js";
 import type { BodyInput, BodyReader } from "../input/reader.js";
 import { encodeFields } from "../save/fields.js";
@@ -33,8 +32,8 @@ export interface SaveCommand {
   /** For the receipt, which also needs the workspace's restore epoch as it is under the lock. */
   readonly receipt: Omit<Command, "restoreEpoch">;
   readonly request: SaveRequest;
-  /** One for each edit, for what it creates. */
-  readonly newIds: readonly ObjectId[];
+  /** One for each edit, for the case that it may create. */
+  readonly newIds: readonly string[];
   /** What the IDs of all new versions are derived from, so that preparing the command again gives the same. */
   readonly idSeed: string;
 }
@@ -65,11 +64,11 @@ const originalText = (original: Original): Json =>
   "caseId" in original ? ["case", original.caseId, original.versionId] : ["task", original.taskId, original.versionId];
 
 /** All that the request says of what its author saw, before anything is compared with the draft. */
-function preconditionsOf({ versions, reads, absentNames, edits, ...request }: SaveRequest) {
+function preconditionsOf({ versions, edits, ...request }: SaveRequest) {
   const removals = edits.flatMap((edit, index) => ("confirm" in edit ? [[index, edit]] : []));
-  const lists = [versions.map(originalText), reads.map(originalText), absentNames, removals];
+  const lists = [versions.map(originalText), removals];
   return encodeFields([
-    "quasit save preconditions 1",
+    "quasit save preconditions 2",
     request.installationId,
     request.restoreEpoch,
     request.draftSeq,
@@ -109,7 +108,7 @@ export async function acceptSave(
       intent: bytes,
     }),
     request: freeze(request),
-    newIds: freeze(request.edits.map(() => randomUUID() as string as ObjectId)),
+    newIds: freeze(request.edits.map(() => randomUUID())),
     idSeed: randomUUID(),
   });
 }

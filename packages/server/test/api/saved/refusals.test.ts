@@ -10,6 +10,7 @@ import { apiServer } from "../../support/api-workspace.js";
 import { answered, apiWorkspace, posted, watchedLogs } from "../../support/saved/api.js";
 import { operationText } from "../../support/saved/operating.js";
 import { token } from "../../support/saved/operations.js";
+import { byIds } from "../../support/saved/by-name.js";
 import { requestText } from "../../support/saved/saving.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
@@ -18,7 +19,7 @@ const unserved = Object.entries(wholeDocument.paths).filter(([path]) => path.sta
 const posts = unserved.flatMap(([path, item]) => ("post" in item ? [path] : []));
 const gets = unserved.flatMap(([path, item]) => ("get" in item ? [path] : []));
 
-const save = JSON.parse(requestText({ edits: [{ op: "createTask", name: "one", source: "" }] })) as StartRequest;
+const save = JSON.parse(requestText({ edits: byIds([{ op: "createTask", name: "one", source: "" }]) })) as StartRequest;
 const { installationId, restoreEpoch, requestId } = save;
 
 const stream = {
@@ -29,7 +30,7 @@ const observed = { live: "a1", actionGeneration: "1", cursorRevision: "1", saved
 
 /** A body for each operation that reads one. */
 const bodies: Readonly<Record<string, object>> = {
-  "/v2/workspace/read": { taskIds: [], caseIds: [], names: [] },
+  "/v2/workspace/read": { taskIds: [], caseIds: [] },
   "/v2/draft/saves": save,
   "/v2/activations": { requestId: "1.1.1.w.n", operation: "publication", reviewId: "r", message: "" },
   "/v2/checks/draft": { snapshotId: "d1" },
@@ -123,7 +124,7 @@ const answers: Record<keyof typeof failures, [status: number, code: string, reas
   unconfirmed: [400, "invalid", "unconfirmed"],
   inexact_number: [400, "invalid", "inexact_number"],
   invalid: [400, "invalid", "malformed"],
-  unknown_task: [422, "rejected", "unknown_task"],
+  used_id: [422, "rejected", "used_id"],
   ownerless: [422, "rejected", "ownerless"],
   reserved_name: [422, "rejected", "reserved_name"],
   installation: [409, "conflict", "installation"],
