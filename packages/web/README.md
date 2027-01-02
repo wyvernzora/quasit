@@ -102,6 +102,7 @@ the `error` of a later read that failed. While the workspace was never read, eac
 | `members.ts`   | `draft` and `live` with their tasks whole, and `taskAt` for an address               |
 | `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                         |
 | `sets.ts`      | `useSets`, `setNameOf`, and `setFor` for a name, with the edit for a set that is new |
+| `history.ts`   | `readHistory` and `readBothVersions`, what changed a task and its versions then      |
 | `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                  |
 | `command.ts`   | `saveEdits`, `changeSettings`, `startRun`, and `commandOf` for any other command     |
 | `pending.ts`   | `setPending` for what is typed and not saved, `isPending`, `useIsPending`, `flush`   |
@@ -531,7 +532,7 @@ beside the button.
 ### A task's page
 
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
-**Runs** or **Automations**. Any other opens Overview. An open page stays with its task when that is
+**Runs**, **Automations** or **History**. Any other opens Overview. An open page stays with its task when that is
 [renamed](#renaming). The header has **Rename**, **Drop changes** while the draft
 [has any](#dropping-changes), **Delete task…**, the kind, whether the Draft changes the task, and the
 description with a pencil
@@ -579,6 +580,10 @@ nothing that is typed.
   [test panel](#the-test-panel).
 - **Runs** and **Automations** are the tables of the [runs](#runs) and the [automations](#automations),
   narrowed to the task.
+- **History** lists what was published of the task, the newest first and 50 at a time, with **Show earlier**
+  for more. A row has the time, the message, and **Published**, **Went back**, **New** or **Removed**. The one
+  that is live says **Live**. A row opens to the lines that it changed of the version before. Both versions are
+  read then. The list is read again once something else is live.
 
 What the check of the Draft finds stands at its field, and for the code at its line too, only while it
 is of the text that is shown. The strip has the first line of what the compiler says, and **More** shows
@@ -586,7 +591,7 @@ the others. The code of a type error stands beside an older finding, from which 
 it quotes. The check that follows a save is of the tasks concerned alone, so the strip of another
 one can say that the last check was not of it, and **Check** then checks the whole Draft.
 
-Not on the page for now, and to come back with a later change: the tab **History**; a control for each limit;
+Not on the page for now, and to come back with a later change: a control for each limit;
 **Grant to a task**, which grants this one to others; the revert of a task; that the code never calls a grant; and
 that an automation is broken.
 

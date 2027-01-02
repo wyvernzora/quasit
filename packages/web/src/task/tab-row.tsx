@@ -27,6 +27,7 @@ export function taskTabs({ runs, automations }: Counts) {
         Automations
         <TabCount count={automations} />
       </PageTab>
+      <PageTab value="history">History</PageTab>
     </PageTabs>
   );
 }

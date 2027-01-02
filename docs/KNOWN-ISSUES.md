@@ -2363,6 +2363,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   pressing it has the button taken away by the next poll
   (`packages/web/src/settings/provider-row.tsx`). A fix would move the focus to the line that tells
   the end.
+- **The history of a task with more than 50 publications has three small faults.** It is read in pages of
+  50 (`packages/web/src/task/history/use-history.ts`). A publication of any task reads the first page
+  again, so what "Show earlier" brought goes with what was open in it, such as a question. Nothing is
+  done by that. The fiftieth row says "Published" where the one before it took the task away, and says
+  "New" once that is read. After the last "Show earlier", the keyboard starts from the top of the page.
+  A fix would keep the rows that were read and give the focus to the first new one.
 
 ## Build
 

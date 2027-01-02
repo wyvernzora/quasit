@@ -7,7 +7,13 @@ const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digi
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 const dayOfYear = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-/** Which version is live and since when, in the browser's time zone, with the year in another one. */
+/** When something became live, "12 Dec, 17:05" in the browser's time zone, with the year in another one. */
+export function momentText(at: number, now: number) {
+  const isThisYear = new Date(at).getFullYear() === new Date(now).getFullYear();
+  return `${(isThisYear ? day : dayOfYear).format(at)}, ${time.format(at)}`;
+}
+
+/** Which version is live and since when. */
 export function versionSub({ version, since }: LiveVersion, now: number) {
   if (version === "0") {
     return "Nothing published yet";
@@ -15,8 +21,7 @@ export function versionSub({ version, since }: LiveVersion, now: number) {
   if (since === undefined) {
     return "Version " + version;
   }
-  const isThisYear = new Date(since).getFullYear() === new Date(now).getFullYear();
-  return `Version ${version}, ${(isThisYear ? day : dayOfYear).format(since)}, ${time.format(since)}`;
+  return `Version ${version}, ${momentText(since, now)}`;
 }
 
 /** What the header shows, each as it was read last. */

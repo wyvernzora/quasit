@@ -17,6 +17,7 @@ import { type Linked, markOf } from "../tasks/saved.js";
 import { TaskCode } from "./code/view.js";
 import { TaskContract, TaskLimits } from "./contract/panel.js";
 import { TaskHeader } from "./header.js";
+import { TaskHistory } from "./history/view.js";
 import { TaskOverview } from "./overview.js";
 import { TaskRuns } from "./runs.js";
 import { taskTabs } from "./tab-row.js";
@@ -36,7 +37,7 @@ interface Props {
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
 export function TaskPage({ task, linked, published, at, active }: Props) {
-  const tab = shownTab(at);
+  const { tab = "overview" } = at;
   const view = useTaskView({ task, linked, published });
   const runs = usePageRuns(task.taskId, active, tab === "runs");
   const started = settings.useSnapshot().value;
@@ -66,14 +67,13 @@ export function TaskPage({ task, linked, published, at, active }: Props) {
         <TabsContent value="automations" className="flex flex-col gap-3.5">
           <TaskAutomations view={view} active={active && tab === "automations"} />
         </TabsContent>
+        <TabsContent value="history" className="flex flex-col gap-2.5">
+          <TaskHistory taskId={task.taskId} />
+        </TabsContent>
       </Tabs>
     </Page>
   );
 }
-
-/** The tab in view: the address's, or the first for one that names none the page has. */
-const shownTab = ({ tab = "overview" }: Route): TaskTab =>
-  (["code", "runs", "automations"] as const).find(each => each === tab) ?? "overview";
 
 /** The task as it is typed here, over the tasks as the draft has them. */
 function useTaskView({ task, linked, published }: Pick<Props, "task" | "linked" | "published">): TaskView {

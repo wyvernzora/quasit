@@ -1,4 +1,4 @@
-import type { SaveRequest } from "@quasit/api/internal";
+import type { SavedTask, SaveRequest } from "@quasit/api/internal";
 
 import type { Members, NamedTask } from "../../saved/members.js";
 import { changedKeys, valuesOf } from "../task-values.js";
@@ -37,7 +37,8 @@ function changedCases(taskId: string, draft: Members, live: Members): SavedCase[
     .filter(({ before, after }) => before !== after);
 }
 
-function changedFields(before: NamedTask, after: NamedTask) {
+/** The fields in which two versions of a task differ, as the server names them. */
+export function changedFields(before: SavedTask, after: SavedTask) {
   const fields: string[] = changedKeys(valuesOf(before), valuesOf(after));
   return before.driver === after.driver ? fields : [...fields, "driver"];
 }
