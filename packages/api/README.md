@@ -68,4 +68,5 @@ tool an agent can call, which skip or mangle what does not follow these rules:
   member names, so a refusal gives that schema's rule and not another's.
 - A parameter stands at its operation, in `path` or `query`, and is text or an integer. An integer
   says so with `type` in its own schema and not behind a `$ref`: the server reads the parameter's text
-  as that type before it checks it. With a parameter in another form the server does not start.
+  as that type before it checks it. The server does not start if it reads a parameter in another
+  form. Nothing finds one that it never reads.
