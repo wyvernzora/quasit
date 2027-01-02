@@ -5,5 +5,6 @@ import type { Invocation } from "../invocation/interface.js";
 export function describeTool([name, target]: [string, BoundTool]): Invocation["tools"][number] {
   const { description, input, output } = "task" in target ? target.task.manifest : target.tool.contract;
   const foreign = !("task" in target) && target.tool.schemaTier === "foreign" && { schemaTier: "foreign" as const };
-  return structuredClone({ name, description, input: target.pin?.input ?? input, output, ...foreign });
+  const asksPerson = !("task" in target) && target.tool.asksPerson && { asksPerson: true as const };
+  return structuredClone({ name, description, input: target.pin?.input ?? input, output, ...foreign, ...asksPerson });
 }

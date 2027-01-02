@@ -62,6 +62,9 @@ shows for what runs it (`host` when absent), and `readOnly: true` to say that it
 mark is the tool's own claim, kept for display and warnings: the engine enforces nothing with it,
 and any value but `true` counts as absent.
 
+Core passes `asksPerson: true` of a host tool on to `invocation.tools` and
+records nothing of it. Other values and tasks carry no mark.
+
 Each target name must identify exactly one host operation or catalog task.
 The optional `revision` pins a task. The optional `expected` input and output
 schemas must match the target structurally, including array order. Cycles,

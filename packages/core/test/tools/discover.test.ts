@@ -215,3 +215,24 @@ it("records a host tool's own driver, and host for a tool without one", async ()
     { name: "storage/write", driver: "host" },
   ]);
 });
+
+it("tells a driver which of its tools ask a person, by true alone, and records nothing of it", async () => {
+  const claims = { "t/asks": true, "t/claims": "yes", "t/silent": undefined };
+  const tools = Object.entries(claims).map(([name, asksPerson]) => host(name, { asksPerson } as Partial<HostTool>));
+  const offered: Invocation["tools"][number][] = [];
+  const root = async (invocation: Invocation) => {
+    offered.push(...invocation.tools);
+    return invocation.call("asks", {});
+  };
+  const aliases = ["asks", "claims", "silent"].map(alias => ({ alias, target: "t/" + alias }));
+  const revisions = [task("root", [...aliases, { alias: "child", target: "child" }]), task("child")];
+  const { result, journal } = attempt({ revisions, handlers: { root }, tools });
+  await result;
+  expect(offered.map(tool => [tool.name, "asksPerson" in tool && tool.asksPerson])).toEqual([
+    ["asks", true],
+    ["claims", false],
+    ["silent", false],
+    ["child", false],
+  ]);
+  expect(positionsWith(journal.records, "asksPerson")).toEqual([]);
+});

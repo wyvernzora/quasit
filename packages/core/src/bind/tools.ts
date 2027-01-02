@@ -49,10 +49,11 @@ export function hostRegistry(tools: readonly HostTool[]) {
     const foreign = tool.schemaTier === "foreign" && { schemaTier: tool.schemaTier };
     const driver = typeof tool.driver === "string" && { driver: tool.driver };
     const readOnly = tool.readOnly === true && { readOnly: true as const };
+    const asksPerson = tool.asksPerson === true && { asksPerson: true as const };
     const run = tool.execute.bind(tool);
     // A tool can have further parameters of its own, so it gets no other argument.
     const execute: HostTool["execute"] = (input, signal) => run(input, signal);
-    hosts.set(contract.name, { contract, ...driver, ...foreign, ...readOnly, execute });
+    hosts.set(contract.name, { contract, ...driver, ...foreign, ...readOnly, ...asksPerson, execute });
   }
   return hosts;
 }

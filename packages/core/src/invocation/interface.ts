@@ -15,6 +15,8 @@ export interface HostTool {
   readonly schemaTier?: SchemaTier;
   /** The tool's own claim that it only reads, which a trace shows. Nothing enforces it. Only `true` counts. */
   readonly readOnly?: true;
+  /** The tool asks a person and answers with what they said. Nothing records it. Only `true` counts. */
+  readonly asksPerson?: true;
   execute(input: JsonObject, signal: AbortSignal): Promise<JsonObject>;
 }
 
@@ -39,7 +41,7 @@ export interface Invocation {
    * is when its call was issued, which can be long before the task starts. Absent, the driver takes the current time.
    */
   readonly startedAt?: number;
-  readonly tools: readonly (Contract & Pick<HostTool, "schemaTier">)[];
+  readonly tools: readonly (Contract & Pick<HostTool, "schemaTier" | "asksPerson">)[];
   readonly call: (alias: string, input: JsonObject) => Promise<JsonObject>;
   /**
    * Present only when the run is evaluated against a journal, which then answers a call only after this report: the
