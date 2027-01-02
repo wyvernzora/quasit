@@ -121,15 +121,15 @@ there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds
 the `error` of a later read that
 failed. While the workspace was never read, each has the error of that.
 
-| Module         | Gives                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------- |
-| `workspace.ts` | `workspace`, the one poll of the page, and `onAnotherHistory`                         |
-| `members.ts`   | `draft` and `live` with their tasks whole, `readCases`, and `taskAt` for an address   |
-| `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                          |
-| `sets.ts`      | `setNameOf`, and `setFor` for a name, with the edit that creates the set if it is new |
-| `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                   |
-| `command.ts`   | `saveEdits`, `changeSettings`, `startRun`, and `commandOf` for any other command      |
-| `pending.ts`   | `setPending` for what is typed and not saved, `isPending`, `useIsPending`, `flush`    |
+| Module         | Gives                                                                                |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `workspace.ts` | `workspace`, the one poll of the page, and `onAnotherHistory`                        |
+| `members.ts`   | `draft` and `live` with their tasks whole, `readCases`, and `taskAt` for an address  |
+| `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                         |
+| `sets.ts`      | `useSets`, `setNameOf`, and `setFor` for a name, with the edit for a set that is new |
+| `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                  |
+| `command.ts`   | `saveEdits`, `changeSettings`, `startRun`, and `commandOf` for any other command     |
+| `pending.ts`   | `setPending` for what is typed and not saved, `isPending`, `useIsPending`, `flush`   |
 
 - The workspace is read every 5 seconds while the page is visible, every second while the Draft is
   checked, and after each command. An answer replaces another by its `visibleSeq`. One of another
@@ -188,7 +188,9 @@ The left column has these panels:
   something stands against the changes, and while something is not accepted. It says so once a case
   fails on this draft, which keeps nobody from publishing.
 - **Changed tasks** has each task that changes, or of which a case does, by name, with a link to its
-  page and the fields that differ, or "New" or "Removed".
+  page and the fields that differ, or "New" or "Removed". One that had another name or set when what is
+  live was published says so, as in "Called support/triage when the live version was published." That is no
+  change, so there is nothing to accept for it.
 - **Check** says "Check passed: no errors in" what changes, or how many errors there are, with a line
   for each, for each task that cannot be used and for each workflow that could not start any more,
   with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
@@ -212,7 +214,7 @@ A review ends: with its time, which the server counts, with a change of the sett
 a connection or its tools, once something else is live, and with a save of something that it rests
 on. One with more than a check can read or tell is of no use either, until the Draft is smaller. The
 page has the server look at it again when the Draft or what is live is another, and when its
-time is over. Once it does not hold any more the **Publish** panel says why, with **Review again**.
+time is over. A rename is none of these: the page reads the new name by itself and shows it. Once it does not hold any more the **Publish** panel says why, with **Review again**.
 What is shown stays until then. A later save of anything else leaves it good, and the panel says "The
 draft has newer changes, which this review does not have."
 
@@ -372,7 +374,8 @@ conversation once, with its last answer.
 
 The workflows screen, `#workflows`, lists the workflows of the live settings by their names, from
 `GET /v2/settings` with the published tasks, beside the same **Sets** panel as that of the [tasks](#tasks).
-`#workflows?set=<set>` narrows it to one set. With none a note says so. Each has a row: its switch, its
+The panel lists here only the sets that a workflow is in. `#workflows?set=<ID>` narrows the list to one
+set. Without workflows a note says so. Each has a row: its switch, its
 name linking to its page, its task's name linking to the task, the trigger in words
 ("polls support/claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
 of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. A dash
@@ -426,8 +429,8 @@ is not published is named and none is chosen. The form has the name, the set, th
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
 field for each property where the task's schema can be drawn so, and are one JSON text otherwise.
 
-- The set is one that a workflow is in, **Default** or the name of another one. One that is not there yet is
-  created first, and stays if the workflow is then refused. A new workflow starts in the set of the task it
+- The set is chosen [as for a task](#new-task). A new one is created first, and stays if the workflow is then
+  refused. A new workflow starts in the set of the task it
   is opened for, and in the default set otherwise.
 - Whether a workflow is on and its overlap the form does not show, and a save keeps them as they are by
   then. A new workflow is on. Before a save of one that is on, the form says what it will do and
@@ -448,9 +451,10 @@ The tasks screen goes by the [saved tasks](#saved-tasks).
 
 `#tasks` lists the tasks of the Draft beside a **Sets** panel. Each is in one set, or in the default set,
 which the console calls **Default**. A set holds no other set. The panel lists **All tasks**, then the
-sets by name, then **Default**, each with how many
-tasks are in it, and none that is empty. Choosing one narrows the table, and is part of the address as
-`#tasks?set=<set>`, without a name for the default set. In the list, on its own page and with its files
+sets by name, also those that are empty, then **Default**, each with how many
+tasks are in it. Choosing one narrows the table, and is part of the address as
+`#tasks?set=<ID>`, without an ID for the default set, so the address stays right when the set is renamed.
+With the ID of a set that is not there, the list says "No such set". In the list, on its own page and with its files
 a task is called by its name alone. The other screens call it `<set>/<name>`. **Show**
 narrows further: to the tasks that a workflow starts or polls, those that another task calls, or the
 unused ones. The task that is told about failures is never unused. Until the workflows are read, neither
@@ -460,24 +464,50 @@ The table has a row for each task: its name, a link to its page, over its descri
 kind, **TypeScript** or **Prompt**; the live workflows that start it, and those that poll it, marked
 "(polls)", or **Told about failures**; and the tasks that are granted it. While the Draft differs from
 what is live, **Last changed** marks a task that is not live "In draft" and one that is another version
-there "Changed in draft".
+there "Changed in draft". In a window below 768 pixels the sets stand above the table, which scrolls
+sideways.
+
+While the table is narrowed to a set other than **Default**, **Rename set** and, if nothing is in the
+set, **Delete set** stand beside its name. **Rename set** opens a [dialog](#renaming) with the name. **Delete
+set** asks nothing, since nothing is lost, and then shows all tasks. It is not offered for a set that a
+workflow or a task that is only live is in, nor until the workflows and what is live are read. What came
+into the set meanwhile has the server refuse it, which a toast says.
 
 ### New task
 
 **New task** asks for a **Name**, a **Set** and a **Kind**. The set starts as the one that the list is
-narrowed to, can be a new one, which is created with the task, and is **Default** if it is empty. The
-dialog saves a task with a
+narrowed to. The list to choose from has **Default**, all sets and **New set…**, which asks for a name and
+creates the set with the task. The name of a set that is there, whatever the case of letters, stands for that
+set, and `default` for **Default**. The dialog saves a task with a
 placeholder description, two schemas of an empty object and code that returns one; a prompt names
 `openai/gpt-4.1`, since it must name a model. The dialog refuses a name or a set that the server would not
-take, such as one with a `/`, and the name of another task of the set, whatever the case of letters; any
-other refusal of the server is told in a toast. Then the page goes to the new task's Code tab. While that is not
-known, the dialog of a second new task stays open and says so.
+take, such as one with a `/`, the name of another task of the set, whatever the case of letters, and a set
+that is gone by now.
+
+The dialog stays open until the server answers, and its fields are off meanwhile. What the server refuses,
+such as the name of a task that is only live, is told in it, and what was typed stays. Then the page goes to
+the new task's Code tab, or a toast says that the task was created if the dialog was closed before. While it
+is not known whether a task was created, no other can be, and the dialog of a second one says so.
+
+### Renaming
+
+**Rename** on a task's page opens a dialog with its **Name** and its **Set**, and one save changes either or
+both. The names are refused as in [New task](#new-task), but for the task's own. Both are labels: a new one
+holds at once, also for the live version, makes no other Draft and is not reviewed, which the dialog says.
+What is typed on the page is not saved with it and stays.
+
+The dialogs of a task and of a set send only what was changed, and a toast tells that alone. They stay open as
+that of a new task does. When nobody knows what came of the save, they say so as for
+[every command](#saved-tasks). If that is left, the next save sends all that the dialog holds, since the
+change may have been made. Once a dialog is closed, a refusal is told in a toast, and what nobody knows
+beside the button.
 
 ### A task's page
 
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
 **Test**, **Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
-renamed. The header has the kind, whether the Draft changes the task, and the description with a pencil
+[renamed](#renaming). The header has **Rename**, the kind, whether the Draft changes the task, and the
+description with a pencil
 to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
 
 What could not be read, of the Draft, of what is live or of the settings, is said at the top of the list
