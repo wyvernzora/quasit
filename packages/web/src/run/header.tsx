@@ -52,11 +52,12 @@ const inertLook =
 
 type CommandButtonProps = Pick<
   ComponentProps<typeof ConsoleButton>,
-  "look" | "small" | "className" | "disabled" | "title" | "aria-label" | "children"
+  "ref" | "type" | "look" | "small" | "className" | "disabled" | "title" | "aria-label" | "children"
 > & {
   /** It does nothing now, and keeps the focus that a disabled button would lose. */
   readonly isInert: boolean;
-  readonly onPress: () => void;
+  /** Not needed of one that submits a form. */
+  readonly onPress?: () => void;
 };
 
 export function CommandButton({ isInert, onPress, className, ...props }: CommandButtonProps) {
