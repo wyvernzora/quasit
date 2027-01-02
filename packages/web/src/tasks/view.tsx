@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 import { useSay } from "../controls/toast.js";
-import { focusNearest } from "../draft/revert-task.js";
 import { unsavedTask } from "../draft/session.js";
 import type { Route } from "../routes/hashes.js";
 import { draft, live, type Members, type NamedTask, taskAt } from "../saved/members.js";
@@ -85,6 +84,14 @@ function OpenTask({ address, published, ...page }: Open) {
   }
   const isRead = error === undefined && now !== undefined && drafted?.snapshotId === now.heads.draftId;
   return <MissingTask {...{ address, taskId, isRead }} live={published} />;
+}
+
+/** Focus the editor of the task's code, else the task page's tab in view. */
+function focusNearest() {
+  requestAnimationFrame(() => {
+    const editor = document.querySelector<HTMLElement>(".cm-content");
+    (editor ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
+  });
 }
 
 /** Says that a task was created once its page shows it, the focus having gone with the dialog that created it. */

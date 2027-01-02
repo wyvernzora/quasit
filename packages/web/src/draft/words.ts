@@ -26,32 +26,6 @@ const changedFiles = (count: number) => counted(count, "changed file");
 /** A changed-task row's count in the header menu: "1 file", "3 files". */
 export const fileCount = (count: number) => counted(count, "file");
 
-/** The question before a task only the draft has is reverted, which removes it, and what the toast says after. */
-const removeTaskWords = (task: string, count: number) => ({
-  title: "Remove " + task + " from the draft?",
-  body:
-    "It is not published, so its " +
-    fileCount(count) +
-    (count === 1 ? " is" : " are") +
-    " lost. This cannot be undone.",
-  done: "Removed " + task + " from the draft.",
-});
-
-/** The question before a task Published has is reverted, and what the toast says after. */
-const restoreTaskWords = (task: string, count: number) => ({
-  title: "Revert " + task + " to Published?",
-  body:
-    "Its " +
-    changedFiles(count) +
-    (count === 1 ? " returns" : " return") +
-    " to the published version. This cannot be undone.",
-  done: "Reverted " + task + " to Published.",
-});
-
-/** What Revert task asks and says of a task only the draft has, `added`, or one Published has. */
-export const revertTaskWords = (task: string, count: number, added: boolean) =>
-  added ? removeTaskWords(task, count) : restoreTaskWords(task, count);
-
 /** The question before every change is reverted, and the toast after. */
 export const revertAllWords = (count: number) => ({
   title: "Revert every change?",
