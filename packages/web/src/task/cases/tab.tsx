@@ -10,10 +10,8 @@ import { useDraftState } from "../../draft/store.js";
 import { codeHash } from "../../routes/hashes.js";
 import type { TaskEntry } from "../../tasks/entries.js";
 import { unlistedText } from "../../tasks/unlisted.js";
-import { openFromCase, openNew } from "../test-panel/source.js";
-import { clearTests } from "../test-panel/store.js";
 
-import { CasesTable } from "./table.js";
+import { CasesTable, type OpenedCase } from "./table.js";
 import type { useTaskCases } from "./use-cases.js";
 import { casesNote, ranText, runAllLabel } from "./words.js";
 
@@ -37,26 +35,29 @@ interface Props {
   readonly task: TaskEntry;
   readonly commit: string | undefined;
   readonly cases: ReturnType<typeof useTaskCases>;
+  /** Have the test panel take a case, or begin anew. */
+  readonly onOpen: (opened: OpenedCase) => void;
+  readonly onNew: () => void;
 }
 
 /** A task's Test tab: its saved cases with their last results, run one at a time, alone or all of them. */
-export function TaskCases({ task, commit, cases: { list, error, reload, markOf } }: Props) {
+export function TaskCases({ task, commit, cases: { list, error, reload, markOf }, ...panel }: Props) {
   if (task.path === undefined) {
     return <p className="text-muted-foreground">{unlistedText(task.unlisted)}</p>;
   }
   if (list === undefined) {
     return <Reading what="The files" error={error} onRetry={reload} />;
   }
-  return <CasesRead task={task.name} cases={list} markOf={markOf} commit={commit} />;
+  return <CasesRead task={task.name} cases={list} markOf={markOf} commit={commit} {...panel} />;
 }
 
-interface ReadProps extends Pick<Props, "commit"> {
+interface ReadProps extends Pick<Props, "commit" | "onOpen" | "onNew"> {
   readonly task: string;
   readonly cases: readonly SavedCase[];
   readonly markOf: Props["cases"]["markOf"];
 }
 
-function CasesRead({ task, cases, markOf, commit }: ReadProps) {
+function CasesRead({ task, cases, markOf, commit, onOpen, onNew }: ReadProps) {
   const say = useSay();
   const draft = useDraftState();
   const { run, waiting, off } = useCaseRuns();
@@ -67,7 +68,7 @@ function CasesRead({ task, cases, markOf, commit }: ReadProps) {
   };
   return (
     <>
-      {tabButtons({ task, cases, off, waiting, onRunAll })}
+      {tabButtons({ task, cases, off, waiting, onRunAll, onNew })}
       {cases.length === 0 ? (
         noCases(task, draft.status === "off")
       ) : (
@@ -79,8 +80,7 @@ function CasesRead({ task, cases, markOf, commit }: ReadProps) {
             run([saved]);
           }}
           onOpen={opened => {
-            clearTests(task);
-            openFromCase(task, opened);
+            onOpen(opened);
             showPanel(task);
           }}
         />
@@ -89,7 +89,7 @@ function CasesRead({ task, cases, markOf, commit }: ReadProps) {
   );
 }
 
-interface TabButtons extends Pick<ReadProps, "task" | "cases"> {
+interface TabButtons extends Pick<ReadProps, "task" | "cases" | "onNew"> {
   readonly off: boolean;
   /** Why no case may start now, when the draft keeps one from it. */
   readonly waiting: string | undefined;
@@ -97,7 +97,7 @@ interface TabButtons extends Pick<ReadProps, "task" | "cases"> {
 }
 
 /** The buttons over the table: run every case, and a new test in the test panel. */
-const tabButtons = ({ task, cases, off, waiting, onRunAll }: TabButtons) => (
+const tabButtons = ({ task, cases, off, waiting, onRunAll, onNew }: TabButtons) => (
   <div className="flex flex-wrap items-center gap-2">
     <ConsoleButton disabled={off || !cases.some(canRun)} onClick={onRunAll}>
       <Icon name="play" />
@@ -105,7 +105,7 @@ const tabButtons = ({ task, cases, off, waiting, onRunAll }: TabButtons) => (
     </ConsoleButton>
     <ConsoleButton
       onClick={() => {
-        openNew(task);
+        onNew();
         showPanel(task);
       }}
     >

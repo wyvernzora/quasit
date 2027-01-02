@@ -1,5 +1,7 @@
 import { type ReactNode, useSyncExternalStore } from "react";
 
+import type { Case } from "@quasit/catalog/case";
+
 import type { SavedCase } from "../../cases/list.js";
 import { resultOf, subscribe } from "../../cases/results.js";
 import { canRun, type DraftMark } from "../../cases/words.js";
@@ -9,7 +11,6 @@ import { ConsoleButton } from "../../controls/button.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../../controls/data-table.js";
 import { Icon } from "../../controls/icon.js";
 import { RunStatus } from "../../runs/status-mark.js";
-import type { OpenedCase } from "../test-panel/source.js";
 
 import { caseRow } from "./row.js";
 
@@ -19,6 +20,12 @@ const columns = [
   ["Last result", "w-[20%]"],
   ["", "w-[20%]"],
 ] as const;
+
+/** A saved case as it was when it was opened, by its file's name in the task's `cases/`. */
+export interface OpenedCase {
+  readonly file: string;
+  readonly saved: Case;
+}
 
 interface Props {
   readonly cases: readonly SavedCase[];

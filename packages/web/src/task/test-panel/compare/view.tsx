@@ -7,10 +7,16 @@ import { control } from "../../../controls/form.js";
 import { Help } from "../../../controls/panel.js";
 import { Reading } from "../../../controls/read-failure.js";
 import type { WatchFailure } from "../run-watch.js";
-import type { TestResult } from "../store.js";
 
 import { CompareTable } from "./table.js";
 import { compareTests } from "./rows.js";
+
+/** A test, and the targets that were pinned when it started. */
+interface TestResult {
+  readonly n: number;
+  readonly runId: string;
+  readonly pinned: ReadonlySet<string>;
+}
 
 type Pair = (number | undefined)[];
 

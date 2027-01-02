@@ -1,10 +1,10 @@
 import { callName, outcomeLine } from "../../../trace/call-facts.js";
-import { runError } from "../../../trace/failure.js";
+import { endedText, runError } from "../../../trace/failure.js";
 import { shortName } from "../../../tasks/sets.js";
-import { modeWord, stoppedLine } from "../outcome.js";
 import { type Call, callTree } from "../../../trace/call-tree.js";
 import { sameJson } from "../../../workflow/config/conflict.js";
 
+import { modeWord } from "./outcome.js";
 import type { Compared } from "./rows.js";
 
 /** A cell of a call: the row it is in, what it shows, and how it ended, which two calls are compared by. */
@@ -44,9 +44,10 @@ export function callsOf({ answer, pinned }: Compared) {
   for (const root of roots) {
     walk(root, root.name, callName(root), 0);
   }
-  const end = [run.status, runError(events, roots)];
+  const error = runError(events, roots);
   if (!roots.length) {
-    calls.set(run.task + "\n0", { label: shortName(run.task), text: stoppedLine(answer) ?? "", end });
+    const text = error === undefined ? "" : endedText(error);
+    calls.set(run.task + "\n0", { label: shortName(run.task), text, end: [run.status, error] });
   }
   return calls;
 }

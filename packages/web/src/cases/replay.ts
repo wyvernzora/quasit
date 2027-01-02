@@ -1,12 +1,14 @@
 import type { StartRunBody } from "@quasit/api";
 import { type Case, replayBody } from "@quasit/catalog/case";
 
-import { describe, type RunAnswer } from "../api/client.js";
+import { describe, type RunAnswer, unanswered } from "../api/client.js";
 import { readRun, startRun } from "../api/runs.js";
 import { overlayBody } from "../draft/check.js";
 import type { DraftFiles } from "../draft/server.js";
 import { runRefreshMs } from "../run/page.js";
-import { refusalText } from "../task/test-panel/store.js";
+import { mayHaveStartedText } from "../runs/words.js";
+import { shortName } from "../tasks/sets.js";
+import { refusedText } from "../workflows/actions.js";
 
 /** What a replay came to: the run it started, ended, or why there is none to judge, such as the server's refusal. */
 export type Replayed = { readonly ended: RunAnswer } | { readonly reason: string };
@@ -49,6 +51,10 @@ async function runToItsEnd({ task, saved, files, signal }: Replay): Promise<Repl
   }
   return waitForEnd(runId, signal).catch((error: unknown) => ({ reason: describe(error) }));
 }
+
+/** Why no run of `task` is known to have started: the server's refusal, or that it did not answer. */
+const refusalText = (error: unknown, task: string) =>
+  unanswered(error) ? mayHaveStartedText(shortName(task)) : refusedText(describe(error));
 
 /** Read the run as the test panel does, at once and then at its interval until it has ended; a failed read rejects. */
 async function waitForEnd(runId: string, signal: AbortSignal) {

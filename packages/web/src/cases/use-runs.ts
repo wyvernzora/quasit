@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 
 import { testReadiness } from "../draft/check.js";
 import { useDraftState } from "../draft/store.js";
-import { unread } from "../task/test-panel/wait.js";
 
 import type { SavedCase } from "./list.js";
 import { runAll } from "./results.js";
+import { draftWaits } from "./wait.js";
 
 /** What a view says once the cases it ran have ended, which it does not after it was left. */
 type Said = (count: { readonly passed: number; readonly ran: number }) => void;
@@ -45,6 +45,6 @@ export function useCaseRuns() {
   const [{ run, leave }] = useState(() => caseRunner(setRunning));
   useEffect(() => leave, []);
   const draft = useDraftState();
-  const waiting = unread({ contracts: "read", check: testReadiness(draft), source: undefined }, false);
+  const waiting = draftWaits[testReadiness(draft)];
   return { run, waiting, off: running || waiting !== undefined };
 }
