@@ -13,7 +13,8 @@ function settlesWithin(promise: Promise<unknown>, ms: number) {
 
 withPostgres("the advisory lock", (url, database) => {
   const sessions = async () => {
-    const sql = "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()";
+    const sql = `SELECT count(*)::int AS n FROM pg_stat_activity
+      WHERE datname = $1 AND backend_type = 'client backend' AND pid <> pg_backend_pid()`;
     const { rows } = await asAdmin(sql, undefined, [database]);
     return (rows[0] as { n: number }).n;
   };

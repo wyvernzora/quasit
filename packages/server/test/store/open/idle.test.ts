@@ -15,13 +15,14 @@ withPostgres("an idle pool connection", (url, database) => {
     const db = await openPostgres(url(), limits);
     onTestFinished(() => db.close());
     await db.keyValues.set("run", "1", "running");
-    // Every session on the database but this one and the lock session: the pool's idle connection.
+    // Every client of the database but this one and the one with the lock: the pool's idle connection. The cleanup by
+    // the database itself is a session as well, for a moment.
     const pool = `SELECT pg_terminate_backend(pid) AS ended FROM pg_stat_activity
-      WHERE datname = current_database() AND pid <> pg_backend_pid()
+      WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()
       AND pid NOT IN (SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted)`;
     expect((await asAdmin(pool, database)).rows).toEqual([{ ended: true }]);
     const gone = `SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database()
-      AND pid <> pg_backend_pid()`;
+      AND backend_type = 'client backend' AND pid <> pg_backend_pid()`;
     await expect.poll(async () => (await asAdmin(gone, database)).rows as unknown).toEqual([{ n: 1 }]);
     // Long enough for the client to read the termination and fail the idle connection.
     await new Promise(resolve => setTimeout(resolve, 200));
