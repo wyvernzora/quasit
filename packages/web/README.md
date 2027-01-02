@@ -242,7 +242,7 @@ What is listed comes from the live settings, `GET /v2/workflows/state` and the f
 `GET /v2/notices`, and the names from the live tasks. The settings and the tasks are read when others are
 live. The runs, the states and the notices are read when the page loads, when the screen is opened, and once
 a minute, by the poll of the workspace. The states are also read with the next poll once others are live, and
-while a workflow waits for what opens by itself. Nothing is read while the page is hidden: what is due then is
+while a workflow waits for what can pass by itself. Nothing is read while the page is hidden: what is due then is
 read once it is shown. So a failure that could not be told can stay for a minute after what kept it was
 repaired. The sidebar's count and the header's
 button go by the same reads. Each read that fails is told with **Try again** and keeps what it answered
@@ -303,15 +303,20 @@ its filters.
 A run's page is `#runs/<runId>`, with the selected call as `#runs/<runId>/<path>` by its path in the
 run, so a reload and the browser's back and forward keep it; without a call the first is selected. A
 run that is not over is read again every 2 seconds, and so is one whose tasks could not be read in
-time. For a run that is not there, or not any more, the page says so and stops asking. The header
-shows the short ID and the status, and under it the task, who started it ("started by <workflow>",
-"started by hand", "a test", "told about a failure"), when, and how long it took. Under the header
-is what the status does not tell: that the run was stopped at its time limit, why it did nothing,
-that it ended or was stopped before its first call, or that it is not known what became of one of
-its calls. A test run says there that the test can have answered its calls in place of the tools, as
-the API does not tell that of each call. **Open task** opens the task's page. **Start a test from this
-run** opens it on **Code** with the [test panel](#the-test-panel) set to the run, and starts nothing. It is
-off, with why, where the run does not tell its tasks or its input, and where the draft has the task no more.
+time. For a run that is not there, or not any more, the page says so and stops asking. The header shows
+the short ID and the status, and under it the task, who started it ("started by <workflow>", "started
+by hand", "a test", "told about a failure"), when, and how long it took. Under the header is what the
+status does not tell: that the run was stopped at its time limit, why it did nothing, that it ended or
+was stopped before its first call, or that it is not known what became of one of its calls. A run that
+failed says there what it had written by then: the requests with a method that writes which the service
+answered with 2xx, and the calls of built-in tools that write. Apart from these it names what can have
+written: other answers than 4xx to such a request, the tools of connections that do not claim to only
+read, and each of these calls that failed once it had its input. What a tool claims is asked when the
+page is opened, as the run does not keep it. A test run says there that the test can have answered its calls in place of the tools,
+as the API does not tell that of each call. **Open task** opens the task's page. **Start a test from
+this run** opens it on **Code** with the [test panel](#the-test-panel) set to the run, and starts
+nothing. It is off, with why, where the run does not tell its tasks or its input, and where the draft
+has the task no more.
 
 **Stop run** is there while the run is not over, and sends `POST /v2/runs/<runId>/cancel`. The page
 then says that the run is asked to stop, and says so if it was too late because the run had ended by

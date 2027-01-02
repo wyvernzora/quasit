@@ -15,6 +15,7 @@ import { CallsPanel } from "./calls-panel.js";
 import { RunPageHeader } from "./header.js";
 import { gapTexts, Standing } from "./notices.js";
 import { canChange, readRun } from "./read.js";
+import { Written } from "./written.js";
 
 interface Props {
   readonly runId: string;
@@ -81,6 +82,7 @@ function ToldRunPage({ told, invocationId, error }: ShownProps) {
       <RunPageHeader told={told} calls={calls} />
       {error && <p className="text-bad">{error}</p>}
       <Standing told={told} />
+      <Written run={run} calls={calls} />
       <div className="grid grid-cols-[minmax(400px,1fr)_minmax(0,1.2fr)] items-start gap-3.5">
         <CallsPanel
           calls={calls}

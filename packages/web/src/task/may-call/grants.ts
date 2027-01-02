@@ -14,7 +14,7 @@ export interface Known {
 }
 
 /** Whether a tool only reads, or nothing where that is not known, as until the tools were read. */
-export function readOnlyOf({ target }: EditedTool, tools: ToolList | undefined): boolean | undefined {
+export function readOnlyOf({ target }: Pick<EditedTool, "target">, tools: ToolList | undefined): boolean | undefined {
   const own = tools?.builtins.find(({ id }) => id === target.id);
   const connection = tools?.connections.find(({ connectionId }) => connectionId === target.id);
   return (own ?? connection?.tools.find(({ name }) => "tool" in target && name === target.tool))?.readOnly;

@@ -2239,6 +2239,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A reason of "Cannot run" that is repaired elsewhere takes the focus with it.** If somebody stands on
   its link while another publishes the repair, the note goes and the focus is at the top of the page
   (`packages/web/src/workflows/live/cannot-run.tsx`). A fix would give it to the heading.
+- **The list does not say that a workflow waits for a choice about its source.** Its row has the switch on
+  and no next time, since the server counts that as no blocker
+  (`packages/web/src/workflows/live/standing.tsx`). Its page and the notifications ask for the choice. A
+  fix would have the row say so.
 - **The editor marks the place of an error without its code.** The strip under the editor has the code
   and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
   text.
