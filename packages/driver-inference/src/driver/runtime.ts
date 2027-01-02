@@ -4,6 +4,7 @@ import type { Metrics } from "./metrics.js";
 import {
   type Json,
   type JsonObject,
+  type KeyedProvider,
   type Model,
   type SessionOptions,
   type Tool,
@@ -43,7 +44,8 @@ export type BoundTool = Tool & { validate: ReturnType<typeof compileSchema> };
 export type BoundOptions = Omit<SessionOptions, "tools"> & { tools: readonly BoundTool[] };
 
 export interface Backend {
-  models: readonly Model[];
+  /** What is offered now, which can change. */
+  readonly models: readonly Model[];
   open(options: BoundOptions, limits: Limits, invocation?: InferenceInvocation): Promise<Conversation>;
   settle(): Promise<void>;
 }
@@ -56,6 +58,15 @@ export interface InferenceDriver extends TaskDriver {
    * cap, a request waits until enough sessions have ended, and a raised one admits waiting requests at once.
    */
   setMaxSessions(maxSessions?: number): void;
+  /**
+   * Replace the providers that have a key of the host. One that is not in the list is taken out: a model of an own
+   * provider is unknown then, and a known provider has only what is stored or in the environment. One that is known
+   * and has null as its key sends nothing. A session that is open goes on with the new key and address, or sends nothing
+   * more.
+   *
+   * @throws If a key is empty or an ID cannot be taken. Nothing has changed then.
+   */
+  setProviders(providers: readonly KeyedProvider[]): Promise<void>;
   /** Stop admission, cancel sessions and wait for cleanup and credential writes. */
   close(): Promise<void>;
 }

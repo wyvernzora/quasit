@@ -1,11 +1,11 @@
 import { type Artifact, codes, type Invocation, QuasitError } from "@quasit/core";
 
-import type { Model, Session, SessionOptions, Tool } from "../driver/contract.js";
+import type { Session, SessionOptions, Tool } from "../driver/contract.js";
 import type { InferenceInvocation } from "../driver/recorder.js";
 import type { Update } from "../driver/result.js";
-import type { InferenceDriver } from "../driver/runtime.js";
+import type { Backend, InferenceDriver } from "../driver/runtime.js";
 
-function settings({ version, payload }: Artifact, models: readonly Model[]): SessionOptions {
+function settings({ version, payload }: Artifact, backend: Pick<Backend, "models">): SessionOptions {
   if (version !== 1) {
     throw new QuasitError(codes.unavailable, "Unsupported inference artifact version");
   }
@@ -22,7 +22,9 @@ function settings({ version, payload }: Artifact, models: readonly Model[]): Ses
   if (reasoningEffort === undefined) {
     return { model, instructions };
   }
-  const effort = models.find(entry => entry.id === model)?.reasoningEfforts.find(level => level === reasoningEffort);
+  const effort = backend.models
+    .find(entry => entry.id === model)
+    ?.reasoningEfforts.find(level => level === reasoningEffort);
   if (!effort) {
     throw new QuasitError(codes.unavailable, "Unsupported model or reasoning level");
   }
@@ -58,13 +60,13 @@ function progressForwarder(invocation: Invocation) {
 
 /** Each execution owns one session in the same pool as direct runtime calls. */
 export function inferenceTasks(
-  models: readonly Model[],
+  backend: Pick<Backend, "models">,
   createSession: (options: SessionOptions, invocation: InferenceInvocation) => Promise<Session>,
 ): Pick<InferenceDriver, "versions" | "open"> {
   return {
     versions: [1],
     async open(artifact, contract, invocation) {
-      const options = settings(artifact, models);
+      const options = settings(artifact, backend);
       const tools = grantedTools(invocation);
       const session = await createSession({ ...options, tools }, invocation);
       return {

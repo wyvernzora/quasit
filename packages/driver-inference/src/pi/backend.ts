@@ -11,45 +11,54 @@ import { sessionRequests, type SessionRequests } from "../provider/requests.js";
 import { runTurn } from "../turn/run.js";
 import { createHost } from "../driver/host.js";
 
+import { keyedProviders } from "./keyed-providers.js";
 import { resources } from "./resources.js";
 
 type PiModel = ReturnType<ModelRuntime["getModels"]>[number];
 
 interface PiCatalog {
   runtime: ModelRuntime;
-  catalog: Map<string, PiModel>;
-  models: Model[];
   allowed: readonly string[] | undefined;
 }
 
-/** Without `allowed`, a task may name any model in Pi's catalog. Credentials are then checked when a run uses it. */
+/** Without `allowed`, a task may name any model that Pi has by then. Credentials are checked when a run uses it. */
 export function runtimeFor(
   runtime: ModelRuntime,
   allowed: readonly string[] | undefined,
   options: InferenceDriverOptions = {},
 ) {
-  const catalog = new Map(runtime.getModels().map(model => [model.provider + "/" + model.id, model]));
-  const models = offeredModels(catalog, allowed);
-  const pi: PiCatalog = { runtime, catalog, models, allowed };
-  return createHost(
+  const pi: PiCatalog = { runtime, allowed };
+  checkModels(pi);
+  const host = createHost(
     {
-      models,
+      get models() {
+        return offeredModels(pi);
+      },
       open: (request, limits, invocation) => openConversation(pi, request, limits, invocation),
       settle: () => runtime.settleCredentialWrites(),
     },
     options,
   );
+  // A spread would copy the models of this moment.
+  return Object.assign(host, { setProviders: keyedProviders(runtime) });
 }
 
-function offeredModels(catalog: Map<string, PiModel>, allowed: readonly string[] | undefined): Model[] {
-  return (allowed ?? Array.from(catalog.keys())).map(id => {
-    const model = catalog.get(id);
-    if (!model) {
-      throw new QuasitError(codes.unavailable, "Unknown configured model: " + id);
-    }
-    return { id, reasoningEfforts: getSupportedThinkingLevels(model) };
-  });
+function checkModels({ runtime, allowed = [] }: PiCatalog) {
+  const unknown = allowed.find(id => !findModel(runtime, id));
+  if (unknown !== undefined) {
+    throw new QuasitError(codes.unavailable, "Unknown configured model: " + unknown);
+  }
 }
+
+const modelId = ({ provider, id }: PiModel) => provider + "/" + id;
+
+const findModel = (runtime: ModelRuntime, id: string) => runtime.getModels().find(model => modelId(model) === id);
+
+const offeredModels = ({ runtime, allowed }: PiCatalog): Model[] =>
+  runtime
+    .getModels()
+    .filter(model => allowed?.includes(modelId(model)) ?? true)
+    .map(model => ({ id: modelId(model), reasoningEfforts: getSupportedThinkingLevels(model) }));
 
 async function openConversation(
   pi: PiCatalog,
@@ -69,20 +78,18 @@ async function openConversation(
   };
 }
 
-function requireModel({ catalog, models, allowed }: PiCatalog, options: BoundOptions) {
-  const model = catalog.get(options.model);
-  const entry = models.find(offered => offered.id === options.model);
-  if (!entry || !model) {
+function requireModel({ runtime, allowed }: PiCatalog, options: BoundOptions) {
+  const isAllowed = allowed?.includes(options.model) ?? true;
+  const model = isAllowed ? findModel(runtime, options.model) : undefined;
+  if (!model) {
     throw new QuasitError(
       codes.unavailable,
       allowed ? "Model unavailable. Choose a configured model." : "Unknown model. Choose a provider/model Pi knows.",
     );
   }
-  if (options.reasoningEffort && !entry.reasoningEfforts.includes(options.reasoningEffort)) {
-    throw new QuasitError(
-      codes.unavailable,
-      "Unsupported reasoning level. Choose from " + entry.reasoningEfforts.join(", "),
-    );
+  const reasoningEfforts = getSupportedThinkingLevels(model);
+  if (options.reasoningEffort && !reasoningEfforts.includes(options.reasoningEffort)) {
+    throw new QuasitError(codes.unavailable, "Unsupported reasoning level. Choose from " + reasoningEfforts.join(", "));
   }
   return model;
 }

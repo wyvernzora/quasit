@@ -22,7 +22,7 @@ export interface HostState {
 const sessionsCap = (maxSessions = 8) => boundedInteger("maxSessions", maxSessions);
 
 /** Reserve capacity before asynchronous setup. Shutdown also waits for pending opens. */
-export function createHost(backend: Backend, options: InferenceDriverOptions): SessionRuntime {
+export function createHost(backend: Backend, options: InferenceDriverOptions): Omit<SessionRuntime, "setProviders"> {
   const idleMs = boundedInteger("idleMs", options.idleMs ?? 300000);
   const ceilings = limitsFor(options.limits ?? {});
   const sessions = new Set<Session>();
@@ -32,8 +32,10 @@ export function createHost(backend: Backend, options: InferenceDriverOptions): S
   const closed = Promise.withResolvers<undefined>();
   const host: HostState = { backend, idleMs, ceilings, sessions, opening, metrics, pool, closing: false, closed };
   return {
-    ...inferenceTasks(backend.models, (request, invocation) => createSession(host, request, invocation)),
-    models: structuredClone(backend.models),
+    ...inferenceTasks(backend, (request, invocation) => createSession(host, request, invocation)),
+    get models() {
+      return structuredClone(backend.models);
+    },
     stats: () => structuredClone(metrics.stats),
     setMaxSessions(maxSessions) {
       pool.resize(sessionsCap(maxSessions));

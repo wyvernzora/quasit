@@ -44,6 +44,30 @@ export interface Session {
   close(): Promise<void>;
 }
 
+/** A provider that Pi knows, by Pi's ID of it. It gets the key at its own address. */
+export interface KnownProvider {
+  readonly id: string;
+  /** Taken literally. Null for none that may be used, which any ID can have. No other is used in its place then. */
+  readonly key: string | null;
+}
+
+export interface OwnModel {
+  /** The provider's name of it. A task writes the ID of the provider and a slash before it. */
+  readonly id: string;
+  readonly contextTokens: number;
+  readonly outputTokens: number;
+  readonly reasoning: boolean;
+}
+
+/** A provider with an address of its own, where the chat completions of OpenAI are spoken. */
+export interface OwnProvider extends KnownProvider {
+  readonly key: string;
+  readonly address: string;
+  readonly models: readonly OwnModel[];
+}
+
+export type KeyedProvider = KnownProvider | OwnProvider;
+
 export interface InferenceDriverOptions {
   maxSessions?: number;
   idleMs?: number;

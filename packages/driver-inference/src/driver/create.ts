@@ -30,13 +30,14 @@ export async function openInferenceDriver(given: Options): Promise<SessionRuntim
   });
   const providers = providersOf(pi, stored);
   const sessions = runtimeFor(pi, models, options);
-  const runtime = {
-    ...sessions,
+  const closeSessions = sessions.close;
+  // A spread would copy the models of this moment.
+  const runtime = Object.assign(sessions, {
     providers,
     close: async () => {
-      await Promise.all([...providers.map(({ signIn }) => signIn?.close()), sessions.close()]);
+      await Promise.all([...providers.map(({ signIn }) => signIn?.close()), closeSessions()]);
     },
-  };
+  });
   if (!models) {
     return runtime;
   }

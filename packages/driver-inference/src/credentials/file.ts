@@ -52,7 +52,9 @@ export class CredentialFile implements CredentialStore {
   }
 
   async read(providerId: string) {
-    const entry = (await this.#load())[providerId];
+    const held = await this.#load();
+    // The ID can be one that somebody chose, such as `constructor`.
+    const entry = Object.hasOwn(held, providerId) ? held[providerId] : undefined;
     if (entry === undefined || isCredential(entry)) {
       return entry;
     }

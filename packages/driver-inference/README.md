@@ -36,8 +36,8 @@ model without credentials. Provider access is checked during inference. A task w
 `models` fails with `codes.unavailable`. An empty list fails with `codes.invalid`.
 
 Omit `models` when the tasks are not known at startup, as in a long-lived host. A task may then name
-any model Pi knows, and the driver checks nothing at startup. A run whose model Pi does not know fails
-with `codes.unavailable`. A run whose model has no credentials fails with `codes.provider` before any
+any model Pi knows or [a provider with a key](#providers-with-a-key) has, and the driver checks nothing at
+startup. A run whose model is unknown fails with `codes.unavailable`. A run whose model has no credentials fails with `codes.provider` before any
 request is sent. Either failure ends only that run. The other options are `authPath` for
 [provider sign-in](#openai-codex-oauth) and `maxSessions`, `idleMs` and `limits` for the
 [limits](#limits-and-metrics).
@@ -179,6 +179,46 @@ error of the provider, and Pi asks again after both as after such an error that 
 own, no more often than it retries otherwise. A `transport` must refuse a second `fetch`, since some of Pi's adapters
 send again within one request. If it refuses the first, the task ends with that refusal. Pi's adapter for Amazon
 Bedrock takes no `fetch`, so a request to it fails.
+
+## Providers with a key
+
+`setProviders` gives the driver keys while it runs. Its list is all there are: what an earlier list had and this one
+has not is taken out.
+
+```ts
+await inference.setProviders([
+  { id: 'openai', key: openaiKey },
+  {
+    id: 'litellm',
+    key: litellmKey,
+    address: 'http://litellm.internal:4000/v1',
+    models: [{ id: 'team/gpt-x', contextTokens: 128_000, outputTokens: 16_000, reasoning: false }],
+  },
+]);
+```
+
+- **One that Pi knows** has an ID and a key. It is `openai`, `anthropic`, `google`, `openrouter`, `mistral`, `groq`,
+  `deepseek` or `xai`. The key wins over one that is stored at `authPath` or in the environment, and once it is taken out
+  these are used again.
+- **One of your own** has an address and models too. There the chat completions of OpenAI are spoken, as LiteLLM, Ollama
+  and vLLM do. A task names its model as `litellm/team/gpt-x`. Its ID can be none that Pi uses, and `openai-codex` is
+  taken by the [sign-in](#openai-codex-oauth). The costs of its models count as zero.
+
+With `key: null` nothing is sent for a provider of that ID, whatever is stored or in the environment. Any ID can have it.
+
+A list with an ID that cannot be taken or an empty key fails with `codes.invalid` and changes nothing. IDs and addresses
+are not checked beyond that.
+
+Keys are kept in memory alone and sent as they are written: no variable is looked up and no command is run. One of your
+own gets only its own key, which is read together with the address at each request. So a session that is open goes on
+with the new pair, and sends nothing more once the provider is taken out. A request that is being sent by then is
+completed. If `authPath` has a sign-in under the same ID, or its file is damaged, nothing is sent to an address of your
+own.
+
+`OPENAI_ORG_ID` and `OPENAI_PROJECT_ID` of the process are not sent to an address of your own.
+**`OPENAI_CUSTOM_HEADERS` is**, as the OpenAI library adds it to each request, and an `Authorization` in it takes the
+place of the key. Do not put a secret there. Nor set `OPENAI_LOG` to `debug`: the library then writes what a provider
+answers to the log, and an answer can quote the key.
 
 ## OpenAI Codex OAuth
 
