@@ -85,7 +85,7 @@ async function caseTab({ taskId, draft, caseNamed }: Opened) {
     return [text, detail];
   };
   const run = async (name: string) => {
-    const [result] = (await runCases(taskId, [await caseNamed(name)])) ?? [];
+    const [result] = (await runCases(taskId, [await caseNamed(name)])).tests;
     return { result, words: wordsOf(result) };
   };
   return { run, wordsOf };

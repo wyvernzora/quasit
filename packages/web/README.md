@@ -185,15 +185,20 @@ The left column has these panels:
 
 - **Publish** names the workflows that do something else once this is published, and has the button,
   off with why: until the check has ended, from a check that could not be read until one is, while
-  something stands against the changes, and while something is not accepted.
+  something stands against the changes, and while something is not accepted. It says so once a case
+  fails on this draft, which keeps nobody from publishing.
 - **Changed tasks** has each task that changes, or of which a case does, by name, with a link to its
   page and the fields that differ, or "New" or "Removed".
 - **Check** says "Check passed: no errors in" what changes, or how many errors there are, with a line
   for each, for each task that cannot be used and for each workflow that could not start any more,
   with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
   5 and 10 seconds, and then the panel says so with **Check again**; it is never told as a check that
-  failed. The review is opened with no cases to run, and the panel says that none were run and of how
-  many cases nothing is known.
+  failed. The review is opened with no cases to run.
+- **Cases** lists the cases that the candidate has of the changed tasks, each with its task, its mark as
+  new or changed in the draft, and its last result in the words of the tab [Test](#saved-cases), which
+  shares it. **Run all** runs them one at a time, task after task, with the same toast as there. Once the
+  draft is another one it runs none and the panel says so. The results stay those of the
+  candidate: what a newer draft gave is "Not run as it is now".
 
 In the right column **To accept** has a box for each tool that the server could not ask for, with what
 its use was checked against instead. A box is ticked once the server has the acceptance, and stays so.
@@ -592,13 +597,14 @@ it expects in brief, and its last result. Its count is in the tab. A case of whi
 and can be neither run nor opened in the panel.
 
 **Run** and **Run all** go one case at a time. Each is a [test](#the-test-panel) of the case by its ID, over what is
-typed and saved first, with nothing live and no model allowed. One that comes to a prompt task without an answer for
-it is not judged, so no case of a prompt task itself is. The verdict is the server's (`GET
-/v2/runs/{runId}/test-result`, see [the result of a case](../server/README.md#the-result-of-a-case)): **Passed**,
-**Failed** with what stopped the run or what it gave, or **Not judged** with why. It is of the versions of the case
-and of each task that the run could reach. Once the draft has another one of these, the row says "Not run as it is
-now", and what came of the other one. Results are kept while the page is loaded, since the API does not tell which
-run was the last test of a case.
+typed and saved first, with nothing live and no model allowed. One that comes to a prompt task without an answer for it
+is not judged, so no case of a prompt task itself is. The verdict is the server's (`GET /v2/runs/{runId}/test-result`,
+see [the result of a case](../server/README.md#the-result-of-a-case)): **Passed**, **Failed** with what stopped the run
+or what it gave, or **Not judged** with why. It is of the versions of the case and of each task that the run could
+reach. Once the draft has another one of these, the row says "Not run as it is now", and what came of the other one.
+The last result of a case stands until a new run of it was started, and also where none was. A toast counts those that
+passed of all that were asked for, and says how many were not run, and why. Results are kept while the page is loaded,
+since the API does not tell which run was the last test of a case.
 
 **Rename** and **Delete** are edits of the draft that go to the case by its ID, and only while it is the version that
 the row showed. A deletion asks first, as a case that was never published cannot be had back. The texts of a case

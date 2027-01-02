@@ -67,10 +67,8 @@ export function TaskCases({ taskId, cases }: Props) {
 function useRun(taskId: string) {
   const say = useSay();
   const start = async (cases: readonly CaseVersion[]) => {
-    const tests = await runCases(taskId, cases);
-    if (tests) {
-      say(ranText(cases, tests, draft.snapshot().value), "info");
-    }
+    const ran = await runCases(taskId, cases);
+    say(ranText(cases, ran, draft.snapshot().value), "info");
   };
   return { isRunning: useIsRunning(taskId), start };
 }

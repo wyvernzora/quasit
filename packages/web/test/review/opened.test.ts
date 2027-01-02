@@ -103,16 +103,6 @@ test("asks a server that is busy or late again, and never tells it as failed", a
   expect(text()).toContain("Check passed: no errors in route");
 });
 
-test("says that no cases were run beside a check that passed", async () => {
-  const { changes } = viewOf();
-  reviewServer({ view: viewOf({ changes: { ...changes, unselected: ["k1", "k2"] } }) });
-  const { reviewDraft, text } = await page();
-  await ended(reviewDraft());
-  expect(text()).toContain(
-    "Check passed: no errors in route No cases were run. Nothing is known of the 2 cases of these tasks.",
-  );
-});
-
 test("has each thing that nobody could find out accepted before Publish is on", async () => {
   reviewServer({ view: viewOf({ required: [itemOf("one"), itemOf("two")] }) });
   const { accept, html, reviewDraft, text } = await page();

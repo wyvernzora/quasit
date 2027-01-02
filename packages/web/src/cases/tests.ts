@@ -19,14 +19,24 @@ const { store: tests, set: setTests } = createStore<ReadonlyMap<string, CaseTest
 const { store: running, set: setRunning } = createStore<ReadonlySet<string>>(new Set());
 
 export const useCaseTests = tests.useSnapshot;
-export const useIsRunning = (taskId: string) => running.useSnapshot().has(taskId);
+/** Whether cases of one of these tasks are being run. */
+export function useIsRunning(...taskIds: readonly string[]) {
+  const tasks = running.useSnapshot();
+  return taskIds.some(taskId => tasks.has(taskId));
+}
 
 const keep = (caseId: string, test: CaseTest) => {
   setTests(new Map(tests.snapshot()).set(caseId, test));
 };
 
+const isOther = (onlyIn: string | undefined) => onlyIn !== undefined && onlyIn !== draft.snapshot().value?.snapshotId;
+const otherDraft = "Nothing was started, since the draft is another one by now.";
+
 /** The test of a case as the Draft has it, which may do nothing for real and ask no model. */
-function testOf(caseId: string) {
+function testOf(caseId: string, onlyIn: string | undefined) {
+  if (isOther(onlyIn)) {
+    throw new NotStarted(otherDraft);
+  }
   const { snapshotId, tasks, cases } = draft.snapshot().value ?? {};
   const one = cases?.find(each => each.caseId === caseId);
   const task = one && tasks?.get(one.taskId);
@@ -82,32 +92,48 @@ async function endOf(runId: string): Promise<CaseTest> {
   }
 }
 
-async function runCase({ caseId, taskId }: CaseVersion) {
-  keep(caseId, { state: "starting" });
-  const wanted = { taskId, action: startAction(taskId), testNow: () => testOf(caseId) };
-  const { run, refusal = "It is not known whether the test was started. Look for it in Runs." } =
-    await startWanted(wanted);
+/** Run a case. Its last result stands until it is known that a run was started, and also where none was. */
+async function runCase({ caseId, taskId }: CaseVersion, onlyIn: string | undefined) {
+  const former = tests.snapshot().get(caseId);
+  const hasRun = former !== undefined && "runId" in former;
+  if (!hasRun) {
+    keep(caseId, { state: "starting" });
+  }
+  const wanted = { taskId, action: startAction(taskId), testNow: () => testOf(caseId, onlyIn) };
+  // A start saves what is typed anywhere, and so is not asked for in vain.
+  const { run, refusal } = isOther(onlyIn) ? { refusal: otherDraft } : await startWanted(wanted);
+  if (refusal !== undefined) {
+    keep(caseId, hasRun ? former : { state: "unjudged", text: refusal });
+    return { refusal };
+  }
   if (run) {
     keep(caseId, { state: "running", runId: run.runId });
   }
-  const test: CaseTest = run ? await endOf(run.runId) : { state: "unjudged", text: refusal };
+  const unknown = "It is not known whether the test was started. Look for it in Runs.";
+  const test: CaseTest = run ? await endOf(run.runId) : { state: "unjudged", text: unknown };
   keep(caseId, test);
-  return test;
+  return { test };
+}
+
+/** What came of the cases that were run, and why each other one was not. */
+export interface RanCases {
+  readonly tests: readonly CaseTest[];
+  readonly refusals: readonly string[];
 }
 
 /**
- * Run cases of a task one after the other, also if their tab is left meanwhile, and answer what came of each. Answers
- * nothing, and runs nothing, while others of the task are run.
+ * Run cases of a task one after the other, also if their tab is left meanwhile. None is run while others of the task
+ * are, or, with `onlyIn`, once the Draft is another snapshot than that.
  */
-export async function runCases(taskId: string, cases: readonly CaseVersion[]) {
+export async function runCases(taskId: string, cases: readonly CaseVersion[], onlyIn?: string): Promise<RanCases> {
   if (running.snapshot().has(taskId)) {
-    return undefined;
+    return { tests: [], refusals: ["Nothing was started, since cases of its task are being run already."] };
   }
   setRunning(new Set(running.snapshot()).add(taskId));
-  const results: CaseTest[] = [];
+  const ran: Awaited<ReturnType<typeof runCase>>[] = [];
   for (const each of cases) {
-    results.push(await runCase(each));
+    ran.push(await runCase(each, onlyIn));
   }
   setRunning(new Set([...running.snapshot()].filter(id => id !== taskId)));
-  return results;
+  return { tests: ran.flatMap(({ test }) => test ?? []), refusals: ran.flatMap(({ refusal }) => refusal ?? []) };
 }

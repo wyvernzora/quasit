@@ -3,7 +3,7 @@ import { Icon } from "../controls/icon.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import { Reading } from "../controls/read-failure.js";
 
-import { blockerLines, casesText, checkTitle } from "./check-words.js";
+import { blockerLines, checkTitle } from "./check-words.js";
 import { fromTitle } from "./flight/use-focus.js";
 import type { Names } from "./names.js";
 import { look } from "./opened/follow.js";
@@ -56,7 +56,6 @@ function checkResult(examined: Examined, changed: readonly string[], names: Name
           {line}
         </span>
       ))}
-      {examined.view.cases.length === 0 && <Help>{casesText(examined.view.changes.unselected)}</Help>}
     </>
   );
 }

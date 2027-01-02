@@ -23,6 +23,8 @@ interface Props {
   readonly open: ReviewOpen;
   readonly rows: readonly ChangedRow[];
   readonly names: Names;
+  /** Which keeps nobody from publishing. */
+  readonly hasFailedCase: boolean;
 }
 
 /** The message that a publication starts with: the task that it updates, or how many. */
@@ -30,10 +32,10 @@ const messagePrefill = ([first, ...others]: readonly ChangedRow[]) =>
   "Update " + (first && others.length === 0 ? first.name : String(others.length + 1) + " tasks");
 
 /**
- * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that the draft was saved again since,
- * how to publish, and why the last publish was refused or none can go by this review any more.
+ * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that cases fail, that the draft was
+ * saved again since, how to publish, and why the last publish was refused or none can go by this review any more.
  */
-export function PublishPanel({ open, rows, names }: Props) {
+export function PublishPanel({ open, rows, names, hasFailedCase }: Props) {
   const { examined, refusal } = open;
   const say = useSay();
   const workflows = examined?.view.workflows.changed.map(names.workflow);
@@ -46,6 +48,7 @@ export function PublishPanel({ open, rows, names }: Props) {
       <PanelTitle>Publish</PanelTitle>
       <SettingsUnread />
       {workflows && <span className="text-ink-2">{reachText(workflows)}</span>}
+      {hasFailedCase && casesFail}
       <NewerChanges open={open} />
       <PublishSteps
         blocked={blockedText(open)}
@@ -56,6 +59,13 @@ export function PublishPanel({ open, rows, names }: Props) {
     </Panel>
   );
 }
+
+const casesFail = (
+  <span className="flex items-center gap-1.5 font-medium text-bad">
+    <Icon name="failed" />
+    Some cases fail on this draft.
+  </span>
+);
 
 /** Why workflows and connections are told by their IDs, if the settings that name them could not be read. */
 function SettingsUnread() {

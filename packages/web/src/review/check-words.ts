@@ -74,8 +74,3 @@ export function blockerLines(examined: Examined, names: Names) {
     : [];
   return [...found, ...examined.view.workflows.broken.map(rejection => brokenLine(rejection, names))];
 }
-
-/** That no cases were run, so that nobody takes the check for a test that passed. */
-export const casesText = (unselected: readonly string[]) =>
-  "No cases were run." +
-  (unselected.length > 0 ? ` Nothing is known of the ${counted(unselected.length, "case")} of these tasks.` : "");
