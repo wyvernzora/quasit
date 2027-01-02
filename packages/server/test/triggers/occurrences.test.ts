@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { dueOccurrence, isCurrentTimer, isTimely, type OccurrenceBounds } from "../../src/triggers/occurrences.js";
+import { dueOccurrence, isTimely, type OccurrenceBounds } from "../../src/triggers/occurrences.js";
 import { scheduleOf } from "../../src/triggers/schedule-settings.js";
 
 const second = 1000;
@@ -83,13 +83,4 @@ test("a fixed time in a repeated hour is due at its first occurrence only", () =
   const dueAt = (now: string) => iso(dueOccurrence(schedule, { now: Date.parse(now), effectiveAt: longAgo }));
   expect(dueAt("2027-11-07T05:30:10.000Z")).toBe("2027-11-07T05:30:00.000Z");
   expect(dueAt("2027-11-07T06:30:10.000Z")).toBeUndefined();
-});
-
-test("a timer stays current through a rename, and not once it is replaced or disabled", () => {
-  const fired = { workflowId: "flow", generation: 3, name: "Before" };
-  const renamed = { ...fired, name: "After" };
-  expect(isCurrentTimer(fired, renamed)).toBe(true);
-  expect(isCurrentTimer(fired, { ...fired, generation: 4 })).toBe(false);
-  expect(isCurrentTimer(fired, { ...fired, workflowId: "other" })).toBe(false);
-  expect(isCurrentTimer(fired, undefined)).toBe(false);
 });

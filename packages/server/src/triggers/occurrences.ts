@@ -3,12 +3,6 @@ import type { Cron } from "croner";
 /** How far, in milliseconds, a due time may lie from the time it is observed at. */
 const toleranceMs = 30_000;
 
-/** A timer as it was set for a workflow. A rename keeps both, and what changes when it fires advances the generation. */
-export interface TimerIdentity {
-  readonly workflowId: string;
-  readonly generation: number;
-}
-
 /** Instants in milliseconds since the Unix epoch, all by the caller's one clock. */
 export interface OccurrenceBounds {
   readonly now: number;
@@ -18,11 +12,6 @@ export interface OccurrenceBounds {
   readonly lastDecidedAt?: number | undefined;
   /** Every due time up to this one was given up. */
   readonly discardedThrough?: number | undefined;
-}
-
-/** Whether a timer that fired is still the workflow's. `enabled` is undefined where the workflow has no enabled timer. */
-export function isCurrentTimer(fired: TimerIdentity, enabled: TimerIdentity | undefined) {
-  return enabled?.workflowId === fired.workflowId && enabled.generation === fired.generation;
 }
 
 /**
