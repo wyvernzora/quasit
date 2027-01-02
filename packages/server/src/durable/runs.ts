@@ -67,7 +67,7 @@ interface OpeningOptions extends LibraryOptions, StartUpOptions {
   readonly body: RunBody;
   /** Gets what goes wrong as the requests to cancel runs are decided, and never throws. */
   readonly log: (entry: LogEntry) => void;
-  /** For runs that occupy workflows. */
+  /** For runs that occupy automations. */
   readonly occupying?: Occupying;
 }
 
@@ -118,7 +118,7 @@ async function holdOrLaunch(settings: RunsSettings, executing: Pick<OpeningOptio
 
 /**
  * Mark the launch to be made, unless there is a reason to hold the runs. Either way the runs of this epoch have their
- * workflows before anybody can start another. A launch that fails at that is not marked: it would fail as well if the
+ * automations before anybody can start another. A launch that fails at that is not marked: it would fail as well if the
  * runs were held for it.
  */
 async function prepareLaunch(database: RunsDatabase, settings: RunsSettings, occupying?: Occupying) {

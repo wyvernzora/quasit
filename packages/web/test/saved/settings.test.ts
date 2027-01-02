@@ -14,7 +14,7 @@ test("a connection that failed only while the settings were read is not shown as
       server.reads += 1;
       return Response.json({
         heads: headsOf(),
-        workflows: [],
+        automations: [],
         installation: { isUnread: false, unbuilt: server.unbuilt },
       });
     },

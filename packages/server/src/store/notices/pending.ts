@@ -5,10 +5,10 @@ import type { FailureEvent, FailureKey } from "./events.js";
 
 /** A failure that nothing is decided about, with what a log says of it. */
 export interface PendingFailure extends FailureKey, Pick<FailureEvent, "occurredAt" | "reason"> {
-  /** The name of the task that failed. A workflow or a connection that is broken has none. */
+  /** The name of the task that failed. An automation or a connection that is broken has none. */
   readonly task: string | null;
-  /** The ID of the workflow that started the run that failed. */
-  readonly workflowId: string | null;
+  /** The ID of the automation that started the run that failed. */
+  readonly automationId: string | null;
 }
 
 export interface PendingFailures {
@@ -19,7 +19,7 @@ export interface PendingFailures {
 
 // Only a source that fails has a `source`, and `task` is then its target.
 const readPending = `SELECT kind, subject, episode, occurred_at AS "occurredAt", reason,
-  coalesce(source, task) AS task, workflow_id AS "workflowId"
+  coalesce(source, task) AS task, workflow_id AS "automationId"
 FROM quasit_failure_event AS event
 WHERE (occurred_at, kind COLLATE "C", subject COLLATE "C", episode) > ($1::double precision, $2::text, $3::text, $4::bigint)
   AND NOT EXISTS (

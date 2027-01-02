@@ -1,5 +1,5 @@
 /**
- * The fields of a form made from a JSON schema, for the fixed input and the poll settings of a workflow.
+ * The fields of a form made from a JSON schema, for the fixed input and the poll settings of an automation.
  */
 import { helpOf, kindOf } from "./field-kind.js";
 

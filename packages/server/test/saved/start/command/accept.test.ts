@@ -25,7 +25,7 @@ const accepted = (start: unknown, changed: object = {}) => {
 it("accepts each start that somebody can ask for as it was sent", async () => {
   for (const start of [
     task,
-    { kind: "workflow", workflowId: "w1" },
+    { kind: "automation", automationId: "w1" },
     test,
     { ...test, given: { input: {}, answers } },
   ]) {
@@ -38,7 +38,7 @@ it("accepts each start that somebody can ask for as it was sent", async () => {
 it.each<[string, string, unknown, object?]>([
   // Nobody says who asks, and nobody asks for what starts by itself.
   ["malformed", "/start", { ...task, actor: "another@example.test" }],
-  ["malformed", "/start", { kind: "schedule", workflowId: "w1", at: 1 }],
+  ["malformed", "/start", { kind: "schedule", automationId: "w1", at: 1 }],
   ["malformed", "/start/taskId", { ...task, taskId: "t\0" }],
   ["malformed", "/start/given", { ...test, given: { caseId: "k1", input: {} } }],
   ["malformed", "/start/may/modelGrants/0", { ...test, may: { live: [], modelGrants: [{ ...grant, other: 1 }] } }],

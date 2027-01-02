@@ -16,7 +16,7 @@ const next = timed({ decisionId: "poll-2" });
 withPostgres("an operator's choice of the cursor", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  /** A workflow that was polled up to the cursor 500. */
+  /** An automation that was polled up to the cursor 500. */
   async function polled() {
     const world = await polledWorkspace(url(), opening);
     await world.reserved();

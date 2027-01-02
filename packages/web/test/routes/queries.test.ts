@@ -6,5 +6,5 @@ import { route } from "../../src/routes/hashes.js";
 test("a hash names the runs narrowed to a status the list offers", () => {
   expect(statusHash("failed")).toBe("#runs?status=failed");
   expect(route(statusHash("failed"))).toEqual({ view: "runs", status: "failed" });
-  expect(route("#runs?workflow=w-1&status=running")).toEqual({ view: "runs", workflow: "w-1", status: "running" });
+  expect(route("#runs?automation=w-1&status=running")).toEqual({ view: "runs", automation: "w-1", status: "running" });
 });

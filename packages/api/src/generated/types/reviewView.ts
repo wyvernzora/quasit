@@ -9,9 +9,9 @@
 import type { AcknowledgedItems } from './acknowledgedItems.js';
 import type { OpenedReview } from './openedReview.js';
 import type { RequiredItem } from './requiredItem.js';
+import type { ReviewedAutomations } from './reviewedAutomations.js';
 import type { ReviewedCase } from './reviewedCase.js';
 import type { ReviewedChanges } from './reviewedChanges.js';
-import type { ReviewedWorkflows } from './reviewedWorkflows.js';
 
 /**
  * All that there is to decide on.
@@ -21,7 +21,7 @@ export interface ReviewView {
   changes: ReviewedChanges;
   /** The cases that have to pass. */
   cases: ReviewedCase[];
-  workflows: ReviewedWorkflows;
+  automations: ReviewedAutomations;
   /** What nobody could find out, each of which has to be accepted. */
   required: RequiredItem[];
   acknowledged: AcknowledgedItems;

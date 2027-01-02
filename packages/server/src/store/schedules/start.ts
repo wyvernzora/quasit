@@ -19,7 +19,7 @@ interface Start {
 /** A scheduled run as its sealed argument has it, and when it was first claimed. */
 export interface FirstClaim {
   readonly runId: string;
-  readonly workflowId: string;
+  readonly automationId: string;
   /** Its slot. */
   readonly at: number;
   readonly firstClaimAt: number;
@@ -38,19 +38,19 @@ const entryOf = (reason: Start["reason"]): FirstEntry =>
  * Decide whether a run that a schedule started is still in time, by its slot and when it was first claimed. It is
  * stored once, and whoever asks again is answered the same, whatever claim is given then.
  *
- * The caller has locked the workflow, without which two claims could each be told something else. It has proven that it
- * has the run, and that `firstClaimAt` is of the first claim and not of the latest. In the same transaction it enters
- * the run in the occupancy of its workflow, also one that is skipped, which then occupies the workflow until it has ended
- * and settled. It asks before anything of the run is discovered or done: a run with either, for which nothing was
- * decided, is corrupt. Only scheduled runs are asked about. Of any other it rejects, and of one that was recorded for
- * another workflow or slot.
+ * The caller has locked the automation, without which two claims could each be told something else. It has proven that
+ * it has the run, and that `firstClaimAt` is of the first claim and not of the latest. In the same transaction it
+ * enters the run in the occupancy of its automation, also one that is skipped, which then occupies the automation until
+ * it has ended and settled. It asks before anything of the run is discovered or done: a run with either, for which
+ * nothing was decided, is corrupt. Only scheduled runs are asked about. Of any other it rejects, and of one that was
+ * recorded for another automation or slot.
  */
 export async function decideFirstEntry(
   session: Queryable,
-  { runId, workflowId, at, firstClaimAt }: FirstClaim,
+  { runId, automationId, at, firstClaimAt }: FirstClaim,
 ): Promise<FirstEntry> {
   validInstant(firstClaimAt);
-  const [start] = (await guarded(session.query(readRow, [runId, workflowId, at]))).rows as Start[];
+  const [start] = (await guarded(session.query(readRow, [runId, automationId, at]))).rows as Start[];
   if (!start) {
     throw new QuasitError(codes.internal, "The slot of a scheduled run is not recorded");
   }

@@ -20,7 +20,7 @@ export function ReadFailure({ what, error, onRetry }: Props) {
 }
 
 /**
- * The settings document could not be read, over the workflows read before if there are any. They are read with the
+ * The settings document could not be read, over the automations read before if there are any. They are read with the
  * page, so reading them again is loading the page again.
  */
 export function SettingsFailure({ error }: { readonly error: string }) {

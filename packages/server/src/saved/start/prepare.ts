@@ -37,25 +37,25 @@ async function allowedStart(admitting: Admitting, start: Start, live: ActivatedP
   };
 }
 
-async function guardedWorkflow(
+async function guardedAutomation(
   { reads }: Pick<Admitting, "reads">,
-  { workflow }: Given,
-): Promise<PreparedStart["workflow"]> {
-  if (!workflow) {
+  { automation }: Given,
+): Promise<PreparedStart["automation"]> {
+  if (!automation) {
     return null;
   }
-  const { id, overlap } = workflow;
+  const { id, overlap } = automation;
   const action = await actionGeneration(reads, id);
   if (action === undefined) {
-    throw new RefusedStart({ code: "unknown_workflow", kind: "workflow", id });
+    throw new RefusedStart({ code: "unknown_automation", kind: "automation", id });
   }
   return { id, action, overlap };
 }
 
 /** What lists of runs show and filter by. Nobody who asked and nothing of what the run is given is among it. */
-const labelsOf = ({ basis, origin }: RunSelectors, root: SelectedTask | undefined, { workflow }: Given) => ({
+const labelsOf = ({ basis, origin }: RunSelectors, root: SelectedTask | undefined, { automation }: Given) => ({
   ...{ task: root?.name, taskId: root?.id, origin },
-  ...(workflow && { workflowId: workflow.id, workflowName: workflow.name }),
+  ...(automation && { workflowId: automation.id, workflowName: automation.name }),
   ...(basis.kind === "test" && { test: true }),
 });
 
@@ -71,7 +71,7 @@ export function needsOf({
   situation,
   terms,
   given,
-}: Pick<AllowedStart, "situation" | "terms"> & { readonly given: Pick<Given, "workflow"> }): Pick<
+}: Pick<AllowedStart, "situation" | "terms"> & { readonly given: Pick<Given, "automation"> }): Pick<
   PreparedStart,
   "secrets" | "gates"
 > {
@@ -80,7 +80,7 @@ export function needsOf({
     secrets: [...new Set(ids.flatMap(id => situation.connections.get(id)?.auth?.secret ?? []))],
     gates: [
       gateIds.server,
-      ...(given.workflow ? [gateIds.workflow(given.workflow.id)] : []),
+      ...(given.automation ? [gateIds.automation(given.automation.id)] : []),
       ...ids.map(gateIds.connection),
     ],
   };
@@ -94,13 +94,13 @@ async function preparedRun(
 ): Promise<PreparedStart> {
   const allowed = await allowedStart(admitting, start, live);
   const { given, basis } = allowed;
-  const workflow = await guardedWorkflow(admitting, given);
+  const automation = await guardedAutomation(admitting, given);
   const { body, sealed, digest } = await sealedArgument(admitting, id, allowed);
   const { selectors, authorities } = body;
   return {
-    ...{ kind: start.kind, activationId: live.activationId, sealed, authorities, workflow },
+    ...{ kind: start.kind, activationId: live.activationId, sealed, authorities, automation },
     ...needsOf(allowed),
-    admission: { id, digest, selectors, workflowId: body.workflow, actor: given.actor },
+    admission: { id, digest, selectors, automationId: body.workflow, actor: given.actor },
     test: basis.test,
     queued: queuedAs(id, body, given),
   };

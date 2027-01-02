@@ -9,7 +9,7 @@ import { viewOf } from "../support/review-server.js";
 const names = {
   task: (id: string) => new Map([["t1", "route"]]).get(id) ?? id,
   case: () => "refund of route",
-  workflow: String,
+  automation: String,
   connection: String,
 };
 const none = { findings: [], omittedFindings: 0 };

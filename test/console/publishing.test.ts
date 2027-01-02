@@ -79,7 +79,7 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
   });
 
   const say = vi.fn<(text: string) => void>();
-  const shown = { message: "Routes", tasks: 1, workflows: [], say };
+  const shown = { message: "Routes", tasks: 1, automations: [], say };
   await publish(shown);
   expect(say).toHaveBeenCalledWith("Published version 1: 1 task. It is the live version now.", "draft");
   expect(textOf(review())).toContain("Nothing to publish");
@@ -128,7 +128,7 @@ test("a stored case with a fault is removed in the review, and the draft can be 
   const { brokenCases, removeCases } = await import("../../packages/web/src/review/broken-cases/remove.js");
   const { reviewDraft } = await import("../../packages/web/src/review/opened/follow.js");
   const say = vi.fn<(text: string) => void>();
-  const shown = { message: "Cases", tasks: 1, workflows: [], say };
+  const shown = { message: "Cases", tasks: 1, automations: [], say };
   const caseNames = () => draft.snapshot().value?.cases.map(({ name }) => name);
 
   await saved(via, [{ op: "createCase", taskId, name: "fine", inputText: "{}" }], [created]);

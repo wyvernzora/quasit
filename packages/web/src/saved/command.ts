@@ -197,8 +197,8 @@ function createCommand(): Command {
 const commands = new Map<string, Command>();
 
 /**
- * The command of what the user does, such as `publish` or `switch/<workflowId>`. Its name keeps it while the button that
- * sent it is not drawn, so that the same button drawn again cannot send a second one.
+ * The command of what the user does, such as `publish` or `switch/<automationId>`. Its name keeps it while the button
+ * that sent it is not drawn, so that the same button drawn again cannot send a second one.
  */
 export function commandOf(action: string): Command {
   const command = commands.get(action) ?? createCommand();

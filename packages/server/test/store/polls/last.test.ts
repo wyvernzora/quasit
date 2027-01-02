@@ -8,7 +8,7 @@ import { polledWorkspace, timed } from "../../support/store/polls.js";
 vi.setConfig({ testTimeout: 60_000 });
 
 const hourMs = 3_600_000;
-/** What a later poll of the workflow is, and whether the time of its timer counts from it. */
+/** What a later poll of the automation is, and whether the time of its timer counts from it. */
 const later: [string, string, boolean][] = [
   ["interrupted", "disposition = 'interrupted'", true],
   ["cancelled", "disposition = 'cancelled'", false],
@@ -28,10 +28,10 @@ withPostgres("the last poll of a timer", (url, databaseName) => {
     await end("poll-2");
     await pool.query(`UPDATE quasit_poll_attempt SET ${change} WHERE decision_id = 'poll-2'`);
     const last = await lastPolls(pool, [
-      { workflowId: "workflow-1", generation: 5n },
-      { workflowId: "workflow-2", generation: 5n },
+      { automationId: "automation-1", generation: 5n },
+      { automationId: "automation-2", generation: 5n },
     ]);
-    expect([...last.keys()]).toEqual(["workflow-1"]);
-    expect(Math.floor((last.get("workflow-1") ?? NaN) / hourMs)).toBe(counts ? 0 : 1);
+    expect([...last.keys()]).toEqual(["automation-1"]);
+    expect(Math.floor((last.get("automation-1") ?? NaN) / hourMs)).toBe(counts ? 0 : 1);
   });
 });

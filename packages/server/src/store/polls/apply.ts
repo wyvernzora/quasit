@@ -24,15 +24,15 @@ const reasonOf = ({ sourceFailure, targetRefusal }: PollDecision) =>
 export const instantAfter = async (session: Queryable, { reservedAt }: Attempt) =>
   Math.max(await databaseNow(session), reservedAt);
 
-/** Let another poll or run have the workflow. Made again, it changes nothing. */
-export async function release(session: Queryable, { id, workflowId }: Attempt, at: number) {
+/** Let another poll or run have the automation. Made again, it changes nothing. */
+export async function release(session: Queryable, { id, automationId }: Attempt, at: number) {
   const instants = { terminalAt: at, settledAt: at };
-  await postgresOccupancyStore(session).close(workflowId, { kind: "poll", id, generation: 0 }, instants);
+  await postgresOccupancyStore(session).close(automationId, { kind: "poll", id, generation: 0 }, instants);
 }
 
-async function start(session: Queryable, { id, workflowId }: Attempt, { runId, enqueue }: StartedRun, at: number) {
+async function start(session: Queryable, { id, automationId }: Attempt, { runId, enqueue }: StartedRun, at: number) {
   await enqueue(session);
-  await postgresOccupancyStore(session).handOff(workflowId, { pollId: id, runId }, at);
+  await postgresOccupancyStore(session).handOff(automationId, { pollId: id, runId }, at);
   return runId;
 }
 
@@ -40,7 +40,7 @@ async function start(session: Queryable, { id, workflowId }: Attempt, { runId, e
 interface Applying {
   readonly at: number;
   readonly run?: StartedRun;
-  /** What the workflow comes to now. A poll that failed or whose target was refused was decided by it. */
+  /** What the automation comes to now. A poll that failed or whose target was refused was decided by it. */
   readonly live?: LivePoll | undefined;
 }
 
@@ -56,7 +56,7 @@ export async function applyDecision(
     const returned = cursor.kind === "replace" ? encodeCursor(cursor.cursor) : undefined;
     await advanceCursor(session, attempt, pollTime.at, returned);
   }
-  await recordTransitions(session, attempt.workflowId, decision, live && failureFactsOf(live));
+  await recordTransitions(session, attempt.automationId, decision, live && failureFactsOf(live));
   const isStarted = target === "start" && run !== undefined;
   const runId = isStarted ? await start(session, attempt, run, at) : undefined;
   if (!isStarted && occupancy === "release") {

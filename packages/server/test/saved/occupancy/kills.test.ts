@@ -17,7 +17,7 @@ withPostgres("a run whose process was killed", (url, databaseName) => {
     { point: "before it is entered", phases: once, waits: "queued 0" },
     { point: "after it is entered", phases: [...once, "queued 1", "running 1"], waits: "queued 1" },
     { point: "after its end is stored", phases: once, waits: undefined },
-  ] as const)("is carried out once, and keeps its workflow until then, when that was $point", async given => {
+  ] as const)("is carried out once, and keeps its automation until then, when that was $point", async given => {
     const { workspace, runId } = await waiting(url(), opening);
     await killPoints[given.point](workspace, runId);
     expect(await another(workspace)).toBe("busy");

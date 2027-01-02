@@ -23,14 +23,14 @@ const servedStatuses: Record<ClassifiedStatus, RunSummary["status"]> = {
  * took is not that of a task.
  */
 export function servedSummary(run: ClassifiedRun): FilteredRun {
-  const { id, task = "", taskId, workflow, origin, test, createdAt, completedAt, status } = run;
+  const { id, task = "", taskId, automation, origin, test, createdAt, completedAt, status } = run;
   return {
     runId: id,
     task,
     ...(taskId !== undefined && { taskId }),
     startedAt: createdAt,
     status: servedStatuses[status],
-    ...(workflow && { workflow }),
+    ...(automation && { workflow: automation }),
     ...(origin && { origin }),
     ...(test && { test }),
     ...(completedAt !== undefined && status !== "skipped" && { endedAt: completedAt }),

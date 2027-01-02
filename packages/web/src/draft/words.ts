@@ -1,5 +1,5 @@
 import { describe, unanswered } from "../api/client.js";
-import { refusedText } from "../workflows/actions.js";
+import { refusedText } from "../automations/actions.js";
 
 /** Why a write failed, in the console's words: the server's refusal, or that it did not answer. */
 export function writeFailure(error: unknown) {

@@ -1,15 +1,15 @@
-import type { PendingNoticePage, SavedWorkflowState } from "@quasit/api/internal";
+import type { PendingNoticePage, SavedAutomationState } from "@quasit/api/internal";
 
 import type { LiveConnection } from "../connections/entries.js";
 import { connectionState } from "../connections/state.js";
 import { brokenLines } from "../connections/words.js";
-import { connectionHash, taskHash, workflowHash } from "../routes/hashes.js";
+import { connectionHash, taskHash, automationHash } from "../routes/hashes.js";
 import { dayStart, startedText } from "../runs/words.js";
 import { heldText, type RunsState } from "../saved/held.js";
 import type { LiveSettings } from "../saved/settings.js";
-import { sentence } from "../workflows/change/faults.js";
-import { isLasting, type NameOf, pageOf, type Reason, reasonsFor, unnamedText } from "../workflows/live/blockers.js";
-import type { LiveWorkflow } from "../workflows/live/entries.js";
+import { sentence } from "../automations/change/faults.js";
+import { isLasting, type NameOf, pageOf, type Reason, reasonsFor, unnamedText } from "../automations/live/blockers.js";
+import type { LiveAutomation } from "../automations/live/entries.js";
 
 import { type AttentionRow, type Open, openAt } from "./rows.js";
 import { counted } from "./words.js";
@@ -17,7 +17,7 @@ import { counted } from "./words.js";
 /** What the server told last, as far as it could be read. */
 interface Told {
   readonly settings?: LiveSettings | undefined;
-  readonly states?: readonly SavedWorkflowState[] | undefined;
+  readonly states?: readonly SavedAutomationState[] | undefined;
   readonly notices?: PendingNoticePage | undefined;
   readonly runs?: RunsState | undefined;
 }
@@ -56,8 +56,8 @@ function ofConnection(connection: LiveConnection, settings: LiveSettings) {
 
 const misfitText = "What the run would be given does not fit the task, or is too large to be kept.";
 
-/** Why the source of a workflow starts nothing. */
-function ofSource({ source, isReady }: SavedWorkflowState, taskId: string, nameOf: NameOf): Trouble[] {
+/** Why the source of an automation starts nothing. */
+function ofSource({ source, isReady }: SavedAutomationState, taskId: string, nameOf: NameOf): Trouble[] {
   const { disposition, reason = "" } = source?.last ?? {};
   if (source?.cursor.state === "changed") {
     return [{ text: "Its source was changed, and is not asked until somebody chooses where it goes on." }];
@@ -66,14 +66,14 @@ function ofSource({ source, isReady }: SavedWorkflowState, taskId: string, nameO
     const open = pageOf({ kind: "task", id: taskId, code: "" }, nameOf);
     return [{ text: "Its source failed the last time it was asked: " + reason + ".", open }];
   }
-  // While something blocks the workflow, that is why. Refused for what was not there, its items are offered again.
+  // While something blocks the automation, that is why. Refused for what was not there, its items are offered again.
   return disposition === "refused" && reason === "invalid" && isReady
     ? [{ text: "No run could be started for what its source found. " + misfitText }]
     : [];
 }
 
 /** The last time of its schedule, if that was decided today and no run was started, for what does not block it now. */
-function ofSchedule({ schedule, isReady }: SavedWorkflowState, now: number): Trouble[] {
+function ofSchedule({ schedule, isReady }: SavedAutomationState, now: number): Trouble[] {
   const last = schedule?.last;
   if (last?.disposition !== "refused" || last.decidedAt < dayStart(now) || !isReady) {
     return [];
@@ -82,14 +82,14 @@ function ofSchedule({ schedule, isReady }: SavedWorkflowState, now: number): Tro
   return [{ text: "The run of this time was not started. " + why, when: startedText(last.slot, now) }];
 }
 
-function ofWorkflow(workflow: LiveWorkflow, state: SavedWorkflowState, nameOf: NameOf, now: number) {
-  const { workflowId, name, producer } = workflow;
+function ofAutomation(automation: LiveAutomation, state: SavedAutomationState, nameOf: NameOf, now: number) {
+  const { automationId, name, producer } = automation;
   const troubles: Trouble[] = [
     ...reasonsFor(state, nameOf),
     ...(producer.kind === "poll" ? ofSource(state, producer.taskId, nameOf) : ofSchedule(state, now)),
   ];
-  const open = openAt(name, workflowHash(workflowId, "config"));
-  return problemRows({ kind: "workflow", id: workflowId, subject: name, open }, troubles);
+  const open = openAt(name, automationHash(automationId, "config"));
+  return problemRows({ kind: "automation", id: automationId, subject: name, open }, troubles);
 }
 
 const connectionCodes: readonly string[] = [
@@ -122,20 +122,20 @@ function ofServer(runs: RunsState | undefined) {
   return problemRows(subject, text === undefined ? [] : [{ text }]);
 }
 
-/** What keeps the server, connections, workflows and the failure task from working, by what the server told. */
+/** What keeps the server, connections, automations and the failure task from working, by what the server told. */
 export function problemsOf(
   { settings, states = [], notices, runs }: Told,
   nameOf: NameOf,
   now = Date.now(),
 ): AttentionRow[] {
-  const stateOf = new Map(states.map(state => [state.workflowId, state]));
-  const { connections = [], workflows = [], server } = settings ?? {};
+  const stateOf = new Map(states.map(state => [state.automationId, state]));
+  const { connections = [], automations = [], server } = settings ?? {};
   return [
     ...ofServer(runs),
     ...(settings ? connections.flatMap(connection => ofConnection(connection, settings)) : []),
-    ...workflows.flatMap(workflow => {
-      const state = stateOf.get(workflow.workflowId);
-      return workflow.enabled && state ? ofWorkflow(workflow, state, nameOf, now) : [];
+    ...automations.flatMap(automation => {
+      const state = stateOf.get(automation.automationId);
+      return automation.enabled && state ? ofAutomation(automation, state, nameOf, now) : [];
     }),
     ...(notices ? ofNotices(notices, server?.failureTaskId ?? null, nameOf) : []),
   ];

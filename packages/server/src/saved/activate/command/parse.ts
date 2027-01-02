@@ -5,7 +5,7 @@ import { compileWire, wireSchema } from "../../../request/wire.js";
 import { isExact } from "../../commands/parse.js";
 
 import { OperationRefusal } from "./refusal.js";
-import type { OperationChange, OperationRequest, SetSecret, SetWorkflow } from "./request.js";
+import type { OperationChange, OperationRequest, SetSecret, SetAutomation } from "./request.js";
 
 const maxBigint = 2n ** 63n - 1n;
 
@@ -21,8 +21,8 @@ const isOperationRequest = compileWire<SentRequest>(wireSchema("SettingsChangeRe
 
 /** What a change is of, or nothing for one that makes something new. */
 function subjectOf(change: OperationChange): string | undefined {
-  if ("workflowId" in change) {
-    return `workflow ${change.workflowId}`;
+  if ("automationId" in change) {
+    return `automation ${change.automationId}`;
   }
   if ("connectionId" in change) {
     return `connection ${change.connectionId}`;
@@ -58,7 +58,7 @@ function checkSecret(change: Extract<SentChange, { op: "setSecret" | "deleteSecr
   }
 }
 
-function checkInputs({ input = {}, producer }: SetWorkflow, pointer: string) {
+function checkInputs({ input = {}, producer }: SetAutomation, pointer: string) {
   const { settings = {} } = producer.kind === "poll" ? producer : {};
   if (!isExact(input) || !isExact(settings)) {
     throw new OperationRefusal("inexact_number", pointer);
@@ -68,7 +68,7 @@ function checkInputs({ input = {}, producer }: SetWorkflow, pointer: string) {
 function checkChange(change: SentChange, pointer: string) {
   if (change.op === "setSecret" || change.op === "deleteSecret") {
     checkSecret(change, pointer);
-  } else if (change.op === "setWorkflow") {
+  } else if (change.op === "setAutomation") {
     checkInputs(change, pointer);
   } else if (change.op === "setConnection" && change.auth) {
     checkSecretName(change.auth.secret, pointer + "/auth/secret");

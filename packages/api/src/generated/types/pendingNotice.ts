@@ -15,17 +15,17 @@ import type { SavedId } from './savedId.js';
  */
 export interface PendingNotice {
   kind: FailureKind;
-  /** The ID of the run or of the connection, or else of the workflow. */
+  /** The ID of the run or of the connection, or else of the automation. */
   subject: SavedId;
   episode: FailureEpisode;
   /** By the clock of the database, in milliseconds since the Unix epoch. */
   occurredAt: number;
   /** The code of the failure, or `failed`, `interrupted`, `timeout` or `stopped_unknown` of a run. */
   reason: string;
-  /** The name of the task that failed or was refused. Absent for a `workflow` and a `connection`. */
+  /** The name of the task that failed or was refused. Absent for an `automation` and a `connection`. */
   task?: string;
-  /** The ID of the workflow that started the run, if one did. */
-  workflowId?: string;
+  /** The ID of the automation that started the run, if one did. */
+  automationId?: string;
   /**
      * Codes of what to repair before the failure task can be told, each once. They are those of a `StartObstacle` and of a `Rejection`, or `notice_mismatch` if the input schema of the task does not take this notice. `changed` and `closed` pass by themselves. Absent if the server does not know of any.
      * @minItems 1

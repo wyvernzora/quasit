@@ -10,4 +10,4 @@
 /**
  * A part of what tells one source of data from another.
  */
-export type StreamPart = 'workflowId' | 'sourceId' | 'account' | 'destination' | 'sourceClosureDigest' | 'format' | 'contract' | 'settingsDigest';
+export type StreamPart = 'automationId' | 'sourceId' | 'account' | 'destination' | 'sourceClosureDigest' | 'format' | 'contract' | 'settingsDigest';

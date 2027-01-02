@@ -6,8 +6,8 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { AutomationStart } from './automationStart.js';
 import type { TaskStart } from './taskStart.js';
 import type { TestStart } from './testStart.js';
-import type { WorkflowStart } from './workflowStart.js';
 
-export type RequestedStart = TaskStart | WorkflowStart | TestStart;
+export type RequestedStart = TaskStart | AutomationStart | TestStart;

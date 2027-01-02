@@ -16,8 +16,8 @@ import { applyPinSchema } from "./validation/pins.js";
 import { applyCheckSchema } from "./validation/schema.js";
 
 /**
- * Create all tables of saved versions and of the runs of them, with what occupies a workflow, the cursors and attempts
- * of polls, the decisions of schedules and the failures with their notices, those that others reference first.
+ * Create all tables of saved versions and of the runs of them, with what occupies an automation, the cursors and
+ * attempts of polls, the decisions of schedules and the failures with their notices, those that others reference first.
  * Idempotent, as each schema is.
  */
 export async function applySavedTables(db: Queryable) {

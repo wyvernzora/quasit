@@ -1,11 +1,11 @@
 import type { filterStatuses } from "../runs/status.js";
 
 import { notificationsRoute, runsRoute } from "./queries.js";
-import { type WorkflowTab, workflowsRoute } from "./workflows.js";
+import { type AutomationTab, automationsRoute } from "./automations.js";
 import { type TaskTab, tasksRoute } from "./tasks.js";
 import { parsedHash } from "./parse.js";
 
-export { workflowTabs, type WorkflowTab } from "./workflows.js";
+export { automationTabs, type AutomationTab } from "./automations.js";
 export { taskTabs, type TaskTab } from "./tasks.js";
 
 /** The screens whose address is a word alone. */
@@ -13,7 +13,7 @@ const wordScreens = ["dashboard", "settings", "draft"] as const;
 
 /** Where the URL's hash points: a screen, a page of it such as a task's on a tab or a run's call, or what narrows it. */
 export interface Route {
-  readonly view: "runs" | "tasks" | "workflows" | "notifications" | "connections" | (typeof wordScreens)[number];
+  readonly view: "runs" | "tasks" | "automations" | "notifications" | "connections" | (typeof wordScreens)[number];
   /** The task whose page is open, by its name, or by its ID once it is a saved one: `taskAt` finds either. */
   readonly task?: string;
   /** The ID of the set that the list is narrowed to, "" for the default set. */
@@ -22,20 +22,20 @@ export interface Route {
   readonly tab?: TaskTab;
   readonly runId?: string | undefined;
   readonly invocationId?: string | undefined;
-  /** The ID of the workflow whose runs the list is narrowed to when the view is opened. */
-  readonly workflow?: string;
+  /** The ID of the automation whose runs the list is narrowed to when the view is opened. */
+  readonly automation?: string;
   /** The status the run list is narrowed to. */
   readonly status?: (typeof filterStatuses)[number];
   readonly show?: "problems" | "failed";
-  /** The workflow whose page is open, by its ID, or "new" for a workflow not saved yet. */
+  /** The automation whose page is open, by its ID, or "new" for an automation not saved yet. */
   readonly id?: string;
-  readonly wfTab?: WorkflowTab;
+  readonly wfTab?: AutomationTab;
   /** The connection whose page is open, by its name, or by its ID in the live settings: `connectionAt` finds either. */
   readonly connection?: string;
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, or with `?set=<ID>`, `#draft`, the workflows,
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, or with `?set=<ID>`, `#draft`, the automations,
  * `#connections` with `/<name>`, `#settings`, `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or
  * narrowed by a query. Each segment is escaped on
  * its own, so a name or an ID cannot reach another segment. A tab a task's page does not have is none, and anything else is the runs view.
@@ -50,8 +50,8 @@ export function route(hash: string): Route {
   if (view === "tasks") {
     return tasksRoute({ first, second }, query);
   }
-  if (view === "workflows") {
-    return workflowsRoute(first, second, new URLSearchParams(query));
+  if (view === "automations") {
+    return automationsRoute(first, second, new URLSearchParams(query));
   }
   if (view === "connections") {
     return first ? { view, connection: first } : { view };
@@ -66,13 +66,13 @@ export function route(hash: string): Route {
   return view === "runs" ? runsRoute(first, second, query) : { view: "runs" };
 }
 
-/** The hash of a workflow's page, on one of its tabs. */
-export const workflowHash = (id: string, tab?: WorkflowTab) =>
-  "#workflows/" + encodeURIComponent(id) + (tab === undefined ? "" : "/" + tab);
+/** The hash of an automation's page, on one of its tabs. */
+export const automationHash = (id: string, tab?: AutomationTab) =>
+  "#automations/" + encodeURIComponent(id) + (tab === undefined ? "" : "/" + tab);
 
-/** The hash of a new workflow, starting a task when the ID of one is given. */
-export const newWorkflowHash = (taskId?: string) =>
-  "#workflows/new" + (taskId === undefined ? "" : "?" + new URLSearchParams({ task: taskId }).toString());
+/** The hash of a new automation, starting a task when the ID of one is given. */
+export const newAutomationHash = (taskId?: string) =>
+  "#automations/new" + (taskId === undefined ? "" : "?" + new URLSearchParams({ task: taskId }).toString());
 
 /** The hash of a connection's page by its name or its ID, or of the connections without either. */
 export const connectionHash = (address?: string) =>
@@ -91,5 +91,5 @@ export const taskHash = (address: string) => "#tasks/" + encodeURIComponent(addr
 export const tabHash = (name: string, tab: TaskTab) => taskHash(name) + "/" + tab;
 
 /** The hash of a list narrowed to the set with an ID, null for the default set, or of all that is in the list. */
-export const setHash = (view: "tasks" | "workflows", setId?: string | null) =>
+export const setHash = (view: "tasks" | "automations", setId?: string | null) =>
   "#" + view + (setId === undefined ? "" : "?" + new URLSearchParams({ set: setId ?? "" }).toString());

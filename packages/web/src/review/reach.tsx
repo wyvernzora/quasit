@@ -7,19 +7,19 @@ import { taskHash } from "../routes/hashes.js";
 import { rejectionText } from "./broken-words.js";
 import type { Names } from "./names.js";
 
-/** The Publish panel's sentence of the workflows that do something else once this is published. */
-export const reachText = (workflows: readonly string[]) =>
-  workflows.length > 0
-    ? "Publishing makes this the live version for " + workflows.join(", ") + ", at once."
-    : "No workflow does anything else once this is published.";
+/** The Publish panel's sentence of the automations that do something else once this is published. */
+export const reachText = (automations: readonly string[]) =>
+  automations.length > 0
+    ? "Publishing makes this the live version for " + automations.join(", ") + ", at once."
+    : "No automation does anything else once this is published.";
 
 interface Props {
-  readonly view: Pick<ReviewView, "changes" | "workflows">;
+  readonly view: Pick<ReviewView, "changes" | "automations">;
   readonly names: Names;
 }
 
-/** Who calls what changes, and which workflows could not start before either, which keeps nobody from publishing. */
-export function Reach({ view: { changes, workflows }, names }: Props) {
+/** Who calls what changes, and which automations could not start before either, which keeps nobody from publishing. */
+export function Reach({ view: { changes, automations }, names }: Props) {
   return (
     <Panel role="region" aria-label="Called by">
       <PanelTitle>Called by</PanelTitle>
@@ -29,9 +29,9 @@ export function Reach({ view: { changes, workflows }, names }: Props) {
           {names.task(taskId)}
         </TextLink>
       ))}
-      {workflows.blocked.map(({ workflowId, blockers }) => (
-        <span key={workflowId} className="text-warn">
-          {names.workflow(workflowId)} cannot start, as before:{" "}
+      {automations.blocked.map(({ automationId, blockers }) => (
+        <span key={automationId} className="text-warn">
+          {names.automation(automationId)} cannot start, as before:{" "}
           {blockers.map(blocker => rejectionText(blocker, names)).join(" ")}
         </span>
       ))}

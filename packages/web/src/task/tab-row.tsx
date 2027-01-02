@@ -7,14 +7,14 @@ function TabCount({ count }: { readonly count: number | undefined }) {
   );
 }
 
-/** How many runs and workflows a task has, each none while it is not known. */
+/** How many runs and automations a task has, each none while it is not known. */
 interface Counts {
   readonly runs: number | undefined;
-  readonly workflows: number | undefined;
+  readonly automations: number | undefined;
 }
 
-/** The row of a task's tabs, Runs and Workflows with their counts. */
-export function taskTabs({ runs, workflows }: Counts) {
+/** The row of a task's tabs, Runs and Automations with their counts. */
+export function taskTabs({ runs, automations }: Counts) {
   return (
     <PageTabs>
       <PageTab value="overview">Overview</PageTab>
@@ -23,9 +23,9 @@ export function taskTabs({ runs, workflows }: Counts) {
         Runs
         <TabCount count={runs} />
       </PageTab>
-      <PageTab value="workflows" className="gap-1.5">
-        Workflows
-        <TabCount count={workflows} />
+      <PageTab value="automations" className="gap-1.5">
+        Automations
+        <TabCount count={automations} />
       </PageTab>
     </PageTabs>
   );

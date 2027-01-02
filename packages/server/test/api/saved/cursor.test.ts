@@ -6,7 +6,7 @@ import {
   type CursorObservation,
   lookupReceipt,
   readLiveSettings,
-  readSavedWorkflowStates,
+  readSavedAutomationStates,
 } from "@quasit/api/internal";
 
 import { encodeCursor } from "../../../dist/store/polls/encoded.js";
@@ -34,20 +34,20 @@ withPostgres("the choice of a cursor", (url, databaseName) => {
   /** An installation whose source gave a cursor once, and what is done and seen over its API. */
   async function installation() {
     const workspace = await polledInstallation(url(), opening);
-    const { polled, pool, stamp, untilFree, untilInstalled, workflowId } = workspace;
+    const { polled, pool, stamp, untilFree, untilInstalled, automationId } = workspace;
     const api = await apiOn(workspace);
     const { via } = api;
     await untilInstalled();
     await polled();
     await untilFree();
     await pool.query("UPDATE quasit_cursor SET cursor = $1", [encodeCursor(sentinel)]);
-    const cursorNow = async () => there((await readSavedWorkflowStates({ via })).workflows[0]?.source).cursor;
+    const cursorNow = async () => there((await readSavedAutomationStates({ via })).automations[0]?.source).cursor;
     const requestFor = async (choice: "keep" | "clear", observed: CursorObservation, attestedCompatible = true) => ({
       ...{ requestId: (await stamp()).requestId, choice, observed },
       ...(choice === "keep" && { attestedCompatible }),
     });
     const choose = async (request: Parameters<typeof chooseCursor>[1], sender = via) => {
-      const answered = await chooseCursor(workflowId, request, { via: sender });
+      const answered = await chooseCursor(automationId, request, { via: sender });
       if (answered.state !== "completed") {
         throw new Error("The choice is still pending");
       }
@@ -133,9 +133,9 @@ withPostgres("the choice of a cursor", (url, databaseName) => {
     expect(await refusalOf(choose(request))).toMatchObject({ status: 410, code: "expired" });
   });
 
-  it("is answered by the next server as it was made, once the answer is lost and the workflow is gone", async () => {
+  it("is answered by the next server as it was made, once the answer is lost and the automation is gone", async () => {
     const workspace = await installation();
-    const { change, choose, cursorNow, requestFor, requesting, session, stamp, workflowId } = workspace;
+    const { change, choose, cursorNow, requestFor, requesting, session, stamp, automationId } = workspace;
     await change({ sends: 0 });
     const observed = there((await cursorNow()).observed);
     const request = await requestFor("keep", observed);
@@ -154,7 +154,7 @@ withPostgres("the choice of a cursor", (url, databaseName) => {
     });
     const { heads, ownerGeneration } = await readLiveSettings({ via });
     const seen = { ...(await stamp()), ownerGeneration, liveId: heads.liveId };
-    const changes = [{ op: "removeWorkflow" as const, workflowId }];
+    const changes = [{ op: "removeAutomation" as const, automationId }];
     const removed = await changeSettings({ ...seen, intent: "restrict", changes }, { via });
 
     const answered = await choose(request, via);

@@ -11,12 +11,15 @@ export interface LockedPoll {
   readonly attempt: Attempt;
 }
 
-/** Lock the workspace, the workflow of the poll and the poll, in this order, or answer nothing if there is no such poll. */
+/**
+ * Lock the workspace, the automation of the poll and the poll, in this order, or answer nothing if there is no such
+ * poll.
+ */
 export async function lockPoll(session: Queryable, decisionId: string): Promise<LockedPoll | undefined> {
   const heads = await lockHeads(session);
-  // Its workflow never changes, so it can be read before the lock.
+  // Its automation never changes, so it can be read before the lock.
   const seen = await readAttempt(session, decisionId);
-  const guard = seen && (await lockGuard(session, seen.workflowId));
+  const guard = seen && (await lockGuard(session, seen.automationId));
   const attempt = guard && (await lockAttempt(session, decisionId));
   return attempt && { heads, guard, attempt };
 }

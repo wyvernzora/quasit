@@ -17,11 +17,11 @@ import { type decisions, runNamed } from "../durable/decisions.js";
 import { savedWorkspace } from "../durable/saves.js";
 import { stream } from "../trigger-progress.js";
 
-const workflowId = "workflow-1";
+const automationId = "automation-1";
 const { account, destination, sourceClosureDigest, format, contract, settingsDigest } = stream;
 export const evidence = { account, destination, sourceClosureDigest, format, contract, settingsDigest };
 
-/** A workflow that polls the stream of the other tests, without overlap. */
+/** An automation that polls the stream of the other tests, without overlap. */
 const polling: LivePoll = {
   ...{ sourceId: "inbox/claim", targetId: "inbox/answer", binding: "bound" },
   ...{ evidence, enabled: true, overlap: false },
@@ -34,7 +34,7 @@ const names = `INSERT INTO quasit_label (kind, id, name, set_id, actor, code_seq
   ('task', 'inbox/answer', 'reply', 'inbox', 'someone', 0)`;
 
 export const timed = (given: Partial<PollRequest> = {}): PollRequest => ({
-  ...{ decisionId: "poll-1", workflowId, actionGeneration: 3n },
+  ...{ decisionId: "poll-1", automationId, actionGeneration: 3n },
   origin: { kind: "timer", timerGeneration: 5n },
   ...given,
 });
@@ -55,7 +55,7 @@ const readProgress = `SELECT revision, cursor, last_poll_at IS NOT NULL AS polle
 const endAttempt = "UPDATE quasit_poll_attempt SET disposition = 'empty', decided_at = 0 WHERE decision_id = $1";
 const endSegment = "UPDATE quasit_workflow_occupancy SET end_at = start_at WHERE execution_id = $1";
 
-/** Whether the workflow has an unfinished failure of its source and an unfinished refusal of its target. */
+/** Whether the automation has an unfinished failure of its source and an unfinished refusal of its target. */
 const readHealth = `SELECT
   EXISTS (SELECT FROM quasit_failure_episode WHERE kind = 'source_failure' AND failing) AS source,
   EXISTS (SELECT FROM quasit_failure_episode WHERE kind = 'target_refusal' AND failing) AS target`;
@@ -72,11 +72,11 @@ interface Deciding {
   readonly database?: Awaited<ReturnType<ReturnType<typeof decisions>["openStores"]>>["database"];
 }
 
-/** An installation with one workflow, whose action has the generation 3 and whose timer has 5. */
+/** An installation with one automation, whose action has the generation 3 and whose timer has 5. */
 export async function polledWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const workspace = await savedWorkspace(url, opening);
   const { pool } = workspace;
-  await pool.query("INSERT INTO quasit_workflow_guard VALUES ($1, 3, 5, 0, false)", [workflowId]);
+  await pool.query("INSERT INTO quasit_workflow_guard VALUES ($1, 3, 5, 0, false)", [automationId]);
   await pool.query(names);
   const live: { now: LivePoll | undefined } = { now: polling };
   const present: Present = () => Promise.resolve(live.now);
@@ -134,7 +134,7 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
       }),
     /** What an operator is shown now. */
     observed: async (): Promise<Observation> => {
-      const key = { workflowId, sourceId: polling.sourceId };
+      const key = { automationId, sourceId: polling.sourceId };
       const saved = await readCursor(pool, key);
       const [{ id }] = (await query("SELECT live_activation AS id FROM quasit_workspace")) as [{ id: string }];
       const [{ action }] = (await query("SELECT action_generation AS action FROM quasit_workflow_guard")) as [
@@ -147,11 +147,11 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
     choose: (choice: "keep" | "clear", observed: Observation) => {
       const confirmation: Confirmation =
         choice === "keep" ? { choice, observed, authorized: true, attestedCompatible: true } : { choice, observed };
-      return workspace.stores.decide(({ db }) => chooseCursor(db, { workflowId, confirmation }, present));
+      return workspace.stores.decide(({ db }) => chooseCursor(db, { automationId, confirmation }, present));
     },
     stop: (id: string) => workspace.stores.decide(({ db }) => requestStop(db, id)),
     health: async () => (await query(readHealth))[0],
-    /** What is kept of the workflow with its failures. */
+    /** What is kept of the automation with its failures. */
     told: () =>
       query(`SELECT failed_task_id AS "failedTaskId", task, source, name FROM quasit_failure_event ORDER BY kind`),
     /** How many runs of this ID the library has. */
@@ -178,7 +178,7 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
     polls: async () =>
       query(`SELECT decision_id AS id, disposition, reason, run_id AS "runId" FROM quasit_poll_attempt
         ORDER BY reserved_at, decision_id`),
-    /** What the workflow's polls and runs occupy, and what has ended. */
+    /** What the automation's polls and runs occupy, and what has ended. */
     occupied: async () =>
       query(`SELECT execution_id AS id, phase, end_at IS NULL AS "isOpen" FROM quasit_workflow_occupancy
         ORDER BY start_at, phase`),

@@ -10,11 +10,11 @@ import type { SavedId } from './savedId.js';
 import type { SavedPollDisposition } from './savedPollDisposition.js';
 
 /**
- * One poll of a workflow. It tells nothing of the cursor or of what the source returned.
+ * One poll of an automation. It tells nothing of the cursor or of what the source returned.
  */
 export interface SavedPoll {
   decisionId: SavedId;
-  workflowId: SavedId;
+  automationId: SavedId;
   /**
      * What was decided about it, once:
      *
@@ -23,8 +23,8 @@ export interface SavedPoll {
      * - `empty`: the source returned no items.
      * - `failed`: the source failed, or returned something else than it may.
      * - `refused`: the run may not be started. The next poll begins where this one did.
-     * - `busy`: something else occupied the workflow when the run was to be queued.
-     * - `superseded`: the workflow, or something that the poll uses, was changed meanwhile.
+     * - `busy`: something else occupied the automation when the run was to be queued.
+     * - `superseded`: the automation, or something that the poll uses, was changed meanwhile.
      * - `cancelled`: it was stopped.
      * - `interrupted`: the server was lost, so nobody knows how the source ended.
      */

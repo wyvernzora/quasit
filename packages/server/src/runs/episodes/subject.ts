@@ -11,8 +11,8 @@ import type { Queryable } from "../../store/queryable.js";
 import { taskNames } from "../../store/saved/labels/store.js";
 import type { EpisodeTransition, PollDecision } from "../../triggers/progress/outcome.js";
 
-/** A workflow whose source failed or whose target was refused, by the settings that decided it. */
-export interface WorkflowFacts {
+/** An automation whose source failed or whose target was refused, by the settings that decided it. */
+export interface AutomationFacts {
   readonly name: string;
   /** The task that it starts, by its ID. */
   readonly targetId: string;
@@ -21,7 +21,7 @@ export interface WorkflowFacts {
 }
 
 /**
- * Store what was decided of the workflow's source and of its target, in the caller's transaction. Returns the events
+ * Store what was decided of the automation's source and of its target, in the caller's transaction. Returns the events
  * of the episodes that began. The facts are those of the settings that it was decided under. Without them only a
  * decision that begins no episode is taken.
  *
@@ -30,12 +30,12 @@ export interface WorkflowFacts {
  */
 export async function recordTransitions(
   session: Queryable,
-  workflowId: string,
+  automationId: string,
   { sourceFailure, targetRefusal }: Pick<PollDecision, "sourceFailure" | "targetRefusal">,
-  facts: WorkflowFacts | undefined,
+  facts: AutomationFacts | undefined,
 ): Promise<FailureEvent[]> {
-  const ofSource = { kind: "source_failure", id: workflowId } as const;
-  const ofTarget = { kind: "target_refusal", id: workflowId } as const;
+  const ofSource = { kind: "source_failure", id: automationId } as const;
+  const ofTarget = { kind: "target_refusal", id: automationId } as const;
   const events = [
     await applyTransition(session, ofSource, sourceFailure, async () => {
       const failed = await labelledFacts(session, facts);
@@ -50,7 +50,7 @@ export async function recordTransitions(
 }
 
 /** The facts with what the tasks are called now, which is when they fail. */
-async function labelledFacts(session: Queryable, facts: WorkflowFacts | undefined) {
+async function labelledFacts(session: Queryable, facts: AutomationFacts | undefined) {
   if (!facts) {
     return undefined;
   }

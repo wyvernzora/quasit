@@ -3,12 +3,12 @@ import { setImmediate } from "node:timers/promises";
 
 import type { JsonObject, TaskManifest } from "@quasit/core";
 
-import { fixedInput, WorkflowProblem } from "../../../workflows/input.js";
-import type { SavedWorkflow } from "../settings/form.js";
+import { fixedInput, AutomationProblem } from "../../../automations/input.js";
+import type { SavedAutomation } from "../settings/form.js";
 
 import type { LiveTasks } from "./live-tasks.js";
 
-export const problem = (code: string, field: string, rule: string) => new WorkflowProblem(code, field, rule);
+export const problem = (code: string, field: string, rule: string) => new AutomationProblem(code, field, rule);
 
 /** The code of the rule that `read` throws, if it does. */
 export function brokenRule(read: () => unknown): string | undefined {
@@ -16,14 +16,16 @@ export function brokenRule(read: () => unknown): string | undefined {
     read();
     return undefined;
   } catch (error) {
-    if (error instanceof WorkflowProblem) {
+    if (error instanceof AutomationProblem) {
       return error.code;
     }
     throw error;
   }
 }
 
-/** More than the settings before and after a change have room for together, with what each workflow gives its tasks. */
+/**
+ * More than the settings before and after a change have room for together, with what each automation gives its tasks.
+ */
 const maxKnown = 20_000;
 
 /**
@@ -53,9 +55,9 @@ export const inputFault = (schema: JsonObject, input: JsonObject) =>
     brokenRule(() => fixedInput({ input: schema } as unknown as TaskManifest, { input }, problem)),
   );
 
-/** Look at the inputs of these workflows one by one, and let whatever else the process has to do come in between. */
-export async function rememberInputs(tasks: LiveTasks, workflows: readonly SavedWorkflow[]) {
-  for (const { taskId, input } of workflows) {
+/** Look at the inputs of these automations one by one, and let whatever else the process has to do come in between. */
+export async function rememberInputs(tasks: LiveTasks, automations: readonly SavedAutomation[]) {
+  for (const { taskId, input } of automations) {
     const contract = tasks.get(taskId)?.contract;
     if (contract) {
       inputFault(contract.input, input);

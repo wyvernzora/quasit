@@ -8,6 +8,6 @@
  */
 
 /**
- * What started a run: `request` through `POST /v2/runs`, `trigger` a workflow's trigger, or `failure` the server, to report a failure.
+ * What started a run: `request` through `POST /v2/runs`, `trigger` an automation's trigger, or `failure` the server, to report a failure.
  */
 export type RunOrigin = 'request' | 'trigger' | 'failure';

@@ -23,7 +23,7 @@ export type PollOrigin =
 export interface PollRequest {
   /** Made for this one poll, and the same however often it is asked for. */
   readonly decisionId: string;
-  readonly workflowId: string;
+  readonly automationId: string;
   /** As whoever asks last saw it. */
   readonly actionGeneration: bigint;
   readonly origin: PollOrigin;
@@ -45,8 +45,8 @@ interface Open {
   readonly progress: Progress;
 }
 
-/** Store the poll and let it occupy the workflow. Its token is new, and only the answer to this call has it. */
-async function open(session: Queryable, { decisionId, workflowId, ...request }: PollRequest, opening: Open) {
+/** Store the poll and let it occupy the automation. Its token is new, and only the answer to this call has it. */
+async function open(session: Queryable, { decisionId, automationId, ...request }: PollRequest, opening: Open) {
   const { live, activationId, generation, progress } = opening;
   const { origin } = request;
   const { binding, sourceId, targetId } = live;
@@ -59,11 +59,11 @@ async function open(session: Queryable, { decisionId, workflowId, ...request }: 
       : { origin: origin.kind }),
   };
   await insertAttempt(session, {
-    ...{ owner, workflowId, sourceId, targetId, activationId, at },
+    ...{ owner, automationId, sourceId, targetId, activationId, at },
     stream: encodeStream(progress.stream),
     receipt: origin.kind === "request" ? origin : undefined,
   });
-  await postgresOccupancyStore(session).open(workflowId, { kind: "poll", id: decisionId }, at);
+  await postgresOccupancyStore(session).open(automationId, { kind: "poll", id: decisionId }, at);
   return owner;
 }
 
@@ -71,7 +71,7 @@ type Refused = Extract<Reserving, { state: "refused" }>;
 
 const refused = (reason: Refused["reason"]): Refused => ({ state: "refused", reason });
 
-/** Whether the workflow still is what whoever asks for the poll saw. */
+/** Whether the automation still is what whoever asks for the poll saw. */
 function staleness(guard: Guard | undefined, { actionGeneration, origin }: PollRequest) {
   if (!guard || guard.isRetired) {
     return refused("unknown");
@@ -83,19 +83,19 @@ function staleness(guard: Guard | undefined, { actionGeneration, origin }: PollR
 }
 
 /** What keeps this poll from starting now, if anything does. */
-async function hindrance(session: Queryable, { workflowId, origin }: PollRequest, live: LivePoll) {
+async function hindrance(session: Queryable, { automationId, origin }: PollRequest, live: LivePoll) {
   if (origin.kind === "timer" && !live.enabled) {
     return refused("disabled");
   }
   const { overlap } = live;
   const now = await databaseNow(session);
-  const blocker = await postgresOccupancyStore(session).blocker(workflowId, { overlap, now });
+  const blocker = await postgresOccupancyStore(session).blocker(automationId, { overlap, now });
   return blocker ? refused("busy") : undefined;
 }
 
 /** The progress to go on from, which is bound to the stream that is live now if it was not bound before. */
 async function confirmed(session: Queryable, key: SourceKey, live: LivePoll, activationId: string) {
-  const reuse = reuseProgress(await readCursor(session, key), streamOf(live, key.workflowId));
+  const reuse = reuseProgress(await readCursor(session, key), streamOf(live, key.automationId));
   if (reuse.kind === "bind") {
     await bindCursor(session, key, reuse.progress, activationId);
   }
@@ -114,10 +114,10 @@ export async function reservePoll(
   present: Present,
   storeReceipt?: () => Promise<unknown>,
 ): Promise<Reserving> {
-  const { decisionId, workflowId } = request;
-  validText(decisionId, workflowId);
+  const { decisionId, automationId } = request;
+  validText(decisionId, automationId);
   const { liveId: activationId, ownerGeneration } = await lockHeads(session);
-  const guard = await lockGuard(session, workflowId);
+  const guard = await lockGuard(session, automationId);
   const recorded = await readAttempt(session, decisionId);
   if (recorded) {
     return { state: "recorded", poll: statusOf(recorded) };
@@ -126,7 +126,7 @@ export async function reservePoll(
   if (stale) {
     return stale;
   }
-  const live = await present(session, { activationId, workflowId });
+  const live = await present(session, { activationId, automationId });
   if (!live) {
     return refused("unavailable");
   }
@@ -134,7 +134,7 @@ export async function reservePoll(
   if (refusal) {
     return refusal;
   }
-  const reuse = await confirmed(session, { workflowId, sourceId: live.sourceId }, live, activationId);
+  const reuse = await confirmed(session, { automationId, sourceId: live.sourceId }, live, activationId);
   if (reuse.kind === "unproven" || reuse.kind === "changed") {
     return { state: "unconfirmed", reuse };
   }

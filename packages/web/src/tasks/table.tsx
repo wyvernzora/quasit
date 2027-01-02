@@ -8,7 +8,7 @@ import type { DraftMark } from "./saved.js";
 import { setOf, setText, shortName } from "./sets.js";
 import { kindText, startedText, type TaskRow } from "./entries.js";
 
-function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">) {
+function taskRow(row: TaskRow, { marks, areAutomationsRead }: Omit<Props, "rows">) {
   const set = setOf(row.task.name);
   const mark = marks?.get(row.task.taskId);
   return (
@@ -26,7 +26,7 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
       </Cell>
       <Cell>{kindText(row.task.driver)}</Cell>
       <Cell label="Started by" className="break-words">
-        {areWorkflowsRead ? startedText(row) : "Not read yet"}
+        {areAutomationsRead ? startedText(row) : "Not read yet"}
       </Cell>
       <Cell label="Called by" className="break-words">
         {row.callers.map(({ name }) => name).join(", ") || "—"}
@@ -40,8 +40,8 @@ interface Props {
   readonly rows: readonly TaskRow[];
   /** What the draft makes of the tasks it changes, by ID; none while it changes nothing. */
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
-  /** Whether the workflows that start each were read. */
-  readonly areWorkflowsRead: boolean;
+  /** Whether the automations that start each were read. */
+  readonly areAutomationsRead: boolean;
 }
 
 /**

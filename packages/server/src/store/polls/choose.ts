@@ -24,7 +24,7 @@ export type CursorChange =
 const bindingOf = ({ stream, revision }: Progress): Binding => ({ stream, revision });
 
 /**
- * Bind the cursor of the workflow's source to the stream that is live, and keep it or clear it, as an operator chose
+ * Bind the cursor of the automation's source to the stream that is live, and keep it or clear it, as an operator chose
  * who saw both streams and the revision. A choice made about anything else than what is there now, or about a source
  * that the next poll reads on without a choice, is refused and writes nothing. Every other raises the revision, so that
  * no choice made before it and no poll under way goes on from it.
@@ -33,19 +33,19 @@ const bindingOf = ({ stream, revision }: Progress): Binding => ({ stream, revisi
  */
 export async function chooseCursor(
   session: Queryable,
-  { workflowId, confirmation }: { readonly workflowId: string; readonly confirmation: Confirmation },
+  { automationId, confirmation }: { readonly automationId: string; readonly confirmation: Confirmation },
   present: Present,
 ): Promise<CursorChange> {
   const { liveId: activationId } = await lockHeads(session);
-  const guard = await lockGuard(session, workflowId);
-  const live = guard && (await present(session, { activationId, workflowId }));
-  const key = live && { workflowId, sourceId: live.sourceId };
+  const guard = await lockGuard(session, automationId);
+  const live = guard && (await present(session, { activationId, automationId }));
+  const key = live && { automationId, sourceId: live.sourceId };
   const before = key && (await readCursor(session, key));
   if (!before) {
     return { kind: "refused", reason: "stale" };
   }
   const now = { live: activationId, actionGeneration: BigInt(guard.action), progress: before };
-  const chosen = chooseProgress(confirmation, { ...now, currentStream: streamOf(live, workflowId) });
+  const chosen = chooseProgress(confirmation, { ...now, currentStream: streamOf(live, automationId) });
   if (chosen.kind === "refused") {
     return chosen;
   }

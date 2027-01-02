@@ -8,7 +8,7 @@ import { encodeFields } from "../../save/fields.js";
 
 /** What somebody chose about the cursor of a source that changed. */
 export interface CursorCommand extends Accepted<CursorChoiceRequest> {
-  readonly workflowId: string;
+  readonly automationId: string;
 }
 
 const isCursorRequest = compileWire<CursorChoiceRequest>(wireSchema("CursorChoiceRequest"));
@@ -17,16 +17,16 @@ const isCursorRequest = compileWire<CursorChoiceRequest>(wireSchema("CursorChoic
 export async function acceptCursorChoice(
   reader: BodyReader,
   input: BodyInput,
-  { principal, workflowId }: { readonly principal: string; readonly workflowId: string },
+  { principal, automationId }: { readonly principal: string; readonly automationId: string },
 ): Promise<CursorCommand> {
   requirePrincipal(principal);
   const { request, bytes } = await readRequest(reader, input, isCursorRequest);
   return Object.freeze({
-    ...{ request, workflowId },
+    ...{ request, automationId },
     receipt: Object.freeze({
       ...{ requestId: request.requestId, principal, operation: "cursor", intent: bytes },
-      // The body does not say which workflow it was sent to.
-      preconditions: encodeFields(["quasit cursor preconditions 1", workflowId]),
+      // The body does not say which automation it was sent to.
+      preconditions: encodeFields(["quasit cursor preconditions 1", automationId]),
     }),
   });
 }

@@ -14,9 +14,9 @@ export interface Refusal extends Omit<Blocker, "kind"> {
    * - `no_private_state`: a test is to call one of the server's own tools that would act on what live runs share. It can
    *   be given an answer for the tool.
    * - `other_owner`: the case is of another task.
-   * - `unknown_workflow`: the settings have no such workflow.
-   * - `disabled`: only who asks for it starts the workflow.
-   * - `polled`, `scheduled`: the workflow is started by its source, or by its schedule, and not by what asks.
+   * - `unknown_automation`: the settings have no such automation.
+   * - `disabled`: only who asks for it starts the automation.
+   * - `polled`, `scheduled`: the automation is started by its source, or by its schedule, and not by what asks.
    * - `not_failure_task`: the settings have another task for failures, or none.
    * - `input_refused`: the schema of the task refuses the input.
    * - `unrecordable`: what the run is given is too large, nests too deeply or has a number that JSON has not, or a

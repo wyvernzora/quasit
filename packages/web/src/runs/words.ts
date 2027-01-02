@@ -17,31 +17,31 @@ export interface Words {
 export const notKnown = "Not known";
 
 /**
- * Who started a run, as the run table says it: the workflow by the name it had then, a test, a person by hand (and the
- * workflow when one was named), or the server reporting a failure.
+ * Who started a run, as the run table says it: the automation by the name it had then, a test, a person by hand (and
+ * the automation when one was named), or the server reporting a failure.
  */
-export function startedBy({ origin, workflow, test }: SavedRun): Words {
+export function startedBy({ origin, automation, test }: SavedRun): Words {
   switch (origin) {
     case "trigger":
-      return { text: workflow?.name ?? "A workflow", href: "#workflows" };
+      return { text: automation?.name ?? "An automation", href: "#automations" };
     case "failure":
       return { text: "Told about a failure" };
     case "request":
-      return { text: test ? "Test" : "By hand" + (workflow ? ", " + workflow.name : "") };
+      return { text: test ? "Test" : "By hand" + (automation ? ", " + automation.name : "") };
     default:
       return { text: notKnown };
   }
 }
 
 /** The same, as the run page's sub-line words it. */
-export function startedByLine({ origin, workflow, test }: SavedRun) {
+export function startedByLine({ origin, automation, test }: SavedRun) {
   switch (origin) {
     case "trigger":
-      return "started by " + (workflow?.name ?? "a workflow");
+      return "started by " + (automation?.name ?? "an automation");
     case "failure":
       return "told about a failure";
     case "request":
-      return test ? "a test" : "started by hand" + (workflow ? ", " + workflow.name : "");
+      return test ? "a test" : "started by hand" + (automation ? ", " + automation.name : "");
     default:
       return "not known who started it";
   }

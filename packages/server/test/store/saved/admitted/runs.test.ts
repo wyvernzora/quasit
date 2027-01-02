@@ -10,7 +10,7 @@ import { initialize, savedTables } from "../fixture.js";
 const live = liveBody.selectors;
 const test = testBody.selectors;
 const digest = "a".repeat(64);
-const admission = { id: "r1", digest, selectors: live, workflowId: null, actor: null, admittedAt: 1.5 };
+const admission = { id: "r1", digest, selectors: live, automationId: null, actor: null, admittedAt: 1.5 };
 
 /** An installation with all that the made-up selectors name, none of which is live or the draft. */
 async function installed(url: string) {
@@ -47,18 +47,18 @@ const removed = (session: Client, table: string, key: string, id: string) =>
 withPostgres("the admission of a run", url => {
   it("is read as it was written, once alone for each ID", async () => {
     const session = await installed(url());
-    await insertAdmission(session, { ...admission, workflowId: "w1", actor: "ann@example.test" });
+    await insertAdmission(session, { ...admission, automationId: "w1", actor: "ann@example.test" });
     await insertAdmission(session, { ...admission, id: "r2", selectors: test });
-    const read = { id: "r1", digest, workflowId: "w1", selectors: live, isDeletionPlanned: false };
+    const read = { id: "r1", digest, automationId: "w1", selectors: live, isDeletionPlanned: false };
     expect(await admissionOf(session, "r1")).toEqual(read);
-    expect(await admissionOf(session, "r2")).toEqual({ ...read, id: "r2", workflowId: null, selectors: test });
+    expect(await admissionOf(session, "r2")).toEqual({ ...read, id: "r2", automationId: null, selectors: test });
     expect(await admissionOf(session, "r3")).toBeUndefined();
     expect(await constraintOf(insertAdmission(session, admission))).toBe("quasit_run_admission_pkey");
   });
 
   it("keeps all that the run is proven by for as long as it is there", async () => {
     const session = await installed(url());
-    await insertAdmission(session, { ...admission, workflowId: "w1" });
+    await insertAdmission(session, { ...admission, automationId: "w1" });
     await insertAdmission(session, { ...admission, id: "r2", selectors: test });
     const named = (columns: string) => `quasit_run_admission_${columns}_fkey`;
     expect(await removed(session, "quasit_activation", "id", "a1")).toBe(named("activation_id"));
@@ -77,9 +77,9 @@ withPostgres("the admission of a run", url => {
     const wrong = [
       [{ actor: "" }, "has_actor"],
       [{ actor: "ann", selectors: { ...live, origin: "failure" } }, "has_actor"],
-      [{ workflowId: "w1", selectors: test }, "is_test"],
+      [{ automationId: "w1", selectors: test }, "is_test"],
       [{ selectors: { ...live, origin: "trigger" } }, "has_workflow"],
-      [{ workflowId: "w1", selectors: { ...live, origin: "failure" } }, "has_workflow"],
+      [{ automationId: "w1", selectors: { ...live, origin: "failure" } }, "has_workflow"],
     ] as const;
     for (const [changed, constraint] of wrong) {
       const refused = await constraintOf(insertAdmission(session, { ...admission, ...changed }));

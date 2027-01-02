@@ -16,15 +16,15 @@ export type RunDamage =
   | "unreadable"
   /** What is sealed in the argument and what is kept beside the run are not the same. */
   | "selector_mismatch"
-  /** It was not admitted as an action of the workflow that its argument names. */
-  | "workflow_mismatch"
+  /** It was not admitted as an action of the automation that its argument names. */
+  | "automation_mismatch"
   /** What is stored of the saved versions is not what the run was admitted with. */
   | "selection_mismatch"
   /** A saved version or its evidence is gone or cannot be read. */
   | "damaged_record"
   /** Nothing was kept beside the run when it was queued, or it is gone. */
   | "not_admitted"
-  /** It is of a workflow and does not occupy it, or does not any more, though it has not ended. */
+  /** It is of an automation and does not occupy it, or does not any more, though it has not ended. */
   | "no_place"
   /** It was decided that the run goes, whatever is left of it. */
   | "deletion_planned"

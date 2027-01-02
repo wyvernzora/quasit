@@ -164,10 +164,10 @@ test("has an open review tell another name of a task without a request for it", 
   expect(asked()).toEqual(askedBefore);
 });
 
-test("says which workflow the changes break and why, and has Publish off", async () => {
-  const broken = [{ code: "input_refused", kind: "task", id: "t1", workflowId: "nightly" }] as const;
-  const workflows = { changed: ["nightly"], broken: [...broken], blocked: [] };
-  const view = viewOf({ workflows, required: [itemOf("one")] });
+test("says which automation the changes break and why, and has Publish off", async () => {
+  const broken = [{ code: "input_refused", kind: "task", id: "t1", automationId: "nightly" }] as const;
+  const automations = { changed: ["nightly"], broken: [...broken], blocked: [] };
+  const view = viewOf({ automations, required: [itemOf("one")] });
   reviewServer({ looks: [() => Response.json({ state: "unfinished", view })] });
   const { html, reviewDraft, text } = await page();
   await ended(reviewDraft());
@@ -177,13 +177,13 @@ test("says which workflow the changes break and why, and has Publish off", async
   expect(text()).toContain("They can be accepted once nothing else stands against the changes.");
 });
 
-test("says nothing of which workflows run what changes, if none does anything else", async () => {
+test("says nothing of which automations run what changes, if none does anything else", async () => {
   const owned = { caseId: "k1", versionId: "1", taskId: "t1", name: "refund" };
   const cases = [{ caseId: "k1", before: null, after: owned, fields: [] }];
   reviewServer({ view: viewOf({ changes: { tasks: [], cases, callers: [], unselected: [], names: [] } }) });
   const { reviewDraft, text } = await page();
   await ended(reviewDraft());
-  expect(text()).toContain("Publish No workflow does anything else once this is published.");
+  expect(text()).toContain("Publish No automation does anything else once this is published.");
 });
 
 test("has Publish and the boxes off from a check that could not be read until one is", async () => {
@@ -247,7 +247,7 @@ test("keeps a refusal that needs no other review until something typed is not in
   const server = reviewServer({ publish: () => refusal(400, "message_too_long") });
   const { publish, refreshWorkspace, reviewDraft, setPending, showReview, text } = await page();
   await ended(reviewDraft());
-  await ended(publish({ message: "", tasks: 1, workflows: [], say: () => undefined }));
+  await ended(publish({ message: "", tasks: 1, automations: [], say: () => undefined }));
   server.draftId = "d2";
   await refreshWorkspace();
   await ended(showReview());
@@ -268,7 +268,7 @@ test("keeps that a review has expired when the refusal of its publication comes 
   });
   const { look, publish, reviewDraft, text } = await page();
   await ended(reviewDraft());
-  const published = publish({ message: "", tasks: 1, workflows: [], say: () => undefined });
+  const published = publish({ message: "", tasks: 1, automations: [], say: () => undefined });
   await ended(look());
   held.resolve(undefined);
   await ended(published);

@@ -27,7 +27,7 @@ export interface Attempt extends SourceKey {
 /** What anybody may be told of a poll, which lets nobody carry it out. */
 export interface PollStatus {
   readonly id: string;
-  readonly workflowId: string;
+  readonly automationId: string;
   readonly disposition: Disposition | "running";
   /** Why it failed or its target was refused. */
   readonly reason?: SafeCode;
@@ -36,7 +36,7 @@ export interface PollStatus {
 }
 
 /** What an `Attempt` has, of a row that may be joined to others. */
-export const attemptColumns = `decision_id AS id, reservation, workflow_id AS "workflowId", source_id AS "sourceId",
+export const attemptColumns = `decision_id AS id, reservation, workflow_id AS "automationId", source_id AS "sourceId",
   action_generation AS action, timer_generation AS timer, binding, cursor_revision AS cursor,
   owner_generation AS generation, reserved_at AS "reservedAt", stop_requested AS "isStopped", disposition, reason,
   run_id AS "runId"`;
@@ -55,7 +55,7 @@ export async function readAttempt(session: Queryable, decisionId: string) {
   return ((await guarded(session.query(readRow, [decisionId]))).rows as Attempt[])[0];
 }
 
-/** The reservation and the end of a poll, whose workflow the session has locked. */
+/** The reservation and the end of a poll, whose automation the session has locked. */
 export async function lockAttempt(session: Queryable, decisionId: string) {
   return ((await guarded(session.query(lockRow, [decisionId]))).rows as Attempt[])[0];
 }
@@ -77,12 +77,12 @@ export interface Reserved extends SourceKey {
 }
 
 export async function insertAttempt(session: Queryable, { owner, receipt, ...reserved }: Reserved) {
-  const { workflowId, sourceId, targetId, activationId, stream, at } = reserved;
+  const { automationId, sourceId, targetId, activationId, stream, at } = reserved;
   const { id, reservation, origin, action, binding, cursor, generation } = owner;
   const timer = owner.origin === "timer" ? owner.timer : null;
   const asked = [receipt?.restoreEpoch, receipt?.requestId];
   const values = [
-    ...[id, reservation, workflowId, sourceId, targetId, origin],
+    ...[id, reservation, automationId, sourceId, targetId, origin],
     ...[activationId, action, timer, binding, stream, cursor, generation, ...asked, at],
   ];
   await guarded(session.query(insertRow, values));
@@ -108,8 +108,8 @@ export async function endAttempt(session: Queryable, decisionId: string, { dispo
   return ended;
 }
 
-export const statusOf = ({ id, workflowId, disposition, reason, runId }: Attempt): PollStatus => ({
-  ...{ id, workflowId, disposition: disposition ?? "running" },
+export const statusOf = ({ id, automationId, disposition, reason, runId }: Attempt): PollStatus => ({
+  ...{ id, automationId, disposition: disposition ?? "running" },
   ...(reason !== null && { reason }),
   ...(runId !== null && { runId }),
 });

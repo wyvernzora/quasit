@@ -69,6 +69,6 @@ it("filters by what the run was admitted as", () => {
   expect(kept({})).toEqual(["test", "flow"]);
   expect(kept({ task: "a" })).toEqual(["test"]);
   expect(kept({ test: "false" })).toEqual(["flow"]);
-  expect(kept({ workflow: "w", origin: "trigger" })).toEqual(["flow"]);
-  expect(kept({ workflow: "w", origin: "request" })).toEqual([]);
+  expect(kept({ automation: "w", origin: "trigger" })).toEqual(["flow"]);
+  expect(kept({ automation: "w", origin: "request" })).toEqual([]);
 });

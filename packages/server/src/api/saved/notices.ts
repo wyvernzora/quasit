@@ -36,13 +36,13 @@ function placeOf(cursor: string) {
 }
 
 function wireNotice({ notices }: SavedServices, pending: PendingFailure): PendingNotice {
-  const { task, workflowId, ...failure } = pending;
+  const { task, automationId, ...failure } = pending;
   const blockers = new Set(notices.blockers(failure)?.map(({ code }) => code));
   return {
     ...failure,
     kind: toldKind(failure.kind),
     ...(task !== null && { task }),
-    ...(workflowId !== null && { workflowId }),
+    ...(automationId !== null && { automationId }),
     ...(blockers.size > 0 && { blockers: [...blockers] }),
   };
 }

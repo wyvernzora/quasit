@@ -5,7 +5,7 @@ export interface RunsAsked {
   readonly task?: string | undefined;
   readonly taskId?: string | undefined;
   readonly test?: string | undefined;
-  readonly workflow?: string | undefined;
+  readonly automation?: string | undefined;
   readonly origin?: string | undefined;
 }
 
@@ -16,9 +16,9 @@ export interface FilteredRun extends RunSummary {
 
 /** The runs that what is asked keeps, all of it together. */
 export function runsKept(asked: RunsAsked): (summary: FilteredRun) => boolean {
-  const { test, workflow } = asked;
+  const { test, automation } = asked;
   return summary =>
     (["task", "taskId", "origin"] as const).every(key => asked[key] === undefined || summary[key] === asked[key]) &&
     (test === undefined || (summary.test === true) === (test === "true")) &&
-    (workflow === undefined || summary.workflow?.id === workflow);
+    (automation === undefined || summary.workflow?.id === automation);
 }

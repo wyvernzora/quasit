@@ -6,34 +6,36 @@ import { decodeChangeEvidence } from "../../../src/saved/activate/decide/evidenc
 import { operate } from "../../../src/saved/activate/operate.js";
 import { encodeSettings } from "../../../src/saved/activate/settings/form.js";
 import { sealedSecretStore } from "../../../src/sealing/secret-store.js";
-import { fixedInput } from "../../../src/workflows/input.js";
+import { fixedInput } from "../../../src/automations/input.js";
 import { postgresSecretStore } from "../../../src/store/secrets/store.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { completed, madeBy, mail, operatingWorkspace, secretKey, token } from "../../support/saved/operations.js";
 import { withPostgres } from "../../support/store/database.js";
 
-vi.mock("../../../src/workflows/input.js", { spy: true });
+vi.mock("../../../src/automations/input.js", { spy: true });
 vi.setConfig({ testTimeout: 60_000 });
 
 const items = JSON.stringify({ type: "object", properties: { items: { type: "array" } } });
 const object = { type: "object" };
-/** A task that a workflow can start. */
+/** A task that an automation can start. */
 const started = (name: string, source = "export default () => ({});\n", tools: readonly unknown[] = []) => ({
   ...createTask(name, source, tools),
   inputSchemaText: items,
 });
 const notifying = started("notify", undefined, [{ alias: "send", select: "mail/send" }]);
 const daily = { kind: "schedule", cron: "0 8 * * *" } as const;
-const workflow = (taskId: string | undefined, name: string, enabled = true) => ({
-  ...{ op: "setWorkflow", name, enabled, taskId, producer: daily },
+const automation = (taskId: string | undefined, name: string, enabled = true) => ({
+  ...{ op: "setAutomation", name, enabled, taskId, producer: daily },
 });
-const switched = (workflowId: string, enabled: boolean) => ({ op: "switchWorkflow", workflowId, enabled });
+const switched = (automationId: string, enabled: boolean) => ({ op: "switchAutomation", automationId, enabled });
 
 withPostgres("a change of the settings", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  /** Two enabled workflows, of which `n` starts a task that calls a tool of `mail`, and `h` one that calls nothing. */
+  /**
+   * Two enabled automations, of which `n` starts a task that calls a tool of `mail`, and `h` one that calls nothing.
+   */
   async function running() {
     const workspace = await operatingWorkspace(url(), opening);
     const { change, answers, pool, offer } = workspace;
@@ -46,9 +48,9 @@ withPostgres("a change of the settings", (url, databaseName) => {
     });
     const saved = await workspace.publishTasks([notifying, started("crm/healthy")]);
     const tasks = { notify: saved.notify?.taskId, healthy: saved["crm/healthy"]?.taskId };
-    const { result } = completed(await change([workflow(tasks.notify, "n"), workflow(tasks.healthy, "h")]));
+    const { result } = completed(await change([automation(tasks.notify, "n"), automation(tasks.healthy, "h")]));
     const [n = "", h = ""] = madeBy(result);
-    /** The counters of a workflow, or nothing for one without. */
+    /** The counters of an automation, or nothing for one without. */
     const counters = async (id: string) => {
       const sql = `SELECT action_generation::int AS action, timer_generation::int AS timer, effective_at AS at, retired
         FROM quasit_workflow_guard WHERE workflow_id = $1`;
@@ -74,7 +76,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
     return { ...workspace, saved, tasks, mailId, n, h, result, counters, access, evidence, outage };
   }
 
-  it("has what it lets a workflow do checked, and keeps which interfaces were only seen before", async () => {
+  it("has what it lets an automation do checked, and keeps which interfaces were only seen before", async () => {
     const { change, n, evidence, answers, mailId, result, tasks } = await running();
     expect(await evidence(result.validationId)).toMatchObject({
       ...{ scope: "operation", rule: "configuration", ruleVersion: 1, blocked: [] },
@@ -97,7 +99,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
     const before = await rows();
     expect(await change([switched(n, true), switched(h, true)])).toMatchObject({
       state: "rejected",
-      rejections: [{ code: "unverified_task", kind: "task", id: tasks.notify, workflowId: n }],
+      rejections: [{ code: "unverified_task", kind: "task", id: tasks.notify, automationId: n }],
     });
     expect(await rows()).toEqual(before);
     completed(await change([switched(h, true)]));
@@ -146,10 +148,10 @@ withPostgres("a change of the settings", (url, databaseName) => {
     expect((await rows()).filter(({ table }) => table.startsWith("quasit_draft"))).toEqual(drafted);
   });
 
-  it("does not break a workflow that works, but repairs one beside another that stays blocked", async () => {
+  it("does not break an automation that works, but repairs one beside another that stays blocked", async () => {
     const { change, n, mailId, pool, asked } = await running();
     const away = { ...mail, connectionId: mailId, address: "https://elsewhere.example.test/" };
-    const broken = (code: string) => ({ state: "rejected", rejections: [{ code, workflowId: n }] });
+    const broken = (code: string) => ({ state: "rejected", rejections: [{ code, automationId: n }] });
     expect(await change([{ op: "removeConnection", connectionId: mailId }])).toMatchObject(
       broken("unknown_connection"),
     );
@@ -183,18 +185,18 @@ withPostgres("a change of the settings", (url, databaseName) => {
     });
     await publish();
     expect(completed(await change([switched(h, true)])).result.blocked).toEqual([n]);
-    expect(await change([workflow(tasks.notify, "another")])).toMatchObject({
+    expect(await change([automation(tasks.notify, "another")])).toMatchObject({
       rejections: [{ code: "unknown_task", kind: "task", id: tasks.notify, change: 0 }],
     });
     const before = await counters(n);
-    const repaired = completed(await change([{ ...workflow(tasks.healthy, "n"), workflowId: n }]));
+    const repaired = completed(await change([{ ...automation(tasks.healthy, "n"), automationId: n }]));
     expect(repaired.result.blocked).toEqual([]);
     expect(await counters(n)).toMatchObject({ action: before.action + 1, timer: before.timer + 1 });
     // Rules can become stricter, and a product can be damaged.
-    const { workflows, connections, server } = await settings();
+    const { automations, connections, server } = await settings();
     const refused = encodeSettings({
       server: { ...server, failureTaskId: "gone" },
-      workflows: workflows.map(one => ({ ...one, name: `${one.name} ` })),
+      automations: automations.map(one => ({ ...one, name: `${one.name} ` })),
       connections: connections.map(one => ({ ...one, driver: "ftp" })),
     });
     await pool.query("UPDATE quasit_settings_version SET policy = $1, digest = $2", [refused.bytes, refused.digest]);
@@ -214,8 +216,8 @@ withPostgres("a change of the settings", (url, databaseName) => {
         { code: "connection_refused", id: mailId },
       ],
       [
-        { ...workflow(tasks.healthy, "other ", false), workflowId: n },
-        { code: "workflow_name", id: n },
+        { ...automation(tasks.healthy, "other ", false), automationId: n },
+        { code: "automation_name", id: n },
       ],
     ] as const) {
       expect(await change([moved])).toMatchObject({ rejections: [rejection] });
@@ -233,7 +235,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
       [[{ ...mail, connectionId: mailId, tools: [] }], { reductions: [{ kind: "connection_narrowed" }] }, [n]],
       [[{ op: "deleteSecret", name: "token" }], { reductions: [{ kind: "secret_deleted" }] }, [n]],
       [[{ op: "removeConnection", connectionId: mailId }], { reductions: [{ kind: "connection_removed" }] }, [n]],
-      [[{ op: "removeWorkflow", workflowId: n }], { reductions: [{ kind: "workflow_removed" }] }, []],
+      [[{ op: "removeAutomation", automationId: n }], { reductions: [{ kind: "workflow_removed" }] }, []],
     ];
     expect(completed(contextless).result.rule).toBe("restriction");
     for (const [changes, findings, blocked] of steps) {
@@ -242,7 +244,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
       expect(told).toMatchObject({ rule: "restriction", expansions: [], check: null, scope: "operation", ...findings });
       expect({ told: told.blocked, result: result.blocked }).toEqual({ told: blocked, result: blocked });
     }
-    expect(await settings()).toMatchObject({ workflows: [{ id: h, enabled: false }], connections: [] });
+    expect(await settings()).toMatchObject({ automations: [{ id: h, enabled: false }], connections: [] });
     expect((await pool.query("SELECT FROM quasit_secrets")).rowCount).toBe(0);
     expect(asked).not.toHaveBeenCalled();
     expect(check).not.toHaveBeenCalled();
@@ -297,15 +299,15 @@ withPostgres("a change of the settings", (url, databaseName) => {
     const { change, n, mailId, counters, access, tasks } = await running();
     const first = await counters(n);
     expect(first).toMatchObject({ action: 1, timer: 1, retired: false });
-    completed(await change([{ ...workflow(tasks.notify, "n"), workflowId: n, overlap: true }]));
+    completed(await change([{ ...automation(tasks.notify, "n"), automationId: n, overlap: true }]));
     expect(await counters(n)).toEqual({ ...first, action: 2 });
     const off = completed(await change([switched(n, false)]));
     const on = completed(await change([switched(n, true)]));
     expect(off.result.activatedAt).toBeGreaterThan(first.at);
     expect(await counters(n)).toEqual({ action: 2, timer: 3, at: on.result.activatedAt, retired: false });
-    completed(await change([{ op: "removeWorkflow", workflowId: n }], "restrict"));
+    completed(await change([{ op: "removeAutomation", automationId: n }], "restrict"));
     expect(await counters(n)).toMatchObject({ action: 3, timer: 4, retired: true });
-    completed(await change([{ ...workflow(tasks.notify, "n"), workflowId: n }]));
+    completed(await change([{ ...automation(tasks.notify, "n"), automationId: n }]));
     expect(await counters(n)).toMatchObject({ action: 4, timer: 5, retired: false });
     const grant = async () => (await access()).find(({ kind }) => kind === "grant");
     completed(await change([{ ...mail, connectionId: mailId, tools: [] }], "restrict"));
@@ -347,7 +349,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
       clearImmediate(next);
     });
     vi.mocked(fixedInput).mockClear();
-    completed(await change(["one", "two"].map(name => ({ ...workflow(timed?.taskId, name), input: { at: name } }))));
+    completed(await change(["one", "two"].map(name => ({ ...automation(timed?.taskId, name), input: { at: name } }))));
     const [first = NaN, second = NaN, ...more] = vi.mocked(fixedInput).mock.invocationCallOrder;
     expect(more).toEqual([]);
     expect(turn.mock.invocationCallOrder.some(at => at > first && at < second)).toBe(true);

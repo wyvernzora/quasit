@@ -18,7 +18,7 @@ export type Hindrance =
   | "changed"
   /** Something that it uses is being replaced. */
   | "closed"
-  /** Something occupies the workflow that was asked for. */
+  /** Something occupies the automation that was asked for. */
   | "busy"
   /** Too many runs of its queue are unfinished for who asks for another. */
   | "full";
@@ -27,12 +27,12 @@ export interface Admission {
   readonly state: "admitted" | Hindrance;
 }
 
-async function isGuardSame(session: Queryable, { workflow }: PreparedStart) {
-  if (!workflow) {
+async function isGuardSame(session: Queryable, { automation }: PreparedStart) {
+  if (!automation) {
     return true;
   }
-  const guard = await lockGuard(session, workflow.id);
-  return guard !== undefined && !guard.isRetired && guard.action === workflow.action;
+  const guard = await lockGuard(session, automation.id);
+  return guard !== undefined && !guard.isRetired && guard.action === automation.action;
 }
 
 async function areHeld(session: Queryable, authorities: readonly HeldAuthority[]) {
@@ -51,7 +51,7 @@ async function areThere(session: Queryable, secrets: readonly string[]) {
 export const hasAccess = async (session: Queryable, given: Pick<PreparedStart, "authorities" | "secrets">) =>
   (await areHeld(session, given.authorities)) && (await areThere(session, given.secrets));
 
-/** Locks the workspace and then the guard of the workflow, unless the transaction has them. */
+/** Locks the workspace and then the guard of the automation, unless the transaction has them. */
 async function isAsPrepared(session: Queryable, admitting: Admitting, run: PreparedStart) {
   const { liveId } = await lockHeads(session);
   return (
@@ -86,14 +86,14 @@ export async function hindranceOf(
 }
 
 /** What other runs are in the way of one that somebody asks for. Whoever else starts one knows of them. */
-async function crowdedBy(session: Queryable, { kind, queued, workflow }: PreparedStart, now: number) {
-  if (kind === "workflow" && workflow) {
-    const blocker = await postgresOccupancyStore(session).blocker(workflow.id, { overlap: workflow.overlap, now });
+async function crowdedBy(session: Queryable, { kind, queued, automation }: PreparedStart, now: number) {
+  if (kind === "automation" && automation) {
+    const blocker = await postgresOccupancyStore(session).blocker(automation.id, { overlap: automation.overlap, now });
     if (blocker) {
       return "busy";
     }
   }
-  const isAsked = kind === "task" || kind === "workflow" || kind === "test";
+  const isAsked = kind === "task" || kind === "automation" || kind === "test";
   const most = kind === "test" ? maxUnfinished.test : maxUnfinished.live;
   return isAsked && (await isFull(session, queued, most)) ? "full" : undefined;
 }
@@ -118,8 +118,8 @@ export async function admitStart(
     return { state: crowd };
   }
   await insertAdmission(db, { ...run.admission, admittedAt: now });
-  if (run.kind === "workflow" && run.workflow) {
-    await postgresOccupancyStore(db).open(run.workflow.id, { kind: "run", id: run.admission.id }, now);
+  if (run.kind === "automation" && run.automation) {
+    await postgresOccupancyStore(db).open(run.automation.id, { kind: "run", id: run.admission.id }, now);
   }
   await enqueue(run.queued, run.sealed);
   return { state: "admitted" };

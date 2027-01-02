@@ -2,15 +2,15 @@ import { expect, test } from "vitest";
 
 import { route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
 
-test.each(["tasks", "workflows"] as const)("the %s can be narrowed to a set or the default set", view => {
+test.each(["tasks", "automations"] as const)("the %s can be narrowed to a set or the default set", view => {
   for (const narrowed of [{}, { set: "" }, { set: "a b" }]) {
     expect(route(setHash(view, narrowed.set))).toEqual({ view, ...narrowed });
   }
 });
 
-test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
+test("a hash names the tasks, the automations, or the runs with a run and one of its calls", () => {
   expect(route("#tasks")).toEqual({ view: "tasks" });
-  expect(route("#workflows")).toEqual({ view: "workflows" });
+  expect(route("#automations")).toEqual({ view: "automations" });
   expect(route("")).toEqual({ view: "runs" });
   expect(route("#runs")).toEqual({ view: "runs" });
   expect(route("#runs/r-1")).toEqual({ view: "runs", runId: "r-1", invocationId: undefined });
@@ -40,7 +40,7 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   expect(route("#tasks/t/overview")).toEqual({ view: "tasks", task: "t", tab: "overview" });
   expect(route("#tasks/t/code")).toEqual({ view: "tasks", task: "t", tab: "code" });
   expect(route("#tasks/t/runs")).toEqual({ view: "tasks", task: "t", tab: "runs" });
-  expect(route("#tasks/t/workflows")).toEqual({ view: "tasks", task: "t", tab: "workflows" });
+  expect(route("#tasks/t/automations")).toEqual({ view: "tasks", task: "t", tab: "automations" });
   expect(route("#tasks/t/history")).toEqual({ view: "tasks", task: "t", tab: "history" });
   expect(route("#tasks/t/history/")).toEqual({ view: "tasks", task: "t", tab: "history" });
   // What follows a tab names nothing.

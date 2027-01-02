@@ -22,19 +22,19 @@ withPostgres("the decision of a notice", (url, databaseName) => {
     const { fail, failRun, recover, decide, runs, pending } = await open();
     const connection = broken("c1", "mail");
     const unreachable = { event: "connection broken", name: "mail", code: "internal" };
-    const workflow = { id: "w1", name: "Mail" };
+    const automation = { id: "w1", name: "Mail" };
     const failures: [FailureKey, object][] = [
       [await failRun("r1", { task: triage }), { event: "run failed", task: triage.name, runId: "r1", code: "failed" }],
       [
-        await failRun("r2", { task: triage, workflow }, "interrupted"),
-        { event: "run interrupted", task: triage.name, runId: "r2", workflow: "w1", name: "Mail" },
+        await failRun("r2", { task: triage, automation }, "interrupted"),
+        { event: "run interrupted", task: triage.name, runId: "r2", automation: "w1", name: "Mail" },
       ],
       [
         await fail({ kind: "source_failure", id: "w1", ...mail, source }),
         {
           event: "source failing",
           task: triage.name,
-          workflow: "w1",
+          automation: "w1",
           name: "Mail",
           source: source.name,
           code: "internal",
@@ -42,11 +42,11 @@ withPostgres("the decision of a notice", (url, databaseName) => {
       ],
       [
         await fail({ kind: "target_refusal", id: "w1", ...mail }),
-        { event: "run refused", task: triage.name, workflow: "w1", name: "Mail", code: "internal" },
+        { event: "run refused", task: triage.name, automation: "w1", name: "Mail", code: "internal" },
       ],
       [
         await fail({ kind: "workflow", id: "w1", name: "Mail" }),
-        { event: "workflow broken", workflow: "w1", name: "Mail", code: "internal" },
+        { event: "automation broken", automation: "w1", name: "Mail", code: "internal" },
       ],
       [await fail(connection), unreachable],
     ];

@@ -56,13 +56,13 @@ async function readySave(
   };
 }
 
-/** The sets that the live workflows are put in, for a command that deletes one. */
-async function workflowSets(db: Queryable, { request }: SaveCommand, liveId: string) {
+/** The sets that the live automations are put in, for a command that deletes one. */
+async function automationSets(db: Queryable, { request }: SaveCommand, liveId: string) {
   if (!request.edits.some(({ op }) => op === "deleteSet")) {
     return [];
   }
   const { settingsId } = await activatedPair(db, liveId);
-  return decodeSettings(await settingsRow(db, settingsId)).workflows.map(({ setId }) => setId);
+  return decodeSettings(await settingsRow(db, settingsId)).automations.map(({ setId }) => setId);
 }
 
 /**
@@ -72,10 +72,10 @@ async function workflowSets(db: Queryable, { request }: SaveCommand, liveId: str
 export async function propose(db: Queryable, command: SaveCommand, { heads, context }: Selection): Promise<Proposal> {
   const stored = await readMembers(db, heads, command.request.versions);
   const labels = await readLabels(db);
-  const inUse = await workflowSets(db, command, heads.liveId);
+  const inUse = await automationSets(db, command, heads.liveId);
   try {
     const { draft, live, authored } = stored;
-    const preparation = prepareSave(command, { heads, draft, live, authored, context, labels, workflowSets: inUse });
+    const preparation = prepareSave(command, { heads, draft, live, authored, context, labels, automationSets: inUse });
     return preparation.state === "conflict" ? preparation : await readySave(db, command, stored, preparation);
   } catch (error) {
     if (error instanceof MissingRecords) {

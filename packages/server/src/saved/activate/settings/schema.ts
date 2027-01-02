@@ -13,7 +13,7 @@ const producer = {
     object({ kind: { const: "poll" }, taskId: text, everyMs: count, settings: anyObject }),
   ],
 };
-const workflow = object({
+const automation = object({
   ...{ id: text, name: text, setId: textOrNull, enabled: flag, taskId: text, producer },
   ...{ input: anyObject, overlap: flag },
 });
@@ -32,5 +32,5 @@ const server = object({
 /** What settings are stored as. It says what there is, and not what a request may ask for. */
 export const settingsSchema = object({
   form: { const: 2 },
-  ...{ workflows: list(workflow), connections: list(connection), server },
+  ...{ workflows: list(automation), connections: list(connection), server },
 });

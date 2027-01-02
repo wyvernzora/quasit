@@ -114,7 +114,9 @@ async function opened(workspace: RunningWorkspace, modelUrl: string) {
   return { host, log, output, polls, present, querying };
 }
 
-/** An installation whose workflow polls a source that does this, and hands its items to a task that gives them back. */
+/**
+ * An installation whose automation polls a source that does this, and hands its items to a task that gives them back.
+ */
 export async function polledInstallation(
   url: string,
   opening: Parameters<typeof runningWorkspace>[1],
@@ -126,28 +128,28 @@ export async function polledInstallation(
   }: { does?: Does; task?: string; modelUrl?: string; everyMs?: number } = {},
 ) {
   const workspace = await runningWorkspace(url, opening, tasks);
-  const { pool, setWorkflow, taskOf, workflowId } = workspace;
+  const { pool, setAutomation, taskOf, automationId } = workspace;
   const settingsOf = (settings: Does, interval = everyMs) => ({
     taskId: taskOf("handle"),
     producer: { kind: "poll", taskId: taskOf(task), everyMs: interval, settings },
   });
-  await setWorkflow(settingsOf(does));
+  await setAutomation(settingsOf(does));
   const carrying = await opened(workspace, modelUrl);
   const rows = async (sql: string, values: unknown[] = []) =>
     (await pool.query(sql, values)).rows as Record<string, unknown>[];
 
-  async function asked(of = workflowId): Promise<PollRequest> {
+  async function asked(of = automationId): Promise<PollRequest> {
     const [guard] = await rows(
       "SELECT action_generation AS action, timer_generation AS timer FROM quasit_workflow_guard WHERE workflow_id = $1",
       [of],
     );
     const origin = { kind: "timer", timerGeneration: BigInt(guard?.timer as string) } as const;
-    return { decisionId: randomUUID(), workflowId: of, actionGeneration: BigInt(guard?.action as string), origin };
+    return { decisionId: randomUUID(), automationId: of, actionGeneration: BigInt(guard?.action as string), origin };
   }
 
-  /** So many more workflows on the same source. Answers their IDs. */
+  /** So many more automations on the same source. Answers their IDs. */
   const others = (count: number) => {
-    const made = { op: "setWorkflow", enabled: true, input: {}, overlap: false, ...settingsOf(does) };
+    const made = { op: "setAutomation", enabled: true, input: {}, overlap: false, ...settingsOf(does) };
     return workspace.installing(...Array.from({ length: count }, () => ({ ...made, name: `other ${randomUUID()}` })));
   };
 
@@ -155,12 +157,12 @@ export async function polledInstallation(
 
   return {
     ...{ ...workspace, ...carrying, asked },
-    /** Have the source do this from now on, and change how often it is polled or something else of its workflow. */
+    /** Have the source do this from now on, and change how often it is polled or something else of its automation. */
     change: (settings: Does, { interval = everyMs, ...given }: { interval?: number; [other: string]: unknown } = {}) =>
-      setWorkflow({ ...settingsOf(settings, interval), ...given }),
+      setAutomation({ ...settingsOf(settings, interval), ...given }),
     operate: workspace.change,
     others,
-    /** Another workflow on the same source. Answers its ID. */
+    /** Another automation on the same source. Answers its ID. */
     other: async () => {
       const [otherId = ""] = await others(1);
       return otherId;
@@ -168,7 +170,7 @@ export async function polledInstallation(
     untilInstalled: () =>
       vi.waitFor(() => {
         const connection = gateIds.connection(workspace.mailId);
-        expect(carrying.host.gates.prepare([connection, gateIds.workflow(workflowId)])).toBeDefined();
+        expect(carrying.host.gates.prepare([connection, gateIds.automation(automationId)])).toBeDefined();
       }, 20_000),
     /** Poll once, and answer what came of it once nothing of it goes on any more. */
     polled: async (request?: PollRequest) => {

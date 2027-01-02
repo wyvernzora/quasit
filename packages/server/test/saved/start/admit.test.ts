@@ -24,8 +24,8 @@ const claim = { key: "k", id: "c", expiresAt: 5 };
 const claims: readonly LeaseAcquisition[] = [{ ...claim, position: 2 }];
 
 /** What changes, what changes it back, and what a preparation answers in between. */
-function changes({ workflowId, mailId }: StartingWorkspace) {
-  const guard = (set: string) => `UPDATE quasit_workflow_guard SET ${set} WHERE workflow_id = '${workflowId}'`;
+function changes({ automationId, mailId }: StartingWorkspace) {
+  const guard = (set: string) => `UPDATE quasit_workflow_guard SET ${set} WHERE workflow_id = '${automationId}'`;
   const count = (kind: string, set: string) =>
     `UPDATE quasit_authority SET ${set} WHERE kind = '${kind}' AND subject_id LIKE '%${mailId}%'`;
   const named = (from: string, to: string) => `UPDATE quasit_secrets SET name = '${to}' WHERE name = '${from}'`;
@@ -35,13 +35,13 @@ function changes({ workflowId, mailId }: StartingWorkspace) {
   const less = "generation = generation - 1";
   const revoked = (isRevoked: boolean) => `revoked = ${String(isRevoked)}`;
   return {
-    "another activation": [live("ASC"), live("DESC"), "unknown_workflow"],
+    "another activation": [live("ASC"), live("DESC"), "unknown_automation"],
     "another action": [
       guard("action_generation = action_generation + 1"),
       guard("action_generation = action_generation - 1"),
       "ready",
     ],
-    "a removed workflow": [guard("retired = true"), guard("retired = false"), "unknown_workflow"],
+    "a removed automation": [guard("retired = true"), guard("retired = false"), "unknown_automation"],
     "another connection": [count("connection", more), count("connection", less), "ready"],
     "a revoked connection": [count("connection", revoked(true)), count("connection", revoked(false)), "no_authority"],
     "another grant": [count("grant", more), count("grant", less), "ready"],
@@ -61,9 +61,9 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
 
   it("is refused once anything that it was prepared for has changed", async () => {
     const workspace = await workspaceOf();
-    const { pool, workflowId, requesting, prepared, admit, setWorkflow } = workspace;
-    await setWorkflow({ overlap: true });
-    const start = { kind: "schedule", workflowId, at } as const;
+    const { pool, automationId, requesting, prepared, admit, setAutomation } = workspace;
+    await setAutomation({ overlap: true });
+    const start = { kind: "schedule", automationId, at } as const;
     const rows = Object.entries(changes(workspace));
     for (const [name, [change, back, answer]] of rows) {
       const run = await prepared(start);
@@ -80,8 +80,8 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
   });
 
   it("is refused while anything that it uses is being replaced", async () => {
-    const { requesting, workflowId, mailId, prepared } = await workspaceOf();
-    const run = await prepared({ kind: "schedule", workflowId, at });
+    const { requesting, automationId, mailId, prepared } = await workspaceOf();
+    const run = await prepared({ kind: "schedule", automationId, at });
     const release = vi.fn();
     const closing = (closed: string) => ({
       ...requesting,
@@ -92,7 +92,7 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
     });
     const admitted = (closed: string) =>
       requesting.transact(transaction => admitStart(transaction, closing(closed), run));
-    for (const closed of ["server", `workflow ${workflowId}`, `connection ${mailId}`]) {
+    for (const closed of ["server", `automation ${automationId}`, `connection ${mailId}`]) {
       expect(await admitted(closed), closed).toEqual({ state: "closed" });
     }
     expect(release).not.toHaveBeenCalled();
@@ -119,9 +119,9 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
 
   it("queues each run with what it was started for, and nothing of that in the clear", async () => {
     const workspace = await workspaceOf();
-    const { admit, prepared, runs, setWorkflow, taskOf, workflowId, pool } = workspace;
-    const labels = { task: "greet", taskId: taskOf("greet"), workflowId, workflowName: "daily" };
-    const scheduled = { queue: "runs", workflowId, phase: null, actor: null };
+    const { admit, prepared, runs, setAutomation, taskOf, automationId, pool } = workspace;
+    const labels = { task: "greet", taskId: taskOf("greet"), workflowId: automationId, workflowName: "daily" };
+    const scheduled = { queue: "runs", automationId, phase: null, actor: null };
     const started = { kind: "request" };
     const daily = { tone: "kind" };
     const rows: readonly (readonly [Start, object, object])[] = [
@@ -129,7 +129,7 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
         { kind: "task", taskId: taskOf("greet"), input: daily, actor },
         {
           queue: "runs",
-          workflowId: null,
+          automationId: null,
           phase: null,
           actor,
           attributes: { task: "greet", taskId: taskOf("greet"), origin: "request" },
@@ -137,35 +137,35 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
         { workflow: null, start: started, input: daily },
       ],
       [
-        { kind: "schedule", workflowId, at },
+        { kind: "schedule", automationId, at },
         { ...scheduled, attributes: { ...labels, origin: "trigger" } },
         {
-          ...{ workflow: workflowId, start: { kind: "schedule", at } },
+          ...{ workflow: automationId, start: { kind: "schedule", at } },
           input: { ...daily, items: [{ scheduledAt: "2026-01-02T08:00:00.000Z" }] },
         },
       ],
       [
-        { kind: "workflow", workflowId, actor },
+        { kind: "automation", automationId, actor },
         { ...scheduled, phase: "queued", actor, attributes: { ...labels, origin: "request" } },
-        { workflow: workflowId, start: started, input: { ...daily, items: [expect.anything()] } },
+        { workflow: automationId, start: started, input: { ...daily, items: [expect.anything()] } },
       ],
       [
         { kind: "failure", taskId: taskOf("told"), notice },
-        { ...scheduled, workflowId: null, attributes: { task: "told", taskId: taskOf("told"), origin: "failure" } },
+        { ...scheduled, automationId: null, attributes: { task: "told", taskId: taskOf("told"), origin: "failure" } },
         { workflow: null, start: { kind: "failure" }, input: notice },
       ],
       [
         await provenTest(workspace),
         {
-          ...{ queue: "test-runs", workflowId: null, phase: null, actor },
+          ...{ queue: "test-runs", automationId: null, phase: null, actor },
           attributes: { task: "timed", taskId: taskOf("timed"), origin: "request", test: true },
         },
         { workflow: null, start: { kind: "test" }, input: null, test: { answers: null, modelGrants: [] } },
       ],
     ];
     const polled = { ...scheduled, attributes: { ...labels, origin: "trigger" } };
-    const batch = { workflow: workflowId, start: { kind: "poll", claims: [claim] }, input: { ...daily, items } };
-    const poll = { kind: "poll", workflowId, items, claims } as const;
+    const batch = { workflow: automationId, start: { kind: "poll", claims: [claim] }, input: { ...daily, items } };
+    const poll = { kind: "poll", automationId, items, claims } as const;
     const polls = [
       [{ ...poll, origin: "trigger" }, polled, batch],
       [{ ...poll, origin: "request" }, { ...polled, attributes: { ...labels, origin: "request" } }, batch],
@@ -181,7 +181,7 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
       }
     };
     await admitEach(rows.map(([start]) => start));
-    await setWorkflow({
+    await setAutomation({
       producer: { kind: "poll", taskId: taskOf("letters"), everyMs: 60_000 },
     });
     await admitEach(polls.map(([start]) => start));
@@ -193,9 +193,9 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
     expect((times as { at: number }[]).every(one => one.at >= before - 1000)).toBe(true);
   });
 
-  it("is refused to who asks for a workflow that is occupied, by whether its runs may overlap", async () => {
-    const { admit, pool, prepared, runs, setWorkflow, workflowId } = await workspaceOf();
-    const start: Start = { kind: "workflow", workflowId, actor };
+  it("is refused to who asks for an automation that is occupied, by whether its runs may overlap", async () => {
+    const { admit, pool, prepared, runs, setAutomation, automationId } = await workspaceOf();
+    const start: Start = { kind: "automation", automationId, actor };
     const second = async (phase: string) => {
       await pool.query("DELETE FROM quasit_workflow_occupancy");
       const first = await prepared(start);
@@ -205,22 +205,22 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
     };
     expect([await second("queued"), await second("running")]).toEqual(["busy", "busy"]);
     expect(await runs()).toHaveLength(2);
-    await setWorkflow({ overlap: true });
+    await setAutomation({ overlap: true });
     expect([await second("queued"), await second("running")]).toEqual(["busy", "admitted"]);
   });
 
-  it("starts a disabled workflow for who asks for it, and by no schedule", async () => {
-    const { admit, prepared, requesting, setWorkflow, workflowId } = await workspaceOf();
-    await setWorkflow({ enabled: false });
-    expect(await prepareStart(requesting, randomUUID(), { kind: "schedule", workflowId, at })).toMatchObject({
-      refusals: [{ code: "disabled", kind: "workflow", id: workflowId }],
+  it("starts a disabled automation for who asks for it, and by no schedule", async () => {
+    const { admit, prepared, requesting, setAutomation, automationId } = await workspaceOf();
+    await setAutomation({ enabled: false });
+    expect(await prepareStart(requesting, randomUUID(), { kind: "schedule", automationId, at })).toMatchObject({
+      refusals: [{ code: "disabled", kind: "automation", id: automationId }],
     });
-    expect(await admit(await prepared({ kind: "workflow", workflowId, actor }))).toEqual({ state: "admitted" });
+    expect(await admit(await prepared({ kind: "automation", automationId, actor }))).toEqual({ state: "admitted" });
   });
 
   it("keeps who asks from queueing without end, each queue and epoch by itself", async () => {
     const workspace = await workspaceOf();
-    const { admit, pool, prepared, taskOf, workflowId } = workspace;
+    const { admit, pool, prepared, taskOf, automationId } = workspace;
     const queue = (name: string, { most, version = epoch, status = "ENQUEUED" }: Queued) =>
       pool.query(
         `INSERT INTO dbos.workflow_status (workflow_uuid, name, application_name, queue_name, application_version, status)
@@ -231,9 +231,9 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
     const { live, test } = maxUnfinished;
     const runs: Readonly<Record<string, PreparedStart>> = {
       task: await prepared({ kind: "task", taskId: taskOf("greet"), input: {}, actor }),
-      workflow: await prepared({ kind: "workflow", workflowId, actor }),
+      automation: await prepared({ kind: "automation", automationId, actor }),
       test: await prepared(await provenTest(workspace)),
-      schedule: await prepared({ kind: "schedule", workflowId, at }),
+      schedule: await prepared({ kind: "schedule", automationId, at }),
       failure: await prepared({ kind: "failure", taskId: taskOf("told"), notice }),
     };
     const states = async (...kinds: readonly string[]) => {
@@ -250,7 +250,7 @@ withPostgres("the admission of a prepared run", (url, databaseName) => {
     await queue("test-runs", { most: test });
     expect(await states("test", "task")).toEqual(["full", "admitted"]);
     await pool.query("DELETE FROM dbos.workflow_status WHERE queue_name = 'test-runs'");
-    expect(await states("workflow", "test", "schedule", "failure")).toEqual([
+    expect(await states("automation", "test", "schedule", "failure")).toEqual([
       "full",
       "admitted",
       "admitted",

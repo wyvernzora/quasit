@@ -20,7 +20,7 @@ interface Section {
 const sections: readonly Section[] = [
   { view: "dashboard", label: "Dashboard", icon: "dash" },
   { view: "notifications", label: "Notifications", icon: "bell" },
-  { view: "workflows", label: "Workflows", icon: "wf" },
+  { view: "automations", label: "Automations", icon: "wf" },
   { view: "tasks", label: "Tasks", icon: "task" },
   { view: "runs", label: "Runs", icon: "runs" },
   { view: "connections", label: "Connections", icon: "conn" },

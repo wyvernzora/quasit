@@ -1,12 +1,12 @@
 import type { JsonObject } from "@quasit/core";
 
-import type { PollProducer, ScheduleProducer } from "../../changes/workflow.js";
+import type { PollProducer, ScheduleProducer } from "../../changes/automation.js";
 import type { SavedConnection, SavedServer } from "../settings/form.js";
 
-/** All of a workflow. Without an ID it is a new one, and what is left out has its default. */
-export interface SetWorkflow {
-  readonly op: "setWorkflow";
-  readonly workflowId?: string;
+/** All of an automation. Without an ID it is a new one, and what is left out has its default. */
+export interface SetAutomation {
+  readonly op: "setAutomation";
+  readonly automationId?: string;
   readonly name: string;
   /** Without one it is in the default set. */
   readonly setId?: string;
@@ -33,9 +33,9 @@ export interface SetSecret {
 }
 
 export type OperationChange =
-  | SetWorkflow
-  | { readonly op: "switchWorkflow"; readonly workflowId: string; readonly enabled: boolean }
-  | { readonly op: "removeWorkflow"; readonly workflowId: string }
+  | SetAutomation
+  | { readonly op: "switchAutomation"; readonly automationId: string; readonly enabled: boolean }
+  | { readonly op: "removeAutomation"; readonly automationId: string }
   | SetConnection
   | { readonly op: "removeConnection"; readonly connectionId: string }
   | SetSecret
@@ -43,8 +43,9 @@ export type OperationChange =
   | ({ readonly op: "setServer" } & SavedServer);
 
 /**
- * What an operator wants of a change. `configure` may not break a workflow that works, and what it lets a workflow do
- * anew has to be checked. `restrict` may only take away, which needs no check, and may leave workflows blocked.
+ * What an operator wants of a change. `configure` may not break an automation that works, and what it lets an
+ * automation do anew has to be checked. `restrict` may only take away, which needs no check, and may leave automations
+ * blocked.
  */
 export type OperationIntent = "configure" | "restrict";
 

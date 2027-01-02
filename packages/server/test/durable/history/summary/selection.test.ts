@@ -53,7 +53,7 @@ it("knows every status that the library gives a run which has not ended", () => 
 it.each<RunsAsked>([
   { task: "echo" },
   { test: "false" },
-  { task: "echo", test: "true", workflow: "w", origin: "trigger" },
+  { task: "echo", test: "true", automation: "w", origin: "trigger" },
 ])("selects every run that %j keeps", asked => {
   const labels = [
     {},

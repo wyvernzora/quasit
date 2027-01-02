@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 
-import type { LiveSettings, PendingNotice, SavedWorkflowState } from "@quasit/api/internal";
+import type { LiveSettings, PendingNotice, SavedAutomationState } from "@quasit/api/internal";
 
 import { problemsOf } from "../../src/notifications/problems.js";
-import { connectionOf, settingsOf, workflowOf } from "../support/settings-api.js";
+import { connectionOf, settingsOf, automationOf } from "../support/settings-api.js";
 
 const names = new Map([
   ["mail", "mail"],
@@ -17,10 +17,10 @@ const sourceOf = (
   state: "bound" | "changed",
   disposition: "empty" | "failed" | "refused",
   reason?: string,
-): Pick<SavedWorkflowState, "source"> => ({
+): Pick<SavedAutomationState, "source"> => ({
   source: { everyMs: 60_000, cursor: { state }, last: { pollId: "p1", disposition, ...(reason && { reason }) } },
 });
-const closed = { code: "closed", kind: "workflow" as const, id: "w1" };
+const closed = { code: "closed", kind: "automation" as const, id: "w1" };
 const unset = { code: "missing_secret", kind: "connection" as const, id: "mail" };
 const unprepared = { code: "unprepared_task", kind: "task" as const, id: "report" };
 const now = new Date(2026, 11, 27, 9).getTime();
@@ -33,12 +33,12 @@ const refused = { code: "input_refused", kind: "task" as const, id: "report" };
 
 const misfit = "What the run would be given does not fit the task, or is too large to be kept.";
 
-/** What is shown of one workflow, by what its settings and its state have. */
-function shown(workflow: Partial<LiveSettings["workflows"][number]>, state: Partial<SavedWorkflowState>) {
-  const settings = settingsOf({ workflows: [workflowOf({ enabled: true, ...polled, ...workflow })] });
+/** What is shown of one automation, by what its settings and its state have. */
+function shown(automation: Partial<LiveSettings["automations"][number]>, state: Partial<SavedAutomationState>) {
+  const settings = settingsOf({ automations: [automationOf({ enabled: true, ...polled, ...automation })] });
   const { blockers = [] } = state;
   const counts = { enabled: true, actionGeneration: "1", timerGeneration: "1", omitted: 0 };
-  const states = [{ workflowId: "w1", isReady: blockers.length === 0, ...counts, blockers, ...state }];
+  const states = [{ automationId: "w1", isReady: blockers.length === 0, ...counts, blockers, ...state }];
   return problemsOf({ settings, states }, nameOf, now).map(({ subject, when, detail, open }) => [
     ...[subject, when === "Now" ? detail : when + ": " + detail, open?.href],
   ]);
@@ -67,7 +67,7 @@ test.each<[string, Parameters<typeof shown>, ...(readonly [string, string])[]]>(
   [
     "gives its task a wrong input",
     [{}, { blockers: [refused] }],
-    ["The task does not take this input.", "#workflows/w1/config"],
+    ["The task does not take this input.", "#automations/w1/config"],
   ],
   [
     "has a source that failed",
@@ -77,20 +77,20 @@ test.each<[string, Parameters<typeof shown>, ...(readonly [string, string])[]]>(
   [
     "has a source whose items its task refused",
     [{}, sourceOf("bound", "refused", "invalid")],
-    ["No run could be started for what its source found. " + misfit, "#workflows/w1/config"],
+    ["No run could be started for what its source found. " + misfit, "#automations/w1/config"],
   ],
   ["has a source whose items are offered again", [{}, sourceOf("bound", "refused", "unavailable")]],
   [
     "did not run today for what it gives",
     [scheduled, slotOf(7, "refused", "invalid")],
-    ["Today 07:00:00: The run of this time was not started. " + misfit, "#workflows/w1/config"],
+    ["Today 07:00:00: The run of this time was not started. " + misfit, "#automations/w1/config"],
   ],
   [
     "did not run today for what was not there",
     [scheduled, slotOf(7, "refused", "unavailable")],
     [
       "Today 07:00:00: The run of this time was not started. Something that it needs was not there.",
-      "#workflows/w1/config",
+      "#automations/w1/config",
     ],
   ],
   ["did not run yesterday", [scheduled, slotOf(-1, "refused", "invalid")]],
@@ -99,9 +99,9 @@ test.each<[string, Parameters<typeof shown>, ...(readonly [string, string])[]]>(
   [
     "has a source that waits for a choice",
     [{}, sourceOf("changed", "failed", "timeout")],
-    ["Its source was changed, and is not asked until somebody chooses where it goes on.", "#workflows/w1/config"],
+    ["Its source was changed, and is not asked until somebody chooses where it goes on.", "#automations/w1/config"],
   ],
-])("a workflow that %s", (_, given, ...problems) => {
+])("an automation that %s", (_, given, ...problems) => {
   expect(shown(...given)).toEqual(problems.map(problem => ["nightly", ...problem]));
 });
 

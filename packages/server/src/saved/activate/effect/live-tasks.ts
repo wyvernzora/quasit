@@ -11,7 +11,7 @@ import { decodeProduct, preparationAbis } from "../../prepare/product.js";
 
 type MemberRow = MemberRows["tasks"][number];
 
-/** A task of the live snapshot, as far as a workflow can reach it. */
+/** A task of the live snapshot, as far as an automation can reach it. */
 export interface LiveTask extends MemberRow {
   /** What people are shown of it now, its set included. */
   readonly name: string;

@@ -17,9 +17,9 @@ export const noon = Date.parse("2027-01-01T12:00:00.000Z");
 export const scheduleNamed = (cron: string) =>
   scheduleOf(undefined, { cron }, (code, field, rule) => new Error(`${code} ${field}: ${rule}`));
 
-/** A slot of the workflow, for the timer that it has at first unless another is given. */
+/** A slot of the automation, for the timer that it has at first unless another is given. */
 export const slotAt = (at = noon, timerGeneration = 5n): ScheduledSlot => ({
-  ...{ workflowId: "workflow-1", timerGeneration, at },
+  ...{ automationId: "automation-1", timerGeneration, at },
 });
 
 const waiting = `SELECT FROM pg_stat_activity
@@ -31,17 +31,17 @@ interface Deciding extends Partial<Pick<SlotJoining, "available" | "enqueue">> {
 
 const insertAdmission = `INSERT INTO quasit_run_admission (run_id, digest, origin, activation_id, snapshot_id, settings_id,
   validation_id, root_task_id, workflow_id, selectors, admitted_at)
-SELECT $1, repeat('0', 64), 'trigger', id, snapshot_id, settings_id, validation_id, 'tidy', 'workflow-1', '', 0
+SELECT $1, repeat('0', 64), 'trigger', id, snapshot_id, settings_id, validation_id, 'tidy', 'automation-1', '', 0
 FROM quasit_activation`;
 
-/** Have a run of the workflow be admitted, by something that no run could be executed by. */
+/** Have a run of the automation be admitted, by something that no run could be executed by. */
 export const admitMadeUp = (session: Queryable, runId: string) => session.query(insertAdmission, [runId]);
 
-/** What is kept of the workflow if its target is refused. */
+/** What is kept of the automation if its target is refused. */
 export const scheduleFacts = { name: "Tidy up", targetId: "tidy" };
 
 /**
- * The workspace of the tests of polls, whose workflow has a schedule for every minute without overlap. It is a second
+ * The workspace of the tests of polls, whose automation has a schedule for every minute without overlap. It is a second
  * after noon, by a clock of the tests that hides the one of Postgres.
  */
 export async function scheduledWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
@@ -75,7 +75,7 @@ export async function scheduledWorkspace(url: string, opening: Pick<ReturnType<t
         expect((await pool.query(waiting)).rowCount).toBe(1);
       }, 5_000),
     setClock: (ms: number) => pool.query("UPDATE test_clock SET ms = $1", [ms]),
-    /** Change the row of the workflow, as an activation could. */
+    /** Change the row of the automation, as an activation could. */
     change: (sql: string) => pool.query(`UPDATE quasit_workflow_guard SET ${sql}`),
     takeOver: async () => {
       const next = await workspace.takeOver();

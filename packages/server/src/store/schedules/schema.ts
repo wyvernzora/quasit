@@ -1,15 +1,15 @@
 import type { Queryable } from "../queryable.js";
 
 /**
- * What came of the times that a workflow's schedule names, its slots, in whole epoch milliseconds.
+ * What came of the times that an automation's schedule names, its slots, in whole epoch milliseconds.
  *
- * A decision is the latest of one timer of the workflow, and a later slot of the timer replaces it. The highest slot
+ * A decision is the latest of one timer of the automation, and a later slot of the timer replaces it. The highest slot
  * that any timer decided, and the floor in quasit_workflow_guard, keep a slot from being decided again, so a decision
  * is only deleted once the floor covers it. It names no run, which can expire before it.
  *
  * A start is made with each run that a schedule admits, and says for which slot. It is without a claim until the run
  * is first taken up, and never changes after that. It goes with what its run was admitted by, and is to go only so. No
- * two starts of a workflow have the same slot, whatever timer made them.
+ * two starts of an automation have the same slot, whatever timer made them.
  */
 const schema = `
 CREATE TABLE IF NOT EXISTS quasit_schedule_decision (

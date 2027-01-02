@@ -3,7 +3,7 @@ import type { OpenedReview as WireOpened, ReviewView as WireView } from "@quasit
 import type { ChangedCase, ReviewedChanges } from "../../../saved/review/changes.js";
 import type { ReviewView } from "../../../saved/review/examine.js";
 import type { OpenedReview } from "../../../saved/review/opened.js";
-import type { ReviewedWorkflows } from "../../../saved/review/workflows.js";
+import type { ReviewedAutomations } from "../../../saved/review/automations.js";
 
 import { wireRejection } from "./rejection.js";
 
@@ -36,17 +36,17 @@ const wireCase = ({ caseId, versionId, outcome, resultId }: ReviewView["cases"][
   outcome: outcome === "unknown" ? ("no_result" as const) : outcome,
 });
 
-const wireWorkflows = ({ moves, broken, blocked }: ReviewedWorkflows): WireView["workflows"] => ({
-  changed: moves.map(({ workflowId }) => workflowId),
+const wireAutomations = ({ moves, broken, blocked }: ReviewedAutomations): WireView["automations"] => ({
+  changed: moves.map(({ automationId }) => automationId),
   broken: broken.map(wireRejection),
-  blocked: blocked.map(({ workflowId, blockers }) => ({ workflowId, blockers: blockers.map(wireRejection) })),
+  blocked: blocked.map(({ automationId, blockers }) => ({ automationId, blockers: blockers.map(wireRejection) })),
 });
 
 export const wireView = (view: ReviewView): WireView => ({
   review: wireOpened(view.review),
   changes: wireChanges(view.changes),
   cases: view.cases.map(wireCase),
-  workflows: wireWorkflows(view.workflows),
+  automations: wireAutomations(view.automations),
   required: view.required.map(({ id, taskId, alias, connection, tool, contract, basis }) => ({
     ...{ itemId: id, taskId, alias, connectionId: connection, tool, contract, basis },
   })),

@@ -6,26 +6,26 @@ import type { Notice } from "../../../runs/notices/notice.js";
 
 import { type Blocker, reachOf } from "./reach.js";
 import type { Situation } from "./situation.js";
-import { authorityOf, type Started } from "./workflow.js";
+import { authorityOf, type Started } from "./automation.js";
 
 const any = "text";
 const run = { task: any, runId: any };
-const workflow = { workflow: any, name: any };
+const automation = { automation: any, name: any };
 const coded = { code: any };
 
 /** What each notice can have, with as little and with as much as there can be. The values stand for any text. */
 const notices: { readonly [Event in Notice["event"]]: readonly Omit<Extract<Notice, { event: Event }>, "event">[] } = {
   "run failed": [
     { ...run, ...coded },
-    { ...run, ...coded, ...workflow },
+    { ...run, ...coded, ...automation },
   ],
   "run refused": [
-    { task: any, ...workflow, ...coded },
-    { ...run, ...workflow, ...coded },
+    { task: any, ...automation, ...coded },
+    { ...run, ...automation, ...coded },
   ],
-  "source failing": [{ task: any, ...workflow, source: any, ...coded }],
-  "run interrupted": [run, { ...run, ...workflow }],
-  "workflow broken": [{ ...workflow, ...coded }],
+  "source failing": [{ task: any, ...automation, source: any, ...coded }],
+  "run interrupted": [run, { ...run, ...automation }],
+  "automation broken": [{ ...automation, ...coded }],
   "connection broken": [{ name: any, ...coded }],
 };
 
@@ -41,7 +41,7 @@ function takesNotices(schema: JsonObject) {
   );
 }
 
-/** The failure task is started by the settings like that of a workflow, with a notice for its input. */
+/** The failure task is started by the settings like that of an automation, with a notice for its input. */
 export function failureTaskState(situation: Situation, id: string): Started {
   const { closure, used, taskIds, blockers } = reachOf(situation, id);
   const contract = situation.tasks.get(id)?.contract;

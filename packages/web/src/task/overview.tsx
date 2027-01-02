@@ -8,7 +8,7 @@ import { shortName } from "../tasks/sets.js";
 import { kindText } from "../tasks/entries.js";
 
 import { MayCall } from "./may-call/column.js";
-import { NewWorkflow } from "./new-workflow.js";
+import { NewAutomation } from "./new-automation.js";
 import type { TaskView } from "./view.js";
 
 /** Three columns and the arrows between them, or all of it below each other where the page is too narrow for that. */
@@ -20,8 +20,9 @@ const column = "flex min-w-0 flex-col gap-2 @2xl:row-span-3 @2xl:row-start-1 @2x
 const heading = "text-[13px] font-bold text-ink-2";
 
 /**
- * What starts the task, the workflows that start or poll it, the failure settings and the tasks that call it, then the
- * task itself, then what it may call, in three columns joined by arrows. The first arrow carries the fixed input when one workflow alone starts the task.
+ * What starts the task, the automations that start or poll it, the failure settings and the tasks that call it, then
+ * the task itself, then what it may call, in three columns joined by arrows. The first arrow carries the fixed input
+ * when one automation alone starts the task.
  */
 export function TaskOverview({ view }: { readonly view: TaskView }) {
   const { row, mark } = view;
@@ -38,7 +39,7 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
           <h3 className={heading}>Started by</h3>
           {startsColumn(view)}
           <div>
-            <NewWorkflow taskId={view.session.task.taskId} icon="now" small />
+            <NewAutomation taskId={view.session.task.taskId} icon="now" small />
           </div>
         </div>
         <Arrow {...(input && { above: input, below: "fixed input" })} />
@@ -56,8 +57,8 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
   );
 }
 
-function startsColumn({ row, areWorkflowsRead }: TaskView) {
-  const nothing = areWorkflowsRead && <Box icon="off" title="Nothing starts it" sub="Unused" muted />;
+function startsColumn({ row, areAutomationsRead }: TaskView) {
+  const nothing = areAutomationsRead && <Box icon="off" title="Nothing starts it" sub="Unused" muted />;
   return (
     <div className="flex min-w-0 flex-col gap-1.5 @2xl:self-center">
       {starts(row).length === 0 ? (
@@ -65,7 +66,7 @@ function startsColumn({ row, areWorkflowsRead }: TaskView) {
       ) : (
         <BoxColumn items={starts(row)} render={start => <StartBox start={start} />} />
       )}
-      {!areWorkflowsRead && <Help>The workflows that start it are not read yet.</Help>}
+      {!areAutomationsRead && <Help>The automations that start it are not read yet.</Help>}
     </div>
   );
 }

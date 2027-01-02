@@ -21,9 +21,9 @@ vi.setConfig({ testTimeout: 60_000 });
 const runId = scheduledRunId(slotAt());
 const refusing: SlotJoining["available"] = () => Promise.resolve({ kind: "refused", error: "invalid" });
 const closed: SlotJoining["available"] = () => Promise.resolve({ kind: "closed", waitUntil: Infinity });
-const failing = "INSERT INTO quasit_failure_episode VALUES ('target_refusal', 'workflow-1', 1, true)";
+const failing = "INSERT INTO quasit_failure_episode VALUES ('target_refusal', 'automation-1', 1, true)";
 const occupied = (startAt: number, endAt: number | null) => `INSERT INTO quasit_workflow_occupancy
-  VALUES ('workflow-1', 'run', 'run-0', 'running', 0, NULL, ${String(startAt)}, ${String(endAt)})`;
+  VALUES ('automation-1', 'run', 'run-0', 'running', 0, NULL, ${String(startAt)}, ${String(endAt)})`;
 
 const outcomes = [
   { what: "a run that can start", before: failing, decision: { disposition: "admitted", runId }, isFailing: false },
@@ -49,7 +49,7 @@ const guardWith = (sql: string) => (world: ScheduledWorkspace) => world.change(s
 const hourly = { schedule: scheduleNamed("1 * * * *"), overlap: true, facts: scheduleFacts };
 
 const refusals: [string, string, (world: ScheduledWorkspace) => unknown][] = [
-  ["a workflow that was removed", "unknown", guardWith("retired = true")],
+  ["an automation that was removed", "unknown", guardWith("retired = true")],
   ["a schedule that is off", "disabled", world => (world.live.now = undefined)],
   ["a time that the schedule does not name", "disabled", world => (world.live.now = hourly)],
   ["a slot before the timer took effect", "not_in_effect", guardWith(`effective_at = ${String(noon + 1)}`)],

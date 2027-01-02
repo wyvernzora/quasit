@@ -4,7 +4,9 @@ import { live } from "../saved/members.js";
 import { type Start, starterText } from "./bindings.js";
 import { Box } from "./box.js";
 
-/** One box of what starts a task: a workflow that starts or polls it, the failure settings, or a task that calls it. */
+/**
+ * One box of what starts a task: an automation that starts or polls it, the failure settings, or a task that calls it.
+ */
 export function StartBox({ start }: { readonly start: Start }) {
   const tasks = live.useSnapshot().value?.tasks;
   if ("caller" in start) {
@@ -13,13 +15,13 @@ export function StartBox({ start }: { readonly start: Start }) {
   if ("told" in start) {
     return <Box icon="bell" title="Server settings" sub="Told about failures" />;
   }
-  const workflow = "workflow" in start ? start.workflow : start.poller;
+  const automation = "automation" in start ? start.automation : start.poller;
   return (
     <Box
       icon="clock"
-      title={workflow.name}
-      sub={("poller" in start ? "Polls it: " : "") + starterText(workflow, tasks)}
-      href="#workflows"
+      title={automation.name}
+      sub={("poller" in start ? "Polls it: " : "") + starterText(automation, tasks)}
+      href="#automations"
     />
   );
 }

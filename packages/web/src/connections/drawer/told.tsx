@@ -1,6 +1,6 @@
-import type { FieldWords } from "../../workflows/change/conflict-note.js";
-import type { SaveEnd } from "../../workflows/change/save-end.js";
-import { SaveTold } from "../../workflows/change/save-told.js";
+import type { FieldWords } from "../../automations/change/conflict-note.js";
+import type { SaveEnd } from "../../automations/change/save-end.js";
+import { SaveTold } from "../../automations/change/save-told.js";
 import { connectionKind, type LiveConnection } from "../entries.js";
 
 import { type ConnectionForm, madeOf, type MadeConnection } from "./form.js";

@@ -50,7 +50,7 @@ export interface SavedRunBody {
   readonly selectors: RunSelectors;
   /** Each access that the run was given, by the UTF-8 of its kind and then of its subject. */
   readonly authorities: readonly HeldAuthority[];
-  /** The workflow whose action the run is, if it is one's. */
+  /** The automation whose action the run is, if it is one's. */
   readonly workflow: string | null;
   readonly start: StartedBy;
   /** Null for a test of a saved case, which has its own. */

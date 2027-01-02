@@ -13,8 +13,8 @@ import { runner } from "./preparations.js";
 import { reviewWorkspace } from "./reviewing.js";
 
 /** Switched off, so nothing has to be checked to make it, but it has a gate and counters like any other. */
-export const workflowOf = (taskId: string, name: string) => ({
-  ...{ op: "setWorkflow", name, enabled: false, taskId },
+export const automationOf = (taskId: string, name: string) => ({
+  ...{ op: "setAutomation", name, enabled: false, taskId },
   producer: { kind: "schedule", cron: "0 8 * * *" },
 });
 
@@ -27,8 +27,8 @@ export function published(outcome: PublicationOutcome) {
 }
 
 /**
- * An installation with two live tasks, a workflow of each and a connection with its secret, all open. Its code becomes
- * live through the gates of the installation.
+ * An installation with two live tasks, an automation of each and a connection with its secret, all open. Its code
+ * becomes live through the gates of the installation.
  */
 export async function publishingWorkspace(url: string, opening: Pick<ReturnType<typeof decisions>, "openStores">) {
   const reviewed = await reviewWorkspace(url, opening);
@@ -58,11 +58,11 @@ export async function publishingWorkspace(url: string, opening: Pick<ReturnType<
   const [editedId = "", otherId = ""] = tasks.map(({ taskId }) => taskId);
   await workspace.publish();
   const made = completed(
-    await change([mail, token, workflowOf(editedId, "of edited"), workflowOf(otherId, "of other")]),
+    await change([mail, token, automationOf(editedId, "of edited"), automationOf(otherId, "of other")]),
   );
   const [mailId = "", , movedId = "", stillId = ""] = madeBy(made.result);
-  const gate = gateIds.workflow(movedId);
-  const others = [gateIds.workflow(stillId), gateIds.connection(mailId), gateIds.server];
+  const gate = gateIds.automation(movedId);
+  const others = [gateIds.automation(stillId), gateIds.connection(mailId), gateIds.server];
   const installation = await installOn(workspace.operating);
 
   const publishing: GatedPublishing = { ...workspace.reviewing, gates: installation.gates };
@@ -76,7 +76,7 @@ export async function publishingWorkspace(url: string, opening: Pick<ReturnType<
     editedId,
     otherId,
     movedId,
-    /** The gate of the workflow whose task is edited, and those of all that it does not concern. */
+    /** The gate of the automation whose task is edited, and those of all that it does not concern. */
     gate,
     others,
     installation,

@@ -11,7 +11,7 @@ import type { SaveRejection } from "../save/outcome.js";
 import { type ChangeEvidence, type OperationRule, ruleVersions } from "./decide/evidence.js";
 import type { Rejection } from "./decide/rejection.js";
 
-/** Far more than all workflows that settings have room for can come to. */
+/** Far more than all automations that settings have room for can come to. */
 const maxResultBytes = 16 * 1024 * 1024;
 
 /**

@@ -9,7 +9,7 @@ import { finishCommand, startCommand } from "../../../store/saved/receipts/store
 import type { Confirmation } from "../../../triggers/progress/choice.js";
 import { lookUp, type Reviewing } from "../../review/reviewing.js";
 import type { Admitting } from "../../start/start.js";
-import { polledWorkflow } from "../polled.js";
+import { polledAutomation } from "../polled.js";
 
 import type { CursorCommand } from "./command.js";
 import { type CursorOutcome, encodeResult, resultOf, settledOutcome } from "./outcome.js";
@@ -53,7 +53,7 @@ async function choose(
   command: CursorCommand,
   { ahead, present }: Source,
 ): Promise<CursorOutcome> {
-  const { request, workflowId } = command;
+  const { request, automationId } = command;
   const { requestId, choice } = request;
   const found = await lookUp(session, { receiptKey, mayPublish: mayChoose }, command);
   if (found.status !== "unseen") {
@@ -62,7 +62,7 @@ async function choose(
   // To read it here, after that failed, would keep everybody else from deciding for as long.
   await ahead;
   const { heads, receipt } = found;
-  const change = await chooseCursor(session, { workflowId, confirmation: confirmationOf(request) }, present);
+  const change = await chooseCursor(session, { automationId, confirmation: confirmationOf(request) }, present);
   if (change.kind === "refused") {
     return refused(change.reason, requestId, heads);
   }
@@ -78,8 +78,8 @@ async function choose(
 
 /** Keep or clear the cursor of a source that changed, in one decision with the receipt of the request. */
 export async function decideCursor(choosing: Choosing, command: CursorCommand): Promise<CursorOutcome> {
-  const workflow = polledWorkflow(choosing.starting, command.workflowId);
-  const source = { ahead: workflow.ahead(), present: workflow.present };
+  const automation = polledAutomation(choosing.starting, command.automationId);
+  const source = { ahead: automation.ahead(), present: automation.present };
   // A retry is answered from its receipt also if this fails, which only the decision can tell.
   await source.ahead.catch(() => undefined);
   return choosing.decide(({ db }) => choose(db, choosing, command, source));

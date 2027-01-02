@@ -45,11 +45,11 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     const via = await viaOf({ runs: readersOf(world).runs });
     const first = await listSavedRuns({ limit: 3 }, { via });
     const after = there(first.next);
-    const workflow = { id: "w1", name: "Mornings" };
+    const automation = { id: "w1", name: "Mornings" };
     expect(first.runs).toEqual([
       { ...plain, test: true, runId: "tested", status: "queued", rawStatus: "ENQUEUED", createdAt: at + 3 },
       {
-        ...{ task: "greet", taskId: "t1", workflow, origin: "trigger" },
+        ...{ task: "greet", taskId: "t1", automation, origin: "trigger" },
         ...{ runId: "flowing", status: "running", rawStatus: "PENDING", createdAt: at + 2 },
       },
       {
@@ -65,7 +65,7 @@ withPostgres("the runs of saved tasks", (url, databaseName) => {
     const kept: readonly [ListSavedRunsParams, string][] = [
       [{ task: "count" }, "other"],
       [{ taskId: "t2" }, "other"],
-      [{ workflow: "w1" }, "flowing"],
+      [{ automation: "w1" }, "flowing"],
       [{ origin: "trigger" }, "flowing"],
       [{ test: "true" }, "tested"],
       [{ status: "failed" }, "other"],

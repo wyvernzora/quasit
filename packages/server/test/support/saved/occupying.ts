@@ -19,24 +19,24 @@ import type { StartingWorkspace } from "./starting.js";
 
 const patience = { timeout: 20_000, interval: 20 };
 
-/** What the workflow of this task comes to under its settings, but that it is due each second. */
+/** What the automation of this task comes to under its settings, but that it is due each second. */
 const everySecond = (taskId: string) => ({
   ...{ schedule: new Cron("* * * * * *"), overlap: false },
   facts: { name: "daily", targetId: taskId },
 });
 
-/** Have the timer of the workflow start a run of this task for the present second. Answers its ID. */
+/** Have the timer of the automation start a run of this task for the present second. Answers its ID. */
 export async function scheduledRun(workspace: StartingWorkspace, taskName: string) {
-  const { pool, requesting, setWorkflow, taskOf, workflowId } = workspace;
+  const { pool, requesting, setAutomation, taskOf, automationId } = workspace;
   const taskId = taskOf(taskName);
-  await setWorkflow({ taskId });
+  await setAutomation({ taskId });
   await pool.query("UPDATE quasit_workflow_guard SET effective_at = 0");
   const { rows } = await pool.query("SELECT timer_generation AS timer FROM quasit_workflow_guard");
   const [{ timer }] = rows as [{ timer: string }];
   const at = Math.floor(Date.now() / 1000) * 1000;
-  const slot = { workflowId, timerGeneration: BigInt(timer), at };
+  const slot = { automationId, timerGeneration: BigInt(timer), at };
   const runId = scheduledRunId(slot);
-  const prepared = await prepareStart(requesting, runId, { kind: "schedule", workflowId, at });
+  const prepared = await prepareStart(requesting, runId, { kind: "schedule", automationId, at });
   const decided = await requesting.transact(transaction =>
     decideSlot(transaction.db, slot, {
       present: () => Promise.resolve(everySecond(taskId)),
@@ -55,7 +55,7 @@ export const makeLate = ({ pool }: RunningWorkspace, runId: string) =>
     [runId, Date.now() + 60_000],
   );
 
-/** When the run occupied its workflow, in the order of its phases. */
+/** When the run occupied its automation, in the order of its phases. */
 export async function segmentsOf({ pool }: Pick<RunningWorkspace, "pool">, runId: string) {
   const { rows } = await pool.query(
     `SELECT phase, generation, start_at AS "startAt", end_at AS "endAt" FROM quasit_workflow_occupancy
@@ -65,22 +65,22 @@ export async function segmentsOf({ pool }: Pick<RunningWorkspace, "pool">, runId
   return rows as { phase: string; generation: number; startAt: number; endAt: number | null }[];
 }
 
-/** A start of the workflow by a person. */
-export const startOfWorkflow = ({ workflowId }: Pick<RunningWorkspace, "workflowId">): Start => ({
-  ...{ kind: "workflow", workflowId, actor: principal },
+/** A start of the automation by a person. */
+export const startOfAutomation = ({ automationId }: Pick<RunningWorkspace, "automationId">): Start => ({
+  ...{ kind: "automation", automationId, actor: principal },
 });
 
-/** An installation whose workflow sends a letter, with a run of it that waits. */
+/** An installation whose automation sends a letter, with a run of it that waits. */
 export async function waiting(...installation: Parameters<typeof runningWorkspace>) {
   const workspace = await runningWorkspace(...installation);
-  await workspace.setWorkflow({ taskId: workspace.taskOf("errand") });
-  return { workspace, runId: await queued(workspace, startOfWorkflow(workspace)) };
+  await workspace.setAutomation({ taskId: workspace.taskOf("errand") });
+  return { workspace, runId: await queued(workspace, startOfAutomation(workspace)) };
 }
 
-/** What would come of another start of the workflow, which is undone. */
+/** What would come of another start of the automation, which is undone. */
 export async function another(workspace: RunningWorkspace) {
   const { prepared, requesting } = workspace;
-  const run = await prepared(startOfWorkflow(workspace));
+  const run = await prepared(startOfAutomation(workspace));
   const states: string[] = [];
   const admitting = requesting.transact(async transaction => {
     states.push((await admitStart(transaction, requesting, run)).state);
@@ -90,14 +90,14 @@ export async function another(workspace: RunningWorkspace) {
   return states[0];
 }
 
-/** What keeps a run out that was due at this instant, even where the runs of the workflow may overlap. */
-export async function keptOut({ pool, workflowId }: RunningWorkspace, dueAt: number) {
+/** What keeps a run out that was due at this instant, even where the runs of the automation may overlap. */
+export async function keptOut({ pool, automationId }: RunningWorkspace, dueAt: number) {
   const check = { overlap: true, now: await databaseNow(pool), dueAt };
-  const blocker = await postgresOccupancyStore(pool).blocker(workflowId, check);
+  const blocker = await postgresOccupancyStore(pool).blocker(automationId, check);
   return blocker && `${blocker.phase} ${String(blocker.generation)}`;
 }
 
-/** Resolves once another start of the workflow would be admitted, which it is at the latest with the next pass. */
+/** Resolves once another start of the automation would be admitted, which it is at the latest with the next pass. */
 export const isFree = (workspace: RunningWorkspace) => expect.poll(() => another(workspace), patience).toBe("admitted");
 
 /** Ask that the run be cancelled. */

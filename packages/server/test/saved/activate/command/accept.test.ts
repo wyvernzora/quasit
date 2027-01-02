@@ -7,7 +7,7 @@ import { acceptText, operationText, type SentOperation } from "../../../support/
 
 const value = "sk-live-0123456789";
 const schedule = { kind: "schedule", cron: "0 8 * * *" };
-const setWorkflow = { op: "setWorkflow", name: "daily", enabled: true, taskId: "t1", producer: schedule };
+const setAutomation = { op: "setAutomation", name: "daily", enabled: true, taskId: "t1", producer: schedule };
 const setConnection = {
   ...{ op: "setConnection", name: "mail", driver: "http", address: "https://mail.example.test/" },
   ...{ auth: { header: "Authorization", secret: "token", account: "billing" }, tools: ["request"] },
@@ -30,10 +30,10 @@ const refused = async (sent: SentOperation & Record<string, unknown>) => {
 
 it("accepts every kind of change, with an ID for each", async () => {
   const changes = [
-    setWorkflow,
-    { ...setWorkflow, workflowId: "w1", producer: { kind: "poll", taskId: "t2", everyMs: 60_000 }, setId: "a" },
-    { op: "switchWorkflow", workflowId: "w2", enabled: false },
-    { op: "removeWorkflow", workflowId: "w3" },
+    setAutomation,
+    { ...setAutomation, automationId: "w1", producer: { kind: "poll", taskId: "t2", everyMs: 60_000 }, setId: "a" },
+    { op: "switchAutomation", automationId: "w2", enabled: false },
+    { op: "removeAutomation", automationId: "w3" },
     setConnection,
     { op: "removeConnection", connectionId: "c1" },
     setSecret,
@@ -68,13 +68,13 @@ it("binds the command to all that its sender saw", async () => {
 
 it.each<[string, string, Record<string, unknown>]>([
   ["malformed", "/changes", { changes: [] }],
-  ["malformed", "/changes", { changes: Array.from({ length: 201 }, () => setWorkflow) }],
-  ["malformed", "/changes/0", { changes: [{ ...setWorkflow, closure: "x" }] }],
+  ["malformed", "/changes", { changes: Array.from({ length: 201 }, () => setAutomation) }],
+  ["malformed", "/changes/0", { changes: [{ ...setAutomation, closure: "x" }] }],
   [
     "malformed",
     "/changes/0/producer/everyMs",
     {
-      changes: [{ ...setWorkflow, producer: { kind: "poll", taskId: "t2", everyMs: 1500 } }],
+      changes: [{ ...setAutomation, producer: { kind: "poll", taskId: "t2", everyMs: 1500 } }],
     },
   ],
   ["malformed", "/changes/0/auth", { changes: [{ ...setConnection, auth: { header: "a", secret: "b" } }] }],
@@ -89,14 +89,14 @@ it.each<[string, string, Record<string, unknown>]>([
     "/changes/1",
     {
       changes: [
-        { op: "switchWorkflow", workflowId: "w", enabled: false },
-        { op: "removeWorkflow", workflowId: "w" },
+        { op: "switchAutomation", automationId: "w", enabled: false },
+        { op: "removeAutomation", automationId: "w" },
       ],
     },
   ],
   ["duplicate", "/changes/1", { changes: [setSecret, { op: "deleteSecret", name: "token" }] }],
   ["duplicate", "/changes/1", { changes: [setServer, setServer] }],
-  ["inexact_number", "/changes/0", { changes: [{ ...setWorkflow, input: { n: 2 ** 60 } }] }],
+  ["inexact_number", "/changes/0", { changes: [{ ...setAutomation, input: { n: 2 ** 60 } }] }],
   ["secret_name", "/changes/0/name", { changes: [{ ...setSecret, name: "my token" }] }],
   ["secret_value", "/changes/0/value", { changes: [{ ...setSecret, value: `${value}\n` }] }],
   ["secret_value", "/changes/0/value", { changes: [{ ...setSecret, value: "x".repeat(8193) }] }],

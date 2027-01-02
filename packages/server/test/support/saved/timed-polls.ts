@@ -7,7 +7,7 @@ import type { LogEntry } from "../../../src/server/log-sink.js";
 
 import type { PolledInstallation } from "./polling.js";
 
-/** Poll the workflow of an installation in time, as the server does that has the lock of its database. */
+/** Poll the automation of an installation in time, as the server does that has the lock of its database. */
 export async function timedPolls({ host }: PolledInstallation) {
   const log: LogEntry[] = [];
   let looks = 0;

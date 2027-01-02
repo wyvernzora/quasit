@@ -54,7 +54,7 @@ export interface InvokeOptions {
    * host held when the run started, which it then keeps open until the run has settled.
    */
   readonly sources?: readonly ToolSource[];
-  /** The workflow that starts this run, which its header records. */
+  /** The automation that starts this run, which its header records. */
   readonly workflow?: { readonly id: string; readonly name: string };
   /** What started this run, which its header records. The engine derives it from nothing else. */
   readonly origin?: RunOrigin;

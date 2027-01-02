@@ -46,7 +46,7 @@ export const clockId = id("b1");
 export const storeId = id("b2");
 const stored = privateTools.get("kv/get") ?? clock;
 
-/** What a task takes that a workflow starts. */
+/** What a task takes that an automation starts. */
 export const takingItems = {
   inputSchemaText: JSON.stringify({
     type: "object",
@@ -90,7 +90,7 @@ const edits = [
 ];
 const server = { op: "setServer", limits: {}, captureConversation: false, maxSessions: null };
 const daily = {
-  ...{ op: "setWorkflow", name: "daily", enabled: true, input: { tone: "kind" }, overlap: false },
+  ...{ op: "setAutomation", name: "daily", enabled: true, input: { tone: "kind" }, overlap: false },
   producer: { kind: "schedule", cron: "0 8 * * *", timezone: "UTC" },
 };
 
@@ -142,7 +142,7 @@ async function publishAll({ save, publish }: Workspace, { selections }: ReturnTy
 }
 
 /**
- * An installation with a workflow whose task sends mail, a task for failures, a source and one to test, all of it
+ * An installation with an automation whose task sends mail, a task for failures, a source and one to test, all of it
  * installed. What is queued is never executed.
  */
 export async function startingWorkspace(url: string, opening: Opening) {
@@ -171,7 +171,7 @@ export async function startingWorkspace(url: string, opening: Opening) {
   const checks = checksOf(workspace, contextOf);
   const { taskIds, ...published } = await publishAll(workspace, checks);
   const taskOf = (name: string) => taskIds[name] ?? id("");
-  const [workflowId = ""] = await installing(
+  const [automationId = ""] = await installing(
     { ...daily, taskId: taskOf("greet") },
     { ...server, failureTaskId: taskOf("told") },
   );
@@ -216,19 +216,19 @@ export async function startingWorkspace(url: string, opening: Opening) {
       prepared,
       installing,
       mailId,
-      workflowId,
+      automationId,
       taskOf,
     },
     ...published,
     checks,
     checked: { present },
-    setWorkflow: (given: Readonly<Record<string, unknown>>) =>
-      installing({ ...daily, workflowId, taskId: taskOf("greet"), ...given }),
+    setAutomation: (given: Readonly<Record<string, unknown>>) =>
+      installing({ ...daily, automationId, taskId: taskOf("greet"), ...given }),
     admit: (run: PreparedStart) => requesting.transact(transaction => admitStart(transaction, requesting, run)),
     /** What is there of runs, each as the library and the admission have it. */
     runs: async () => {
       const { rows } =
-        await pool.query(`SELECT run_id AS id, actor, workflow_id AS "workflowId", status.queue_name AS queue,
+        await pool.query(`SELECT run_id AS id, actor, workflow_id AS "automationId", status.queue_name AS queue,
           status.application_version AS epoch, status.attributes, status.status,
           (SELECT phase FROM quasit_workflow_occupancy WHERE execution_id = run_id) AS phase
         FROM quasit_run_admission LEFT JOIN dbos.workflow_status AS status ON workflow_uuid = run_id ORDER BY admitted_at`);

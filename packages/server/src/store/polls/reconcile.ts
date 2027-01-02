@@ -6,7 +6,7 @@ import type { Queryable } from "../queryable.js";
 import { applyDecision, instantAfter, release } from "./apply.js";
 import { lockPoll } from "./locked.js";
 
-/** Every poll that still occupies its workflow and that an earlier server reserved. */
+/** Every poll that still occupies its automation and that an earlier server reserved. */
 const findLeft = `SELECT attempt.decision_id AS id FROM quasit_workflow_occupancy AS occupied
 JOIN quasit_poll_attempt AS attempt ON attempt.decision_id = occupied.execution_id
 CROSS JOIN quasit_workspace AS workspace
@@ -42,9 +42,9 @@ async function letGo(session: Queryable, decisionId: string) {
 }
 
 /**
- * Let go of every workflow that a poll of an earlier server occupies. One that was not decided is interrupted, and what
- * was decided stays. Only for the server that holds the database lock and has called `takeInstallation`, which makes its
- * owner generation higher than that of every server before it, so that nothing of theirs can act any more.
+ * Let go of every automation that a poll of an earlier server occupies. One that was not decided is interrupted, and
+ * what was decided stays. Only for the server that holds the database lock and has called `takeInstallation`, which
+ * makes its owner generation higher than that of every server before it, so that nothing of theirs can act any more.
  *
  * Each poll has a transaction of its own. Made again, also after it failed or was cut off, it does what is left.
  */

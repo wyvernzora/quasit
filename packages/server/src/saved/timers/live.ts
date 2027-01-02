@@ -2,26 +2,26 @@ import { keepLooking } from "../../server/keep-looking.js";
 import type { Queryable } from "../../store/queryable.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
 import type { LogEntry } from "../../server/log-sink.js";
-import { decodeSettings, type SavedWorkflow } from "../activate/settings/form.js";
+import { decodeSettings, type SavedAutomation } from "../activate/settings/form.js";
 
 /** How soon what could not be decided or read is looked at again. */
 export const againMs = 1_000;
 /** Bounds what a clock that was set, a process that slept or a change that nobody told of can cost. */
 const longestPauseMs = 10_000;
 
-/** The workflows of an activation. */
-export interface LiveWorkflows {
-  readonly workflows: readonly SavedWorkflow[];
+/** The automations of an activation. */
+export interface LiveAutomations {
+  readonly automations: readonly SavedAutomation[];
 }
 
 /** Keeps what it read last. What an activation selects never changes, so that is read again only for another one. */
-export function readPerActivation<Live>(read: (live: LiveWorkflows) => Live) {
+export function readPerActivation<Live>(read: (live: LiveAutomations) => Live) {
   let last: { readonly activationId: string; readonly live: Live } | undefined;
   return async (db: Queryable, activationId: string): Promise<Live> => {
     if (last?.activationId !== activationId) {
       const { settingsId } = await activatedPair(db, activationId);
-      const { workflows } = decodeSettings(await settingsRow(db, settingsId));
-      last = { activationId, live: read({ workflows }) };
+      const { automations } = decodeSettings(await settingsRow(db, settingsId));
+      last = { activationId, live: read({ automations }) };
     }
     return last.live;
   };

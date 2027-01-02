@@ -12,8 +12,8 @@ const formVersion = 1;
 /** As much as the sandbox of a source lets out in one answer. */
 const maxBytes = 1_048_576;
 
-/** The row of a source of a workflow, which says itself whose evidence it has. */
-export type SourceKey = Record<"workflowId" | "sourceId", string>;
+/** The row of a source of an automation, which says itself whose evidence it has. */
+export type SourceKey = Record<"automationId" | "sourceId", string>;
 
 type SourceEvidence = Omit<StreamEvidence, keyof SourceKey>;
 
@@ -54,7 +54,7 @@ export function encodeStream(given: StreamEvidence) {
   return encode({ form: formVersion, ...stream } as Json);
 }
 
-export function decodeStream({ workflowId, sourceId }: SourceKey, bytes: Uint8Array): StreamEvidence {
+export function decodeStream({ automationId, sourceId }: SourceKey, bytes: Uint8Array): StreamEvidence {
   const { account, destination, sourceClosureDigest, format, contract, settingsDigest } = decode(bytes, isStream);
-  return { workflowId, sourceId, account, destination, sourceClosureDigest, format, contract, settingsDigest };
+  return { automationId, sourceId, account, destination, sourceClosureDigest, format, contract, settingsDigest };
 }

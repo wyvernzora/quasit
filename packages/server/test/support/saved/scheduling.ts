@@ -94,7 +94,7 @@ export function schedulesOf({ requesting }: StartingWorkspace, at: number | Cron
 
 /** What is stored of the slots of schedules. */
 export async function slotsOf({ pool }: Pick<StartingWorkspace, "pool">) {
-  const { rows } = await pool.query(`SELECT workflow_id AS "workflowId", last_slot::float8 AS at, disposition, reason
+  const { rows } = await pool.query(`SELECT workflow_id AS "automationId", last_slot::float8 AS at, disposition, reason
     FROM quasit_schedule_decision ORDER BY decided_at`);
-  return rows as { workflowId: string; at: number; disposition: string; reason: string | null }[];
+  return rows as { automationId: string; at: number; disposition: string; reason: string | null }[];
 }

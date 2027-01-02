@@ -58,7 +58,7 @@ withPostgres("the commit of a change of the settings", (url, databaseName) => {
     ]);
   });
 
-  it("locks the workspace, then the counters of workflows, of access and of secrets", async () => {
+  it("locks the workspace, then the counters of automations, of access and of secrets", async () => {
     const { operating, command } = await connected();
     const locked: string[] = [];
     const recording = watching(operating, statement => {

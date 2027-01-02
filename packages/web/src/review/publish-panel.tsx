@@ -30,13 +30,13 @@ const messagePrefill = ([first, ...others]: readonly ChangedRow[]) =>
   "Update " + (first && others.length === 0 ? first.name : String(others.length + 1) + " tasks");
 
 /**
- * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that the draft was saved again since,
- * how to publish, and why the last publish was refused or none can go by this review any more.
+ * The Publish panel, in a draft's dashed violet: which automations a publish reaches, that the draft was saved again
+ * since, how to publish, and why the last publish was refused or none can go by this review any more.
  */
 export function PublishPanel({ open, rows, names }: Props) {
   const { examined, refusal } = open;
   const say = useSay();
-  const workflows = examined?.view.workflows.changed.map(names.workflow);
+  const automations = examined?.view.automations.changed.map(names.automation);
   return (
     <Panel
       role="region"
@@ -45,19 +45,19 @@ export function PublishPanel({ open, rows, names }: Props) {
     >
       <PanelTitle>Publish</PanelTitle>
       <SettingsUnread />
-      {workflows && <span className="text-ink-2">{reachText(workflows)}</span>}
+      {automations && <span className="text-ink-2">{reachText(automations)}</span>}
       <NewerChanges open={open} />
       <PublishSteps
         blocked={blockedText(open)}
         prefill={messagePrefill(rows)}
-        onPublish={message => void publish({ message, tasks: rows.length, workflows: workflows ?? [], say })}
+        onPublish={message => void publish({ message, tasks: rows.length, automations: automations ?? [], say })}
       />
       {refusal && <RefusalBox refusal={refusal}>{refusal.needsReview && reviewAgain}</RefusalBox>}
     </Panel>
   );
 }
 
-/** Why workflows and connections are told by their IDs, if the settings that name them could not be read. */
+/** Why automations and connections are told by their IDs, if the settings that name them could not be read. */
 function SettingsUnread() {
   const { value, error } = settings.useSnapshot();
   return value || error === undefined ? null : (

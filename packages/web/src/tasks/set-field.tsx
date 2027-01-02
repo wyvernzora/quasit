@@ -17,7 +17,9 @@ const newOption = "/new";
 
 const look = control + " w-full max-w-[420px]";
 
-/** The field for the one set of a task or a workflow: one that is there, the default one or a new one by its name. */
+/**
+ * The field for the one set of a task or an automation: one that is there, the default one or a new one by its name.
+ */
 export function SetField({ name, value, error, onChange }: Props) {
   const isNew = "newName" in value;
   const choiceKey = isNew ? name + "-choice" : name;

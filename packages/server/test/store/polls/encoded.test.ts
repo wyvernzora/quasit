@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { decodeCursor, decodeStream, encodeCursor, encodeStream } from "../../../src/store/polls/encoded.js";
 import { stream } from "../../support/trigger-progress.js";
 
-const key = { workflowId: "other", sourceId: "another" };
+const key = { automationId: "other", sourceId: "another" };
 const bytesOf = (text: string) => Buffer.from(text);
 
 test("a cursor is stored as it was returned, a negative zero and the order of its keys included", () => {
@@ -13,7 +13,7 @@ test("a cursor is stored as it was returned, a negative zero and the order of it
   expect(encodeCursor(decodeCursor(bytes))).toEqual(bytes);
 });
 
-test("the evidence of a stream takes its workflow and its source from the row that it is in", () => {
+test("the evidence of a stream takes its automation and its source from the row that it is in", () => {
   const moved = decodeStream(key, encodeStream(stream));
   expect(moved).toEqual({ ...stream, ...key });
 });

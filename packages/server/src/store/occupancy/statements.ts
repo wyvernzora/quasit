@@ -1,4 +1,4 @@
-const segment = `workflow_id AS "workflowId", execution_kind AS kind, execution_id AS id, phase, generation,
+const segment = `workflow_id AS "automationId", execution_kind AS kind, execution_id AS id, phase, generation,
   start_at AS "startAt", end_at AS "endAt"`;
 
 export const openSegment = `INSERT INTO quasit_workflow_occupancy
@@ -51,8 +51,8 @@ ORDER BY generation DESC, array_position(ARRAY['poll', 'queued', 'running', 'dra
 const covers = (instant: string) => `(start_at <= ${instant} AND end_at > ${instant})`;
 
 /** An open segment blocks now even if the database's clock was set back to before its start. */
-const blockerOf = (workflow: string, overlap: string, isCovered: string, isAnother = "true") => `SELECT ${segment}
-FROM quasit_workflow_occupancy WHERE workflow_id = ${workflow} AND (phase <> 'running' OR NOT ${overlap})
+const blockerOf = (automation: string, overlap: string, isCovered: string, isAnother = "true") => `SELECT ${segment}
+FROM quasit_workflow_occupancy WHERE workflow_id = ${automation} AND (phase <> 'running' OR NOT ${overlap})
   AND (end_at IS NULL OR ${isCovered}) AND ${isAnother}
 ORDER BY start_at, execution_kind, execution_id, phase LIMIT 1`;
 
@@ -63,7 +63,7 @@ export const findBlocker = blockerOf(
   "NOT (execution_kind = 'poll' AND execution_id IS NOT DISTINCT FROM $5::text)",
 );
 
-/** What blocks each of many workflows now. */
+/** What blocks each of many automations now. */
 export const findBlockers = `SELECT found.* FROM unnest($1::text[], $2::boolean[]) AS asked (id, overlap)
 CROSS JOIN (SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now) AS instant
 CROSS JOIN LATERAL (${blockerOf("asked.id", "asked.overlap", covers("instant.now"))}) AS found`;

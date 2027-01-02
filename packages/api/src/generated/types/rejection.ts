@@ -14,7 +14,7 @@ import type { StartedBySettings } from './startedBySettings.js';
  */
 export interface Rejection {
   /**
-     * What is wrong. A review and a change of the settings tell of a workflow or of the
+     * What is wrong. A review and a change of the settings tell of an automation or of the
      * failure task:
      *
      * - `unknown_task`: there is no such task.
@@ -26,18 +26,18 @@ export interface Rejection {
      * - `no_grant`: the connection does not let tasks call the `tool`.
      * - `notices_refused`: the failure task takes no notice of a failure.
      * - `input_without_items`: the input of the task has no `items`.
-     * - `input_holds_items`: the workflow sets `items`, which only what starts it may do.
-     * - `input_refused`: the task does not take the input that the workflow sets.
-     * - `input_incomplete`: the workflow leaves out something that the task requires.
+     * - `input_holds_items`: the automation sets `items`, which only what starts it may do.
+     * - `input_refused`: the task does not take the input that the automation sets.
+     * - `input_incomplete`: the automation leaves out something that the task requires.
      * - `schedule_invalid`: the expression or the time zone is not valid, or never comes due.
      * - `source_without_items`: the output of the task that is polled has no list `items`.
      *
      * Only a change of the settings tells these:
      *
-     * - `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.
-     * - `workflow_name`: the workflow cannot be called so, as with a `/` in its name.
-     * - `workflow_set`: the set of the workflow is not there.
-     * - `workflow_name_taken`: another workflow of the same set has the name.
+     * - `unknown_automation`, `unknown_secret`: there is none to change, as with a connection.
+     * - `automation_name`: the automation cannot be called so, as with a `/` in its name.
+     * - `automation_set`: the set of the automation is not there.
+     * - `automation_name_taken`: another automation of the same set has the name.
      * - `connection_name_taken`: another connection has the name.
      * - `connection_refused`: its name, driver, address or header is not valid.
      * - `account_contradicted`: two connections name different accounts for one secret.
@@ -59,7 +59,7 @@ export interface Rejection {
   id?: string;
   /** The tool of the connection that may not be called. */
   tool?: string;
-  workflowId?: StartedBySettings | null;
+  automationId?: StartedBySettings | null;
   /** The place of the change that is at fault among those of the request. */
   change?: number;
 }

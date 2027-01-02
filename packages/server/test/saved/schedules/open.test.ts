@@ -7,7 +7,7 @@ import { UnknownCommitError } from "../../../dist/store/lock/decision.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { durableProcess } from "../../support/durable/child.js";
-import { isFree, startOfWorkflow } from "../../support/saved/occupying.js";
+import { isFree, startOfAutomation } from "../../support/saved/occupying.js";
 import { token } from "../../support/saved/operations.js";
 import { carryingOut, queued, runningWorkspace } from "../../support/saved/run-host.js";
 import {
@@ -29,16 +29,16 @@ const patience = { timeout: 20_000, interval: 20 };
 const cron = (text: string) => ({ producer: { kind: "schedule", cron: text, timezone: "UTC" } });
 
 /** The line of a slot for which a run was started. */
-const started = (workflow: string, at: number) => ({
-  ...{ level: "info", msg: "run started", workflow, at: new Date(at).toISOString() },
+const started = (automation: string, at: number) => ({
+  ...{ level: "info", msg: "run started", automation, at: new Date(at).toISOString() },
   runId: expect.any(String) as string,
 });
 
-/** Each has the line that the log is told of the slot, beside the workflow and the time, and what is stored of it. */
+/** Each has the line that the log is told of the slot, beside the automation and the time, and what is stored of it. */
 const hindrances = [
   {
     what: "is occupied",
-    happen: (workspace: StartingWorkspace) => queued(workspace, startOfWorkflow(workspace)),
+    happen: (workspace: StartingWorkspace) => queued(workspace, startOfAutomation(workspace)),
     line: { level: "info", msg: "tick skipped", reason: "busy" },
     stored: { disposition: "busy", reason: null },
   },
@@ -70,16 +70,16 @@ const hindrances = [
 const changes = [
   { what: "is set anew", before: cron(never), change: {}, isStarted: true },
   { what: "is switched on", before: { enabled: false }, change: {}, isStarted: true },
-  { what: "goes with its workflow", before: { overlap: true }, change: undefined, isStarted: false },
+  { what: "goes with its automation", before: { overlap: true }, change: undefined, isStarted: false },
 ];
 
-withPostgres("the schedules of saved workflows", (url, databaseName) => {
+withPostgres("the schedules of saved automations", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  it("start one run when a time comes, which is carried out and leaves its workflow free", async () => {
+  it("start one run when a time comes, which is carried out and leaves its automation free", async () => {
     const workspace = await runningWorkspace(url(), opening);
-    const { pool, setWorkflow, taskOf, workflowId } = workspace;
-    await setWorkflow({ taskId: taskOf("errand") });
+    const { pool, setAutomation, taskOf, automationId } = workspace;
+    await setAutomation({ taskId: taskOf("errand") });
     const { output } = await carryingOut(workspace);
     const at = secondsFromNow(3);
     const { log, looked } = schedulesOf(workspace, at);
@@ -87,7 +87,7 @@ withPostgres("the schedules of saved workflows", (url, databaseName) => {
     expect(log).toEqual([]);
 
     // Sooner than the longest pause would end.
-    await expect.poll(() => log, { ...patience, timeout: 6_000 }).toEqual([started(workflowId, at)]);
+    await expect.poll(() => log, { ...patience, timeout: 6_000 }).toEqual([started(automationId, at)]);
     const runId = String(log[0]?.runId);
     await expect(output(runId)).resolves.toMatchObject({ sent: {} });
     await isFree(workspace);
@@ -96,48 +96,50 @@ withPostgres("the schedules of saved workflows", (url, databaseName) => {
     expect(log).toHaveLength(1);
   });
 
-  it.each(hindrances)("start nothing for a workflow that $what", async ({ happen, age = 1, line, stored }) => {
+  it.each(hindrances)("start nothing for an automation that $what", async ({ happen, age = 1, line, stored }) => {
     const workspace = await startingWorkspace(url(), opening);
-    const { runs, workflowId } = workspace;
+    const { runs, automationId } = workspace;
     await happen(workspace);
     await setLongAgo(workspace);
     const before = await runs();
     const at = secondsFromNow(-age);
     const { log, looked } = schedulesOf(workspace, at);
     await looked();
-    await expect.poll(() => log, patience).toEqual([{ ...line, workflow: workflowId, at: new Date(at).toISOString() }]);
-    expect(await slotsOf(workspace)).toEqual(stored ? [{ workflowId, at, ...stored }] : []);
+    await expect
+      .poll(() => log, patience)
+      .toEqual([{ ...line, automation: automationId, at: new Date(at).toISOString() }]);
+    expect(await slotsOf(workspace)).toEqual(stored ? [{ automationId, at, ...stored }] : []);
     expect(await runs()).toEqual(before);
   });
 
   it.each(changes)("go by what is live when a schedule $what", async ({ before, change, isStarted }) => {
     const workspace = await startingWorkspace(url(), opening);
-    const { installing, setWorkflow, workflowId } = workspace;
-    await setWorkflow(before);
-    // The workflow that is to go would start before it does.
+    const { installing, setAutomation, automationId } = workspace;
+    await setAutomation(before);
+    // The automation that is to go would start before it does.
     await setLongAgo(workspace, isStarted);
     const at = secondsFromNow(-1);
     const { decisions: asked, log, looked } = schedulesOf(workspace, at);
     await looked();
     expect(asked()).toBe(0);
 
-    await (change ? setWorkflow(change) : installing({ op: "removeWorkflow", workflowId }));
+    await (change ? setAutomation(change) : installing({ op: "removeAutomation", automationId }));
     await setLongAgo(workspace);
     await looked();
-    await expect.poll(() => log, patience).toEqual(isStarted ? [started(workflowId, at)] : []);
+    await expect.poll(() => log, patience).toEqual(isStarted ? [started(automationId, at)] : []);
     expect(asked()).toBe(isStarted ? 1 : 0);
   });
 
   it("wait for a connection that is being installed, and not for each other", async () => {
     const workspace = await startingWorkspace(url(), opening);
-    const { change, installed, installing, requesting, taskOf, workflowId } = workspace;
-    const settings = { op: "setWorkflow", enabled: true, input: {}, overlap: false, ...cron("0 8 * * *") };
+    const { change, installed, installing, requesting, taskOf, automationId } = workspace;
+    const settings = { op: "setAutomation", enabled: true, input: {}, overlap: false, ...cron("0 8 * * *") };
     const sending = { ...settings, name: "sending", taskId: taskOf("greet") };
     const alone = { ...settings, name: "alone", taskId: taskOf("letters") };
     const [secondId = ""] = await installing(alone);
     // The slots are taken up in this order, so that the one that waits comes first.
-    const [waiting = "", other = ""] = [workflowId, secondId].sort();
-    await installing({ ...sending, workflowId: waiting }, { ...alone, name: "other", workflowId: other });
+    const [waiting = "", other = ""] = [automationId, secondId].sort();
+    await installing({ ...sending, automationId: waiting }, { ...alone, name: "other", automationId: other });
     await setLongAgo(workspace);
     await change([{ ...token, value: "second value" }]);
     let isAsked = 0;
@@ -155,7 +157,7 @@ withPostgres("the schedules of saved workflows", (url, databaseName) => {
     await expect.poll(() => log, patience).toEqual([started(other, at), started(waiting, at)]);
   });
 
-  it("take a time that came while an earlier one of the workflow was being decided", async () => {
+  it("take a time that came while an earlier one of the automation was being decided", async () => {
     const workspace = await startingWorkspace(url(), opening);
     await setLongAgo(workspace);
     const { reads, isPreparing, letGo } = holdingPreparation(workspace);
@@ -171,14 +173,14 @@ withPostgres("the schedules of saved workflows", (url, databaseName) => {
     await expect
       .poll(() => log, { ...patience, timeout: 5_000 })
       .toEqual([
-        { ...late, workflow: workspace.workflowId, at: new Date(at).toISOString() },
-        started(workspace.workflowId, next),
+        { ...late, automation: workspace.automationId, at: new Date(at).toISOString() },
+        started(workspace.automationId, next),
       ]);
   });
 
   it("start one run however often the database fails", async () => {
     const workspace = await startingWorkspace(url(), opening);
-    const { requesting, runs, workflowId } = workspace;
+    const { requesting, runs, automationId } = workspace;
     await setLongAgo(workspace);
     const failing = [ofLook, ofLook, ofPreparation];
     const reads: Queryable = {
@@ -205,7 +207,7 @@ withPostgres("the schedules of saved workflows", (url, databaseName) => {
     const at = secondsFromNow(-1);
     const { log } = schedulesOf(workspace, at, { reads, transact });
     const unread = { level: "error", msg: "schedules not read", code: "schedules_unavailable" };
-    await expect.poll(() => log, patience).toEqual([unread, started(workflowId, at)]);
+    await expect.poll(() => log, patience).toEqual([unread, started(automationId, at)]);
     expect([failing, asked]).toEqual([[], 4]);
     expect(await runs()).toHaveLength(1);
   });

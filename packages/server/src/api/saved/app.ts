@@ -25,7 +25,7 @@ import { settingsRoutes } from "./settings.js";
 import { sourceRoutes } from "./source.js";
 import { taskChangeRoutes } from "./task-changes.js";
 import { testResultRoutes } from "./test-result.js";
-import { workflowRoutes } from "./workflows.js";
+import { automationRoutes } from "./automations.js";
 import { toolRoutes } from "./tools.js";
 import { workspaceRoutes } from "./workspace.js";
 
@@ -59,7 +59,7 @@ export function savedApi(services: SavedServices): SavedApi {
     ...noticeRoutes(app, services),
     testResultRoutes(app, services),
     ...pollRoutes(app, services),
-    ...workflowRoutes(app, services),
+    ...automationRoutes(app, services),
     ...cursorRoutes(app, services),
   ];
   refuseOtherMethods(app, paths);

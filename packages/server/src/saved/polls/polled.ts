@@ -8,8 +8,8 @@ import { heldRows } from "../../store/saved/operations/authorities.js";
 import type { AuthorityKey } from "../../store/saved/operations/generations.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
 import { declaresItems } from "../../triggers/source.js";
-import { workflowState } from "../activate/effect/workflow.js";
-import { decodeSettings, type SavedProducer, type SavedWorkflow } from "../activate/settings/form.js";
+import { automationState } from "../activate/effect/automation.js";
+import { decodeSettings, type SavedProducer, type SavedAutomation } from "../activate/settings/form.js";
 import { authorityKeys } from "../admit/access.js";
 import type { ObjectId } from "../identity/ids.js";
 import type { TaskContract } from "../prepare/contract.js";
@@ -23,7 +23,7 @@ import { allowedTerms, situationUnder } from "../start/terms.js";
 
 import { evidenceOf } from "./evidence.js";
 
-/** What the source of a workflow is carried out by, once it is given its input. */
+/** What the source of an automation is carried out by, once it is given its input. */
 export interface PolledSource {
   readonly root: ObjectId;
   readonly settings: SourceProducer["settings"];
@@ -31,7 +31,7 @@ export interface PolledSource {
   readonly allowed: Omit<AllowedStart, "start" | "given">;
 }
 
-/** All of a workflow that polls that only another activation changes. */
+/** All of an automation that polls that only another activation changes. */
 interface Polled {
   readonly source: PolledSource;
   readonly live: Omit<LivePoll, "binding">;
@@ -44,10 +44,10 @@ interface Polled {
 }
 
 export type SourceProducer = Extract<SavedProducer, { readonly kind: "poll" }>;
-export type PollingWorkflow = SavedWorkflow & { readonly producer: SourceProducer };
+export type PollingAutomation = SavedAutomation & { readonly producer: SourceProducer };
 
-export const isPolling = (workflow: SavedWorkflow | undefined): workflow is PollingWorkflow =>
-  workflow?.producer.kind === "poll";
+export const isPolling = (automation: SavedAutomation | undefined): automation is PollingAutomation =>
+  automation?.producer.kind === "poll";
 
 function refusedAsNone(error: unknown) {
   if (error instanceof RefusedStart) {
@@ -56,8 +56,8 @@ function refusedAsNone(error: unknown) {
   throw error;
 }
 
-function livePoll(workflow: PollingWorkflow, source: PolledSource): Polled["live"] {
-  const { name, enabled, overlap, taskId: targetId, producer } = workflow;
+function livePoll(automation: PollingAutomation, source: PolledSource): Polled["live"] {
+  const { name, enabled, overlap, taskId: targetId, producer } = automation;
   return {
     ...{ sourceId: producer.taskId, targetId, name, enabled, overlap },
     evidence: evidenceOf(source.allowed.terms, source),
@@ -65,16 +65,20 @@ function livePoll(workflow: PollingWorkflow, source: PolledSource): Polled["live
 }
 
 /** What there is to poll under this activation. Nothing if the source has no terms or declares no items. */
-async function workedOut(admitting: Admitting, activationId: string, workflowId: string): Promise<Polled | undefined> {
+async function workedOut(
+  admitting: Admitting,
+  activationId: string,
+  automationId: string,
+): Promise<Polled | undefined> {
   const { reads } = admitting;
   const pair = await activatedPair(reads, activationId);
   const stored = await settingsRow(reads, pair.settingsId);
   const settings = decodeSettings(stored);
-  const workflow = settings.workflows.find(({ id }) => id === workflowId);
-  if (!isPolling(workflow)) {
+  const automation = settings.automations.find(({ id }) => id === automationId);
+  if (!isPolling(automation)) {
     return undefined;
   }
-  const { producer, taskId } = workflow;
+  const { producer, taskId } = automation;
   const root = producer.taskId as ObjectId;
   const basis = liveBasis(pair, root);
   const found = await allowedTerms(admitting, pair, settings, basis).catch(refusedAsNone);
@@ -85,27 +89,27 @@ async function workedOut(admitting: Admitting, activationId: string, workflowId:
   const allowed = { ...found, basis, settings: { id: stored.id, digest: stored.digest } };
   const source = { root, settings: producer.settings, contract, allowed };
   const situation = await situationUnder(admitting, pair.snapshotId, settings, [root, taskId]);
-  const { reach, given } = workflowState(situation, workflow);
+  const { reach, given } = automationState(situation, automation);
   return {
     source,
-    live: livePoll(workflow, source),
+    live: livePoll(automation, source),
     executed: [reach, given],
     counts: [root, taskId].flatMap(id => authorityKeys(situation, id)),
-    needs: { authorities: found.terms.authorities, ...needsOf({ ...found, given: { workflow } }) },
+    needs: { authorities: found.terms.authorities, ...needsOf({ ...found, given: { automation } }) },
   };
 }
 
 type Heads = Pick<WorkspaceHeads, "liveId" | "labelSeq">;
 
 /**
- * What a workflow that polls comes to, which is worked out ahead of a transaction, and in it only if something else is
- * live by then. What changes without an activation is looked at in the transaction. It locks the counts of access that
- * the two tasks have, in the order in which whoever changes them does, and nothing else.
+ * What an automation that polls comes to, which is worked out ahead of a transaction, and in it only if something else
+ * is live by then. What changes without an activation is looked at in the transaction. It locks the counts of access
+ * that the two tasks have, in the order in which whoever changes them does, and nothing else.
  */
-export function polledWorkflow(admitting: Admitting, workflowId: string) {
+export function polledAutomation(admitting: Admitting, automationId: string) {
   let known: (Heads & { readonly polled: Polled | undefined }) | undefined;
   const workOut = async (reads: Queryable, { liveId, labelSeq }: Heads) => {
-    known = { liveId, labelSeq, polled: await workedOut({ ...admitting, reads }, liveId, workflowId) };
+    known = { liveId, labelSeq, polled: await workedOut({ ...admitting, reads }, liveId, automationId) };
     return known.polled;
   };
   const present: Present = async (session, { activationId }) => {
@@ -128,7 +132,7 @@ export function polledWorkflow(admitting: Admitting, workflowId: string) {
     /** That of what the last transaction went by. */
     source: () => {
       if (!known?.polled) {
-        throw new QuasitError(codes.internal, "A poll was reserved of a workflow that has none");
+        throw new QuasitError(codes.internal, "A poll was reserved of an automation that has none");
       }
       return known.polled.source;
     },
@@ -142,4 +146,4 @@ export function polledWorkflow(admitting: Admitting, workflowId: string) {
   };
 }
 
-export type PolledWorkflow = ReturnType<typeof polledWorkflow>;
+export type PolledAutomation = ReturnType<typeof polledAutomation>;

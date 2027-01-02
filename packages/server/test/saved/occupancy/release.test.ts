@@ -9,7 +9,7 @@ import {
   keptOut,
   libraryRow,
   segmentsOf,
-  startOfWorkflow,
+  startOfAutomation,
   waiting,
 } from "../../support/saved/occupying.js";
 import { carryingOut, launched, queued } from "../../support/saved/run-host.js";
@@ -20,7 +20,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const digest = "UPDATE quasit_run_admission SET digest = repeat('0', 64) WHERE run_id = $1";
 const ofAnother = "UPDATE dbos.workflow_status SET application_version = 'another' WHERE workflow_uuid = $1";
 
-withPostgres("a workflow whose runs may not overlap", (url, databaseName) => {
+withPostgres("an automation whose runs may not overlap", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
   it("has no other run from when one is queued until it has ended", async () => {
@@ -38,7 +38,7 @@ withPostgres("a workflow whose runs may not overlap", (url, databaseName) => {
     expect(others).toEqual([]);
     expect([waited, ran]).toMatchObject([{ phase: "queued" }, { phase: "running", startAt: waited?.endAt }]);
     expect(ran?.endAt).toBeGreaterThanOrEqual((await libraryRow(workspace, runId))?.endedAt ?? NaN);
-    const [next] = await segmentsOf(workspace, await queued(workspace, startOfWorkflow(workspace)));
+    const [next] = await segmentsOf(workspace, await queued(workspace, startOfAutomation(workspace)));
     expect(next?.startAt).toBeGreaterThanOrEqual(ran?.endAt ?? Infinity);
   });
 

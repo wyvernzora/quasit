@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { Queryable } from "../../store/queryable.js";
 import { selectCode } from "../../store/saved/draft/heads.js";
-import { lockGenerations, type WorkflowMove } from "../../store/saved/operations/generations.js";
+import { lockGenerations, type AutomationMove } from "../../store/saved/operations/generations.js";
 import { heldSecrets } from "../../store/saved/operations/live.js";
 import { appendReviewed } from "../../store/saved/operations/write.js";
 import { finishCommand, startCommand } from "../../store/saved/receipts/store.js";
@@ -21,8 +21,8 @@ import {
 /** What was found out before the decision that makes the reviewed code live, and the number and the ID it is to have. */
 export interface ReadyPublication {
   readonly read: ReadBasis;
-  readonly moves: readonly WorkflowMove[];
-  /** The names of the secrets that there were when the workflows were judged. */
+  readonly moves: readonly AutomationMove[];
+  /** The names of the secrets that there were when the automations were judged. */
   readonly held: readonly string[];
   readonly seq: bigint;
   readonly activationId: string;
@@ -40,9 +40,9 @@ function resultOf({ heads, review, read }: ReadySelection, { seq, activationId }
 }
 
 /**
- * Make the reviewed code live in one transaction that holds the workspace and then the counters of workflows. The
- * judgement of the workflows is not made again. It rests on the two snapshots and the settings, which never change, on
- * which activation is live and on the context, which `selectReviewed` compares, and on which secrets there are. Once
+ * Make the reviewed code live in one transaction that holds the workspace and then the counters of automations. The
+ * judgement of the automations is not made again. It rests on the two snapshots and the settings, which never change,
+ * on which activation is live and on the context, which `selectReviewed` compares, and on which secrets there are. Once
  * the receipt is written, whatever fails has to reject, so that all is rolled back with it.
  */
 export async function commitReviewed(
@@ -60,7 +60,7 @@ export async function commitReviewed(
   if (!isDeepStrictEqual(await heldSecrets(session), ready.held)) {
     return { state: "conflict", requestId, reason: "context", heads };
   }
-  const generations = await lockGenerations(session, { workflows: ready.moves, authorities: [], secrets: [] });
+  const generations = await lockGenerations(session, { automations: ready.moves, authorities: [], secrets: [] });
   const result = resultOf(selection, ready);
   const started = await startCommand(session, publishing.receiptKey, receipt);
   if (started.status !== "started") {

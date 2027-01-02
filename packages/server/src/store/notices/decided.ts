@@ -12,8 +12,8 @@ type FailureFacts =
       readonly kind: "run";
       readonly failedTaskId: string;
       readonly task: string;
-      /** The workflow that started the run, by its ID and its name. Both are null if none did. */
-      readonly workflowId: string | null;
+      /** The automation that started the run, by its ID and its name. Both are null if none did. */
+      readonly automationId: string | null;
       readonly name: string | null;
     }
   | {
@@ -50,7 +50,7 @@ export interface StoredNotice {
 }
 
 const readFailure = `SELECT kind, subject, episode, reason, occurred_at AS "occurredAt",
-  failed_task_id AS "failedTaskId", task, source, workflow_id AS "workflowId", name,
+  failed_task_id AS "failedTaskId", task, source, workflow_id AS "automationId", name,
   kind = 'run' AND EXISTS (SELECT FROM quasit_notice WHERE run_id = event.subject) AS "isNotification"
 FROM quasit_failure_event AS event WHERE (kind, subject, episode) = ($1, $2, $3::bigint)`;
 

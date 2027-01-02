@@ -15,7 +15,7 @@ import { TaskTable } from "./table.js";
 
 const usages: readonly { readonly value: Usage; readonly label: string }[] = [
   { value: "all", label: "All tasks" },
-  { value: "started", label: "Started by a workflow" },
+  { value: "started", label: "Started by an automation" },
   { value: "called", label: "Called by another task" },
   { value: "unused", label: "Unused" },
 ];
@@ -23,7 +23,7 @@ const usages: readonly { readonly value: Usage; readonly label: string }[] = [
 const field =
   "min-h-[34px] min-w-0 rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
 
-interface Listed extends Pick<Props, "marks" | "areWorkflowsRead" | "isUsed"> {
+interface Listed extends Pick<Props, "marks" | "areAutomationsRead" | "isUsed"> {
   readonly rows: readonly TaskRow[];
   /** The address of the set that they are narrowed to. */
   readonly address: string | undefined;
@@ -78,8 +78,9 @@ function Listed({ rows, address, isUsed, onDeleted, ...table }: Listed) {
 const setActions = ({ setId, name }: SetLabel, given: Pick<Parameters<typeof SetActions>[0], "isUsed" | "onDeleted">) =>
   setId !== null && <SetActions key={setId} set={{ setId, name }} {...given} />;
 
-/** Whether it can be told which tasks are used so. What another task calls is known without the workflows. */
-const isKnown = (usage: Usage, areWorkflowsRead: boolean) => areWorkflowsRead || usage === "all" || usage === "called";
+/** Whether it can be told which tasks are used so. What another task calls is known without the automations. */
+const isKnown = (usage: Usage, areAutomationsRead: boolean) =>
+  areAutomationsRead || usage === "all" || usage === "called";
 
 const noTasks = "The workspace has no tasks.";
 
@@ -87,10 +88,12 @@ const noTasks = "The workspace has no tasks.";
 function tasksUsed(
   rows: readonly TaskRow[],
   { usage, set }: { readonly usage: Usage; readonly set: SetLabel | undefined },
-  table: Pick<Listed, "marks" | "areWorkflowsRead">,
+  table: Pick<Listed, "marks" | "areAutomationsRead">,
 ) {
-  if (!isKnown(usage, table.areWorkflowsRead)) {
-    return <Note title="The workflows are not read yet">Nothing tells until then which tasks a workflow starts.</Note>;
+  if (!isKnown(usage, table.areAutomationsRead)) {
+    return (
+      <Note title="The automations are not read yet">Nothing tells until then which tasks an automation starts.</Note>
+    );
   }
   const shown = rows.filter(row => shows(row, usage));
   return shown.length === 0 ? (
@@ -129,9 +132,9 @@ interface Props {
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
   /** The address of the set that the list is narrowed to, none for all tasks. */
   readonly set: string | undefined;
-  /** Whether the workflows that start each were read. */
-  readonly areWorkflowsRead: boolean;
-  /** Whether a published task or a workflow is in a set, or can be as long as either is not read. */
+  /** Whether the automations that start each were read. */
+  readonly areAutomationsRead: boolean;
+  /** Whether a published task or an automation is in a set, or can be as long as either is not read. */
   readonly isUsed: (set: SetLabel) => boolean;
 }
 

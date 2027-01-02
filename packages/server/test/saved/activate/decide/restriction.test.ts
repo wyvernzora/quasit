@@ -2,19 +2,19 @@ import { expect, test } from "vitest";
 
 import { findingsOf } from "../../../../src/saved/activate/decide/restriction.js";
 import type { SavedServer, SavedSettings } from "../../../../src/saved/activate/settings/form.js";
-import { httpConnection, scheduledWorkflow, settingsOf } from "../../../support/saved/operating.js";
+import { httpConnection, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
 
 const auth = { header: "authorization", secret: "token", account: "team" };
 const mail = httpConnection("mail", { auth, tools: ["read", "send"] });
-const morning = scheduledWorkflow("w1", "report");
-const noon = scheduledWorkflow("w2", "report", { enabled: false });
+const morning = scheduledAutomation("w1", "report");
+const noon = scheduledAutomation("w2", "report", { enabled: false });
 const server: Partial<SavedServer> = {
   limits: { maxToolCalls: 10 },
   captureConversation: true,
   maxSessions: 4,
   failureTaskId: "f",
 };
-const before = settingsOf({ workflows: [morning, noon], connections: [mail], server });
+const before = settingsOf({ automations: [morning, noon], connections: [mail], server });
 
 interface Given extends Partial<Omit<SavedSettings, "server">> {
   readonly server?: Partial<SavedServer>;
@@ -36,7 +36,7 @@ function findings({ set = {}, server: changed, held = ["token"], was, ...given }
 const off = { ...morning, enabled: false };
 
 test.each<[string, Given, string]>([
-  ["a workflow that is switched off", { workflows: [off, noon] }, "workflow_disabled"],
+  ["an automation that is switched off", { automations: [off, noon] }, "workflow_disabled"],
   ["a lower limit", { server: { limits: { maxToolCalls: 9 } } }, "server_narrowed"],
   ["fewer sessions", { server: { maxSessions: 1 } }, "server_narrowed"],
   ["conversations that are not kept", { server: { captureConversation: false } }, "server_narrowed"],
@@ -56,9 +56,9 @@ test.each<[string, Given, string]>([
   ["a tool in the place of another", { connections: [{ ...mail, tools: ["read", "drop"] }] }, "connection"],
   ["all tools", { connections: [{ ...mail, tools: "all" }] }, "connection"],
   ["a new connection", { connections: [mail, httpConnection("other")] }, "connection"],
-  ["a workflow that is switched on beside one off", { workflows: [off, { ...noon, enabled: true }] }, "workflow"],
-  ["another task while it is switched off", { workflows: [{ ...off, taskId: "other" }, noon] }, "workflow"],
-  ["a workflow that is off but another", { workflows: [morning, { ...noon, input: { all: true } }] }, "workflow"],
+  ["an automation that is switched on beside one off", { automations: [off, { ...noon, enabled: true }] }, "workflow"],
+  ["another task while it is switched off", { automations: [{ ...off, taskId: "other" }, noon] }, "workflow"],
+  ["an automation that is off but another", { automations: [morning, { ...noon, input: { all: true } }] }, "workflow"],
   ["a value of no known account", { set: { token: null } }, "secret"],
   ["a value for a name that no connection has", { set: { other: "team" } }, "secret"],
   ["a value where it was deleted", { held: [], set: { token: "team" } }, "secret"],

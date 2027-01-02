@@ -52,7 +52,7 @@ const readHolders = `SELECT conrelid::regclass::text AS "table", attname AS "col
 async function heldEvidence(workspace: RecheckWorkspace) {
   const { first, aloneId, promptedId, admitted, rowsOf, pool } = workspace;
   await insertAdmission(pool, {
-    ...{ id: "live", digest: "0".repeat(64), selectors: await admitted(), workflowId: null, actor: "ann" },
+    ...{ id: "live", digest: "0".repeat(64), selectors: await admitted(), automationId: null, actor: "ann" },
     admittedAt: 1,
   });
   const test = await preparedTest(workspace, first.snapshotId, aloneId);

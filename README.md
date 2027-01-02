@@ -1,6 +1,6 @@
 # Quasit
 
-Quasit is a workflow engine for workflows written as code, built to replace an n8n instance. The server keeps the tasks, each with its source and its input and output schemas, and the settings: the connections to external systems and the workflows that start any of the tasks. A task is a tool with a contract, and it composes other tools by calling them.
+Quasit is an engine for automations written as code, built to replace an n8n instance. The server keeps the tasks, each with its source and its input and output schemas, and the settings: the connections to external systems and the automations that start any of the tasks. A task is a tool with a contract, and it composes other tools by calling them.
 
 A driver runs each tool. The `typescript` and `inference` task drivers run the saved tasks. The `http` and `mcp` connection drivers publish what an external system offers. The engine validates every call against its contract, enforces limits and records every call of a run in a trace. The server starts runs from its triggers, an HTTP API and a web page, and keeps all of it in Postgres.
 
@@ -34,7 +34,7 @@ export QUASIT_ENCRYPTION_KEY="$(cat ~/quasit.key)"
 node packages/server/dist/main.js serve --api-port 8081
 ```
 
-Once it logs `ready`, open the [web page](packages/web/README.md) at `http://127.0.0.1:8081/ui/`. It writes, tests and publishes tasks, changes the workflows and connections, and shows the runs. The port is on 127.0.0.1 only, and nothing asks for a login there.
+Once it logs `ready`, open the [web page](packages/web/README.md) at `http://127.0.0.1:8081/ui/`. It writes, tests and publishes tasks, changes the automations and connections, and shows the runs. The port is on 127.0.0.1 only, and nothing asks for a login there.
 
 An inference task also needs the credentials of a model provider, such as `OPENAI_API_KEY`. The [server](packages/server/README.md#run-the-server) describes the other options and variables.
 

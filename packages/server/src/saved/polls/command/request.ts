@@ -14,7 +14,7 @@ import type { Polls } from "../timed.js";
 import type { PollCommand } from "./accept.js";
 import { encodePollResult, recordedPoll } from "./result.js";
 
-/** What a request to poll is carried out with. Whoever may start the workflow may have it polled. */
+/** What a request to poll is carried out with. Whoever may start the automation may have it polled. */
 export interface PollRequesting extends Pick<Requesting, "transact" | "receiptKey" | "mayStart"> {
   readonly polls: Pick<Polls, "poll">;
 }
@@ -29,7 +29,7 @@ async function storeReceipt(session: Queryable, receiptKey: Uint8Array, receipt:
 
 /** What the receipts say of the command, or the receipt to store if it can be carried out. It locks the workspace. */
 async function askReceipts(session: Queryable, { receiptKey, mayStart }: PollRequesting, command: PollCommand) {
-  const start = { kind: "workflow", workflowId: command.workflowId } as const;
+  const start = { kind: "automation", automationId: command.automationId } as const;
   const found = await lookUp(session, { receiptKey, mayPublish: (...asked) => mayStart(...asked, start) }, command);
   switch (found.status) {
     case "unseen":
@@ -67,12 +67,12 @@ export async function requestPoll(requesting: PollRequesting, command: PollComma
   if (earlier.state !== "unseen") {
     return earlier;
   }
-  const { workflowId, origin, request, receipt } = command;
+  const { automationId, origin, request, receipt } = command;
   const decisionId = randomUUID();
   const { begun } = requesting.polls.poll({
-    ...{ decisionId, workflowId, origin, actor: receipt.principal },
+    ...{ decisionId, automationId, origin, actor: receipt.principal },
     actionGeneration: BigInt(request.actionGeneration),
     reserve: reserveBy(requesting, command),
   });
-  return (await begun) ?? { state: "recorded", poll: { id: decisionId, workflowId, disposition: "running" } };
+  return (await begun) ?? { state: "recorded", poll: { id: decisionId, automationId, disposition: "running" } };
 }

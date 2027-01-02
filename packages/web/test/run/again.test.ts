@@ -20,7 +20,7 @@ test("run again sends the input of the run's root under its task, and says that 
 
 test("a run that no person started says who did, and cannot be run again", () => {
   const rows: readonly (readonly [Partial<SavedRun>, string])[] = [
-    [{ origin: "trigger", workflow: { id: "w", name: "triage" } }, "This one was started by triage."],
+    [{ origin: "trigger", automation: { id: "w", name: "triage" } }, "This one was started by triage."],
     [{ origin: "failure" }, "This one was started by Quasit."],
     [{ origin: "trigger" }, "It is not known who started this one."],
   ];

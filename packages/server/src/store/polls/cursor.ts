@@ -21,7 +21,7 @@ interface CursorRow {
 
 /** How far the source was read, or nothing if no poll of it was ever reserved. */
 export async function readCursor(session: Queryable, key: SourceKey): Promise<Progress | undefined> {
-  const { rows } = await guarded(session.query(readProgress, [key.workflowId, key.sourceId]));
+  const { rows } = await guarded(session.query(readProgress, [key.automationId, key.sourceId]));
   const [row] = rows as CursorRow[];
   if (!row) {
     return undefined;
@@ -30,7 +30,7 @@ export async function readCursor(session: Queryable, key: SourceKey): Promise<Pr
   return row.cursor ? { ...bound, cursor: decodeCursor(row.cursor) } : bound;
 }
 
-const readAll = `SELECT workflow_id AS "workflowId", source_id AS "sourceId", revision, stream,
+const readAll = `SELECT workflow_id AS "automationId", source_id AS "sourceId", revision, stream,
   cursor IS NOT NULL AS "hasCursor" FROM quasit_cursor
 WHERE (workflow_id, source_id) IN (SELECT * FROM unnest($1::text[], $2::text[]))`;
 
@@ -39,15 +39,15 @@ interface BindingRow extends SourceKey, Pick<CursorRow, "revision" | "stream"> {
 }
 
 /**
- * How far each of these sources was read, by its workflow. In place of a cursor there is null, and the cursor itself is
- * not read: it may be what nobody but the source is to see.
+ * How far each of these sources was read, by its automation. In place of a cursor there is null, and the cursor itself
+ * is not read: it may be what nobody but the source is to see.
  */
 export async function readBindings(db: Queryable, keys: readonly SourceKey[]): Promise<ReadonlyMap<string, Progress>> {
-  const values = [keys.map(({ workflowId }) => workflowId), keys.map(({ sourceId }) => sourceId)];
+  const values = [keys.map(({ automationId }) => automationId), keys.map(({ sourceId }) => sourceId)];
   const { rows } = await guarded(db.query(readAll, values));
   return new Map(
     (rows as BindingRow[]).map(({ revision, stream, hasCursor, ...key }) => [
-      key.workflowId,
+      key.automationId,
       { stream: decodeStream(key, stream), revision: BigInt(revision), ...(hasCursor && { cursor: null }) },
     ]),
   );
@@ -56,11 +56,11 @@ export async function readBindings(db: Queryable, keys: readonly SourceKey[]): P
 /** Bind a source without a cursor to the stream, which the activation gave the evidence of. */
 export async function bindCursor(
   session: Queryable,
-  { workflowId, sourceId }: SourceKey,
+  { automationId, sourceId }: SourceKey,
   { stream, revision }: Progress,
   activationId: string,
 ) {
-  const values = [workflowId, sourceId, String(revision), activationId, encodeStream(stream)];
+  const values = [automationId, sourceId, String(revision), activationId, encodeStream(stream)];
   await guarded(session.query(bindProgress, values));
 }
 
@@ -72,11 +72,11 @@ WHERE workflow_id = $1 AND source_id = $2`;
 /** Store when a poll ended, and the cursor if it returned one. */
 export async function advanceCursor(
   session: Queryable,
-  { workflowId, sourceId }: SourceKey,
+  { automationId, sourceId }: SourceKey,
   polledAt: number,
   cursor: Uint8Array | undefined,
 ) {
-  await guarded(session.query(advanceProgress, [workflowId, sourceId, polledAt, cursor]));
+  await guarded(session.query(advanceProgress, [automationId, sourceId, polledAt, cursor]));
 }
 
 const rebindProgress = `UPDATE quasit_cursor SET revision = $3, activation_id = $4, stream = $5,
@@ -86,10 +86,10 @@ WHERE workflow_id = $1 AND source_id = $2`;
 /** Bind a source to the stream with the cursor that it has or without one, as its progress says. */
 export async function rebindCursor(
   session: Queryable,
-  { workflowId, sourceId }: SourceKey,
+  { automationId, sourceId }: SourceKey,
   { stream, revision, cursor }: Progress,
   activationId: string,
 ) {
-  const values = [workflowId, sourceId, String(revision), activationId, encodeStream(stream), cursor !== undefined];
+  const values = [automationId, sourceId, String(revision), activationId, encodeStream(stream), cursor !== undefined];
   await guarded(session.query(rebindProgress, values));
 }

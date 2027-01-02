@@ -50,7 +50,7 @@ async function listed(via: Sender, activationId?: string) {
   return new Map(tasks.map(({ taskId, name, setId }) => [taskId, { name, setId }]));
 }
 
-it("goes on with a run, a workflow and a caller while their task gets another name and another set", async () => {
+it("goes on with a run, an automation and a caller while their task gets another name and another set", async () => {
   const { via } = await openedServer((await ownDatabase()).url);
   const mail = await mailServer();
   await changed(via, [
@@ -59,9 +59,9 @@ it("goes on with a run, a workflow and a caller while their task gets another na
   await saved(via, [calling("letters/tell", "mail/send"), calling("caller", "letters/tell")]);
   await published(via);
   const taskId = taskIdOf("letters/tell");
-  const workflow = { name: "daily", enabled: true, taskId, producer: { kind: "schedule", cron: "@yearly" } };
-  const { result } = await changed(via, [{ op: "setWorkflow", ...workflow, setId: setIdOf("letters") }]);
-  const start = { kind: "workflow", workflowId: there(result.created[0]) } as const;
+  const automation = { name: "daily", enabled: true, taskId, producer: { kind: "schedule", cron: "@yearly" } };
+  const { result } = await changed(via, [{ op: "setAutomation", ...automation, setId: setIdOf("letters") }]);
+  const start = { kind: "automation", automationId: there(result.created[0]) } as const;
 
   const before = (await readWorkspace({ via })).heads;
   mail.meanwhile(() =>
@@ -87,7 +87,7 @@ it("goes on with a run, a workflow and a caller while their task gets another na
   await saved(via, [{ op: "renameSet", setId: setIdOf("letters"), name: "mail" }]);
   const { sets } = await readWorkspace({ via });
   expect(sets.find(({ setId }) => setId === setIdOf("letters"))?.name).toBe("mail");
-  expect((await readLiveSettings({ via })).workflows).toMatchObject([{ setId: setIdOf("letters") }]);
+  expect((await readLiveSettings({ via })).automations).toMatchObject([{ setId: setIdOf("letters") }]);
 });
 
 it("runs each of two tasks that have one name once a rollback brought the first of them back", async () => {

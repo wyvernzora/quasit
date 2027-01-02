@@ -13,7 +13,10 @@ interface Props {
   readonly none?: { readonly title: string; readonly text: string };
 }
 
-const noMatch = { title: "No runs match these filters", text: "Change a filter, or wait for a workflow to start one." };
+const noMatch = {
+  title: "No runs match these filters",
+  text: "Change a filter, or wait for an automation to start one.",
+};
 
 const noneSoFar = { title: "None of the newest runs match", text: "An older one can." };
 

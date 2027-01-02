@@ -6,18 +6,18 @@ interface Published {
   readonly version: string | undefined;
   readonly isLive: boolean;
   readonly tasks: number;
-  readonly workflows: readonly string[];
+  readonly automations: readonly string[];
 }
 
 /**
- * The toast after a publication: its version, how many tasks it changed, and the workflows that run it from now on, or
- * that another was published since. A change of the settings meanwhile leaves the same version live.
+ * The toast after a publication: its version, how many tasks it changed, and the automations that run it from now on,
+ * or that another was published since. A change of the settings meanwhile leaves the same version live.
  */
-export function publishedText({ version, isLive, tasks, workflows }: Published) {
+export function publishedText({ version, isLive, tasks, automations }: Published) {
   if (version === undefined) {
     return `Published: ${counted(tasks, "task")}.`;
   }
-  const forWhom = workflows.length > 0 ? " for " + workflows.join(", ") : "";
+  const forWhom = automations.length > 0 ? " for " + automations.join(", ") : "";
   return (
     `Published version ${version}: ${counted(tasks, "task")}. ` +
     (isLive ? `It is the live version now${forWhom}.` : "Another version was published since.")

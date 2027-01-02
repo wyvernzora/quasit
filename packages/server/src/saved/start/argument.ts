@@ -108,7 +108,7 @@ export const bodyOf = (
 ): SavedRunBody => ({
   selectors: selectorsOf(epoch, allowed),
   authorities: allowed.terms.authorities.toSorted(authorityOrder),
-  workflow: allowed.given.workflow?.id ?? null,
+  workflow: allowed.given.automation?.id ?? null,
   start: allowed.given.start,
   input: acceptedInput(allowed.situation, allowed.given),
   limits: allowed.terms.limits,

@@ -1,14 +1,14 @@
 import type { Queryable } from "../queryable.js";
 
 /**
- * How far each source of a workflow was read, and every poll that was reserved, until it is old.
+ * How far each source of an automation was read, and every poll that was reserved, until it is old.
  *
  * A cursor belongs to the stream that its row is bound to, by the activation whose settings and tasks gave the evidence
  * of it. A cursor that is NULL is none, and one that holds an encoded null is the null that a source returned. The
  * revision goes up with every change but that of last_poll_at.
  *
- * A poll without a disposition is undecided, and a workflow has one at most. That one is decided does not say that
- * nothing of it runs any more: only its segment in quasit_workflow_occupancy says that it still holds the workflow.
+ * A poll without a disposition is undecided, and an automation has one at most. That one is decided does not say that
+ * nothing of it runs any more: only its segment in quasit_workflow_occupancy says that it still holds the automation.
  * Whoever asked for one has a receipt, whose ID goes with the receipt and whose epoch stays. The ID of the run that an
  * admitted one started stays when the run is gone.
  */

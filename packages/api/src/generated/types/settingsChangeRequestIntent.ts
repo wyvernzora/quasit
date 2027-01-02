@@ -8,6 +8,6 @@
  */
 
 /**
- * `configure` may not break a workflow that works. `restrict` may only take away, which asks no server and can leave workflows blocked.
+ * `configure` may not break an automation that works. `restrict` may only take away, which asks no server and can leave automations blocked.
  */
 export type SettingsChangeRequestIntent = 'configure' | 'restrict';

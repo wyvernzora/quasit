@@ -28,9 +28,9 @@ withPostgres("the lookup of a command", (url, databaseName) => {
   /** An installation with a save and a start that were both carried out, and how each was answered. */
   async function withCommands() {
     const workspace = await apiOfStarts(url(), opening);
-    const { via, stamp, workflowId } = workspace;
+    const { via, stamp, automationId } = workspace;
     const { draftSeq, codeSeq } = (await readWorkspace({ via })).heads;
-    const started = await requestRun({ ...(await stamp()), start: { kind: "workflow", workflowId } }, { via });
+    const started = await requestRun({ ...(await stamp()), start: { kind: "automation", automationId } }, { via });
     const saved = await saveDraft(
       {
         ...{ ...(await stamp()), draftSeq, codeSeq, versions: [] },
@@ -49,10 +49,10 @@ withPostgres("the lookup of a command", (url, databaseName) => {
   }
 
   it("answers as the command itself was, also once something newer is live", async () => {
-    const { via, started, saved, runs, installing, workflowId } = await withCommands();
+    const { via, started, saved, runs, installing, automationId } = await withCommands();
     expect(await lookupReceipt({ requestId: saved.requestId }, { via })).toEqual(saved);
     expect(await lookupReceipt({ requestId: started.requestId }, { via })).toEqual({ ...started, heads: saved.heads });
-    await installing({ op: "removeWorkflow", workflowId });
+    await installing({ op: "removeAutomation", automationId });
     const { heads } = await readWorkspace({ via });
     expect(heads.liveId).not.toBe(saved.heads.liveId);
     for (const answer of [started, saved]) {
@@ -78,7 +78,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
   });
 
   it("tells of each other command as the command was answered, to whoever may still send it", async () => {
-    const { via, viaOf, services, stamp, stores, workflowId } = await withCommands();
+    const { via, viaOf, services, stamp, stores, automationId } = await withCommands();
     const never = () => Promise.resolve(false);
     const unpublishing = { reviewing: { ...services.reviewing, mayPublish: never } };
     const review = { operation: "publication" as const, requestId: (await stamp()).requestId, caseIds: [] };
@@ -93,7 +93,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
     const change = async () => {
       const { heads, ownerGeneration } = await readLiveSettings({ via });
       const seen = { ...(await stamp()), ownerGeneration, liveId: heads.liveId };
-      const changes = [{ op: "switchWorkflow" as const, workflowId, enabled: false }];
+      const changes = [{ op: "switchAutomation" as const, automationId, enabled: false }];
       return changeSettings({ ...seen, intent: "restrict", changes }, { via });
     };
     await stores.decide(({ db }) => storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal"));

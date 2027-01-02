@@ -33,7 +33,7 @@ function bodyFor(poll: Poll) {
     root,
     origin: originOf(poll),
     start: { kind: "request" },
-    workflow: null,
+    automation: null,
     actor: null,
     input,
   } as const;

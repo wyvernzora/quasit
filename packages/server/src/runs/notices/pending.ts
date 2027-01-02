@@ -12,10 +12,10 @@ const keyText = ({ kind, subject, episode }: FailureKey) => JSON.stringify([kind
 const idNames: Partial<Record<FailureKey["kind"], string>> = { run: "runId", connection: "connectionId" };
 
 /** What the log says of a failure: the ID of what failed, and what is told of it. */
-const namesOf = ({ kind, subject, reason, task, workflowId }: PendingFailure): LogEntry => ({
+const namesOf = ({ kind, subject, reason, task, automationId }: PendingFailure): LogEntry => ({
   kind: toldKind(kind),
-  ...(workflowId !== null && { workflowId }),
-  [idNames[kind] ?? "workflowId"]: subject,
+  ...(automationId !== null && { automationId }),
+  [idNames[kind] ?? "automationId"]: subject,
   ...(task !== null && { task }),
   reason,
 });

@@ -4,15 +4,15 @@ import { filterStatuses } from "../runs/status.js";
 import type { Route } from "./hashes.js";
 
 /**
- * The runs: the list, with `?workflow=<id>` and `?status=<status>` narrowing it to a workflow's runs and to a status
- * the list offers, or a run by `/<runId>` and one of its calls by `/<invocationId>`.
+ * The runs: the list, with `?automation=<id>` and `?status=<status>` narrowing it to an automation's runs and to a
+ * status the list offers, or a run by `/<runId>` and one of its calls by `/<invocationId>`.
  */
 export function runsRoute(first: string | undefined, second: string | undefined, query: string | undefined): Route {
   const params = new URLSearchParams(query);
-  const workflow = params.get("workflow");
+  const automation = params.get("automation");
   const status = filterStatuses.find(each => each === params.get("status"));
   if (!first) {
-    return { view: "runs", ...(workflow && { workflow }), ...(status && { status }) };
+    return { view: "runs", ...(automation && { automation }), ...(status && { status }) };
   }
   return { view: "runs", runId: first, invocationId: second === "" ? undefined : second };
 }

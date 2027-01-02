@@ -1,10 +1,10 @@
 import type { LiveSettings } from "@quasit/api/internal";
 
 import { settings } from "../../saved/settings.js";
-import { sameJson } from "../../workflow/config/conflict.js";
-import { changeEntry } from "../../workflows/change/entry.js";
-import type { Fault } from "../../workflows/change/faults.js";
-import { endOf, type SaveEnd } from "../../workflows/change/save-end.js";
+import { sameJson } from "../../automation/config/conflict.js";
+import { changeEntry } from "../../automations/change/entry.js";
+import type { Fault } from "../../automations/change/faults.js";
+import { endOf, type SaveEnd } from "../../automations/change/save-end.js";
 import type { LiveConnection } from "../entries.js";
 
 import { changesOf, type ConnectionForm, type FormErrors, formErrors, type FormField, madeOf } from "./form.js";

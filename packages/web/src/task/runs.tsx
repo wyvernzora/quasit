@@ -12,11 +12,11 @@ interface Props {
 
 /** A task's Runs tab: the runs list's filters with the task locked, and the runs they let through, newest first. */
 export function TaskRuns({ filters, onChange, list }: Props) {
-  const workflows = settings.useSnapshot().value?.workflows ?? [];
-  const choices = workflows.map(({ workflowId, name }) => ({ id: workflowId, name }));
+  const automations = settings.useSnapshot().value?.automations ?? [];
+  const choices = automations.map(({ automationId, name }) => ({ id: automationId, name }));
   return (
     <>
-      <RunFilterBar filters={filters} onChange={onChange} workflows={choices} />
+      <RunFilterBar filters={filters} onChange={onChange} automations={choices} />
       <RunListSection list={list} />
     </>
   );

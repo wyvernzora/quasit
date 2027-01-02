@@ -25,7 +25,7 @@ export interface Editing {
  * The object `stored` becomes with `edits`, and the errors that keep it from being written, each under `key` and
  * the field's name, or under `key` for the whole JSON text. A property no edit names is kept exactly as stored, and
  * no edit leaves a stored `undefined` as it was. Once the object is edited, or `fresh`, written from the form for a new
- * workflow or task, a required field it lacks is written as it shows, a checkbox `false` and a text empty.
+ * automation or task, a required field it lacks is written as it shows, a checkbox `false` and a text empty.
  */
 export function edited(stored: Stored, { edits, fields: newest, key, fresh }: Editing) {
   if (edits && "text" in edits) {

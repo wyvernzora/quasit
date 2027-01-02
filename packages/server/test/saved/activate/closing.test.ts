@@ -13,7 +13,7 @@ const renewed = [{ ...token, value: "second value" }];
 const open = { ...mail, name: "open", auth: null, tools: ["send", "read"] };
 /** Switched off, and of a task that is not there. */
 const nightly = {
-  ...{ op: "setWorkflow", name: "nightly", enabled: false, taskId: "nobody" },
+  ...{ op: "setAutomation", name: "nightly", enabled: false, taskId: "nobody" },
   producer: { kind: "schedule", cron: "0 8 * * *" },
 };
 const server = { op: "setServer", captureConversation: false, maxSessions: null, failureTaskId: null } as const;
@@ -22,21 +22,21 @@ const limits = { maxDepth: 3, timeoutMs: 5 };
 withPostgres("the gates of a change of the settings", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  /** All that there are gates for: two connections, one of which needs the secret, a workflow and the server. */
+  /** All that there are gates for: two connections, one of which needs the secret, an automation and the server. */
   async function connected() {
     const workspace = await operatingWorkspace(url(), opening);
     const { result } = completed(await workspace.change([mail, open, nightly, { ...server, limits }, token]));
-    const [mailId = "", openId = "", workflowId = ""] = madeBy(result);
+    const [mailId = "", openId = "", automationId = ""] = madeBy(result);
     const secured = gateIds.connection(mailId);
-    const others = [gateIds.connection(openId), gateIds.workflow(workflowId), gateIds.server];
-    // Whether the workflow could start anything is not asked here.
+    const others = [gateIds.connection(openId), gateIds.automation(automationId), gateIds.server];
+    // Whether the automation could start anything is not asked here.
     expect(await workspace.installed()).toEqual([secured, ...others]);
     const ready = () => [secured, ...others].filter(workspace.isReady);
-    return { ...workspace, openId, workflowId, secured, others, ready };
+    return { ...workspace, openId, automationId, secured, others, ready };
   }
 
   it("close what is affected, and nothing else, before the transaction that changes it begins", async () => {
-    const { operating, command, change, session, openId, workflowId, secured, others, ready, installed } =
+    const { operating, command, change, session, openId, automationId, secured, others, ready, installed } =
       await connected();
     const readyAtBegin: string[][] = [];
     const query = session.query.bind(session) as (...sent: unknown[]) => unknown;
@@ -59,16 +59,16 @@ withPostgres("the gates of a change of the settings", (url, databaseName) => {
     expect(ready()).toEqual(others);
     expect(await installed()).toEqual([secured]);
     expect(ready()).toEqual([secured, ...others]);
-    const another = { ...nightly, workflowId, producer: { kind: "schedule", cron: "0 9 * * *" } };
+    const another = { ...nightly, automationId, producer: { kind: "schedule", cron: "0 9 * * *" } };
     completed(await change([another, { ...server, limits: {} }]));
     expect(ready()).toEqual([secured, gateIds.connection(openId)]);
   });
 
   it("stay shut for what is gone", async () => {
-    const { change, openId, workflowId, secured, ready, installed } = await connected();
+    const { change, openId, automationId, secured, ready, installed } = await connected();
     const gone = [
       { op: "deleteSecret", name: "token" },
-      { op: "removeWorkflow", workflowId },
+      { op: "removeAutomation", automationId },
     ];
     completed(await change(gone, "restrict"));
     expect(await installed()).toEqual([]);

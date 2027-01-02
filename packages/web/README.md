@@ -25,7 +25,7 @@ corepack pnpm --filter @quasit/web dev
 The page is a console: a sidebar and a header on one dark surface, and the screen in view in a
 rounded container inset from the window's edge, which scrolls on its own. The sidebar names the
 product and lists one link per screen, each with its icon: **Dashboard** (`#dashboard`),
-**Notifications** (`#notifications`), **Workflows** (`#workflows`), **Tasks** (`#tasks`), **Runs**
+**Notifications** (`#notifications`), **Automations** (`#automations`), **Tasks** (`#tasks`), **Runs**
 (`#runs`), **Connections** (`#connections`) and **Settings** (`#settings`). The one in view is marked
 as the current page; being links, they also open in a new tab. Notifications carries a count of what
 needs attention, the [notifications](#notifications) screen's failed runs and problems, and none when
@@ -41,7 +41,7 @@ its box.
 
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Any
-other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications, the draft's review and the settings are drawn only while
+other address opens the runs. The runs, the tasks, the automations and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications, the draft's review and the settings are drawn only while
 shown, the notifications' filter being in the address and their runs in what the sidebar's count
 reads.
 Every request the page sends, a write as much as a read, fails when no whole answer has come in 70
@@ -159,7 +159,7 @@ is not saved.
 
 The left column has these panels:
 
-- **Publish** names the workflows that do something else once this is published, and has the button,
+- **Publish** names the automations that do something else once this is published, and has the button,
   off with why: until the check has ended, from a check that could not be read until one is, while
   something stands against the changes, and while something is not accepted.
 - **Changed tasks** has each task that changes, or of which a case does, by name, with a link to its
@@ -167,7 +167,7 @@ The left column has these panels:
   live was published says so, as in "Called support/triage when the live version was published." That is no
   change, so there is nothing to accept for it.
 - **Check** says "Check passed: no errors in" what changes, or how many errors there are, with a line
-  for each, for each task that cannot be used and for each workflow that could not start any more,
+  for each, for each task that cannot be used and for each automation that could not start any more,
   with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
   5 and 10 seconds, and then the panel says so with **Check again**; it is never told as a check that
   failed. The review is opened with no cases to run. Where the check finds a fault in saved test cases,
@@ -187,7 +187,7 @@ removed one those that it had, once it is opened. With more than three such task
 open. What is compared are the versions that the examination names and no others. The page reads
 them once and keeps them with the review, so a later save changes nothing of what is shown. Where
 the draft had another version before one was read, the panel says so and compares nothing.
-**Called by** lists the tasks that stay as they are and call one that changes, and the workflows that
+**Called by** lists the tasks that stay as they are and call one that changes, and the automations that
 could not start before either, which keep nobody from publishing.
 
 A review ends: with its time, which the server counts, with a change of the settings, of a secret, of
@@ -204,7 +204,7 @@ off while it is blank, and **Cancel** or Escape goes back. It is sent as the
 close, holds the page still. The address can still move, as with the browser's Back, and a refusal
 then brings the page back to `#draft`.
 
-- Done: a toast names the version, how many tasks it changed and the workflows that it is live for, or
+- Done: a toast names the version, how many tasks it changed and the automations that it is live for, or
   says that another version was published since.
 - Refused: the panel says why under **Publish refused**, with **Review again** where only that helps.
 - Not known: after the command was looked up and sent again in vain, the dialog says that the server
@@ -237,20 +237,20 @@ on a page that is read.
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Server       | It holds all runs. The row says why and what ends that, and stays until the server is started again.                                                                                                                                                                      | Nothing                                                                                 |
 | Connection   | The live settings tell that it cannot be used. Whether its service answers is not asked.                                                                                                                                                                                  | Its page                                                                                |
-| Workflow     | It is on, and something blocks it, its source failed the last time or waits for somebody to choose where it goes on, its source found what does not fit its task, or the last time of its schedule was refused today. What is `closed` opens by itself and is no problem. | The connection or the task at fault if the first reason names one, or its Configuration |
+| Automation   | It is on, and something blocks it, its source failed the last time or waits for somebody to choose where it goes on, its source found what does not fit its task, or the last time of its schedule was refused today. What is `closed` opens by itself and is no problem. | The connection or the task at fault if the first reason names one, or its Configuration |
 | Failure task | It cannot be told of failures that wait. One row for all, with what to repair.                                                                                                                                                                                            | The connections, or the failure task if one is set                                      |
 
 A time of a schedule that was refused started no run, so its row says which time that was and why: what the
 run would be given does not fit its task, or something that it needs was not there. It cannot be marked as
 seen, and goes with the next time of the schedule or the day. What a source found while something was not
-there is offered again by itself, so that is not listed. The server tells the first 20 blockers of a
-workflow, and the row how many more there are.
+there is offered again by itself, so that is not listed. The server tells the first 20 blockers of an
+automation, and the row how many more there are.
 
-What is listed comes from the live settings, `GET /v2/workflows/state` and the first page of
+What is listed comes from the live settings, `GET /v2/automations/state` and the first page of
 `GET /v2/notices`, and the names from the live tasks. The settings and the tasks are read when others are
 live. The runs, the states and the notices are read when the page loads, when the screen is opened, and once
 a minute, by the poll of the workspace. The states are also read with the next poll once others are live, and
-while a workflow waits for what can pass by itself. Nothing is read while the page is hidden: what is due then is
+while an automation waits for what can pass by itself. Nothing is read while the page is hidden: what is due then is
 read once it is shown. So a failure that could not be told can stay for a minute after what kept it was
 repaired. The sidebar's count and the header's
 button go by the same reads. Each read that fails is told with **Try again** and keeps what it answered
@@ -258,7 +258,7 @@ before: its rows stay listed, as do those of the other reads, but with no row le
 since the sentence for nothing to attend to would speak for the read that failed.
 
 A run's row shows its short ID and the task's whole name, how it failed, when it started after the name of
-its workflow, if it has one, and **Open run** with its short ID. How it failed is told by the list for a run
+its automation, if it has one, and **Open run** with its short ID. How it failed is told by the list for a run
 that was interrupted or stopped. For any other it is read from the run, only for the rows shown and once
 while the page is loaded: the call that failed first and its error, or what the run's page says of its end. The
 server reads two runs at once for everybody, so they are read one after the other, and one that it is too
@@ -279,10 +279,10 @@ The runs screen, `#runs`, only reads: opening a run never runs anything. It goes
 [API of saved tasks](#saved-tasks). The figures and the chart of a period do not yet, so they are not
 on it.
 
-The filters, **Workflow** (each workflow of the live settings by name), **Task** (each live task),
+The filters, **Automation** (each automation of the live settings by name), **Task** (each live task),
 **Status** and **Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent
-to `GET /v2/runs` as `workflow`, `taskId`, `status`, `test` and `origin`; By hand is
-`origin=request` with `test=false`. The address `#runs?workflow=<id>` sets the Workflow filter
+to `GET /v2/runs` as `automation`, `taskId`, `status`, `test` and `origin`; By hand is
+`origin=request` with `test=false`. The address `#runs?automation=<id>` sets the Automation filter
 alone, and `#runs?status=<status>` the Status filter, one or both; changing a filter leaves that
 address. A name or an ID that is not live any more stays among the choices while it is the one
 chosen.
@@ -293,7 +293,7 @@ linking to its page, who started it, when it got its turn ("Today 09:13:58", "Ye
 "24 Dec 07:00:00", or "Queued today …" for one that has not, or never did, or was cancelled, of which
 it is not kept), and how long it took from then ("… so far" while it goes on, a dash for a run of
 which its turn or its end has no time). Who
-started it is the workflow by name, linking to the workflows; **Test**; **By hand**, with the workflow
+started it is the automation by name, linking to the automations; **Test**; **By hand**, with the automation
 when one is named; **Told about a failure** for the server's failure task; or **Not known**. A failed
 run's row is tinted. With no run to show the table reads **No runs match these filters**.
 
@@ -312,7 +312,7 @@ A run's page is `#runs/<runId>`, with the selected call as `#runs/<runId>/<path>
 run, so a reload and the browser's back and forward keep it; without a call the first is selected. A
 run that is not over is read again every 2 seconds, and so is one whose tasks could not be read in
 time. For a run that is not there, or not any more, the page says so and stops asking. The header shows
-the short ID and the status, and under it the task, who started it ("started by <workflow>", "started
+the short ID and the status, and under it the task, who started it ("started by <automation>", "started
 by hand", "a test", "told about a failure"), when, and how long it took. Under the header is what the
 status does not tell: that the run was stopped at its time limit, why it did nothing, that it ended or
 was stopped before its first call, or that it is not known what became of one of its calls. A run that
@@ -342,7 +342,7 @@ of the task or the tool, a chip if it is not known whether the call changed
 something, the status word, how long it took, the output in brief or how it failed, and a bar of when
 it ran in the run. When a tool answered is not recorded, so its row has no duration. The tree is one
 tab stop: Up, Down, Home and End move and select. Under it a line says why the calls are not all that
-the run did, if they are not, and a note says why a run that a workflow or the server started cannot
+the run did, if they are not, and a note says why a run that an automation or the server started cannot
 be run again.
 
 The selected call's panel shows its name and status, how it failed, and whether its effect is not
@@ -357,12 +357,12 @@ it recorded. After these come the conversation of an inference call, or why ther
 and a line if something of the call is missing. A turn that the model was asked for again is in the
 conversation once, with its last answer.
 
-## Workflows
+## Automations
 
-The workflows screen, `#workflows`, lists the workflows of the live settings by their names, from
+The automations screen, `#automations`, lists the automations of the live settings by their names, from
 `GET /v2/settings` with the published tasks, beside the same **Sets** panel as that of the [tasks](#tasks).
-The panel lists here only the sets that a workflow is in. `#workflows?set=<ID>` narrows the list to one
-set. Without workflows a note says so. Each has a row: its switch, its
+The panel lists here only the sets that an automation is in. `#automations?set=<ID>` narrows the list to one
+set. Without automations a note says so. Each has a row: its switch, its
 name linking to its page, its task's name linking to the task, the trigger in words
 ("polls support/claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
 of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. One that
@@ -370,13 +370,13 @@ polls says there that it runs only on the items it polls, so nobody can run it w
 stands for what could not be read, or is not read yet. The newest runs are read again every three
 seconds while the screen is shown.
 
-Under the name of a workflow that is on and that something blocks stands **Cannot run** with the first
+Under the name of an automation that is on and that something blocks stands **Cannot run** with the first
 reason. Its page has all reasons, each once and with a link to where it is repaired: the connection or the task
 at fault, or else its **Configuration**. The page of one that is switched off says **Cannot be switched on** in
 its place. What is `closed` opens by itself and is no reason.
 
-Under what starts a workflow on a schedule, and under its name on its page, stands when that is next, in the
-browser's time zone: "Next: 13:00" today, "Next: Mon 4 Jan 07:00" later. It is not there while the workflow
+Under what starts an automation on a schedule, and under its name on its page, stands when that is next, in the
+browser's time zone: "Next: 13:00" today, "Next: Mon 4 Jan 07:00" later. It is not there while the automation
 cannot run or is switched off, or the server holds all runs. That it does, why, and what ends it stand over
 the list and on each page then, in the words of the notification.
 
@@ -384,13 +384,13 @@ Both go by the same read as the [notifications](#notifications), and the reasons
 in the [draft's review](#draft-review). When that read fails, both screens say so with **Try again**,
 and the reasons and next times go if something else went live since.
 
-The switch sends one `switchWorkflow` for that workflow alone. Before it is switched on, the console
+The switch sends one `switchAutomation` for that automation alone. Before it is switched on, the console
 says what it will do and asks. That names the published tasks, so until they are read the switch waits, and
-says why in a toast when it is pressed. A workflow that changed on the server since it was asked about is not
+says why in a toast when it is pressed. An automation that changed on the server since it was asked about is not
 switched on, and where only something else of the settings changed the switch is sent again.
-**Run once now** starts the workflow's task with its input, switched on or not. What applies at once
+**Run once now** starts the automation's task with its input, switched on or not. What applies at once
 says what came of it in a toast, with the server's reasons where it refuses.
-Where the workflow is no more as it was shown, the toast of a run names no task and no input. When nobody
+Where the automation is no more as it was shown, the toast of a run names no task and no input. When nobody
 can tell what came of a switch or of a run, the question or else the row says so until the user asks again
 or leaves it.
 
@@ -400,18 +400,18 @@ does not close while the pointer is over it or the keyboard focus is inside it, 
 seconds once both have left. A screen reader is told each toast once, and the text stays for it after
 the toast closes.
 
-A workflow's page, `#workflows/<id>`, has its name, its switch and **Run once now**. Its tab is part of
+An automation's page, `#automations/<id>`, has its name, its switch and **Run once now**. Its tab is part of
 the address (`/runs`, `/config` or `/code`).
 
-- **Runs** charts the workflow's runs of the last 24 hours per hour, with the day's runs and
+- **Runs** charts the automation's runs of the last 24 hours per hour, with the day's runs and
   failures under the chart and the time of the failure when there was only one, and lists its runs
   as the runs screen does. The tab's count is the day's runs.
-- **Configuration** is its [form](#a-workflows-form).
-- **Code** shows the source of the published task, read only, which other workflows start the same
+- **Configuration** is its [form](#an-automations-form).
+- **Code** shows the source of the published task, read only, which other automations start the same
   task, and **Open task to edit**, which opens the task.
 
-Once the source that a workflow polls has changed, it is not asked until somebody chooses where it goes on.
-A note above the tabs then says what changed, also of a workflow that is switched off:
+Once the source that an automation polls has changed, it is not asked until somebody chooses where it goes on.
+A note above the tabs then says what changed, also of an automation that is switched off:
 
 - **Start anew** has the next poll ask the source as if it were the first. What that gives is up to the
   source, so items that already ran can come again.
@@ -424,28 +424,28 @@ rests on changed since, it is not applied, a toast says so, and the note shows h
 applied, the note goes, and its notification too. The note comes up within some seconds of a change, as it
 goes by the same read as the [notifications](#notifications).
 
-### A workflow's form
+### An automation's form
 
-**New workflow** opens an empty form at `#workflows/new`, or one for the task of `?task=<ID>`; a task that
+**New automation** opens an empty form at `#automations/new`, or one for the task of `?task=<ID>`; a task that
 is not published is named and none is chosen. The form has the name, the set, the published task to start, a schedule
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
 field for each property where the task's schema can be drawn so, and are one JSON text otherwise. A text that
 the task requires is marked **Empty** while it is, and can be saved so, as the schema allows it.
 
-- The set is chosen [as for a task](#new-task). A new one is created first, and stays if the workflow is then
-  refused. A new workflow starts in the set of the task it
+- The set is chosen [as for a task](#new-task). A new one is created first, and stays if the automation is then
+  refused. A new automation starts in the set of the task it
   is opened for, and in the default set otherwise.
-- Whether a workflow is on and its overlap the form does not show, and a save keeps them as they are by
-  then. A new workflow is on. Before a save of one that is on, the form says what it will do and
+- Whether an automation is on and its overlap the form does not show, and a save keeps them as they are by
+  then. A new automation is on. Before a save of one that is on, the form says what it will do and
   asks.
-- What was typed for a saved workflow stays when its tab or page is left, until it is saved, the server's
-  version is loaded, or another workflow is typed in. A new one's is dropped with its page. Of a workflow
+- What was typed for a saved automation stays when its tab or page is left, until it is saved, the server's
+  version is loaded, or another automation is typed in. A new one's is dropped with its page. Of an automation
   that is deleted elsewhere it stays to be read, without a save, until **Drop what was typed**.
 - What was typed in the fields of a task stays in those fields when the task is published anew, and is saved
   as it was typed. A note offers to drop it for the new fields.
 - A save goes as [a connection's](#connections) does, and a conflict, a refusal or a lost answer is told in the
   same way. One that was switched on since the form showed it off is not saved until it is asked for again.
-- **Delete** asks first. A workflow that changed since is not deleted but asked about again. Its runs and its
+- **Delete** asks first. An automation that changed since is not deleted but asked about again. Its runs and its
   task stay.
 
 ## Tasks
@@ -459,20 +459,20 @@ tasks are in it. Choosing one narrows the table, and is part of the address as
 `#tasks?set=<ID>`, without an ID for the default set, so the address stays right when the set is renamed.
 With the ID of a set that is not there, the list says "No such set". In the list, on its own page and with its files
 a task is called by its name alone. The other screens call it `<set>/<name>`. **Show**
-narrows further: to the tasks that a workflow starts or polls, those that another task calls, or the
-unused ones. The task that is told about failures is never unused. Until the workflows are read, neither
+narrows further: to the tasks that an automation starts or polls, those that another task calls, or the
+unused ones. The task that is told about failures is never unused. Until the automations are read, neither
 those that one starts nor the unused ones can be told, and the screen says so.
 
 The table has a row for each task: its name, a link to its page, over its description; its set; its
-kind, **TypeScript** or **Prompt**; the live workflows that start it, and those that poll it, marked
+kind, **TypeScript** or **Prompt**; the live automations that start it, and those that poll it, marked
 "(polls)", or **Told about failures**; and the tasks that are granted it. While the Draft differs from
 what is live, **Last changed** marks a task that is not live "In draft" and one that is another version
 there "Changed in draft".
 
 While the table is narrowed to a set other than **Default**, **Rename set** and, if nothing is in the
 set, **Delete set** stand beside its name. **Rename set** opens a [dialog](#renaming) with the name. **Delete
-set** asks nothing, since nothing is lost, and then shows all tasks. It is not offered for a set that a
-workflow or a task that is only live is in, nor until the workflows and what is live are read. What came
+set** asks nothing, since nothing is lost, and then shows all tasks. It is not offered for a set that an
+automation or a task that is only live is in, nor until the automations and what is live are read. What came
 into the set meanwhile has the server refuse it, which a toast says.
 
 ### New task
@@ -507,7 +507,7 @@ beside the button.
 ### A task's page
 
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
-**Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
+**Runs** or **Automations**. Any other opens Overview. An open page stays with its task when that is
 [renamed](#renaming). The header has **Rename**, the kind, whether the Draft changes the task, and the
 description with a pencil
 to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
@@ -527,8 +527,8 @@ which nobody knows what came, the page does not guess whose change the Draft the
 nothing differs. Another task saved elsewhere, another name of this one, or a publication, changes
 nothing that is typed.
 
-- **Overview** has three columns. **Started by** lists the workflows, the failure settings and the
-  tasks that start the task, with **New workflow** under them. **May call** has a box for each connection,
+- **Overview** has three columns. **Started by** lists the automations, the failure settings and the
+  tasks that start the task, with **New automation** under them. **May call** has a box for each connection,
   each set of called tasks and the built-in tools, if the task is granted anything of it. A box says how
   much that is, as "12 read, 3 write" once the connection told its tools, and is amber with what is wrong:
   what does not exist, a broken connection, a pinned text that is no JSON, or what the check found. A
@@ -552,7 +552,7 @@ nothing that is typed.
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip and beside the
   [test panel](#the-test-panel).
-- **Runs** and **Workflows** are the tables of the [runs](#runs) and the [workflows](#workflows),
+- **Runs** and **Automations** are the tables of the [runs](#runs) and the [automations](#automations),
   narrowed to the task.
 
 What the check of the Draft finds stands at its field, and for the code at its line too, only while it
@@ -563,7 +563,7 @@ one can say that the last check was not of it, and **Check** then checks the who
 
 Not on the page for now, and to come back with a later change: the tab **History**; a control for each limit;
 **Grant to a task**, which grants this one to others; the revert of a task; that the code never calls a grant; and
-that a workflow is broken.
+that an automation is broken.
 
 ### The test panel
 
@@ -663,7 +663,7 @@ a query or a fragment, a name that breaks the server's rule, one that is the nam
 scheme, host or port than the secret was given for, until the secret is typed again.
 
 - A save sends the connection and the secret typed in one request, by `changeEntry` in
-  `workflows/change/`. The secret is kept under the name that the connection gives it or else its own.
+  `automations/change/`. The secret is kept under the name that the connection gives it or else its own.
 - Where the connection changed since the drawer opened, nothing is sent, and the drawer shows both versions
   with **Load the server's version**. Where it is by now just what the form makes of it, it is saved. Where
   anything else changed, or the server was started again, the change is looked at anew and sent again as
@@ -674,7 +674,7 @@ scheme, host or port than the secret was given for, until the secret is typed ag
 - The secret typed stays in its field until it is saved or the drawer is closed or left, so that no later
   save leaves it out unnoticed. It is in no store, log or address, and no table shows it.
 - Each refusal stands at its field, the first of which takes the focus, or by the buttons. One because
-  of workflows that are switched on and would break names them all, as the change is taken once they
+  of automations that are switched on and would break names them all, as the change is taken once they
   are switched off, and gives the first reason. If nobody knows what came of a save, the drawer offers
   to ask again or to leave it. Once the drawer is left, it is given up, with its request, and a toast
   says that it is not known whether it was saved.
@@ -683,7 +683,7 @@ A connection's page, `#connections/<id>`, or its name in place of the ID, has it
 **Edit** and **Delete**, its details and its tools: each with whether its server claims that it only reads,
 the tasks that call it, and its input and output in brief, three levels deep, eight properties each and 160
 characters, each cut marked `…`. A broken one has a panel that says why, offers **Set the secret** where
-that helps, names the workflows whose task or source it affects, and has **Check again**. **Delete** is
+that helps, names the automations whose task or source it affects, and has **Check again**. **Delete** is
 refused while a live task calls one of its tools. Otherwise it asks first, and removes the connection in
 one request with its secret, unless another connection sends that too. One that changed since is not
 deleted but asked about again.

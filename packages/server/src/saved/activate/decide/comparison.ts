@@ -27,14 +27,18 @@ const rejected = (...rejections: Rejection[]) => ({ rejections });
 
 const idsIn = (changes: readonly OperationChange[]) =>
   changes.flatMap(change => {
-    const id = "workflowId" in change ? change.workflowId : "connectionId" in change ? change.connectionId : undefined;
+    const id =
+      "automationId" in change ? change.automationId : "connectionId" in change ? change.connectionId : undefined;
     return id === undefined ? [] : [id];
   });
 
-/** A fault with what it can be about, as text. Whether a workflow is on or what a connection grants is no part of that. */
-function withSubjects({ workflows, connections }: SavedSettings, faults: readonly SettingsFault[]) {
+/**
+ * A fault with what it can be about, as text. Whether an automation is on or what a connection grants is no part of
+ * that.
+ */
+function withSubjects({ automations, connections }: SavedSettings, faults: readonly SettingsFault[]) {
   const subjects: Record<SettingsFault["kind"], ReadonlyMap<string, unknown>> = {
-    workflow: new Map(workflows.map(({ id, name, setId }) => [id, [name, setId]])),
+    automation: new Map(automations.map(({ id, name, setId }) => [id, [name, setId]])),
     connection: new Map(connections.map(({ id, name, driver, address, auth }) => [id, [name, driver, address, auth]])),
   };
   return faults.map(fault => ({ fault, text: JSON.stringify([fault, subjects[fault.kind].get(fault.id)]) }));
@@ -80,9 +84,9 @@ export async function compare(
   { settingsId, held }: { readonly settingsId: string; readonly held: Iterable<string> },
 ): Promise<Compared> {
   const live = await settingsRow(reads, settingsId);
-  const { workflows, connections } = await knownIds(reads, idsIn(command.request.changes));
+  const { automations, connections } = await knownIds(reads, idsIn(command.request.changes));
   const sets = new Set((await presentSets(reads)).map(({ setId }) => setId));
-  const known = { held: new Set(held), workflowIds: workflows, connectionIds: connections, sets };
+  const known = { held: new Set(held), automationIds: automations, connectionIds: connections, sets };
   try {
     return await changed(live, command, known);
   } catch (error) {

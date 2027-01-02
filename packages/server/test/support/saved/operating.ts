@@ -5,7 +5,7 @@ import {
   type SavedConnection,
   type SavedServer,
   type SavedSettings,
-  type SavedWorkflow,
+  type SavedAutomation,
 } from "../../../src/saved/activate/settings/form.js";
 import { BodyReader } from "../../../src/saved/input/reader.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
@@ -30,13 +30,13 @@ export const operationText = (sent: SentOperation & Readonly<Record<string, unkn
 export const acceptText = (body: string, by = authority) =>
   acceptOperation(new BodyReader(), { signal: new AbortController().signal, stream: producer([body]).stream }, by);
 
-/** An enabled workflow that starts a task every morning. */
-export const scheduledWorkflow = (
+/** An enabled automation that starts a task every morning. */
+export const scheduledAutomation = (
   id: string,
   taskId: string,
-  given: Partial<Omit<SavedWorkflow, "id" | "taskId">> = {},
-): SavedWorkflow => ({
-  ...{ id, name: `workflow ${id}`, setId: null, enabled: true, taskId },
+  given: Partial<Omit<SavedAutomation, "id" | "taskId">> = {},
+): SavedAutomation => ({
+  ...{ id, name: `automation ${id}`, setId: null, enabled: true, taskId },
   producer: { kind: "schedule", cron: "0 8 * * *", timezone: "UTC" },
   ...{ input: {}, overlap: false },
   ...given,

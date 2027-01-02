@@ -459,7 +459,7 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 - **A list of runs and their figures tell of every run to whoever may read at all.** `GET /v2/runs`,
   `GET /v2/runs/stats` and `GET /v2/runs/tokens` (`packages/server/src/api/saved/runs.ts`, `figures.ts`)
   do not ask whether the caller may see each run, as `GET /v2/runs/{runId}` does. So somebody who may
-  not see a run still learns all that a list has of it, such as its task, its workflow and its status,
+  not see a run still learns all that a list has of it, such as its task, its automation and its status,
   and the tokens of its task. Everybody who is let in may see all. A fix would give all three the right
   to a run.
 - **A right that never answers leaves a request open.** `allowed` in
@@ -531,7 +531,7 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   wrong: after the unlock the waiting backends go away and the run is as it was. The library ends its
   own idle transactions after 60 seconds, so it takes a lock from elsewhere, such as a transaction that
   an operator left open. Its run waits as long, within its time. The same holds for a decision that
-  waits for the workflow's row, and for the passes that give a workflow back
+  waits for the automation's row, and for the passes that give an automation back
   (`packages/server/src/saved/occupancy/release.ts`). A fix would cancel the backend, or set a
   `lock_timeout` on the decision.
 - **Requests to cancel that keep arriving keep the pass from the ones it has to try again.** `passOnce`
@@ -573,17 +573,17 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   caller. A fix would bound the lengths before the insert.
 - **A run that is opened while a poll hands off to it, without the caller's lock: the hand-off is
   answered `unavailable`.** The store (`packages/server/src/store/occupancy`) relies on its caller's
-  lock on the workflow. Without that lock an `open` of a run and a `handOff` to the same run can both
+  lock on the automation. Without that lock an `open` of a run and a `handOff` to the same run can both
   insert its queued segment, and the hand-off fails on the primary key: its transaction is aborted with
   the database's error. Other pairs of calls find what was recorded or are refused as `invalid`. Nothing
   is recorded twice. Its two callers, the decisions of a poll and of a slot of a schedule, hold the
   lock. `ON CONFLICT DO NOTHING` on the move is no fix by itself, since the poll would be ended though
   no run was queued for it. A fix must leave the poll open when nothing is inserted.
-- **A run whose row somebody else deletes from the library is never released or deleted.** What gives a
-  workflow back (`packages/server/src/saved/occupancy/release.ts`) and what deletes old runs
+- **A run whose row somebody else deletes from the library is never released or deleted.** What gives an
+  automation back (`packages/server/src/saved/occupancy/release.ts`) and what deletes old runs
   (`packages/server/src/store/saved/admitted/expired.ts`) look only at runs that the library still has.
-  `keepExpiring` marks a run before the library deletes it, and only once its place in its workflow is
-  closed. If the row goes in any other way, no later run enters the workflow while the run has its
+  `keepExpiring` marks a run before the library deletes it, and only once its place in its automation is
+  closed. If the row goes in any other way, no later run enters the automation while the run has its
   place, and its admission stays with the activation that it names. Nothing in the server deletes such a
   row. A fix would also look for admissions of which the library has nothing.
 - **A run that the library never lets go is tried again every minute for good.** `keepExpiring` in
@@ -616,26 +616,26 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   (`packages/server/src/saved/expiry/expiring.ts`) waits for the step that is under way, which may take
   up to 30 seconds while the database does not answer or the library is slow. What the library was given
   goes on after that. A fix would end the step on a close.
-- **A server that takes over while the one before still acts gives back workflows too early.**
+- **A server that takes over while the one before still acts gives back automations too early.**
   `takeOver` in `packages/server/src/saved/occupancy/take-over.ts` takes it that nothing of an earlier
   process goes on. It ends the place of each run that has ended, and of each unfinished run of another
   epoch. The lock of the database keeps a second server out. But one that has lost its lock needs about
   20 seconds only to notice, and then has to stop. Until then its runs still act, while the next run of
-  the same workflow starts beside them. So two runs of one workflow can act outside at once, and send a
-  letter twice, say. That takes a lost connection and another server that starts at once. `takeOver`
+  the same automation starts beside them. So two runs of one automation can act outside at once, and send
+  a letter twice, say. That takes a lost connection and another server that starts at once. `takeOver`
   also does not write in the session that has the lock, so a launch that loses the lock meanwhile can
-  still give a run its workflow back after the next server ended it. That workflow then stays busy until
-  the next launch, or until that run is cancelled. A fix would end the old process after a time of its
-  own, have the new server wait for as long, and write in the session that has the lock.
-- **A workflow whose place was given back while the clock of the database was ahead stays busy until
+  still give a run its automation back after the next server ended it. That automation then stays busy
+  until the next launch, or until that run is cancelled. A fix would end the old process after a time of
+  its own, have the new server wait for as long, and write in the session that has the lock.
+- **An automation whose place was given back while the clock of the database was ahead stays busy until
   that time.** `giveBack` in `packages/server/src/saved/occupancy/place.ts` ends a place at the time of
   the database, and a place that began before now and ends after it still counts (`findBlocker` in
   `packages/server/src/store/occupancy/statements.ts`). So if a run begins, the clock goes ahead by an
-  hour, the run ends and the clock is set back, no run of the workflow starts for an hour. One that
+  hour, the run ends and the clock is set back, no run of the automation starts for an hour. One that
   allows overlap is held up only by a place in which a run waited, or stopped after it was cancelled. A
   fix would count only places without an end for what starts now.
-- **A run that is cancelled while the runs are held keeps its workflow busy until the next launch.**
-  What gives a workflow back once its run has ended (`packages/server/src/saved/occupancy/release.ts`)
+- **A run that is cancelled while the runs are held keeps its automation busy until the next launch.**
+  What gives an automation back once its run has ended (`packages/server/src/saved/occupancy/release.ts`)
   is part of a launch, and a launch that holds the runs has none of it. Until the next launch, a start
   that somebody asks for is refused as busy, and a time of its schedule is decided as busy and does not
   come back. Nothing is carried out before that launch anyway. A fix would look for ended runs while the
@@ -651,7 +651,7 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   (`packages/server/src/store/occupancy/schema.ts`). A fix would refuse what is not finite in the
   schema, and leave such a place busy, with a line in the log, while the others go on.
 - **The entry of a scheduled run does not look at the generation of its timer.** `decideFirstEntry` in
-  `packages/server/src/store/schedules/start.ts` finds the recorded start by the run, the workflow and
+  `packages/server/src/store/schedules/start.ts` finds the recorded start by the run, the automation and
   the slot. If the generation in that row was changed by hand, the run is still carried out, though its
   ID was made with another generation. Nothing of this server changes a recorded start in that way. A
   fix would work out the ID from the row with `scheduledRunId` and refuse a run that has another.
@@ -697,10 +697,11 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   could not be finished with a finding. Until then a run that reaches a task prepared otherwise is
   refused, also one that does not reach the task at fault, unless a check that was accepted earlier is
   of all that it reaches. A fix would accept what was found right task by task.
-- **A new check of live code does not judge its workflows.** `recheckLive` compares products and
-  bindings, but not whether the input of a workflow still fits the contract that its task has after the
-  release. Such a workflow is told only when it is changed, when code is published or when a run of it
-  starts. A fix would judge the live workflows as a publication does, and name those newly broken.
+- **A new check of live code does not judge its automations.** `recheckLive` compares products and
+  bindings, but not whether the input of an automation still fits the contract that its task has after
+  the release. Such an automation is told only when it is changed, when code is published or when a run
+  of it starts. A fix would judge the live automations as a publication does, and name those newly
+  broken.
 - **The choice of a live run's check can read every check accepted for its publication.**
   `coveringCheck` (`packages/server/src/saved/recheck/covering.ts`) reads the evidence, up to 16 MiB
   each, until one covers the run. There is one for each raise of an ABI since the publication. A fix
@@ -746,8 +747,8 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
 - **A lookup of a start asks only whether its sender may start anything.** `receipts.ts` in
   `packages/server/src/api/saved/` asks the `mayStart` of the services, since a receipt keeps nothing of
   what was asked for. Somebody who may no longer start that one task still learns the ID of the run that
-  they started, and how the poll stands that they began of a workflow. A fix would ask by the workflow
-  or the task that the admission of the run and the row of the poll name.
+  they started, and how the poll stands that they began of an automation. A fix would ask by the
+  automation or the task that the admission of the run and the row of the poll name.
 - **A lookup refuses an ID from before a restore in other words than its command.** The command, sent
   again, answers 409 `restore_epoch`. The lookup of its ID (`receipts.ts` in
   `packages/server/src/api/saved/`) reads the ID with the epoch of now and answers 400 `malformed`.
@@ -910,8 +911,8 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   `packages/connections/src/load-connections.ts` allows a longer ID, and Postgres refuses the index
   entry of one that does not compress (`54000`). The store then answers `unavailable`, and nothing of
   the failure is kept. An ID of 2,600 random bytes was stored. `quasit_notice` has the same key. Saved
-  connections and workflows have IDs of at most 200 characters. Only the decisions of a poll and of a
-  slot of a schedule and the look at ended runs write the tables, all for saved workflows. A fix would
+  connections and automations have IDs of at most 200 characters. Only the decisions of a poll and of a
+  slot of a schedule and the look at ended runs write the tables, all for saved automations. A fix would
   bound the ID where a connection is named, or key the tables by a digest of it.
 - **A run that is marked as interrupted and then cancelled is not shown as interrupted.** `classify` in
   `packages/server/src/durable/history/summary/classification.ts` reads the mark only on a run that is
@@ -952,8 +953,8 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   `PendingNotices` in `packages/server/src/runs/notices/pending.ts` goes on until no page is left, and
   one decision took about 17 ms. It takes more than about 50 failures in each second that can be told,
   without a pause. A fix would end a pass at the last failure that was there when it began.
-- **The log of a failure names its workflow by the ID alone.** `namesOf` in
-  `packages/server/src/runs/notices/pending.ts` has the name of the task and not that of the workflow,
+- **The log of a failure names its automation by the ID alone.** `namesOf` in
+  `packages/server/src/runs/notices/pending.ts` has the name of the task and not that of the automation,
   which the notice has. A fix would have `pendingFailures` read it.
 - **A listing of the library that never ends stops the telling of failed runs until the next start.**
   `inTime` in `packages/server/src/runs/notices/telling.ts` gives up after five seconds, but
@@ -1070,8 +1071,8 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   activation, and a second command is a conflict. A fix would read the review once more before it
   answers.
 - **A review can leave out what was blocked before while its candidate breaks much.** At most ten
-  reasons are told of one workflow, and `blockedBefore` in
-  `packages/server/src/saved/review/workflows.ts` takes the new ones out of these ten. So an old reason
+  reasons are told of one automation, and `blockedBefore` in
+  `packages/server/src/saved/review/automations.ts` takes the new ones out of these ten. So an old reason
   after ten new ones is not shown until the new ones are put right. The review is not finished before
   that. A fix would take them out before the list is cut.
 - **After a check that took too long, the next one can fail too.** A check that passes its time limit
@@ -1181,8 +1182,8 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   must not be prepared inside one while this stands. It takes stored tasks and a request written for it.
   A fix would hold what a task pins to a bound as its other texts are, keep the stored text of pins that
   no edit gives, or give the event loop a turn between edits.
-- **Renaming a connection or a workflow ends every open review.** Their names are in the settings
-  (`packages/server/src/saved/activate/settings/form.ts`), as is the set of a workflow, so each such
+- **Renaming a connection or an automation ends every open review.** Their names are in the settings
+  (`packages/server/src/saved/activate/settings/form.ts`), as is the set of an automation, so each such
   change makes another activation live, and the checks of a draft are made anew. A review has to be
   opened again. The rename of a task or a set does neither. A fix would keep these names as labels too.
 - **A rename can overwrite another one unnoticed.** The last one counts, and a request does not tell
@@ -1191,9 +1192,9 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
 - **The names of deleted tasks are kept for ever.** `quasit_label` keeps a row for each name that a task
   or a set ever had, by which no ID is given out twice. They are small. A fix would keep one row for
   each ID once its task is gone everywhere.
-- **A set can be deleted while a workflow is put into it.** Both are checked against what was stored
-  before, and a workflow whose set is gone shows in the default set. A fix would have the change of the
-  settings lock the labels.
+- **A set can be deleted while an automation is put into it.** Both are checked against what was stored
+  before, and an automation whose set is gone shows in the default set. A fix would have the change of
+  the settings lock the labels.
 - **A reader can get half of a rename.** The heads and the labels, and the pages of a list, are read one
   after the other (`packages/server/src/saved/selection/read.ts`), so a name can be newer than the
   counters beside it, or one page older than the next. The next read, at most a minute later, is whole.
@@ -1393,7 +1394,7 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   removed while a third read waited on two sessions, and the driver's own pool, which the stores use
   (`packages/server/src/store/open/`), does the same. Without a waiting read the throw only rejects the
   read. The server gives this pool a session for each place of its readers, but the looks at the state
-  of the workflows have no place, so with many of them at once a read can wait there. A fix would read
+  of the automations have no place, so with many of them at once a read can wait there. A fix would read
   such a file once, when a pool is opened, and give every session its content.
 - **An answer that the database driver cannot parse ends the server.** A peer that answers the start
   of a session with a kind of authentication the driver does not know, as a server set to GSS does,
@@ -1758,8 +1759,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   deleted alone, stores all of them anew, up to 1 MiB, in `quasit_settings_version`, with its evidence
   and its activation. Every one of them is named by an activation, which the history of what was live
   keeps for good. So a fix would first have to give that history an end.
-- **A database clock that is set back moves the start of a schedule back.** A change of when a workflow
-  fires stores the database's time as `effective_at` in `quasit_workflow_guard`
+- **A database clock that is set back moves the start of a schedule back.** A change of when an
+  automation fires stores the database's time as `effective_at` in `quasit_workflow_guard`
   (`packages/server/src/store/saved/operations/generations.ts`). After the clock was set back, a later
   change can store an earlier time than the one before it, so that occurrences between the two could be
   made up for that an earlier change had ruled out. The decision of a slot and the preview of the next
@@ -1771,7 +1772,7 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/server/src/store/schedules/start.ts` compares that claim with the slot, so a server whose
   clock is more than 30 seconds ahead of the other skips as `late` nearly every scheduled run, all but
   one that it claims before its slot. One that is more than 30 seconds behind can skip them as `early`.
-  The entry of a saved run into its workflow asks it too
+  The entry of a saved run into its automation asks it too
   (`packages/server/src/saved/occupancy/enter.ts`). A fix would measure the difference at the start of
   the server and report it, or take the time of the claim from the database.
 - **A database clock that was ahead once holds a schedule back until that time has come.** A slot is
@@ -1782,22 +1783,22 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   lifts it. A fix would be a command that deletes the decisions that are in the future, and lowers a
   `discarded_through` that is. A run that was started for a slot in the future keeps that slot.
 - **The decisions of schedules are never deleted.** `quasit_schedule_decision`
-  (`packages/server/src/store/schedules/schema.ts`) keeps a row for each timer that a workflow had. A
+  (`packages/server/src/store/schedules/schema.ts`) keeps a row for each timer that an automation had. A
   fix would delete the decisions up to the answer of `discardSlots`.
-- **The first change of the settings after a start compiles the input schema of every workflow.** With
-  100 workflows it took 2 seconds here with small schemas and 16 with large ones
+- **The first change of the settings after a start compiles the input schema of every automation.** With
+  100 automations it took 2 seconds here with small schemas and 16 with large ones
   (`packages/server/src/saved/activate/effect/`). The process gives way between two of them, for at most
   0.3 seconds, and later changes take less than one. Its sender waits that long. The first look at the
-  state of the workflows after a start also compiles what a start would be given and the schema of each
+  state of the automations after a start also compiles what a start would be given and the schema of each
   source, which no change of the settings did before. With 100 large schemas that took 15 seconds more
   here. It can end with `504` after 30 seconds, but the next look goes on from what was compiled by
   then. What was found holds for a schema with one fixed input, so a change of either is compiled anew,
   and the 20,000 findings that were used last are kept. A fix would store what was found under both.
 - **Close to their limit, settings refuse a change that only takes away.** The settings may be up to 1
   MiB (`packages/server/src/saved/activate/settings/`), and some restrictions make them longer: to
-  switch a workflow off adds one byte, and to replace `all` by a list of 1,000 long tool names adds 200
-  KB. Such a change is answered `settings_too_large`. To remove the workflow or the connection, or to
-  leave it no tool, always makes them shorter. A fix would let a restriction go past the limit, and
+  switch an automation off adds one byte, and to replace `all` by a list of 1,000 long tool names adds
+  200 KB. Such a change is answered `settings_too_large`. To remove the automation or the connection, or
+  to leave it no tool, always makes them shorter. A fix would let a restriction go past the limit, and
   later changes start from there.
 - **A source whose request lost its answer fails as `internal`.** `failedWith` in
   `packages/server/src/saved/polls/source.ts` gives a poll only the code of an error, and a request that
@@ -1816,7 +1817,7 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A clock of the database that is ahead deletes polls and decided failures too early.**
   `keepCollecting` in `packages/server/src/saved/collection/keep.ts` counts their 30 days by that clock.
   It takes a clock that is ahead by days while a pass runs. What is pending stays, and history is lost.
-  If the last poll of a workflow goes, that workflow is polled at once after the next start. With a
+  If the last poll of an automation goes, that automation is polled at once after the next start. With a
   clock that is 30 days ahead, what a poll occupied a moment ago goes too, so a slot of a schedule that
   is decided late can be admitted where it had to be busy. A fix needs a time that the database cannot
   set wrongly.
@@ -1835,75 +1836,75 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/server/src/api/saved/polls.ts` answers `running` until the poll has ended, as it does for a
   poll that nobody stopped, and so does `GET /v2/polls/{decisionId}`. A fix would give the status of a
   poll a member for it.
-- **Polls by hand are bounded by nothing but one for each workflow.** `requestPoll` in
+- **Polls by hand are bounded by nothing but one for each automation.** `requestPoll` in
   `packages/server/src/saved/polls/command/request.ts` begins each at once, beside those of the timers,
-  and each takes transactions of the one session that decides. Many requests for one workflow are each
+  and each takes transactions of the one session that decides. Many requests for one automation are each
   prepared too before all but one are refused. The sources of all polls, those of timers too, also load
   their tasks one after another while the time of each runs, so some can use it up and fail. It takes
   somebody who asks for very many at once. A fix would have them wait for a place until they are
   reserved, as the polls of timers do.
-- **A source whose stream is described by more than 1 MiB has its workflow never polled.**
+- **A source whose stream is described by more than 1 MiB has its automation never polled.**
   `encodeStream` in `packages/server/src/store/polls/encoded.ts` refuses the description, so the
   reservation throws and its caller gets an error in place of a refusal. The timer asks again after ten
   seconds, or after the interval if that is shorter, and each time leaves the line `poll not decided`. A
   fix would answer a refusal of its own.
-- **A workflow that cannot be polled is worked out anew every ten seconds.** `asker` in
+- **An automation that cannot be polled is worked out anew every ten seconds.** `asker` in
   `packages/server/src/saved/polls/ask.ts` has a refused poll asked for again that often, or after the
   interval if that is shorter, also while a cursor waits for days until somebody confirms it. Each time
   reads what the source reaches and takes a transaction of the one session that decides. Each refusal
-  also has all live workflows read once more. 200 such workflows used about a fifth of a core, and 500
-  three quarters. Above that a round takes longer than the ten seconds: beside 1,000 of them, a workflow
-  that was due each second was polled each 3. A poll that is refused since something else is live is
-  asked for again at once. So changes that come right after each other, each while the next poll is
-  prepared, hold up those after it until they stop, a close too. A fix would keep what was worked out
+  also has all live automations read once more. 200 such automations used about a fifth of a core, and
+  500 three quarters. Above that a round takes longer than the ten seconds: beside 1,000 of them, an
+  automation that was due each second was polled each 3. A poll that is refused since something else is
+  live is asked for again at once. So changes that come right after each other, each while the next poll
+  is prepared, hold up those after it until they stop, a close too. A fix would keep what was worked out
   until something else is live.
-- **A workflow that is switched off and on while it is polled can wait a whole interval.** The poll that
-  is under way belongs to the timer that was, so nothing that it found starts a run. The new timer is
-  due at once, finds the workflow busy with that poll and skips its time
+- **An automation that is switched off and on while it is polled can wait a whole interval.** The poll
+  that is under way belongs to the timer that was, so nothing that it found starts a run. The new timer
+  is due at once, finds the automation busy with that poll and skips its time
   (`packages/server/src/saved/polls/ask.ts`). Its source is asked again an interval later and finds the
   same again, so nothing is lost. A fix would make the new timer due once the earlier poll has ended.
-- **One damaged record fails the state of all workflows.** If the stored stream of a source or the
-  evidence of the check of live code cannot be read, `GET /v2/workflows/state` answers `internal` for
-  every workflow (`packages/server/src/saved/state/`), and the console shows none. That takes a damaged
-  row. A fix would tell it as a blocker of the one workflow.
-- **The state of a workflow does not foresee every refusal.**
+- **One damaged record fails the state of all automations.** If the stored stream of a source or the
+  evidence of the check of live code cannot be read, `GET /v2/automations/state` answers `internal` for
+  every automation (`packages/server/src/saved/state/`), and the console shows none. That takes a damaged
+  row. A fix would tell it as a blocker of the one automation.
+- **The state of an automation does not foresee every refusal.**
   `packages/server/src/saved/state/readiness.ts` asks for one run what its start will ask, as far as
   that is known. It does not measure the whole record, so a run that is too large is told as ready until
   its slot or its poll is refused. It leaves the cursor out. So a source whose input requires one is
   told as refused also once it has one, and a source that takes nothing but `settings` is told as ready
   although each poll after the first is refused. It gives every slot the first moment of 2027, so a task
   that takes only other times is told as refused though it runs. What a source will return is not known,
-  so a workflow whose polls are refused for their items stays ready. Only the last slot or poll shows
+  so an automation whose polls are refused for their items stays ready. Only the last slot or poll shows
   what really came of it. A fix would measure the record, give the cursor a stand-in and use the time of
   the next slot.
 - **The last poll that is told can be an earlier one after the clock of the database was put right.**
   `packages/server/src/store/polls/last.ts` orders polls by when they were reserved. One that was
   reserved while the clock was ahead is told as the last one until the time of that clock has come. The
-  polls themselves go on. A fix would count the polls of a workflow.
-- **Nothing limits how many reads of the state of workflows there are at once.** Each holds a session of
-  the pool that the trees of runs, the results of tests and the notices use too (`workflowsNow` in
-  `packages/server/src/saved/state/workflows.ts`, `sealedSessions` in
+  polls themselves go on. A fix would count the polls of an automation.
+- **Nothing limits how many reads of the state of automations there are at once.** Each holds a session
+  of the pool that the trees of runs, the results of tests and the notices use too (`automationsNow` in
+  `packages/server/src/saved/state/automations.ts`, `sealedSessions` in
   `packages/server/src/server/saved/services.ts`). One that waited for a session also reads for a caller
   who has left, before it looks whether somebody still waits. With a fast database that is of no note: a
   tree beside 300 of them took 0.4 seconds. If 12 or more hang on a locked table, other reads wait
   behind them and can answer `503` after 5 seconds. A fix would give them a place, and look before the
   read.
-- **One answer about all workflows can tell of a change for some of them only.** What a change of the
-  settings keeps shut until it is in effect is looked at anew for each workflow, one after another
-  (`workflowsNow` in `packages/server/src/saved/state/workflows.ts`). If it opens or shuts meanwhile, of
-  two workflows that it holds for alike one is told as ready and the other not. Each was so when it was
-  looked at, a start and a poll look again, and the next look is right. A fix would look at it once for
-  the whole answer.
+- **One answer about all automations can tell of a change for some of them only.** What a change of the
+  settings keeps shut until it is in effect is looked at anew for each automation, one after another
+  (`automationsNow` in `packages/server/src/saved/state/automations.ts`). If it opens or shuts meanwhile,
+  of two automations that it holds for alike one is told as ready and the other not. Each was so when it
+  was looked at, a start and a poll look again, and the next look is right. A fix would look at it once
+  for the whole answer.
 - **The state of many sources that changed is a large answer.** Each of them tells the stream of its
   cursor and the present one, with the accounts and addresses of its connections
-  (`packages/server/src/api/saved/wire/workflow.ts`). 200 such workflows on a connection with an address
-  of 128 KiB made 52 MB, and to write that kept the process for a quarter of a second. With ordinary
-  addresses it is some hundred KiB. A fix would send a digest of each.
+  (`packages/server/src/api/saved/wire/automation.ts`). 200 such automations on a connection with an
+  address of 128 KiB made 52 MB, and to write that kept the process for a quarter of a second. With
+  ordinary addresses it is some hundred KiB. A fix would send a digest of each.
 - **A choice about a cursor cannot be sent if what it was made about is too large.** The request gives
   back all that was seen of the source, with the stream that the cursor belongs to and the one that is
   there now. Each may have up to 1 MiB, most of it the accounts and addresses of its connections, and a
   whole request may have no more (`bodyReaderLimits` in `packages/server/src/saved/input/reader.ts`). If
-  it would be larger, the answer is `413`, and the workflow is not polled until its source or its
+  it would be larger, the answer is `413`, and the automation is not polled until its source or its
   connections are changed back, or are changed so that it fits. A fix would send and compare a digest of
   each stream.
 - **A choice that is out of date can be worked out again under the lock.** If something else was
@@ -1913,21 +1914,21 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   choice is out of date. The cursor stays as it was. A fix would compare the activation first.
 - **Nothing bounds how many sources of polls wait at once.** A timer's poll leaves its place once it is
   reserved (`asker` in `packages/server/src/saved/polls/ask.ts`), so as many sources can wait for
-  servers that do not answer as there are polled workflows, for up to 30 minutes each unless the task
+  servers that do not answer as there are polled automations, for up to 30 minutes each unless the task
   says less. Each holds a worker thread of its own and 12 to 15 MB: 200 of them took the process to 3.4
   GB. The process can run out of memory, which ends every run under way. In a container with 2 GB about
-  100 polled workflows whose servers hang together are enough. A decision of its own also follows each
+  100 polled automations whose servers hang together are enough. A decision of its own also follows each
   that ends. 500 that were closed together took 4.5 seconds, and another transaction waited for up to
   1.6 of them. A fix would bound those that wait for the same connection.
 - **A poll that cannot be let go holds up those after it when the server starts.** `reconcilePolls` in
   `packages/server/src/store/polls/reconcile.ts` goes through the polls that an earlier server left in
-  order, and stops at the first failure. No workflow is polled then, and the server tries again, each
+  order, and stops at the first failure. No automation is polled then, and the server tries again, each
   minute in the end (`packages/server/src/server/saved/polling.ts`). Everything else goes on. No stored
   state is known that fails each time. A fix would go on and tell of the failures together.
 - **No test holds most of the constraints on a poll.** The tests pass without the foreign keys from a
   poll to its cursor and its activation in `packages/server/src/store/polls/schema.ts`, without the
-  unique index on the running poll of a workflow, without the unique key of the receipt and without the
-  check `has_end`. A fix would insert a row against each one.
+  unique index on the running poll of an automation, without the unique key of the receipt and without
+  the check `has_end`. A fix would insert a row against each one.
 - **A tool server that is away after a release can cost a schedule its time.** The schedules open once
   the check of the live code has answered, or after about half a minute of failures (`firstChecked` in
   `packages/server/src/server/saved/upkeep.ts`). If a connection is down for longer after a release
@@ -2046,10 +2047,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   by itself, in the one session that decides, and the close waits ten seconds
   (`packages/server/src/server/saved/polling.ts`). The next server lets go of the rest, and what their
   sources found comes again. A fix would store them together.
-- **A poll can be logged as not decided though its failure was stored.** If what frees the workflow
+- **A poll can be logged as not decided though its failure was stored.** If what frees the automation
   fails for 30 seconds after that, the close gives up or the lock is lost, `poll ended` with the failure is followed by `poll not decided` in the
-  log, since the workflow was not freed (`packages/server/src/saved/polls/carry-out.ts`). The failure
-  stays, and this server or the next one frees the workflow. A fix would say in the second line what is
+  log, since the automation was not freed (`packages/server/src/saved/polls/carry-out.ts`). The failure
+  stays, and this server or the next one frees the automation. A fix would say in the second line what is
   left to do.
 - **Requests to stop polls can hold up a close while the database is blocked.** While no poll is carried
   out, as with held runs or after a takeover that failed, each request waits for the session that
@@ -2092,8 +2093,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A description of several lines is edited as one line.** The field in a task's header shows its line
   breaks as spaces, and saving a change writes it so. It bites a description that came with line breaks,
   by the API. A fix would give such a description a field of several lines.
-- **A set can stay behind when a new workflow is not saved.** The form of a workflow makes a new set
-  first and then changes the settings (`packages/web/src/workflow/config/save.ts`), and the second can
+- **A set can stay behind when a new automation is not saved.** The form of an automation makes a new set
+  first and then changes the settings (`packages/web/src/automation/config/save.ts`), and the second can
   be refused. The set is empty and can be used. If somebody gives it another name before the form is
   saved again, the form makes a second one, as it still has the name that was typed. A fix would take
   both in one request.
@@ -2104,7 +2105,7 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   fix would save the fixed answer, which a case can hold.
 - **The choice for a changed source can be refused though nothing of that source changed.** It rests on
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
-  read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
+  read again then, so the second try works (`packages/web/src/automation/source-choice.tsx`). A fix would
   read them before the question, and have the server compare the source alone.
 - **The token table of a call gives part sums as if a count that was not reported were zero.**
   `tokenRows` in `packages/web/src/run/call-code.ts` adds the tokens read from and written to the cache,
@@ -2131,8 +2132,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   what is between let it, and is looked up and sent again three times before its end counts as not
   known, so a server that hangs keeps a button at "sending" for about eight minutes. A change of the
   settings also waits for an earlier one of the same kind
-  (`packages/web/src/workflows/change/entry.ts`), and does not say so. A fix would end a request after a
-  time of its own.
+  (`packages/web/src/automations/change/entry.ts`), and does not say so. A fix would end a request after
+  a time of its own.
 - **The first change of the settings after each start of the server is refused.** The page holds the
   generation of the server that it read last, and reads it again only for a refusal or on a screen that
   shows settings (`changeSettings` in `packages/web/src/saved/command.ts`). The second try works. A fix
@@ -2158,18 +2159,18 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A connection whose tools were never listed does not say why.** Its page says only that there are
   none yet (`packages/web/src/connections/page/tools.tsx`). The log of the server has the reason. A fix
   would have the API tell it.
-- **The question before a workflow goes live tells what was so when it was asked.** A publication or a
+- **The question before an automation goes live tells what was so when it was asked.** A publication or a
   restore meanwhile can change what its tasks do, and the text stays
-  (`packages/web/src/workflows/live/switch.tsx`). The workflow itself is compared again before it is
+  (`packages/web/src/automations/live/switch.tsx`). The automation itself is compared again before it is
   switched. A fix would ask anew once the live version is another.
-- **A run that is started by hand is of the workflow as it is when the server takes it.** The request
-  names the workflow alone. The console reads the settings again and names no task if they differ, but
+- **A run that is started by hand is of the automation as it is when the server takes it.** The request
+  names the automation alone. The console reads the settings again and names no task if they differ, but
   one that was changed and changed back in between is told with the wrong task
-  (`packages/web/src/workflows/live/run-once.tsx`). The page of the run tells which it was. A fix would
-  have the request name what the workflow was seen to do.
+  (`packages/web/src/automations/live/run-once.tsx`). The page of the run tells which it was. A fix would
+  have the request name what the automation was seen to do.
 - **A deletion whose end is not known is settled only where it was asked for.** Somebody who left the
-  page of the workflow or the connection hears of it only when that page is opened again. The lists show
-  what is there. A fix would tell it in a toast on any page.
+  page of the automation or the connection hears of it only when that page is opened again. The lists
+  show what is there. A fix would tell it in a toast on any page.
 - **Try again for the tasks does nothing while the workspace was never read.** The reads of the members
   wait for the workspace (`packages/web/src/saved/followed.ts`), which is read again within five seconds
   by itself. A fix would have the button read both.
@@ -2195,21 +2196,21 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `installation` and `restore_epoch` of a repeated request say that nothing is known
   (`packages/web/src/saved/command.ts`), and a lookup of a request from before the restore can end in
   another one. A fix would compare the history that the command was sent to.
-- **What was typed for a task that is chosen no more can be out of reach.** The form of a workflow keeps
-  the input for each task and the settings for each source, but its select offers a task that is not
-  published, or does not fit, only while it is chosen (`taskOptions` in
-  `packages/web/src/workflow/config/schema.ts`). After another is chosen there is no way back but to
+- **What was typed for a task that is chosen no more can be out of reach.** The form of an automation
+  keeps the input for each task and the settings for each source, but its select offers a task that is
+  not published, or does not fit, only while it is chosen (`taskOptions` in
+  `packages/web/src/automation/config/schema.ts`). After another is chosen there is no way back but to
   load the server's version. A fix would offer each task that something was typed for.
 - **An edit elsewhere that changes only the order of keys, or `-0` to `0`, is overwritten unnoticed.**
-  The form of a workflow compares what it was opened with and what is stored by value
-  (`packages/web/src/workflow/config/conflict.ts`). Neither changes what a run gets, but for a task that
-  looks at the order. A fix would compare the text.
+  The form of an automation compares what it was opened with and what is stored by value
+  (`packages/web/src/automation/config/conflict.ts`). Neither changes what a run gets, but for a task
+  that looks at the order. A fix would compare the text.
 - **A source that calls a broken task is told at "Task it starts".** The refusal names the broken task
-  and not which of the two tasks reaches it, and the form of a workflow puts it at the first. A fix
+  and not which of the two tasks reaches it, and the form of an automation puts it at the first. A fix
   would have the refusal name the path.
-- **A time zone that the browser does not know cannot be saved.** The form of a workflow asks the
-  browser first (`packages/web/src/workflow/config/save.ts`), whose list can be older than the server's.
-  A fix would leave it to the server, whose refusal would have to name the field.
+- **A time zone that the browser does not know cannot be saved.** The form of an automation asks the
+  browser first (`packages/web/src/automation/config/save.ts`), whose list can be older than the
+  server's. A fix would leave it to the server, whose refusal would have to name the field.
 - **A lost save that is carried out late can replace the text typed back over it.** The request of a
   save hangs, its lookups fail, the text is typed back and the save is left. What is sent then changes
   nothing, so the draft keeps its version (`packages/server/src/saved/save/commit.ts`), and if the first
@@ -2243,11 +2244,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   would hold the group of each row from the first focus on, in place of waiting for the list.
 - **A reason of "Cannot run" that is repaired elsewhere takes the focus with it.** If somebody stands on
   its link while another publishes the repair, the note goes and the focus is at the top of the page
-  (`packages/web/src/workflows/live/cannot-run.tsx`). A fix would give it to the heading.
-- **The list does not say that a workflow waits for a choice about its source.** Its row has the switch on
-  and no next time, since the server counts that as no blocker
-  (`packages/web/src/workflows/live/standing.tsx`). Its page and the notifications ask for the choice. A
-  fix would have the row say so.
+  (`packages/web/src/automations/live/cannot-run.tsx`). A fix would give it to the heading.
+- **The list does not say that an automation waits for a choice about its source.** Its row has the
+  switch on and no next time, since the server counts that as no blocker
+  (`packages/web/src/automations/live/standing.tsx`). Its page and the notifications ask for the choice.
+  A fix would have the row say so.
 - **The editor marks the place of an error without its code.** The strip under the editor has the code
   and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
   text.
@@ -2291,8 +2292,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   put it when a button goes.
 - **Two things with one name look alike in the console.** What is picked is used by its ID, but its text
   is its name alone. Two tasks have one name once a version is live again that has an earlier task of
-  that name; the task that a workflow starts, the filter of the runs, the tools to grant and the rows of
-  a test then show two equal entries. A task `mail/send` beside the tool `send` of a connection `mail`
+  that name; the task that an automation starts, the filter of the runs, the tools to grant and the rows
+  of a test then show two equal entries. A task `mail/send` beside the tool `send` of a connection `mail`
   has the same text in a sentence such as "mail/send would write for real by now". An address with the
   name of a task, which somebody typed, also finds a task that is named as the ID of another one. A fix
   would add what tells two equal names apart, such as the kind and a part of the ID.
@@ -2308,7 +2309,7 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   the runs (`GET /v2/runs/stats` and `GET /v2/runs/tokens`), and the list of runs has no figures over
   it. A fix would show them there.
 - **A set that shows 0 tasks can have no button to delete it.** The panel counts the tasks of the draft,
-  while a workflow or a task that is only live also keeps a set from being deleted (`canBeUsed` in
+  while an automation or a task that is only live also keeps a set from being deleted (`canBeUsed` in
   `packages/web/src/tasks/view.tsx`). Nothing on the screen says why. A fix would name what is still in
   the set.
 - **The dialog that renames a set goes when the set is deleted elsewhere.** The list then shows no such
@@ -2518,7 +2519,7 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   gives up, the cleanup rolls the waiting session back before the one that holds the lock, so the test
   ends only after the ten seconds of the hook. The code is right in each. A fix would add a row for each
   refused input, read the column, and release the blocking session first.
-- **The tests of workflow occupancy leave four things open.** All 20 tests under
+- **The tests of automation occupancy leave four things open.** All 20 tests under
   `packages/server/test/store/occupancy` pass with `quasit_workflow_occupancy_open` made an ordinary
   index in place of a unique one (`packages/server/src/store/occupancy/schema.ts`), with a repeated
   hand-off known by any recorded poll (`handed_off_by IS NOT NULL` in `readSegment`), with an open

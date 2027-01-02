@@ -18,7 +18,7 @@ export function drawnFields(edits: Edits | undefined, newest: readonly Field[] |
   return "text" in edits ? undefined : edits.fields;
 }
 
-/** An object of a workflow such as its fixed input, as stored, `undefined` when it has none. */
+/** An object of an automation such as its fixed input, as stored, `undefined` when it has none. */
 export type Stored = Readonly<Record<string, unknown>> | undefined;
 
 const pretty = (value: unknown) => JSON.stringify(value, null, 2);

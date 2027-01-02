@@ -11,8 +11,8 @@
  * What failed:
  *
  * - `run`: a run of a task.
- * - `source_failure`: the task that a workflow polls.
- * - `target_refusal`: the start of the task of a workflow, which was refused.
- * - `workflow`, `connection`: one that is broken.
+ * - `source_failure`: the task that an automation polls.
+ * - `target_refusal`: the start of the task of an automation, which was refused.
+ * - `automation`, `connection`: one that is broken.
  */
-export type FailureKind = 'run' | 'source_failure' | 'target_refusal' | 'workflow' | 'connection';
+export type FailureKind = 'run' | 'source_failure' | 'target_refusal' | 'automation' | 'connection';

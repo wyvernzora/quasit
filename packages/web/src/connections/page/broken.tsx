@@ -8,7 +8,7 @@ interface Props {
   readonly state: ConnectionState;
   /** The secret the connection's entry names, if any. */
   readonly secret: string | undefined;
-  /** The workflows it affects, in words, if any. */
+  /** The automations it affects, in words, if any. */
   readonly affects: string | undefined;
   /** A read is in flight, so Check again waits for it. */
   readonly busy: boolean;
@@ -34,7 +34,7 @@ function WithName({ text, secret }: { readonly text: string; readonly secret: st
 
 /**
  * Why a connection is broken or not ready, on its page in amber as the design draws it: what is wrong, what it means, a button that
- * opens the drawer at the Secret field when setting the secret fixes it, the workflows it affects, and Check again.
+ * opens the drawer at the Secret field when setting the secret fixes it, the automations it affects, and Check again.
  */
 export function ConnectionBroken({ name, state, secret, affects, busy, onSetSecret, onCheck }: Props) {
   const [title, line] = brokenLines(name, state, secret);
@@ -56,7 +56,7 @@ export function ConnectionBroken({ name, state, secret, affects, busy, onSetSecr
       )}
       {affects !== undefined && (
         <span>
-          <strong>Affects:</strong> {affects}. Broken workflows stay switched on and run again once this is fixed.
+          <strong>Affects:</strong> {affects}. Broken automations stay switched on and run again once this is fixed.
         </span>
       )}
       <ConsoleButton className="self-start" disabled={busy} onClick={onCheck}>

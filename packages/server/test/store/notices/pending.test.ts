@@ -7,7 +7,7 @@ import { withPostgres } from "../../support/store/database.js";
 import { savedTables } from "../saved/fixture.js";
 
 const failed = (subject: string, occurredAt: number, given: Partial<PendingFailure> = {}): PendingFailure => ({
-  ...{ kind: "connection", subject, episode: "1", occurredAt, reason: "provider", task: null, workflowId: null },
+  ...{ kind: "connection", subject, episode: "1", occurredAt, reason: "provider", task: null, automationId: null },
   ...given,
 });
 
@@ -20,7 +20,7 @@ withPostgres("the failures that nothing is decided about", url => {
         const sql = `INSERT INTO quasit_failure_event
           (kind, subject, episode, reason, occurred_at, name, failed_task_id, task, source)
           VALUES ($1, $2, $3, 'provider', $4, 'mail', $5, $6, $7)`;
-        const facts = task === null ? [null, null, null] : ["t1", "the target of its workflow", task];
+        const facts = task === null ? [null, null, null] : ["t1", "the target of its automation", task];
         await session.query(sql, [kind, subject, episode, occurredAt, ...facts]);
       }
     };

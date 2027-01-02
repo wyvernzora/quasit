@@ -43,6 +43,6 @@ export const liveGates = ({ settings, held }: LiveSettings): ReadonlyMap<string,
     ...settings.connections.map(
       one => [gateIds.connection(one.id), accessFault(one, held) ? "missing" : "present"] as const,
     ),
-    ...settings.workflows.map(({ id }) => [gateIds.workflow(id), "present"] as const),
+    ...settings.automations.map(({ id }) => [gateIds.automation(id), "present"] as const),
     [gateIds.server, "present"],
   ]);

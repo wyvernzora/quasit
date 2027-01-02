@@ -6,10 +6,10 @@
  *
  * OpenAPI spec version: 0.0.0
  */
+import type { LiveAutomation } from './liveAutomation.js';
 import type { LiveConnection } from './liveConnection.js';
 import type { LiveSettingsBuiltinsItem } from './liveSettingsBuiltinsItem.js';
 import type { LiveSettingsInstallation } from './liveSettingsInstallation.js';
-import type { LiveWorkflow } from './liveWorkflow.js';
 import type { RequestWindow } from './requestWindow.js';
 import type { RunRules } from './runRules.js';
 import type { SavedId } from './savedId.js';
@@ -22,7 +22,7 @@ export interface LiveSettings {
   ownerGeneration: Sequence;
   requestWindow: RequestWindow;
   settingsId: SavedId;
-  workflows: LiveWorkflow[];
+  automations: LiveAutomation[];
   connections: LiveConnection[];
   /** The server's own tools, for the names of what tasks link to. */
   builtins: LiveSettingsBuiltinsItem[];

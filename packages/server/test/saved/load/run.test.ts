@@ -47,7 +47,7 @@ async function everythingOf(host: LoadingHost, body: SavedRunBody) {
 
 /** Change whatever a run of `round` was made from, and make it live. */
 async function changeAll(workspace: StartingWorkspace) {
-  const { cases, installing, mailId, offer, proven, publish, save, taskOf, versions, workflowId } = workspace;
+  const { cases, installing, mailId, offer, proven, publish, save, taskOf, versions, automationId } = workspace;
   const original = (name: string) => ({ taskId: taskOf(name), versionId: versions[name] });
   const edits = [
     { op: "editTask", taskId: taskOf("echo"), source: "export default () => ({ other: true });\n" },
@@ -56,7 +56,7 @@ async function changeAll(workspace: StartingWorkspace) {
     { op: "editCase", caseId: cases.answered?.caseId, inputText: "{}", fixtures: [] },
   ];
   const moved = { name: "post", address: "https://other.example.test/", tools: "all" };
-  const off = { op: "switchWorkflow", workflowId, enabled: false };
+  const off = { op: "switchAutomation", automationId, enabled: false };
   await installing(off, { ...mail, connectionId: mailId, ...moved }, token);
   offer(mailId, "post");
   const { result } = completed(await save({ versions: [original("echo"), original("round"), cases.answered], edits }));

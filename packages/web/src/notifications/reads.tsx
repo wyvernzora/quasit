@@ -13,7 +13,7 @@ import { seenToast } from "./attention.js";
 import { markSeen } from "./seen.js";
 import { endedRuns, notices } from "./use-attention.js";
 import { readState, type Show } from "./words.js";
-import { workflowStates } from "./workflow-states.js";
+import { automationStates } from "./automation-states.js";
 
 /** What the filter lists from: how each read stands, and what there is to tell of it. */
 export function useReads(show: Show) {
@@ -23,9 +23,9 @@ export function useReads(show: Show) {
     { kind: "problems", what: "The tasks", read: live.useSnapshot(), again: () => void live.refresh() },
     {
       kind: "problems",
-      what: "The state of the workflows",
-      read: workflowStates.useSnapshot(),
-      again: workflowStates.refresh,
+      what: "The state of the automations",
+      read: automationStates.useSnapshot(),
+      again: automationStates.refresh,
     },
     {
       kind: "problems",

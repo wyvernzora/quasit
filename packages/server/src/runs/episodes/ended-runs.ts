@@ -40,13 +40,13 @@ async function failedCode({ library }: SeeingEnds, runId: string) {
 /** By the names that the run was admitted with, which the library keeps with it. */
 async function endedRun(seeing: SeeingEnds, end: UnseenEnd, run: ClassifiedRun): Promise<EndedRun> {
   const { runId, rootTaskId, origin, isTest: test } = end;
-  const { task = rootTaskId, workflow, status, cause } = run;
+  const { task = rootTaskId, automation, status, cause } = run;
   const code = status === "failed" && !cause ? await failedCode(seeing, runId) : undefined;
   return {
     ...{ runId, test, origin, classification: run },
     ...(code && { code }),
     task: { id: rootTaskId, name: task },
-    ...(workflow && { workflow }),
+    ...(automation && { automation }),
   };
 }
 

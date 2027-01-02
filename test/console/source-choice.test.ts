@@ -14,30 +14,30 @@ const sourceOf = (version: string) => `export default async ({ cursor = 0 }: any
 `;
 const finding = { outputSchemaText: '{"type":"object","properties":{"items":{"type":"array"}}}' };
 
-/** What of the console tells of the source of a workflow. */
+/** What of the console tells of the source of an automation. */
 async function sourceScreens() {
-  const { workflowStates } = await import("../../packages/web/src/notifications/workflow-states.js");
+  const { automationStates } = await import("../../packages/web/src/notifications/automation-states.js");
   const { problemsOf } = await import("../../packages/web/src/notifications/problems.js");
   const { route } = await import("../../packages/web/src/routes/hashes.js");
   const { settings } = await import("../../packages/web/src/saved/settings.js");
-  const { WorkflowScreens } = await import("../../packages/web/src/workflows/screens.js");
-  for (const store of [workflowStates, settings]) {
+  const { AutomationScreens } = await import("../../packages/web/src/automations/screens.js");
+  for (const store of [automationStates, settings]) {
     onTestFinished(store.subscribe(() => undefined));
   }
   const problems = () => {
-    const states = workflowStates.snapshot().value?.workflows;
+    const states = automationStates.snapshot().value?.automations;
     return problemsOf({ settings: settings.snapshot().value, states }, () => undefined);
   };
   return {
-    ...{ problems, settings, workflowStates },
-    ...(await import("../../packages/web/src/workflow/source-choice.js")),
-    ...(await import("../../packages/web/src/workflows/live/newest.js")),
-    page: (href = "") => textOf(markup(WorkflowScreens, { active: false, at: route(href) })),
+    ...{ problems, settings, automationStates },
+    ...(await import("../../packages/web/src/automation/source-choice.js")),
+    ...(await import("../../packages/web/src/automations/live/newest.js")),
+    page: (href = "") => textOf(markup(AutomationScreens, { active: false, at: route(href) })),
   };
 }
 
 test(
-  "the source of a polled workflow is changed, and is asked again once it is chosen where it goes on",
+  "the source of a polled automation is changed, and is asked again once it is chosen where it goes on",
   { timeout: 90_000 },
   async () => {
     const { via } = await openedConsole();
@@ -50,13 +50,20 @@ test(
     const [watch, handle] = tasks;
     assert(watch && handle);
     const producer = { kind: "poll", taskId: watch.taskId, everyMs: 1_000 };
-    const workflow = { op: "setWorkflow", name: "intake", enabled: true, taskId: handle.taskId, input: {}, producer };
-    await changed(via, [workflow]);
+    const automation = {
+      op: "setAutomation",
+      name: "intake",
+      enabled: true,
+      taskId: handle.taskId,
+      input: {},
+      producer,
+    };
+    await changed(via, [automation]);
 
     const web = await sourceScreens();
-    const stateNow = () => web.workflowStates.snapshot().value?.workflows[0];
+    const stateNow = () => web.automationStates.snapshot().value?.automations[0];
     await vi.waitFor(() => {
-      web.workflowStates.refresh();
+      web.automationStates.refresh();
       expect(stateNow()?.source?.cursor.state).toBe("bound");
     }, 30_000);
     expect(web.problems()).toEqual([]);
@@ -65,18 +72,18 @@ test(
     await saved(via, [edit], [{ taskId: watch.taskId, versionId: watch.versionId }]);
     await published(via);
     await vi.waitFor(() => {
-      web.workflowStates.refresh();
+      web.automationStates.refresh();
       expect(web.problems().map(({ detail }) => detail)).toEqual([expect.stringContaining("source was changed")]);
     }, 20_000);
     const href = web.problems()[0]?.open?.href;
     expect(web.page(href)).toContain("The source of intake was changed");
 
-    const [shown] = web.settings.snapshot().value?.workflows ?? [];
+    const [shown] = web.settings.snapshot().value?.automations ?? [];
     const observed = stateNow()?.source?.cursor.observed;
     assert(shown && observed);
-    const { workflowId } = shown;
-    const before = await web.newestRun({ workflow: workflowId });
-    const { settled, reading } = await web.chooseSource(workflowId, { choice: "keep", observed });
+    const { automationId } = shown;
+    const before = await web.newestRun({ automation: automationId });
+    const { settled, reading } = await web.chooseSource(automationId, { choice: "keep", observed });
     expect(web.chosenText(shown, "keep", settled, await reading)).toBe(
       "The source of intake goes on where it was with its next poll.",
     );
@@ -85,7 +92,9 @@ test(
     }, 10_000);
     expect(web.page(href)).not.toContain("was changed");
     await vi.waitFor(async () => {
-      expect((await web.newestRun({ workflow: workflowId }))?.startedAt).toBeGreaterThan(before?.startedAt ?? Infinity);
+      expect((await web.newestRun({ automation: automationId }))?.startedAt).toBeGreaterThan(
+        before?.startedAt ?? Infinity,
+      );
     }, 20_000);
   },
 );

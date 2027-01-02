@@ -13,7 +13,7 @@ withPostgres("the discard of slots", (url, databaseName) => {
 
   async function discarding() {
     const world = await scheduledWorkspace(url(), opening);
-    const discard = (through: number) => world.stores.decide(({ db }) => discardSlots(db, "workflow-1", through));
+    const discard = (through: number) => world.stores.decide(({ db }) => discardSlots(db, "automation-1", through));
     return { ...world, discard };
   }
 
@@ -26,16 +26,16 @@ withPostgres("the discard of slots", (url, databaseName) => {
     await expect(discard(NaN)).rejects.toMatchObject({ code: "invalid" });
   });
 
-  it("holds for every later timer once the decision is deleted, also after the workflow was removed", async () => {
+  it("holds for every later timer once the decision is deleted, also after the automation was removed", async () => {
     const { discard, decide, setClock, stores, pool } = await discarding();
     await decide();
     await setClock(noon + minute);
     await discard(noon);
     await pool.query("DELETE FROM quasit_schedule_decision; DELETE FROM quasit_schedule_start");
-    const move = { workflowId: "workflow-1", isNew: false, action: true, timer: true };
+    const move = { automationId: "automation-1", isNew: false, action: true, timer: true };
     const activate = (retired: boolean) =>
       stores.decide(async ({ db }) => {
-        const moves = { workflows: [{ ...move, retired }], authorities: [], secrets: [] };
+        const moves = { automations: [{ ...move, retired }], authorities: [], secrets: [] };
         await (await lockGenerations(db, moves)).advance(noon - minute);
       });
     await activate(false);

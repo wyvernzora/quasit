@@ -39,6 +39,6 @@ export type StartOutcome =
   | { readonly state: "rejected"; readonly requestId: string; readonly refusals: readonly Refusal[] }
   /**
    * The run cannot be started now: what it depends on kept changing or is being replaced, something occupies its
-   * workflow, or too many runs are unfinished. The same request can be sent again.
+   * automation, or too many runs are unfinished. The same request can be sent again.
    */
   | { readonly state: "unavailable"; readonly requestId: string; readonly reason: Hindrance };

@@ -93,5 +93,5 @@ export function emptyText(set: string | undefined, usage: Usage) {
   if (set !== undefined) {
     return "Nothing in " + setText(set) + " matches this filter.";
   }
-  return usage === "unused" ? "Every task is in use by a workflow or another task." : undefined;
+  return usage === "unused" ? "Every task is in use by an automation or another task." : undefined;
 }

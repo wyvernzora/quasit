@@ -135,6 +135,10 @@ import type {
 } from './types/saveRequest.js';
 
 import type {
+  SavedAutomationStates
+} from './types/savedAutomationStates.js';
+
+import type {
   SavedId
 } from './types/savedId.js';
 
@@ -157,10 +161,6 @@ import type {
 import type {
   SavedTask
 } from './types/savedTask.js';
-
-import type {
-  SavedWorkflowStates
-} from './types/savedWorkflowStates.js';
 
 import type {
   SavedWorkspace
@@ -532,7 +532,7 @@ export const getAcknowledgeReviewUrl = (reviewId: SavedId,) => {
 }
 
 /**
- * Each item is accepted by its ID, which is of all that the item says. What was accepted before stays accepted, so to send an item again changes nothing. A finding, a case that did not pass and a broken workflow cannot be accepted.
+ * Each item is accepted by its ID, which is of all that the item says. What was accepted before stays accepted, so to send an item again changes nothing. A finding, a case that did not pass and a broken automation cannot be accepted.
  * @summary Accept what nobody could find out about the candidate of a review
  */
 export const acknowledgeReview = async (reviewId: SavedId,
@@ -564,7 +564,7 @@ export const getListSavedRunsUrl = (params?: ListSavedRunsParams,) => {
 
 /**
  * Lists live and test runs by `createdAt`, the newest first, and those of one millisecond by `runId` in reverse code-unit order. Every filter given narrows the list, all of them together. One request looks at a bounded number of runs, so a page can have fewer than `limit`, or none, and a `next` all the same: only a page without `next` is the last. `next` sent back as `after` with the same filters goes on after that place. No run is then answered twice, and none is passed over that was there when the first page was read and still matches when its own is read. Each run is told as it was when its page was read. Not all runs are of one moment.
- * @summary List the runs newest first, a page at a time, narrowed by task, status, kind, workflow or origin
+ * @summary List the runs newest first, a page at a time, narrowed by task, status, kind, automation or origin
  */
 export const listSavedRuns = async (params?: ListSavedRunsParams, options?: Parameters<typeof send>[1]): Promise<SavedRunPage> => {
 
@@ -588,8 +588,8 @@ export const getRequestRunUrl = () => {
 }
 
 /**
- * Queues one run and answers with its ID. It never waits for the run. A `workflow` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and a workflow that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.
- * @summary Start a run of a saved task, of a workflow or of a test
+ * Queues one run and answers with its ID. It never waits for the run. An `automation` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and an automation that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.
+ * @summary Start a run of a saved task, of an automation or of a test
  */
 export const requestRun = async (startRequest: StartRequest, options?: Parameters<typeof send>[1]): Promise<StartCompleted | SavedPendingResponse> => {
 
@@ -760,22 +760,22 @@ export const cancelSavedRun = async (runId: SavedId,
 
 
 
-export const getPollWorkflowUrl = (workflowId: SavedId,) => {
+export const getPollAutomationUrl = (automationId: SavedId,) => {
 
 
 
 
-  return `/v2/workflows/${workflowId}/poll`
+  return `/v2/automations/${automationId}/poll`
 }
 
 /**
- * Begins one poll and answers with its ID. It never waits for the source: read the poll to learn what became of it. A workflow that is switched off is polled all the same. The same bytes with the same `requestId` begin one poll, however often they are sent, and each later answer tells how that one stands by then. A refusal is not kept, so the same request can begin the poll later. After a `503` or a `504` send it again, or look the command up.
- * @summary Poll the source of a workflow now
+ * Begins one poll and answers with its ID. It never waits for the source: read the poll to learn what became of it. An automation that is switched off is polled all the same. The same bytes with the same `requestId` begin one poll, however often they are sent, and each later answer tells how that one stands by then. A refusal is not kept, so the same request can begin the poll later. After a `503` or a `504` send it again, or look the command up.
+ * @summary Poll the source of an automation now
  */
-export const pollWorkflow = async (workflowId: SavedId,
+export const pollAutomation = async (automationId: SavedId,
     pollRequest: PollRequest, options?: Parameters<typeof send>[1]): Promise<PollBegun> => {
 
-  return send<PollBegun>(getPollWorkflowUrl(workflowId),
+  return send<PollBegun>(getPollAutomationUrl(automationId),
   {
     ...options,
     ...jsonRequestOptions('POST', pollRequest, options?.headers)
@@ -793,8 +793,8 @@ export const getReadPollUrl = (decisionId: SavedId,) => {
 }
 
 /**
- * Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided, and is `unknown` once it is deleted, 30 days later at the earliest. It can still hold its workflow for a while, until nothing that its source began goes on any more.
- * @summary Read how one poll of a workflow stands
+ * Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided, and is `unknown` once it is deleted, 30 days later at the earliest. It can still hold its automation for a while, until nothing that its source began goes on any more.
+ * @summary Read how one poll of an automation stands
  */
 export const readPoll = async (decisionId: SavedId, options?: Parameters<typeof send>[1]): Promise<SavedPoll> => {
 
@@ -872,7 +872,7 @@ export const getListPendingNoticesUrl = (params?: ListPendingNoticesParams,) => 
 }
 
 /**
- * Lists the failures of runs, sources, targets, workflows and connections of which it is not decided whether the failure task is told. One that is decided is in no answer. An answer has at most 50, by the time of the failure. One can be stored after another that happened later, so start again from the first page to see all. What keeps a failure from being told is known to the running server alone, as of its last try, and can be a moment behind all else here.
+ * Lists the failures of runs, sources, targets, automations and connections of which it is not decided whether the failure task is told. One that is decided is in no answer. An answer has at most 50, by the time of the failure. One can be stored after another that happened later, so start again from the first page to see all. What keeps a failure from being told is known to the running server alone, as of its last try, and can be a moment behind all else here.
  * @summary List the failures that nobody was told of yet, the oldest first
  */
 export const listPendingNotices = async (params?: ListPendingNoticesParams, options?: Parameters<typeof send>[1]): Promise<PendingNoticePage> => {
@@ -1081,21 +1081,21 @@ export const signOut = async (providerId: string,
 
 
 
-export const getReadSavedWorkflowStatesUrl = () => {
+export const getReadSavedAutomationStatesUrl = () => {
 
 
 
 
-  return `/v2/workflows/state`
+  return `/v2/automations/state`
 }
 
 /**
- * Answers every workflow of the settings that are live, in their order. All that is stored is told as it was at one moment. What is `closed` can open meanwhile. It asks no connection.
- * @summary Read whether each live workflow can run, what occupies it and what came of its last time
+ * Answers every automation of the settings that are live, in their order. All that is stored is told as it was at one moment. What is `closed` can open meanwhile. It asks no connection.
+ * @summary Read whether each live automation can run, what occupies it and what came of its last time
  */
-export const readSavedWorkflowStates = async ( options?: Parameters<typeof send>[1]): Promise<SavedWorkflowStates> => {
+export const readSavedAutomationStates = async ( options?: Parameters<typeof send>[1]): Promise<SavedAutomationStates> => {
 
-  return send<SavedWorkflowStates>(getReadSavedWorkflowStatesUrl(),
+  return send<SavedAutomationStates>(getReadSavedAutomationStatesUrl(),
   {
     ...options,
     method: 'GET'
@@ -1106,22 +1106,22 @@ export const readSavedWorkflowStates = async ( options?: Parameters<typeof send>
 
 
 
-export const getChooseCursorUrl = (workflowId: SavedId,) => {
+export const getChooseCursorUrl = (automationId: SavedId,) => {
 
 
 
 
-  return `/v2/workflows/${workflowId}/cursor`
+  return `/v2/automations/${automationId}/cursor`
 }
 
 /**
- * For a workflow whose `cursor` is `changed`, which is not polled until then. Of the source as it is now, the next poll goes on from the cursor with `keep` and begins anew with `clear`. The choice is about what was `observed`. If anything of that is another by now, the `cursor` is not `changed` or the workflow is gone, the answer is `409` with `stale`. A poll that still goes on does not change the cursor any more. With `422`, `clear_required` is a `keep` of a source that reads something else now, for which the cursor means nothing, and `unattested` is one without `attestedCompatible`. The same request sent again answers the first result, also once the workflow is gone, so send it again after a `503` or a `504`, which do not say whether it was carried out.
+ * For an automation whose `cursor` is `changed`, which is not polled until then. Of the source as it is now, the next poll goes on from the cursor with `keep` and begins anew with `clear`. The choice is about what was `observed`. If anything of that is another by now, the `cursor` is not `changed` or the automation is gone, the answer is `409` with `stale`. A poll that still goes on does not change the cursor any more. With `422`, `clear_required` is a `keep` of a source that reads something else now, for which the cursor means nothing, and `unattested` is one without `attestedCompatible`. The same request sent again answers the first result, also once the automation is gone, so send it again after a `503` or a `504`, which do not say whether it was carried out.
  * @summary Keep or clear the cursor of a source that changed
  */
-export const chooseCursor = async (workflowId: SavedId,
+export const chooseCursor = async (automationId: SavedId,
     cursorChoiceRequest: CursorChoiceRequest, options?: Parameters<typeof send>[1]): Promise<CursorChoiceCompleted | SavedPendingResponse> => {
 
-  return send<CursorChoiceCompleted | SavedPendingResponse>(getChooseCursorUrl(workflowId),
+  return send<CursorChoiceCompleted | SavedPendingResponse>(getChooseCursorUrl(automationId),
   {
     ...options,
     ...jsonRequestOptions('POST', cursorChoiceRequest, options?.headers)

@@ -44,15 +44,15 @@ const unprepared: Preparing = { state: "refused", activationId: "", refusals: []
 async function ask(settling: Settling, slot: ScheduledSlot): Promise<Asked> {
   const { stopping, transact, schedulesOf } = settling;
   stopping.throwIfAborted();
-  const { workflowId, at } = slot;
-  const start = { kind: "schedule", workflowId, at } as const;
+  const { automationId, at } = slot;
+  const start = { kind: "schedule", automationId, at } as const;
   // Also of a run that cannot be prepared the decision tells whether its slot is decided or too old by now.
   const prepared = await prepareStart(settling, scheduledRunId(slot), start).catch(() => unprepared);
   const deciding = await transact(async transaction => {
     // It may have waited for the decisions of others.
     stopping.throwIfAborted();
     return decideSlot(transaction.db, slot, {
-      present: async (session, { activationId }) => (await schedulesOf(session, activationId)).get(workflowId),
+      present: async (session, { activationId }) => (await schedulesOf(session, activationId)).get(automationId),
       ...slotOf(transaction, settling, prepared, Infinity),
     });
   });
@@ -73,8 +73,8 @@ async function isInstalling(settling: Settling, { at }: ScheduledSlot, { needs }
 }
 
 /** What the log is told of a slot. Nothing of one that is no longer for its timer to decide. */
-function lineOf({ workflowId, at }: ScheduledSlot, deciding: SlotDeciding): LogEntry | undefined {
-  const named = { workflow: workflowId, at: new Date(at).toISOString() };
+function lineOf({ automationId, at }: ScheduledSlot, deciding: SlotDeciding): LogEntry | undefined {
+  const named = { automation: automationId, at: new Date(at).toISOString() };
   const skipped = (level: string, reason: string) => ({ level, msg: "tick skipped", ...named, reason });
   if (deciding.state !== "decided") {
     return deciding.state === "refused" && deciding.reason === "untimely" ? skipped("error", "late") : undefined;

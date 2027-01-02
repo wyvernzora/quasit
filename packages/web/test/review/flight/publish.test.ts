@@ -29,7 +29,7 @@ async function page() {
   const { commandOf } = await import("../../../src/saved/command.js");
   const { look, reviewDraft } = await import("../../../src/review/opened/follow.js");
   const said: string[] = [];
-  const shown = { message: "", tasks: 1, workflows: ["nightly"], say: (text: string) => said.push(text) };
+  const shown = { message: "", tasks: 1, automations: ["nightly"], say: (text: string) => said.push(text) };
   const ended = async (work: Promise<unknown>) => {
     await vi.runAllTimersAsync();
     await work;

@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 
-import type { Executable } from "../../changes/workflow.js";
+import type { Executable } from "../../changes/automation.js";
 
 import { accessFault, type AccessFault, isGranted } from "./access.js";
 import type { Situation } from "./situation.js";
 
-/** Why a workflow cannot do what it is there for. It names things by their IDs and quotes nothing. */
+/** Why an automation cannot do what it is there for. It names things by their IDs and quotes nothing. */
 export interface Blocker {
   readonly code: string;
-  readonly kind: "task" | "connection" | "workflow";
+  readonly kind: "task" | "connection" | "automation";
   readonly id: string;
   /** The tool of the connection that may not be called, where that is what is wrong. */
   readonly tool?: string;

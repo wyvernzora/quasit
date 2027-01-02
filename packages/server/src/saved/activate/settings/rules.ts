@@ -2,23 +2,23 @@ import type { JsonObject } from "@quasit/core";
 
 import { settingsConnections } from "../../../settings/sections/connections.js";
 
-import type { SavedConnection, SavedSettings, SavedWorkflow } from "./form.js";
+import type { SavedConnection, SavedSettings, SavedAutomation } from "./form.js";
 
 /** What a rule that every stored settings keep is broken by. It quotes nothing of what was given. */
 export interface SettingsFault {
   readonly code:
-    | "workflow_name"
+    | "automation_name"
     /** The set is not there. */
-    | "workflow_set"
-    /** Another workflow of the same set has the name, letter case aside. */
-    | "workflow_name_taken"
+    | "automation_set"
+    /** Another automation of the same set has the name, letter case aside. */
+    | "automation_name_taken"
     /** Its name, its driver, its address or its header is none that its driver or the server takes. */
     | "connection_refused"
     /** Another connection has the name. */
     | "connection_name_taken"
     /** Two connections say of one secret that it is of different accounts. */
     | "account_contradicted";
-  readonly kind: "workflow" | "connection";
+  readonly kind: "automation" | "connection";
   readonly id: string;
 }
 
@@ -49,24 +49,24 @@ const isAccepted = (connection: SavedConnection) =>
     () => false,
   );
 
-function workflowFaults(workflows: readonly SavedWorkflow[], sets: ReadonlySet<string>): SettingsFault[] {
+function automationFaults(automations: readonly SavedAutomation[], sets: ReadonlySet<string>): SettingsFault[] {
   const taken = new Set<string>();
-  const faultOf = ({ name, setId }: SavedWorkflow): SettingsFault["code"] | undefined => {
+  const faultOf = ({ name, setId }: SavedAutomation): SettingsFault["code"] | undefined => {
     // Its set is written before it with a `/`.
     if (!name.isWellFormed() || !validName(name) || name.includes("/")) {
-      return "workflow_name";
+      return "automation_name";
     }
     const isThere = setId !== null && sets.has(setId);
     const key = JSON.stringify([isThere ? setId : null, name.toLowerCase()]);
     if (taken.has(key)) {
-      return "workflow_name_taken";
+      return "automation_name_taken";
     }
     taken.add(key);
-    return setId === null || isThere ? undefined : "workflow_set";
+    return setId === null || isThere ? undefined : "automation_set";
   };
-  return workflows.flatMap(workflow => {
-    const code = faultOf(workflow);
-    return code ? [{ code, kind: "workflow", id: workflow.id }] : [];
+  return automations.flatMap(automation => {
+    const code = faultOf(automation);
+    return code ? [{ code, kind: "automation", id: automation.id }] : [];
   });
 }
 
@@ -99,6 +99,9 @@ async function connectionFaults(connections: readonly SavedConnection[]): Promis
  * secret.
  */
 export const settingsFaults = async (
-  { workflows, connections }: SavedSettings,
+  { automations, connections }: SavedSettings,
   sets: ReadonlySet<string>,
-): Promise<readonly SettingsFault[]> => [...workflowFaults(workflows, sets), ...(await connectionFaults(connections))];
+): Promise<readonly SettingsFault[]> => [
+  ...automationFaults(automations, sets),
+  ...(await connectionFaults(connections)),
+];

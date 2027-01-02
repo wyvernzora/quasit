@@ -16,8 +16,8 @@ const errorOf = ({ refusals }: Extract<Preparing, { state: "refused" }>): SafeCo
 
 /**
  * A prepared run as the stores of polls and of schedules take one, in the transaction that decides about it. They
- * decide whether something occupies the workflow. Until `waitUntil`, in epoch milliseconds, a run that what is live has
- * left behind is worth to be prepared again.
+ * decide whether something occupies the automation. Until `waitUntil`, in epoch milliseconds, a run that what is live
+ * has left behind is worth to be prepared again.
  */
 export function slotOf({ enqueue }: Transaction, admitting: Admitting, prepared: Preparing, waitUntil: number) {
   const closed: Availability = { kind: "closed", waitUntil };

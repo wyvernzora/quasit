@@ -15,7 +15,7 @@ const soon = { ...patience, timeout: 8_000 };
 const skipped = { level: "info", msg: "poll skipped", reason: "busy" };
 const refused = (reason: string) => ({ level: "warn", msg: "poll refused", reason });
 
-/** What an activation changes, and whether it has the workflow polled at once, or a poll refused for a reason. */
+/** What an activation changes, and whether it has the automation polled at once, or a poll refused for a reason. */
 const changes = [
   { what: "gives its target another input", given: { input: { tone: "dry" } } },
   { what: "sets another interval", given: { interval: 90_000 }, isPolled: true },
@@ -43,12 +43,14 @@ function holdReservations({ host }: PolledInstallation) {
   return { held, letGo };
 }
 
-/** Else the workflow could be among the first without having been due the longest. */
-function nameLast({ host }: PolledInstallation, workflowId: string) {
+/** Else the automation could be among the first without having been due the longest. */
+function nameLast({ host }: PolledInstallation, automationId: string) {
   const { reads } = host;
   const query = async (text: string, values?: unknown[]) => {
-    const result = (await reads.query(text, values)) as { rows: { workflowId?: string }[] };
-    result.rows.sort((one, two) => Number(one.workflowId === workflowId) - Number(two.workflowId === workflowId));
+    const result = (await reads.query(text, values)) as { rows: { automationId?: string }[] };
+    result.rows.sort(
+      (one, two) => Number(one.automationId === automationId) - Number(two.automationId === automationId),
+    );
     return result;
   };
   Object.assign(host, { reads: { query } });
@@ -73,7 +75,7 @@ function letFirstEnd(installation: PolledInstallation) {
   });
 }
 
-withPostgres("the polls of saved workflows in time", (url, databaseName) => {
+withPostgres("the polls of saved automations in time", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
   it("begin at once and then each interval from the cursor of the one before, also in the next server", async () => {
@@ -119,7 +121,7 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
 
   it.each(changes)("go by an activation that $what", async ({ settings = {}, given, isPolled = false, reason }) => {
     const installation = await polledInstallation(url(), opening);
-    const { change, cursor, stored, untilFree, untilInstalled, workflowId } = installation;
+    const { change, cursor, stored, untilFree, untilInstalled, automationId } = installation;
     const { log, looked, transactions } = await timedPolls(installation);
     await expect.poll(cursor, patience).toBe(1);
     await untilFree();
@@ -130,7 +132,7 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     await expect.poll(stored, patience).toHaveLength(isPolled ? 2 : 1);
     expect(transactions() > before).toBe(isPolled || reason !== undefined);
     expect(log.filter(({ msg }) => msg === "poll refused")).toEqual(
-      reason ? [{ ...refused(reason), workflow: workflowId }] : [],
+      reason ? [{ ...refused(reason), automation: automationId }] : [],
     );
     await untilFree();
   });
@@ -187,22 +189,22 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
     await untilFree();
   });
 
-  it("skip a time at which the workflow is busy", async () => {
+  it("skip a time at which the automation is busy", async () => {
     const installation = await polledInstallation(url(), opening);
-    const { pool, stored, workflowId } = installation;
-    await postgresOccupancyStore(pool).open(workflowId, { kind: "poll", id: "another" }, await databaseNow(pool));
+    const { pool, stored, automationId } = installation;
+    await postgresOccupancyStore(pool).open(automationId, { kind: "poll", id: "another" }, await databaseNow(pool));
     const { log, looked } = await timedPolls(installation);
-    await expect.poll(() => log, patience).toEqual([{ ...skipped, workflow: workflowId }]);
+    await expect.poll(() => log, patience).toEqual([{ ...skipped, automation: automationId }]);
     await looked();
     expect([log.length, await stored()]).toEqual([1, []]);
   });
 
   it("wait for a connection that is being installed, which is told once", async () => {
     const installation = await polledInstallation(url(), opening);
-    const { present, stored, untilFree, workflowId } = installation;
+    const { present, stored, untilFree, automationId } = installation;
     present.isInstalling = true;
     const { log, looked, transactions } = await timedPolls(installation);
-    const line = { ...refused("unavailable"), workflow: workflowId };
+    const line = { ...refused("unavailable"), automation: automationId };
     await expect.poll(() => log, patience).toEqual([line]);
     const before = transactions();
     await looked();
@@ -215,12 +217,12 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
 
   it("skip the times of a poll that goes on, and close once its source has let go", async () => {
     const installation = await polledInstallation(url(), opening, { does: { reads: true }, everyMs: 1_000 });
-    const { host, stored, workflowId } = installation;
+    const { host, stored, automationId } = installation;
     const read = Promise.withResolvers<undefined>();
     Object.assign(host.keyValues, { get: () => read.promise });
     const { close, log, transactions } = await timedPolls(installation);
     await expect.poll(() => log.length, patience).toBeGreaterThan(1);
-    expect(log).toEqual(log.map(() => ({ ...skipped, workflow: workflowId })));
+    expect(log).toEqual(log.map(() => ({ ...skipped, automation: automationId })));
     // One to look for earlier ones and one to reserve: none was asked for again.
     expect(transactions()).toBe(2);
     const times = log.length;
@@ -235,7 +237,7 @@ withPostgres("the polls of saved workflows in time", (url, databaseName) => {
 
   it("prepare twenty at once, those due the longest first, whose sources then wait without a place", async () => {
     const installation = await polledInstallation(url(), opening, { does: { reads: true } });
-    const { host, others, pool, present, stored, untilInstalled, workflowId: longest } = installation;
+    const { host, others, pool, present, stored, untilInstalled, automationId: longest } = installation;
     const read = Promise.withResolvers<undefined>();
     Object.assign(host.keyValues, { get: () => read.promise });
     await others(20);

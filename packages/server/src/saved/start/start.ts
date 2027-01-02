@@ -26,17 +26,17 @@ export interface TestStart extends AskedTest {
 /** What somebody can ask for. */
 export type RequestedStart =
   | { readonly kind: "task"; readonly taskId: ObjectId; readonly input: JsonObject }
-  /** What the schedule of the workflow would start, at once. */
-  | { readonly kind: "workflow"; readonly workflowId: string }
+  /** What the schedule of the automation would start, at once. */
+  | { readonly kind: "automation"; readonly automationId: string }
   | TestStart;
 
 /** What one run is to be started for. An actor is kept beside the run and told nowhere else. */
 export type Start =
   | (RequestedStart & { readonly actor: string })
-  | { readonly kind: "schedule"; readonly workflowId: string; readonly at: number }
+  | { readonly kind: "schedule"; readonly automationId: string; readonly at: number }
   | ({
       readonly kind: "poll";
-      readonly workflowId: string;
+      readonly automationId: string;
       readonly items: readonly Json[];
       /** As the store of leases answers them. */
       readonly claims: readonly LeaseAcquisition[];
@@ -85,7 +85,7 @@ export interface PreparedStart {
   /** Of `gateIds`. */
   readonly gates: readonly string[];
   /** The count is text, as Postgres has it. */
-  readonly workflow: { readonly id: string; readonly action: string; readonly overlap: boolean } | null;
+  readonly automation: { readonly id: string; readonly action: string; readonly overlap: boolean } | null;
   readonly test: TestBasis | null;
   readonly queued: Parameters<Transaction["enqueue"]>[0] & { readonly appVersion: string };
 }

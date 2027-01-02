@@ -22,7 +22,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const isWrite = (statement: string) => /^(INSERT|UPDATE|DELETE)/.test(statement);
 const storesActivation = (statement: string) => statement.startsWith("INSERT INTO quasit_activation");
-const locksWorkflows = (statement: string) => statement.startsWith("SELECT workflow_id, action_generation");
+const locksAutomations = (statement: string) => statement.startsWith("SELECT workflow_id, action_generation");
 
 /** What an activation of other code may write. */
 const written = ["quasit_activation", "quasit_command_receipt", "quasit_workflow_guard", "quasit_workspace"];
@@ -73,7 +73,7 @@ withPostgres("making reviewed code live", (url, databaseName) => {
     const close = vi.spyOn(publishing.gates, "close");
     const readyAtCommit: string[][] = [];
     const observed = watching(publishing, async statement => {
-      if (locksWorkflows(statement)) {
+      if (locksAutomations(statement)) {
         // The review expires once it was found not to have.
         await workspace.setClock(3_600_000);
       }
@@ -317,8 +317,8 @@ withPostgres("making reviewed code live", (url, databaseName) => {
       const command = await commandOf(workspace, reviewId);
       return deciding => publish(deciding(workspace.publishing), command);
     },
-    "removal of the workflow": async workspace => {
-      const changes = [{ op: "removeWorkflow", workflowId: workspace.movedId }];
+    "removal of the automation": async workspace => {
+      const changes = [{ op: "removeAutomation", automationId: workspace.movedId }];
       const command = await workspace.command({ changes });
       return deciding => operate(deciding(workspace.operatingLive), command);
     },
@@ -331,9 +331,9 @@ withPostgres("making reviewed code live", (url, databaseName) => {
 
   it.for([
     { one: "publication", other: "publication", before: "closing", reason: "live", isOpen: true },
-    { one: "publication", other: "removal of the workflow", before: "closing", reason: "live", isOpen: false },
-    { one: "publication", other: "removal of the workflow", before: "commit", reason: "live", isOpen: false },
-    { one: "removal of the workflow", other: "publication", before: "closing", reason: "live", isOpen: true },
+    { one: "publication", other: "removal of the automation", before: "closing", reason: "live", isOpen: false },
+    { one: "publication", other: "removal of the automation", before: "commit", reason: "live", isOpen: false },
+    { one: "removal of the automation", other: "publication", before: "closing", reason: "live", isOpen: true },
     { one: "publication", other: "secret that is stored by itself", before: "commit", reason: "context", isOpen: true },
   ])("lets a $other win over a $one before its $before", async ({ one, other, before, reason, isOpen }) => {
     const workspace = await publishingWorkspace(url(), opening);

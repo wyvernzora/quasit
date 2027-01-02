@@ -5,11 +5,11 @@ import type { RunMetadata } from "../metadata.js";
 
 import { type Classification, classify, type RunFacts } from "./classification.js";
 
-/** What a run was admitted as. A task or a workflow that is renamed later keeps its old name here. */
+/** What a run was admitted as. A task or an automation that is renamed later keeps its old name here. */
 export interface AdmissionLabels {
   readonly task?: string;
   readonly taskId?: string;
-  readonly workflow?: { readonly id: string; readonly name: string };
+  readonly automation?: { readonly id: string; readonly name: string };
   readonly origin?: RunOrigin;
   readonly test?: true;
 }
@@ -45,7 +45,7 @@ function admissionLabels({ task, taskId, workflowId, workflowName, origin, test 
     ...(typeof task === "string" && { task }),
     ...(typeof taskId === "string" && { taskId }),
     ...(typeof workflowId === "string" &&
-      typeof workflowName === "string" && { workflow: { id: workflowId, name: workflowName } }),
+      typeof workflowName === "string" && { automation: { id: workflowId, name: workflowName } }),
     ...(knownOrigin && { origin: knownOrigin }),
     ...(test === true && { test }),
   };

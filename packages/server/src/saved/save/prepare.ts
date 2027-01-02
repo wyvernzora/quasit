@@ -41,14 +41,14 @@ export type SavePreparation =
  */
 export function prepareSave(command: SaveCommand, observed: Observed): SavePreparation {
   const { request } = command;
-  const { heads, draft: before, live, context, workflowSets } = observed;
+  const { heads, draft: before, live, context, automationSets } = observed;
   const proposed = new ProposedDraft(observed);
   const relabelled = { before: observed.labels, after: proposed.labels };
   const failed =
     failedPrecondition(request, observed) ??
     applyEdits({ draft: proposed, live, command }) ??
     takenCaseName(proposed, before) ??
-    takenLabel({ ...relabelled, taskIds: proposed.taskIdsWith(live), workflowSets });
+    takenLabel({ ...relabelled, taskIds: proposed.taskIdsWith(live), automationSets });
   if (failed) {
     return { state: "conflict", requestId: request.requestId, failed };
   }

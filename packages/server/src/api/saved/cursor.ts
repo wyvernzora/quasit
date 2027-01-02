@@ -42,10 +42,10 @@ const cursorPath = pathOf("chooseCursor");
 export function cursorRoutes(app: Hono<Asking>, services: SavedServices): [string, string][] {
   const { operating, reader, starting } = services;
   const { decide, receiptKey } = operating;
-  const path = "/v2/workflows/:workflowId/cursor";
+  const path = "/v2/automations/:automationId/cursor";
   app.post(path, allowed(services, services.mayRead), allowed(services, operating.mayOperate), async c => {
-    const workflowId = String(cursorPath(c).workflowId);
-    const command = await acceptCursorChoice(reader, bodyInput(c), { principal: c.var.principal, workflowId });
+    const automationId = String(cursorPath(c).automationId);
+    const command = await acceptCursorChoice(reader, bodyInput(c), { principal: c.var.principal, automationId });
     const choosing = { decide, receiptKey, starting, mayChoose: mayChoose(services) };
     return toldChoice(c, await decideCursor(choosing, command));
   });

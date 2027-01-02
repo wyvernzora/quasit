@@ -21,7 +21,7 @@ const isOld = `status = ANY($2::text[])
 
 /**
  * None of this can begin again once a run has ended and was looked at. What it occupied stays for a day, since a slot of
- * a schedule that is decided late asks whether the workflow was occupied at its time.
+ * a schedule that is decided late asks whether the automation was occupied at its time.
  */
 const owesNothing = `ended_seen_at IS NOT NULL
   AND NOT EXISTS (SELECT FROM quasit_run_cancellation AS request

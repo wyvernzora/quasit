@@ -1,15 +1,15 @@
-import type { OperationChange, OperationRequest, SetConnection, SetWorkflow } from "../command/request.js";
+import type { OperationChange, OperationRequest, SetConnection, SetAutomation } from "../command/request.js";
 import { defaultZone } from "../../../triggers/schedule-settings.js";
 import type { ObjectId } from "../../identity/ids.js";
 
-import type { SavedConnection, SavedProducer, SavedSettings, SavedWorkflow } from "./form.js";
+import type { SavedConnection, SavedProducer, SavedSettings, SavedAutomation } from "./form.js";
 
 /** What is there besides the settings that a change can be about. */
 export interface KnownState {
   /** The names of the secrets that have a value. */
   readonly held: ReadonlySet<string>;
-  /** The workflows and connections that were removed, under whose IDs they can come back. */
-  readonly workflowIds: ReadonlySet<string>;
+  /** The automations and connections that were removed, under whose IDs they can come back. */
+  readonly automationIds: ReadonlySet<string>;
   readonly connectionIds: ReadonlySet<string>;
   /** The sets that there are, by their IDs. */
   readonly sets: ReadonlySet<string>;
@@ -27,11 +27,11 @@ export interface AppliedChanges {
 
 /** A change that cannot be made of what is live, by its place among those of the request. */
 export interface ChangeFault {
-  readonly code: "unknown_workflow" | "unknown_connection" | "unknown_secret";
+  readonly code: "unknown_automation" | "unknown_connection" | "unknown_secret";
   readonly change: number;
 }
 
-function producerOf({ producer }: SetWorkflow): SavedProducer {
+function producerOf({ producer }: SetAutomation): SavedProducer {
   if (producer.kind === "schedule") {
     return { kind: producer.kind, cron: producer.cron, timezone: producer.timezone ?? defaultZone };
   }
@@ -39,7 +39,7 @@ function producerOf({ producer }: SetWorkflow): SavedProducer {
   return { kind, taskId, everyMs, settings };
 }
 
-const workflowOf = (id: string, change: SetWorkflow): SavedWorkflow => ({
+const automationOf = (id: string, change: SetAutomation): SavedAutomation => ({
   ...{ id, name: change.name, setId: change.setId ?? null, enabled: change.enabled, taskId: change.taskId },
   ...{ producer: producerOf(change), input: change.input ?? {}, overlap: change.overlap ?? false },
 });
@@ -50,7 +50,7 @@ const connectionOf = (id: string, { name, driver, address, auth, tools }: SetCon
 
 /** The settings while changes are made to them. */
 class Draft {
-  readonly workflows: Map<string, SavedWorkflow>;
+  readonly automations: Map<string, SavedAutomation>;
   readonly connections: Map<string, SavedConnection>;
   readonly held: Set<string>;
   readonly set = new Map<string, string | null>();
@@ -58,8 +58,8 @@ class Draft {
   readonly #known: KnownState;
   #server: SavedSettings["server"];
 
-  constructor({ workflows, connections, server }: SavedSettings, known: KnownState) {
-    this.workflows = new Map(workflows.map(one => [one.id, one]));
+  constructor({ automations, connections, server }: SavedSettings, known: KnownState) {
+    this.automations = new Map(automations.map(one => [one.id, one]));
     this.connections = new Map<string, SavedConnection>(connections.map(one => [one.id, one]));
     this.held = new Set(known.held);
     this.#known = known;
@@ -69,10 +69,10 @@ class Draft {
   /** Answers why the change cannot be made, or nothing once it is. */
   apply(change: OperationChange, newId: string): ChangeFault["code"] | undefined {
     switch (change.op) {
-      case "setWorkflow":
-      case "switchWorkflow":
-      case "removeWorkflow":
-        return this.#changeWorkflow(change, newId);
+      case "setAutomation":
+      case "switchAutomation":
+      case "removeAutomation":
+        return this.#changeAutomation(change, newId);
       case "setConnection":
       case "removeConnection":
         return this.#changeConnection(change, newId);
@@ -91,23 +91,23 @@ class Draft {
     }
   }
 
-  #changeWorkflow(change: Extract<OperationChange, { op: `${string}Workflow` }>, newId: string) {
-    const { workflowId: id = newId } = change;
-    const present = this.workflows.get(id);
-    if (change.op === "setWorkflow") {
-      if (!present && id !== newId && !this.#known.workflowIds.has(id)) {
-        return "unknown_workflow";
+  #changeAutomation(change: Extract<OperationChange, { op: `${string}Automation` }>, newId: string) {
+    const { automationId: id = newId } = change;
+    const present = this.automations.get(id);
+    if (change.op === "setAutomation") {
+      if (!present && id !== newId && !this.#known.automationIds.has(id)) {
+        return "unknown_automation";
       }
-      this.workflows.set(id, workflowOf(id, change));
+      this.automations.set(id, automationOf(id, change));
       return undefined;
     }
     if (!present) {
-      return "unknown_workflow";
+      return "unknown_automation";
     }
-    if (change.op === "switchWorkflow") {
-      this.workflows.set(id, { ...present, enabled: change.enabled });
+    if (change.op === "switchAutomation") {
+      this.automations.set(id, { ...present, enabled: change.enabled });
     } else {
-      this.workflows.delete(id);
+      this.automations.delete(id);
     }
     return undefined;
   }
@@ -126,7 +126,7 @@ class Draft {
 
   settled(): AppliedChanges {
     const settings = {
-      workflows: [...this.workflows.values()],
+      automations: [...this.automations.values()],
       connections: [...this.connections.values()],
       server: this.#server,
     };

@@ -15,8 +15,8 @@ export interface StartObstacle {
   /**
      * What is wrong, by the `kind` of what `id` names.
      *
-     * - `workflow`: `unknown_workflow` (not in the settings), `polled` (only its source starts
-     *   it).
+     * - `automation`: `unknown_automation` (not in the settings), `polled` (only its source
+     *   starts it).
      * - `check`, where it helps to check the test again: `unknown_check` (no check of this
      *   test), `other_test` (of other permissions or answers), `outdated_check` (expired, or
      *   something that it went by has changed).

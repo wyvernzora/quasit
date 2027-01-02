@@ -7,9 +7,9 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { RunOrigin } from './runOrigin.js';
+import type { SavedRunAutomation } from './savedRunAutomation.js';
 import type { SavedRunCause } from './savedRunCause.js';
 import type { SavedRunStatus } from './savedRunStatus.js';
-import type { SavedRunWorkflow } from './savedRunWorkflow.js';
 
 /**
  * A run without its input, output and calls. Times are in milliseconds since the Unix epoch.
@@ -26,8 +26,8 @@ export interface SavedRun {
   /** The name of the task, as it was when the run was queued. */
   task?: string;
   taskId?: string;
-  /** The workflow that the run is of, with its name when the run was queued. */
-  workflow?: SavedRunWorkflow;
+  /** The automation that the run is of, with its name when the run was queued. */
+  automation?: SavedRunAutomation;
   origin?: RunOrigin;
   /** The run is a test run. */
   test?: true;

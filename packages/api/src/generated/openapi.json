@@ -657,7 +657,7 @@
       "post": {
         "operationId": "acknowledgeReview",
         "summary": "Accept what nobody could find out about the candidate of a review",
-        "description": "Each item is accepted by its ID, which is of all that the item says. What was accepted before stays accepted, so to send an item again changes nothing. A finding, a case that did not pass and a broken workflow cannot be accepted.\n",
+        "description": "Each item is accepted by its ID, which is of all that the item says. What was accepted before stays accepted, so to send an item again changes nothing. A finding, a case that did not pass and a broken automation cannot be accepted.\n",
         "parameters": [
           {
             "name": "reviewId",
@@ -729,7 +729,7 @@
     "/v2/runs": {
       "get": {
         "operationId": "listSavedRuns",
-        "summary": "List the runs newest first, a page at a time, narrowed by task, status, kind, workflow or origin",
+        "summary": "List the runs newest first, a page at a time, narrowed by task, status, kind, automation or origin",
         "description": "Lists live and test runs by `createdAt`, the newest first, and those of one millisecond by `runId` in reverse code-unit order. Every filter given narrows the list, all of them together. One request looks at a bounded number of runs, so a page can have fewer than `limit`, or none, and a `next` all the same: only a page without `next` is the last. `next` sent back as `after` with the same filters goes on after that place. No run is then answered twice, and none is passed over that was there when the first page was read and still matches when its own is read. Each run is told as it was when its page was read. Not all runs are of one moment.\n",
         "parameters": [
           {
@@ -767,9 +767,9 @@
             }
           },
           {
-            "name": "workflow",
+            "name": "automation",
             "in": "query",
-            "description": "Only the runs of the workflow with this ID, whatever it was named then.",
+            "description": "Only the runs of the automation with this ID, whatever it was named then.",
             "schema": {
               "$ref": "#/components/schemas/SavedId"
             }
@@ -838,8 +838,8 @@
       },
       "post": {
         "operationId": "requestRun",
-        "summary": "Start a run of a saved task, of a workflow or of a test",
-        "description": "Queues one run and answers with its ID. It never waits for the run. A `workflow` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and a workflow that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.\n",
+        "summary": "Start a run of a saved task, of an automation or of a test",
+        "description": "Queues one run and answers with its ID. It never waits for the run. An `automation` is run once, as its schedule would start it: no source is asked for changes and no cursor moves, and an automation that a source starts is refused. The same bytes with the same `requestId` start one run, however often they are sent. After a `503` or a `504` send them again, or look the command up.\n",
         "requestBody": {
           "required": true,
           "content": {
@@ -937,9 +937,9 @@
             }
           },
           {
-            "name": "workflow",
+            "name": "automation",
             "in": "query",
-            "description": "Only the runs of the workflow with this ID, whatever it was named then.",
+            "description": "Only the runs of the automation with this ID, whatever it was named then.",
             "schema": {
               "$ref": "#/components/schemas/SavedId"
             }
@@ -1263,17 +1263,17 @@
         }
       }
     },
-    "/v2/workflows/{workflowId}/poll": {
+    "/v2/automations/{automationId}/poll": {
       "post": {
-        "operationId": "pollWorkflow",
-        "summary": "Poll the source of a workflow now",
-        "description": "Begins one poll and answers with its ID. It never waits for the source: read the poll to learn what became of it. A workflow that is switched off is polled all the same. The same bytes with the same `requestId` begin one poll, however often they are sent, and each later answer tells how that one stands by then. A refusal is not kept, so the same request can begin the poll later. After a `503` or a `504` send it again, or look the command up.\n",
+        "operationId": "pollAutomation",
+        "summary": "Poll the source of an automation now",
+        "description": "Begins one poll and answers with its ID. It never waits for the source: read the poll to learn what became of it. An automation that is switched off is polled all the same. The same bytes with the same `requestId` begin one poll, however often they are sent, and each later answer tells how that one stands by then. A refusal is not kept, so the same request can begin the poll later. After a `503` or a `504` send it again, or look the command up.\n",
         "parameters": [
           {
-            "name": "workflowId",
+            "name": "automationId",
             "in": "path",
             "required": true,
-            "description": "The ID of a workflow in the live settings.",
+            "description": "The ID of an automation in the live settings.",
             "schema": {
               "$ref": "#/components/schemas/SavedId"
             }
@@ -1339,8 +1339,8 @@
     "/v2/polls/{decisionId}": {
       "get": {
         "operationId": "readPoll",
-        "summary": "Read how one poll of a workflow stands",
-        "description": "Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided, and is `unknown` once it is deleted, 30 days later at the earliest. It can still hold its workflow for a while, until nothing that its source began goes on any more.\n",
+        "summary": "Read how one poll of an automation stands",
+        "description": "Tells what became of a poll, whether a timer or a request began it. A poll that was decided stays as it was decided, and is `unknown` once it is deleted, 30 days later at the earliest. It can still hold its automation for a while, until nothing that its source began goes on any more.\n",
         "parameters": [
           {
             "name": "decisionId",
@@ -1517,7 +1517,7 @@
       "get": {
         "operationId": "listPendingNotices",
         "summary": "List the failures that nobody was told of yet, the oldest first",
-        "description": "Lists the failures of runs, sources, targets, workflows and connections of which it is not decided whether the failure task is told. One that is decided is in no answer. An answer has at most 50, by the time of the failure. One can be stored after another that happened later, so start again from the first page to see all. What keeps a failure from being told is known to the running server alone, as of its last try, and can be a moment behind all else here.\n",
+        "description": "Lists the failures of runs, sources, targets, automations and connections of which it is not decided whether the failure task is told. One that is decided is in no answer. An answer has at most 50, by the time of the failure. One can be stored after another that happened later, so start again from the first page to see all. What keeps a failure from being told is known to the running server alone, as of its last try, and can be a moment behind all else here.\n",
         "parameters": [
           {
             "name": "after",
@@ -1998,18 +1998,18 @@
         }
       }
     },
-    "/v2/workflows/state": {
+    "/v2/automations/state": {
       "get": {
-        "operationId": "readSavedWorkflowStates",
-        "summary": "Read whether each live workflow can run, what occupies it and what came of its last time",
-        "description": "Answers every workflow of the settings that are live, in their order. All that is stored is told as it was at one moment. What is `closed` can open meanwhile. It asks no connection.\n",
+        "operationId": "readSavedAutomationStates",
+        "summary": "Read whether each live automation can run, what occupies it and what came of its last time",
+        "description": "Answers every automation of the settings that are live, in their order. All that is stored is told as it was at one moment. What is `closed` can open meanwhile. It asks no connection.\n",
         "responses": {
           "200": {
-            "description": "The state of each workflow.",
+            "description": "The state of each automation.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SavedWorkflowStates"
+                  "$ref": "#/components/schemas/SavedAutomationStates"
                 }
               }
             }
@@ -2032,17 +2032,17 @@
         }
       }
     },
-    "/v2/workflows/{workflowId}/cursor": {
+    "/v2/automations/{automationId}/cursor": {
       "post": {
         "operationId": "chooseCursor",
         "summary": "Keep or clear the cursor of a source that changed",
-        "description": "For a workflow whose `cursor` is `changed`, which is not polled until then. Of the source as it is now, the next poll goes on from the cursor with `keep` and begins anew with `clear`. The choice is about what was `observed`. If anything of that is another by now, the `cursor` is not `changed` or the workflow is gone, the answer is `409` with `stale`. A poll that still goes on does not change the cursor any more. With `422`, `clear_required` is a `keep` of a source that reads something else now, for which the cursor means nothing, and `unattested` is one without `attestedCompatible`. The same request sent again answers the first result, also once the workflow is gone, so send it again after a `503` or a `504`, which do not say whether it was carried out.\n",
+        "description": "For an automation whose `cursor` is `changed`, which is not polled until then. Of the source as it is now, the next poll goes on from the cursor with `keep` and begins anew with `clear`. The choice is about what was `observed`. If anything of that is another by now, the `cursor` is not `changed` or the automation is gone, the answer is `409` with `stale`. A poll that still goes on does not change the cursor any more. With `422`, `clear_required` is a `keep` of a source that reads something else now, for which the cursor means nothing, and `unattested` is one without `attestedCompatible`. The same request sent again answers the first result, also once the automation is gone, so send it again after a `503` or a `504`, which do not say whether it was carried out.\n",
         "parameters": [
           {
-            "name": "workflowId",
+            "name": "automationId",
             "in": "path",
             "required": true,
-            "description": "The ID of a workflow of the live settings.",
+            "description": "The ID of an automation of the live settings.",
             "schema": {
               "$ref": "#/components/schemas/SavedId"
             }
@@ -2113,7 +2113,7 @@
     "schemas": {
       "RunOrigin": {
         "type": "string",
-        "description": "What started a run: `request` through `POST /v2/runs`, `trigger` a workflow's trigger, or `failure` the server, to report a failure.\n",
+        "description": "What started a run: `request` through `POST /v2/runs`, `trigger` an automation's trigger, or `failure` the server, to report a failure.\n",
         "enum": [
           "request",
           "trigger",
@@ -2435,7 +2435,7 @@
           },
           "sets": {
             "type": "array",
-            "description": "The sets that tasks and workflows can be in beside the default set, by their names. They are as of `labelSeq` or later.\n",
+            "description": "The sets that tasks and automations can be in beside the default set, by their names. They are as of `labelSeq` or later.\n",
             "items": {
               "type": "object",
               "additionalProperties": false,
@@ -3077,9 +3077,9 @@
           "taskId": {
             "type": "string"
           },
-          "workflow": {
+          "automation": {
             "type": "object",
-            "description": "The workflow that the run is of, with its name when the run was queued.",
+            "description": "The automation that the run is of, with its name when the run was queued.",
             "additionalProperties": false,
             "required": [
               "id",
@@ -3662,7 +3662,7 @@
           },
           "actionGeneration": {
             "$ref": "#/components/schemas/Sequence",
-            "description": "That of the workflow as the caller saw it. It grows with each change of what the workflow does."
+            "description": "That of the automation as the caller saw it. It grows with each change of what the automation does."
           }
         }
       },
@@ -3685,7 +3685,7 @@
           },
           "result": {
             "$ref": "#/components/schemas/SavedPoll",
-            "description": "The poll as it is now. Only its `decisionId` and its `workflowId` are the same each time."
+            "description": "The poll as it is now. Only its `decisionId` and its `automationId` are the same each time."
           },
           "heads": {
             "$ref": "#/components/schemas/WorkspaceHeads",
@@ -3695,23 +3695,23 @@
       },
       "SavedPoll": {
         "type": "object",
-        "description": "One poll of a workflow. It tells nothing of the cursor or of what the source returned.",
+        "description": "One poll of an automation. It tells nothing of the cursor or of what the source returned.",
         "additionalProperties": false,
         "required": [
           "decisionId",
-          "workflowId",
+          "automationId",
           "disposition"
         ],
         "properties": {
           "decisionId": {
             "$ref": "#/components/schemas/SavedId"
           },
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId"
           },
           "disposition": {
             "type": "string",
-            "description": "What was decided about it, once:\n\n- `running`: nothing yet.\n- `admitted`: the source returned items, and a run was queued for them.\n- `empty`: the source returned no items.\n- `failed`: the source failed, or returned something else than it may.\n- `refused`: the run may not be started. The next poll begins where this one did.\n- `busy`: something else occupied the workflow when the run was to be queued.\n- `superseded`: the workflow, or something that the poll uses, was changed meanwhile.\n- `cancelled`: it was stopped.\n- `interrupted`: the server was lost, so nobody knows how the source ended.\n",
+            "description": "What was decided about it, once:\n\n- `running`: nothing yet.\n- `admitted`: the source returned items, and a run was queued for them.\n- `empty`: the source returned no items.\n- `failed`: the source failed, or returned something else than it may.\n- `refused`: the run may not be started. The next poll begins where this one did.\n- `busy`: something else occupied the automation when the run was to be queued.\n- `superseded`: the automation, or something that the poll uses, was changed meanwhile.\n- `cancelled`: it was stopped.\n- `interrupted`: the server was lost, so nobody knows how the source ended.\n",
             "enum": [
               "running",
               "admitted",
@@ -4363,7 +4363,7 @@
       },
       "DeleteSetEdit": {
         "type": "object",
-        "description": "Deletes a set that no task of the Draft or of Live is in, and no workflow. What an earlier activation has in it is in the default set once that is live again.\n",
+        "description": "Deletes a set that no task of the Draft or of Live is in, and no automation. What an earlier activation has in it is in the default set once that is live again.\n",
         "additionalProperties": false,
         "required": [
           "op",
@@ -5096,8 +5096,8 @@
               "stale",
               "selection_too_large",
               "report_too_large",
-              "workflow_busy",
-              "workflow_unavailable",
+              "automation_busy",
+              "automation_unavailable",
               "cursor_unconfirmed",
               "unknown_target",
               "unknown_case",
@@ -5760,7 +5760,7 @@
             "$ref": "#/components/schemas/TaskStart"
           },
           {
-            "$ref": "#/components/schemas/WorkflowStart"
+            "$ref": "#/components/schemas/AutomationStart"
           },
           {
             "$ref": "#/components/schemas/TestStart"
@@ -5793,20 +5793,20 @@
           }
         }
       },
-      "WorkflowStart": {
+      "AutomationStart": {
         "type": "object",
-        "description": "Runs the live task of a workflow with the input that the workflow has.",
+        "description": "Runs the live task of an automation with the input that the automation has.",
         "additionalProperties": false,
         "required": [
           "kind",
-          "workflowId"
+          "automationId"
         ],
         "properties": {
           "kind": {
             "type": "string",
-            "const": "workflow"
+            "const": "automation"
           },
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId"
           }
         }
@@ -5890,14 +5890,14 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What is wrong, by the `kind` of what `id` names.\n\n- `workflow`: `unknown_workflow` (not in the settings), `polled` (only its source starts\n  it).\n- `check`, where it helps to check the test again: `unknown_check` (no check of this\n  test), `other_test` (of other permissions or answers), `outdated_check` (expired, or\n  something that it went by has changed).\n- `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can\n  run), `broken_link` (calls something that is not there), `input_refused` (does not\n  take the input), `unrecordable` (given something too large or too deep to be stored),\n  `grants_refused` (a model grant is over the limits of a run), `not_checked` (not in\n  the form that its check saw: a test is checked again, live code waits for the server\n  to do that), `not_granted` (calls a built-in tool without the `namespace` that it has\n  to pin).\n- `connection`, where it helps to change the settings: `unknown_connection` (not there),\n  `unknown_account` (they do not say whose account it uses), `missing_secret` (its\n  secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the\n  access to the `tool` was taken away).\n- `builtin`: `no_private_state` (the test would act on what other runs share: give it an\n  answer for the tool).\n- Any: `not_reached` (the test may use it, but its task does not lead to it, or only to\n  another version).\n"
+            "description": "What is wrong, by the `kind` of what `id` names.\n\n- `automation`: `unknown_automation` (not in the settings), `polled` (only its source\n  starts it).\n- `check`, where it helps to check the test again: `unknown_check` (no check of this\n  test), `other_test` (of other permissions or answers), `outdated_check` (expired, or\n  something that it went by has changed).\n- `task`: `unknown_task` (not there), `unprepared_task` (no code that this server can\n  run), `broken_link` (calls something that is not there), `input_refused` (does not\n  take the input), `unrecordable` (given something too large or too deep to be stored),\n  `grants_refused` (a model grant is over the limits of a run), `not_checked` (not in\n  the form that its check saw: a test is checked again, live code waits for the server\n  to do that), `not_granted` (calls a built-in tool without the `namespace` that it has\n  to pin).\n- `connection`, where it helps to change the settings: `unknown_connection` (not there),\n  `unknown_account` (they do not say whose account it uses), `missing_secret` (its\n  secret has no value), `no_grant` (the `tool` may not be called), `no_authority` (the\n  access to the `tool` was taken away).\n- `builtin`: `no_private_state` (the test would act on what other runs share: give it an\n  answer for the tool).\n- Any: `not_reached` (the test may use it, but its task does not lead to it, or only to\n  another version).\n"
           },
           "kind": {
             "type": "string",
             "enum": [
               "task",
               "connection",
-              "workflow",
+              "automation",
               "builtin",
               "case",
               "check"
@@ -6335,7 +6335,7 @@
       },
       "UnfinishedReview": {
         "type": "object",
-        "description": "Something in the report, a case that did not pass or a broken workflow stands against the candidate. Nobody can accept that.\n",
+        "description": "Something in the report, a case that did not pass or a broken automation stands against the candidate. Nobody can accept that.\n",
         "additionalProperties": false,
         "required": [
           "state",
@@ -6381,7 +6381,7 @@
           "review",
           "changes",
           "cases",
-          "workflows",
+          "automations",
           "required",
           "acknowledged"
         ],
@@ -6399,8 +6399,8 @@
               "$ref": "#/components/schemas/ReviewedCase"
             }
           },
-          "workflows": {
-            "$ref": "#/components/schemas/ReviewedWorkflows"
+          "automations": {
+            "$ref": "#/components/schemas/ReviewedAutomations"
           },
           "required": {
             "type": "array",
@@ -6609,9 +6609,9 @@
           }
         }
       },
-      "ReviewedWorkflows": {
+      "ReviewedAutomations": {
         "type": "object",
-        "description": "What the candidate does to the workflows of the settings.",
+        "description": "What the candidate does to the automations of the settings.",
         "additionalProperties": false,
         "required": [
           "changed",
@@ -6621,7 +6621,7 @@
         "properties": {
           "changed": {
             "type": "array",
-            "description": "The workflows that do something else with the candidate.",
+            "description": "The automations that do something else with the candidate.",
             "items": {
               "$ref": "#/components/schemas/SavedId"
             }
@@ -6640,11 +6640,11 @@
               "type": "object",
               "additionalProperties": false,
               "required": [
-                "workflowId",
+                "automationId",
                 "blockers"
               ],
               "properties": {
-                "workflowId": {
+                "automationId": {
                   "$ref": "#/components/schemas/StartedBySettings"
                 },
                 "blockers": {
@@ -6660,7 +6660,7 @@
         }
       },
       "StartedBySettings": {
-        "description": "A workflow, or null for the task that is run to report a failure.",
+        "description": "An automation, or null for the task that is run to report a failure.",
         "anyOf": [
           {
             "$ref": "#/components/schemas/SavedId"
@@ -6680,12 +6680,12 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What is wrong. A review and a change of the settings tell of a workflow or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the workflow sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the workflow sets.\n- `input_incomplete`: the workflow leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.\n- `workflow_name`: the workflow cannot be called so, as with a `/` in its name.\n- `workflow_set`: the set of the workflow is not there.\n- `workflow_name_taken`: another workflow of the same set has the name.\n- `connection_name_taken`: another connection has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for,\n  or sends it to a scheme, host or port that it was not sent to before.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `unauthorized`: the caller may not change the settings any more.\n"
+            "description": "What is wrong. A review and a change of the settings tell of an automation or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the automation sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the automation sets.\n- `input_incomplete`: the automation leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_automation`, `unknown_secret`: there is none to change, as with a connection.\n- `automation_name`: the automation cannot be called so, as with a `/` in its name.\n- `automation_set`: the set of the automation is not there.\n- `automation_name_taken`: another automation of the same set has the name.\n- `connection_name_taken`: another connection has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for,\n  or sends it to a scheme, host or port that it was not sent to before.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `unauthorized`: the caller may not change the settings any more.\n"
           },
           "kind": {
             "type": "string",
             "enum": [
-              "workflow",
+              "automation",
               "connection",
               "secret",
               "task",
@@ -6700,7 +6700,7 @@
             "type": "string",
             "description": "The tool of the connection that may not be called."
           },
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/StartedBySettings"
           },
           "change": {
@@ -6966,12 +6966,12 @@
       },
       "FailureKind": {
         "type": "string",
-        "description": "What failed:\n\n- `run`: a run of a task.\n- `source_failure`: the task that a workflow polls.\n- `target_refusal`: the start of the task of a workflow, which was refused.\n- `workflow`, `connection`: one that is broken.\n",
+        "description": "What failed:\n\n- `run`: a run of a task.\n- `source_failure`: the task that an automation polls.\n- `target_refusal`: the start of the task of an automation, which was refused.\n- `automation`, `connection`: one that is broken.\n",
         "enum": [
           "run",
           "source_failure",
           "target_refusal",
-          "workflow",
+          "automation",
           "connection"
         ]
       },
@@ -6997,7 +6997,7 @@
           },
           "subject": {
             "$ref": "#/components/schemas/SavedId",
-            "description": "The ID of the run or of the connection, or else of the workflow."
+            "description": "The ID of the run or of the connection, or else of the automation."
           },
           "episode": {
             "$ref": "#/components/schemas/FailureEpisode"
@@ -7012,11 +7012,11 @@
           },
           "task": {
             "type": "string",
-            "description": "The name of the task that failed or was refused. Absent for a `workflow` and a `connection`."
+            "description": "The name of the task that failed or was refused. Absent for an `automation` and a `connection`."
           },
-          "workflowId": {
+          "automationId": {
             "type": "string",
-            "description": "The ID of the workflow that started the run, if one did."
+            "description": "The ID of the automation that started the run, if one did."
           },
           "blockers": {
             "type": "array",
@@ -7158,7 +7158,7 @@
           "ownerGeneration",
           "requestWindow",
           "settingsId",
-          "workflows",
+          "automations",
           "connections",
           "builtins",
           "server",
@@ -7179,10 +7179,10 @@
           "settingsId": {
             "$ref": "#/components/schemas/SavedId"
           },
-          "workflows": {
+          "automations": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LiveWorkflow"
+              "$ref": "#/components/schemas/LiveAutomation"
             }
           },
           "connections": {
@@ -7374,11 +7374,11 @@
           }
         }
       },
-      "LiveWorkflow": {
+      "LiveAutomation": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "workflowId",
+          "automationId",
           "name",
           "setId",
           "enabled",
@@ -7388,14 +7388,14 @@
           "overlap"
         ],
         "properties": {
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId"
           },
           "name": {
             "type": "string"
           },
           "setId": {
-            "description": "The set that the workflow is in, or null for the default set.",
+            "description": "The set that the automation is in, or null for the default set.",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SavedId"
@@ -7412,10 +7412,10 @@
             "$ref": "#/components/schemas/SavedId"
           },
           "producer": {
-            "$ref": "#/components/schemas/WorkflowProducer"
+            "$ref": "#/components/schemas/AutomationProducer"
           },
           "input": {
-            "$ref": "#/components/schemas/WorkflowInput"
+            "$ref": "#/components/schemas/AutomationInput"
           },
           "overlap": {
             "type": "boolean"
@@ -7454,9 +7454,9 @@
           }
         }
       },
-      "WorkflowProducer": {
+      "AutomationProducer": {
         "type": "object",
-        "description": "What starts a workflow, with the members of the schema that its `kind` names.",
+        "description": "What starts an automation, with the members of the schema that its `kind` names.",
         "oneOf": [
           {
             "$ref": "#/components/schemas/ScheduleProducer"
@@ -7521,7 +7521,7 @@
           }
         }
       },
-      "WorkflowInput": {
+      "AutomationInput": {
         "type": "object",
         "description": "The input that each run starts with.",
         "additionalProperties": true
@@ -7709,7 +7709,7 @@
           },
           "intent": {
             "type": "string",
-            "description": "`configure` may not break a workflow that works. `restrict` may only take away, which asks no server and can leave workflows blocked.\n",
+            "description": "`configure` may not break an automation that works. `restrict` may only take away, which asks no server and can leave automations blocked.\n",
             "enum": [
               "configure",
               "restrict"
@@ -7731,13 +7731,13 @@
         "description": "One change, with the members of the schema that its `op` names.",
         "oneOf": [
           {
-            "$ref": "#/components/schemas/SetWorkflow"
+            "$ref": "#/components/schemas/SetAutomation"
           },
           {
-            "$ref": "#/components/schemas/SwitchWorkflow"
+            "$ref": "#/components/schemas/SwitchAutomation"
           },
           {
-            "$ref": "#/components/schemas/RemoveWorkflow"
+            "$ref": "#/components/schemas/RemoveAutomation"
           },
           {
             "$ref": "#/components/schemas/SetConnection"
@@ -7759,9 +7759,9 @@
           "propertyName": "op"
         }
       },
-      "SetWorkflow": {
+      "SetAutomation": {
         "type": "object",
-        "description": "All of a workflow. What is left out has its default.",
+        "description": "All of an automation. What is left out has its default.",
         "additionalProperties": false,
         "required": [
           "op",
@@ -7773,19 +7773,19 @@
         "properties": {
           "op": {
             "type": "string",
-            "const": "setWorkflow"
+            "const": "setAutomation"
           },
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId",
-            "description": "Without it the workflow is a new one."
+            "description": "Without it the automation is a new one."
           },
           "name": {
             "type": "string",
-            "description": "1 to 100 characters without a `/`, a control character or white space at either end. No other workflow of the set has the name, letter case aside.\n"
+            "description": "1 to 100 characters without a `/`, a control character or white space at either end. No other automation of the set has the name, letter case aside.\n"
           },
           "setId": {
             "$ref": "#/components/schemas/SavedId",
-            "description": "The set that the workflow is in, the default set without it."
+            "description": "The set that the automation is in, the default set without it."
           },
           "enabled": {
             "type": "boolean"
@@ -7794,30 +7794,30 @@
             "$ref": "#/components/schemas/SavedId"
           },
           "producer": {
-            "$ref": "#/components/schemas/WorkflowProducer"
+            "$ref": "#/components/schemas/AutomationProducer"
           },
           "input": {
-            "$ref": "#/components/schemas/WorkflowInput"
+            "$ref": "#/components/schemas/AutomationInput"
           },
           "overlap": {
             "type": "boolean"
           }
         }
       },
-      "SwitchWorkflow": {
+      "SwitchAutomation": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "op",
-          "workflowId",
+          "automationId",
           "enabled"
         ],
         "properties": {
           "op": {
             "type": "string",
-            "const": "switchWorkflow"
+            "const": "switchAutomation"
           },
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId"
           },
           "enabled": {
@@ -7825,19 +7825,19 @@
           }
         }
       },
-      "RemoveWorkflow": {
+      "RemoveAutomation": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "op",
-          "workflowId"
+          "automationId"
         ],
         "properties": {
           "op": {
             "type": "string",
-            "const": "removeWorkflow"
+            "const": "removeAutomation"
           },
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId"
           }
         }
@@ -8055,39 +8055,39 @@
           },
           "blocked": {
             "type": "array",
-            "description": "The enabled workflows that were left unable to start anything.",
+            "description": "The enabled automations that were left unable to start anything.",
             "items": {
               "$ref": "#/components/schemas/StartedBySettings"
             }
           }
         }
       },
-      "SavedWorkflowStates": {
+      "SavedAutomationStates": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "activationId",
-          "workflows"
+          "automations"
         ],
         "properties": {
           "activationId": {
             "$ref": "#/components/schemas/SavedId",
             "description": "The activation that is live, which all of the answer is of."
           },
-          "workflows": {
+          "automations": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SavedWorkflowState"
+              "$ref": "#/components/schemas/SavedAutomationState"
             }
           }
         }
       },
-      "SavedWorkflowState": {
+      "SavedAutomationState": {
         "type": "object",
-        "description": "How one workflow stands. It has a `schedule` or a `source`, by what starts it. Times are in milliseconds since the Unix epoch, by the clock of the database.\n",
+        "description": "How one automation stands. It has a `schedule` or a `source`, by what starts it. Times are in milliseconds since the Unix epoch, by the clock of the database.\n",
         "additionalProperties": false,
         "required": [
-          "workflowId",
+          "automationId",
           "enabled",
           "actionGeneration",
           "timerGeneration",
@@ -8096,7 +8096,7 @@
           "omitted"
         ],
         "properties": {
-          "workflowId": {
+          "automationId": {
             "$ref": "#/components/schemas/SavedId"
           },
           "enabled": {
@@ -8117,7 +8117,7 @@
           },
           "blockers": {
             "type": "array",
-            "description": "What keeps it from being started or polled, the first 20. Beside what refuses a start, a `code` can be what the settings of the workflow itself have wrong, or `closed` for what is being replaced and opens by itself. Of a connection it can also be why its secret cannot be sent, or `connection_refused` by its driver. One that is switched off is also told what would keep it from being switched on, though somebody may be able to start it.\n",
+            "description": "What keeps it from being started or polled, the first 20. Beside what refuses a start, a `code` can be what the settings of the automation itself have wrong, or `closed` for what is being replaced and opens by itself. Of a connection it can also be why its secret cannot be sent, or `connection_refused` by its driver. One that is switched off is also told what would keep it from being switched on, though somebody may be able to start it.\n",
             "maxItems": 20,
             "items": {
               "$ref": "#/components/schemas/StartObstacle"
@@ -8129,19 +8129,19 @@
             "description": "How many blockers are left out."
           },
           "occupiedBy": {
-            "$ref": "#/components/schemas/WorkflowOccupant"
+            "$ref": "#/components/schemas/AutomationOccupant"
           },
           "schedule": {
-            "$ref": "#/components/schemas/WorkflowSchedule"
+            "$ref": "#/components/schemas/AutomationSchedule"
           },
           "source": {
-            "$ref": "#/components/schemas/WorkflowSource"
+            "$ref": "#/components/schemas/AutomationSource"
           }
         }
       },
-      "WorkflowOccupant": {
+      "AutomationOccupant": {
         "type": "object",
-        "description": "What keeps another start of the workflow out now, the earliest. Where runs may overlap, one that is `running` does not.\n",
+        "description": "What keeps another start of the automation out now, the earliest. Where runs may overlap, one that is `running` does not.\n",
         "additionalProperties": false,
         "required": [
           "phase",
@@ -8170,7 +8170,7 @@
           }
         }
       },
-      "WorkflowSchedule": {
+      "AutomationSchedule": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -8243,7 +8243,7 @@
           }
         }
       },
-      "WorkflowSource": {
+      "AutomationSource": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -8257,11 +8257,11 @@
             "description": "How often it is polled."
           },
           "last": {
-            "$ref": "#/components/schemas/WorkflowPoll",
+            "$ref": "#/components/schemas/AutomationPoll",
             "description": "The last poll that is over, of those that its timer asked for and that were not cancelled.\n"
           },
           "current": {
-            "$ref": "#/components/schemas/WorkflowPoll",
+            "$ref": "#/components/schemas/AutomationPoll",
             "description": "The poll that goes on, also once what comes of it is stored."
           },
           "cursor": {
@@ -8269,7 +8269,7 @@
           }
         }
       },
-      "WorkflowPoll": {
+      "AutomationPoll": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -8352,7 +8352,7 @@
         "type": "string",
         "description": "A part of what tells one source of data from another.",
         "enum": [
-          "workflowId",
+          "automationId",
           "sourceId",
           "account",
           "destination",
@@ -8398,7 +8398,7 @@
         "description": "What tells one source of data from another. Each part is opaque and only compared. `account` and `destination` name accounts and addresses, and no secret.\n",
         "additionalProperties": false,
         "required": [
-          "workflowId",
+          "automationId",
           "sourceId",
           "account",
           "destination",
@@ -8408,7 +8408,7 @@
           "settingsDigest"
         ],
         "properties": {
-          "workflowId": {
+          "automationId": {
             "type": "string",
             "minLength": 1
           },
@@ -8463,7 +8463,7 @@
           },
           "observed": {
             "$ref": "#/components/schemas/CursorObservation",
-            "description": "As `readSavedWorkflowStates` answered it."
+            "description": "As `readSavedAutomationStates` answered it."
           },
           "attestedCompatible": {
             "type": "boolean",
@@ -8598,7 +8598,7 @@
         }
       },
       "SavedConflict": {
-        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `workflow_busy` is a workflow that still has a run or a poll: send the request again once that has ended. Of a request to poll, `stale` has no heads and is an `actionGeneration` that the workflow no longer has, `workflow_unavailable` is a workflow without a source, or whose source declares no array `items`, may not use what it needs or has a connection that is being replaced, and `cursor_unconfirmed` is a source that changed since its cursor was saved, which somebody has to keep or clear first. Whether the task that takes the items may run is not asked before: that poll begins, and ends as `refused`. `nothing_changed` is a review of what is live already. Any other `reason` is what keeps a review from being used, and its list says whether only a new review helps. A publication has the heads beside it, but for `unfinished`.\n",
+        "description": "`conflict`: `stale` is a request that goes by something which has changed: read again. `not_one_match` is a replacement whose `oldText` is not in the source exactly once. Both have the heads as they are now. The others have none: `installation` and `restore_epoch` are requests for another one, `reused` is an ID that was used for another command, and `automation_busy` is an automation that still has a run or a poll: send the request again once that has ended. Of a request to poll, `stale` has no heads and is an `actionGeneration` that the automation no longer has, `automation_unavailable` is an automation without a source, or whose source declares no array `items`, may not use what it needs or has a connection that is being replaced, and `cursor_unconfirmed` is a source that changed since its cursor was saved, which somebody has to keep or clear first. Whether the task that takes the items may run is not asked before: that poll begins, and ends as `refused`. `nothing_changed` is a review of what is live already. Any other `reason` is what keeps a review from being used, and its list says whether only a new review helps. A publication has the heads beside it, but for `unfinished`.\n",
         "content": {
           "application/json": {
             "schema": {
@@ -8638,7 +8638,7 @@
         }
       },
       "SavedRejected": {
-        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`, and a change of the settings that may not be made as it is has `rejections`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts: what it is of has to become smaller, which is the Draft, or the candidate of a review. A change of the settings checks what is live, as far as it lets workflows reach more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `unknown_item` is an item that the review does not require. None of the items is accepted then. `too_many_runs` is a request for figures of more runs than are counted at once.\n",
+        "description": "`rejected`: the request is well-formed, and cannot be carried out for what it asks. A start has `refusals` in place of a `reason`, and a change of the settings that may not be made as it is has `rejections`. `selection_too_large` is a read whose tasks and cases have more than 16 MiB together, so ask for fewer at once, or a check with too much to read. `report_too_large` is a check that found too much for one answer. No check can be asked for in parts: what it is of has to become smaller, which is the Draft, or the candidate of a review. A change of the settings checks what is live, as far as it lets automations reach more: send its changes one by one. `text_too_large` is an edit that leaves a text larger than one may be, with the heads as they are now. `unknown_item` is an item that the review does not require. None of the items is accepted then. `too_many_runs` is a request for figures of more runs than are counted at once.\n",
         "content": {
           "application/json": {
             "schema": {

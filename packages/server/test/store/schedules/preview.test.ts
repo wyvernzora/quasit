@@ -15,9 +15,9 @@ withPostgres("the preview of a schedule", (url, databaseName) => {
 
   it("names what holds the next slots back once the clock went back", async () => {
     const { stores, decide, change, setClock } = await scheduledWorkspace(url(), opening);
-    const preview = (workflowId: string, count: number) =>
+    const preview = (automationId: string, count: number) =>
       stores.decide(async ({ db }) => {
-        const bounds = await readBounds(db, workflowId);
+        const bounds = await readBounds(db, automationId);
         return { bounds, slots: previewSlots(schedule, bounds, count) };
       });
     await decide();
@@ -26,7 +26,7 @@ withPostgres("the preview of a schedule", (url, databaseName) => {
     const effectiveAt = noon - 2 * minute;
     const discardedThrough = noon + minute;
     await change(`effective_at = ${String(effectiveAt)}, discarded_through = ${String(discardedThrough)}`);
-    expect(await preview("workflow-1", 6)).toEqual({
+    expect(await preview("automation-1", 6)).toEqual({
       bounds: { now, effectiveAt, lastDecidedAt: noon, discardedThrough },
       slots: [
         { at: noon - 3 * minute, suppressedBy: "not_in_effect" },
@@ -43,7 +43,7 @@ withPostgres("the preview of a schedule", (url, databaseName) => {
 
   it("is beside the last decision, whichever timer made it", async () => {
     const { pool, decide, change, setClock } = await scheduledWorkspace(url(), opening);
-    const ofBoth = () => lastDecisions(pool, ["workflow-1", "another"]);
+    const ofBoth = () => lastDecisions(pool, ["automation-1", "another"]);
     expect(await ofBoth()).toEqual(new Map());
     await decide();
     await change("timer_generation = 2");
@@ -51,6 +51,6 @@ withPostgres("the preview of a schedule", (url, databaseName) => {
     const last = slotAt(noon + minute, 2n);
     const decidedAt = noon + minute;
     await decide(last);
-    expect(await ofBoth()).toEqual(new Map([["workflow-1", { ...last, disposition: "busy", decidedAt }]]));
+    expect(await ofBoth()).toEqual(new Map([["automation-1", { ...last, disposition: "busy", decidedAt }]]));
   });
 });

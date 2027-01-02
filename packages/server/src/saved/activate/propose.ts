@@ -17,7 +17,7 @@ import { authorityMoves } from "./effect/access.js";
 import { rememberInputs } from "./effect/input.js";
 import { liveTasks } from "./effect/live-tasks.js";
 import { situationOf } from "./effect/situation.js";
-import { namedTasks } from "./effect/workflow.js";
+import { namedTasks } from "./effect/automation.js";
 import type { OperationOutcome, OperationResult } from "./outcome.js";
 import type { LiveSelection, Operating } from "./selection.js";
 
@@ -58,7 +58,7 @@ async function effectOf(
 ): Promise<Change> {
   const roots = [...namedTasks(before), ...namedTasks(applied.settings)];
   const tasks = await liveTasks(reads, live.snapshotId, roots);
-  await rememberInputs(tasks, [...before.workflows, ...applied.settings.workflows]);
+  await rememberInputs(tasks, [...before.automations, ...applied.settings.automations]);
   const sides = {
     before: situationOf(before, tasks, builtins, held),
     after: situationOf(applied.settings, tasks, builtins, applied.held),
@@ -67,7 +67,7 @@ async function effectOf(
 }
 
 const movesOf = ({ before, after, applied, judgement }: Change): Moves => ({
-  workflows: judgement.moves,
+  automations: judgement.moves,
   authorities: authorityMoves(before, after),
   secrets: [
     ...[...applied.set.keys()].map(name => ({ name, deleted: false })),
@@ -75,7 +75,7 @@ const movesOf = ({ before, after, applied, judgement }: Change): Moves => ({
   ],
 });
 
-const blockedIn = ({ judgement }: Change) => judgement.blocked.map(({ workflowId }) => workflowId);
+const blockedIn = ({ judgement }: Change) => judgement.blocked.map(({ automationId }) => automationId);
 
 /** Everything of one decision that is written down about it. */
 interface Decided {
@@ -136,7 +136,7 @@ async function readied(
 }
 
 const isCreated = (change: OperationCommand["request"]["changes"][number]) =>
-  (change.op === "setWorkflow" && change.workflowId === undefined) ||
+  (change.op === "setAutomation" && change.automationId === undefined) ||
   (change.op === "setConnection" && change.connectionId === undefined);
 
 /**

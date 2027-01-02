@@ -31,7 +31,7 @@ const given = (...answers: readonly object[]) => ({
 const ofPoll = { ...selecting(liveBody, { origin: "trigger" }), workflow: "w1" };
 
 it.each<[string, SavedRunBody, object]>([
-  ["the action of a workflow", liveBody, { workflow: "w1", input: { zero: -0, nested: [null, "\0"] } }],
+  ["the action of an automation", liveBody, { workflow: "w1", input: { zero: -0, nested: [null, "\0"] } }],
   ["a poll", liveBody, { ...ofPoll, start: { kind: "poll", claims: [claim, { ...claim, key: "l" }] } }],
   [
     "a test with answers that differ",
@@ -55,7 +55,7 @@ it.each<[string, SavedRunBody, object]>([
   ["a grant in another spelling", liveBody, { authorities: [held("grant", '["b", null]')] }],
   ["a count that there cannot be", liveBody, { authorities: [held("connection", "b", "9223372036854775808")] }],
   ["a start of another origin", liveBody, { start: { kind: "failure" } }],
-  ["a schedule of no workflow", liveBody, { ...ofPoll, workflow: null, start: { kind: "schedule", at: 1 } }],
+  ["a schedule of no automation", liveBody, { ...ofPoll, workflow: null, start: { kind: "schedule", at: 1 } }],
   ["no input", liveBody, { input: null }],
   ["the rules of a test for a live run", liveBody, { test: testBody.test }],
   ["a test without rules", testBody, { test: null }],
@@ -66,7 +66,7 @@ it.each<[string, SavedRunBody, object]>([
     testBody,
     given(recorded, { ...recorded, target: { tool: "send", id: "c1", kind: "connection" }, output: { a: 1 } }),
   ],
-  ["a test of a workflow", testBody, { workflow: "w1" }],
+  ["a test of an automation", testBody, { workflow: "w1" }],
 ])("an argument with %s is neither sealed nor opened", async (_, body, changed) => {
   const wrong = { ...body, ...changed };
   expect((await refusal(sealSavedRun("r1", wrong, fakeRing))).code).toBe("record_invalid");

@@ -5,21 +5,21 @@ import type {
   SavedConnection,
   SavedProducer,
   SavedSettings,
-  SavedWorkflow,
+  SavedAutomation,
 } from "../../../saved/activate/settings/form.js";
 
-type WireWorkflow = LiveSettings["workflows"][number];
+type WireAutomation = LiveSettings["automations"][number];
 
-const wireProducer = (producer: SavedProducer): WireWorkflow["producer"] =>
+const wireProducer = (producer: SavedProducer): WireAutomation["producer"] =>
   producer.kind === "schedule"
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
     : { kind: producer.kind, taskId: producer.taskId, everyMs: producer.everyMs, settings: producer.settings };
 
-const wireWorkflow = (
-  { id, name, setId, enabled, taskId, producer, input, overlap }: SavedWorkflow,
+const wireAutomation = (
+  { id, name, setId, enabled, taskId, producer, input, overlap }: SavedAutomation,
   sets: ReadonlySet<string>,
-): WireWorkflow => ({
-  ...{ workflowId: id, name, setId: setId !== null && sets.has(setId) ? setId : null, enabled, taskId },
+): WireAutomation => ({
+  ...{ automationId: id, name, setId: setId !== null && sets.has(setId) ? setId : null, enabled, taskId },
   ...{ producer: wireProducer(producer), input, overlap },
 });
 
@@ -29,16 +29,16 @@ const wireConnection = ({ id, name, driver, address, auth, tools }: SavedConnect
   tools: tools === "all" ? tools : [...tools],
 });
 
-type WireSettings = Pick<LiveSettings, "workflows" | "connections" | "server">;
+type WireSettings = Pick<LiveSettings, "automations" | "connections" | "server">;
 
 /** `sets` are the IDs of those that there are. */
 export const wireSettings = (
-  { workflows, connections, server }: SavedSettings,
+  { automations, connections, server }: SavedSettings,
   sets: ReadonlySet<string>,
 ): WireSettings => {
   const { limits, captureConversation, maxSessions, failureTaskId } = server;
   return {
-    workflows: workflows.map(one => wireWorkflow(one, sets)),
+    automations: automations.map(one => wireAutomation(one, sets)),
     connections: connections.map(wireConnection),
     server: { limits, captureConversation, maxSessions, failureTaskId },
   };

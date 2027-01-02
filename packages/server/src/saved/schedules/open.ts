@@ -25,14 +25,14 @@ async function lookAt(reads: Queryable, schedulesOf: ReadSchedules, underWay: Re
   const schedules = await schedulesOf(reads, (await readHeads(reads)).liveId);
   const due: ScheduledSlot[] = [];
   let nextInMs = Infinity;
-  for (const { workflowId, generation, bounds } of await readTimers(reads, [...schedules.keys()])) {
-    const schedule = schedules.get(workflowId)?.schedule;
+  for (const { automationId, generation, bounds } of await readTimers(reads, [...schedules.keys()])) {
+    const schedule = schedules.get(automationId)?.schedule;
     if (!schedule || generation === undefined) {
       continue;
     }
     const at = dueOccurrence(schedule, bounds);
-    if (at !== undefined && !underWay.has(workflowId)) {
-      due.push({ workflowId, timerGeneration: generation, at });
+    if (at !== undefined && !underWay.has(automationId)) {
+      due.push({ automationId, timerGeneration: generation, at });
     }
     const next = schedule.nextRun(new Date(bounds.now))?.getTime() ?? Infinity;
     nextInMs = Math.min(nextInMs, next - bounds.now);
@@ -41,7 +41,7 @@ async function lookAt(reads: Queryable, schedulesOf: ReadSchedules, underWay: Re
 }
 
 /**
- * Start the runs that the schedules of saved workflows name, until it is closed. Open it after what installs what is
+ * Start the runs that the schedules of saved automations name, until it is closed. Open it after what installs what is
  * live and what carries out the runs, and close it before them. It closes nothing that it is given. `timesOf` is for
  * tests, which cannot wait for the whole minutes that a schedule names.
  */
@@ -49,7 +49,7 @@ export function openSchedules(given: Scheduling, timesOf = savedTimes): Schedule
   const scheduling = { ...given, log: logSink(given.log) };
   const schedulesOf = scheduleReader(timesOf, scheduling.log);
   const inPlace = atMost(maxPreparing);
-  /** The slots that are being decided, by their workflows. */
+  /** The slots that are being decided, by their automations. */
   const underWay = new Map<string, Promise<void>>();
   const unread = { level: "error", msg: "schedules not read", code: "schedules_unavailable" };
   const looking = keepLookingAtLive({ log: scheduling.log, unread }, async stopping => {
@@ -59,9 +59,9 @@ export function openSchedules(given: Scheduling, timesOf = savedTimes): Schedule
     for (const slot of due) {
       const settling = settleSlot({ ...scheduling, schedulesOf, inPlace, stopping }, slot);
       underWay.set(
-        slot.workflowId,
+        slot.automationId,
         settling.finally(() => {
-          underWay.delete(slot.workflowId);
+          underWay.delete(slot.automationId);
           // Another time can have come meanwhile, and no look took it.
           looking.look();
         }),

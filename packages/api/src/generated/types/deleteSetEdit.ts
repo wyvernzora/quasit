@@ -9,7 +9,7 @@
 import type { SavedId } from './savedId.js';
 
 /**
- * Deletes a set that no task of the Draft or of Live is in, and no workflow. What an earlier activation has in it is in the default set once that is live again.
+ * Deletes a set that no task of the Draft or of Live is in, and no automation. What an earlier activation has in it is in the default set once that is live again.
  */
 export interface DeleteSetEdit {
   op: 'deleteSet';

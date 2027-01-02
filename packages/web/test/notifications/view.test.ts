@@ -13,14 +13,15 @@ test("a read that failed is told with a way to try again, and does not read as n
     "/v2/runs?status=failed&test=false&limit=100": none,
     "/v2/runs?status=interrupted&test=false&limit=100": none,
     "/v2/notices": () => Response.json({ notices: [] }),
-    "/v2/workflows/state": () => (server.isBack ? Response.json({ activationId: "a1", workflows: [] }) : refusal(503)),
+    "/v2/automations/state": () =>
+      server.isBack ? Response.json({ activationId: "a1", automations: [] }) : refusal(503),
     "/v2/workspace/read": body => (server.isBack ? published?.(body) : undefined) ?? refusal(503),
   });
   const { endedRuns, notices } = await import("../../src/notifications/use-attention.js");
-  const { workflowStates } = await import("../../src/notifications/workflow-states.js");
+  const { automationStates } = await import("../../src/notifications/automation-states.js");
   const { NotificationsView } = await import("../../src/notifications/view.js");
   const { live } = await import("../../src/saved/members.js");
-  for (const store of [endedRuns, live, notices, workflowStates]) {
+  for (const store of [endedRuns, live, notices, automationStates]) {
     onTestFinished(store.subscribe(() => undefined));
   }
   const shows = (text: string) =>
@@ -29,13 +30,13 @@ test("a read that failed is told with a way to try again, and does not read as n
       expect(shown).toContain(text);
       return shown;
     });
-  const failed = await shows("The state of the workflows could not be read:");
+  const failed = await shows("The state of the automations could not be read:");
   expect(failed).toContain("The tasks could not be read:");
   expect(failed).toContain("Try again");
   expect(failed).not.toMatch(/No run has failed today|All clear/);
 
   server.isBack = true;
   await live.refresh();
-  workflowStates.refresh();
+  automationStates.refresh();
   await shows("All clear No run has failed today, and no problem is known.");
 });

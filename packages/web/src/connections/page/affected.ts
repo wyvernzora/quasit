@@ -4,12 +4,12 @@ import { reachedFrom, usersOf } from "../../saved/links.js";
 import type { Members } from "../../saved/members.js";
 
 /**
- * The workflows whose task or source a broken connection affects, in the order of the settings, each with whether it is on:
- * "csat-digest (on), weekly (off)", or `undefined` with none.
+ * The automations whose task or source a broken connection affects, in the order of the settings, each with whether it
+ * is on: "csat-digest (on), weekly (off)", or `undefined` with none.
  */
-export function affectedText(workflows: LiveSettings["workflows"], tasks: Members["tasks"], connectionId: string) {
+export function affectedText(automations: LiveSettings["automations"], tasks: Members["tasks"], connectionId: string) {
   const users = new Set(usersOf(tasks, connectionId));
-  const affected = workflows
+  const affected = automations
     .filter(({ taskId, producer }) =>
       [taskId, ...(producer.kind === "poll" ? [producer.taskId] : [])].some(id =>
         reachedFrom(tasks, id).some(task => users.has(task)),

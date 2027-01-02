@@ -10,7 +10,7 @@ import type { ReviewView } from './reviewView.js';
 import type { SavedCheckReport } from './savedCheckReport.js';
 
 /**
- * Something in the report, a case that did not pass or a broken workflow stands against the candidate. Nobody can accept that.
+ * Something in the report, a case that did not pass or a broken automation stands against the candidate. Nobody can accept that.
  */
 export interface UnfinishedReview {
   state: 'unfinished';

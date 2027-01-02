@@ -5,7 +5,7 @@ import { validText } from "../failure.js";
 /** Whose allowance is spent. A run and a poll with the same ID share nothing. */
 export interface Execution {
   readonly kind: "run" | "poll";
-  /** The ID of the run's workflow, or of the poll's decision. */
+  /** The ID of the run's automation, or of the poll's decision. */
   readonly id: string;
 }
 

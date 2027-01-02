@@ -73,7 +73,7 @@ export function ConnectionPage({ connection, now, onEdit }: Props) {
       {"code" in state && (
         <ConnectionBroken
           {...{ name, state, secret: auth?.secret, busy: told.isAsking }}
-          affects={tasks && affectedText(now.workflows, tasks, connectionId)}
+          affects={tasks && affectedText(now.automations, tasks, connectionId)}
           onSetSecret={() => {
             onEdit(true);
           }}

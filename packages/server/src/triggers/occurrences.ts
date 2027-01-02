@@ -8,7 +8,7 @@ export interface OccurrenceBounds {
   readonly now: number;
   /** When the timer's generation took effect. An earlier time is not its to fire. */
   readonly effectiveAt: number;
-  /** The latest due time decided for the workflow under any generation, one skipped as busy included. */
+  /** The latest due time decided for the automation under any generation, one skipped as busy included. */
   readonly lastDecidedAt?: number | undefined;
   /** Every due time up to this one was given up. */
   readonly discardedThrough?: number | undefined;
@@ -32,7 +32,7 @@ export const namesTime = (schedule: Cron, at: number) => schedule.nextRun(new Da
 /** Why a schedule does not fire for a time that it names, whatever the time is now. */
 export type Suppression = "not_in_effect" | "passed" | "discarded";
 
-/** What keeps the workflow from firing for the time, if anything does. */
+/** What keeps the automation from firing for the time, if anything does. */
 export function suppressionOf(dueAt: number, bounds: Omit<OccurrenceBounds, "now">): Suppression | undefined {
   const { effectiveAt, lastDecidedAt = -Infinity, discardedThrough = -Infinity } = bounds;
   if (dueAt < effectiveAt) {

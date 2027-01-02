@@ -30,7 +30,7 @@ export interface ReviewBasis {
   readonly cases: readonly PassedCase[];
   /** The IDs of what the actor has to acknowledge. */
   readonly required: readonly string[];
-  /** The workflows, and null for the failure task, that could not start before the candidate either. */
+  /** The automations, and null for the failure task, that could not start before the candidate either. */
   readonly blocked: readonly (string | null)[];
 }
 

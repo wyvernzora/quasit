@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { lookupReceipt, pollWorkflow, readPoll, stopPoll } from "@quasit/api/internal";
+import { lookupReceipt, pollAutomation, readPoll, stopPoll } from "@quasit/api/internal";
 
 import { decisions, replace } from "../../support/durable/decisions.js";
 import { principal } from "../../support/durable/saves.js";
@@ -16,7 +16,7 @@ const missing = { status: 404, code: "not_found" };
 const conflict = (reason: string) => ({ status: 409, code: "conflict", reason });
 const switchedOff = { enabled: false };
 
-/** A request to poll the workflow as it is now, under an ID of its own. */
+/** A request to poll the automation as it is now, under an ID of its own. */
 async function requestTo({ asked, stamp }: PolledInstallation) {
   const { actionGeneration } = await asked();
   return { requestId: (await stamp()).requestId, actionGeneration: String(actionGeneration) };
@@ -41,38 +41,38 @@ function heldReads({ host }: PolledInstallation) {
   };
 }
 
-withPostgres("one poll of a saved workflow", (url, databaseName) => {
+withPostgres("one poll of a saved automation", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
   it("is told as it stands, with the run that it started", async () => {
     const installation = await polledInstallation(url(), opening);
-    const { asked, polled, workflowId } = installation;
+    const { asked, polled, automationId } = installation;
     const request = await asked();
     const runId = runIdOf(await polled(request));
     const { via } = await apiOn(installation);
     const { decisionId } = request;
-    expect(await readPoll(decisionId, { via })).toEqual({ decisionId, workflowId, disposition: "admitted", runId });
+    expect(await readPoll(decisionId, { via })).toEqual({ decisionId, automationId, disposition: "admitted", runId });
     expect(await refusalOf(readPoll("gone", { via }))).toEqual(missing);
   });
 
   it("is begun once by two requests alike while its timer is off, and told the same by the next server", async () => {
     const installation = await polledInstallation(url(), opening);
-    const { change, polls, pool, stored, untilFree, workflowId } = installation;
+    const { change, polls, pool, stored, untilFree, automationId } = installation;
     await change({}, switchedOff);
     const { viaOf } = await apiOn(installation);
     const via = await viaOf({ polls });
     const request = await requestTo(installation);
     const { requestId } = request;
-    const [one, other] = await Promise.all([1, 2].map(() => pollWorkflow(workflowId, request, { via })));
+    const [one, other] = await Promise.all([1, 2].map(() => pollAutomation(automationId, request, { via })));
     const decisionId = one?.result.decisionId ?? "";
-    const begun = { state: "completed", requestId, result: { decisionId, workflowId } };
+    const begun = { state: "completed", requestId, result: { decisionId, automationId } };
     expect([one, other]).toMatchObject([begun, begun]);
     await expect.poll(() => readPoll(decisionId, { via }), patience).toMatchObject({ disposition: "admitted" });
     await untilFree();
 
     const { log, services } = await succeeding(installation, opening.terminate);
     const next = await viaOf(services);
-    const again = await pollWorkflow(workflowId, request, { via: next });
+    const again = await pollAutomation(automationId, request, { via: next });
     expect(again.result).toEqual(await readPoll(decisionId, { via: next }));
     expect(await lookupReceipt({ requestId }, { via: next })).toEqual(again);
     expect(await stored()).toHaveLength(1);
@@ -80,7 +80,7 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
 
     // Nothing of what is live can be read from here on, which the answer does not need.
     await pool.query("UPDATE quasit_validation SET evidence = '\\x00'::bytea WHERE octet_length(evidence) > 0");
-    expect(await pollWorkflow(workflowId, request, { via: next })).toEqual(again);
+    expect(await pollAutomation(automationId, request, { via: next })).toEqual(again);
     expect(log).toEqual([]);
   });
 
@@ -90,7 +90,7 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
   ])("is begun once if nobody knows whether it was, and it was: $arrives", async given => {
     const { arrives, disposition, runs } = given;
     const installation = await polledInstallation(url(), opening);
-    const { change, polls, session, stored, workflowId } = installation;
+    const { change, polls, session, stored, automationId } = installation;
     await change({}, switchedOff);
     const { viaOf } = await apiOn(installation);
     const request = await requestTo(installation);
@@ -103,11 +103,11 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
       await (arrives && query("COMMIT"));
       throw new Error("Query read timeout");
     });
-    const first = pollWorkflow(workflowId, request, { via: await viaOf({ polls }) });
+    const first = pollAutomation(automationId, request, { via: await viaOf({ polls }) });
     expect(await refusalOf(first)).toEqual({ status: 503, code: "unavailable" });
 
     const via = await viaOf((await succeeding(installation, opening.terminate)).services);
-    const { result } = await pollWorkflow(workflowId, request, { via });
+    const { result } = await pollAutomation(automationId, request, { via });
     await expect.poll(() => readPoll(result.decisionId, { via }), patience).toMatchObject({ disposition });
     expect([(await stored()).length, (await started(installation)).length]).toEqual([1, runs]);
   });
@@ -115,26 +115,26 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
   it("is refused for what keeps it from beginning, and begun by the same request once nothing does", async () => {
     const does = { reads: true };
     const installation = await polledInstallation(url(), opening, { does });
-    const { change, polls, present, requesting, untilFree, untilInstalled, workflowId } = installation;
+    const { change, polls, present, requesting, untilFree, untilInstalled, automationId } = installation;
     const { viaOf } = await apiOn(installation);
     const via = await viaOf({ polls });
     const release = heldReads(installation);
     const request = await requestTo(installation);
-    const refused = (sent = request, id = workflowId, as = via) => refusalOf(pollWorkflow(id, sent, { via: as }));
+    const refused = (sent = request, id = automationId, as = via) => refusalOf(pollAutomation(id, sent, { via: as }));
     const starting = { ...requesting, mayStart: () => Promise.resolve(false) };
-    expect(await refused(request, workflowId, await viaOf({ polls, starting }))).toEqual({
+    expect(await refused(request, automationId, await viaOf({ polls, starting }))).toEqual({
       ...{ status: 403, code: "forbidden" },
     });
     expect(await refused(request, "gone")).toEqual(missing);
     const another = { ...request, actionGeneration: "99" };
     expect(await refused(another)).toEqual(conflict("stale"));
     present.isInstalling = true;
-    expect(await refused()).toEqual(conflict("workflow_unavailable"));
+    expect(await refused()).toEqual(conflict("automation_unavailable"));
     present.isInstalling = false;
-    const begun = await pollWorkflow(workflowId, request, { via });
-    expect(begun.result).toMatchObject({ workflowId, disposition: "running" });
+    const begun = await pollAutomation(automationId, request, { via });
+    expect(begun.result).toMatchObject({ automationId, disposition: "running" });
     expect([await refused(another), await refused(request, "gone")]).toEqual([conflict("reused"), conflict("reused")]);
-    expect(await refused(await requestTo(installation))).toEqual(conflict("workflow_busy"));
+    expect(await refused(await requestTo(installation))).toEqual(conflict("automation_busy"));
     release();
     await untilFree();
     await change({});
@@ -145,17 +145,17 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
   it("is not begun while one of the timer goes on, nor one of the timer while it does", async () => {
     const does = { reads: true };
     const installation = await polledInstallation(url(), opening, { does });
-    const { change, stored, untilFree, untilInstalled, workflowId } = installation;
+    const { change, stored, untilFree, untilInstalled, automationId } = installation;
     await change(does, switchedOff);
     const { viaOf } = await apiOn(installation);
     const { log, look, ...polls } = await timedPolls(installation);
     const via = await viaOf({ polls });
     const release = heldReads(installation);
-    await pollWorkflow(workflowId, await requestTo(installation), { via });
+    await pollAutomation(automationId, await requestTo(installation), { via });
     await change(does);
     await untilInstalled();
     look();
-    const skipped = { level: "info", msg: "poll skipped", workflow: workflowId, reason: "busy" };
+    const skipped = { level: "info", msg: "poll skipped", automation: automationId, reason: "busy" };
     await expect.poll(() => log, patience).toEqual([skipped]);
     release();
     await untilFree();
@@ -167,8 +167,8 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
     await untilInstalled();
     look();
     await expect.poll(stored, patience).toHaveLength(2);
-    const late = pollWorkflow(workflowId, await requestTo(installation), { via });
-    expect(await refusalOf(late)).toEqual(conflict("workflow_busy"));
+    const late = pollAutomation(automationId, await requestTo(installation), { via });
+    expect(await refusalOf(late)).toEqual(conflict("automation_busy"));
     releaseNext();
     await untilFree();
     expect(await stored()).toEqual([undisturbed, undisturbed]);
@@ -177,10 +177,10 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
   it("is cancelled by a stop while its source goes on, and stays as it ended by one that comes later", async () => {
     const does = { sends: 1, ends: "throws" } as const;
     const installation = await polledInstallation(url(), opening, { does });
-    const { polls, server, untilFree, workflowId } = installation;
+    const { polls, server, untilFree, automationId } = installation;
     const { viaOf } = await apiOn(installation);
     const via = await viaOf({ polls });
-    const begin = async () => (await pollWorkflow(workflowId, await requestTo(installation), { via })).result;
+    const begin = async () => (await pollAutomation(automationId, await requestTo(installation), { via })).result;
     const stop = (decisionId: string) => stopPoll(decisionId, {}, { via });
     server.present.onSend = () => new Promise(() => undefined);
     const begun = await begin();
@@ -193,7 +193,7 @@ withPostgres("one poll of a saved workflow", (url, databaseName) => {
 
     server.present.onSend = () => Promise.resolve();
     const { decisionId } = await begin();
-    const failed = { decisionId, workflowId, disposition: "failed", reason: "internal" };
+    const failed = { decisionId, automationId, disposition: "failed", reason: "internal" };
     await expect.poll(() => readPoll(decisionId, { via }), patience).toEqual(failed);
     expect(await stop(decisionId)).toEqual(failed);
     expect(await readPoll(decisionId, { via })).toEqual(failed);

@@ -12,7 +12,7 @@ import type { CarryingHost } from "../host/carried.js";
 import type { Requesting } from "../start/request.js";
 import type { Admitting } from "../start/start.js";
 
-import type { PolledSource, PolledWorkflow } from "./polled.js";
+import type { PolledSource, PolledAutomation } from "./polled.js";
 import type { Reservation } from "./reserve.js";
 
 /** What polls are carried out with. The transactions are those of the session with the server's lock. */
@@ -45,7 +45,7 @@ export interface Reserved {
 export interface Poll extends Reserved {
   readonly host: PollHost;
   readonly request: AskedPoll;
-  readonly workflow: PolledWorkflow;
+  readonly automation: PolledAutomation;
   /** Of the run that takes what the source returns. It is the same at each try, so there is never a second. */
   readonly runId: string;
   /** Aborts when the poll is to stop. */

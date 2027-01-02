@@ -72,7 +72,7 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
     const at = { occurredAt: 100 };
     expect(first.notices.slice(48)).toEqual([
       { kind: "connection", subject: "late", episode: "12", ...at, reason: "provider" },
-      { ...runKey(longest), ...at, reason: "timeout", task: "triage", workflowId: "w1" },
+      { ...runKey(longest), ...at, reason: "timeout", task: "triage", automationId: "w1" },
     ]);
 
     await storeDecision(pool, runKey(longest), { disposition: "suppressed", suppression: "disabled" });
@@ -189,12 +189,12 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
     expect(await pending(via)).toEqual(["c1", "r1"]);
   });
 
-  it("tells of a broken workflow by its kind, pages from it and takes that back, however the kind is stored", async () => {
+  it("tells of a broken automation by its kind, pages from it and takes that back, however the kind is stored", async () => {
     const { via, pool, requestOf, pending } = await failing();
     await pool.query("DELETE FROM quasit_failure_event");
     await pool.query(storeBroken);
     const first = await listPendingNotices({}, { via });
-    const key = { kind: "workflow", subject: "w50", episode: "1" } as const;
+    const key = { kind: "automation", subject: "w50", episode: "1" } as const;
     expect(first.notices.at(-1)).toMatchObject(key);
     const second = await listPendingNotices({ after: there(first.next) }, { via });
     expect(second.notices.map(({ subject }) => subject)).toEqual(["w51"]);

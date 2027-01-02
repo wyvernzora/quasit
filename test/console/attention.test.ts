@@ -28,7 +28,7 @@ async function attentionScreens() {
   });
   const stores = {
     ...(await import("../../packages/web/src/notifications/use-attention.js")),
-    ...(await import("../../packages/web/src/notifications/workflow-states.js")),
+    ...(await import("../../packages/web/src/notifications/automation-states.js")),
   };
   const { problemsOf } = await import("../../packages/web/src/notifications/problems.js");
   const { NotificationsView } = await import("../../packages/web/src/notifications/view.js");
@@ -39,7 +39,7 @@ async function attentionScreens() {
   const { live } = await import("../../packages/web/src/saved/members.js");
   const { settings } = await import("../../packages/web/src/saved/settings.js");
   // What is drawn without a browser follows nothing.
-  for (const store of [stores.endedRuns, stores.workflowStates, stores.notices, live, settings]) {
+  for (const store of [stores.endedRuns, stores.automationStates, stores.notices, live, settings]) {
     onTestFinished(store.subscribe(() => undefined));
   }
   return {
@@ -73,14 +73,14 @@ test(
     const { tasks } = await saved(via, [tell]);
     await published(via);
     const taskId = tasks[0]?.taskId ?? "";
-    const workflow = { op: "setWorkflow", name: "nightly", enabled: true, taskId, input: {} };
-    await changed(via, [{ ...workflow, producer: { kind: "schedule", cron: "@yearly" } }]);
+    const automation = { op: "setAutomation", name: "nightly", enabled: true, taskId, input: {} };
+    await changed(via, [{ ...automation, producer: { kind: "schedule", cron: "@yearly" } }]);
 
-    const { badge, button, screen, firstPage, endedRuns, workflowStates, details, press } = await attentionScreens();
+    const { badge, button, screen, firstPage, endedRuns, automationStates, details, press } = await attentionScreens();
     await vi.waitFor(() => {
       expect(screen()).toContain("All clear No run has failed today, and no problem is known.");
     }, 20_000);
-    expect([badge(), button()]).toEqual([expect.stringMatching(/Notifications Workflows/), ""]);
+    expect([badge(), button()]).toEqual([expect.stringMatching(/Notifications Automations/), ""]);
 
     mail.meanwhile(() => Promise.reject(new Error("Full")));
     const runId = await started(via, { kind: "task", taskId, input: {} });
@@ -97,17 +97,17 @@ test(
 
     await changed(via, [{ op: "deleteSecret", name: "mail" }], "restrict");
     await vi.waitFor(() => {
-      workflowStates.refresh();
+      automationStates.refresh();
       expect(button()).toContain("2 problems");
     }, 20_000);
     expect(badge()).toContain("Notifications 2");
     expect(screen()).toMatch(
-      /Problem: connection mail .*its secret mail is not set.*Problem: workflow nightly .*Open mail/,
+      /Problem: connection mail .*its secret mail is not set.*Problem: automation nightly .*Open mail/,
     );
     expect(firstPage()).toContain("The secret is not set");
     await changed(via, [secret]);
     await vi.waitFor(() => {
-      workflowStates.refresh();
+      automationStates.refresh();
       expect(button()).toBe("");
     }, 20_000);
   },

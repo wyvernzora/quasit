@@ -9,8 +9,8 @@ const listPath = (filters: RunFilters) => pathOf(options => api.listSavedRuns(li
 
 test("a list is narrowed by every filter", async () => {
   expect(await listPath(anyRun)).toBe("/v2/runs");
-  const filters = { workflow: "w1", task: "t1", status: "failed", startedBy: "test" } as const;
-  expect(await listPath(filters)).toBe("/v2/runs?taskId=t1&workflow=w1&test=true&status=failed");
+  const filters = { automation: "w1", task: "t1", status: "failed", startedBy: "test" } as const;
+  expect(await listPath(filters)).toBe("/v2/runs?taskId=t1&automation=w1&test=true&status=failed");
   expect(await listPath({ ...anyRun, startedBy: "notest" })).toBe("/v2/runs?test=false");
   expect(await listPath({ ...anyRun, startedBy: "hand" })).toBe("/v2/runs?test=false&origin=request");
 });

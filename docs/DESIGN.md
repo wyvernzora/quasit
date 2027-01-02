@@ -3,8 +3,8 @@
 > You summon a quasit to do your dirty work. You don't trust the quasit
 > not to eat your face.
 
-**Design draft.** Quasit is a single-host workflow automation system in the
-shape of n8n, with code in place of the canvas. A workflow is a setting
+**Design draft.** Quasit is a single-host automation system in the
+shape of n8n, with code in place of the canvas. An automation is a setting
 that starts a task. A node is anything with a name, a description and input
 and output schemas.
 
@@ -29,25 +29,25 @@ Replace an n8n instance that one person operates. Remove two of its costs.
 
 Keep two of its strengths.
 
-- Workflows start on a schedule or from a trigger.
+- Automations start on a schedule or from a trigger.
 - Every run leaves a trace of what each step received and returned.
 
 Giving up the graph also gives up drag and drop. The editing surface is code.
 
 | n8n | Quasit | Status |
 | --- | --- | --- |
-| Workflow | TypeScript task that calls other tasks, started by a [workflow](#workflows) the server keeps | Built |
+| Workflow | TypeScript task that calls other tasks, started by an [automation](#automations) the server keeps | Built |
 | Node, custom node | Task, or a tool published by a [connection](#3-connections) | Tasks built |
 | Expressions, item linking | Plain TypeScript | Built |
 | AI Agent with an output parser | Inference task with granted tools and an output schema | Built |
 | Execute Workflow | Call the other task | Built |
 | Execution history | [Run trace](#execution-trace), including model turns | Built |
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
-| Trigger nodes | [Trigger sources](#5-triggers) that a workflow names | Built |
-| Active switch | A workflow's `enabled` setting | Built |
+| Trigger nodes | [Trigger sources](#5-triggers) that an automation names | Built |
+| Active switch | An automation's `enabled` setting | Built |
 | Error workflow | [Failure task](#failures) that the settings name | Built |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
-| Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Built |
+| Pin data | [Pinned and mocked calls](#trying-an-automation) in a test run | Built |
 | Canvas editor | [Web page](#7-web-page) over the server's operations | Built |
 | Draft and published versions | The one draft the server keeps and what is [live](#4-saved-tasks-and-versions) | Built |
 
@@ -60,13 +60,13 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Contract | A name, a description, an input schema and an output schema |
 | Connection | A host-owned link to an external system that publishes tools |
 | Driver | What runs a tool: `typescript`, `inference`, `http`, `mcp` or the host itself |
-| Workflow | What starts a task on its own: the task, one trigger, fixed input and whether it is enabled |
-| Trigger source | A tool that returns the items a workflow should process |
+| Automation | What starts a task on its own: the task, one trigger, fixed input and whether it is enabled |
+| Trigger source | A tool that returns the items an automation should process |
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
 | Session | Disposable driver state for an invocation, such as a conversation |
 | Workspace | The saved tasks of one installation: its draft, what is live and all earlier versions |
-| Setting | A workflow, a connection or a rule for every run. It is no part of a task |
+| Setting | An automation, a connection or a rule for every run. It is no part of a task |
 
 ## Architecture
 
@@ -149,10 +149,10 @@ against the target's input schema while it resolves the graph. A value the
 schema rejects, a property it does not declare, or a keyword at its root
 whose meaning removing a property could change, such as `anyOf` or `$ref`,
 fails the run before the root starts. Pinned input works for tasks,
-connection tools and host tools alike. A workflow pins a namespace, a
+connection tools and host tools alike. An automation pins a namespace, a
 table or a destination this way and leaves the key to the run. Pinned
 input is distinct from the versions that a run pins and from
-the [pinned calls](#trying-a-workflow) of a test run, which answer with a
+the [pinned calls](#trying-an-automation) of a test run, which answer with a
 recorded result.
 
 The engine stays independent of Pi, the TypeScript compiler, any particular
@@ -573,9 +573,9 @@ The server keeps tasks and their test cases in its
 [documentation](../packages/server/README.md#saved-tasks-and-cases) has the
 detail.
 
-- **IDs.** A task, a set, a connection and a workflow have an ID by which
+- **IDs.** A task, a set, a connection and an automation have an ID by which
   all else refers to them. A name is only a label, and so is the one set
-  that a task or a workflow is in, or the default set. A set holds no other
+  that a task or an automation is in, or the default set. A set holds no other
   set, has no settings and no rights, and only puts them in order. None can
   be called `default`. A rename applies at once and is no change to review.
 - **Versions.** Each save of a task or a case is a version that never
@@ -588,13 +588,13 @@ detail.
 - **Publishing.** A review compares the draft with what is live, checks it,
   types included, and says what has to be accepted. A publication makes
   exactly what was reviewed live, and is refused on any error, if it would
-  break an enabled [workflow](#workflows) that works, or if something that
+  break an enabled [automation](#automations) that works, or if something that
   the review rests on has changed.
 - **Rollback.** An earlier state can be made live again, by a review too.
 - **Live.** A publication takes no restart. Runs in flight finish on the
   versions that they pinned.
 
-Changing a task changes it for every workflow that calls it, as with any
+Changing a task changes it for every automation that calls it, as with any
 shared function.
 
 ## 5. Triggers
@@ -617,53 +617,53 @@ not polled and has no cursor.
   time a five-field cron expression names, in an optional time zone that
   defaults to UTC, it starts one run with `{ items: [{ scheduledAt }] }`.
   The source `schedule` always means the builtin one. A webhook source can
-  follow when a workflow needs one.
+  follow when an automation needs one.
 
-### Workflows
+### Automations
 
-A workflow is what starts a task on its own. It is a
+An automation is what starts a task on its own. It is a
 [setting](#settings) and no part of a task, so pausing
 one or changing its interval publishes nothing.
 
 | Part | Content |
 | --- | --- |
-| ID | Given when the workflow is created and never changed. Keys the trigger's cursor and identifies the workflow in history |
-| Name | A label for people, shown in logs and failure notices. Renaming a workflow disturbs neither its cursor nor its history |
-| Set | The one set that people file the workflow under, the default set if it names none. Nothing the workflow does reads it |
+| ID | Given when the automation is created and never changed. Keys the trigger's cursor and identifies the automation in history |
+| Name | A label for people, shown in logs and failure notices. Renaming an automation disturbs neither its cursor nor its history |
+| Set | The one set that people file the automation under, the default set if it names none. Nothing the automation does reads it |
 | Task | The task each run starts |
 | Trigger | Exactly one: a source, its interval or schedule, whether runs may overlap and the source's settings |
 | Input | Fixed values for some of the task's input properties |
 | Enabled | Whether the trigger fires |
 
 - **One trigger.** A second trigger on the same task is a second
-  workflow, with its own name, switch and cursor.
-- **Fixed input.** Several workflows can start one task and tell it what
+  automation, with its own name, switch and cursor.
+- **Fixed input.** Several automations can start one task and tell it what
   kind of run this is, such as an hourly quick pass and a daily deep
-  one. The trigger supplies `items`, the workflow supplies the fixed
+  one. The trigger supplies `items`, the automation supplies the fixed
   values, and the task receives both as its input. A fixed property
   cannot also come from the trigger. The values are JSON and never
   expressions: code that reshapes data belongs in a task.
-- **No ambient identity.** A task is not told which workflow started it.
+- **No ambient identity.** A task is not told which automation started it.
   What it needs to know arrives as input, so a test run and a saved case
-  supply it like any other value, and renaming a workflow changes no
-  behaviour. History records the workflow of each run it started.
-- **Checked against the code.** The server checks an enabled workflow when it is
-  set and again for each publication: the task and the
+  supply it like any other value, and renaming an automation changes no
+  behaviour. History records the automation of each run it started.
+- **Checked against the code.** The server checks an enabled automation when it
+  is set and again for each publication: the task and the
   source exist, a source task declares an `items` array in its output, the fixed
   values fit the task's input schema, and that schema requires nothing
-  beyond them and `items`. A change that would break an enabled workflow
+  beyond them and `items`. A change that would break an enabled automation
   that works is refused. The check does not compare the item schema with the task's
   input. The engine validates the input when each run starts, and a
-  mismatch fails that run. A manual run needs no workflow, because any
+  mismatch fails that run. A manual run needs no automation, because any
   task can be invoked by hand.
-- **Cursor by ID and source.** The host stores a workflow's cursor under
+- **Cursor by ID and source.** The host stores an automation's cursor under
   its ID and its source. Once the code, the settings or a connection of a
   source is another, its next poll waits until an operator chooses whether
   to keep the cursor.
-- **Broken is not disabled.** An enabled workflow that cannot be started
+- **Broken is not disabled.** An enabled automation that cannot be started
   stays enabled, the server reports why beside it, and it starts
-  once the code or the workflow is fixed. It blocks no other change.
-- **Two steps.** A new task runs on its own only once a workflow names
+  once the code or the automation is fixed. It blocks no other change.
+- **Two steps.** A new task runs on its own only once an automation names
   it, as n8n separates saving a workflow from activating it.
 
 ### What the host does
@@ -671,15 +671,15 @@ one or changing its interval publishes nothing.
 - Poll each task-backed source on its interval and store its cursor. A
   schedule instead starts one run at each time its expression names.
 - Start **one run** for a poll that returns items, with the whole list as
-  input. The workflow decides how to split the work. Splitting a list in
+  input. The automation decides how to split the work. Splitting a list in
   code is one line. Collecting separate runs back together is not possible
   without extra plumbing.
 - Start no run for a poll that returns nothing.
 - Skip a tick while the previous run from the same trigger is still
-  active. A workflow can opt into overlap.
+  active. An automation can opt into overlap.
 
-Acknowledgement belongs to the workflow. With a lease-based source, the
-workflow's own writes complete the item and it calls `lease/release` when
+Acknowledgement belongs to the automation. With a lease-based source, the
+automation's own writes complete the item and it calls `lease/release` when
 it has finished. After a failed or killed run, the lease expires and the
 next poll delivers the item again. The platform adds no acknowledgement
 protocol.
@@ -699,9 +699,9 @@ protocol.
 
 The host runs the task that the settings name as failure task
 when a run that a trigger or the API started fails, when a triggered run is
-refused, when a source starts failing, when a workflow or a connection
+refused, when a source starts failing, when an automation or a connection
 breaks, and for a run that was interrupted. Its input names the event, what
-it concerns, such as a workflow, a run or a failing source, and the error
+it concerns, such as an automation, a run or a failing source, and the error
 code, and holds no message or payload. Only a change of state notifies: a
 source that stays down notifies once. Each failure is stored and decided
 once. One that the failure task cannot be told of, such as while the task is
@@ -731,7 +731,7 @@ The server keeps what a deployment runs and reaches, apart from the code.
 
 | Setting | Content |
 | --- | --- |
-| [Workflow](#workflows) | A task, one trigger, fixed input and whether it is enabled |
+| [Automation](#automations) | A task, one trigger, fixed input and whether it is enabled |
 | [Connection](#3-connections) | A name, a driver, an address, the name of the secret it sends and the tools that may be called |
 | Server | Run limits, the number of inference sessions, conversation capture and the [failure task](#failures) |
 
@@ -739,7 +739,7 @@ The server keeps what a deployment runs and reaches, apart from the code.
 - **Applied while running.** A change takes no restart. A run in flight
   keeps the limits it started with. What a change takes away can no longer
   be used by a request that has not left yet.
-- **Checked.** A change that would break an enabled workflow or the failure
+- **Checked.** A change that would break an enabled automation or the failure
   task is refused.
 - **Reported, never fatal.** A setting the server cannot use when it
   starts, such as a connection whose secret cannot be read, is
@@ -754,7 +754,7 @@ time-to-live and an optional limit, tries the entries in order and returns
 the value, or else the key, of each entry whose key no unexpired lease
 holds, up to the limit.
 `lease/release` removes the leases of the keys given. Keys are opaque
-strings the workflow builds. The claim is atomic, and two claims never both
+strings the automation builds. The claim is atomic, and two claims never both
 win a key.
 
 A lease has no owner. Only `lease/release` or its expiry ends it, so a run
@@ -786,7 +786,7 @@ what that task does with its own bindings. Nothing in the store can serve as a l
 compare-and-set, and the last set wins. Exclusion is the
 [lease tools'](#leases) job. The
 [server documentation](../packages/server/README.md#key-value-store) gives
-the bounds. Typed data tables can follow if a workflow needs queries.
+the bounds. Typed data tables can follow if an automation needs queries.
 
 ### Run history and retention
 
@@ -812,7 +812,7 @@ condition and stop admitting new work until space is available.
 ## 7. Web page
 
 The [page](../packages/web/README.md) in the browser is the main way to
-change workflows. Every operation of it is an operation of the server, so
+change automations. Every operation of it is an operation of the server, so
 that it holds no logic of its own. It edits tasks in the draft, shows what
 the check finds, reviews and publishes the draft, changes the settings and
 reads runs. Nothing authored in a browser runs with host privileges.
@@ -820,9 +820,9 @@ reads runs. Nothing authored in a browser runs with host privileges.
 The loop to support is the one n8n offers on its canvas: run one step, see
 its output, pin data and write the next step against real values.
 
-### Trying a workflow
+### Trying an automation
 
-A test run tries a workflow with its effects off unless the request
+A test run tries an automation with its effects off unless the request
 allows them. Pin a read, let a classifier run and mock a write. Then pin
 the classification, edit the routing code and rerun without contacting a
 provider. The request sets the mode of each call throughout the

@@ -21,8 +21,8 @@ import { TaskOverview } from "./overview.js";
 import { TaskRuns } from "./runs.js";
 import { taskTabs } from "./tab-row.js";
 import type { TaskView } from "./view.js";
-import { workflowsOf } from "./workflow-rows.js";
-import { TaskWorkflows } from "./workflows.js";
+import { automationsOf } from "./automation-rows.js";
+import { TaskAutomations } from "./automations.js";
 
 interface Props {
   readonly task: NamedTask;
@@ -40,7 +40,7 @@ export function TaskPage({ task, linked, published, at, active }: Props) {
   const view = useTaskView({ task, linked, published });
   const runs = usePageRuns(task.taskId, active, tab === "runs");
   const started = settings.useSnapshot().value;
-  const workflows = started && workflowsOf(task.taskId, started.workflows).length;
+  const automations = started && automationsOf(task.taskId, started.automations).length;
   const goTo = (next: string) => {
     location.hash = tabHash(task.taskId, next as TaskTab);
   };
@@ -50,7 +50,7 @@ export function TaskPage({ task, linked, published, at, active }: Props) {
       <TaskReads />
       <SaveState session={view.session} />
       <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
-        {taskTabs({ runs: runs.count, workflows })}
+        {taskTabs({ runs: runs.count, automations })}
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview view={view} />
           <TaskLimits view={view} />
@@ -63,8 +63,8 @@ export function TaskPage({ task, linked, published, at, active }: Props) {
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <TaskRuns {...runs} />
         </TabsContent>
-        <TabsContent value="workflows" className="flex flex-col gap-3.5">
-          <TaskWorkflows view={view} active={active && tab === "workflows"} />
+        <TabsContent value="automations" className="flex flex-col gap-3.5">
+          <TaskAutomations view={view} active={active && tab === "automations"} />
         </TabsContent>
       </Tabs>
     </Page>
@@ -73,7 +73,7 @@ export function TaskPage({ task, linked, published, at, active }: Props) {
 
 /** The tab in view: the address's, or the first for one that names none the page has. */
 const shownTab = ({ tab = "overview" }: Route): TaskTab =>
-  (["code", "runs", "workflows"] as const).find(each => each === tab) ?? "overview";
+  (["code", "runs", "automations"] as const).find(each => each === tab) ?? "overview";
 
 /** The task as it is typed here, over the tasks as the draft has them. */
 function useTaskView({ task, linked, published }: Pick<Props, "task" | "linked" | "published">): TaskView {
@@ -88,7 +88,7 @@ function useTaskView({ task, linked, published }: Pick<Props, "task" | "linked" 
     row: taskRow({ ...task, ...values, tools: [...values.tools] }, linked.tasks, running),
     mark: markOf(task, published?.tasks),
     isLiveRead: published !== undefined,
-    areWorkflowsRead: running !== undefined,
+    areAutomationsRead: running !== undefined,
   };
 }
 

@@ -3,7 +3,7 @@ import type { AppliedChanges } from "../settings/apply.js";
 import {
   sameConnection,
   sameServer,
-  sameWorkflow,
+  sameAutomation,
   type SavedConnection,
   type SavedServer,
   type SavedSettings,
@@ -21,18 +21,18 @@ export type Reduction =
   /** Limits that are no higher, less that is kept, or no failure task any more. */
   | { readonly kind: "server_narrowed" };
 
-/** What the evidence of a change stores as the kind of a workflow. */
-const storedWorkflow = "workflow";
+/** What the evidence of a change stores as the kind of an automation. */
+const storedAutomation = "workflow";
 
 /** What a change adds or puts in the place of something else, so that nobody can tell from it alone what it allows. */
 export interface Expansion {
-  readonly kind: typeof storedWorkflow | "connection" | "secret" | "server";
+  readonly kind: typeof storedAutomation | "connection" | "secret" | "server";
   /** The server has none. */
   readonly id?: string;
 }
 
 /** The kind by the name that it has wherever it is not stored. */
-export const toldKind = (kind: Expansion["kind"]) => (kind === storedWorkflow ? "workflow" : kind);
+export const toldKind = (kind: Expansion["kind"]) => (kind === storedAutomation ? "automation" : kind);
 
 interface Finding {
   readonly reductions: readonly Reduction[];
@@ -47,18 +47,18 @@ interface Compared {
   readonly after: SavedSettings;
 }
 
-function workflowFindings({ before, after }: Compared): Finding[] {
-  const earlier = new Map(before.workflows.map(one => [one.id, one]));
-  const later = new Set(after.workflows.map(({ id }) => id));
-  const removed = before.workflows.filter(({ id }) => !later.has(id));
-  const kept = after.workflows.map((workflow): Finding => {
-    const { id } = workflow;
+function automationFindings({ before, after }: Compared): Finding[] {
+  const earlier = new Map(before.automations.map(one => [one.id, one]));
+  const later = new Set(after.automations.map(({ id }) => id));
+  const removed = before.automations.filter(({ id }) => !later.has(id));
+  const kept = after.automations.map((automation): Finding => {
+    const { id } = automation;
     const was = earlier.get(id);
-    if (was && sameWorkflow(was, workflow)) {
+    if (was && sameAutomation(was, automation)) {
       return reduced();
     }
-    const isSwitchedOff = was?.enabled && sameWorkflow({ ...was, enabled: false }, workflow);
-    return isSwitchedOff ? reduced({ kind: "workflow_disabled", id }) : expanded({ kind: storedWorkflow, id });
+    const isSwitchedOff = was?.enabled && sameAutomation({ ...was, enabled: false }, automation);
+    return isSwitchedOff ? reduced({ kind: "workflow_disabled", id }) : expanded({ kind: storedAutomation, id });
   });
   return [...removed.map(({ id }) => reduced({ kind: "workflow_removed", id })), ...kept];
 }
@@ -126,7 +126,7 @@ function secretFindings({ before }: Compared, held: ReadonlySet<string>, { set, 
 export function findingsOf(before: SavedSettings, held: ReadonlySet<string>, applied: AppliedChanges): Finding {
   const compared = { before, after: applied.settings };
   const findings = [
-    ...workflowFindings(compared),
+    ...automationFindings(compared),
     ...connectionFindings(compared),
     serverFinding(compared),
     ...secretFindings(compared, held, applied),

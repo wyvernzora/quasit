@@ -4,7 +4,7 @@ import type { ConnectionForm } from "../../../src/connections/drawer/form.js";
 import type { LiveSettings } from "../../../src/saved/settings.js";
 import { markup, textOf } from "../../support/markup.js";
 import { headsOf, refusal } from "../../support/saved-api.js";
-import { connectionOf, openedSettings, workflowOf } from "../../support/settings-api.js";
+import { connectionOf, openedSettings, automationOf } from "../../support/settings-api.js";
 
 const mail = connectionOf();
 const form: ConnectionForm = {
@@ -12,7 +12,7 @@ const form: ConnectionForm = {
 };
 
 async function opened(given: Partial<LiveSettings>, answer?: () => Response | Promise<Response>) {
-  const server = await openedSettings({ workflows: [workflowOf()], ...given }, answer);
+  const server = await openedSettings({ automations: [automationOf()], ...given }, answer);
   return { server, ...(await import("../../../src/connections/drawer/save.js")) };
 }
 

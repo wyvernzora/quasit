@@ -43,7 +43,7 @@ const testLimits = { ...argumentLimits, maxConcurrent: traceLimits.maxConcurrent
 
 /**
  * One for each place of the readers of trees and of arguments and of the two that read tests, one for what tells of the
- * runs that have ended and one for the state of the workflows, which no place limits.
+ * runs that have ended and one for the state of the automations, which no place limits.
  */
 export const sealedSessions =
   traceLimits.maxConcurrent + argumentLimits.maxConcurrent + 2 * testLimits.maxConcurrent + 1 + 1;

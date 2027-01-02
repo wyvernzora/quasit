@@ -7,4 +7,4 @@
  * OpenAPI spec version: 0.0.0
  */
 
-export type RejectionKind = 'workflow' | 'connection' | 'secret' | 'task' | 'server';
+export type RejectionKind = 'automation' | 'connection' | 'secret' | 'task' | 'server';

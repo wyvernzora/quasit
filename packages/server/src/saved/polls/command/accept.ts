@@ -10,19 +10,21 @@ import { encodeFields } from "../../save/fields.js";
 
 type SentPoll = Readonly<PollRequest>;
 
-/** A request to poll a workflow that was accepted to be decided about. */
+/** A request to poll an automation that was accepted to be decided about. */
 export interface PollCommand extends Accepted<SentPoll> {
-  readonly workflowId: string;
+  readonly automationId: string;
   readonly origin: Extract<PollOrigin, { readonly kind: "request" }>;
 }
 
 const isPollRequest = compileWire<SentPoll>(wireSchema("PollRequest"));
 
-/** Rejects with a `BodyRefusal` or a `ReviewRefusal`. The workflow is not in the body, so the receipt is bound to it. */
+/**
+ * Rejects with a `BodyRefusal` or a `ReviewRefusal`. The automation is not in the body, so the receipt is bound to it.
+ */
 export async function acceptPoll(
   reader: BodyReader,
   input: BodyInput,
-  { principal, workflowId }: { readonly principal: string; readonly workflowId: string },
+  { principal, automationId }: { readonly principal: string; readonly automationId: string },
 ): Promise<PollCommand> {
   requirePrincipal(principal);
   const { request, bytes } = await readRequest(reader, input, isPollRequest);
@@ -32,11 +34,11 @@ export async function acceptPoll(
     throw new ReviewRefusal("malformed", "/requestId");
   }
   return Object.freeze({
-    ...{ workflowId, request },
+    ...{ automationId, request },
     origin: { kind: "request", restoreEpoch, requestId } as const,
     receipt: Object.freeze({
       ...{ requestId, principal, operation: "poll", intent: bytes },
-      preconditions: encodeFields(["quasit poll preconditions 1", workflowId]),
+      preconditions: encodeFields(["quasit poll preconditions 1", automationId]),
     }),
   });
 }

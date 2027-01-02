@@ -41,21 +41,21 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
     const { notify } = await operations.publishTasks([task]);
     const taskId = there(notify?.taskId);
     const producer = { kind: "schedule", cron: "0 8 * * *" };
-    const workflow = { name: "daily", enabled: true, taskId, producer };
-    const workflowId = there((await changed(via, [{ op: "setWorkflow", ...workflow }])).result.created[0]);
+    const automation = { name: "daily", enabled: true, taskId, producer };
+    const automationId = there((await changed(via, [{ op: "setAutomation", ...automation }])).result.created[0]);
 
     const { op, ...less } = { ...connection, connectionId, tools: ["read"] };
     const restricted = await changed(via, [{ op, ...less }], "restrict");
-    expect(restricted.result).toMatchObject({ rule: "restriction", created: [null], blocked: [workflowId] });
+    expect(restricted.result).toMatchObject({ rule: "restriction", created: [null], blocked: [automationId] });
 
     expect(await readLiveSettings({ via })).toEqual({
       ...{ heads: restricted.heads, settingsId: restricted.result.settingsId, ownerGeneration: "0" },
       requestWindow: expect.any(String) as string,
       connections: [less],
       builtins: [],
-      workflows: [
+      automations: [
         {
-          ...{ ...workflow, workflowId, setId: null, input: {}, overlap: false },
+          ...{ ...automation, automationId, setId: null, input: {}, overlap: false },
           producer: { ...producer, timezone: "UTC" },
         },
       ],
@@ -83,13 +83,13 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
     expect({ ...again, heads: done.heads }).toEqual(done);
     expect(again.heads.liveId).not.toBe(done.heads.liveId);
 
-    const nothing = [{ op: "removeWorkflow", workflowId: "nobody" }];
+    const nothing = [{ op: "removeAutomation", automationId: "nobody" }];
     const { heads } = again;
     const stale = (precondition: string, expected: string, actual: string) => ({
       status: 409,
       body: { code: "conflict", reason: "stale", heads, failed: { precondition, expected, actual } },
     });
-    const rejected = { code: "rejected", rejections: [{ code: "unknown_workflow", change: 0 }] };
+    const rejected = { code: "rejected", rejections: [{ code: "unknown_automation", change: 0 }] };
     for (const [given, refused] of [
       [{ liveId: first.liveId }, stale("liveId", first.liveId, heads.liveId)],
       [{ ownerGeneration: "7" }, stale("ownerGeneration", "7", "0")],

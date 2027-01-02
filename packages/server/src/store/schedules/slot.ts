@@ -5,9 +5,9 @@ import { codes, QuasitError } from "@quasit/core";
 import type { SafeCode } from "../../durable/safe-failure.js";
 import { validText } from "../failure.js";
 
-/** A time that the schedule of a workflow names, for one timer of it. */
+/** A time that the schedule of an automation names, for one timer of it. */
 export interface ScheduledSlot {
-  readonly workflowId: string;
+  readonly automationId: string;
   readonly timerGeneration: bigint;
   /** Epoch milliseconds. */
   readonly at: number;
@@ -29,15 +29,15 @@ export function validInstant(at: number) {
   }
 }
 
-export function validSlot({ workflowId, at }: ScheduledSlot) {
-  validText(workflowId);
+export function validSlot({ automationId, at }: ScheduledSlot) {
+  validText(automationId);
   validInstant(at);
 }
 
 /** The ID of the run that the slot starts, so that its input can be made before the slot is decided. */
 export function scheduledRunId(slot: ScheduledSlot) {
   validSlot(slot);
-  const { workflowId, timerGeneration, at } = slot;
-  const identity = JSON.stringify(["quasit scheduled run", workflowId, String(timerGeneration), at]);
+  const { automationId, timerGeneration, at } = slot;
+  const identity = JSON.stringify(["quasit scheduled run", automationId, String(timerGeneration), at]);
   return createHash("sha256").update(identity).digest("hex");
 }

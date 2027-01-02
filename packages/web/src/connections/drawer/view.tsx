@@ -4,7 +4,7 @@ import { ConsoleButton } from "../../controls/button.js";
 import { Drawer } from "../../controls/drawer.js";
 import { Icon } from "../../controls/icon.js";
 import { commandOf } from "../../saved/command.js";
-import { useIsChanging } from "../../workflows/change/entry.js";
+import { useIsChanging } from "../../automations/change/entry.js";
 import type { LiveConnection } from "../entries.js";
 
 import { ConnectionFields } from "./fields.js";

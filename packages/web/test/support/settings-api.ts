@@ -7,22 +7,22 @@ import type { LiveSettings } from "../../src/saved/settings.js";
 import { headsOf, refusal, savedApi, workspaceOf } from "./saved-api.js";
 
 type LiveConnection = LiveSettings["connections"][number];
-type LiveWorkflow = LiveSettings["workflows"][number];
+type LiveAutomation = LiveSettings["automations"][number];
 
 export const connectionOf = (given: Partial<LiveConnection> = {}): LiveConnection => ({
   ...{ connectionId: "mail", name: "mail", driver: "mcp", address: "https://mail.invalid/mcp", tools: "all" },
   ...{ auth: { header: "Authorization", secret: "mail", account: "me" }, ...given },
 });
 
-/** A workflow in the set of this name, which has the same ID. */
-export const workflowOf = ({ set = "ops", ...given }: Partial<LiveWorkflow> = {}): LiveWorkflow => ({
-  ...{ workflowId: "w1", name: "nightly", set, setId: set, enabled: false, taskId: "report", input: {} },
+/** An automation in the set of this name, which has the same ID. */
+export const automationOf = ({ set = "ops", ...given }: Partial<LiveAutomation> = {}): LiveAutomation => ({
+  ...{ automationId: "w1", name: "nightly", set, setId: set, enabled: false, taskId: "report", input: {} },
   ...{ producer: { kind: "schedule", cron: "@daily", timezone: "UTC" }, overlap: true, ...given },
 });
 
 export const settingsOf = (given: Partial<LiveSettings> = {}): LiveSettings => ({
   ...{ heads: headsOf(), ownerGeneration: "1", requestWindow: "window", settingsId: "c1" },
-  ...{ workflows: [], connections: [], builtins: [], secrets: [], installation: { isUnread: false, unbuilt: [] } },
+  ...{ automations: [], connections: [], builtins: [], secrets: [], installation: { isUnread: false, unbuilt: [] } },
   ...{ server: { limits: {}, captureConversation: false, maxSessions: null, failureTaskId: null }, ...given },
 });
 

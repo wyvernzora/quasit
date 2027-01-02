@@ -13,9 +13,9 @@ import { publishedText } from "./words.js";
 /** What the screen shows as Publish now is pressed, which all that is said of the publication is about. */
 export interface Shown {
   readonly message: string;
-  /** How many tasks it changes, and the workflows that do something else with it. */
+  /** How many tasks it changes, and the automations that do something else with it. */
   readonly tasks: number;
-  readonly workflows: readonly string[];
+  readonly automations: readonly string[];
   readonly say: (text: string, kind: ToastKind) => void;
 }
 

@@ -45,11 +45,11 @@ const owed: Record<string, readonly [owe: string, settle: string]> = {
     "INSERT INTO quasit_notice (kind, subject, episode, disposition, decided_at, suppression) VALUES ('run', $1, 1, 'suppressed', 5, 'disabled')",
   ],
   "an answer to who cancels it": [request, "UPDATE quasit_run_cancellation SET resolution = 'lost' WHERE run_id = $1"],
-  "its place in its workflow": [
+  "its place in its automation": [
     "INSERT INTO quasit_workflow_occupancy VALUES ('w', 'run', $1, 'draining', 0, NULL, 5)",
     "UPDATE quasit_workflow_occupancy SET end_at = 6 WHERE execution_id = $1",
   ],
-  "a day since it left its workflow": [
+  "a day since it left its automation": [
     `INSERT INTO quasit_workflow_occupancy
       VALUES ('w', 'run', $1, 'running', 0, NULL, 5, extract(epoch FROM now()) * 1000)`,
     "UPDATE quasit_workflow_occupancy SET end_at = end_at - 86400000 WHERE execution_id = $1",

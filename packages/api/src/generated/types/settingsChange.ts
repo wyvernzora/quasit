@@ -7,15 +7,15 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { DeleteSecret } from './deleteSecret.js';
+import type { RemoveAutomation } from './removeAutomation.js';
 import type { RemoveConnection } from './removeConnection.js';
-import type { RemoveWorkflow } from './removeWorkflow.js';
+import type { SetAutomation } from './setAutomation.js';
 import type { SetConnection } from './setConnection.js';
 import type { SetSecret } from './setSecret.js';
 import type { SetServer } from './setServer.js';
-import type { SetWorkflow } from './setWorkflow.js';
-import type { SwitchWorkflow } from './switchWorkflow.js';
+import type { SwitchAutomation } from './switchAutomation.js';
 
 /**
  * One change, with the members of the schema that its `op` names.
  */
-export type SettingsChange = SetWorkflow | SwitchWorkflow | RemoveWorkflow | SetConnection | RemoveConnection | SetSecret | DeleteSecret | SetServer;
+export type SettingsChange = SetAutomation | SwitchAutomation | RemoveAutomation | SetConnection | RemoveConnection | SetSecret | DeleteSecret | SetServer;

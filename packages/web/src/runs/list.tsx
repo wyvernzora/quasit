@@ -12,20 +12,24 @@ import { useRunList } from "./use-list.js";
 interface Props {
   /** Whether the list is shown, which is when it refreshes. */
   readonly active: boolean;
-  /** The workflow the address narrows the list to, which replaces the filters when it changes. */
-  readonly workflow: string | undefined;
+  /** The automation the address narrows the list to, which replaces the filters when it changes. */
+  readonly automation: string | undefined;
   /** The status the address narrows the list to, which replaces the filters when it changes. */
   readonly status: RunFilters["status"] | undefined;
 }
 
-function useRunFilters(workflow: string | undefined, status: Props["status"]) {
+function useRunFilters(automation: string | undefined, status: Props["status"]) {
   const [filters, setFilters] = useState<RunFilters>(anyRun);
-  const named = workflow !== undefined || status !== undefined;
+  const named = automation !== undefined || status !== undefined;
   useEffect(() => {
     if (named) {
-      setFilters({ ...anyRun, ...(workflow !== undefined && { workflow }), ...(status !== undefined && { status }) });
+      setFilters({
+        ...anyRun,
+        ...(automation !== undefined && { automation }),
+        ...(status !== undefined && { status }),
+      });
     }
-  }, [workflow, status]);
+  }, [automation, status]);
   const change = (next: Partial<RunFilters>) => {
     setFilters({ ...filters, ...next });
     // Once changed, the filters are no longer the runs the address named, so naming them again applies.
@@ -36,15 +40,15 @@ function useRunFilters(workflow: string | undefined, status: Props["status"]) {
   return { filters, change };
 }
 
-/** What the filters offer to choose from: the live tasks, and the workflows of the live settings. */
+/** What the filters offer to choose from: the live tasks, and the automations of the live settings. */
 function useFilterChoices() {
   const tasks = live.useSnapshot().value?.tasks.values() ?? [];
-  const workflows = settings.useSnapshot().value?.workflows ?? [];
+  const automations = settings.useSnapshot().value?.automations ?? [];
   return {
     tasks: [...tasks]
       .map(({ taskId, name }) => ({ id: taskId, name }))
       .toSorted((one, other) => (one.name < other.name ? -1 : 1)),
-    workflows: workflows.map(({ workflowId, name }) => ({ id: workflowId, name })),
+    automations: automations.map(({ automationId, name }) => ({ id: automationId, name })),
   };
 }
 
@@ -52,8 +56,8 @@ function useFilterChoices() {
  * The runs screen: the filters, and the runs they let through, newest first. The list is read again every few seconds
  * while the screen is shown. Opening a run runs nothing.
  */
-export function RunsList({ active, workflow, status }: Props) {
-  const { filters, change } = useRunFilters(workflow, status);
+export function RunsList({ active, automation, status }: Props) {
+  const { filters, change } = useRunFilters(automation, status);
   const list = useRunList(filters, active);
   return (
     <Page label="Runs">

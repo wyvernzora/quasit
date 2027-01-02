@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { reserveActivation } from "../../store/saved/operations/write.js";
-import { workflowGates } from "../activate/decide/gates.js";
+import { automationGates } from "../activate/decide/gates.js";
 import { commitBehindGates } from "../install/change.js";
 import type { GateCloser } from "../install/gates.js";
 import type { Reviewing } from "../review/reviewing.js";
-import { judgeWorkflows } from "../review/workflows.js";
+import { judgeAutomations } from "../review/automations.js";
 
 import type { PublicationCommand } from "./command.js";
 import { commitReviewed } from "./commit.js";
@@ -40,19 +40,19 @@ export async function publish(publishing: GatedPublishing, accepted: Publication
   if (selection.state !== "ready") {
     return selection;
   }
-  const judged = await judgeWorkflows(publishing, selection.review);
+  const judged = await judgeAutomations(publishing, selection.review);
   // Finished means that nothing was newly broken, and the context says whether that is still so.
-  if (!judged || judged.workflows.broken.length > 0) {
+  if (!judged || judged.automations.broken.length > 0) {
     // Another copy of the command can have been carried out meanwhile, which its receipt tells.
     const present = await decide(({ db }) => selectReviewed(db, publishing, command, read));
     return present.state === "ready"
       ? { state: "conflict", requestId: command.request.requestId, reason: "context", heads: present.heads }
       : present;
   }
-  const { held, workflows } = judged;
-  const { moves } = workflows;
+  const { held, automations } = judged;
+  const { moves } = automations;
   const intended = { seq: await reserveActivation(reads), activationId: randomUUID() };
-  return commitBehindGates(gates, { ...intended, affected: new Map(workflowGates(moves)) }, () =>
+  return commitBehindGates(gates, { ...intended, affected: new Map(automationGates(moves)) }, () =>
     decide(({ db }) => commitReviewed(db, publishing, command, { ...intended, read: selection.read, moves, held })),
   );
 }

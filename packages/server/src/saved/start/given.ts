@@ -1,7 +1,7 @@
 import type { Json, JsonObject, RunOrigin } from "@quasit/core";
 
 import type { StartedBy } from "../../durable/frames/saved-run/body.js";
-import type { SavedSettings, SavedWorkflow } from "../activate/settings/form.js";
+import type { SavedSettings, SavedAutomation } from "../activate/settings/form.js";
 import type { ObjectId } from "../identity/ids.js";
 
 import { RefusedStart } from "./refused.js";
@@ -12,36 +12,39 @@ export interface Given {
   readonly root: ObjectId;
   readonly origin: RunOrigin;
   readonly start: StartedBy;
-  readonly workflow: SavedWorkflow | null;
+  readonly automation: SavedAutomation | null;
   readonly actor: string | null;
   /** Null for a test of a saved case, which has its own. */
   readonly input: JsonObject | null;
 }
 
-type OfWorkflow = Extract<Start, { readonly workflowId: string }>;
+type OfAutomation = Extract<Start, { readonly automationId: string }>;
 
-function workflowOf(start: OfWorkflow, { workflows }: SavedSettings): SavedWorkflow {
-  const { workflowId: id } = start;
-  const workflow = workflows.find(one => one.id === id);
-  const refused = (code: string) => new RefusedStart({ code, kind: "workflow", id });
-  if (!workflow) {
-    throw refused("unknown_workflow");
+function automationOf(start: OfAutomation, { automations }: SavedSettings): SavedAutomation {
+  const { automationId: id } = start;
+  const automation = automations.find(one => one.id === id);
+  const refused = (code: string) => new RefusedStart({ code, kind: "automation", id });
+  if (!automation) {
+    throw refused("unknown_automation");
   }
-  if ((workflow.producer.kind === "poll") !== (start.kind === "poll")) {
-    throw refused(workflow.producer.kind === "poll" ? "polled" : "scheduled");
+  if ((automation.producer.kind === "poll") !== (start.kind === "poll")) {
+    throw refused(automation.producer.kind === "poll" ? "polled" : "scheduled");
   }
   const isAutomatic = start.kind === "schedule" || (start.kind === "poll" && start.origin === "trigger");
-  if (isAutomatic && !workflow.enabled) {
+  if (isAutomatic && !automation.enabled) {
     throw refused("disabled");
   }
-  return workflow;
+  return automation;
 }
 
-/** What one start gives the task of its workflow as items, and what the run knows of it. `now` is in epoch milliseconds. */
-function produced(start: OfWorkflow, now: number) {
+/**
+ * What one start gives the task of its automation as items, and what the run knows of it. `now` is in epoch
+ * milliseconds.
+ */
+function produced(start: OfAutomation, now: number) {
   const scheduled = (at: number): Json[] => [{ scheduledAt: new Date(at).toISOString() }];
   switch (start.kind) {
-    case "workflow":
+    case "automation":
       return { origin: "request", start: { kind: "request" }, items: scheduled(now) } as const;
     case "schedule":
       return { origin: "trigger", start: { kind: "schedule", at: start.at }, items: scheduled(start.at) } as const;
@@ -52,14 +55,14 @@ function produced(start: OfWorkflow, now: number) {
   }
 }
 
-function givenByWorkflow(start: OfWorkflow, settings: SavedSettings, now: number): Given {
-  const workflow = workflowOf(start, settings);
+function givenByAutomation(start: OfAutomation, settings: SavedSettings, now: number): Given {
+  const automation = automationOf(start, settings);
   const { items, ...started } = produced(start, now);
   return {
     ...started,
-    ...{ root: workflow.taskId as ObjectId, workflow },
+    ...{ root: automation.taskId as ObjectId, automation },
     actor: "actor" in start ? (start.actor ?? null) : null,
-    input: { ...workflow.input, items: [...items] },
+    input: { ...automation.input, items: [...items] },
   };
 }
 
@@ -68,21 +71,21 @@ export function givenBy(start: Start, settings: SavedSettings, now: number): Giv
   switch (start.kind) {
     case "task": {
       const { taskId: root, actor, input } = start;
-      return { root, origin: "request", start: { kind: "request" }, workflow: null, actor, input };
+      return { root, origin: "request", start: { kind: "request" }, automation: null, actor, input };
     }
     case "test": {
       const { root, actor, given } = start;
       const input = "input" in given ? given.input : null;
-      return { root, origin: "request", start: { kind: "test" }, workflow: null, actor, input };
+      return { root, origin: "request", start: { kind: "test" }, automation: null, actor, input };
     }
     case "failure": {
       const { taskId: root, notice } = start;
       if (settings.server.failureTaskId !== root) {
         throw new RefusedStart({ code: "not_failure_task", kind: "task", id: root });
       }
-      return { root, origin: "failure", start: { kind: "failure" }, workflow: null, actor: null, input: notice };
+      return { root, origin: "failure", start: { kind: "failure" }, automation: null, actor: null, input: notice };
     }
     default:
-      return givenByWorkflow(start, settings, now);
+      return givenByAutomation(start, settings, now);
   }
 }

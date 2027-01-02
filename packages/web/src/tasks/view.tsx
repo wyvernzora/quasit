@@ -23,9 +23,9 @@ interface Props {
 }
 
 /**
- * The draft's tasks, with the live workflows that start each, and the page of the task the route names. The list stays
- * mounted under a page, so it keeps its filters; only one page is. Closing the browser's page asks first while something
- * typed is not saved.
+ * The draft's tasks, with the live automations that start each, and the page of the task the route names. The list
+ * stays mounted under a page, so it keeps its filters; only one page is. Closing the browser's page asks first while
+ * something typed is not saved.
  */
 export function TasksView({ active, at }: Props) {
   const { value: drafted } = draft.useSnapshot();
@@ -46,7 +46,7 @@ export function TasksView({ active, at }: Props) {
           rows={drafted && taskRows(drafted.tasks, running)}
           marks={drafted && draftMarks(drafted.tasks, published?.tasks)}
           set={at.set}
-          areWorkflowsRead={running !== undefined}
+          areAutomationsRead={running !== undefined}
           isUsed={({ setId }) => canBeUsed(setId, published, running)}
         />
       </div>
@@ -55,9 +55,9 @@ export function TasksView({ active, at }: Props) {
   );
 }
 
-/** Whether a published task or a workflow is in a set, which it can be as long as either is not read. */
+/** Whether a published task or an automation is in a set, which it can be as long as either is not read. */
 const canBeUsed = (setId: string | null, published: Members | undefined, running: LiveSettings | undefined) =>
-  !published || !running || [...published.tasks.values(), ...running.workflows].some(user => user.setId === setId);
+  !published || !running || [...published.tasks.values(), ...running.automations].some(user => user.setId === setId);
 
 interface Open extends Props, Pick<Parameters<typeof TaskPage>[0], "linked"> {
   readonly address: string;

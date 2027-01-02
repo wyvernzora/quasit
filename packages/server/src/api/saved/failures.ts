@@ -113,14 +113,14 @@ export const failures = {
   run_damaged: { code: "internal", reason: "damaged_run" },
   start_changed: { code: "unavailable" },
   start_closed: { code: "unavailable" },
-  start_busy: { code: "conflict", reason: "workflow_busy" },
+  start_busy: { code: "conflict", reason: "automation_busy" },
   start_full: { code: "busy" },
   poll_unknown: { code: "not_found" },
   poll_stale: { code: "conflict", reason: "stale" },
   /** Only a timer is refused so. */
-  poll_disabled: { code: "conflict", reason: "workflow_unavailable" },
-  poll_unavailable: { code: "conflict", reason: "workflow_unavailable" },
-  poll_busy: { code: "conflict", reason: "workflow_busy" },
+  poll_disabled: { code: "conflict", reason: "automation_unavailable" },
+  poll_unavailable: { code: "conflict", reason: "automation_unavailable" },
+  poll_busy: { code: "conflict", reason: "automation_busy" },
   poll_unconfirmed: { code: "conflict", reason: "cursor_unconfirmed" },
   /** The server is closing. */
   poll_stopped: { code: "unavailable" },

@@ -22,7 +22,7 @@ export interface SavedWorkspace {
   liveSnapshotId: SavedId;
   /** The version of the settings that is live. */
   settingsId: SavedId;
-  /** The sets that tasks and workflows can be in beside the default set, by their names. They are as of `labelSeq` or later. */
+  /** The sets that tasks and automations can be in beside the default set, by their names. They are as of `labelSeq` or later. */
   sets: SavedWorkspaceSetsItem[];
   /** What the reader may do now. Each operation decides again. */
   capabilities: SavedWorkspaceCapabilities;

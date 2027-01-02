@@ -1,7 +1,7 @@
 import type { Json } from "@quasit/core";
 
 export const evidenceFields = [
-  "workflowId",
+  "automationId",
   "sourceId",
   "account",
   "destination",
@@ -35,7 +35,7 @@ export type Reuse =
   | { readonly kind: "changed"; readonly changed: readonly EvidenceField[]; readonly requires: "clear" | "choice" };
 
 /** Fields whose change means another stream, whose cursor no attestation can carry over. */
-const streamFields: ReadonlySet<EvidenceField> = new Set(["workflowId", "sourceId", "account", "destination"]);
+const streamFields: ReadonlySet<EvidenceField> = new Set(["automationId", "sourceId", "account", "destination"]);
 
 export function missingEvidence(stream: StreamEvidence) {
   // An empty string proves as little as an absent one.

@@ -11,12 +11,12 @@ import { giveBack, lockedPlace, type Place } from "./place.js";
 
 const limitMs = 10_000;
 
-const readOpen = `SELECT execution_id AS "runId", workflow_id AS "workflowId" FROM quasit_workflow_occupancy
+const readOpen = `SELECT execution_id AS "runId", workflow_id AS "automationId" FROM quasit_workflow_occupancy
 WHERE execution_kind = 'run' AND end_at IS NULL`;
 
 /**
- * A run of another epoch is not carried out by this process, so it would keep its workflow for as long as nobody cancels
- * it. One that waits already, as an earlier launch that came to nothing has left it, is queued again only once.
+ * A run of another epoch is not carried out by this process, so it would keep its automation for as long as nobody
+ * cancels it. One that waits already, as an earlier launch that came to nothing has left it, is queued again only once.
  */
 async function takeOverIn(session: Queryable, place: Place, epoch: string) {
   const locked = await lockedPlace(session, place);
@@ -27,22 +27,22 @@ async function takeOverIn(session: Queryable, place: Place, epoch: string) {
     await giveBack(session, locked);
   } else if (locked.segment.phase === "running") {
     const again = { runId: place.runId, generation: locked.segment.generation + 1 };
-    await postgresOccupancyStore(session).requeue(place.workflowId, again, locked.now);
+    await postgresOccupancyStore(session).requeue(place.automationId, again, locked.now);
   }
 }
 
-/** Of the unfinished runs of an epoch that occupied a workflow and do not now. */
-const readGivenUp = `SELECT execution_id AS "runId", workflow_id AS "workflowId" FROM quasit_workflow_occupancy
+/** Of the unfinished runs of an epoch that occupied an automation and do not now. */
+const readGivenUp = `SELECT execution_id AS "runId", workflow_id AS "automationId" FROM quasit_workflow_occupancy
 JOIN dbos.workflow_status ON workflow_uuid = execution_id
 WHERE execution_kind = 'run' AND application_version = $1 AND status = ANY($2::text[])
 GROUP BY execution_id, workflow_id HAVING count(*) = count(end_at)`;
 
-/** A launch of another epoch gave back the workflow of this run, which nothing has ended. */
-async function queueAgainIn(session: Queryable, { runId, workflowId }: Place) {
-  await lockGuard(session, workflowId);
+/** A launch of another epoch gave back the automation of this run, which nothing has ended. */
+async function queueAgainIn(session: Queryable, { runId, automationId }: Place) {
+  await lockGuard(session, automationId);
   const run = await lockedRun(session, runId);
   if (run && unfinishedStatuses.includes(run.status)) {
-    await postgresOccupancyStore(session).reopen(workflowId, runId, await databaseNow(session));
+    await postgresOccupancyStore(session).reopen(automationId, runId, await databaseNow(session));
   }
 }
 

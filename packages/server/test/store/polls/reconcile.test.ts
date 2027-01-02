@@ -41,7 +41,7 @@ withPostgres("the polls that a server left", (url, databaseName) => {
     return server;
   }
 
-  it.each(deaths)("let go of the workflow once, where one %s", async (_, happen, end) => {
+  it.each(deaths)("let go of the automation once, where one %s", async (_, happen, end) => {
     const world = await polledWorkspace(url(), opening);
     const { reserve, reserved, returned, polls, progress, occupied, rows } = world;
     const owner = await reserved();

@@ -151,7 +151,7 @@ export async function admittingWorkspace(
     const { id: runId = randomUUID(), sealed = await sealSelectors(runId, selectors) } = given;
     const options = { workflowName: "run", workflowID: runId, queueName: "never-received", appVersion: retained };
     await inTransaction({ client: opening.library(), decide: saving.decide }, async ({ db, enqueue }) => {
-      const admission = { id: runId, digest: digestOf(sealed), selectors, workflowId: null };
+      const admission = { id: runId, digest: digestOf(sealed), selectors, automationId: null };
       await insertAdmission(db, { ...admission, actor: null, admittedAt: 1 });
       await enqueue(options, sealed);
     });
@@ -218,7 +218,7 @@ export async function admittingWorkspace(
     /** What is said of selectors that no admission writes, as if a run had been admitted with them. */
     forgedSource: (selectors: RunSelectors) => {
       const admission = {
-        ...{ id: "forged", digest: digestOf("sealed"), selectors, workflowId: null, isDeletionPlanned: false },
+        ...{ id: "forged", digest: digestOf("sealed"), selectors, automationId: null, isDeletionPlanned: false },
       };
       return source(admission.id, root, {
         admissionOf: () => Promise.resolve(admission),

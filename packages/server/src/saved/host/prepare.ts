@@ -8,7 +8,7 @@ import { uncoded } from "../../durable/safe-failure.js";
 import { oneAtATime } from "../../server/one-at-a-time.js";
 import { type SavedEnvelope, savedEnvelope } from "../load/envelope.js";
 import { loadRun } from "../load/run.js";
-import { enterWorkflow } from "../occupancy/enter.js";
+import { enterAutomation } from "../occupancy/enter.js";
 import { readCase } from "../read/case.js";
 import type { ServerTool } from "../start/start.js";
 
@@ -43,14 +43,14 @@ function askingOnce(host: Preparing, { id, body }: TakenRun) {
   return (reading: Reading) => (asked ??= read(reading));
 }
 
-/** Whether a run that has saved nothing is to do anything. One of a workflow is entered there. */
+/** Whether a run that has saved nothing is to do anything. One of an automation is entered there. */
 async function isToRun(host: Preparing, run: TakenRun, reading: Reading) {
-  const { workflow: workflowId } = run.body;
-  if (workflowId === null) {
+  const { workflow: automationId } = run.body;
+  if (automationId === null) {
     await readSaved({ id: run.id, reads: host.reads, reading }, () => refuseUnadmitted(run, host.db));
     return true;
   }
-  return (await enterWorkflow(host.changes.sessions, { run, workflowId }, reading)) === "run";
+  return (await enterAutomation(host.changes.sessions, { run, automationId }, reading)) === "run";
 }
 
 /** Read all else of a run that has saved nothing, or nothing if it is not to do anything. */

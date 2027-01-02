@@ -13,7 +13,7 @@ import type { CursorObservation } from './cursorObservation.js';
 export interface CursorChoiceRequest {
   requestId: CommandId;
   choice: CursorChoiceRequestChoice;
-  /** As `readSavedWorkflowStates` answered it. */
+  /** As `readSavedAutomationStates` answered it. */
   observed: CursorObservation;
   /** That the source as it is now can read the cursor of the one before, which nobody but the sender can know. To keep the cursor of a source that changed takes `true`. */
   attestedCompatible?: boolean;

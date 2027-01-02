@@ -8,7 +8,7 @@ import { minute, noon, scheduledWorkspace, second, slotAt } from "../../support/
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const { workflowId } = slotAt();
+const { automationId } = slotAt();
 const runId = scheduledRunId(slotAt());
 withPostgres("the first entry of a scheduled run", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -17,14 +17,14 @@ withPostgres("the first entry of a scheduled run", (url, databaseName) => {
     const world = await scheduledWorkspace(url(), opening);
     await world.decide();
     const enter = (firstClaimAt: number, { decide } = world.stores, given = {}) =>
-      decide(({ db }) => decideFirstEntry(db, { runId, workflowId, at: noon, firstClaimAt, ...given }));
+      decide(({ db }) => decideFirstEntry(db, { runId, automationId, at: noon, firstClaimAt, ...given }));
     return { ...world, enter };
   }
 
   it.each([
     ["more than 30 seconds after its slot", noon + 30 * second + 1, "late"],
     ["30 seconds before its slot", noon - 30 * second, "early"],
-  ])("is skipped for a claim %s, and leaves the workflow occupied", async (_, claim, reason) => {
+  ])("is skipped for a claim %s, and leaves the automation occupied", async (_, claim, reason) => {
     const { enter, pool, occupied } = await admitted();
     expect(await enter(claim)).toEqual({ disposition: "skip", reason });
     expect([...(await scheduleSkips(pool).readMany([runId, "another"]))]).toEqual([[runId, reason]]);
@@ -48,7 +48,7 @@ withPostgres("the first entry of a scheduled run", (url, databaseName) => {
   it("is not decided for a run without the slot that it names, or by a claim that is no whole number", async () => {
     const { enter, pool, stores } = await admitted();
     await expect(enter(noon + 0.5)).rejects.toMatchObject({ code: "invalid" });
-    for (const other of [{ workflowId: "workflow-2" }, { at: noon + minute }]) {
+    for (const other of [{ automationId: "automation-2" }, { at: noon + minute }]) {
       await expect(enter(noon, stores, other)).rejects.toMatchObject({ code: "internal" });
     }
     await pool.query("DELETE FROM quasit_run_admission");

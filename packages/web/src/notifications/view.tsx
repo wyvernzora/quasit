@@ -11,11 +11,11 @@ import { markButton, useReads } from "./reads.js";
 import { runRow } from "./rows.js";
 import { details, endedRuns, notices, useProblems, useUnseenRuns } from "./use-attention.js";
 import { emptyText, panelDrawn, type Show } from "./words.js";
-import { workflowStates } from "./workflow-states.js";
+import { automationStates } from "./automation-states.js";
 
 /** Opening the screen reads at once what is else read each minute. */
 function readNow() {
-  for (const { refresh } of [endedRuns, workflowStates, notices]) {
+  for (const { refresh } of [endedRuns, automationStates, notices]) {
     refresh();
   }
 }

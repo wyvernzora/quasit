@@ -2,7 +2,7 @@ import type { Observation, TriggerProgress } from "../../src/triggers/progress/c
 import type { Progress, StreamEvidence } from "../../src/triggers/progress/stream.js";
 
 export const stream: StreamEvidence = {
-  workflowId: "workflow-1",
+  automationId: "automation-1",
   sourceId: "inbox/claim",
   sourceClosureDigest: "closure-1",
   account: "account-1",
@@ -16,7 +16,7 @@ export const helperChanged = { ...stream, sourceClosureDigest: "closure-2" };
 
 /** Each field of the evidence but the closure, with what its change requires. */
 export const requirements = [
-  ["workflowId", "clear"],
+  ["automationId", "clear"],
   ["sourceId", "clear"],
   ["account", "clear"],
   ["destination", "clear"],

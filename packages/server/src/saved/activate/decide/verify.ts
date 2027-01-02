@@ -62,10 +62,10 @@ function rejectionOf(id: string, report: TaskReport | undefined): Rejection | un
 
 function resultOf({ tasks }: CheckReport, unchecked: readonly Checked[]): VerifyResult {
   const reports = new Map<string, TaskReport>(tasks.map(report => [report.taskId, report]));
-  const rejections: Rejection[] = unchecked.flatMap(({ workflowId, taskIds }) =>
+  const rejections: Rejection[] = unchecked.flatMap(({ automationId, taskIds }) =>
     taskIds.flatMap(id => {
       const rejection = rejectionOf(id, reports.get(id));
-      return rejection ? [{ ...rejection, workflowId }] : [];
+      return rejection ? [{ ...rejection, automationId }] : [];
     }),
   );
   if (rejections.length > 0) {
@@ -95,8 +95,8 @@ async function grantedSubject({ reads, mayOperate }: VerifyOptions, asked: Unver
 }
 
 /**
- * Have the checker of saved selections look at what the change lets a workflow do anew. It looks at the live snapshot in
- * the context of the proposed settings, whatever the draft is, and nothing is stored or granted by it.
+ * Have the checker of saved selections look at what the change lets an automation do anew. It looks at the live
+ * snapshot in the context of the proposed settings, whatever the draft is, and nothing is stored or granted by it.
  */
 export async function verify(options: VerifyOptions, asked: Unverified): Promise<VerifyResult> {
   const { mayOperate, reads, contracts, check, limits } = options;

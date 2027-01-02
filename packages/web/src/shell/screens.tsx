@@ -6,7 +6,7 @@ import type { Route } from "../routes/hashes.js";
 import { RunsView } from "../runs/view.js";
 import { SettingsView } from "../settings/view.js";
 import { TasksView } from "../tasks/view.js";
-import { WorkflowScreens } from "../workflows/screens.js";
+import { AutomationScreens } from "../automations/screens.js";
 
 import { ViewBoundary } from "./view-boundary.js";
 
@@ -24,9 +24,9 @@ export function keptScreens(route: Route) {
           <TasksView active={route.view === "tasks"} at={route} />
         </ViewBoundary>
       </div>
-      <div hidden={route.view !== "workflows"}>
+      <div hidden={route.view !== "automations"}>
         <ViewBoundary at={location.hash}>
-          <WorkflowScreens active={route.view === "workflows"} at={route} />
+          <AutomationScreens active={route.view === "automations"} at={route} />
         </ViewBoundary>
       </div>
     </>

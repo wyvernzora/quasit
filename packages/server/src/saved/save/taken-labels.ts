@@ -10,8 +10,8 @@ interface Relabelled {
   readonly after: Labels;
   /** Every task of the draft that the edits make, and of Live. */
   readonly taskIds: ReadonlySet<string>;
-  /** The sets that the workflows are put in. */
-  readonly workflowSets: readonly (string | null)[];
+  /** The sets that the automations are put in. */
+  readonly automationSets: readonly (string | null)[];
 }
 
 const isOther = (before: TaskLabel | undefined, { name, setId }: TaskLabel) =>
@@ -42,8 +42,8 @@ const taskKeys = (labels: Labels, taskIds: ReadonlySet<string>) =>
   });
 
 function refuseSets(relabelled: Relabelled) {
-  const { before, after, taskIds, workflowSets } = relabelled;
-  const used = new Set([...[...taskIds].map(id => after.tasks.get(id)?.setId), ...workflowSets]);
+  const { before, after, taskIds, automationSets } = relabelled;
+  const used = new Set([...[...taskIds].map(id => after.tasks.get(id)?.setId), ...automationSets]);
   const changes = labelChanges(relabelled);
   if (changes.some(({ kind, id, name }) => kind === "set" && name === null && used.has(id))) {
     throw new SaveRefusal("set_not_empty", "/edits");

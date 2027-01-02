@@ -4,7 +4,9 @@ import type { TokenUsage } from "../token-usage.js";
 
 import type { ConversationMessage } from "./conversation.js";
 
-/** What started a run, as the host that started it says: a request to it, a workflow's trigger, or a failure report. */
+/**
+ * What started a run, as the host that started it says: a request to it, an automation's trigger, or a failure report.
+ */
 export const runOrigins = ["request", "trigger", "failure"] as const;
 
 export type RunOrigin = (typeof runOrigins)[number];
@@ -20,7 +22,7 @@ export interface RunHeader {
   readonly test?: true;
   /** The digest of the changes the run's tasks were read under, when its catalog snapshot names one. */
   readonly overlayDigest?: string;
-  /** The workflow that started the run, by its ID and by its name when the run started. */
+  /** The automation that started the run, by its ID and by its name when the run started. */
   readonly workflow?: { readonly id: string; readonly name: string };
   /** What started the run, when the host that started it said. */
   readonly origin?: RunOrigin;

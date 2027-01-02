@@ -16,8 +16,8 @@ vi.setConfig({ testTimeout: 60_000 });
 /** An installation in which nothing needs the connection as it is, and a run that may use it. */
 async function permittingWorkspace(...given: Parameters<typeof startingWorkspace>) {
   const workspace = await startingWorkspace(...given);
-  const { mailId, pool, setWorkflow, taskOf } = workspace;
-  await setWorkflow({ enabled: false });
+  const { mailId, pool, setAutomation, taskOf } = workspace;
+  await setAutomation({ enabled: false });
   return {
     ...workspace,
     admitted: () => queuedArgument(workspace, { kind: "task", taskId: taskOf("round"), input: {}, actor }),

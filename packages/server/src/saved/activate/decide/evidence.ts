@@ -16,8 +16,8 @@ const formVersion = 2;
  * By which rule a change was allowed. Change its version whenever it would allow something else for the same change.
  *
  * - `restriction`: every difference takes something away or renews a secret of the same known account, by a comparison
- *   of the two settings alone. No server was asked and no task was checked, and workflows may be left blocked.
- * - `configuration`: nothing that an enabled workflow or the failure task names anew has anything against it, what it
+ *   of the two settings alone. No server was asked and no task was checked, and automations may be left blocked.
+ * - `configuration`: nothing that an enabled automation or the failure task names anew has anything against it, what it
  *   keeps has nothing against it that it did not have before, and whatever one of them reaches anew was checked.
  */
 export const ruleVersions = { restriction: 1, configuration: 1 } as const;
@@ -46,8 +46,8 @@ export interface ChangeEvidence {
   readonly reductions: readonly Reduction[];
   readonly expansions: readonly Expansion[];
   /**
-   * The enabled workflows, and null for the failure task, that were left unable to start anything. The reasons are not
-   * kept: there can be many, and what is live tells them.
+   * The enabled automations, and null for the failure task, that were left unable to start anything. The reasons are
+   * not kept: there can be many, and what is live tells them.
    */
   readonly blocked: readonly (string | null)[];
   /** Null where nothing was reached anew. */

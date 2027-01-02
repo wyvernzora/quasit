@@ -1,5 +1,5 @@
 /**
- * When each execution occupied its workflow, as half-open intervals of the database's epoch milliseconds. A run
+ * When each execution occupied its automation, as half-open intervals of the database's epoch milliseconds. A run
  * that returns to the queue starts a new generation, and an execution is in each phase at most once in a generation, so
  * the two identify its segment, and a transition made again finds it there. A queued one names the poll that handed off
  * to it, if one did.

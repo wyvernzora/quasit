@@ -30,8 +30,8 @@ export interface TaskLimits {
 }
 
 /**
- * Start a workflow's task from `source`. The host decides which sources need `every`: a task source is polled every
- * `every` seconds and the workflow's task starts with the items a poll returns.
+ * Start an automation's task from `source`. The host decides which sources need `every`: a task source is polled every
+ * `every` seconds and the automation's task starts with the items a poll returns.
  */
 export interface Trigger {
   readonly source: string;

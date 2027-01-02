@@ -12,7 +12,7 @@ import type { Queryable } from "../../queryable.js";
 
 export interface NewAdmission extends AdmittedSelection {
   readonly id: string;
-  readonly workflowId: string | null;
+  readonly automationId: string | null;
   /** Who asked for the run, for one that somebody did. */
   readonly actor: string | null;
   /** By the database's clock. */
@@ -34,17 +34,17 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`;
 
 /** Keep what a run is admitted by, in the transaction that queues it. Rejects for an ID that an admitted run has. */
 export async function insertAdmission(session: Queryable, admission: NewAdmission) {
-  const { id, digest, workflowId, actor, admittedAt, selectors } = admission;
+  const { id, digest, automationId, actor, admittedAt, selectors } = admission;
   const bytes = Buffer.from(selectorsText(selectors));
-  const values = [id, digest, workflowId, actor, admittedAt, bytes, ...columnsOf(selectors)];
+  const values = [id, digest, automationId, actor, admittedAt, bytes, ...columnsOf(selectors)];
   await guarded(session.query(insertRow, values));
 }
 
-const readRow = `SELECT digest, selectors, workflow_id AS "workflowId", deletion_planned_at IS NOT NULL AS "isDeletionPlanned",
+const readRow = `SELECT digest, selectors, workflow_id AS "automationId", deletion_planned_at IS NOT NULL AS "isDeletionPlanned",
   json_build_array(${selected.join(", ")}) AS columns
 FROM quasit_run_admission WHERE run_id = $1`;
 
-interface AdmissionRow extends Pick<SavedRunAdmission, "digest" | "workflowId" | "isDeletionPlanned"> {
+interface AdmissionRow extends Pick<SavedRunAdmission, "digest" | "automationId" | "isDeletionPlanned"> {
   readonly selectors: Uint8Array;
   readonly columns: readonly (string | null)[];
 }
@@ -80,6 +80,6 @@ export async function admissionOf(db: Queryable, id: string): Promise<SavedRunAd
   if (!row) {
     return undefined;
   }
-  const { digest, workflowId, isDeletionPlanned } = row;
-  return { id, digest, workflowId, selectors: storedSelectors(row), isDeletionPlanned };
+  const { digest, automationId, isDeletionPlanned } = row;
+  return { id, digest, automationId, selectors: storedSelectors(row), isDeletionPlanned };
 }

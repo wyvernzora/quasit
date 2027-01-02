@@ -5,14 +5,14 @@ import { readRun } from "../run/read.js";
 import { settings } from "../saved/settings.js";
 import { workspace } from "../saved/workspace.js";
 import { dayStart } from "../runs/words.js";
-import { liveName } from "../workflows/change/faults.js";
+import { liveName } from "../automations/change/faults.js";
 
 import { readEndedRuns, unseenRuns } from "./attention.js";
 import { detailReader, runDetail } from "./details.js";
 import { readEachMinute } from "./each-minute.js";
 import { problemsOf } from "./problems.js";
 import { seen } from "./seen.js";
-import { workflowStates } from "./workflow-states.js";
+import { automationStates } from "./automation-states.js";
 
 /** What the badge, the header's button and the Notifications screen share. */
 export const endedRuns = readEachMinute(() => readEndedRuns(dayStart(Date.now())));
@@ -31,7 +31,7 @@ export function useUnseenRuns() {
 /** What does not work, as far as the server told. */
 export function useProblems() {
   const { value } = settings.useSnapshot();
-  const states = workflowStates.useSnapshot().value?.workflows;
+  const states = automationStates.useSnapshot().value?.automations;
   const runs = workspace.useSnapshot().value?.runs;
   return problemsOf({ settings: value, states, notices: notices.useSnapshot().value, runs }, liveName);
 }

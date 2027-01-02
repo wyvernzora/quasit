@@ -47,7 +47,7 @@ function breakDecisions({ database, present, server }: PolledInstallation) {
 
 /** A poll whose decision has failed for so long by the clock, which was just told. */
 async function undecided(installation: PolledInstallation, failsForMs: number) {
-  const { asked, host, log, workflowId } = installation;
+  const { asked, host, log, automationId } = installation;
   const over = new AbortController();
   const polls = savedPolls({ ...host, over: over.signal });
   const leap = leapingClock();
@@ -62,7 +62,7 @@ async function undecided(installation: PolledInstallation, failsForMs: number) {
   await nextTry();
   expect(log).toEqual([]);
   leap(failsForMs);
-  const line = { level: "error", msg: "poll not decided", workflow: workflowId, error: codes.internal };
+  const line = { level: "error", msg: "poll not decided", automation: automationId, error: codes.internal };
   await expect.poll(() => log, patience).toEqual([line]);
   return { answer, fault, leap, line, nextTry, over, polls, settled };
 }
@@ -72,7 +72,7 @@ withPostgres("a poll whose decision keeps failing", (url, databaseName) => {
 
   it("is decided by the same server once the fault is over, which is told once, and the next one goes on", async () => {
     const installation = await polledInstallation(url(), opening, { does: { sends: 1 } });
-    const { cursor, log, output, polled, pool, server, stored, workflowId } = installation;
+    const { cursor, log, output, polled, pool, server, stored, automationId } = installation;
     const runs = async () => (await pool.query("SELECT run_id AS id FROM quasit_run_admission")).rows as unknown[];
     const { answer, fault, line, nextTry, settled } = await undecided(installation, 31_000);
     await nextTry();
@@ -80,7 +80,7 @@ withPostgres("a poll whose decision keeps failing", (url, databaseName) => {
     fault.mend();
     await settled;
     const runId = runIdOf(await answer);
-    const ended = { level: "info", msg: "poll ended", workflow: workflowId, outcome: "admitted" };
+    const ended = { level: "info", msg: "poll ended", automation: automationId, outcome: "admitted" };
     expect(log).toEqual([line, { ...ended, runId }]);
     await expect(output(runId)).resolves.toMatchObject({ items: [{ after: 0 }] });
     expect(await runs()).toEqual([{ id: runId }]);

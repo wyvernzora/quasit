@@ -3,17 +3,17 @@ import { expect, test } from "vitest";
 import type { OperationChange } from "../../../../src/saved/activate/command/request.js";
 import { applyChanges, type AppliedChanges, type KnownState } from "../../../../src/saved/activate/settings/apply.js";
 import { secretFaults } from "../../../../src/saved/activate/settings/secrets.js";
-import { httpConnection, scheduledWorkflow, settingsOf } from "../../../support/saved/operating.js";
+import { httpConnection, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
 
 const auth = { header: "authorization", secret: "token", account: "team" };
 const { id: mailId, ...mail } = httpConnection("mail", { auth });
 const settings = settingsOf({
-  workflows: [scheduledWorkflow("w1", "report")],
+  automations: [scheduledAutomation("w1", "report")],
   connections: [{ ...mail, id: mailId }],
 });
 const nothing: KnownState = {
   ...{ held: new Set(["token"]), sets: new Set() },
-  ...{ workflowIds: new Set(), connectionIds: new Set() },
+  ...{ automationIds: new Set(), connectionIds: new Set() },
 };
 
 const apply = (changes: readonly OperationChange[], known: Partial<KnownState> = {}, from = settings) =>
@@ -23,44 +23,44 @@ const apply = (changes: readonly OperationChange[], known: Partial<KnownState> =
     { ...nothing, ...known },
   );
 
-const { enabled, taskId, producer } = scheduledWorkflow("w1", "report");
-const setWorkflow = { op: "setWorkflow", name: "first", enabled, taskId, producer } as const;
+const { enabled, taskId, producer } = scheduledAutomation("w1", "report");
+const setAutomation = { op: "setAutomation", name: "first", enabled, taskId, producer } as const;
 const setMail = { op: "setConnection", ...mail } as const;
 
 test("the changes are made to what is there, and a new thing has the ID that was made for it", () => {
   const applied = apply([
-    { op: "switchWorkflow", workflowId: "w1", enabled: false },
-    { ...setWorkflow, name: "second" },
+    { op: "switchAutomation", automationId: "w1", enabled: false },
+    { ...setAutomation, name: "second" },
     { op: "removeConnection", connectionId: mailId },
     { op: "setSecret", name: "other", account: "team" },
     { op: "deleteSecret", name: "token" },
   ]) as AppliedChanges;
-  expect(applied.settings.workflows).toMatchObject([
+  expect(applied.settings.automations).toMatchObject([
     { id: "w1", enabled: false },
     { id: "new1", name: "second", setId: null, input: {}, overlap: false },
   ]);
   expect(applied).toMatchObject({ settings: { connections: [] }, held: new Set(["other"]), deleted: ["token"] });
-  expect(settings.workflows[0]?.enabled).toBe(true);
+  expect(settings.automations[0]?.enabled).toBe(true);
 });
 
 test("only what is there can be changed, or come back under its ID once it was removed", () => {
   const changes = [
-    { op: "switchWorkflow", workflowId: "w2", enabled: false },
-    { ...setWorkflow, workflowId: "w3" },
+    { op: "switchAutomation", automationId: "w2", enabled: false },
+    { ...setAutomation, automationId: "w3" },
     { ...setMail, connectionId: "c3" },
     { op: "deleteSecret", name: "other" },
   ] as const;
   expect(apply(changes)).toEqual({
     faults: [
-      { code: "unknown_workflow", change: 0 },
-      { code: "unknown_workflow", change: 1 },
+      { code: "unknown_automation", change: 0 },
+      { code: "unknown_automation", change: 1 },
       { code: "unknown_connection", change: 2 },
       { code: "unknown_secret", change: 3 },
     ],
   });
-  const known = { workflowIds: new Set(["w3"]), connectionIds: new Set(["c3"]) };
+  const known = { automationIds: new Set(["w3"]), connectionIds: new Set(["c3"]) };
   expect(apply(changes.slice(1, 3), known)).toMatchObject({
-    settings: { workflows: [{ id: "w1" }, { id: "w3" }], connections: [{ id: mailId }, { id: "c3" }] },
+    settings: { automations: [{ id: "w1" }, { id: "w3" }], connections: [{ id: mailId }, { id: "c3" }] },
   });
 });
 

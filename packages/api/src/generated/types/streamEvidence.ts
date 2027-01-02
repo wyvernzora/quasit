@@ -12,7 +12,7 @@
  */
 export interface StreamEvidence {
   /** @minLength 1 */
-  workflowId: string;
+  automationId: string;
   /** @minLength 1 */
   sourceId: string;
   /** @minLength 1 */

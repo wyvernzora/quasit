@@ -12,7 +12,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const dayMs = 86_400_000;
 const daysAgo = (days: number | null) => (days === null ? null : Date.now() - days * dayMs);
 
-/** How many days ago each was decided, and how many it let go of its workflow, or null if it did not. */
+/** How many days ago each was decided, and how many it let go of its automation, or null if it did not. */
 type Ages = Readonly<Record<string, readonly [decided: number | null, over: number | null]>>;
 
 const needed: Ages = {
@@ -23,7 +23,7 @@ const needed: Ages = {
   received: [31, 31],
 };
 
-/** Polls that were decided and let go of their workflow so long ago, of which `received` still has its receipt. */
+/** Polls that were decided and let go of their automation so long ago, of which `received` still has its receipt. */
 async function storedPolls({ end, pool, receive, reserved }: PolledWorkspace, ages: Ages) {
   await receive();
   for (const decisionId of Object.keys(ages)) {

@@ -12,7 +12,7 @@ import { asked, evidence, polledWorkspace, timed } from "../../support/store/pol
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const running = { state: "recorded", poll: { id: "poll-1", workflowId: "workflow-1", disposition: "running" } };
+const running = { state: "recorded", poll: { id: "poll-1", automationId: "automation-1", disposition: "running" } };
 const helper = { evidence: { ...evidence, sourceClosureDigest: "closure-2" } };
 const refused = (reason: string) => ({ state: "refused", reason });
 
@@ -28,11 +28,11 @@ interface Case {
 
 const guardWith = (change: string) => `UPDATE quasit_workflow_guard SET ${change}`;
 const runs = `INSERT INTO quasit_workflow_occupancy
-  VALUES ('workflow-1', 'run', 'run-1', 'running', 0, NULL, 1, NULL)`;
+  VALUES ('automation-1', 'run', 'run-1', 'running', 0, NULL, 1, NULL)`;
 
 const refusals: Case[] = [
-  { what: "a workflow that never was", ask: { workflowId: "other" }, expected: refused("unknown") },
-  { what: "a workflow that was removed", sql: guardWith("retired = true"), expected: refused("unknown") },
+  { what: "an automation that never was", ask: { automationId: "other" }, expected: refused("unknown") },
+  { what: "an automation that was removed", sql: guardWith("retired = true"), expected: refused("unknown") },
   { what: "an action changed and changed back", sql: guardWith("action_generation = 5"), expected: refused("stale") },
   { what: "a timer that was replaced", sql: guardWith("timer_generation = 6"), expected: refused("stale") },
   { what: "a timer that is off", live: { enabled: false }, expected: refused("disabled") },
@@ -70,7 +70,7 @@ const reserved: (Case & { readonly progress: object })[] = [
 withPostgres("the reservation of a poll", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
-  /** A workflow that was polled before, and the change that the case makes. */
+  /** An automation that was polled before, and the change that the case makes. */
   async function changedWorkspace({ cursor, sql, live }: Case) {
     const workspace = await polledWorkspace(url(), opening);
     expect(await workspace.reserve(timed({ decisionId: "poll-0" }))).toMatchObject({ state: "reserved" });
@@ -96,7 +96,7 @@ withPostgres("the reservation of a poll", (url, databaseName) => {
     expect(await occupied()).toContainEqual({ id: "poll-1", phase: "poll", isOpen: true });
   });
 
-  it("is refused where what is live lets the workflow poll nothing", async () => {
+  it("is refused where what is live lets the automation poll nothing", async () => {
     const { live, reserve } = await polledWorkspace(url(), opening);
     live.now = undefined;
     expect(await reserve()).toEqual(refused("unavailable"));
@@ -116,7 +116,7 @@ withPostgres("the reservation of a poll", (url, databaseName) => {
   });
 
   it.each([
-    ["only the answer to its commit was lost, though the workflow changed since", true, running],
+    ["only the answer to its commit was lost, though the automation changed since", true, running],
     ["its commit never arrived", false, { state: "reserved", owner: { id: "poll-1" } }],
   ])("is told to the next owner when %s", async (_, arrives, expected) => {
     const { loseCommit, reserve, takeOver, pool } = await polledWorkspace(url(), opening);

@@ -16,7 +16,7 @@ export interface DecidingHost {
   /** Without it nothing is decided, since the run could still act after its cancellation was confirmed. */
   readonly closeGate?: CloseGate;
   /**
-   * For runs that occupy workflows. Called at the start of the transaction that decides, and what it answers once the
+   * For runs that occupy automations. Called at the start of the transaction that decides, and what it answers once the
    * run was cancelled in it. See `Occupying`.
    */
   readonly holdForCancel?: Occupying["holdForCancel"];

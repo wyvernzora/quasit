@@ -64,9 +64,9 @@ async function store(
 }
 
 /**
- * Make the change in one transaction that holds the workspace, then the counters of workflows, of access and of secrets.
- * The counters are only ever locked under the workspace, so nobody waits for them. Once the receipt is written, whatever
- * fails has to reject, so that all is rolled back with it.
+ * Make the change in one transaction that holds the workspace, then the counters of automations, of access and of
+ * secrets. The counters are only ever locked under the workspace, so nobody waits for them. Once the receipt is
+ * written, whatever fails has to reject, so that all is rolled back with it.
  */
 export async function commitOperation(
   session: Queryable,

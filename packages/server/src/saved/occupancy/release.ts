@@ -14,7 +14,7 @@ const pauseMs = 1_000;
 const limitMs = 10_000;
 
 /** Of the runs that have ended. The library gives some of them an end without telling anybody. */
-const readEnded = `SELECT execution_id AS "runId", workflow_id AS "workflowId" FROM quasit_workflow_occupancy
+const readEnded = `SELECT execution_id AS "runId", workflow_id AS "automationId" FROM quasit_workflow_occupancy
 JOIN dbos.workflow_status ON workflow_uuid = execution_id
 WHERE execution_kind = 'run' AND end_at IS NULL AND status <> ALL($1::text[])`;
 
@@ -42,7 +42,7 @@ async function attempted<T>(pass: Pass, runId: string | undefined, work: (sessio
   } catch {
     if (!stopping.aborted && !failed.has(runId)) {
       failed.add(runId);
-      log({ level: "error", msg: "workflow not given back", code: "occupancy_unavailable", ...(runId && { runId }) });
+      log({ level: "error", msg: "automation not given back", code: "occupancy_unavailable", ...(runId && { runId }) });
     }
     return undefined;
   }

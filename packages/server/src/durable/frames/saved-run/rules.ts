@@ -46,21 +46,21 @@ export const heldInOrder = {
 interface Admitted {
   readonly origins: readonly SavedRunBody["selectors"]["origin"][];
   readonly basis: SavedRunBody["selectors"]["basis"]["kind"];
-  /** Whether it is the action of a workflow. Left out where it can be either. */
-  readonly ofWorkflow?: boolean;
+  /** Whether it is the action of an automation. Left out where it can be either. */
+  readonly ofAutomation?: boolean;
 }
 
 const admittedAs: Readonly<Record<StartedBy["kind"], Admitted>> = {
   request: { origins: ["request"], basis: "live" },
-  schedule: { origins: ["trigger"], basis: "live", ofWorkflow: true },
-  poll: { origins: ["trigger", "request"], basis: "live", ofWorkflow: true },
-  failure: { origins: ["failure"], basis: "live", ofWorkflow: false },
-  test: { origins: ["request"], basis: "test", ofWorkflow: false },
+  schedule: { origins: ["trigger"], basis: "live", ofAutomation: true },
+  poll: { origins: ["trigger", "request"], basis: "live", ofAutomation: true },
+  failure: { origins: ["failure"], basis: "live", ofAutomation: false },
+  test: { origins: ["request"], basis: "test", ofAutomation: false },
 };
 
 function isStartedAs({ start, selectors, workflow }: SavedRunBody) {
-  const { origins, basis, ofWorkflow = workflow !== null } = admittedAs[start.kind];
-  return origins.includes(selectors.origin) && selectors.basis.kind === basis && (workflow !== null) === ofWorkflow;
+  const { origins, basis, ofAutomation = workflow !== null } = admittedAs[start.kind];
+  return origins.includes(selectors.origin) && selectors.basis.kind === basis && (workflow !== null) === ofAutomation;
 }
 
 /** A saved case has its own input and answers, and every other run is given them. */

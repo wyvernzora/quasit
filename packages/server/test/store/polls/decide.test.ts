@@ -16,9 +16,9 @@ const batch: PollResult = { kind: "returned", items: [{ id: 1 }], cursor: 501 };
 const timeout: PollResult = { kind: "failed", error: "timeout" };
 const refusing: PollTarget["available"] = () => Promise.resolve({ kind: "refused", error: "invalid" });
 const running = `INSERT INTO quasit_workflow_occupancy
-  VALUES ('workflow-1', 'run', 'run-0', 'running', 0, NULL, 1, NULL)`;
+  VALUES ('automation-1', 'run', 'run-0', 'running', 0, NULL, 1, NULL)`;
 const failing = `INSERT INTO quasit_failure_episode
-  VALUES ('source_failure', 'workflow-1', 1, true), ('target_refusal', 'workflow-1', 1, true)`;
+  VALUES ('source_failure', 'automation-1', 1, true), ('target_refusal', 'automation-1', 1, true)`;
 
 const unread = { revision: "0", cursor: 500, polled: false };
 const read = (cursor: unknown) => ({ revision: "1", cursor, polled: true });
@@ -101,7 +101,7 @@ withPostgres("the decision of a poll", (url, databaseName) => {
     const started = given.poll.disposition === "admitted";
     const decided = {
       state: "decided",
-      poll: { id: "poll-1", workflowId: "workflow-1", ...given.poll, ...(started && { runId }) },
+      poll: { id: "poll-1", automationId: "automation-1", ...given.poll, ...(started && { runId }) },
     };
     expect(await decide(owner, given.result, target)).toEqual(decided);
     expect(await progress()).toMatchObject(given.progress);
@@ -142,7 +142,7 @@ withPostgres("the decision of a poll", (url, databaseName) => {
   it.each<[string, PollResult, boolean]>([
     ["has ended", batch, true],
     ["is known to be lost", { kind: "unknown", excluded: true, reconciled: true }, false],
-  ])("that a source failed is made at once, and holds the workflow until it %s", async (_, result, settled) => {
+  ])("that a source failed is made at once, and holds the automation until it %s", async (_, result, settled) => {
     const { decide, owner, runId, reserve, rows } = await reservedPoll();
     const failed = { state: "decided", poll: { disposition: "failed", reason: "timeout" } };
     const next = timed({ decisionId: "poll-2" });
@@ -155,7 +155,7 @@ withPostgres("the decision of a poll", (url, databaseName) => {
     expect(await reserve(next)).toMatchObject({ state: "reserved", cursor: 500 });
   });
 
-  it("keeps with a failure what the workflow and its tasks are called by then", async () => {
+  it("keeps with a failure what the automation and its tasks are called by then", async () => {
     const { change, decide, owner, pool, reserved, told } = await reservedPoll();
     change({ name: "Post" });
     await pool.query(

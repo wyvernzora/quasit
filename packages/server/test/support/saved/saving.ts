@@ -98,7 +98,7 @@ interface Given extends SetGiven {
   readonly live?: SetGiven;
   readonly heads?: Partial<Observed["heads"]>;
   readonly context?: Partial<Observed["context"]>;
-  readonly workflowSets?: Observed["workflowSets"];
+  readonly automationSets?: Observed["automationSets"];
 }
 
 /** The names of the tasks, and the sets that these tell. */
@@ -111,7 +111,7 @@ function labelsOf(tasks: readonly TaskGiven[]): Observed["labels"] {
 }
 
 /** The draft of the first example's heads, with these members, none of them live unless they are given. */
-export function observe({ live = {}, heads, context, workflowSets = [], ...draft }: Given): Observed {
+export function observe({ live = {}, heads, context, automationSets = [], ...draft }: Given): Observed {
   const { members, authored } = stored(draft);
   return {
     heads: { draftId: "d41", liveId: "a40", draftSeq: 41n, codeSeq: 41n, ...heads },
@@ -120,7 +120,7 @@ export function observe({ live = {}, heads, context, workflowSets = [], ...draft
     authored,
     context: { contextId: "x1", ...context },
     labels: labelsOf([...(live.tasks ?? []), ...(draft.tasks ?? [])]),
-    workflowSets,
+    automationSets,
   };
 }
 

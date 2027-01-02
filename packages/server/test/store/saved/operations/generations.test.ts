@@ -4,14 +4,14 @@ import {
   type AuthorityMove,
   lockGenerations,
   type Moves,
-  type WorkflowMove,
+  type AutomationMove,
 } from "../../../../src/store/saved/operations/generations.js";
 import { applySavedTables } from "../../../../src/store/saved/tables.js";
 import { withPostgres } from "../../../support/store/database.js";
 import { inTransaction, savedTables } from "../fixture.js";
 
-const workflow = (given: Partial<WorkflowMove> = {}): WorkflowMove => ({
-  workflowId: "w1",
+const automation = (given: Partial<AutomationMove> = {}): AutomationMove => ({
+  automationId: "w1",
   ...{ isNew: false, action: false, timer: false, retired: false },
   ...given,
 });
@@ -27,7 +27,7 @@ async function operated(url: string) {
     session,
     move: (moves: Partial<Moves>, at = 1000.5) =>
       inTransaction(session, async () => {
-        const locked = await lockGenerations(session, { workflows: [], authorities: [], secrets: [], ...moves });
+        const locked = await lockGenerations(session, { automations: [], authorities: [], secrets: [], ...moves });
         await locked.advance(at);
       }),
     rows: async (table: string) => (await observer.query(`SELECT * FROM ${table} ORDER BY 1, 2`)).rows as unknown[],
@@ -55,7 +55,7 @@ withPostgres("the counters of what an operator changed", url => {
 
   it("do not start again at 1 for something whose count is gone", async () => {
     const { move, rows } = await operated(url());
-    for (const moves of [{ workflows: [workflow({ action: true })] }, { authorities: [connection()] }]) {
+    for (const moves of [{ automations: [automation({ action: true })] }, { authorities: [connection()] }]) {
       await expect(move(moves)).rejects.toThrow("A count of what an operator changed is missing");
     }
     expect(await rows("quasit_workflow_guard")).toEqual([]);

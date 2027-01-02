@@ -58,14 +58,14 @@ it("keeps the end of an interrupted run, and shows none where only the last upda
   expect(endless).toEqual({ id: "b", rawStatus: "ERROR", status: "interrupted", task: "echo", createdAt: 10 });
 });
 
-it("labels each run as it was admitted, whatever its workflow was called later", () => {
+it("labels each run as it was admitted, whatever its automation was called later", () => {
   const admitted = { task: "echo", workflowId: "w", origin: "trigger", test: true };
   const before = metadata("a", { attributes: { ...admitted, workflowName: "Old" } });
   const after = metadata("b", { attributes: { ...admitted, workflowName: "New", test: false } });
   const shown = [before, after].map(run => classifiedRun(run, noFacts));
   expect(shown).toMatchObject([
-    { task: "echo", workflow: { id: "w", name: "Old" }, origin: "trigger", test: true },
-    { task: "echo", workflow: { id: "w", name: "New" }, origin: "trigger" },
+    { task: "echo", automation: { id: "w", name: "Old" }, origin: "trigger", test: true },
+    { task: "echo", automation: { id: "w", name: "New" }, origin: "trigger" },
   ]);
   expect(shown[1]).not.toHaveProperty("test");
 });

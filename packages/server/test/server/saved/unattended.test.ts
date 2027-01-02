@@ -53,7 +53,7 @@ const notify = createTask("notify", "export default (notice: any) => ({ told: no
 /** Takes no notice of a run. */
 const picky = {
   ...createTask("picky", "export default () => ({});\n"),
-  inputSchemaText: '{"type":"object","properties":{"event":{"type":"string","enum":["workflow broken"]}}}',
+  inputSchemaText: '{"type":"object","properties":{"event":{"type":"string","enum":["automation broken"]}}}',
 };
 const timed = { ...createTask("timed", "export default () => ({ done: true });\n"), ...takingItems };
 
@@ -61,7 +61,7 @@ const mailAt = (address: string) => ({
   ...{ op: "setConnection", name: "mail", driver: "mcp", address, auth: null, tools: "all" },
 });
 const everyMinute = (taskId: string) => ({
-  ...{ op: "setWorkflow", name: "minutely", enabled: true, taskId },
+  ...{ op: "setAutomation", name: "minutely", enabled: true, taskId },
   producer: { kind: "schedule", cron: "* * * * *" },
 });
 const withServer = (failureTaskId: string | null, captureConversation: boolean) => ({
@@ -112,7 +112,7 @@ it("starts what is due, tells of each failure once and shows the runs, also once
   await setLongAgo(db);
   const [scheduled] = await ended(first.via, { task: "timed" }, 1, 65_000);
   const { runId } = there(scheduled);
-  expect(scheduled).toMatchObject({ origin: "trigger", status: "succeeded", workflow: { name: "minutely" } });
+  expect(scheduled).toMatchObject({ origin: "trigger", status: "succeeded", automation: { name: "minutely" } });
   expect(await readSavedRun(runId, { via: first.via })).toMatchObject({
     ...{ run: { runId }, incomplete: [], selection: { state: "proven", rootTaskId: idOf("timed") } },
     tree: { calls: [{ output: { done: true } }] },

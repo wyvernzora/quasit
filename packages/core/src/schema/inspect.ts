@@ -3,7 +3,7 @@ import type { Json } from "../json.js";
 
 import { invalid, pointer } from "./invalid.js";
 
-// Tool and output schemas are trusted workflow configuration.
+// Tool and output schemas are trusted automation configuration.
 const keywords = new Set([
   "type",
   "description",

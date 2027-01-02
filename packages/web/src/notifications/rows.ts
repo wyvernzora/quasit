@@ -25,14 +25,14 @@ export const openAt = (name: string, href: string): Open => ({ text: "Open " + n
 
 /** The row of a run that failed or was interrupted, with how it did. */
 export function runRow(run: SavedRun, detail: string, now: number): AttentionRow {
-  const { runId, status, task, workflow } = run;
+  const { runId, status, task, automation } = run;
   const short = shortRun(runId);
   const at = startText(run, now);
   return {
     ...{ key: "run " + runId, problem: false, detail },
     kind: statusLook(status).word + " run",
     subject: short + (task === undefined ? "" : " of " + task),
-    when: workflow ? workflow.name + ", " + at : at,
+    when: automation ? automation.name + ", " + at : at,
     open: openAt("run " + short, runHash(runId)),
   };
 }

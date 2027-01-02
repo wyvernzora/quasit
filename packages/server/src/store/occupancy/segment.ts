@@ -25,7 +25,7 @@ export type Phase = "poll" | "queued" | "running" | "draining";
 
 /** From `startAt` up to but not including `endAt`, in milliseconds since the Unix epoch. An open one has no end. */
 export interface Segment extends OwnedExecution {
-  readonly workflowId: string;
+  readonly automationId: string;
   readonly phase: Phase;
   readonly startAt: number;
   readonly endAt: number | null;

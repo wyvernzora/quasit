@@ -6,7 +6,7 @@ import type { LogEntry } from "../../server/log-sink.js";
 
 import { decideFailure, decideSettled } from "./decide.js";
 import type { AskedPoll, Poll, PollHost, SourceEnd } from "./poll.js";
-import { polledWorkflow } from "./polled.js";
+import { polledAutomation } from "./polled.js";
 import { reserve, type Unreserved } from "./reserve.js";
 import { sourceEnd } from "./source.js";
 
@@ -18,13 +18,15 @@ export interface CarriedPoll {
   readonly begun: Promise<Unreserved | undefined>;
   /** What came of the poll as soon as that is stored, or why this call began none. Rejects if nobody knows. */
   readonly answer: Promise<Decided | Unreserved>;
-  /** Resolves once nothing of the poll goes on any more. By then it has let go of its workflow, unless it rejected. */
+  /**
+   * Resolves once nothing of the poll goes on any more. By then it has let go of its automation, unless it rejected.
+   */
   readonly settled: Promise<void>;
 }
 
 /** Nothing of what the source was given, returned or failed with is in it, but for the code. */
-function lineOf(workflow: string, answer: Decided): LogEntry {
-  const ended = { msg: "poll ended", workflow };
+function lineOf(automation: string, answer: Decided): LogEntry {
+  const ended = { msg: "poll ended", automation };
   if (answer.state === "lost") {
     return { level: "warn", ...ended, outcome: answer.state };
   }
@@ -37,12 +39,12 @@ function lineOf(workflow: string, answer: Decided): LogEntry {
 }
 
 /** Logs once that a poll is not decided, whether it is tried again or was given up. */
-function undecidedLog({ log }: PollHost, workflow: string) {
+function undecidedLog({ log }: PollHost, automation: string) {
   let isTold = false;
   return (error: unknown) => {
     if (!isTold) {
       isTold = true;
-      log({ level: "error", msg: "poll not decided", workflow, error: safeFailure(error).code });
+      log({ level: "error", msg: "poll not decided", automation, error: safeFailure(error).code });
     }
   };
 }
@@ -73,11 +75,11 @@ export function carryOutPoll(host: PollHost, request: AskedPoll, stopping: Abort
   // Whoever asked may wait only for one of them, or only for its end.
   begun.promise.catch(() => undefined);
   answer.catch(() => undefined);
-  const { workflowId } = request;
-  const tellUndecided = undecidedLog(host, workflowId);
+  const { automationId } = request;
+  const tellUndecided = undecidedLog(host, automationId);
   const carry = async () => {
-    const workflow = polledWorkflow(host, workflowId);
-    const reserved = await reserve(host, request, workflow, stopping);
+    const automation = polledAutomation(host, automationId);
+    const reserved = await reserve(host, request, automation, stopping);
     if ("state" in reserved) {
       begun.resolve(reserved);
       resolve(reserved);
@@ -85,13 +87,13 @@ export function carryOutPoll(host: PollHost, request: AskedPoll, stopping: Abort
     }
     begun.resolve(undefined);
     const tell = (decided: Decided) => {
-      host.log(lineOf(workflowId, decided));
+      host.log(lineOf(automationId, decided));
       if (decided.state === "decided" && decided.poll.reason !== undefined) {
         host.onFailure?.();
       }
       resolve(decided);
     };
-    await carryOut({ ...reserved, host, request, workflow, stopping, runId: randomUUID() }, tell, tellUndecided);
+    await carryOut({ ...reserved, host, request, automation, stopping, runId: randomUUID() }, tell, tellUndecided);
   };
   const settled = carry().catch((error: unknown) => {
     tellUndecided(error);

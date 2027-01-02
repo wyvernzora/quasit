@@ -5,7 +5,7 @@ import { Ajv2020 } from "ajv/dist/2020.js";
 import { codes, type Json, type JsonObject, QuasitError, type TaskLimits } from "@quasit/core";
 
 import { encodeJson } from "../../../durable/encode-json.js";
-import type { PollProducer, ScheduleProducer } from "../../changes/workflow.js";
+import type { PollProducer, ScheduleProducer } from "../../changes/automation.js";
 import type { Digest } from "../../identity/ids.js";
 import type { Named } from "../../link/members.js";
 import { orderedLimits } from "../../prepare/contract.js";
@@ -13,11 +13,11 @@ import { sortedById } from "../../save/membership.js";
 
 import { settingsSchema } from "./schema.js";
 
-/** What starts a workflow, its defaults spelled out. A source is a task, by its ID. */
+/** What starts an automation, its defaults spelled out. A source is a task, by its ID. */
 export type SavedProducer = ScheduleProducer | Omit<PollProducer, "closure">;
 
-export interface SavedWorkflow {
-  /** It stays the same whatever else of the workflow changes. */
+export interface SavedAutomation {
+  /** It stays the same whatever else of the automation changes. */
   readonly id: string;
   readonly name: string;
   /**
@@ -65,7 +65,7 @@ export interface SavedServer {
 
 /** All that an operator decides about one installation but the values of its secrets, which are never a part of it. */
 export interface SavedSettings {
-  readonly workflows: readonly SavedWorkflow[];
+  readonly automations: readonly SavedAutomation[];
   readonly connections: readonly SavedConnection[];
   readonly server: SavedServer;
 }
@@ -85,7 +85,7 @@ export const maxSettingsBytes = 1_048_576;
 
 /** What an installation starts with. It is stored as no bytes at all. */
 export const emptySettings: SavedSettings = {
-  workflows: [],
+  automations: [],
   connections: [],
   server: { limits: {}, captureConversation: false, maxSessions: null, failureTaskId: null },
 };
@@ -99,7 +99,16 @@ const producerText = (producer: SavedProducer): JsonObject =>
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
     : { kind: producer.kind, taskId: producer.taskId, everyMs: producer.everyMs, settings: producer.settings };
 
-const workflowText = ({ id, name, setId, enabled, taskId, producer, input, overlap }: SavedWorkflow): JsonObject => ({
+const automationText = ({
+  id,
+  name,
+  setId,
+  enabled,
+  taskId,
+  producer,
+  input,
+  overlap,
+}: SavedAutomation): JsonObject => ({
   ...{ id, name, setId, enabled, taskId },
   ...{ producer: producerText(producer), input, overlap },
 });
@@ -120,7 +129,7 @@ const sameBy =
   (one: Member, other: Member) =>
     encodeJson(textOf(one), maxSettingsBytes) === encodeJson(textOf(other), maxSettingsBytes);
 
-export const sameWorkflow = sameBy(workflowText);
+export const sameAutomation = sameBy(automationText);
 export const sameConnection = sameBy(connectionText);
 export const sameServer = sameBy(serverText);
 
@@ -129,10 +138,10 @@ export const sameServer = sameBy(serverText);
  * keys of a fixed input stay in the order in which they were given, since a task can tell them apart. Throws a
  * `RecordRefusal` for settings that are too large.
  */
-export function encodeSettings({ workflows, connections, server }: SavedSettings): SettingsBytes {
+export function encodeSettings({ automations, connections, server }: SavedSettings): SettingsBytes {
   const text: Json = {
     form: formVersion,
-    workflows: sortedById(workflows).map(workflowText),
+    workflows: sortedById(automations).map(automationText),
     connections: sortedById(connections).map(connectionText),
     server: serverText(server),
   };
@@ -143,7 +152,7 @@ export function encodeSettings({ workflows, connections, server }: SavedSettings
 /** The names that settings are stored by. Their digest covers them, so they stay whatever else has another name. */
 interface StoredSettings extends Pick<SavedSettings, "connections" | "server"> {
   readonly form: number;
-  readonly workflows: readonly SavedWorkflow[];
+  readonly workflows: readonly SavedAutomation[];
 }
 
 const hasForm = new Ajv2020().compile<StoredSettings>(settingsSchema);
@@ -159,8 +168,8 @@ function readSettings({ bytes, digest }: SettingsBytes): SavedSettings | undefin
   if (!hasForm(stored)) {
     return undefined;
   }
-  const { workflows: storedWorkflows, connections, server } = stored;
-  return { workflows: storedWorkflows, connections, server };
+  const { workflows: storedAutomations, connections, server } = stored;
+  return { automations: storedAutomations, connections, server };
 }
 
 /** The settings that were stored. Throws for bytes that are not theirs, and tells nothing of what it found. */

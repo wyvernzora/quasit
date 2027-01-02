@@ -11,6 +11,6 @@ import type { Sequence } from './sequence.js';
 
 export interface PollRequest {
   requestId: CommandId;
-  /** That of the workflow as the caller saw it. It grows with each change of what the workflow does. */
+  /** That of the automation as the caller saw it. It grows with each change of what the automation does. */
   actionGeneration: Sequence;
 }

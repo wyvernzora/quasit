@@ -1,35 +1,35 @@
 import { expect, it } from "vitest";
 
 import { type SettingsFault, settingsFaults } from "../../../../src/saved/activate/settings/rules.js";
-import { httpConnection, mcpConnection, scheduledWorkflow, settingsOf } from "../../../support/saved/operating.js";
+import { httpConnection, mcpConnection, scheduledAutomation, settingsOf } from "../../../support/saved/operating.js";
 
 const auth = { header: "Authorization", secret: "token", account: "billing" };
 
 it("finds nothing wrong with settings that keep the rules", async () => {
   const connections = [httpConnection("c1", { auth }), mcpConnection("c2", { auth }), httpConnection("c3")];
-  const workflows = [
-    scheduledWorkflow("w1", "t", { name: "one", setId: "s1" }),
-    scheduledWorkflow("w2", "t", { name: "one" }),
+  const automations = [
+    scheduledAutomation("w1", "t", { name: "one", setId: "s1" }),
+    scheduledAutomation("w2", "t", { name: "one" }),
   ];
-  expect(await settingsFaults(settingsOf({ workflows, connections }), new Set(["s1"]))).toEqual([]);
+  expect(await settingsFaults(settingsOf({ automations, connections }), new Set(["s1"]))).toEqual([]);
 });
 
 it.each<[SettingsFault["code"], Parameters<typeof settingsOf>[0]]>([
-  ["workflow_name", { workflows: [scheduledWorkflow("x", "t", { name: " padded" })] }],
-  ["workflow_name", { workflows: [scheduledWorkflow("x", "t", { name: "\ud800" })] }],
-  ["workflow_name", { workflows: [scheduledWorkflow("x", "t", { name: "ops/nightly" })] }],
-  ["workflow_set", { workflows: [scheduledWorkflow("x", "t", { setId: "gone" })] }],
+  ["automation_name", { automations: [scheduledAutomation("x", "t", { name: " padded" })] }],
+  ["automation_name", { automations: [scheduledAutomation("x", "t", { name: "\ud800" })] }],
+  ["automation_name", { automations: [scheduledAutomation("x", "t", { name: "ops/nightly" })] }],
+  ["automation_set", { automations: [scheduledAutomation("x", "t", { setId: "gone" })] }],
   [
-    "workflow_name_taken",
-    { workflows: [scheduledWorkflow("w1", "t", { name: "one" }), scheduledWorkflow("x", "t", { name: "One" })] },
+    "automation_name_taken",
+    { automations: [scheduledAutomation("w1", "t", { name: "one" }), scheduledAutomation("x", "t", { name: "One" })] },
   ],
   [
     // The set of the first is gone, so it is in the default set.
-    "workflow_name_taken",
+    "automation_name_taken",
     {
-      workflows: [
-        scheduledWorkflow("w1", "t", { name: "one" }),
-        scheduledWorkflow("x", "t", { name: "one", setId: "gone" }),
+      automations: [
+        scheduledAutomation("w1", "t", { name: "one" }),
+        scheduledAutomation("x", "t", { name: "one", setId: "gone" }),
       ],
     },
   ],
@@ -51,5 +51,5 @@ it.each<[SettingsFault["code"], Parameters<typeof settingsOf>[0]]>([
   ],
 ])("finds %s", async (code, given) => {
   const faults = await settingsFaults(settingsOf(given), new Set());
-  expect(faults).toEqual([{ code, kind: given.workflows ? "workflow" : "connection", id: "x" }]);
+  expect(faults).toEqual([{ code, kind: given.automations ? "automation" : "connection", id: "x" }]);
 });

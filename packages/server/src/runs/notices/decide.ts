@@ -10,7 +10,7 @@ import type { Notice } from "./notice.js";
 import { handlerBlockers, type Live, type LiveReads, readLive } from "./handler.js";
 import { noticeOf, notificationIdOf } from "./notice.js";
 
-/** The run that is to tell of a failure. Its origin is `failure`, and it takes the place of no run of a workflow. */
+/** The run that is to tell of a failure. Its origin is `failure`, and it takes the place of no run of an automation. */
 export interface Notification {
   readonly runId: string;
   /** The failure task. */

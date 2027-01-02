@@ -9,7 +9,7 @@ function callersText(callers: readonly string[]) {
 /** Who passes the task its input: the tasks that call it, or, when none does, where else it comes from. */
 export const inputNote = (callers: readonly string[]) =>
   callers.length === 0
-    ? "Workflows pass it as fixed input, and tests as typed input."
+    ? "Automations pass it as fixed input, and tests as typed input."
     : "Callers pass this input: " +
       callersText(callers) +
       ". A new required field fails their calls until they pass it.";

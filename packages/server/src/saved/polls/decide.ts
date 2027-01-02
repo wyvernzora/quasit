@@ -33,10 +33,10 @@ async function targetOf(poll: Poll, { result, leases: claims, isSuperseded }: So
     const target = withoutRun(isSuperseded ? { kind: "closed", waitUntil: 0 } : { kind: "open" });
     return () => target;
   }
-  const { workflowId, actor } = request;
+  const { automationId, actor } = request;
   const { items } = result;
   const prepared = await prepareStart(host, runId, {
-    ...{ kind: "poll", workflowId, items, claims },
+    ...{ kind: "poll", automationId, items, claims },
     origin: originOf(poll),
     ...(actor !== undefined && { actor }),
   });
@@ -45,8 +45,8 @@ async function targetOf(poll: Poll, { result, leases: claims, isSuperseded }: So
 
 /** Decide the poll by this end of its source, if it can be decided now. One that is to stop is recorded as such. */
 async function decideOnce(poll: Poll, end: SourceEnd, settled: boolean, waitUntil: number): Promise<Deciding> {
-  const { host, owner, runId, stopping, workflow } = poll;
-  await workflow.ahead();
+  const { host, owner, runId, stopping, automation } = poll;
+  await automation.ahead();
   const target = await targetOf(poll, end, waitUntil);
   const result = end.isSuperseded ? ({ kind: "returned", items: [] } as const) : end.result;
   return host.transact(async transaction => {
@@ -54,7 +54,7 @@ async function decideOnce(poll: Poll, end: SourceEnd, settled: boolean, waitUnti
     if (stopping.aborted) {
       await requestStop(db, owner.id);
     }
-    const joining = { present: workflow.present, target: { runId, ...target(transaction) } };
+    const joining = { present: automation.present, target: { runId, ...target(transaction) } };
     return decideAttempt(db, { owner, result, settled }, joining);
   });
 }
@@ -83,8 +83,8 @@ async function pause({ host: { over }, stopping }: Poll, failsForMs: number) {
 
 /**
  * Decide a poll whose source has settled. A target that is being installed is asked for again, and so is anything that
- * fails, for as long as it does: the workflow is not free before its poll is decided. `tell` gets what it fails with at
- * each try after the first half minute. Nothing is tried again once the host is over, nor after an
+ * fails, for as long as it does: the automation is not free before its poll is decided. `tell` gets what it fails with
+ * at each try after the first half minute. Nothing is tried again once the host is over, nor after an
  * `UnknownCommitError`, since the lock is lost with it.
  */
 export async function decideSettled(poll: Poll, end: SourceEnd, tell: (error: unknown) => void) {

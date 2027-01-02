@@ -5,10 +5,10 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import type { Sender } from "@quasit/api";
 import {
   listSavedRuns,
-  pollWorkflow,
+  pollAutomation,
   readPoll,
   readSavedRun,
-  readSavedWorkflowStates,
+  readSavedAutomationStates,
   stopPoll,
 } from "@quasit/api/internal";
 import type { JsonObject } from "@quasit/core";
@@ -60,9 +60,9 @@ async function letterBox() {
   return Object.assign(box, { url });
 }
 
-const watching = (workflowId: string, enabled: boolean) => [{ op: "switchWorkflow", workflowId, enabled }];
+const watching = (automationId: string, enabled: boolean) => [{ op: "switchAutomation", automationId, enabled }];
 
-/** Have a server poll the box each second and tell of each failure. Answers the ID of the workflow. */
+/** Have a server poll the box each second and tell of each failure. Answers the ID of the automation. */
 async function watched(via: Sender, address: string) {
   const box = { op: "setConnection", name: "box", driver: "mcp", address, auth: null, tools: "all" };
   await changed(via, [box]);
@@ -71,16 +71,16 @@ async function watched(via: Sender, address: string) {
   const idOf = (name: string) => there(draft.tasks.find(({ taskId }) => taskId === taskIdOf(name))).taskId;
   const producer = { kind: "poll", taskId: idOf("watch"), everyMs: 1_000, settings: {} };
   await changed(via, [
-    { op: "setWorkflow", name: "letters", enabled: true, taskId: idOf("handle"), producer },
+    { op: "setAutomation", name: "letters", enabled: true, taskId: idOf("handle"), producer },
     { op: "setServer", limits: {}, captureConversation: true, maxSessions: null, failureTaskId: idOf("notify") },
   ]);
-  return there((await readSavedWorkflowStates({ via })).workflows[0]).workflowId;
+  return there((await readSavedAutomationStates({ via })).automations[0]).automationId;
 }
 
-/** A request to poll the workflow, by somebody who has just read. */
-async function polled(via: Sender, workflowId: string) {
-  const { actionGeneration } = there((await readSavedWorkflowStates({ via })).workflows[0]);
-  return pollWorkflow(workflowId, { requestId: await commandId(via), actionGeneration }, { via });
+/** A request to poll the automation, by somebody who has just read. */
+async function polled(via: Sender, automationId: string) {
+  const { actionGeneration } = there((await readSavedAutomationStates({ via })).automations[0]);
+  return pollAutomation(automationId, { requestId: await commandId(via), actionGeneration }, { via });
 }
 
 /** Until the runs that the polls started were given these items, one each. */
@@ -110,26 +110,26 @@ it("starts one run with each item, from where the poll before it ended, and tell
   const { url } = await ownDatabase();
   const box = await letterBox();
   const first = await openedServer(url);
-  const workflowId = await watched(first.via, box.url);
+  const automationId = await watched(first.via, box.url);
   box.letters.push({ nth: 1 });
   await expect.poll(() => box.taken.filter(after => after === 1).length, patience).toBeGreaterThan(1);
   await untilHandled(first.via, [{ nth: 1 }]);
 
-  await changed(first.via, watching(workflowId, false));
+  await changed(first.via, watching(automationId, false));
   box.letters.push({ nth: 2 });
-  const { decisionId } = (await polled(first.via, workflowId)).result;
+  const { decisionId } = (await polled(first.via, automationId)).result;
   const [second] = await untilHandled(first.via, [{ nth: 1 }, { nth: 2 }]);
-  const told = { decisionId, workflowId, disposition: "admitted", runId: there(second).runId };
+  const told = { decisionId, automationId, disposition: "admitted", runId: there(second).runId };
   expect(await readPoll(decisionId, { via: first.via })).toEqual(told);
 
   box.onTake = () => Promise.reject(new Error("Not today"));
-  await polled(first.via, workflowId);
+  await polled(first.via, automationId);
   // What waits for no word of it is looked for once a minute.
   const notices = async () => (await listSavedRuns({ origin: "failure" }, { via: first.via })).runs;
   await expect.poll(notices, patience).toHaveLength(1);
 
   box.onTake = () => Promise.resolve();
-  await changed(first.via, watching(workflowId, true));
+  await changed(first.via, watching(automationId, true));
   expect(await first.server.close()).toEqual({ status: "stopped" });
   box.letters.push({ nth: 3 });
   const { via } = await openedServer(url);
@@ -163,7 +163,7 @@ it("decides nothing of a poll once the lock is lost or while held, and lets go o
   box.letters.push({ nth: 1 });
   const answered = Promise.withResolvers<undefined>();
   box.onTake = () => answered.promise;
-  const workflowId = await watched(first.via, box.url);
+  const automationId = await watched(first.via, box.url);
   await expect.poll(() => box.taken, patience).toEqual([0]);
   expect((await db.query(endLockSession)).rowCount).toBe(1);
   await first.server.lost;
@@ -177,7 +177,7 @@ it("decides nothing of a poll once the lock is lost or while held, and lets go o
   expect(await polls(db)).toEqual([{ id, disposition: null, isToStop: false }]);
 
   const held = await openedServer(url, { hold: true });
-  expect(await refusalOf(polled(held.via, workflowId))).toEqual(unavailable);
+  expect(await refusalOf(polled(held.via, automationId))).toEqual(unavailable);
   expect(await stopPoll(id, {}, { via: held.via })).toMatchObject({ disposition: "running" });
   await sleep(1_500);
   expect(box.taken).toEqual([0]);
@@ -188,7 +188,7 @@ it("decides nothing of a poll once the lock is lost or while held, and lets go o
   await db.query("ALTER TABLE quasit_poll_attempt RENAME COLUMN stop_requested TO renamed");
   const { via } = await openedServer(url);
   await sleep(500);
-  expect(await refusalOf(polled(via, workflowId))).toEqual(unavailable);
+  expect(await refusalOf(polled(via, automationId))).toEqual(unavailable);
   await db.query("ALTER TABLE quasit_poll_attempt RENAME COLUMN renamed TO stop_requested");
   await untilHandled(via, [{ nth: 1 }]);
   expect((await polls(db)).slice(0, 2)).toMatchObject([{ disposition: "interrupted" }, { disposition: "admitted" }]);

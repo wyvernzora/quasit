@@ -19,8 +19,8 @@ DELETE FROM quasit_poll_attempt WHERE decision_id = ANY(ARRAY(SELECT decision_id
 
 /**
  * Delete up to `limit` polls that were decided more than `keptMs` ago, the oldest first, each with what it occupied.
- * Answers how many. One stays that let go of its workflow since then, as a slot of a schedule that is decided late asks
- * whether the workflow was occupied at its time. So does one that a retry of its command is answered from.
+ * Answers how many. One stays that let go of its automation since then, as a slot of a schedule that is decided late
+ * asks whether the automation was occupied at its time. So does one that a retry of its command is answered from.
  *
  * `reservePoll` would reserve the ID of one that went as a new one. Nobody asks for that: a timer makes an ID for each
  * time it asks, and a command without its receipt is refused before.

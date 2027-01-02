@@ -37,7 +37,7 @@ export class RunWriter {
   }
 
   /**
-   * Turn recording off, or mark the run a test run, a workflow's run or by its origin in its header, as the request
+   * Turn recording off, or mark the run a test run, an automation's run or by its origin in its header, as the request
    * asks. Whether the history captures conversations is read here, once for the run. A test run records every
    * conversation, whatever the history says. Call before the first write.
    */

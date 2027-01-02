@@ -32,13 +32,13 @@ const endings: readonly Ending[] = [
   { what: "a stop", does: { sends: 1 }, stops: true, stored: ["cancelled"] },
 ];
 
-withPostgres("a poll of a saved workflow", (url, databaseName) => {
+withPostgres("a poll of a saved automation", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
   it("starts one run with what its source returned, and the next one goes on from the cursor", async () => {
     const installation = await polledInstallation(url(), opening, { does: { claims: true } });
     const { change, connection, operate, untilInstalled } = installation;
-    const { cursor, log, output, polled, requesting, stored, untilFree, workflowId } = installation;
+    const { cursor, log, output, polled, requesting, stored, untilFree, automationId } = installation;
     const claim = () => requesting.transact(({ db }) => claimLeases(db, { keys: ["work"], ttlSeconds: 600, limit: 1 }));
     for (const after of [0, 1]) {
       const runId = runIdOf(await polled());
@@ -53,7 +53,7 @@ withPostgres("a poll of a saved workflow", (url, databaseName) => {
       ]);
       await untilInstalled();
       expect(log.at(-1)).toEqual({
-        ...{ level: "info", msg: "poll ended", workflow: workflowId, outcome: "admitted", runId },
+        ...{ level: "info", msg: "poll ended", automation: automationId, outcome: "admitted", runId },
       });
     }
     expect(await claim()).toHaveLength(1);
@@ -65,7 +65,7 @@ withPostgres("a poll of a saved workflow", (url, databaseName) => {
 
   it.each(endings)("is decided once by $what", async ({ does, task, stops, stored, cursor }) => {
     const installation = await polledInstallation(url(), opening, { does, ...(task && { task }) });
-    const { asked, isFree, log, polled, polls, runs, server, workflowId } = installation;
+    const { asked, isFree, log, polled, polls, runs, server, automationId } = installation;
     server.present.onSend = endless;
     const request = await asked();
     const polling = polled(request);
@@ -79,11 +79,16 @@ withPostgres("a poll of a saved workflow", (url, databaseName) => {
     await expect(polling).resolves.toMatchObject({ state: "decided", poll: { disposition } });
     expect(await installation.stored()).toEqual([{ disposition, reason, started: false }]);
     expect([await installation.cursor(), await isFree(), await runs()]).toEqual([cursor, true, []]);
-    const line = { msg: "poll ended", workflow: workflowId, outcome: disposition, ...(reason && { error: reason }) };
+    const line = {
+      msg: "poll ended",
+      automation: automationId,
+      outcome: disposition,
+      ...(reason && { error: reason }),
+    };
     expect(log).toEqual([{ level: reason ? "error" : "info", ...line }]);
   });
 
-  it("is decided in time by a tool that does not let go, which alone keeps the workflow", async () => {
+  it("is decided in time by a tool that does not let go, which alone keeps the automation", async () => {
     const installation = await polledInstallation(url(), opening, { does: { reads: true }, task: "hasty" });
     const { asked, host, isFree, polled, polls, stored } = installation;
     const read = Promise.withResolvers<undefined>();

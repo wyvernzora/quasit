@@ -17,11 +17,11 @@ export interface Labelled {
 /** What is kept of a run that failed, so that somebody can be told of it whatever is in force by then. */
 export interface RunFacts {
   readonly task: Labelled;
-  /** What started the run, if a workflow did. */
-  readonly workflow?: Labelled;
+  /** What started the run, if an automation did. */
+  readonly automation?: Labelled;
 }
 
-/** A subject that fails, with what is kept of it. The name is its own, or that of the workflow. */
+/** A subject that fails, with what is kept of it. The name is its own, or that of the automation. */
 export type SubjectFailure = Labelled &
   (
     | { readonly kind: "source_failure"; readonly source: Labelled; readonly target: Labelled }
@@ -41,16 +41,16 @@ export interface FailureKey {
 }
 
 /**
- * What the kind of a failed workflow is stored as. It is also in the ID of the run that tells of the failure, so with
+ * What the kind of a failed automation is stored as. It is also in the ID of the run that tells of the failure, so with
  * another one a failure would be told of twice.
  */
-const storedWorkflow = "workflow";
+const storedAutomation = "workflow";
 
 /** A kind by the name that it has wherever it is not stored. */
-export type ToldKind = Exclude<FailureKey["kind"], typeof storedWorkflow> | "workflow";
+export type ToldKind = Exclude<FailureKey["kind"], typeof storedAutomation> | "automation";
 
-export const storedKind = (told: ToldKind): FailureKey["kind"] => (told === "workflow" ? storedWorkflow : told);
-export const toldKind = (stored: FailureKey["kind"]): ToldKind => (stored === storedWorkflow ? "workflow" : stored);
+export const storedKind = (told: ToldKind): FailureKey["kind"] => (told === "automation" ? storedAutomation : told);
+export const toldKind = (stored: FailureKey["kind"]): ToldKind => (stored === storedAutomation ? "automation" : stored);
 
 /**
  * That a run or a subject failed. The kind, the subject and the episode are its key. It names no version of anything
@@ -68,7 +68,7 @@ export interface FailureEvent extends FailureKey {
  *
  * Beside its key and its reason, an event has what a notice of it says, as it was called then. The task that failed is
  * the root of a run, the source that was polled or the target that was refused. Of a source that fails, `task` names
- * the target all the same. A name is that of a connection or of a workflow, whose ID only a run does not have as its
+ * the target all the same. A name is that of a connection or of an automation, whose ID only a run does not have as its
  * subject.
  */
 export const failureEventTables = `
@@ -131,7 +131,7 @@ const maxLabel = 401;
 /** Postgres refuses a NUL and half of a surrogate pair, so neither is kept and the name is cut at a whole character. */
 const label = (name: string) => Array.from(name.toWellFormed().replaceAll("\0", "")).slice(0, maxLabel).join("");
 
-/** The ID of the task that failed, and the names of the target, the source and the workflow or connection. */
+/** The ID of the task that failed, and the names of the target, the source and the automation or connection. */
 function factsOf(failure: SubjectFailure): readonly (string | null)[] {
   switch (failure.kind) {
     case "source_failure":
@@ -153,9 +153,9 @@ export async function storeRunFailure(
   session: Queryable,
   runId: string,
   reason: FailureEvent["reason"],
-  { task, workflow }: RunFacts,
+  { task, automation }: RunFacts,
 ) {
-  const startedBy = workflow ? [workflow.id, label(workflow.name)] : [null, null];
+  const startedBy = automation ? [automation.id, label(automation.name)] : [null, null];
   return storedEvent(session, insertRunEvent, [runId, reason, task.id, label(task.name), ...startedBy]);
 }
 

@@ -8,7 +8,7 @@ import { openPool, withPostgres } from "../../support/store/database.js";
 
 const readEvents = `SELECT kind, subject, episode, reason, occurred_at AS "occurredAt" FROM quasit_failure_event
 ORDER BY kind, subject, episode`;
-const readFacts = `SELECT failed_task_id AS "failedTaskId", task, source, workflow_id AS "workflowId", name
+const readFacts = `SELECT failed_task_id AS "failedTaskId", task, source, workflow_id AS "automationId", name
 FROM quasit_failure_event`;
 const readEpisodes = "SELECT kind, subject, episode, failing FROM quasit_failure_episode ORDER BY kind, subject";
 
@@ -30,7 +30,7 @@ export interface Reporters {
   episodes: () => Promise<unknown[]>;
 }
 
-/** What was started, and the workflow that started it. */
+/** What was started, and the automation that started it. */
 export const triage = { id: "t1", name: "mail/triage" };
 export const mail = { name: "Mail", target: triage, source: { id: "s1", name: "mail/new" } };
 

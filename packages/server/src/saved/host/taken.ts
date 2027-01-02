@@ -22,7 +22,7 @@ export async function refuseUnadmitted({ id, sealed, body }: TakenRun, db: Query
     throw new RunRefusal("deletion_planned");
   }
   requireAdmitted({ digest: digestOf(sealed), selectors: body.selectors }, admission);
-  if (body.workflow !== admission.workflowId) {
-    throw new RunRefusal("workflow_mismatch");
+  if (body.workflow !== admission.automationId) {
+    throw new RunRefusal("automation_mismatch");
   }
 }

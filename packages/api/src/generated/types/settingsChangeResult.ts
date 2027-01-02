@@ -25,6 +25,6 @@ export interface SettingsChangeResult {
   activatedAt: number;
   /** The ID that each change of the request made, or null where it made nothing new. */
   created: (SavedId | null)[];
-  /** The enabled workflows that were left unable to start anything. */
+  /** The enabled automations that were left unable to start anything. */
   blocked: (StartedBySettings | null)[];
 }

@@ -2,7 +2,7 @@ import { reservePoll, type Reserving } from "../../store/polls/reserve.js";
 import type { SaveRejection } from "../save/outcome.js";
 
 import type { AskedPoll, PollHost, Reserved } from "./poll.js";
-import type { PolledWorkflow } from "./polled.js";
+import type { PolledAutomation } from "./polled.js";
 
 const stopped = { state: "refused", reason: "stopped" } as const;
 
@@ -17,20 +17,20 @@ export type Unreserved = Exclude<Reservation, { state: "reserved" }> | typeof st
 export async function reserve(
   host: PollHost,
   asked: AskedPoll,
-  workflow: PolledWorkflow,
+  automation: PolledAutomation,
   stopping: AbortSignal,
 ): Promise<Unreserved | Reserved> {
   const { reserve: reserveIn = reservePoll } = asked;
-  await workflow.ahead();
+  await automation.ahead();
   return host.transact(async ({ db }) => {
     if (stopping.aborted) {
       return stopped;
     }
-    const reserving = await reserveIn(db, asked, workflow.presentOpen);
+    const reserving = await reserveIn(db, asked, automation.presentOpen);
     if (reserving.state !== "reserved") {
       return reserving;
     }
     const { owner, cursor } = reserving;
-    return { owner, source: workflow.source(), ...(cursor !== undefined && { cursor }) };
+    return { owner, source: automation.source(), ...(cursor !== undefined && { cursor }) };
   });
 }

@@ -143,7 +143,7 @@ export async function runningWorkspace(
 ) {
   const server = await mailServer();
   const workspace = await startingWorkspace(url, opening);
-  const { answers, installing, mailId, offer, operating, proven, publish, requesting, save, workflowId } = workspace;
+  const { answers, installing, mailId, offer, operating, proven, publish, requesting, save, automationId } = workspace;
   const more = Object.entries(changingIds).flatMap(([name, toolId]) => {
     const tool = privateTools.get(name);
     return tool ? [{ id: toolId, tool }] : [];
@@ -163,7 +163,7 @@ export async function runningWorkspace(
   const connection: Mail = { ...mail, connectionId: mailId, driver: "mcp", address: server.url };
   const listed = { tool: "send", description: "", input: plain, output: plain };
   answers.set(mailId, { state: "listed", destination: server.url, contracts: "1", tools: [listed] });
-  await installing({ op: "switchWorkflow", workflowId, enabled: false }, connection, token);
+  await installing({ op: "switchAutomation", automationId, enabled: false }, connection, token);
   const { result } = completedSave(await save({ edits: [...edits, ...own] }));
   await publish(await proven(undefined, result.draftId));
   const taskIds = new Map(result.tasks.map(({ taskId }) => [nameOfTask(taskId), id(taskId)]));

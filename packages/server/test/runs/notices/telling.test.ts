@@ -12,7 +12,7 @@ import {
   libraryRow,
   makeLate,
   scheduledRun,
-  startOfWorkflow,
+  startOfAutomation,
 } from "../../support/saved/occupying.js";
 import {
   carryingOut,
@@ -262,7 +262,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
 
   it("is told once the failure task is put right, and holds up no other until then", async () => {
     const workspace = await workspaceHere();
-    const { server, setWorkflow, stores, taskOf, versionOf } = workspace;
+    const { server, setAutomation, stores, taskOf, versionOf } = workspace;
     const refusing = { op: "editTask", ...told("connection broken") };
     const versionId = await republished(workspace, { name: "notify", versionId: versionOf("notify") }, refusing);
     const runId = await queuedThrowing(workspace);
@@ -278,7 +278,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     expect(onEnded).toHaveBeenCalled();
 
     // What is live is another then, so that both are decided, this one first.
-    await setWorkflow({ name: "hourly" });
+    await setAutomation({ name: "hourly" });
     await stores.decide(({ db }) => storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal"));
     ask();
     await expect.poll(() => server.calls.map(({ input }) => input.event), patience).toEqual(["connection broken"]);
@@ -355,21 +355,21 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     await expect.poll(() => blockers(failure), patience).toEqual(unfit);
 
     hurry();
-    await workspace.setWorkflow({ name: "hourly" });
+    await workspace.setAutomation({ name: "hourly" });
     await expect.poll(() => failureCounts(workspace), patience).toMatchObject({ stored: 1, decided: 1 });
     expect(prepare).toHaveBeenCalledTimes(3);
   });
 
-  it("is told by the names that the task and the workflow had", async () => {
+  it("is told by the names that the task and the automation had", async () => {
     const workspace = await workspaceHere();
-    const { setWorkflow, taskOf, versionOf, workflowId } = workspace;
-    await setWorkflow({ taskId: taskOf("throwing") });
-    const runId = await queued(workspace, startOfWorkflow(workspace));
+    const { setAutomation, taskOf, versionOf, automationId } = workspace;
+    await setAutomation({ taskId: taskOf("throwing") });
+    const runId = await queued(workspace, startOfAutomation(workspace));
     await carryingOut(workspace);
     await expect.poll(() => libraryRow(workspace, runId), patience).toMatchObject({ status: "ERROR" });
     const throwing = { name: "throwing", versionId: versionOf("throwing") };
     await republished(workspace, throwing, { op: "renameTask", name: "renamed" });
-    await setWorkflow({ taskId: taskOf("throwing"), name: "weekly" });
+    await setAutomation({ taskId: taskOf("throwing"), name: "weekly" });
 
     const { log } = telling(tellingHere(workspace));
     await settled(workspace);
@@ -378,11 +378,11 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
       task: "throwing",
       runId,
       code: "internal",
-      workflow: workflowId,
+      automation: automationId,
       name: "daily",
     };
     expect(lettersOf(workspace, runId)).toEqual([notice]);
-    expect(log).toMatchObject([{ runId, workflowId, disposition: "admitted" }]);
+    expect(log).toMatchObject([{ runId, automationId, disposition: "admitted" }]);
   });
 
   it("is left to the next start from where a close found the notices", async () => {

@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { aged, expiring, isGone, rowsNaming } from "../../support/saved/expiring.js";
-import { isFree, startOfWorkflow } from "../../support/saved/occupying.js";
+import { isFree, startOfAutomation } from "../../support/saved/occupying.js";
 import { carryingOut, queued, type RunningWorkspace } from "../../support/saved/run-host.js";
 import { failureCounts, telling, tellingWith, tellingWorkspace } from "../../support/saved/telling.js";
 import { withPostgres } from "../../support/store/database.js";
@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 const patience = { timeout: 20_000, interval: 20 };
 
-/** What else can name a run of a workflow, which this one has nothing of by itself. */
+/** What else can name a run of an automation, which this one has nothing of by itself. */
 const more = [
   "INSERT INTO quasit_run_cancellation VALUES ($1, 'ada', 5, 'lost')",
   "INSERT INTO quasit_run_interruption VALUES ($1, 5, 'timeout', 1, '0', 1)",
@@ -28,9 +28,9 @@ const more = [
       'admitted', 5, run_id FROM quasit_run_admission WHERE run_id = $1`,
 ];
 
-/** Start the workflow, whose run fails, and have all that can name a run name this one. */
+/** Start the automation, whose run fails, and have all that can name a run name this one. */
 async function failedRun(workspace: RunningWorkspace, runs: Awaited<ReturnType<typeof carryingOut>>["runs"]) {
-  const runId = await queued(workspace, startOfWorkflow(workspace));
+  const runId = await queued(workspace, startOfAutomation(workspace));
   await expect(runs.result(runId)).rejects.toThrow();
   await isFree(workspace);
   for (const statement of more) {
@@ -52,7 +52,7 @@ withPostgres("a run that is old", (url, databaseName) => {
 
   it("goes with all that names it, and one a day too young keeps everything", async () => {
     const workspace = await tellingWorkspace(url(), opening);
-    await workspace.setWorkflow({ taskId: workspace.taskOf("throwing") });
+    await workspace.setAutomation({ taskId: workspace.taskOf("throwing") });
     const { runs } = await carryingOut(workspace);
     const notices = telling(tellingWith(workspace.requesting, opening.library()));
     const old = await failedRun(workspace, runs);

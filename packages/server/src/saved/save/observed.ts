@@ -25,6 +25,6 @@ export interface Observed {
   readonly authored: ReadonlyMap<VersionId, Uint8Array>;
   readonly context: SaveContext;
   readonly labels: Labels;
-  /** The sets that the live workflows are put in. Only whoever deletes a set needs them. */
-  readonly workflowSets: readonly (string | null)[];
+  /** The sets that the live automations are put in. Only whoever deletes a set needs them. */
+  readonly automationSets: readonly (string | null)[];
 }

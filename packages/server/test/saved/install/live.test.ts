@@ -48,12 +48,12 @@ withPostgres("the opening of what is live", (url, databaseName) => {
     const nobodys = { ...mail, name: "nobodys", auth: { ...mail.auth, secret: "found", account: null } };
     /** Switched off, and of a task that is not there. */
     const nightly = {
-      ...{ op: "setWorkflow", name: "nightly", enabled: false, taskId: "nobody" },
+      ...{ op: "setAutomation", name: "nightly", enabled: false, taskId: "nobody" },
       producer: { kind: "schedule", cron: "0 8 * * *" },
     };
     const found = { ...token, name: "found", account: null };
     const { result } = completed(await change([{ ...mail, name: "refused", auth: null }, nobodys, nightly, found]));
-    const [refusedId = "", nobodysId = "", workflowId = ""] = madeBy(result);
+    const [refusedId = "", nobodysId = "", automationId = ""] = madeBy(result);
     const unreadable = await secretSealer(fakeKey(8))("token", "another value");
     await pool.query("UPDATE quasit_secrets SET value = $1 WHERE name = 'token'", [unreadable]);
     transport.present.refused = refusedId;
@@ -63,7 +63,7 @@ withPostgres("the opening of what is live", (url, databaseName) => {
       return operating.decide(work);
     };
     const installation = await installOn({ decide });
-    const others = [gateIds.connection(openId), gateIds.workflow(workflowId), gateIds.server];
+    const others = [gateIds.connection(openId), gateIds.automation(automationId), gateIds.server];
     const gates = [...[mailId, refusedId, nobodysId].map(gateIds.connection), ...others];
     const ready = () => gates.filter(gate => isReady(installation, gate));
 
@@ -81,7 +81,7 @@ withPostgres("the opening of what is live", (url, databaseName) => {
     expect(installation.state().problems).toEqual([refused]);
 
     const readBefore = reads;
-    const changes = [{ op: "removeWorkflow", workflowId }];
+    const changes = [{ op: "removeAutomation", automationId }];
     completed(await operate({ ...operating, gates: installation.gates }, await command({ changes })));
     await setImmediate();
     expect(reads).toBe(readBefore);

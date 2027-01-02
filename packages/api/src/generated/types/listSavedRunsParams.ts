@@ -24,8 +24,8 @@ export type ListSavedRunsParams = {
   task?: SavedId;
   /** Only the runs of the task with this ID, whatever it was named then. */
   taskId?: SavedId;
-  /** Only the runs of the workflow with this ID, whatever it was named then. */
-  workflow?: SavedId;
+  /** Only the runs of the automation with this ID, whatever it was named then. */
+  automation?: SavedId;
   /** `true` for test runs only, `false` for the others only. */
   test?: ListSavedRunsTest;
   /** Only the runs with this origin. */

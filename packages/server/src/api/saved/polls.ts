@@ -14,8 +14,8 @@ import { failures } from "./failures.js";
 import { bodyInput, bodyOf, pathOf } from "./request.js";
 import type { SavedServices } from "./services.js";
 
-const wirePoll = ({ id: decisionId, workflowId, disposition, reason, runId }: PollStatus): SavedPoll => ({
-  ...{ decisionId, workflowId, disposition },
+const wirePoll = ({ id: decisionId, automationId, disposition, reason, runId }: PollStatus): SavedPoll => ({
+  ...{ decisionId, automationId, disposition },
   ...(reason !== undefined && { reason }),
   ...(runId !== undefined && { runId }),
 });
@@ -50,12 +50,12 @@ export const begunPoll = async (services: SavedServices, requestId: string, poll
   heads: wireHeads(await readHeads(services.saving.reads)),
 });
 
-const workflowPath = pathOf("pollWorkflow");
+const automationPath = pathOf("pollAutomation");
 
 async function beginPoll(c: Context<Asking>, services: SavedServices) {
   const { reader, starting, polls } = services;
-  const { workflowId } = workflowPath(c) as { readonly workflowId: string };
-  const command = await acceptPoll(reader, bodyInput(c), { principal: c.var.principal, workflowId });
+  const { automationId } = automationPath(c) as { readonly automationId: string };
+  const command = await acceptPoll(reader, bodyInput(c), { principal: c.var.principal, automationId });
   const outcome = await requestPoll({ ...starting, polls }, command);
   switch (outcome.state) {
     case "recorded":
@@ -74,7 +74,7 @@ export function pollRoutes(app: Hono<Asking>, services: SavedServices): [string,
   app.get(path, allowed(services, services.mayRead), c => tellPoll(c, services));
   const stop = "/v2/polls/:decisionId/stop";
   app.post(stop, allowed(services, services.mayRead), allowed(services, services.mayStop), c => stopPoll(c, services));
-  const begin = "/v2/workflows/:workflowId/poll";
+  const begin = "/v2/automations/:automationId/poll";
   app.post(begin, allowed(services, services.mayStart), c => beginPoll(c, services));
   return [
     [path, "GET, HEAD"],

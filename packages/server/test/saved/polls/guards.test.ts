@@ -23,8 +23,8 @@ interface Replacing {
 const renewing: Replacing["replaces"] = ({ operate }) => operate([{ ...token, value: "second value" }]);
 
 const replacings: readonly Replacing[] = [
-  { what: "its next request once the workflow was changed", does: { sends: 2 } },
-  { what: "its next change once the workflow was changed", does: { sends: 1, keeps: true } },
+  { what: "its next request once the automation was changed", does: { sends: 2 } },
+  { what: "its next change once the automation was changed", does: { sends: 1, keeps: true } },
   {
     what: "a request on a connection that was replaced under it",
     does: { sends: 2 },
@@ -41,7 +41,7 @@ const replacings: readonly Replacing[] = [
   },
 ];
 
-withPostgres("the source of a poll of a saved workflow", (url, databaseName) => {
+withPostgres("the source of a poll of a saved automation", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
   it("sends each request once, and its poll is charged for what it asks a model", async () => {

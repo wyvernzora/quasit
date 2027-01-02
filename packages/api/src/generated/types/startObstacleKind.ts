@@ -7,4 +7,4 @@
  * OpenAPI spec version: 0.0.0
  */
 
-export type StartObstacleKind = 'task' | 'connection' | 'workflow' | 'builtin' | 'case' | 'check';
+export type StartObstacleKind = 'task' | 'connection' | 'automation' | 'builtin' | 'case' | 'check';

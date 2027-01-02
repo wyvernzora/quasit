@@ -18,15 +18,15 @@ withPostgres("a run with the claims of its poll", (url, databaseName) => {
     { until: "one of them expires", isExpired: true },
   ])("changes what the server stores until $until", async ({ isExpired }) => {
     const workspace = await runningWorkspace(url(), opening);
-    const { pool, requesting, server, setWorkflow, taskOf, workflowId } = workspace;
+    const { pool, requesting, server, setAutomation, taskOf, automationId } = workspace;
     const producer = { kind: "poll", taskId: taskOf("letters"), everyMs: 60_000 };
-    await setWorkflow({ taskId: taskOf("errand"), producer, enabled: false });
+    await setAutomation({ taskId: taskOf("errand"), producer, enabled: false });
     const claim = () =>
       requesting.transact(({ db }) => claimLeases(db, { keys: ["letter"], ttlSeconds: 600, limit: 1 }));
     const claims = await claim();
-    const runId = await queued(workspace, { kind: "poll", origin: "request", workflowId, items: [{}], claims });
-    // As the poll leaves it, which hands the workflow over to its run.
-    await requesting.transact(({ db }) => postgresOccupancyStore(db).open(workflowId, { kind: "run", id: runId }, 1));
+    const runId = await queued(workspace, { kind: "poll", origin: "request", automationId, items: [{}], claims });
+    // As the poll leaves it, which hands the automation over to its run.
+    await requesting.transact(({ db }) => postgresOccupancyStore(db).open(automationId, { kind: "run", id: runId }, 1));
     const others: unknown[] = [];
     server.present.onSend = async () => {
       others.push(await claim());

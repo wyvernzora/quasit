@@ -27,7 +27,7 @@ export interface PollEnd extends Pick<PollFacts, "result" | "settled"> {
 /** The run that takes what the poll returned. */
 export interface PollTarget extends StartedRun {
   /**
-   * Whether the run can start under what is live, but for what occupies the workflow. One that was prepared under
+   * Whether the run can start under what is live, but for what occupies the automation. One that was prepared under
    * another activation answers `closed`, is prepared again and offered again. Asked about whatever the source returned,
    * also if that has no items and starts no run, and its poll too is `pending` while this answers `closed`. It may take
    * the locks that `Present` may.
@@ -56,7 +56,7 @@ function storable(result: PollResult): PollResult {
   }
 }
 
-/** Whether the run can start now, as far as the target says and by what else occupies the workflow. */
+/** Whether the run can start now, as far as the target says and by what else occupies the automation. */
 async function availabilityOf(
   session: Queryable,
   { heads, attempt }: LockedPoll,
@@ -68,7 +68,7 @@ async function availabilityOf(
     return available;
   }
   const check = { overlap, now: await databaseNow(session), handingOffPollId: attempt.id };
-  const blocker = await postgresOccupancyStore(session).blocker(attempt.workflowId, check);
+  const blocker = await postgresOccupancyStore(session).blocker(attempt.automationId, check);
   return blocker ? { kind: "busy" } : available;
 }
 
@@ -100,7 +100,7 @@ async function releaseEnded(session: Queryable, attempt: Attempt, committed: Dis
 
 /**
  * Decide a poll, once, and store all that follows from it in the transaction of `session`: the cursor, the time of the
- * poll, the failures that begin or end, the run and who occupies the workflow. Whatever rejects has to roll all of it
+ * poll, the failures that begin or end, the run and who occupies the automation. Whatever rejects has to roll all of it
  * back. Whoever asks again is answered what was decided, whatever is given then.
  *
  * A `pending` poll has written nothing. Ask again once its source has ended or the gate that `target` told of can have
@@ -124,7 +124,7 @@ export async function decideAttempt(session: Queryable, end: PollEnd, joining: J
     return { state: "lost" };
   }
   const { present, target } = joining;
-  const live = await present(session, { activationId: heads.liveId, workflowId: attempt.workflowId });
+  const live = await present(session, { activationId: heads.liveId, automationId: attempt.automationId });
   const facts = await factsOf(session, locked, end, { live, target });
   const { disposition, ...decision } = decidePoll(facts);
   if (disposition === "pending") {

@@ -30,15 +30,15 @@ withPostgres("the preparation of a run", (url, databaseName) => {
 
   it("refuses what the settings, the tasks or the caller are to blame for, and names it", async () => {
     const workspace = await workspaceOf();
-    const { requesting, setWorkflow, taskOf, workflowId } = workspace;
+    const { requesting, setAutomation, taskOf, automationId } = workspace;
     const greet = taskOf("greet");
     const task = (input: object) => ({ kind: "task", taskId: greet, input, actor }) as Start;
-    const poll = { kind: "poll", origin: "trigger", workflowId, items: [], claims: [] } as const;
+    const poll = { kind: "poll", origin: "trigger", automationId, items: [], claims: [] } as const;
     const test = await provenTest(workspace);
     const { validationId } = test;
     const rows: readonly (readonly [Start, string, string])[] = [
-      [{ kind: "workflow", workflowId: "another", actor }, "unknown_workflow", "another"],
-      [poll, "scheduled", workflowId],
+      [{ kind: "automation", automationId: "another", actor }, "unknown_automation", "another"],
+      [poll, "scheduled", automationId],
       [{ kind: "failure", taskId: greet, notice: {} as never }, "not_failure_task", greet],
       [{ kind: "task", taskId: id("gone"), input: {}, actor }, "unknown_task", "gone"],
       [{ kind: "task", taskId: id("\0"), input: {}, actor }, "unknown_task", "\0"],
@@ -57,10 +57,10 @@ withPostgres("the preparation of a run", (url, databaseName) => {
         ...{ state: "refused", refusals: [{ code, ...(one !== "" && { id: one }) }] },
       });
     }
-    await setWorkflow({ producer: { kind: "poll", taskId: taskOf("letters"), everyMs: 60_000 }, enabled: false });
+    await setAutomation({ producer: { kind: "poll", taskId: taskOf("letters"), everyMs: 60_000 }, enabled: false });
     const answers = [
-      await prepareStart(requesting, randomUUID(), { kind: "workflow", workflowId, actor }),
-      await prepareStart(requesting, randomUUID(), { kind: "schedule", workflowId, at }),
+      await prepareStart(requesting, randomUUID(), { kind: "automation", automationId, actor }),
+      await prepareStart(requesting, randomUUID(), { kind: "schedule", automationId, at }),
       await prepareStart(requesting, randomUUID(), poll),
       await prepareStart(requesting, randomUUID(), { ...poll, origin: "request" }),
     ];

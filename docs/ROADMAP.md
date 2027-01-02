@@ -38,12 +38,12 @@ archive branch for a later revisit.
   through a port-forward with the write tools withheld, as in the
   [Replay](#migrate-one-workflow-at-a-time) stage. Writes wait for the Canary stage.
 
-**Exit test** — The ported workflow runs from the CLI and its trace shows the model
+**Exit test** — The ported automation runs from the CLI and its trace shows the model
 turns, the MCP call and each HTTP request. No secret appears in any captured input.
 A server schema that uses `$ref` or `anyOf` loads. An authored schema that uses them
 still fails before execution. An unreachable server fails the run with a traced error.
 
-**Status** — Passed with writes withheld: a download triage workflow, a TypeScript parent
+**Status** — Passed with writes withheld: a download triage automation, a TypeScript parent
 that fans out to an inference task, ran from the CLI against the real services. Its trace
 shows the parent, one HTTP request, the MCP calls and both inference calls with their
 usage. The connections carried a credential, and its value appears nowhere in the run's
@@ -76,9 +76,9 @@ No workflow can leave n8n before this phase. Nothing else starts a run unattende
   end-to-end test to the server.
 - Export run outcomes and the inference driver's counters as metrics. Keep credentials, payloads
   and item identifiers out of them.
-- Port a polled workflow and its failure notification.
+- Port a polled automation and its failure notification.
 
-**Exit test** — A scheduled workflow and a polled workflow run unattended. Empty polls
+**Exit test** — A scheduled automation and a polled automation run unattended. Empty polls
 leave no run. A run that outlasts its interval causes skipped ticks and no second run.
 Killing the server during a run marks it interrupted after restart, and the source
 redelivers the item. One failed run produces one notification. A restart preserves
@@ -87,14 +87,14 @@ trace reads back with no CLI installed.
 
 **Status** — Passed with writes withheld. The server ran from its container image with a
 read-only root, run history and trigger state in Postgres 19, against the real services.
-A scheduled workflow and a polled download triage workflow, a TypeScript parent that calls
-an inference task, ran unattended, and their traces read back through the API. Ten empty
-polls left no run. With a five-second interval and a run of about thirteen seconds, the
-ticks in between were skipped and no second run started. A server killed during a run left
-that run interrupted after the restart and sent one notification. The source then returned
-the same item, which ran to the end. The restart kept the provider sign-in, the trigger's
-cursor and the earlier runs, and a second server on the same database was refused. The
-metrics matched the runs and polls and held no item or run identifier. One notification
+A scheduled automation and a polled download triage automation, a TypeScript parent that
+calls an inference task, ran unattended, and their traces read back through the API. Ten
+empty polls left no run. With a five-second interval and a run of about thirteen seconds,
+the ticks in between were skipped and no second run started. A server killed during a run
+left that run interrupted after the restart and sent one notification. The source then
+returned the same item, which ran to the end. The restart kept the provider sign-in, the
+trigger's cursor and the earlier runs, and a second server on the same database was refused.
+The metrics matched the runs and polls and held no item or run identifier. One notification
 for a failed run, and the ticket example through the API with no CLI installed, rest on
 the test suite and not on the live run.
 
@@ -125,7 +125,7 @@ an item is delivered again after its lease is released or expires.
 **Status** — Passed with writes withheld. The server ran from its container image with
 leases, run history and trigger state in Postgres 19, against the real services, with four
 inference sessions. A source polled every twenty seconds with `overlap: true` claimed
-series by key, at most seven a poll, each lease lasting 150 seconds. A TypeScript workflow
+series by key, at most seven a poll, each lease lasting 150 seconds. A TypeScript automation
 gave each claimed series to a read-only inference child. Two runs were in flight at once
 and shared no key, and no key was delivered again while its lease lasted. Four sessions
 were open with up to three requests waiting, a ninth call waited in the engine for a slot,
@@ -222,7 +222,7 @@ beside `task.ts` or `task.md`, and their types are generated from the manifest.
 - Check a workspace: validate the manifests, bind every tool grant, generate each task's
   input, output and tool types and type-check every `task.ts`. Answer with the position of
   each problem. Report a connection that cannot be reached and leave its grants unverified.
-- Add [test runs](DESIGN.md#trying-a-workflow). A call to any target, a task included, is
+- Add [test runs](DESIGN.md#trying-an-automation). A call to any target, a task included, is
   pinned when a recorded call has its target and exactly its input, and mocked when the
   request gives a fixed answer for any input. Otherwise a task call runs, and a host or
   connection call is live when the request names its target and refused if not. A test
@@ -233,19 +233,19 @@ beside `task.ts` or `task.md`, and their types are generated from the manifest.
 - Add a thin command-line client for all of the above.
 
 **Exit test** — A model with a checkout, the client and a development server ports one
-existing workflow unaided. No write reaches a live service while it works. A wrong
-argument shape is reported with its position. The finished workflow has a saved case that
+existing automation unaided. No write reaches a live service while it works. A wrong
+argument shape is reported with its position. The finished automation has a saved case that
 passes with every call pinned and every service unreachable.
 
 **Status** — Passed with writes withheld. A model given a checkout, the client and a
-development server ported a polling adoption workflow without reading the server's source:
+development server ported a polling adoption automation without reading the server's source:
 a trigger source that filters and claims its items in one lease call, an inference task and
-the workflow that acts on its answer. Every run was a test run, and the only live calls
+the automation that acts on its answer. Every run was a test run, and the only live calls
 were reads of the real services and the test runs' own leases. A value of the wrong type
 was reported by the check with its file, line and column. Seven saved cases pass with
 every call pinned or mocked and every connection unreachable. Two things rest on less than
 the exit test asks. The trigger never fired, because a check under an overlay verifies
-only a trigger's shape, not that its source exists or fits the workflow. The path that
+only a trigger's shape, not that its source exists or fits the automation. The path that
 writes was only ever answered from fixed data, so how the real services answer a write is
 not shown.
 
@@ -276,65 +276,67 @@ operations: it changes on its own schedule, and pausing a trigger should not tak
 The server keeps it as [settings](DESIGN.md#settings).
 
 - Add a settings store, in memory and in Postgres, and an API that reads and changes
-  workflows, connections and server settings. A setting holds the name of a secret the
+  automations, connections and server settings. A setting holds the name of a secret the
   server keeps, never the secret.
-- Make a [workflow](DESIGN.md#workflows) a setting: an ID the server assigns, a name, the
-  task it starts, exactly one trigger, fixed input and whether it is enabled. Give the task
-  the trigger's items together with the fixed input. Remove `triggers` from the manifest and
-  the `workflows/` root.
-- Record the workflow on each run it starts, and list runs by workflow.
+- Make an [automation](DESIGN.md#automations) a setting: an ID the server assigns, a name,
+  the task it starts, exactly one trigger, fixed input and whether it is enabled. Give the
+  task the trigger's items together with the fixed input. Remove `triggers` from the
+  manifest and the `workflows/` root.
+- Record the automation on each run it starts, and list runs by automation.
 - Move the connections out of `connections.yaml`. Apply a change without a restart, and let
   a run in flight keep the connections it started with.
 - Move the settings of `quasit.yaml` the same way.
-- Check each setting that names a task, other than a disabled workflow, against the deployed tasks when it is set and
-  whenever the deployed commit moves. Refuse a commit that would break an enabled workflow
+- Check each setting that names a task, other than a disabled automation, against the deployed tasks when it is set and
+  whenever the deployed commit moves. Refuse a commit that would break an enabled automation
   or the failure task, and refuse to delete a connection that deployed tasks bind.
 - [Keep the server up](DESIGN.md#architecture) whatever the settings and the workspace hold.
-  Leave out a workflow, a connection, a server setting or a workspace that cannot be used,
-  list it with the settings as a problem, and use it again once it is fixed. Fail start-up
-  only for a wrong option or for a database, repository or port that cannot be opened.
+  Leave out an automation, a connection, a server setting or a workspace that cannot be
+  used, list it with the settings as a problem, and use it again once it is fixed. Fail
+  start-up only for a wrong option or for a database, repository or port that cannot be
+  opened.
 - Let the client export the settings to a file and apply a file. Let a server started with
   `--memory` read one at start-up.
-- List the workflows in the page, with a switch for each.
+- List the automations in the page, with a switch for each.
 
-**Exit test** — A workflow is paused, resumed and given another interval with no commit and
-no restart, and starts no run while it is paused. A renamed workflow keeps its cursor and
-its runs. Two workflows start one task with different fixed input, and each run names its
-workflow. A workflow whose fixed input the task's schema rejects is refused when it is set.
-A commit that deletes a task an enabled workflow starts is refused at the pull. A connection
-added through the API is called by the next run, and a run in flight finishes on the
-connections it started with. No setting holds a secret, and no answer returns one. A server whose settings hold a
-workflow on a task that does not exist and a connection whose secret is not set,
-and whose workspace holds a task file that does not parse, starts, lists each as a problem
-and runs what it can. Settings exported from one
-server and applied to an empty one start the same workflows. The deployed commit holds no
+**Exit test** — An automation is paused, resumed and given another interval with no commit
+and no restart, and starts no run while it is paused. A renamed automation keeps its cursor
+and its runs. Two automations start one task with different fixed input, and each run names
+its automation. An automation whose fixed input the task's schema rejects is refused when it
+is set. A commit that deletes a task an enabled automation starts is refused at the pull. A
+connection added through the API is called by the next run, and a run in flight finishes on
+the connections it started with. No setting holds a secret, and no answer returns one. A
+server whose settings hold an automation on a task that does not exist and a connection
+whose secret is not set, and whose workspace holds a task file that does not parse, starts,
+lists each as a problem and runs what it can. Settings exported from one
+server and applied to an empty one start the same automations. The deployed commit holds no
 trigger, connection or server setting.
 
 **Status** — Passed. The server ran from its container image with a read-only root, with
 settings, run history and trigger state in Postgres 19, over throwaway repositories and
-stub services. No real service was involved. A polled workflow was disabled, enabled and
+stub services. No real service was involved. A polled automation was disabled, enabled and
 moved from a two-second to a six-second interval through the API. It started no run in the
 23 seconds it was disabled, the container was never restarted and the deployed commit did
 not move. Renamed, it kept its timer and its cursor: 32 runs received 32 consecutive items,
 each once, and the runs from before and after the rename are listed under its ID. Two
-workflows started one task with different fixed input, and each run showed that input
-beside the trigger's items and named its workflow. A fixed input that the task's schema
+automations started one task with different fixed input, and each run showed that input
+beside the trigger's items and named its automation. A fixed input that the task's schema
 rejects was refused with its path, and nothing was stored. A pull of a commit that deletes
-the task of an enabled workflow was refused as `rejected` while the workflow went on
-running, and was accepted once the workflow was disabled. A connection added through the
+the task of an enabled automation was refused as `rejected` while the automation went on
+running, and was accepted once the automation was disabled. A connection added through the
 API was called by the next run. A run that was waiting between two calls when the address
 of its connection changed made its second call to the old address, and the next run called
 the new one. The secret, a made-up value, appeared in no settings answer, export, trace,
 log or database dump, where the same search found a marker string. A server whose settings
-held a workflow on a missing task and a connection with an unset variable started, listed
-both and ran the workflow that fit. On a commit with a task file that does not parse it
+held an automation on a missing task and a connection with an unset variable started, listed
+both and ran the automation that fit. On a commit with a task file that does not parse it
 started as well, listed the workspace first and ran nothing, since such a workspace has no
-tasks, and a pull of the repaired commit brought the working workflow back with no restart.
-That state was arranged by moving the ref and clearing the deployed commit while the server
-was stopped, because a write refuses to create it. Settings exported from the first server
-and applied to an empty one gave the same workflows by ID, and each enabled one started
-runs there. The deployed commits held task files only. A pull no longer restarts the server
-for any change, so the restart that the status of phase 5 records no longer happens.
+tasks, and a pull of the repaired commit brought the working automation back with no
+restart. That state was arranged by moving the ref and clearing the deployed commit while
+the server was stopped, because a write refuses to create it. Settings exported from the
+first server and applied to an empty one gave the same automations by ID, and each enabled
+one started runs there. The deployed commits held task files only. A pull no longer restarts
+the server for any change, so the restart that the status of phase 5 records no longer
+happens.
 
 ## 9. Publish from the server
 
@@ -385,7 +387,7 @@ reaches the server only as a commit that a pull deploys.
 
 ## 10. Edit in the browser
 
-The editor in the browser becomes the main way to change workflows. A model does most of
+The editor in the browser becomes the main way to change automations. A model does most of
 the authoring, and the editor manages manifest data.
 
 - Add a file tree, a code editor that shows the server's types and diagnostics, and forms
@@ -413,19 +415,19 @@ instructions with `submit_response`.
 
 Only one system owns a trigger source at a time.
 
-| Stage  | What runs                                                                      | Evidence required to advance                                                                                                    |
-| ------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| Replay | Inputs recorded from n8n executions, run by hand with the write tools withheld | Decisions and intended actions match the recorded outcomes, including the cases that take no action                             |
-| Canary | Unpublish the n8n workflow. Enable the Quasit workflow with a small batch size | No invalid success, lost item or duplicate action. Agree on acceptable decision quality, latency and token use before expanding |
-| Retire | Raise the batch size. Port the remaining callers and manually invoked paths    | Rehearse the rollback. Confirm that nothing still calls the n8n workflow before removing its credentials                        |
+| Stage  | What runs                                                                        | Evidence required to advance                                                                                                    |
+| ------ | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Replay | Inputs recorded from n8n executions, run by hand with the write tools withheld   | Decisions and intended actions match the recorded outcomes, including the cases that take no action                             |
+| Canary | Unpublish the n8n workflow. Enable the Quasit automation with a small batch size | No invalid success, lost item or duplicate action. Agree on acceptable decision quality, latency and token use before expanding |
+| Retire | Raise the batch size. Port the remaining callers and manually invoked paths      | Rehearse the rollback. Confirm that nothing still calls the n8n workflow before removing its credentials                        |
 
-For rollback, disable the Quasit workflow and republish the n8n workflow. Reconcile any
+For rollback, disable the Quasit automation and republish the n8n workflow. Reconcile any
 in-flight or uncertain writes against the destination before deciding whether an item
 can be retried. Keep n8n installed through the observation period.
 
 ## Follow-ups
 
-These wait until a workflow needs them or the migration is complete.
+These wait until an automation needs them or the migration is complete.
 
 - **Retention** — Failed-run and all-run policies, configurable caps and automatic
   rotation ([#51](https://github.com/wyvernzora/quasit/issues/51),
@@ -434,8 +436,8 @@ These wait until a workflow needs them or the migration is complete.
   history becomes a problem in deployment.
 - **OpenAPI connections** — Add the `openapi` connection through UTCP once a service
   publishes a specification. Delete that service's handwritten HTTP wrapper tasks.
-- **Webhook source** — Add when a workflow needs to start from an inbound request.
-- **Data tables** — Add typed tables if a workflow needs queries beyond a key prefix.
+- **Webhook source** — Add when an automation needs to start from an inbound request.
+- **Data tables** — Add typed tables if an automation needs queries beyond a key prefix.
 - **Evaluation** — Score live model decisions against reviewed cases, separately from
   deterministic tests and contract validation.
 - **Mirror** — The commits the server publishes exist only in its own repository. Push them

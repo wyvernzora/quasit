@@ -12,7 +12,7 @@ import type { WorkspaceHeads } from './workspaceHeads.js';
 export interface PollBegun {
   state: 'completed';
   requestId: string;
-  /** The poll as it is now. Only its `decisionId` and its `workflowId` are the same each time. */
+  /** The poll as it is now. Only its `decisionId` and its `automationId` are the same each time. */
   result: SavedPoll;
   /** As they are now. */
   heads: WorkspaceHeads;

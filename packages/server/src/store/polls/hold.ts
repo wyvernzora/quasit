@@ -13,19 +13,20 @@ interface Current {
 }
 
 /**
- * It takes no lock. A change that is made here has locked its permission already, while an activation locks the workflow
- * before the permissions, so the two could wait for each other. The activation comes after a change that holds the
- * permission that it takes away, and a statement of its own sees all that was committed while the first one waited.
+ * It takes no lock. A change that is made here has locked its permission already, while an activation locks the
+ * automation before the permissions, so the two could wait for each other. The activation comes after a change that
+ * holds the permission that it takes away, and a statement of its own sees all that was committed while the first one
+ * waited.
  */
-const readCurrent = `SELECT workflow.action_generation AS action, workflow.timer_generation AS timer,
+const readCurrent = `SELECT automation.action_generation AS action, automation.timer_generation AS timer,
   saved.revision AS cursor, workspace.owner_generation AS generation
-FROM quasit_workflow_guard AS workflow
-JOIN quasit_cursor AS saved ON saved.workflow_id = workflow.workflow_id AND saved.source_id = $2
+FROM quasit_workflow_guard AS automation
+JOIN quasit_cursor AS saved ON saved.workflow_id = automation.workflow_id AND saved.source_id = $2
 CROSS JOIN quasit_workspace AS workspace
-WHERE workflow.workflow_id = $1`;
+WHERE automation.workflow_id = $1`;
 
-async function currentOf(db: Queryable, { workflowId, sourceId }: Attempt) {
-  const { rows } = await guarded(db.query(readCurrent, [workflowId, sourceId]));
+async function currentOf(db: Queryable, { automationId, sourceId }: Attempt) {
+  const { rows } = await guarded(db.query(readCurrent, [automationId, sourceId]));
   return (rows as Current[])[0];
 }
 

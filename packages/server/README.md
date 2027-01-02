@@ -279,9 +279,9 @@ is in are labels: no version, digest, check or review has them. `renameTask`, `m
 `deleteSet` are edits of a save like any other, but hold at once for Draft and Live, and a save of these alone makes no
 new draft. So a rename is neither reviewed nor published, and no rollback takes it back.
 
-- A task and a [workflow](#changes-of-the-settings-of-saved-tasks) are in one set each, or in the default set without
+- A task and an [automation](#changes-of-the-settings-of-saved-tasks) are in one set each, or in the default set without
   one. A set holds no other set, only puts them in order and can be empty. It is deleted only while no task of Draft or
-  Live and no workflow is in it, and is else refused as `set_not_empty`. What names a set that is gone is in the
+  Live and no automation is in it, and is else refused as `set_not_empty`. What names a set that is gone is in the
   default set.
 - A name starts with a letter, a digit, `_` or `-` and goes on with these and `.`, and no set is called `default`.
   Any other is `malformed`. People are shown `<set>/<task>`, or `<task>` in the default set.
@@ -342,11 +342,11 @@ call to be made.
 | `POST /v2/runs/{runId}/cancel`                 | When the run was first asked to stop and what came of it, or that it had ended before   |
 | `GET /v2/notices`                              | Failures that nobody was told of yet, the oldest first, in pages, and what blocks each  |
 | `POST /v2/notices/dismiss`                     | What is decided of the failure: that nobody is told, or what was decided before         |
-| `POST /v2/workflows/{workflowId}/poll`         | `202` with how the poll stands that the request began, `409` with what keeps it from it |
-| `GET /v2/polls/{decisionId}`                   | What became of one poll of a workflow, with the ID of the run that it started           |
+| `POST /v2/automations/{automationId}/poll`     | `202` with how the poll stands that the request began, `409` with what keeps it from it |
+| `GET /v2/polls/{decisionId}`                   | What became of one poll of an automation, with the ID of the run that it started        |
 | `POST /v2/polls/{decisionId}/stop`             | How the poll stands that is to stop now, or that had ended before                       |
-| `GET /v2/workflows/state`                      | Whether each live workflow can run, what occupies it, its last time and its next ones   |
-| `POST /v2/workflows/{workflowId}/cursor`       | What the cursor of a changed source belonged to before the choice and does after it     |
+| `GET /v2/automations/state`                    | Whether each live automation can run, what occupies it, its last time and its next ones |
+| `POST /v2/automations/{automationId}/cursor`   | What the cursor of a changed source belonged to before the choice and does after it     |
 | `GET /v2/tools`                                | The tools that a task can be granted, what they take and give and which only read       |
 | `POST /v2/receipts/lookup`                     | `200` with the answer of the command or `unseen`, `202` while it is not known           |
 
@@ -411,25 +411,25 @@ call to be made.
 - To dismiss a failure takes the right to read and the right to change the settings, and so does the lookup of it. One
   of a run that the caller may not see is `404`, as one that never was. An answer never says who dismissed the failure
   or why, and neither does the receipt.
-- Whoever may start a workflow may have it polled, also while it is switched off. The answer comes once the poll is
+- Whoever may start an automation may have it polled, also while it is switched off. The answer comes once the poll is
   reserved, and does not wait for its source. The same request tells how that poll stands by then, and begins none.
 - One poll is told with the ID of its run to whoever has the right to read at all, and to whoever asked for it. Nothing
   tells of the cursor, of what the source returned or of the text of an error.
 - To stop a poll takes the right to stop runs beside that to read. The answer does not wait for the source, so a poll
   that is to stop can still be `running`. One that was decided before stays as it is, and so does the run that it started.
-- The state of the workflows is read in one view of the database, by `readView` of `openSealedReads`, so that all of it
-  is of one moment and of the one activation that it names. Only what is being installed is looked at after that. What
-  keeps a workflow from being started is told by IDs, the first 20 of it, and is found as
+- The state of the automations is read in one view of the database, by `readView` of `openSealedReads`, so that all of
+  it is of one moment and of the one activation that it names. Only what is being installed is looked at after that.
+  What keeps an automation from being started is told by IDs, the first 20 of it, and is found as
   [a start](#starts-of-runs-of-saved-tasks) finds it, its input included. Of a poll, what its source will return is not
-  known. It makes about 20 queries for 200 workflows together. Its runs are named to whoever may read, as the list of
+  known. It makes about 20 queries for 200 automations together. Its runs are named to whoever may read, as the list of
   runs names them. The last poll that it tells is one that the timer asked for and that was not cancelled.
 - What a cursor holds is in no answer. Where [a changed source](#progress-of-polls) waits for a choice, any reader
   learns which parts changed, and only whoever may change the settings what they were, since that names accounts and
   addresses. The choice and the lookup of it take the right to read and the right to change the settings. A choice goes by
   what the state told, which the sender gives back as it was. What is live is read before the decision, which then looks
-  up the receipt first. So a retry gets its answer also once the workflow is gone or if that read fails, but it waits for
-  the read, each query of which has a time limit. If the read fails, a new choice fails too. Who chose is stored nowhere
-  and logged nowhere.
+  up the receipt first. So a retry gets its answer also once the automation is gone or if that read fails, but it waits
+  for the read, each query of which has a time limit. If the read fails, a new choice fails too. Who chose is stored
+  nowhere and logged nowhere.
 - Each connection is asked for its tools at every look, once for all who look at the same time. A look waits 5 seconds
   for that. The asking goes on with the time of a check, whoever leaves, and the next look has what it came to. The tools
   are those of the connection that the settings had as the request came: what another one answers that is installed
@@ -656,12 +656,12 @@ every hour:
 3. Receipts of finished commands whose window closed more than a day ago, the oldest first. Such a command is refused
    with `expired` from then on, also if the clock is put back. No window after the last of theirs is closed by that.
    All receipts of an earlier restore epoch go too, since commands are looked up only in that of the workspace.
-4. Failures of a source, a target, a connection or a workflow whose [notice](#notices-of-failures) was decided more than
-   30 days ago, with the decision. One that is pending stays, and so does the count of the failures of each subject. The
-   failure of a run is not among them.
-5. [Polls](#progress-of-polls) that were decided more than 30 days ago, with what they occupied of their workflow. One
-   whose source still goes on stays, and so does one that let go of its workflow since then: a slot of a schedule that
-   is decided late asks whether the workflow was occupied at its time. One whose command has a receipt stays too. No
+4. Failures of a source, a target, a connection or an automation whose [notice](#notices-of-failures) was decided more
+   than 30 days ago, with the decision. One that is pending stays, and so does the count of the failures of each
+   subject. The failure of a run is not among them.
+5. [Polls](#progress-of-polls) that were decided more than 30 days ago, with what they occupied of their automation. One
+   whose source still goes on stays, and so does one that let go of its automation since then: a slot of a schedule that
+   is decided late asks whether the automation was occupied at its time. One whose command has a receipt stays too. No
    interval is as long as 30 days, so a timer whose last poll went is due at once, as it would be with it.
 
 What names evidence or a snapshot is read from the foreign keys of the database, so a new table keeps what it
@@ -693,8 +693,8 @@ itself. Whoever calls it serves `api`, and stops to do so before `close`.
 2. The stores take the [lock](#one-server-per-database). From then on all that is decided goes through the session that
    holds it. Reads have 10 sessions of their own, and the local writes of runs, requests to cancel one and what deletes
    old records and runs have 10 others, where a statement may take 5 seconds and a transaction 10. What opens sealed
-   records has as many as its readers have places, and one for the state of the workflows. The lists and figures of runs
-   use the library's client.
+   records has as many as its readers have places, and one for the state of the automations. The lists and figures of
+   runs use the library's client.
 3. The tables that are missing are created. An installation is made only in an empty database: records without a head
    fail the opening. `owner_generation` is raised, which tells what an earlier server left from what this one does.
 4. What is live is read, and the connections are opened, and the inference driver with the saved limit of its sessions.
@@ -704,10 +704,10 @@ itself. Whoever calls it serves `api`, and stops to do so before `close`.
 7. What the server does by itself: the follow-up of what is live, the
    [collection of old records](#what-is-deleted-again), the [notices of failures](#notices-of-failures) and the
    [deletion of old runs](#deletion).
-8. The [schedules](#schedules-of-saved-workflows), once a check of the live code has come to an answer or has failed
+8. The [schedules](#schedules-of-saved-automations), once a check of the live code has come to an answer or has failed
    four times, which takes half a minute, or longer if a tool server does not answer. What a schedule starts before would
    be refused for good. The opening does not wait for this.
-9. The [polls](#when-a-workflow-is-polled), after the schedules, once those of an earlier server were let go. That is
+9. The [polls](#when-an-automation-is-polled), after the schedules, once those of an earlier server were let go. That is
    tried again after 1, 5 and 30 seconds and then every minute, and nothing else waits for it. Until then a request for
    a poll is refused with `503` and `unavailable`. The sources have sandboxes and connections to models of their own.
 
@@ -883,21 +883,21 @@ opens it. It has the one body of
    that is marked as interrupted does not need it. One that has saved steps needs nothing else, and ends by them even
    if its admission, its tasks or its settings are gone. A case that the database refuses to give ends its run as
    `internal`, with a line in the log.
-2. **Its admission** is compared with the argument, the workflow included. A run without one, one that differs and one
-   that is to be deleted end here. A run of a workflow [is entered there](#what-a-run-occupies-of-its-workflow) in the
-   same transaction. One that a schedule started too late or too early ends here as succeeded, with an empty result: it
-   has no step, asks no connection for its tools and begins no task. The history shows it as skipped.
+2. **Its admission** is compared with the argument, the automation included. A run without one, one that differs and one
+   that is to be deleted end here. A run of an automation [is entered there](#what-a-run-occupies-of-its-automation) in
+   the same transaction. One that a schedule started too late or too early ends here as succeeded, with an empty result:
+   it has no step, asks no connection for its tools and begins no task. The history shows it as skipped.
 3. **Its tasks** are loaded.
 
 One process reads for one run at a time, as the saved versions of one can take 96 MiB. A database that is away is
 waited for. What is wrong with one run ends that run alone, with a code for whoever sees it. Its line in the log has the
 kind of [damage](#what-a-run-of-saved-versions-was-made-from) in `damage`, unless the argument does not open:
 
-| Code                                      | Damage                                                                                               |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `record_key_missing`, `record_unreadable` | The argument does not open.                                                                          |
-| `run_unsupported`                         | `unknown_driver`, `unknown_abi` and `other_tool`.                                                    |
-| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned`, `workflow_mismatch` and `no_place` of the second. |
+| Code                                      | Damage                                                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `record_key_missing`, `record_unreadable` | The argument does not open.                                                                            |
+| `run_unsupported`                         | `unknown_driver`, `unknown_abi` and `other_tool`.                                                      |
+| `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned`, `automation_mismatch` and `no_place` of the second. |
 
 The engine calls a task by its ID, a tool of a connection by `<connection ID>/<tool>` and only the server's own tools by
 a name, so a run goes on when anything is renamed, and no two things have one name there. People and models are told the
@@ -918,17 +918,17 @@ A run that a poll started holds the leases that the poll won for it, as if it ha
 every check before a request requires them, `lease/release` gives them back, and nothing claims them again. A lease of
 them that was lost by then is an error of that call.
 
-### What a run occupies of its workflow
+### What a run occupies of its automation
 
-Admission gives a run of a workflow a row in `quasit_workflow_occupancy`, as `queued`. `src/saved/occupancy/` keeps it
-from there. A test, a task that somebody ran and a notice of a failure are of no workflow, and have none.
+Admission gives a run of an automation a row in `quasit_workflow_occupancy`, as `queued`. `src/saved/occupancy/` keeps
+it from there. A test, a task that somebody ran and a notice of a failure are of no automation, and have none.
 
 A run that has saved nothing is entered [as its admission is compared](#how-a-run-of-saved-tasks-is-carried-out), and a
 run of a schedule is [told there whether it runs](#decisions-of-schedules): its row becomes `running`. A run that was
 entered already goes on in that row. One that nobody gave a row is damaged, as `no_place`.
 
 The row ends once the library has an end for the run, whichever, and nothing of the run goes on in this process, which
-`isUnderWay` tells. So a run that was cancelled keeps its workflow busy until its last tool has let go. This is looked
+`isUnderWay` tells. So a run that was cancelled keeps its automation busy until its last tool has let go. This is looked
 at whenever an attempt at a run has ended, whenever a request to cancel one was decided, and about once a second, since
 the library also cancels a run in its queue whose time is over and tells nobody. What fails is told to the log once, as
 `occupancy_unavailable`, and tried again. A close does not wait for it, as the next launch does it.
@@ -946,11 +946,11 @@ are, and get a row again once a server of their epoch takes over, as after an up
 returns to the queue, whose row ends at that. So both count as waiting until they are entered again, if they are: a run
 that has saved steps only ends by them. A launch that comes after one that came to nothing changes nothing more.
 
-A launch that [holds the runs](#held-runs) takes over too. Otherwise a start could find the workflow of a waiting run
+A launch that [holds the runs](#held-runs) takes over too. Otherwise a start could find the automation of a waiting run
 free, and the next launch would carry out both.
 
-Every transaction here locks the workflow before the run. The changes of a run wait for its row while they hold
-what an activation waits for, and an activation has the workflow.
+Every transaction here locks the automation before the run. The changes of a run wait for its row while they hold
+what an activation waits for, and an activation has the automation.
 
 ### What a run may use
 
@@ -1022,33 +1022,33 @@ so the order of their keys counts.
 
 ## Starts of runs of saved tasks
 
-`src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for a
-workflow or for a test, the schedule of a workflow, a poll and a failure.
-[The schedules](#schedules-of-saved-workflows) call it, and so do [the polls](#how-a-poll-is-carried-out) and the API of
-saved tasks. Whoever calls it has to open
+`src/saved/start/` admits a run of saved tasks for each thing that starts one: somebody who asks for a task, for an
+automation or for a test, the schedule of an automation, a poll and a failure.
+[The schedules](#schedules-of-saved-automations) call it, and so do [the polls](#how-a-poll-is-carried-out) and the API
+of saved tasks. Whoever calls it has to open
 [what takes the runs](#how-a-run-of-saved-tasks-is-carried-out) that it queues first, also if the runs are then held:
 nothing is admitted before, since only then do the unfinished runs have
-[their workflows](#what-a-run-occupies-of-its-workflow). There are two steps.
+[their automations](#what-a-run-occupies-of-its-automation). There are two steps.
 
 `prepareStart` comes outside any transaction and writes nothing. It reads what is live, works out
 [the terms](#what-a-run-may-use), checks the input against the schema of the task, and seals the argument. What the
-settings, the tasks or the caller are to blame for is refused here, by IDs. A disabled workflow is started for who asks
-for it, and by nothing else. `admitStart` comes in a transaction of `inTransaction`, in this order:
+settings, the tasks or the caller are to blame for is refused here, by IDs. A disabled automation is started for who
+asks for it, and by nothing else. `admitStart` comes in a transaction of `inTransaction`, in this order:
 
 1. It locks the workspace. What is live has to be the activation that the run was prepared for.
 2. The evidence of a test must not have expired, and must be of what is in force.
-3. It locks the workflow, if there is one, which has to do what it did.
+3. It locks the automation, if there is one, which has to do what it did.
 4. The count of each access has to be the same and not revoked, and each secret in use has to have a value.
 5. Nothing that the run uses may be closed by a change that is being installed.
-6. For who asks for a workflow, nothing may occupy it. For who asks for anything, fewer than 1,000 live runs, or 100
+6. For who asks for an automation, nothing may occupy it. For who asks for anything, fewer than 1,000 live runs, or 100
    tests, of the epoch may be unfinished.
-7. It writes the admission, then what occupies the workflow if somebody asked for it, and then queues the run.
+7. It writes the admission, then what occupies the automation if somebody asked for it, and then queues the run.
 
 Before the last of these nothing is written, so a caller can commit what it decided itself when the run is not
 admitted. What fails in the last one rejects, and has to roll all of it back. `changed` says that the first step has to
 be made again, which then admits the run or names what refuses it. Nobody gets a run queued of what was live before.
 
-A test is queued apart, in `test-runs`, occupies no workflow, and rests on a check of its own that has the
+A test is queued apart, in `test-runs`, occupies no automation, and rests on a check of its own that has the
 [digests](src/saved/admit/test-digests.ts) of what it may do and of its answers. [One function](src/saved/admit/test-scope.ts)
 makes them for the check and for the start, which is refused as `other_test` where they differ.
 
@@ -1066,50 +1066,50 @@ can start the run later. Who asked is kept in `quasit_run_admission` alone: it i
 attributes that the library lists runs by, or in any error.
 
 `slotOf` gives a prepared run to the stores of polls and of schedules, which decide about it themselves. They also say
-what occupies the workflow. A run that waits for a gate that [may never open](#installation-of-what-is-live) is
+what occupies the automation. A run that waits for a gate that [may never open](#installation-of-what-is-live) is
 `unavailable` to them. A poll with items is then `refused` and keeps its cursor, so that its items come again.
 `notificationOf` prepares and queues the run that tells of a failure for
 [the decision of its notice](#notices-of-failures).
 
 ## Changes of the settings of saved tasks
 
-The settings of saved tasks are the workflows, the connections and the rules for every run. They are stored as one
+The settings of saved tasks are the automations, the connections and the rules for every run. They are stored as one
 version that never changes, and an activation makes one version live together with a snapshot of the tasks.
 `src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Only the
 [operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
 
 A request has up to 200 changes, each of another thing, and names the activation that its sender saw:
 
-| Change                                            | What it does                                                          |
-| ------------------------------------------------- | --------------------------------------------------------------------- |
-| `setWorkflow`, `switchWorkflow`, `removeWorkflow` | Writes all of a workflow, switches it on or off, or takes it out.     |
-| `setConnection`, `removeConnection`               | Writes all of a connection with its account and tools, or removes it. |
-| `setSecret`, `deleteSecret`                       | Gives a secret a new value and says whose it is, or deletes it.       |
-| `setServer`                                       | Writes the limits, what is kept, the sessions and the failure task.   |
+| Change                                                  | What it does                                                          |
+| ------------------------------------------------------- | --------------------------------------------------------------------- |
+| `setAutomation`, `switchAutomation`, `removeAutomation` | Writes all of an automation, switches it on or off, or takes it out.  |
+| `setConnection`, `removeConnection`                     | Writes all of a connection with its account and tools, or removes it. |
+| `setSecret`, `deleteSecret`                             | Gives a secret a new value and says whose it is, or deletes it.       |
+| `setServer`                                             | Writes the limits, what is kept, the sessions and the failure task.   |
 
-The `setId` of a workflow is that of one of the [sets](#saved-tasks-and-cases), which tasks are in too, and it is in the
-default set without one. One that is not there is rejected as `workflow_set`. Nothing that a workflow does goes by its
-set, and no two workflows of a set have one name, letter case ignored.
+The `setId` of an automation is that of one of the [sets](#saved-tasks-and-cases), which tasks are in too, and it is in
+the default set without one. One that is not there is rejected as `automation_set`. Nothing that an automation does goes
+by its set, and no two automations of a set have one name, letter case ignored.
 
 The value of a secret has at most 8,192 characters, settings have at most 1 MiB, and `maxBytes` is at most the
 67,108,864 that a durable run can have. A request is told apart by its ID like a save, and its receipt is bound to the
 values of its secrets by a keyed digest.
 
-- `configure` may do all of it. It is rejected if a workflow that is enabled, or the failure task, would be broken
+- `configure` may do all of it. It is rejected if an automation that is enabled, or the failure task, would be broken
   that is not broken now, or would be broken in another way. What one of them reaches anew is checked first. Another
   schedule, interval or overlap reaches nothing anew. While a task is not prepared for this server, or a built-in tool
-  is missing, a workflow that needs it keeps its connections, access and input, since nobody would check another one
+  is missing, an automation that needs it keeps its connections, access and input, since nobody would check another one
   when that ends. A failure task has to be one that can take a notice.
 - `restrict` may only take away: switch off, remove, take tools from a connection, delete a secret, lower a limit,
   or renew a secret for the same known account. This is told from the two settings alone, so it needs no server and
-  no check, and it can leave workflows blocked. Any other difference is rejected as `not_a_restriction`, whatever
+  no check, and it can leave automations blocked. Any other difference is rejected as `not_a_restriction`, whatever
   else is in the request.
 
 An account is the operator's own name for whose credential a secret is. It can only be given with the value. So can
 another scheme, host or port that the value is sent to. A connection whose account is `null` may not be used. Another
 account is another access, and a new value of the same account is none. A connection is not asked for its tools while
-only a proposal leads it where it does. So to move one that an enabled workflow uses, switch the workflow off, move the
-connection, and switch the workflow on again.
+only a proposal leads it where it does. So to move one that an enabled automation uses, switch the automation off, move
+the connection, and switch the automation on again.
 
 ### Order of a change
 
@@ -1117,12 +1117,12 @@ connection, and switch the workflow on again.
    answers what the receipt of the ID says, and then compares the activation and the owner that the sender saw.
 2. Outside any decision the change is made to a copy of the settings, compared with what is live, checked where it
    has to be, and its secrets are sealed. The draft is not read.
-3. `resourceGates()` closes each connection and workflow that is affected, and every admission if the rules for all
-   runs change. A connection has something to install while it has a known account and a value for its secret, and a
-   workflow for as long as it is there. That the gate of a workflow opens does not say that it may start: whoever
+3. `resourceGates()` closes each connection and automation that is affected, and every admission if the rules for all
+   runs change. A connection has something to install while it has a known account and a value for its secret, and an
+   automation for as long as it is there. That the gate of an automation opens does not say that it may start: whoever
    admits a run has to look at whether it is switched on, whether its task has a product and what it may use, as
    [the start of a run](#starts-of-runs-of-saved-tasks) does.
-4. A second decision locks the workspace, then the counters of the workflows, of the access and of the secrets. It
+4. A second decision locks the workspace, then the counters of the automations, of the access and of the secrets. It
    asks again all that step 1 asked, whether the same secrets have a value, whether the context is the one
    that it was decided in and whether the decision is younger than ten minutes.
 5. It stores the secrets, the settings, the evidence, the activation, the counters, what is live and the receipt.
@@ -1136,15 +1136,15 @@ Of two changes that saw the same activation one is made, and the other one is a 
 
 `installLive` in `src/saved/install/` holds the connections of the live settings, by their IDs, and the gates over
 them. Only the [opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks) calls it. It gets `decide`
-of the stores that hold the lock, and a change gets its `gates`. So does a publication, which closes workflows
+of the stores that hold the lock, and a change gets its `gates`. So does a publication, which closes automations
 alone.
 
 - **At the start** it reads what is live in a decision, with the credentials stored beside it, and opens the rules for
-  all runs, every workflow that is there and every connection that may be used. Until then all is shut. Nothing about
+  all runs, every automation that is there and every connection that may be used. Until then all is shut. Nothing about
   an installation is stored. So a process that ended between a commit and its installation leaves nothing to repair:
   the next one opens what it finds live.
 - **After a commit** it reads what is live again, builds the connections that the change closed and opens them.
-  Workflows and the rules for all runs have nothing to build and open without that read. All that the change did not
+  Automations and the rules for all runs have nothing to build and open without that read. All that the change did not
   close keeps its connection, its leases and its readiness. A connection that is only renamed is not built again.
 - **After a rollback** what was ready before is ready again, but nothing that was prepared before on what the
   change closed can start. What an earlier change left shut is then installed.
@@ -1181,13 +1181,13 @@ the lock is lost.
 | `quasit_secrets`           | The value of each secret, sealed under its name.                                       |
 | `quasit_secret_generation` | How often a secret was given a value or deleted, and whether it is deleted.            |
 | `quasit_authority`         | How often the access of a connection or of one tool has changed, and whether it holds. |
-| `quasit_workflow_guard`    | How often what a workflow does and when it fires have changed, and since when.         |
+| `quasit_workflow_guard`    | How often what an automation does and when it fires have changed, and since when.      |
 | `quasit_validation`        | Why the change was allowed, with the scope `operation`.                                |
 | `quasit_activation`        | What became live after what, by whom and when.                                         |
 | `quasit_command_receipt`   | The operation `operate`, and what its sender was told, as JSON with `form` 1.          |
 
-- Counters only go up, and their rows stay when what they count is gone. So nothing that was decided about a
-  workflow or an access holds again because it looks as it did before.
+- Counters only go up, and their rows stay when what they count is gone. So nothing that was decided about an
+  automation or an access holds again because it looks as it did before.
 - `quasit_authority` has a row for each tool that was granted by its name, and one for all tools of a connection. Once
   a list of tools becomes `all`, the rows of its tools say that they are revoked, though they may be called. So
   whoever admits a run has to read the row for all tools beside that of the tool, and that of the connection.
@@ -1213,7 +1213,7 @@ Only the [operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
    one draft. Sending the command again gives the same review, and says whether it is still open.
 2. `examineReview` has the whole candidate checked, whatever the draft is by then. It answers the members that
    differ with their fields, the unchanged tasks that call a changed one, how each case ended that was asked for, the
-   cases of changed tasks that were not, and what has to be accepted. It also judges the workflows and the failure
+   cases of changed tasks that were not, and what has to be accepted. It also judges the automations and the failure
    task under the settings that are live, as a change of the settings does: which would do something else, what the
    candidate newly breaks, and what was blocked before and stays so.
 3. With nothing found, nothing newly broken and every case that was asked for passed, one decision looks at all of it
@@ -1222,7 +1222,7 @@ Only the [operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
    checks anything, each look compares what the last decision compares, though without the lock, and answers
    `conflict` where that would. So nothing is checked for a review that something contradicts already.
 4. `acknowledge` takes the IDs of what the review requires: each tool that could not be asked and was only checked
-   against an assumed interface. A finding, a broken workflow or a case without a pass is never among them.
+   against an assumed interface. A finding, a broken automation or a case without a pass is never among them.
 5. `acceptPublication` reads the command to publish or to roll back, with a message that may be empty and has at
    most 65,536 bytes. `publish` [carries it out](#order-of-a-publication).
 
@@ -1235,10 +1235,10 @@ A rollback goes the same way. It makes the code of an earlier activation live be
 
 1. `readBasis` reads what the review rests on, which never changes, and `selectReviewed` decides whether it still
    allows the command. Whatever it does not allow is answered here, before anything is closed.
-2. Outside any decision the workflows are judged again, which says which of them do something else with the candidate.
+2. Outside any decision the automations are judged again, which says which of them do something else with the candidate.
    Just [their gates](#installation-of-what-is-live) close. They open again like those of a change of the settings.
 3. A second decision locks the workspace and selects again, by what is so then. It compares the names of the secrets
-   that have a value, and locks the counters of the workflows. The judgement is not made again: the snapshots and the
+   that have a value, and locks the counters of the automations. The judgement is not made again: the snapshots and the
    settings that it rests on never change, and what is live, the context and these names were just compared.
 4. It stores the receipt, the activation, the counters, what is live with the sequence of the code, and the result.
    The activation names the review, its actor and the message, and has the evidence that the review was finished with.
@@ -1289,7 +1289,7 @@ conflict all the same. Any other save is none, a broken one included. A rollback
 `quasit_review` has a row for each review. Its selection is written when it is opened, its basis once when it is
 finished, and what was accepted is only added to. Its evidence can be there before the basis and be replaced until
 then. The basis is JSON with `review` 1 and a checksum over it and the selection, and has at most 16 MiB. Of what was
-blocked before it has only the IDs of the workflows, and null for the failure task. `quasit_activation` names the
+blocked before it has only the IDs of the automations, and null for the failure task. `quasit_activation` names the
 review of each publication and each rollback, which the database holds to the same operation, snapshot, settings and
 evidence of a finished review, and each review to one.
 
@@ -1356,31 +1356,32 @@ publication and is. It never puts two together, and a full check that nobody acc
 
 | Table                 | What it holds                                                                                       |
 | --------------------- | --------------------------------------------------------------------------------------------------- |
-| `quasit_cursor`       | For each source of a workflow its cursor, the stream that the cursor belongs to and a revision.     |
+| `quasit_cursor`       | For each source of an automation its cursor, the stream that the cursor belongs to and a revision.  |
 | `quasit_poll_attempt` | Every poll that was reserved: what asked for it, all that it was decided to do and what came of it. |
 
-An attempt is [deleted](#what-is-deleted-again) once it was decided and let go of its workflow 30 days ago.
+An attempt is [deleted](#what-is-deleted-again) once it was decided and let go of its automation 30 days ago.
 `reservePoll` would then reserve its ID as a new one. Nobody asks for that: a timer makes another ID each time, and a
 command whose receipt is gone is refused before.
 
 Cursors and streams are JSON with `form` 1, of up to 1 MiB each. A poll also has a row in `quasit_workflow_occupancy`
-for as long as it keeps other starts of its workflow out, and one that fails or whose target is refused begins a failure
-in `quasit_failure_episode`.
+for as long as it keeps other starts of its automation out, and one that fails or whose target is refused begins a
+failure in `quasit_failure_episode`.
 
 Every function but `reconcilePolls`, `holdPoll`, `deleteOldPolls` and those that only read takes the session of one
-`decide`, and locks the workspace, then the workflow. `decideAttempt`, `requestStop` and the transaction of
+`decide`, and locks the workspace, then the automation. `decideAttempt`, `requestStop` and the transaction of
 `reconcilePolls` for each poll then lock the poll. `holdPoll` locks the poll alone. `deleteOldPolls` locks only the polls
-that it deletes, and passes over those that are locked already. `lastPolls`, `workflowPolls` and `readBindings` only
-read, each for many workflows at once, and lock nothing, and neither does `readPoll`.
+that it deletes, and passes over those that are locked already. `lastPolls`, `automationPolls` and `readBindings` only
+read, each for many automations at once, and lock nothing, and neither does `readPoll`.
 
-1. `reservePoll` stores the poll under the ID of its decision. It is refused if the workflow changed since it was last
+1. `reservePoll` stores the poll under the ID of its decision. It is refused if the automation changed since it was last
    seen, may not poll or is busy. While its timer is off, only a poll that a command asked for goes ahead. Only
    `reserved`, once it is committed, lets the caller begin. Asked again, it answers how the poll stands, also if the
-   workflow changed since. A command has its receipt stored just before the poll, in the same transaction.
+   automation changed since. A command has its receipt stored just before the poll, in the same transaction.
 2. `decideAttempt` stores in one transaction what the poll came to: the cursor, the time, the failure that begins or
-   ends, the run and who occupies the workflow. It answers `pending`, and writes nothing, until the source has ended or
-   while the target cannot start. Only a checked failure is stored before the source has ended, and then the workflow
-   stays occupied until the source has ended or is known to be lost. Asked again, it answers what was decided.
+   ends, the run and who occupies the automation. It answers `pending`, and writes nothing, until the source has ended
+   or while the target cannot start. Only a checked failure is stored before the source has ended, and then the
+   automation stays occupied until the source has ended or is known to be lost. Asked again, it answers what was
+   decided.
 3. `requestStop` records that a poll is to stop. Whatever is known of its end later, it is `cancelled`.
 4. `chooseCursor` keeps or clears the cursor of a source that changed, as an operator chose. `decideCursor` in
    `src/saved/polls/choice/` calls it, in one transaction with the receipt of the request. `reservePoll` answers
@@ -1394,41 +1395,42 @@ read, each for many workflows at once, and lock nothing, and neither does `readP
 
 ### How a poll is carried out
 
-`savedPolls` in `src/saved/polls/` carries out one poll of a saved workflow for each `decisionId` that it is asked for.
-[A timer](#when-a-workflow-is-polled) asks it, and so does `requestPoll` in `command/` for whoever sends a request. `requestPoll` asks the receipts first, so that a request that was carried out is told of its
-poll also while what is live cannot be read. It asks them again as the poll is reserved, and answers once that is done,
-which `begun` tells. The receipt has the ID of the poll. The run that such a poll starts is admitted with who sent the
-request.
+`savedPolls` in `src/saved/polls/` carries out one poll of a saved automation for each `decisionId` that it is asked
+for. [A timer](#when-an-automation-is-polled) asks it, and so does `requestPoll` in `command/` for whoever sends a
+request. `requestPoll` asks the receipts first, so that a request that was carried out is told of its poll also while
+what is live cannot be read. It asks them again as the poll is reserved, and answers once that is done, which `begun`
+tells. The receipt has the ID of the poll. The run that such a poll starts is admitted with who sent the request.
 
-1. **The workflow** is worked out from what is live, before each transaction and again in it if something else is live by
-   then. A source that [may not run](#what-a-run-may-use) or declares no array `items` cannot be polled. Nor can one
+1. **The automation** is worked out from what is live, before each transaction and again in it if something else is live
+   by then. A source that [may not run](#what-a-run-may-use) or declares no array `items` cannot be polled. Nor can one
    whose connections are being installed, until that is done.
 2. **The poll is reserved**, unless it was stopped before. If nobody knows whether that was committed, the lock of the
    database is lost with it, and the source is not asked. The next server lets go of a reservation that arrived.
 3. **The source** is evaluated. Its input is `{ settings, cursor? }`: the settings of the producer, and the cursor that it
    returned last, if there is one. Its output is `{ items: [...], cursor? }`, and the run of the target gets the fixed
-   input of the workflow with all `items` of the one poll. It is not a run: nothing
+   input of the automation with all `items` of the one poll. It is not a run: nothing
    it does is recorded, it is in no history, and nobody evaluates it a second time. What it does passes
    [the same checks](#a-check-before-each-request) as what a run does, with the poll as the owner: each request, each
    [local write](#local-writes) and each charge for a [model](#requests-to-models). Its time is that of the limits of its
    task, in which a database that is away as its tasks are read is waited for. If a request finds its connection being
    replaced, the source is stopped and the poll is `superseded`. One that finds the new one installed goes on with that.
 4. **The poll is decided**, and its run queued in the same transaction by [`slotOf`](#starts-of-runs-of-saved-tasks) with
-   the items and the leases that the source holds. A failure is decided as soon as it is known. The workflow is then free
-   once nothing of the source goes on. Until a target that is being installed is ready, the decision is asked for twice
-   a second for 30 seconds. One that fails is tried for as long as the server has its lock, with pauses that grow to 30
-   seconds, or twice a second once the poll is to stop. The run has the same ID each time. The source is not asked again.
+   the items and the leases that the source holds. A failure is decided as soon as it is known. The automation is then
+   free once nothing of the source goes on. Until a target that is being installed is ready, the decision is asked for
+   twice a second for 30 seconds. One that fails is tried for as long as the server has its lock, with pauses that grow
+   to 30 seconds, or twice a second once the poll is to stop. The run has the same ID each time. The source is not asked
+   again.
 
-The workflow stays occupied while its decision fails, and after 30 seconds of that the log says `poll not decided`, once
-for each poll. It also says so if nobody knows whether the decision was committed, since the lock of the database is
-lost with it, or if the lock was lost before. Nothing is tried again then, and the next `reconcilePolls` frees the
-workflow. Each poll that is known to be decided has the one line `poll ended`, with the workflow, the outcome, the code
-of a failure and the ID of the run. `stop` records that a poll is to stop and ends its source. `close` does so for all
-of them, and resolves once nothing of them goes on, however long a tool takes to let go. Whoever asks for a `stop` waits
-for it, since `close` does not.
+The automation stays occupied while its decision fails, and after 30 seconds of that the log says `poll not decided`,
+once for each poll. It also says so if nobody knows whether the decision was committed, since the lock of the database
+is lost with it, or if the lock was lost before. Nothing is tried again then, and the next `reconcilePolls` frees the
+automation. Each poll that is known to be decided has the one line `poll ended`, with the automation, the outcome, the
+code of a failure and the ID of the run. `stop` records that a poll is to stop and ends its source. `close` does so for
+all of them, and resolves once nothing of them goes on, however long a tool takes to let go. Whoever asks for a `stop`
+waits for it, since `close` does not.
 
-Each source of a workflow has a cursor of its own, which belongs to the stream that it was read from. When one of these
-changes, the next poll is `unconfirmed` until an operator chooses whether to keep the cursor:
+Each source of an automation has a cursor of its own, which belongs to the stream that it was read from. When one of
+these changes, the next poll is `unconfirmed` until an operator chooses whether to keep the cursor:
 
 | Evidence              | What it is made from                                                                                                                  |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1442,19 +1444,20 @@ changes, the next poll is `unconfirmed` until an operator chooses whether to kee
 What is written of a task is its code or prompt, its options, its description, both of its schemas, its limits and its
 tools, so a change of any of these gives up the cursor too.
 
-A new name of a task, a connection or the workflow changes none of this, and neither does another value of a secret for
-the same account. They do not give up a cursor. What both tasks execute and are given, and the counts of their access, are the
-`binding` instead: a change of it while a poll goes on supersedes that poll, and keeps the cursor.
+A new name of a task, a connection or the automation changes none of this, and neither does another value of a secret
+for the same account. They do not give up a cursor. What both tasks execute and are given, and the counts of their
+access, are the `binding` instead: a change of it while a poll goes on supersedes that poll, and keeps the cursor.
 
-### When a workflow is polled
+### When an automation is polled
 
-`openPolls` in `src/saved/polls/` lets go of the polls of an earlier server, and then polls each workflow that is live,
-switched on and has a source. It rejects, and polls nothing, if it cannot let go of them, and
-[the server](#order-of-the-opening) then tries again. It has one loop, as [the schedules](#schedules-of-saved-workflows)
-do. A look comes when the next poll is due, when `look` tells of a change, and after ten seconds at the latest.
+`openPolls` in `src/saved/polls/` lets go of the polls of an earlier server, and then polls each automation that is
+live, switched on and has a source. It rejects, and polls nothing, if it cannot let go of them, and
+[the server](#order-of-the-opening) then tries again. It has one loop, as [the
+schedules](#schedules-of-saved-automations) do. A look comes when the next poll is due, when `look` tells of a change,
+and after ten seconds at the latest.
 
-A workflow is polled every `everyMs`, from when one poll is asked for to when the next one is. No change of the system
-clock moves that, and what was missed is not made up for.
+An automation is polled every `everyMs`, from when one poll is asked for to when the next one is. No change of the
+system clock moves that, and what was missed is not made up for.
 
 - A timer that this process has not seen yet counts from its own last poll, by the clock of the database. So a server
   that starts again and again does not poll each time. Without such a poll it is due at once. An `interrupted` poll
@@ -1464,22 +1467,23 @@ clock moves that, and what was missed is not made up for.
   everything else that decides. What is due beyond that stays due. The one that has been due the longest is asked for as
   soon as another is reserved or refused. So a source that waits keeps no other from its turn, and nothing bounds how
   many wait. A poll that somebody asks for needs no such place.
-- A change of the source, its settings, the interval or the target that is started, and switching the workflow on, make
-  another timer. Any other change leaves the time as it is.
-- A time at which the workflow is busy, also with its own last poll, is skipped. The next one is a whole interval later.
-  While a poll is only being prepared, a time that comes, also that of a new timer, waits for what comes of it: it is
-  skipped if the poll is reserved or the workflow is busy, and asked for if the poll is refused for another reason.
+- A change of the source, its settings, the interval or the target that is started, and switching the automation on,
+  make another timer. Any other change leaves the time as it is.
+- A time at which the automation is busy, also with its own last poll, is skipped. The next one is a whole interval
+  later. While a poll is only being prepared, a time that comes, also that of a new timer, waits for what comes of it:
+  it is skipped if the poll is reserved or the automation is busy, and asked for if the poll is refused for another
+  reason.
 - A poll that cannot begin for another reason is asked for again ten seconds after it was asked for, or after `everyMs`
   if that is shorter. `look` makes it due at once, also if it is called while the poll is prepared, and never later than
   it was. It is due at once as well if it was refused since something else was live by then.
 
 Beside what is logged of each poll that began, the log says what did not:
 
-| `msg`            | What it says                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `poll skipped`   | The workflow was `busy` when it was to be polled.                                                                   |
-| `poll refused`   | The workflow cannot be polled: it is `unavailable`, or its cursor is `unconfirmed`. Said when the `reason` changes. |
-| `polls not read` | What is live cannot be read, which is tried again every second. Said once.                                          |
+| `msg`            | What it says                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `poll skipped`   | The automation was `busy` when it was to be polled.                                                                   |
+| `poll refused`   | The automation cannot be polled: it is `unavailable`, or its cursor is `unconfirmed`. Said when the `reason` changes. |
+| `polls not read` | What is live cannot be read, which is tried again every second. Said once.                                            |
 
 The same reason is told anew for another timer, and after a poll took place. Open it with the lock of the database, after
 the installation of what is live and the host of the runs, and close it before them. `close` asks for nothing more, stops
@@ -1492,21 +1496,21 @@ that it has given before.
 ## Decisions of schedules
 
 `src/store/schedules/` decides every slot of a schedule once, which is a time that its expression names. Only [the
-schedules of saved workflows](#schedules-of-saved-workflows) and [the entry of a
-run](#what-a-run-occupies-of-its-workflow) call it. It has two tables, and
+schedules of saved automations](#schedules-of-saved-automations) and [the entry of a
+run](#what-a-run-occupies-of-its-automation) call it. It has two tables, and
 `discarded_through` in `quasit_workflow_guard`, up to which slots were given up:
 
-| Table                      | What it holds                                                                            |
-| -------------------------- | ---------------------------------------------------------------------------------------- |
-| `quasit_schedule_decision` | For each timer that a workflow had its latest decision: `admitted`, `busy`, `refused`.   |
-| `quasit_schedule_start`    | For each run that a schedule started its slot, and what it was told when first taken up. |
+| Table                      | What it holds                                                                             |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `quasit_schedule_decision` | For each timer that an automation had its latest decision: `admitted`, `busy`, `refused`. |
+| `quasit_schedule_start`    | For each run that a schedule started its slot, and what it was told when first taken up.  |
 
 A start refers to what its run [was admitted by](#starts-of-runs-of-saved-tasks), and is deleted with it. The store also
 writes to `quasit_workflow_occupancy` and `quasit_failure_episode`, as [polls](#progress-of-polls) do. Each function that
 writes takes the session of one `decide`.
 
-1. `decideSlot` locks the workspace, then the workflow, and stores in one transaction the run, who occupies the
-   workflow, the failure of the target that begins or ends, and the slot. A slot is `busy` if the workflow was
+1. `decideSlot` locks the workspace, then the automation, and stores in one transaction the run, who occupies the
+   automation, the failure of the target that begins or ends, and the slot. A slot is `busy` if the automation was
    occupied when it was due or is now. Where overlap is allowed, a run that has begun does not count. It answers
    `pending`, and writes nothing, while a gate is closed, and `refused`, and writes nothing, if the slot is not for
    this timer to decide: it is more than 30 seconds old, say, or not above every slot that was decided or given up.
@@ -1514,21 +1518,22 @@ writes takes the session of one `decide`.
    was busy or refused until its timer decides a later one. After that, it refuses the slot, for whichever reason then
    applies, and no run comes of it either way.
 2. `decideFirstEntry` compares the slot of a run with the time of its first claim, and tells it to `run`, or to `skip` if
-   the two are too far apart. Asked again, it answers the same. It rejects a run that is recorded for another workflow or
-   slot than its argument names. Its caller has locked the workflow, and enters the run there in the same transaction.
+   the two are too far apart. Asked again, it answers the same. It rejects a run that is recorded for another automation
+   or slot than its argument names. Its caller has locked the automation, and enters the run there in the same
+   transaction.
 3. `discardSlots` raises `discarded_through`, but never as far as a slot that could still be decided. Only then may
    decisions up to there be deleted. Nothing deletes any yet.
 4. `previewSlots` names the next slots and what holds any of them back after the clock of the database went back.
    Those up to the last slot that was decided stay so until the clock is past it, and neither a new activation nor
-   `discardSlots` lets them go. It goes by the bounds that `readTimers` answers for many workflows at once.
+   `discardSlots` lets them go. It goes by the bounds that `readTimers` answers for many automations at once.
    `lastDecisions` tells the latest decision of each, and `scheduleSkips` the reasons of skipped runs.
 
-### Schedules of saved workflows
+### Schedules of saved automations
 
 `openSchedules` in `src/saved/schedules/` starts the runs that the schedules of the live settings name. Only the
 [opening of a server of saved tasks](#opening-of-a-server-of-saved-tasks) opens it. It has one loop and no timer for
-a workflow, so a change of the settings has none to find. Each look reads what is live, and takes the workflows that
-are switched on and whose time has come, by the clock of the database. The next look comes at the nearest time that
+an automation, so a change of the settings has none to find. Each look reads what is live, and takes the automations
+that are switched on and whose time has come, by the clock of the database. The next look comes at the nearest time that
 any schedule names, when `look` says that what is live has changed, once a slot is settled, and after ten seconds at
 the latest. So a clock that was set or a change that nobody told of is noticed within ten seconds. A look, the first
 one too, takes a time of the last 30 seconds. One that no look reaches by then, as while the process slept or when
@@ -1541,17 +1546,18 @@ again each time, unless all that the slot waits for is an installation. A connec
 for, and its slot is refused. Slots do not wait for each other, but at most four are prepared and decided at once. One
 that waits for an installation is not among them.
 
-The log has one line for each slot that a look takes, with the ID of its workflow in `workflow` and the time in `at`:
+The log has one line for each slot that a look takes, with the ID of its automation in `automation` and the time in
+`at`:
 
-| `msg`          | What it says                                                                       |
-| -------------- | ---------------------------------------------------------------------------------- |
-| `run started`  | The run of `runId` was queued.                                                     |
-| `run refused`  | The run may not be started as things are, by the code in `error`.                  |
-| `tick skipped` | The workflow was occupied (`busy`), or the slot became too old undecided (`late`). |
+| `msg`          | What it says                                                                         |
+| -------------- | ------------------------------------------------------------------------------------ |
+| `run started`  | The run of `runId` was queued.                                                       |
+| `run refused`  | The run may not be started as things are, by the code in `error`.                    |
+| `tick skipped` | The automation was occupied (`busy`), or the slot became too old undecided (`late`). |
 
 A slot that is no longer for its timer to decide has no line, as after a change of its schedule, nor has one that still
 waits when the schedules are closed. `schedules not read` says once that what is live cannot be read, which is tried
-again every second, and `schedule not read` that one workflow has a schedule that this server does not understand.
+again every second, and `schedule not read` that one automation has a schedule that this server does not understand.
 
 Open it after the installation of what is live, the host of the runs and the first
 [check of the live code](#checks-of-live-code-after-a-release), and close it before the installation. `close` decides
@@ -1559,14 +1565,15 @@ nothing more and waits for what is being prepared or decided.
 
 ### What a schedule names
 
-The run of a slot gets the fixed input of the workflow and `{ "items": [{ "scheduledAt": "2027-01-01T08:00:00.000Z" }] }`,
-which is the time that the expression names, in UTC, and not the moment at which the run was queued. So the input schema
-of its task has to declare `items`, as that of any workflow does.
+The run of a slot gets the fixed input of the automation and
+`{ "items": [{ "scheduledAt": "2027-01-01T08:00:00.000Z" }] }`, which is the time that the expression names, in UTC, and
+not the moment at which the run was queued. So the input schema of its task has to declare `items`, as that of any
+automation does.
 
 `timezone` is a zone name that the runtime knows, such as `Europe/Stockholm`, and `UTC` if none is given, whatever the
 zone of the machine. `cron` is five fields, minute, hour, day of month, month and day of week, or one of the
 nicknames `@yearly`, `@annually`, `@monthly`, `@weekly`, `@daily`, `@midnight` and `@hourly`.
-A workflow is broken by an unknown or empty zone, by an expression with another number of fields or with a `:`, by one that the cron
+An automation is broken by an unknown or empty zone, by an expression with another number of fields or with a `:`, by one that the cron
 library rejects and by one that never matches, such as `0 0 31 2 *`. The fields take numbers,
 ranges, lists, steps, `*`, and month and day names. When both the day of month and the day of week
 are restricted, a day that matches either one runs, as in Vixie cron, and a `+` before the day of
@@ -1614,7 +1621,7 @@ pending.
    rest, and once a minute it is looked for again. `blockers` answers what one of them waits for.
 
 It looks when it is opened, about once a second, and whenever its `look` is called. `onEnded` of [the host of the
-runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which a workflow may be given back, and
+runs](#how-a-run-of-saved-tasks-is-carried-out) is called at the moments at which an automation may be given back, and
 neither waits for the other. Whoever stores the failure of anything but a run calls `ask`, as the polls and the
 schedules do by their `onFailure`. Without that it is found within a minute. A second finds nothing to do in two short
 reads. The log has one line for each decision, one when a failure begins to wait for a repair, with the codes of what
@@ -1633,20 +1640,20 @@ for a failed notification among the runs. `notification` only guards against one
 The input of the run of the failure task is one of these, and nothing else is told:
 
 ```text
-{ "event": "run failed", "task": "<task>", "runId": "<run ID>", "code": "<error code>", "workflow": "<workflow ID>", "name": "<workflow name>" }
-{ "event": "run interrupted", "task": "<task>", "runId": "<run ID>", "workflow": "<workflow ID>", "name": "<workflow name>" }
-{ "event": "run refused", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<error code>" }
-{ "event": "source failing", "task": "<task>", "workflow": "<workflow ID>", "name": "<workflow name>", "source": "<source task>", "code": "<error code>" }
-{ "event": "workflow broken", "workflow": "<workflow ID>", "name": "<workflow name>", "code": "<error code>" }
+{ "event": "run failed", "task": "<task>", "runId": "<run ID>", "code": "<error code>", "automation": "<automation ID>", "name": "<automation name>" }
+{ "event": "run interrupted", "task": "<task>", "runId": "<run ID>", "automation": "<automation ID>", "name": "<automation name>" }
+{ "event": "run refused", "task": "<task>", "automation": "<automation ID>", "name": "<automation name>", "code": "<error code>" }
+{ "event": "source failing", "task": "<task>", "automation": "<automation ID>", "name": "<automation name>", "source": "<source task>", "code": "<error code>" }
+{ "event": "automation broken", "automation": "<automation ID>", "name": "<automation name>", "code": "<error code>" }
 { "event": "connection broken", "name": "<connection name>", "code": "<error code>" }
 ```
 
-`workflow` and `name` of the first two are there only if a workflow started the run.
+`automation` and `name` of the first two are there only if an automation started the run.
 
-- A source that fails is told of even if its workflow starts the failure task, but not if it is the failure task.
+- A source that fails is told of even if its automation starts the failure task, but not if it is the failure task.
 - A run that an operator stopped is not told of.
 - Whoever sets a failure task for the first time is not told of the failures that were `disabled` before.
-- A workflow or connection that is broken is told of as `internal`, and not by the code of its problem.
+- An automation or connection that is broken is told of as `internal`, and not by the code of its problem.
 
 ## Durable runs
 
@@ -2220,7 +2227,7 @@ requests from before any run begins until a close cuts off what goes on, or unti
 - `reconcileCancellation` decides a pending request. It is for the one host that executes the runs. It
   first has the run's gate closed, by a function that the host gives, so that no attempt at the run
   begins another action. Without that function it refuses. Then, in one transaction, it locks the
-  workflow that the run [occupies](#what-a-run-occupies-of-its-workflow), if it does, and then the run,
+  automation that the run [occupies](#what-a-run-occupies-of-its-automation), if it does, and then the run,
   cancels it by the library's own statements, checks that the run is cancelled and marks the request
   `confirmed`. A run that ended before keeps its end, one that was cancelled by something else too, and
   the request is `lost`. A request for a run that is no longer there stays pending.
@@ -2413,8 +2420,8 @@ the time that they count back from, which is by another clock. A run waits, and 
 
 - it was not yet looked at [for its failure](#notices-of-failures), or nobody decided who is told of that,
 - a request to cancel it is pending, or
-- it occupied its workflow within the last day, or anything of it goes on in this process. A slot of a schedule that is
-  decided late asks whether the workflow was occupied at its time.
+- it occupied its automation within the last day, or anything of it goes on in this process. A slot of a schedule that
+  is decided late asks whether the automation was occupied at its time.
 
 A run goes as a whole, at most 100 in one batch and those that ended first before the others:
 
@@ -2444,7 +2451,7 @@ takes off the queue has spent an attempt. A run that ends the process would do s
 restart, until the healthy runs taken with it had no attempt left either. So `openDurableRuns` first
 looks at the database, where it creates what tables are missing but recovers and executes nothing, and
 holds the runs instead of launching the library if one of these is so. Either way it then puts right [what the
-runs occupy](#what-a-run-occupies-of-its-workflow), which fails the launch if it fails. `state` says whether the runs
+runs occupy](#what-a-run-occupies-of-its-automation), which fails the launch if it fails. `state` says whether the runs
 are `running` or `held` and, if held, the first `reason` that applies and the IDs of the `runs`
 concerned.
 
@@ -2595,8 +2602,8 @@ on, found once at start-up; when that build is missing, the server starts as usu
 ## Leases
 
 The server has two tools of its own for leases, `lease/claim` and `lease/release`: named claims that expire by
-themselves, with which a workflow skips work that another run already has. A task is granted them like any other tool,
-under an alias of its choice. A trace shows each call with the driver `host`.
+themselves, with which an automation skips work that another run already has. A task is granted them like any other
+tool, under an alias of its choice. A trace shows each call with the driver `host`.
 Both change what is held, so neither declares [`readOnly`](../core/README.md#tool-grants). What a durable run does when a
 lease expires under it is told under [local writes](#local-writes).
 
@@ -2607,7 +2614,7 @@ same key only the first can win. For each entry won, `claimed` holds its `value`
 or its key when it has none, in entry order. A won key is held for `ttlSeconds`; a lost key's lease
 is left as it was, so a claim never extends a lease. The claim is atomic, and two calls never both
 win a key. `lease/release` takes `{ keys: [...] }`, returns `{}` and removes the leases of those
-keys at once; a key nobody holds is no error. Keys are opaque strings that the workflow builds, for
+keys at once; a key nobody holds is no error. Keys are opaque strings that the automation builds, for
 example one per item, or one per group of items that must not be worked on at the same time.
 
 | Field        | Bounds                                                          |
@@ -2633,12 +2640,12 @@ after that. So the time-to-live is also the least delay before the item is tried
 
 A polled source can filter and claim in one call. It lists the open items and claims each under a key such as
 `group:<group>`, with the item as its `value`, so that two items of one group are never worked on at once, and returns
-what it claimed as `items`. The workflow releases the keys when it is done. With `overlap` such a workflow is polled while
-earlier runs are still working, and each poll delivers only what no run holds.
+what it claimed as `items`. The automation releases the keys when it is done. With `overlap` such an automation is
+polled while earlier runs are still working, and each poll delivers only what no run holds.
 
 ## Key-value store
 
-The server has four tools of its own for small pieces of runtime metadata that workflows keep between
+The server has four tools of its own for small pieces of runtime metadata that automations keep between
 runs, such as when an item was last looked at, a marker that something was handled or a note about
 an item. A trace shows each call with the driver `host` and its full input and output. `kv/get` and
 `kv/list` declare [`readOnly: true`](../core/README.md#tool-grants), so the start of each of their

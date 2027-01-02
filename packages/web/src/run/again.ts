@@ -35,8 +35,8 @@ function requestedAgain(selection: RunSelection, calls: readonly Call[]): RunAga
     : { title: "The input of this run is not told, so it cannot be run again." };
 }
 
-function startedOtherwise({ origin, workflow }: SavedRun): RunAgain {
-  const by = origin === "trigger" ? workflow?.name : "Quasit";
+function startedOtherwise({ origin, automation }: SavedRun): RunAgain {
+  const by = origin === "trigger" ? automation?.name : "Quasit";
   const who = origin && by ? "This one was started by " + by + "." : "It is not known who started this one.";
   return {
     title: "Only a run a person started can be run again.",

@@ -12,7 +12,7 @@ withPostgres("the starts of runs", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
   it("queues one run for each request however often it is sent, and says why it queues none", async () => {
-    const { via, stamp, runs, taskOf, workflowId, caseId, draftId } = await apiOfStarts(url(), opening);
+    const { via, stamp, runs, taskOf, automationId, caseId, draftId } = await apiOfStarts(url(), opening);
     const sent = async (start: StartRequest["start"]) => ({ ...(await stamp()), start });
     const test = { root: taskOf("timed"), may: none, given: { caseId } };
     const { validation } = await checkTest({ snapshotId: draftId, ...test }, { via });
@@ -20,7 +20,7 @@ withPostgres("the starts of runs", (url, databaseName) => {
     const runIds: string[] = [];
     for (const start of [
       { kind: "task", taskId: taskOf("greet"), input: { items: [] } },
-      { kind: "workflow", workflowId },
+      { kind: "automation", automationId },
       { kind: "test", snapshotId: draftId, validationId, ...test },
     ] as const) {
       const request = await sent(start);
@@ -31,8 +31,8 @@ withPostgres("the starts of runs", (url, databaseName) => {
       runIds.push(first.state === "completed" ? first.result.runId : "");
     }
     const refused = async (start: StartRequest["start"]) => refusalOf(requestRun(await sent(start), { via }));
-    expect(await refused({ kind: "workflow", workflowId })).toEqual({
-      ...{ status: 409, code: "conflict", reason: "workflow_busy" },
+    expect(await refused({ kind: "automation", automationId })).toEqual({
+      ...{ status: 409, code: "conflict", reason: "automation_busy" },
     });
     expect(await refused({ kind: "task", taskId: taskOf("greet"), input: { items: "s3cr3t" } })).toEqual({
       ...{ status: 422, code: "rejected" },

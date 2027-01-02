@@ -21,12 +21,12 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
 
   it("is offered with what is in its way, and is queued with the decision or ends it", async () => {
     const workspace = await startingWorkspace(url(), opening);
-    const { pool, requesting, runs, setWorkflow, taskOf, workflowId } = workspace;
+    const { pool, requesting, runs, setAutomation, taskOf, automationId } = workspace;
     const producer = { kind: "poll", taskId: taskOf("letters"), everyMs: 60_000 };
-    await setWorkflow({ producer });
-    const prepare = (items: readonly Json[], ofWorkflow = workflowId): Promise<Preparing> =>
+    await setAutomation({ producer });
+    const prepare = (items: readonly Json[], ofAutomation = automationId): Promise<Preparing> =>
       prepareStart(requesting, randomUUID(), {
-        ...{ kind: "poll", origin: "trigger", workflowId: ofWorkflow, items, claims: [] },
+        ...{ kind: "poll", origin: "trigger", automationId: ofAutomation, items, claims: [] },
       });
     const offered = (prepared: Preparing, admitting: Admitting = requesting) =>
       requesting.transact(async transaction => {
@@ -56,25 +56,25 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
     expect((await pool.query("SELECT name FROM quasit_secrets")).rows).toEqual([{ name: "token" }]);
     expect(await runs()).toEqual([]);
     await decide(ready, "UPDATE quasit_secrets SET updated_at = 1");
-    expect(await runs()).toMatchObject([{ workflowId, attributes: { origin: "trigger" } }]);
+    expect(await runs()).toMatchObject([{ automationId, attributes: { origin: "trigger" } }]);
 
-    await setWorkflow({ producer, overlap: true });
+    await setAutomation({ producer, overlap: true });
     expect([await offered(ready), await offered(unfit)]).toEqual([closed, closed]);
   }, 20_000);
 
   it("is started for a slot of a schedule with all that is stored of it, or with none of it", async () => {
     const workspace = await startingWorkspace(url(), opening);
-    const { pool, requesting, runs, taskOf, workflowId } = workspace;
+    const { pool, requesting, runs, taskOf, automationId } = workspace;
     await pool.query("UPDATE quasit_workflow_guard SET effective_at = 0");
     const at = Math.floor(Date.now() / 1000) * 1000;
-    const slot = { workflowId, timerGeneration: 1n, at };
+    const slot = { automationId, timerGeneration: 1n, at };
     const runId = scheduledRunId(slot);
     const live = {
       ...{ schedule: new Cron("* * * * * *"), overlap: false },
       facts: { name: "daily", targetId: taskOf("greet") },
     };
     const decideWith = async (id: string) => {
-      const prepared = await prepareStart(requesting, id, { kind: "schedule", workflowId, at });
+      const prepared = await prepareStart(requesting, id, { kind: "schedule", automationId, at });
       return requesting.transact(transaction =>
         decideSlot(transaction.db, slot, {
           present: () => Promise.resolve(live),
@@ -99,7 +99,9 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
 
     const decided = { state: "decided", decision: { ...slot, disposition: "admitted", runId } };
     expect(await decideWith(runId)).toEqual(decided);
-    expect(await runs()).toMatchObject([{ id: runId, workflowId, queue: "runs", status: "ENQUEUED", phase: "queued" }]);
+    expect(await runs()).toMatchObject([
+      { id: runId, automationId, queue: "runs", status: "ENQUEUED", phase: "queued" },
+    ]);
     expect(await stored()).toEqual([
       ...[{ what: "start", id: runId }],
       ...[{ what: "occupancy", id: runId }],

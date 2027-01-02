@@ -24,7 +24,7 @@ export function expiring({ pool }: RunningWorkspace, given: Partial<Expiring> = 
   return { look, close, log };
 }
 
-/** As if the run had ended so many days ago and left its workflow long ago, and its end had been looked at. */
+/** As if the run had ended so many days ago and left its automation long ago, and its end had been looked at. */
 export async function aged({ pool }: RunningWorkspace, runId: string, days: number) {
   await pool.query("UPDATE dbos.workflow_status SET completed_at = $2 WHERE workflow_uuid = $1", [
     runId,

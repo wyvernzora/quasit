@@ -9,6 +9,6 @@
 import type { SavedId } from './savedId.js';
 
 /**
- * A workflow, or null for the task that is run to report a failure.
+ * An automation, or null for the task that is run to report a failure.
  */
 export type StartedBySettings = SavedId | null;

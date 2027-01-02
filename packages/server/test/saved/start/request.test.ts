@@ -85,7 +85,7 @@ withPostgres("a request to start a run", (url, databaseName) => {
 
   /** Send the command, and have `commit` stand in for the COMMIT that queues its run. */
   async function losing(workspace: StartingWorkspace, commit: Parameters<typeof replace>[2]) {
-    const command = await workspace.command({ kind: "workflow", workflowId: workspace.workflowId });
+    const command = await workspace.command({ kind: "automation", automationId: workspace.automationId });
     const losingIt = onceJudged(workspace.requesting, 2, () => {
       replace(workspace.session, "COMMIT", commit);
     });
@@ -100,16 +100,16 @@ withPostgres("a request to start a run", (url, databaseName) => {
 
   it("starts one run, however often it is sent and whatever changes after it", async () => {
     const workspace = await workspaceOf();
-    const { installing, requesting, workflowId } = workspace;
-    const command = await workspace.command({ kind: "workflow", workflowId });
+    const { installing, requesting, automationId } = workspace;
+    const command = await workspace.command({ kind: "automation", automationId });
     let first: StartOutcome | undefined;
     const startTwice = async () => {
       const both = await Promise.all([requestStart(requesting, command), requestStart(requesting, command)]);
       const [one, other] = both.map(completed);
       expect(other).toEqual(one);
-      expect(await workspace.runs()).toMatchObject([{ id: one?.result.runId, actor, workflowId, phase: "queued" }]);
+      expect(await workspace.runs()).toMatchObject([{ id: one?.result.runId, actor, automationId, phase: "queued" }]);
       first = one;
-      await installing({ op: "removeWorkflow", workflowId });
+      await installing({ op: "removeAutomation", automationId });
     };
     /** It finds nothing of the request, and its run is then prepared with what is live after those two. */
     const overtaken: Requesting = {
@@ -122,9 +122,9 @@ withPostgres("a request to start a run", (url, databaseName) => {
     };
     expect(completed(await requestStart(overtaken, command))).toEqual(first);
     expect(await requestStart(requesting, command)).toEqual(first);
-    const anew = await workspace.command({ kind: "workflow", workflowId });
+    const anew = await workspace.command({ kind: "automation", automationId });
     expect(await requestStart(requesting, anew)).toMatchObject({
-      ...{ state: "rejected", refusals: [{ code: "unknown_workflow", id: workflowId }] },
+      ...{ state: "rejected", refusals: [{ code: "unknown_automation", id: automationId }] },
     });
     expect(await workspace.runs()).toHaveLength(1);
   });
@@ -159,8 +159,8 @@ withPostgres("a request to start a run", (url, databaseName) => {
 
   it("shows nothing until it is there, and leaves nothing when any of its writes fails", async () => {
     const workspace = await workspaceOf();
-    const { requesting, session, workflowId } = workspace;
-    const command = await workspace.command({ kind: "workflow", workflowId });
+    const { requesting, session, automationId } = workspace;
+    const command = await workspace.command({ kind: "automation", automationId });
     const before = await kept(workspace);
     const failure = new Error("The write failed");
     // The admission, the occupancy, the run, the receipt and its result.
@@ -191,8 +191,8 @@ withPostgres("a request to start a run", (url, databaseName) => {
 
   it("prepares the run again when what it was prepared for has changed, and not without end", async () => {
     const workspace = await workspaceOf();
-    const { requesting, setWorkflow, workflowId } = workspace;
-    const command = () => workspace.command({ kind: "workflow", workflowId });
+    const { requesting, setAutomation, automationId } = workspace;
+    const command = () => workspace.command({ kind: "automation", automationId });
     let changes = 0;
     /** A change that is committed after each of the first preparations. */
     const changing = (most: number): Requesting => ({
@@ -201,7 +201,7 @@ withPostgres("a request to start a run", (url, databaseName) => {
         changes += 1;
         // The first transaction comes before the first preparation.
         if (changes > 1 && changes <= most + 1) {
-          await setWorkflow({ input: { tone: randomUUID() } });
+          await setAutomation({ input: { tone: randomUUID() } });
         }
         return requesting.transact(work);
       },
@@ -214,10 +214,10 @@ withPostgres("a request to start a run", (url, databaseName) => {
     expect(changes).toBe(4);
   });
 
-  it("is refused to another sender, key, body or epoch, and while its workflow is occupied", async () => {
+  it("is refused to another sender, key, body or epoch, and while its automation is occupied", async () => {
     const workspace = await workspaceOf();
-    const { pool, requesting, taskOf, workflowId } = workspace;
-    const command = await workspace.command({ kind: "workflow", workflowId });
+    const { pool, requesting, taskOf, automationId } = workspace;
+    const command = await workspace.command({ kind: "automation", automationId });
     const { request, receipt } = command;
     const altered = (changed: object, asked: object = {}): StartCommand => ({
       ...{ receipt: { ...receipt, ...changed }, request: { ...request, ...asked } },
@@ -240,11 +240,11 @@ withPostgres("a request to start a run", (url, databaseName) => {
     for (const [by, sent, reason] of asked) {
       expect(await requestStart(by, sent), reason).toMatchObject({ state: "refused", reason });
     }
-    const second = await workspace.command({ kind: "workflow", workflowId });
+    const second = await workspace.command({ kind: "automation", automationId });
     expect(await requestStart(requesting, second)).toMatchObject({ state: "unavailable", reason: "busy" });
     expect(await kept(workspace)).toEqual(before);
     await pool.query("DELETE FROM quasit_workflow_occupancy");
-    // The same request again, which was refused by what occupied the workflow and not by what it says.
+    // The same request again, which was refused by what occupied the automation and not by what it says.
     expect(completed(await requestStart(requesting, second)).result).not.toEqual(first.result);
     completed(
       await requestStart(requesting, await workspace.command({ kind: "task", taskId: taskOf("greet"), input: {} })),

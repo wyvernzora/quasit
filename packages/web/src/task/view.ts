@@ -16,8 +16,8 @@ export interface TaskView {
   readonly mark: DraftMark | undefined;
   /** Whether it was read what is live, without which nothing tells what the draft makes of the task. */
   readonly isLiveRead: boolean;
-  /** Whether the live workflows were read, without which nothing tells what starts it. */
-  readonly areWorkflowsRead: boolean;
+  /** Whether the live automations were read, without which nothing tells what starts it. */
+  readonly areAutomationsRead: boolean;
   readonly faults: ReturnType<typeof useFound>;
 }
 

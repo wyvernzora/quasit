@@ -61,7 +61,7 @@ const SetLink = ({ href, ...row }: RowProps & { readonly href: string }) => (
 
 interface PanelProps {
   /** The list that the sets are of. */
-  readonly view: "tasks" | "workflows";
+  readonly view: "tasks" | "automations";
   readonly sets: ReturnType<typeof setRows>;
   /** How many things are in the whole list. */
   readonly total: number;

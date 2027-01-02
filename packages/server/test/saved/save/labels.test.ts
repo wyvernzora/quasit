@@ -60,13 +60,13 @@ it("leaves two tasks of one name alone, which only a rollback can bring about", 
   });
 });
 
-it("deletes a set only once no task of the draft or of Live and no workflow is in it", async () => {
+it("deletes a set only once no task of the draft or of Live and no automation is in it", async () => {
   const deleting = (set: string) => ({ op: "deleteSet", setId: setIdOf(set) });
   const refusal = { reason: "set_not_empty" };
   await expect(prepare({ edits: [deleting("ops")] }, observed)).rejects.toMatchObject(refusal);
   await expect(prepare({ edits: [deleting("old")] }, observed)).rejects.toMatchObject(refusal);
   const emptied = [moveTask("a", mail), renameTask("a", "three"), deleting("ops")];
-  const used = observe({ ...given, workflowSets: [ops] });
+  const used = observe({ ...given, automationSets: [ops] });
   await expect(prepare({ edits: emptied }, used)).rejects.toMatchObject(refusal);
   expect((await prepared({ edits: emptied }, observed)).labels).toContainEqual({ kind: "set", id: ops, name: null });
 });

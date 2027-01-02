@@ -52,7 +52,7 @@ withPostgres("the run that tells of a failure", (url, databaseName) => {
     expect(decided).toMatchObject({ state: "decided", decision: { disposition: "admitted", runId } });
     expect(await decide(prepare)).toEqual(decided);
     expect(await runs()).toMatchObject([
-      { id: runId, queue: "runs", workflowId: null, phase: null, attributes: { task: "greet", origin: "failure" } },
+      { id: runId, queue: "runs", automationId: null, phase: null, attributes: { task: "greet", origin: "failure" } },
     ]);
   }, 20_000);
 });

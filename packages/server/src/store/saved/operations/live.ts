@@ -63,21 +63,21 @@ const readAction = `SELECT action_generation AS action FROM quasit_workflow_guar
 WHERE workflow_id = $1 AND NOT retired`;
 
 /**
- * How often what the workflow does has changed, as Postgres writes it, or nothing if it is not there any more. It locks
- * nothing, so only a decision is sure that it still is so.
+ * How often what the automation does has changed, as Postgres writes it, or nothing if it is not there any more. It
+ * locks nothing, so only a decision is sure that it still is so.
  */
-export async function actionGeneration(db: Queryable, workflowId: string) {
-  const { rows } = await guarded(db.query(readAction, [workflowId]));
+export async function actionGeneration(db: Queryable, automationId: string) {
+  const { rows } = await guarded(db.query(readAction, [automationId]));
   return (rows as { readonly action: string }[])[0]?.action;
 }
 
 const readRetired = `SELECT
-  ARRAY(SELECT workflow_id FROM quasit_workflow_guard WHERE retired AND workflow_id = ANY($1::text[])) AS workflows,
+  ARRAY(SELECT workflow_id FROM quasit_workflow_guard WHERE retired AND workflow_id = ANY($1::text[])) AS automations,
   ARRAY(SELECT subject_id FROM quasit_authority WHERE kind = 'connection' AND subject_id = ANY($1::text[])) AS connections`;
 
-/** Those of the IDs that a removed workflow had, and those that a connection has or had. */
+/** Those of the IDs that a removed automation had, and those that a connection has or had. */
 export async function knownIds(db: Queryable, ids: readonly string[]) {
   const { rows } = await guarded(db.query(readRetired, [ids]));
-  const [{ workflows, connections }] = rows as [Record<"workflows" | "connections", readonly string[]>];
-  return { workflows: new Set(workflows), connections: new Set(connections) };
+  const [{ automations, connections }] = rows as [Record<"automations" | "connections", readonly string[]>];
+  return { automations: new Set(automations), connections: new Set(connections) };
 }

@@ -9,7 +9,7 @@ export interface Names {
   /** With the task that owns it. */
   readonly case: (caseId: string) => string;
   /** Null is the task that is run to report a failure, which the settings start as well. */
-  readonly workflow: (workflowId: string | null) => string;
+  readonly automation: (automationId: string | null) => string;
   readonly connection: (connectionId: string) => string;
 }
 
@@ -19,7 +19,7 @@ export interface Names {
  */
 export function useNames(changes: Pick<ReviewView["changes"], "cases" | "names"> | undefined): Names {
   const sets = [draft.useSnapshot().value, live.useSnapshot().value];
-  const { workflows = [], connections = [] } = settings.useSnapshot().value ?? {};
+  const { automations = [], connections = [] } = settings.useSnapshot().value ?? {};
   const cases = [
     ...(changes?.cases.map(({ before, after }) => after ?? before) ?? []),
     ...sets.flatMap(set => set?.cases ?? []),
@@ -33,8 +33,8 @@ export function useNames(changes: Pick<ReviewView["changes"], "cases" | "names">
       const found = cases.find(one => one?.caseId === id);
       return found ? `${found.name} of ${task(found.taskId)}` : id;
     },
-    workflow: id =>
-      id === null ? "The failure task" : (workflows.find(({ workflowId }) => workflowId === id)?.name ?? id),
+    automation: id =>
+      id === null ? "The failure task" : (automations.find(({ automationId }) => automationId === id)?.name ?? id),
     connection: id => connections.find(({ connectionId }) => connectionId === id)?.name ?? id,
   };
 }

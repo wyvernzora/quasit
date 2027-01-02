@@ -98,12 +98,12 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
     expect(await events()).toHaveLength(earlier.length + began.flat().length);
   });
 
-  it("keeps a connection and a workflow of one ID apart, and the events of both after a repair", async () => {
+  it("keeps a connection and an automation of one ID apart, and the events of both after a repair", async () => {
     const connection: SubjectFailure = { kind: "connection", id: "mail", name: "mail" };
-    const workflow: SubjectFailure = { kind: "workflow", id: "mail", name: "Mail" };
+    const automation: SubjectFailure = { kind: "workflow", id: "mail", name: "Mail" };
     const stored = [
       await committed(session => storeFailure(session, connection, "unavailable")),
-      await committed(session => storeFailure(session, workflow, "unavailable")),
+      await committed(session => storeFailure(session, automation, "unavailable")),
     ];
     await committed(session => storeRecovery(session, connection));
     expect(await episodes()).toEqual([

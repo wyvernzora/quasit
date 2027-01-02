@@ -311,7 +311,7 @@ it("does what the checker is needed for in turns, and follows the settings", asy
   );
   const producer = { kind: "schedule", cron: "0 8 * * *" };
   await changed(via, [
-    { op: "setWorkflow", name: "daily", enabled: true, taskId, producer },
+    { op: "setAutomation", name: "daily", enabled: true, taskId, producer },
     { op: "setServer", limits: {}, captureConversation: false, maxSessions: 3, failureTaskId: null },
   ]);
   await vi.waitFor(() => {

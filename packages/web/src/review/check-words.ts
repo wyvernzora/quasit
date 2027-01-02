@@ -29,7 +29,7 @@ export function checkTitle(examined: Examined, changed: readonly string[]) {
   if (errors > 0) {
     return counted(errors, "error") + " in the check";
   }
-  return view.workflows.broken.length > 0 ? "These changes break a workflow" : "The check did not pass";
+  return view.automations.broken.length > 0 ? "These changes break an automation" : "The check did not pass";
 }
 
 /** A line for each finding, with where it is, and one for those that the server left out. */
@@ -72,5 +72,5 @@ export function blockerLines(examined: Examined, names: Names) {
         ...report.tasks.flatMap(task => unaskedLines(task, names)),
       ]
     : [];
-  return [...found, ...examined.view.workflows.broken.map(rejection => brokenLine(rejection, names))];
+  return [...found, ...examined.view.automations.broken.map(rejection => brokenLine(rejection, names))];
 }
