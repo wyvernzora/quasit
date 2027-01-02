@@ -1,4 +1,4 @@
-import type { ToolList } from "@quasit/api/internal";
+import type { SavedWorkspace, ToolList } from "@quasit/api/internal";
 import type { ModelProvider } from "@quasit/driver-inference";
 
 import type { Asking, askToCancel } from "../../durable/cancellation/request.js";
@@ -34,6 +34,8 @@ export interface SavedServices {
   /** The one of the process, which all that read bodies share. */
   readonly reader: BodyReader;
   readonly mayRead: Right;
+  /** Whether runs are carried out, as at the start. It does not change while the server is open. */
+  readonly runsState: SavedWorkspace["runs"];
   /** That of `openSealedReads`, for what has to be told of one moment. */
   readonly readView: SealedReads["readView"];
   /**

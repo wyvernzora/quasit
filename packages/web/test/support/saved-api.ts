@@ -14,7 +14,7 @@ export const workspaceOf = (
 ): SavedWorkspace => ({
   ...{ heads: headsOf(heads), requestWindow: "window", liveSnapshotId: "s1", settingsId: "c1" },
   ...{ sets: [{ setId: "ops", name: "ops" }], capabilities: { save: true, check: true }, draftCheck: "checked" },
-  ...{ connections: { isUnread: false, unbuilt: [] }, ...given },
+  ...{ connections: { isUnread: false, unbuilt: [] }, runs: { state: "running" }, ...given },
 });
 
 /** The code that the API gives with each status. */

@@ -175,6 +175,7 @@ async function served(
   const services: SavedServices = {
     ...{ ready: () => true, reader: new BodyReader(), log: () => undefined },
     ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns, polls: noPolls },
+    runsState: { state: "running" },
     notices: { blockers: () => undefined },
     tools: unreadable,
     providers: [],

@@ -62,6 +62,7 @@ async function workspaceNow(services: SavedServices, principal: string): Promise
     },
     draftCheck: await draftCheck(services, now),
     connections: { isUnread, unbuilt: problems.map(({ connectionId }) => connectionId) },
+    runs: services.runsState,
   };
 }
 

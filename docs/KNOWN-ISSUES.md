@@ -2009,7 +2009,7 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **Losses of the database in a row hold the runs of saved tasks.** A server that loses its lock ends,
   and its start counts as one that did not last. After two of those within 15 minutes the next one
   carries out no run until somebody steps in, as the README says, though no run was to blame. `/healthz`
-  answers `200` meanwhile, and only the log and its `ready` line tell it. A fix would not count a start
+  answers `200` meanwhile. The log, its `ready` line and the API tell it. A fix would not count a start
   that the loss of the database ended.
 - **The last lines of a server that was ended by force can contradict each other.** If whoever reads the
   output is slow, the process waits for it after the forced end

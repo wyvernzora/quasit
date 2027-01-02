@@ -1223,6 +1223,7 @@ components:
           capabilities,
           draftCheck,
           connections,
+          runs,
         ]
       properties:
         heads: { $ref: '#/components/schemas/WorkspaceHeads' }
@@ -1277,6 +1278,40 @@ components:
               type: array
               description: The connections that could not be built, whose tools cannot be called.
               items: { $ref: '#/components/schemas/SavedId' }
+        runs: { $ref: '#/components/schemas/RunsState' }
+    RunsState:
+      type: object
+      description: >
+        Whether the server carries out runs, with the members of the schema its `state` names. It is
+        decided at the start and does not change while the server is open.
+      oneOf:
+        - { $ref: '#/components/schemas/RunsRunning' }
+        - { $ref: '#/components/schemas/RunsHeld' }
+      discriminator: { propertyName: state }
+    RunsRunning:
+      type: object
+      description: Runs are carried out.
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: { type: string, const: running }
+    RunsHeld:
+      type: object
+      description: >
+        No run is carried out, and none can be started, until the server is started again and no
+        longer holds them.
+      additionalProperties: false
+      required: [state, reason]
+      properties:
+        state: { type: string, const: held }
+        reason:
+          type: string
+          description: >
+            `requested`: the server was told at its start to hold them. `other_key`: what was stored
+            cannot be opened, and the encryption key is probably another. `failed_launches`: the
+            last two starts that carried out runs, one within 15 minutes of the other, did not last.
+            `no_headroom`: one more start could spend the last attempt of a run.
+          enum: [requested, other_key, failed_launches, no_headroom]
     ReadSelection:
       type: object
       additionalProperties: false

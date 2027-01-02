@@ -8,6 +8,7 @@ import { listClassifiedRuns } from "../../durable/history/summary/list.js";
 import { readClassifiedStats } from "../../durable/history/summary/stats.js";
 import { runTreeReader } from "../../durable/history/tree/read.js";
 import { engineEpoch } from "../../durable/library.js";
+import type { RunsState } from "../../durable/runs.js";
 import type { Operating } from "../../saved/activate/selection.js";
 import type { openSavedChecks } from "../../saved/check/open.js";
 import { type CheckRules, saveContextOf } from "../../saved/check/rules.js";
@@ -62,6 +63,7 @@ export interface ServedParts {
   readonly contracts: Pick<InstalledContracts, "ask" | "lastOf">;
   readonly checks: Pick<ReturnType<typeof openSavedChecks>, "draft" | "selections">;
   readonly isReady: () => boolean;
+  readonly runsState: RunsState;
   readonly admitting: Admitting;
   /** It rejects while nobody may start a run. */
   readonly transact: Requesting["transact"];
@@ -119,6 +121,10 @@ function readingOf({ config: { keys }, sessions, sealed }: ServedParts, tests: T
   };
 }
 
+/** Without the IDs of the runs concerned, which the API does not tell. */
+const toldState = (state: RunsState): SavedServices["runsState"] =>
+  state.status === "held" ? { state: "held", reason: state.reason } : { state: "running" };
+
 /** What the operations on saved tasks are carried out with. */
 export function servicesOf(parts: ServedParts): SavedServices {
   const { config, decide, sessions, sealed, rules, live, checks, admitting, transact } = parts;
@@ -129,6 +135,7 @@ export function servicesOf(parts: ServedParts): SavedServices {
   return {
     ...{ installationId: parts.installationId, ready: parts.isReady, log, reader: new BodyReader() },
     ...{ mayRead: allowed, mayStart: allowed, mayStop: allowed, rules, live, checks: checks.selections },
+    runsState: toldState(parts.runsState),
     ...{ readView: read => sealed.readView(read), polls: parts.polls, notices: parts.notices },
     providers: parts.inference.providers ?? [],
     mayReadRun: (session, _, runId) => isKept(session, runId),

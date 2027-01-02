@@ -15,6 +15,7 @@ import {
 import type { Queryable } from "../../../dist/store/queryable.js";
 import type { SavedServerConfig } from "../../../dist/server/saved/config.js";
 import { contextsOf } from "../../../dist/server/saved/context.js";
+import { durableProcess } from "../../support/durable/child.ts";
 import { createTask } from "../../support/durable/saves.js";
 import { sessions } from "../../support/durable/sessions.js";
 import { fakeKey } from "../../support/fake-key.js";
@@ -214,6 +215,20 @@ it.each(failures)("has live tasks run again after a tool server failed $when", a
   expect(mail.calls).toHaveLength(1);
 });
 
+it("tells by the workspace whether it carries out runs, and why not", async () => {
+  const { url, database } = await ownDatabase();
+  const first = await openedServer(url);
+  expect((await readWorkspace({ via: first.via })).runs).toEqual({ state: "running" });
+  await first.server.close();
+  for (let failed = 0; failed < 2; failed++) {
+    const killed = durableProcess();
+    await killed.ask("reopen", database);
+    await killed.kill();
+  }
+  const { via } = await openedServer(url);
+  expect((await readWorkspace({ via })).runs).toEqual({ state: "held", reason: "failed_launches" });
+});
+
 it("answers reads and repairs while the runs are held, and starts none", async () => {
   const { url, db } = await ownDatabase();
   const first = await openedServer(url);
@@ -224,6 +239,7 @@ it("answers reads and repairs while the runs are held, and starts none", async (
 
   const { server, via, told } = await openedServer(url, { hold: true });
   expect(server.runs).toEqual({ status: "held", reason: "requested", runs: [] });
+  expect((await readWorkspace({ via })).runs).toEqual({ state: "held", reason: "requested" });
   await told({ level: "warn", msg: "runs held", reason: "requested", runs: 0 });
   const { taskId, versionId } = there(draft.tasks[0]);
   const start = { kind: "task", taskId, input: {} } as const;

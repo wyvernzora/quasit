@@ -53,9 +53,10 @@ or with `"runs":"held"`. Each line of the log is one JSON object on stdout. A st
 `start-up failed` line that names what could not be opened, closes what it had opened and exits with 1.
 
 The server can hold its runs without `--hold`, [most often](#held-runs) after two starts within 15 minutes that did not
-stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then. Only
-`"runs":"held"` in the `ready` line and the `runs held` line with its `reason` tell it. If that is `failed_launches` and
-no run is to blame, start once with `--hold`, stop, and start without it. [Held runs](#held-runs) says what else to do.
+stay up for 5, which a restart of the database under them brings about too. `/healthz` still answers `200` then.
+`"runs":"held"` in the `ready` line, the `runs held` line with its `reason` and `GET /v2/workspace` tell it. If that
+reason is `failed_launches` and no run is to blame, start once with `--hold`, stop, and start without it.
+[Held runs](#held-runs) says what else to do.
 
 The first `SIGTERM` or `SIGINT` closes both ports and gives the runs the grace. The second ends the grace. A signal during
 the start is acted on once the server is open. What is cut off is [taken up or marked](#evaluated-runs) by the next start.
@@ -313,7 +314,7 @@ call to be made.
 
 | Operation                                      | Answers                                                                                 |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `GET /v2/workspace`                            | The heads of Draft and Live, the sets, and whether the last check was of this draft     |
+| `GET /v2/workspace`                            | The heads of Draft and Live, the sets, whether runs are held, and the Draft's check     |
 | `POST /v2/workspace/read`                      | The members of Draft, of Live or of one activation in pages, or named ones in full      |
 | `GET /v2/activations`                          | What was live, the latest first, in pages                                               |
 | `POST /v2/activations`                         | The activation that a reviewed publication or rollback made live                        |
@@ -743,12 +744,13 @@ without them it finds the tools `unknown`.
 
 ### While the runs are held
 
-`runs` is then `held` with the reason of [held runs](#held-runs). The server answers all reads, saves, checks, reviews,
-publications, changes of the settings and lookups, so that what is wrong can be repaired. A start is refused with `503`
-and `unavailable`, and no run is executed. A request to cancel a run is stored, and decided only once the runs are
-carried out again. No schedule starts anything, nothing is polled, no failure is looked for or told, and no old run is
-deleted. A request for a poll is refused as a start is. How a poll stands is told, and that it is to stop is stored. Only
-old records are collected. The next opening decides anew whether to hold the runs, and tells what was not told.
+`runs` is then `held` with the reason of [held runs](#held-runs). The API tells the reason in `runs` of
+`GET /v2/workspace`, without the IDs of the runs. The server answers all reads, saves, checks, reviews, publications,
+changes of the settings and lookups, so that what is wrong can be repaired. A start is refused with `503` and
+`unavailable`, and no run is executed. A request to cancel a run is stored, and decided only once the runs are carried
+out again. No schedule starts anything, nothing is polled, no failure is looked for or told, and no old run is deleted.
+A request for a poll is refused as a start is. How a poll stands is told, and that it is to stop is stored. Only old
+records are collected. The next opening decides anew whether to hold the runs, and tells what was not told.
 
 ### Order of the close
 

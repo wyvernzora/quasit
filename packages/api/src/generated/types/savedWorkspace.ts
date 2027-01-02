@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { RequestWindow } from './requestWindow.js';
+import type { RunsState } from './runsState.js';
 import type { SavedId } from './savedId.js';
 import type { SavedWorkspaceCapabilities } from './savedWorkspaceCapabilities.js';
 import type { SavedWorkspaceConnections } from './savedWorkspaceConnections.js';
@@ -29,4 +30,5 @@ export interface SavedWorkspace {
   draftCheck: SavedWorkspaceDraftCheck;
   /** How far the server has the live connections ready for use at the moment of the answer. It can be as of an earlier or a later change than the rest, and name a connection that the settings of `settingsId` do not have. */
   connections: SavedWorkspaceConnections;
+  runs: RunsState;
 }
