@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { language } from "../../code/language.js";
 import { type Mark, place } from "../../code/marks.js";
 
+import { editorTheme, highlighting } from "./editor-theme.js";
 import { outsideState } from "./outside-state.js";
 
 interface Props {
@@ -19,25 +20,6 @@ interface Props {
   readonly onShown: () => void;
   readonly onChange: (text: string) => void;
 }
-
-/**
- * The editor fills the Code tab's column and scrolls on its own, in the code view's type, and stays light in either
- * scheme, since its highlighting is drawn for a light page.
- */
-const fill = EditorView.theme({
-  "&": { height: "100%", fontSize: "12.5px", backgroundColor: "#fff", color: "#000", colorScheme: "light" },
-  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "19px" },
-  // The library draws these two marks with `data:` images, which the page's security policy blocks.
-  ".cm-lintRange-error": {
-    backgroundImage: "none",
-    textDecoration: "underline wavy var(--bad)",
-    textDecorationSkipInk: "none",
-  },
-  ".cm-lint-marker-error": {
-    content: "normal",
-    background: "radial-gradient(circle closest-side, var(--bad) 65%, transparent 70%)",
-  },
-});
 
 /**
  * The Code tab's editor. Give it a new `key` for another file. A new `text`
@@ -95,7 +77,7 @@ function editorExtensions({ path, label, changed }: Setup) {
     }
   });
   const named = EditorView.contentAttributes.of({ "aria-label": label });
-  return [basicSetup, language(path), lintGutter(), fill, named, listener];
+  return [basicSetup, language(path), lintGutter(), editorTheme, highlighting, named, listener];
 }
 
 /** The line scrolled to the middle with the cursor at its start, and the focus in the editor. */

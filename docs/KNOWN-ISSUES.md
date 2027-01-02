@@ -2270,8 +2270,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   is not known whether something was carried out (`packages/web/src/run/commands-view.tsx`), and the
   next key press begins at the top of the page. A fix would put the focus where the other screens put it
   when a button goes.
-- **The code editor stays light in dark mode.** The colours of its text are made for a light page
-  (`packages/web/src/task/code/draft-editor.tsx`). A fix would give it a second set of colours.
 - **Two things with one name look alike in the console.** What is picked is used by its ID, but its text
   is its name alone. Two tasks have one name once a version is live again that has an earlier task of
   that name; the task that a workflow starts, the filter of the runs, the tools to grant and the rows of
