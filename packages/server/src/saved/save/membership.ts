@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 
 import type { Digest, ObjectId, VersionId } from "../identity/ids.js";
-import type { Named } from "../link/members.js";
 
 import { encodeFields } from "./fields.js";
 
 /** A task as its set has it. The digest is `taskDigest`. */
-export interface SavedTask extends Named {
+export interface SavedTask {
+  readonly id: ObjectId;
   readonly version: VersionId;
   readonly digest: Digest;
 }
@@ -33,7 +33,7 @@ export const sortedById = <Member extends { readonly id: string }>(members: read
 /** Of the tasks and then the cases, each sorted by ID. Every member has as many fields, so none can pass for two. */
 export function membershipDigest({ tasks, cases }: SavedMembers) {
   const fields = [
-    ...sortedById(tasks).flatMap(({ id, version, name, digest }) => ["task", id, version, name, "", digest]),
+    ...sortedById(tasks).flatMap(({ id, version, digest }) => ["task", id, version, "", "", digest]),
     ...sortedById(cases).flatMap(({ id, version, name, taskId, digest }) => [
       "case",
       id,
@@ -44,6 +44,6 @@ export function membershipDigest({ tasks, cases }: SavedMembers) {
     ]),
   ];
   return createHash("sha256")
-    .update(encodeFields(["quasit saved membership 1", ...fields]))
+    .update(encodeFields(["quasit saved membership 2", ...fields]))
     .digest("hex") as Digest;
 }

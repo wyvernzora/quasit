@@ -94,4 +94,5 @@ export const isCurrent = ({ heads, context }: Selection, selected: Selection) =>
   heads.liveId === selected.heads.liveId &&
   heads.draftSeq === selected.heads.draftSeq &&
   heads.codeSeq === selected.heads.codeSeq &&
+  heads.labelSeq === selected.heads.labelSeq &&
   context.contextId === selected.context.contextId;

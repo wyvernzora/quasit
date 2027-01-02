@@ -70,8 +70,8 @@ withPostgres("the decision of a slot", (url, databaseName) => {
     expect(await decide(slotAt(), "available" in given ? { available: given.available } : {})).toEqual(decided);
     expect(await health()).toEqual({ source: false, target: given.isFailing });
     const events = "SELECT kind, reason, failed_task_id AS id, task, source, name FROM quasit_failure_event";
-    const { name, target } = scheduleFacts;
-    const refusal = { kind: "target_refusal", reason: "invalid", id: target.id, task: target.name, source: null, name };
+    const { name, targetId: id } = scheduleFacts;
+    const refusal = { kind: "target_refusal", reason: "invalid", id, task: "Tidy the files", source: null, name };
     expect((await pool.query(events)).rows).toEqual(given.decision.disposition === "refused" ? [refusal] : []);
     expect((await segments()).filter(one => (one as { id: string }).id === runId)).toEqual(
       isStarted ? [{ id: runId, phase: "queued", isOpen: true }] : [],

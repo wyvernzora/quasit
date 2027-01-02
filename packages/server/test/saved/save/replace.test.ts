@@ -4,8 +4,8 @@ import { decodeTask } from "../../../src/saved/save/authored.js";
 import { noMatch, overlappingMatches, saveBreakingCaller } from "../../support/saved/examples.js";
 import { observe, prepare, prepared, taskAt, version } from "../../support/saved/saving.js";
 
-const tasksOf = (tasks: readonly { taskId: string; versionId: string; name: string; source: string }[]) =>
-  tasks.map(({ taskId, versionId, name, source }) => ({ id: taskId, version: versionId, name, source }));
+const tasksOf = (tasks: readonly { taskId: string; versionId: string; source: string }[]) =>
+  tasks.map(({ taskId, versionId, source }) => ({ id: taskId, version: versionId, source }));
 
 it("replaces the only match with the text as it is written", async () => {
   const { given, request, expected } = saveBreakingCaller;

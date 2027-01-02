@@ -1,8 +1,9 @@
 import type { Identity } from "../changes/protected.js";
 import type { SaveCommand } from "../commands/accept.js";
 import type { Digest } from "../identity/ids.js";
+import type { LabelChange } from "../labels/labels.js";
 
-import { takenName } from "./collisions.js";
+import { takenCaseName } from "./collisions.js";
 import { snapshotIdOf } from "./derived-id.js";
 import { applyEdits } from "./edits.js";
 import { guardedIdentities } from "./guards.js";
@@ -10,6 +11,7 @@ import { membershipDigest } from "./membership.js";
 import type { Heads, Observed } from "./observed.js";
 import { failedPrecondition, type FailedPrecondition } from "./preconditions.js";
 import { ProposedDraft } from "./proposed.js";
+import { labelChanges, takenLabel } from "./taken-labels.js";
 import { type Versions, versionsOf } from "./versions.js";
 
 /** A whole draft that is ready to be stored, if by then `base` and `contextId` still are what they were. */
@@ -20,6 +22,8 @@ export interface PreparedSave extends Versions {
   /** Of the new snapshot, whose members are all of `members`. */
   readonly draftId: string;
   readonly membershipDigest: Digest;
+  /** What the command calls things, whether or not it makes another draft. */
+  readonly labels: readonly LabelChange[];
   /** Whether the draft has other members than before. */
   readonly isChanged: boolean;
   /** What no save after the `draftSeq` of the request may have touched, nor put back as it was. */
@@ -37,12 +41,14 @@ export type SavePreparation =
  */
 export function prepareSave(command: SaveCommand, observed: Observed): SavePreparation {
   const { request } = command;
-  const { heads, draft: before, live, context } = observed;
+  const { heads, draft: before, live, context, workflowSets } = observed;
   const proposed = new ProposedDraft(observed);
+  const relabelled = { before: observed.labels, after: proposed.labels };
   const failed =
     failedPrecondition(request, observed) ??
     applyEdits({ draft: proposed, live, command }) ??
-    takenName(proposed, before);
+    takenCaseName(proposed, before) ??
+    takenLabel({ ...relabelled, taskIds: proposed.taskIdsWith(live), workflowSets });
   if (failed) {
     return { state: "conflict", requestId: request.requestId, failed };
   }
@@ -56,6 +62,7 @@ export function prepareSave(command: SaveCommand, observed: Observed): SavePrepa
     contextId: context.contextId,
     draftId: snapshotIdOf(command.idSeed, digest),
     membershipDigest: digest,
+    labels: labelChanges(relabelled),
     isChanged: digest !== membershipDigest(before),
     guarded: guardedIdentities({ request, before, after: members }),
   };

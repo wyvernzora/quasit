@@ -21,7 +21,6 @@ export type Calls = Readonly<Record<string, readonly string[] | null>>;
 export function subjectParts(scope: SaveScope | ExplicitScope, calls: Calls = { a: [], b: [] }): CheckSubject {
   const tasks = Object.entries(calls).map(([name, called]) => ({
     id: id(name),
-    name: `task ${name}`,
     version: version(`${name}-v1`),
     digest,
     driver: "typescript",

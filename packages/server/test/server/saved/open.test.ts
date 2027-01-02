@@ -19,6 +19,7 @@ import { createTask } from "../../support/durable/saves.js";
 import { sessions } from "../../support/durable/sessions.js";
 import { fakeKey } from "../../support/fake-key.js";
 import { refusalOf, there } from "../../support/saved/api.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { changed, published, saved, started, startRequest } from "../../support/saved/commands.js";
 import { token } from "../../support/saved/operations.js";
 import { mailServer } from "../../support/saved/run-host.js";
@@ -98,7 +99,7 @@ it("saves, checks, publishes and runs tasks, and goes on with all of it once it 
   await changed(first.via, [mailAt(mail.url), token]);
   await mail.listed;
   const draft = await saved(first.via, [...tasks, recorded]);
-  const idOf = (name: string) => there(draft.tasks.find(task => task.name === name)).taskId;
+  const idOf = (name: string) => there(draft.tasks.find(({ taskId }) => taskId === taskIdOf(name))).taskId;
   const { caseId } = there(draft.cases[0]);
   const given = { root: idOf("letter"), may: { live: [], modelGrants: [] }, given: { caseId } };
   const test = { snapshotId: draft.draftId, ...given };
@@ -173,7 +174,7 @@ it("opens whatever is wrong with what is stored, and tells it", async () => {
   const { via, told, server, log } = await openedServer(url, { secretKey: fakeKey(8) });
   expect(server.runs.status).toBe("running");
   const [mailId, , notesId, spareId] = created;
-  const [letter] = draft.tasks.filter(({ name }) => name === "letter");
+  const [letter] = draft.tasks.filter(({ taskId }) => taskId === taskIdOf("letter"));
   await told({ level: "error", msg: "connection not built", connectionId: mailId });
   await told({ level: "error", msg: "tools not listed", connectionId: notesId, code: "unavailable" });
   await told({ level: "error", msg: "live task refused", taskId: there(letter).taskId });
@@ -207,7 +208,7 @@ it.each(failures)("has live tasks run again after a tool server failed $when", a
   await told({ level: "error", msg: "live task refused", code });
   mail.present.onList = () => Promise.resolve();
   await told({ level: "info", msg: "live tasks checked again" }, 40_000);
-  const { taskId } = there(draft.tasks.find(({ name }) => name === "letter"));
+  const { taskId } = there(draft.tasks.find(({ taskId }) => taskId === taskIdOf("letter")));
   const run = await started(via, { kind: "task", taskId, input: { to: "someone" } });
   expect(await endOf(url, run)).toMatchObject({ status: "SUCCESS" });
   expect(mail.calls).toHaveLength(1);

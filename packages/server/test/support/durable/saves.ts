@@ -13,10 +13,11 @@ import { saveDraft } from "../../../src/saved/save/save.js";
 import type { Saving } from "../../../src/saved/save/selection.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { initializeInstallation } from "../../../src/store/saved/bootstrap.js";
+import { presentSets } from "../../../src/store/saved/labels/store.js";
 import { requestIdOf } from "../../../src/store/saved/receipts/request-id.js";
 import { applySavedTables } from "../../../src/store/saved/tables.js";
 import type { PostgresOptions } from "../../../dist/store/open/postgres.js";
-import { byIds, type Installed } from "../saved/by-name.js";
+import { byIds, type Installed, nameOfTask } from "../saved/by-name.js";
 import { plainContract } from "../saved/contract.js";
 import { accept, key } from "../saved/saving.js";
 import { openPool, randomName } from "../store/database.js";
@@ -44,7 +45,7 @@ export function completed(outcome: SaveOutcome): Completed {
 const tables = [
   ...["quasit_task_version", "quasit_case_version", "quasit_snapshot", "quasit_snapshot_task"],
   ...["quasit_snapshot_case", "quasit_workspace", "quasit_draft_change", "quasit_draft_check"],
-  "quasit_command_receipt",
+  ...["quasit_command_receipt", "quasit_label"],
 ];
 
 /** Every row that a save can write, as text. */
@@ -121,7 +122,8 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
     const { rows } = await pool.query("SELECT extract(epoch FROM clock_timestamp())::float8 * 1000 AS now");
     const window = issueSaveWindow(key, { restoreEpoch, principal, now: (rows[0] as { now: number }).now });
     const requestId = requestIdOf(window, randomUUID());
-    const edits = byIds(sent.edits, present.installed);
+    const sets = new Set((await presentSets(pool)).map(({ setId }) => setId));
+    const edits = byIds(sent.edits, present.installed, sets);
     const request = { ...heads, restoreEpoch, requestId, versions: [], ...sent, edits };
     return accept(JSON.stringify(request, signedZero), { principal, installationId });
   }
@@ -144,10 +146,11 @@ export async function savedWorkspace(url: string, { openStores }: Pick<Decisions
       const { rows } = await pool.query(sql, [JSON.stringify(identity)]);
       return (rows as { draft_seq: string }[])[0]?.draft_seq;
     },
-    /** The names of the tasks and the owners of the cases in the draft. */
+    /** The names of the tasks without their sets, and the owners of the cases in the draft. */
     members: async () => {
-      const task = `SELECT name, version_id AS version FROM quasit_snapshot_task AS member
-        JOIN quasit_workspace AS head ON head.draft_snapshot = member.snapshot_id ORDER BY name`;
+      const task = `SELECT (SELECT name FROM quasit_label WHERE kind = 'task' AND id = member.task_id
+          ORDER BY seq DESC LIMIT 1) AS name, version_id AS version FROM quasit_snapshot_task AS member
+        JOIN quasit_workspace AS head ON head.draft_snapshot = member.snapshot_id ORDER BY 1`;
       const one = `SELECT member.case_id AS id, member.task_id AS "taskId" FROM quasit_snapshot_case AS member
         JOIN quasit_workspace AS head ON head.draft_snapshot = member.snapshot_id ORDER BY 1`;
       const tasks = (await pool.query(task)).rows as { name: string; version: string }[];
@@ -190,6 +193,6 @@ export const createTask = (name: string, source = "export default () => 1;\n", t
 /** Tasks with these names, created in one save, as originals under their names. */
 export async function createTasks(workspace: Pick<SavedWorkspace, "save">, names: readonly string[]) {
   const { result } = completed(await workspace.save({ edits: names.map(name => createTask(name)) }));
-  const originals = result.tasks.map(({ name, taskId, versionId }) => [name, { taskId, versionId }] as const);
+  const originals = result.tasks.map(({ taskId, versionId }) => [nameOfTask(taskId), { taskId, versionId }] as const);
   return Object.fromEntries(originals) as Record<string, { taskId: string; versionId: string }>;
 }

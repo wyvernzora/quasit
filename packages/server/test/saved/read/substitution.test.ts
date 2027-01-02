@@ -21,7 +21,7 @@ withPostgres("the source of a saved run", (url, databaseName) => {
     await workspace.server.save({ versions: [original], edits: [{ op: "renameTask", taskId: root, name: "renamed" }] });
     expect(await workspace.source(runId)).toMatchObject({
       state: "proven",
-      task: { selected: { name: "root" }, written: { name: "root", source } },
+      task: { selected: { name: "root" }, written: { source } },
       case: { written: { name: "one", inputText: '{"asked":1}' } },
     });
 

@@ -71,7 +71,7 @@ withPostgres("a prepared run that a timer or a poll decides on", (url, databaseN
     const runId = scheduledRunId(slot);
     const live = {
       ...{ schedule: new Cron("* * * * * *"), overlap: false },
-      facts: { name: "daily", target: { id: taskOf("greet"), name: "greet" } },
+      facts: { name: "daily", targetId: taskOf("greet") },
     };
     const decideWith = async (id: string) => {
       const prepared = await prepareStart(requesting, id, { kind: "schedule", workflowId, at });

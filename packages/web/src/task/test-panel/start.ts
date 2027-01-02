@@ -9,7 +9,6 @@ import { draft } from "../../saved/members.js";
 import { flush, isDraftShown, isPending, pendingPlaces } from "../../saved/pending.js";
 import { refreshWorkspace, workspace } from "../../saved/workspace.js";
 import { linkedNow } from "../../tasks/linked.js";
-import { entryOf } from "../../tasks/saved.js";
 import { toolList } from "../grant-tool/tools.js";
 
 import { type Asked, callPaths } from "./call-paths.js";
@@ -31,8 +30,7 @@ function typedTest(taskId: string, typed: Typed) {
   if (snapshotId === undefined || !task) {
     return undefined;
   }
-  const entries = [...linked.tasks.values()].map(each => entryOf(each, linked));
-  const { rows } = callPaths(task, { linked, entries, tools: toolList.snapshot().value, unbuilt: [] });
+  const { rows } = callPaths(task, { linked, tools: toolList.snapshot().value, unbuilt: [] });
   const plan = testPlan({ task, rows, typed, errors: 0, isStarting: false });
   return { snapshotId, versionId: task.versionId, plan };
 }

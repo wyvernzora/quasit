@@ -24,9 +24,8 @@ export interface TaskChangeRow extends Pick<ActivationRow, "activationId" | "sna
   /** Its number among all activations, as Postgres writes it. */
   readonly activationSeq: string;
   readonly message: string;
-  /** Null, as the name is, where it took the task away. */
+  /** Null where it took the task away. */
   readonly versionId: string | null;
-  readonly name: string | null;
 }
 
 /**
@@ -35,7 +34,7 @@ export interface TaskChangeRow extends Pick<ActivationRow, "activationId" | "sna
  */
 const readChanges = `SELECT made.id AS "activationId", made.seq AS "activationSeq", made.cause AS operation,
   made.activated_at AS "activatedAt", made.message, made.snapshot_id AS "snapshotId",
-  present.version_id AS "versionId", present.name
+  present.version_id AS "versionId"
 FROM quasit_activation AS made
 LEFT JOIN quasit_activation AS earlier ON earlier.seq = made.predecessor
 LEFT JOIN quasit_snapshot_task AS present ON present.snapshot_id = made.snapshot_id AND present.task_id = $3

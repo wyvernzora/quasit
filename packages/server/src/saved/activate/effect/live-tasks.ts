@@ -1,6 +1,7 @@
 import type { Queryable } from "../../../store/queryable.js";
 import { outcomeBytes, outcomeSizes, versionSizes } from "../../../store/saved/check/records.js";
 import { MissingRecords, readContents } from "../../../store/saved/draft/contents.js";
+import { taskNames } from "../../../store/saved/labels/store.js";
 import { type MemberRows, memberRows } from "../../../store/saved/validation/membership.js";
 import { storedTask } from "../../check/stored-task.js";
 import type { ObjectId } from "../../identity/ids.js";
@@ -12,6 +13,8 @@ type MemberRow = MemberRows["tasks"][number];
 
 /** A task of the live snapshot, as far as a workflow can reach it. */
 export interface LiveTask extends MemberRow {
+  /** What people are shown of it now, its set included. */
+  readonly name: string;
   /** Nothing for one that nobody reaches, and null for one that cannot be read. */
   readonly tools?: readonly LinkedBinding[] | null;
   /** What it takes and gives. Nothing for one that the settings do not name, and null for one that cannot be read. */
@@ -82,8 +85,8 @@ async function contractsOf(db: Queryable, tasks: readonly MemberRow[]) {
 
 /**
  * The tasks of a snapshot, with what they lead to for those that `roots` reach. It reads versions and products, so call
- * it before a decision. None of that ever changes but that a product can be added. A task that is gone is not there,
- * and one that is damaged is there as such, since what is not affected by it still has to be changed.
+ * it before a decision. Of that only the names can change, and a product can be added. A task that is gone is not
+ * there, and one that is damaged is there as such, since what is not affected by it still has to be changed.
  */
 export async function liveTasks(db: Queryable, snapshotId: string, roots: readonly string[]): Promise<LiveTasks> {
   const stored = await memberRows(db, snapshotId);
@@ -96,10 +99,12 @@ export async function liveTasks(db: Queryable, snapshotId: string, roots: readon
     db,
     [...new Set(roots)].flatMap(id => rows.get(id) ?? []),
   );
+  const names = await taskNames(db, [...rows.keys()]);
   const extended = stored.tasks.map((task): readonly [string, LiveTask] => {
     const tools = bindings.get(task.id);
     const contract = contracts.get(task.id);
-    return [task.id, { ...task, ...(tools !== undefined && { tools }), ...(contract !== undefined && { contract }) }];
+    const read = { ...(tools !== undefined && { tools }), ...(contract !== undefined && { contract }) };
+    return [task.id, { ...task, name: names.get(task.id) ?? task.id, ...read }];
   });
   return new Map(extended);
 }

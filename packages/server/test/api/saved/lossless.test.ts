@@ -32,7 +32,7 @@ it("carries every example unchanged, with decimal text for each sequence", async
     }
     return value;
   });
-  expect([...names].sort()).toEqual(["codeSeq", "draftSeq", "visibleSeq"]);
+  expect([...names].sort()).toEqual(["codeSeq", "draftSeq", "labelSeq", "visibleSeq"]);
   for (const sequence of sequences) {
     expect(sequence).toEqual(expect.stringMatching(/^(0|[1-9]\d*)$/));
   }

@@ -60,10 +60,8 @@ it.each<[string, Sent, string, string]>([
 
 it.each([
   ["b", "taken"],
-  ["a/b", "taken"],
   ["default", "taken"],
-  ["a/b/c", "refused"],
-  ["default/b", "refused"],
+  ["a/b", "refused"],
 ])("a task called %s is %s", async (name, outcome) => {
   for (const edit of [
     { ...create, name },

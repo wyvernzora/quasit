@@ -2,7 +2,6 @@ import type { JsonObject } from "@quasit/core";
 
 import { settingsConnections } from "../../../settings/sections/connections.js";
 import { validName } from "../../../settings/sections/workflows.js";
-import { isSetName } from "../../identity/names.js";
 
 import type { SavedConnection, SavedSettings, SavedWorkflow } from "./form.js";
 
@@ -10,8 +9,9 @@ import type { SavedConnection, SavedSettings, SavedWorkflow } from "./form.js";
 export interface SettingsFault {
   readonly code:
     | "workflow_name"
+    /** The set is not there. */
     | "workflow_set"
-    /** Another workflow has the name. */
+    /** Another workflow of the same set has the name, letter case aside. */
     | "workflow_name_taken"
     /** Its name, its driver, its address or its header is none that its driver or the server takes. */
     | "connection_refused"
@@ -41,21 +41,23 @@ const isAccepted = (connection: SavedConnection) =>
     () => false,
   );
 
-function workflowFault({ name, set }: SavedWorkflow, names: ReadonlySet<string>): SettingsFault["code"] | undefined {
-  if (!name.isWellFormed() || !validName(name)) {
-    return "workflow_name";
-  }
-  if (set !== null && !isSetName(set)) {
-    return "workflow_set";
-  }
-  return names.has(name) ? "workflow_name_taken" : undefined;
-}
-
-function workflowFaults(workflows: readonly SavedWorkflow[]): SettingsFault[] {
-  const names = new Set<string>();
+function workflowFaults(workflows: readonly SavedWorkflow[], sets: ReadonlySet<string>): SettingsFault[] {
+  const taken = new Set<string>();
+  const faultOf = ({ name, setId }: SavedWorkflow): SettingsFault["code"] | undefined => {
+    // Its set is written before it with a `/`.
+    if (!name.isWellFormed() || !validName(name) || name.includes("/")) {
+      return "workflow_name";
+    }
+    const isThere = setId !== null && sets.has(setId);
+    const key = JSON.stringify([isThere ? setId : null, name.toLowerCase()]);
+    if (taken.has(key)) {
+      return "workflow_name_taken";
+    }
+    taken.add(key);
+    return setId === null || isThere ? undefined : "workflow_set";
+  };
   return workflows.flatMap(workflow => {
-    const code = workflowFault(workflow, names);
-    names.add(workflow.name);
+    const code = faultOf(workflow);
     return code ? [{ code, kind: "workflow", id: workflow.id }] : [];
   });
 }
@@ -85,10 +87,10 @@ async function connectionFaults(connections: readonly SavedConnection[]): Promis
 }
 
 /**
- * What is wrong with settings whatever the tasks are. Nothing with a fault is ever stored. It asks no server and reads
- * no secret.
+ * What is wrong with settings whatever the tasks are, where there are sets of these IDs. It asks no server and reads no
+ * secret.
  */
-export const settingsFaults = async ({ workflows, connections }: SavedSettings): Promise<readonly SettingsFault[]> => [
-  ...workflowFaults(workflows),
-  ...(await connectionFaults(connections)),
-];
+export const settingsFaults = async (
+  { workflows, connections }: SavedSettings,
+  sets: ReadonlySet<string>,
+): Promise<readonly SettingsFault[]> => [...workflowFaults(workflows, sets), ...(await connectionFaults(connections))];

@@ -40,14 +40,13 @@ const tools: LinkedBinding[] = [
 
 it("saves what was written byte for byte, and tells each change of it apart", async () => {
   const task = {
-    name: "one",
     driver: "typescript" as const,
     source: awkward,
     options: ' {"b":1, "a":-0}\r\n',
     ...contract,
   };
   const edits = [
-    { op: "createTask", ...task },
+    { op: "createTask", name: "one", ...task },
     { op: "createCase", taskId: taskIdOf("one"), name: "signed zero", inputText },
   ] as const;
   const { newTasks, newCases, diagnostics } = await prepared({ edits }, observe({}));
@@ -79,14 +78,14 @@ it("saves what was written byte for byte, and tells each change of it apart", as
 });
 
 it("reads back every field of a task and of its tools, in their order", () => {
-  const task = { name: "one", driver: "inference" as const, source: "", options: "not JSON", ...contract, tools };
+  const task = { driver: "inference" as const, source: "", options: "not JSON", ...contract, tools };
   // Vitest's equality tells -0 from 0.
   expect(decodeTask(encodeTask(task))).toStrictEqual(task);
   expect(decodeTask(encodeTask(task)).tools.map(({ alias }) => alias)).toEqual(["b", "a", "c"]);
 });
 
-it("digests every decision about a task but its name, whose member has it", () => {
-  const task = { name: "one", driver: "typescript" as const, source: "ab", options: "c", ...contract, tools };
+it("digests every decision about a task", () => {
+  const task = { driver: "typescript" as const, source: "ab", options: "c", ...contract, tools };
   const [first, ...rest] = tools;
   const others = [
     { ...task, driver: "inference" as const },
@@ -96,14 +95,13 @@ it("digests every decision about a task but its name, whose member has it", () =
     { ...task, tools: tools.toReversed() },
   ];
   expect(new Set([task, ...others].map(taskDigest)).size).toBe(others.length + 1);
-  expect(taskDigest({ ...task, name: "two" })).toBe(taskDigest(task));
 });
 
 it("creates a task without a contract as one that is unfinished, and makes none up", async () => {
   const { newTasks } = await prepared({ edits: [{ op: "createTask", name: "one", source: "" }] }, observe({}));
   expect(newTasks.map(({ authored }) => decodeTask(authored))).toEqual([
     {
-      ...{ name: "one", driver: "typescript", source: "", options: "{}", tools: [] },
+      ...{ driver: "typescript", source: "", options: "{}", tools: [] },
       ...{ description: "", inputSchemaText: "", outputSchemaText: "", limitsText: "{}" },
     },
   ]);
@@ -163,7 +161,7 @@ it("digests every decision about a case", () => {
 });
 
 const tool = ["call", ["builtin", "k"], null, null];
-const written = ["quasit saved task 4", "one", "typescript", "", "{}", ...Object.values(plainContract)];
+const written = ["quasit saved task 5", "typescript", "", "{}", ...Object.values(plainContract)];
 
 it.each<[string, readonly string[]]>([
   ["another form", ["quasit saved task 1", ...written.slice(1)]],

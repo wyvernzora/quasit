@@ -13,10 +13,9 @@ export interface PreparerOptions {
 }
 
 /** The fields of a request and no others, with bytes that its caller cannot change while a process is replaced. */
-const ownRequest = ({ taskId, versionId, name, driver, ...stored }: PreparationRequest): PreparationRequest => ({
+const ownRequest = ({ taskId, versionId, driver, ...stored }: PreparationRequest): PreparationRequest => ({
   taskId,
   versionId,
-  name,
   driver,
   authoredDigest: stored.authoredDigest,
   abi: stored.abi,

@@ -17,9 +17,10 @@ export interface SetWorkflow {
   op: 'setWorkflow';
   /** Without it the workflow is a new one. */
   workflowId?: SavedId;
+  /** 1 to 100 characters without a `/`, a control character or white space at either end. No other workflow of the set has the name, letter case aside. */
   name: string;
-  /** The one set that the workflow is in, the default set without it. It is one name without a `/`, which starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters. */
-  set?: SavedId;
+  /** The set that the workflow is in, the default set without it. */
+  setId?: SavedId;
   enabled: boolean;
   taskId: SavedId;
   producer: WorkflowProducer;

@@ -10,7 +10,10 @@ const refusals = {
   /** An edit without the version it was made from. */
   unlisted: "The request to save edits something without the version that was seen",
   unconfirmed: "Confirm the removal: what was never published can be impossible to recover",
-  used_id: "The request to save creates a task with the ID of another",
+  used_id: "The request to save creates a task or a set with the ID of another",
+  unknown_task: "The request to save gives a label to a task that is not there",
+  unknown_set: "The request to save names a set that is not there",
+  set_not_empty: "The request to save deletes a set that something is in",
   ownerless: "The request to save leaves a case without its task",
   /** An integer in a pin beyond what a double holds exactly, which would be saved as a number near it. */
   inexact_number: "A pin has an integer that is too large to be kept exactly. Write it as a string",

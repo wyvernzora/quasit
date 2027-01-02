@@ -8,6 +8,7 @@ import type { Queryable } from "../../../src/store/queryable.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { completed, createTask } from "../../support/durable/saves.js";
 import { preparer } from "../../support/processes.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { preparationWorkspace } from "../../support/saved/preparations.js";
 import { reportOf, verdicts } from "../../support/saved/reports.js";
 import { objectOf } from "../../support/saved/selections.js";
@@ -129,7 +130,7 @@ withPostgres("a check of a stored selection", (url, databaseName) => {
     const { result } = completed(await workspace.save({ edits: [caller, callee, { ...callee, name: "c" }] }));
     const snapshotId = result.draftId;
     await workspace.prepareAll(snapshotId);
-    const versionOf = (name: string) => result.tasks.find(task => task.name === name)?.versionId;
+    const versionOf = (name: string) => result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.versionId;
     const subject = await storedSubject(workspace.pool, { snapshotId });
     const without = CheckGrant.forStoredSave({
       ...subject,
@@ -142,7 +143,8 @@ withPostgres("a check of a stored selection", (url, databaseName) => {
       versionOf("b"),
     ]);
     const report = await workspace.check({ snapshotId });
-    const verdictOf = (name: string) => verdicts(report)[String(result.tasks.find(task => task.name === name)?.taskId)];
+    const verdictOf = (name: string) =>
+      verdicts(report)[String(result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId)];
     expect(["a", "b", "c"].map(verdictOf)).toEqual(["blocked", "incomplete", "valid"]);
 
     await workspace.pool.query("DELETE FROM quasit_task_outcome WHERE version_id = $1", [versionOf("b")]);
@@ -151,6 +153,6 @@ withPostgres("a check of a stored selection", (url, databaseName) => {
 
     await workspace.pool.query("UPDATE quasit_task_version SET authored = 'none' WHERE id = $1", [versionOf("b")]);
     const calls = await storedCalls(workspace.pool, grant);
-    expect(subject.tasks.map(({ id: taskId }) => calls.get(taskId))).toEqual([subject.tasks[0]?.calls, null, []]);
+    expect(["a", "b", "c"].map(name => calls.get(taskIdOf(name)))).toEqual([[taskIdOf("b")], null, []]);
   });
 });

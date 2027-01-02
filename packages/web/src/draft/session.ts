@@ -1,6 +1,5 @@
-import type { SavedTask } from "@quasit/api/internal";
-
 import { commandOf } from "../saved/command.js";
+import type { NamedTask } from "../saved/members.js";
 import type { Store } from "../saved/store.js";
 import { workspace } from "../saved/workspace.js";
 
@@ -13,7 +12,7 @@ import { type TaskValues, withKeys } from "./task-values.js";
 /** Another history than any, for a page drawn before the workspace was read. */
 const noHeads: Heads = {
   ...{ installationId: "", restoreEpoch: "0", draftId: "", liveId: "" },
-  ...{ draftSeq: "0", codeSeq: "0", visibleSeq: "0" },
+  ...{ draftSeq: "0", codeSeq: "0", labelSeq: "0", visibleSeq: "0" },
 };
 
 /** The command that the saves of a task are sent as, for when nobody knows what came of one. */
@@ -22,7 +21,7 @@ export const saveCommandOf = (taskId: string) => commandOf("task/" + taskId);
 /** The edits of one task, which outlive its page until they are saved. */
 export interface Session extends Store<SessionState> {
   /** The task as it was when the session opened. */
-  readonly task: SavedTask;
+  readonly task: NamedTask;
   readonly edit: (changes: Partial<TaskValues>) => void;
   /** Have a field as it was before it was typed, be that on its way to the draft or not. */
   readonly takeBack: (key: keyof TaskValues) => void;
@@ -32,7 +31,7 @@ export interface Session extends Store<SessionState> {
   readonly keep: (whose: "mine" | "theirs") => void;
 }
 
-function createSession(task: SavedTask, heads: Heads): Session {
+function createSession(task: NamedTask, heads: Heads): Session {
   const saver = createSaver(task.taskId, () => edits);
   const edits: TaskEdits = createEdits(task, heads, saver);
   const { store, show, receive } = edits;
@@ -59,7 +58,7 @@ function createSession(task: SavedTask, heads: Heads): Session {
 const sessions = new Map<string, Session>();
 
 /** The one session of a task, which opens over the task as the page shows it. */
-export function sessionOf(task: SavedTask, heads = workspace.snapshot().value?.heads ?? noHeads): Session {
+export function sessionOf(task: NamedTask, heads = workspace.snapshot().value?.heads ?? noHeads): Session {
   const session = sessions.get(task.taskId) ?? createSession(task, heads);
   sessions.set(task.taskId, session);
   return session;

@@ -20,8 +20,10 @@ export interface SavedWorkflow {
   /** It stays the same whatever else of the workflow changes. */
   readonly id: string;
   readonly name: string;
-  /** The one set that it is in, or null for the default set. Nothing that it does goes by it. */
-  readonly set: string | null;
+  /**
+   * The one set that it is in, or null for the default set, as one that is gone is. Nothing that it does goes by it.
+   */
+  readonly setId: string | null;
   readonly enabled: boolean;
   /** The task it starts, by its ID. */
   readonly taskId: string;
@@ -76,7 +78,7 @@ export interface SettingsBytes {
 }
 
 /** Change it whenever the form of what `encodeSettings` writes changes, and go on to read the forms before it. */
-const formVersion = 1;
+const formVersion = 2;
 
 /** The most bytes that settings may have. They are read and compared whole for each change of them. */
 export const maxSettingsBytes = 1_048_576;
@@ -97,8 +99,8 @@ const producerText = (producer: SavedProducer): JsonObject =>
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
     : { kind: producer.kind, taskId: producer.taskId, everyMs: producer.everyMs, settings: producer.settings };
 
-const workflowText = ({ id, name, set, enabled, taskId, producer, input, overlap }: SavedWorkflow): JsonObject => ({
-  ...{ id, name, set, enabled, taskId },
+const workflowText = ({ id, name, setId, enabled, taskId, producer, input, overlap }: SavedWorkflow): JsonObject => ({
+  ...{ id, name, setId, enabled, taskId },
   ...{ producer: producerText(producer), input, overlap },
 });
 

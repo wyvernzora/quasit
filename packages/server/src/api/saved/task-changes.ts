@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 
 import type { TaskChange, TaskChangePage } from "@quasit/api/internal";
 
-import { type TaskChangeRow, taskChanges } from "../../store/saved/operations/activations.js";
+import { taskChanges } from "../../store/saved/operations/activations.js";
 import type { Asking } from "../guard.js";
 
 import { allowed, answer, refuse } from "./answer.js";
@@ -15,11 +15,6 @@ const pageSize = 50;
 const pathParameters = pathOf("listTaskChanges");
 const queryParameters = queryOf("listTaskChanges");
 
-const wireChange = ({ versionId, name, ...change }: TaskChangeRow): TaskChange => ({
-  ...change,
-  version: versionId === null || name === null ? null : { versionId, name },
-});
-
 export function taskChangeRoutes(app: Hono<Asking>, services: SavedServices): [string, string] {
   const path = "/v2/tasks/:taskId/history";
   app.get(path, allowed(services, services.mayRead), async c => {
@@ -31,7 +26,10 @@ export function taskChangeRoutes(app: Hono<Asking>, services: SavedServices): [s
     }
     const page = found.slice(0, pageSize);
     const next = found.length > page.length && page.at(-1)?.activationId;
-    return answer(c, { changes: page.map(wireChange), ...(next && { next }) } satisfies TaskChangePage);
+    return answer(c, {
+      changes: page.map((change): TaskChange => ({ ...change })),
+      ...(next && { next }),
+    } satisfies TaskChangePage);
   });
   return [path, "GET, HEAD"];
 }

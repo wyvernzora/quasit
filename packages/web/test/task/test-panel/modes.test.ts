@@ -8,8 +8,8 @@ import { byTarget, chainRows, entry, idOf, knownOf, rowsOf } from "../../support
 
 const rows = rowsOf("helpdesk/triage");
 const modesOf = (entries: Record<string, TestMode> = {}) => byTarget(entries);
-const row = (key: string, from: readonly CallPath[] = rows) =>
-  from.find(each => each.key === key) ?? expect.fail("No row " + key);
+const row = (path: string, from: readonly CallPath[] = rows) =>
+  from.find(each => each.path === path) ?? expect.fail("No row " + path);
 
 test("a task runs and a tool is refused until a mode is chosen; a task cannot be refused", () => {
   expect(modeOf(row("helpdesk/route"), modesOf())).toBe("live");
@@ -27,8 +27,8 @@ test("a row under a task that does not run is not reached, and says which task s
 
 test("a live tool says what it does for real, which one of the server's own does not", () => {
   const live = modesOf({ "kv/set": "live", "crm/update_contact": "live", "crm/find_contact": "live" });
-  const texts = ["kv/set", "crm/update_contact", "crm/find_contact"].map(key =>
-    rowText(row(key), { index: rowIndex(rows), modes: live }),
+  const texts = ["kv/set", "crm/update_contact", "crm/find_contact"].map(path =>
+    rowText(row(path), { index: rowIndex(rows), modes: live }),
   );
   expect(texts).toEqual([
     { text: "Live: uses storage of this test alone, which starts empty." },
@@ -46,7 +46,7 @@ test("a tool that is refused says what its call comes to, and what does not exis
   const linked = { tasks: new Map([[caller.taskId, caller]]), connections: [], builtins: [] };
   const missing = rowsOf("caller", knownOf([caller], { linked }), caller);
   const live = modesOf({ "crm/update_contact": "live" });
-  expect(missing.map(each => [each.key, rowText(each, { index: rowIndex(missing), modes: live })])).toEqual(
+  expect(missing.map(each => [each.path, rowText(each, { index: rowIndex(missing), modes: live })])).toEqual(
     ["update_contact of connection crm-id", "task id of helpdesk/gone"].map(name => [name, { text: "" }]),
   );
 });

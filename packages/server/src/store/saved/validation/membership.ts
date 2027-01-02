@@ -60,7 +60,7 @@ export interface MemberRows {
 const readDigest = `SELECT membership_digest AS "membershipDigest" FROM quasit_snapshot WHERE id = $1`;
 
 /** The ABI is empty for a driver that this server has none for, and so has no product of either. */
-const readTasks = `SELECT member.task_id AS id, member.name, member.version_id AS version,
+const readTasks = `SELECT member.task_id AS id, member.version_id AS version,
   saved.authored_digest AS digest, saved.driver, coalesce($2::jsonb ->> saved.driver, '') AS abi,
   outcome.product_digest AS product
 FROM quasit_snapshot_task AS member

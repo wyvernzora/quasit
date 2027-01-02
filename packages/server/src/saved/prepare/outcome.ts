@@ -11,7 +11,6 @@ import { maxProductBytes, type ProductBytes } from "./product.js";
 export interface PreparationRequest {
   readonly taskId: ObjectId;
   readonly versionId: VersionId;
-  readonly name: string;
   readonly driver: TaskText["driver"];
   /** `taskDigest` of what the author wrote. */
   readonly authoredDigest: Digest;

@@ -1,6 +1,7 @@
 import type { checkTest, SavedTask } from "@quasit/api/internal";
 
 import { targetKey } from "../../draft/task-values.js";
+import type { NamedTask } from "../../saved/members.js";
 import type { CallNode } from "../../tasks/may-call.js";
 import { grantsOf, type Known, readOnlyOf } from "../may-call/grants.js";
 
@@ -13,8 +14,10 @@ export type Root = Pick<SavedTask, "taskId" | "tools">;
 
 /** One way a run of a task can reach a target: the target's facts and where it sits under the task. */
 export interface CallPath {
-  /** The names from the task down to this one, joined by " › ", which names the row. */
+  /** What tells the row from every other: what is called from the task down to this one, by ID. */
   readonly key: string;
+  /** The same path in names, joined by " › ", for the reader. */
+  readonly path: string;
   /** What a mode and an answer are held by: the same for every row of one target, whatever it is called. */
   readonly id: string;
   readonly target: Target;
@@ -25,7 +28,7 @@ export interface CallPath {
   /** A task already above it on its path, drawn once more and not followed. */
   readonly loop: boolean;
   /** The task that it is, as the draft has it. */
-  readonly task?: SavedTask | undefined;
+  readonly task?: NamedTask | undefined;
   /** Whether the draft has no such task, or the settings no such connection. */
   readonly isMissing: boolean;
   /** A tool that is not known to only read, which counts as one that writes. */
@@ -47,6 +50,11 @@ const isMissing = ({ kind, id }: Target, { tasks, connections }: Known["linked"]
     ? !tasks.has(id)
     : kind === "connection" && connections?.some(each => each.connectionId === id) === false;
 
+const placeUnder = (parent: CallPath | undefined, id: string, name: string) =>
+  parent
+    ? { key: parent.key + id, path: parent.path + " › " + name, depth: parent.depth + 1, parent: parent.key }
+    : { key: id, path: name, depth: 0, parent: undefined };
+
 /**
  * Every path of what the task may call, depth first: a called task's own targets follow it, so a target that two tasks
  * may call is drawn under each. A task already above itself on its path is not followed. Tasks that call each other
@@ -64,8 +72,8 @@ export function callPaths(root: Root, known: Known): { readonly rows: readonly C
       const { target } = tool;
       const task = target.kind === "task" ? known.linked.tasks.get(target.id) : undefined;
       const row: CallPath = {
-        ...{ key: parent ? parent.key + " › " + node.target : node.target, id, target, node, task },
-        ...{ depth: parent ? parent.depth + 1 : 0, parent: parent?.key, loop: above.includes(target.id) },
+        ...placeUnder(parent, id, node.target),
+        ...{ id, target, node, task, loop: above.includes(target.id) },
         isMissing: isMissing(target, known.linked),
         writes: target.kind !== "task" && readOnlyOf(tool, known.tools) !== true,
       };

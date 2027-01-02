@@ -16,7 +16,7 @@ import { httpConnection, scheduledWorkflow, settingsOf } from "../../../support/
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex") as Digest;
 
 const polled = scheduledWorkflow("w2", "target", {
-  set: "mail",
+  setId: "mail",
   producer: { kind: "poll", taskId: "source", everyMs: 60_000, settings: { since: -0 } },
   input: { b: 1, a: [-0, 1.5] },
 });
@@ -46,7 +46,7 @@ it("writes the same bytes for the same settings in another order", () => {
   expect(digest).toBe(sha256(bytes));
   // Written out, since whatever is stored has these very bytes.
   expect(Buffer.from(encodeSettings(emptySettings).bytes).toString()).toBe(
-    '{"form":1,"workflows":[],"connections":[],"server":{"limits":{},"captureConversation":false,"maxSessions":null,"failureTaskId":null}}',
+    '{"form":2,"workflows":[],"connections":[],"server":{"limits":{},"captureConversation":false,"maxSessions":null,"failureTaskId":null}}',
   );
 });
 
@@ -58,7 +58,7 @@ it("refuses bytes of another digest, form or field without a word of them", () =
   const { bytes } = encodeSettings(settings);
   const text = Buffer.from(bytes).toString();
   const others = [
-    ...[text.replace('"form":1', '"form":2'), text.replace('"form":1', '"form":1,"more":1'), "{", "null"],
+    ...[text.replace('"form":2', '"form":1'), text.replace('"form":2', '"form":2,"more":1'), "{", "null"],
     text.replace('"captureConversation":true,', ""),
   ];
   const given = others.map(other => ({ bytes: Buffer.from(other), digest: sha256(Buffer.from(other)) }));

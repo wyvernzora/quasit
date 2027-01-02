@@ -341,10 +341,7 @@ test("a conflict shows each field that was typed as the two have it, and names t
   expect(html).not.toContain("Versions of Description");
 });
 
-test.each([
-  ["is taken back elsewhere", {}],
-  ["leaves the fields as they were", { name: "ops/renamed" }],
-])("what was typed is saved without another letter once a change %s", async (_, given) => {
+test("what was typed is saved without another letter once a change is taken back elsewhere", async () => {
   const { server, session, shown, sources } = await openedSession(savedTask());
   const { refreshWorkspace } = await import("../../src/saved/workspace.js");
   session.edit({ source: "B" });
@@ -352,7 +349,7 @@ test.each([
   await refreshWorkspace();
   await vi.advanceTimersByTimeAsync(2_000);
   expect([shown().isConflict, sources()]).toEqual([true, []]);
-  server.put(savedTask({ ...given, versionId: "t1-3" }));
+  server.put(savedTask({ versionId: "t1-3" }));
   await refreshWorkspace();
   await vi.advanceTimersByTimeAsync(2_000);
   expect([shown().isConflict, sources()]).toEqual([false, ["B"]]);

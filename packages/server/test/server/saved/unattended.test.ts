@@ -21,6 +21,7 @@ import type { Queryable } from "../../../dist/store/queryable.js";
 import { createTask } from "../../support/durable/saves.js";
 import { sessions } from "../../support/durable/sessions.js";
 import { refusalOf, there } from "../../support/saved/api.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { changed, published, saved, started } from "../../support/saved/commands.js";
 import { mailServer } from "../../support/saved/run-host.js";
 import { takingItems } from "../../support/saved/starting.js";
@@ -101,7 +102,7 @@ it("starts what is due, tells of each failure once and shows the runs, also once
   await mail.listed;
   const { tasks } = await saved(first.via, [timed, sending, notify, picky]);
   await published(first.via);
-  const idOf = (name: string) => there(tasks.find(task => task.name === name)).taskId;
+  const idOf = (name: string) => there(tasks.find(({ taskId }) => taskId === taskIdOf(name))).taskId;
   await changed(first.via, [everyMinute(idOf("timed")), withServer(idOf("notify"), true)]);
   const fail = (via: Sender) => started(via, { kind: "task", taskId: idOf("letter"), input: { fails: true } });
 

@@ -1,6 +1,6 @@
 import type { SavedTask } from "@quasit/api/internal";
 
-import type { Members } from "./members.js";
+import type { Members, NamedTask } from "./members.js";
 
 type Tasks = Members["tasks"];
 type Target = SavedTask["tools"][number]["target"];
@@ -20,7 +20,7 @@ export const usersOf = (tasks: Tasks, connectionId: string, tool?: string) =>
   );
 
 /** The task and every task that it reaches by its calls and theirs, each once. A set visits what is added meanwhile. */
-export function reachedFrom(tasks: Tasks, taskId: string): readonly SavedTask[] {
+export function reachedFrom(tasks: Tasks, taskId: string): readonly NamedTask[] {
   const reached = new Set([taskId]);
   for (const id of reached) {
     for (const { target } of tasks.get(id)?.tools ?? []) {

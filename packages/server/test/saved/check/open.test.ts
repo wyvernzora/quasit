@@ -13,6 +13,7 @@ import { readEvidence } from "../../../src/store/saved/validation/evidence.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { startedProcesses } from "../../support/processes.js";
+import { nameOfTask, taskIdOf } from "../../support/saved/by-name.js";
 import { askedTest, selectionOf } from "../../support/saved/checking.js";
 import { staying } from "../../support/saved/checks.js";
 import { openedWorkspace } from "../../support/saved/opened-checks.js";
@@ -56,7 +57,7 @@ export default async (_: object, { tools }: Context) => ({ next: (await tools.ca
 const plain = (name: string, value = "{}") => createTask(name, `export default () => (${value});\n`);
 
 const taskOf = ({ tasks }: SaveResult, name: string) => {
-  const { taskId = "", versionId = "" } = tasks.find(task => task.name === name) ?? {};
+  const { taskId = "", versionId = "" } = tasks.find(({ taskId }) => taskId === taskIdOf(name)) ?? {};
   return { taskId, versionId };
 };
 const edited = (original: ReturnType<typeof taskOf>, fields: object) => ({
@@ -101,7 +102,7 @@ withPostgres("the opened checks of saved versions", (url, databaseName) => {
     await workspace.settled();
     const feedback = await workspace.feedback();
     expect(feedback && verdicts(feedback.report)).toEqual(found);
-    expect(workspace.prepare.mock.calls.map(([{ name }]) => name).toSorted()).toEqual(["a", "b", "b"]);
+    expect(workspace.prepare.mock.calls.map(([{ taskId }]) => nameOfTask(taskId)).toSorted()).toEqual(["a", "b", "b"]);
     expect(await workspace.rowsOf(productOfCaller)).toEqual(before);
     expect(await workspace.evidence()).toHaveLength(1);
     expect(workspace.failures).toEqual([]);

@@ -3,12 +3,11 @@ import { codes, QuasitError } from "@quasit/core";
 import { digestOf } from "../../durable/admission/catalog.js";
 import type { LivePoll, Present } from "../../store/polls/live.js";
 import type { Queryable } from "../../store/queryable.js";
-import { readHeads } from "../../store/saved/draft/heads.js";
+import { readHeads, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
 import { heldRows } from "../../store/saved/operations/authorities.js";
 import type { AuthorityKey } from "../../store/saved/operations/generations.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
 import { declaresItems } from "../../triggers/source.js";
-import type { Situation } from "../activate/effect/situation.js";
 import { workflowState } from "../activate/effect/workflow.js";
 import { decodeSettings, type SavedProducer, type SavedWorkflow } from "../activate/settings/form.js";
 import { authorityKeys } from "../admit/access.js";
@@ -57,13 +56,10 @@ function refusedAsNone(error: unknown) {
   throw error;
 }
 
-function livePoll({ tasks }: Situation, workflow: PollingWorkflow, source: PolledSource): Polled["live"] {
+function livePoll(workflow: PollingWorkflow, source: PolledSource): Polled["live"] {
   const { name, enabled, overlap, taskId: targetId, producer } = workflow;
-  const sourceId = producer.taskId;
-  const nameOf = (id: string) => tasks.get(id)?.name ?? id;
   return {
-    ...{ sourceId, targetId, enabled, overlap },
-    names: { workflow: name, source: nameOf(sourceId), target: nameOf(targetId) },
+    ...{ sourceId: producer.taskId, targetId, name, enabled, overlap },
     evidence: evidenceOf(source.allowed.terms, source),
   };
 }
@@ -92,12 +88,14 @@ async function workedOut(admitting: Admitting, activationId: string, workflowId:
   const { reach, given } = workflowState(situation, workflow);
   return {
     source,
-    live: livePoll(situation, workflow, source),
+    live: livePoll(workflow, source),
     executed: [reach, given],
     counts: [root, taskId].flatMap(id => authorityKeys(situation, id)),
     needs: { authorities: found.terms.authorities, ...needsOf({ ...found, given: { workflow } }) },
   };
 }
+
+type Heads = Pick<WorkspaceHeads, "liveId" | "labelSeq">;
 
 /**
  * What a workflow that polls comes to, which is worked out ahead of a transaction, and in it only if something else is
@@ -105,13 +103,13 @@ async function workedOut(admitting: Admitting, activationId: string, workflowId:
  * the two tasks have, in the order in which whoever changes them does, and nothing else.
  */
 export function polledWorkflow(admitting: Admitting, workflowId: string) {
-  let known: { readonly activationId: string; readonly polled: Polled | undefined } | undefined;
-  const workOut = async (reads: Queryable, activationId: string) => {
-    known = { activationId, polled: await workedOut({ ...admitting, reads }, activationId, workflowId) };
+  let known: (Heads & { readonly polled: Polled | undefined }) | undefined;
+  const workOut = async (reads: Queryable, { liveId, labelSeq }: Heads) => {
+    known = { liveId, labelSeq, polled: await workedOut({ ...admitting, reads }, liveId, workflowId) };
     return known.polled;
   };
   const present: Present = async (session, { activationId }) => {
-    const polled = known?.activationId === activationId ? known.polled : await workOut(session, activationId);
+    const polled = known?.liveId === activationId ? known.polled : await workOut(session, await readHeads(session));
     if (!polled || !(await hasAccess(session, polled.needs))) {
       return undefined;
     }
@@ -121,9 +119,11 @@ export function polledWorkflow(admitting: Admitting, workflowId: string) {
   return {
     /** Work out what is live now. Call it before each transaction. */
     ahead: async () => {
-      const { liveId } = await readHeads(admitting.reads);
+      const heads = await readHeads(admitting.reads);
+      // A run of the source keeps what everything was called when it was admitted.
+      const isKnown = known?.liveId === heads.liveId && known.labelSeq === heads.labelSeq;
       // What was refused can be allowed by now without another activation, as by a secret that was set.
-      return known?.polled && known.activationId === liveId ? known.polled : workOut(admitting.reads, liveId);
+      return isKnown && known?.polled ? known.polled : workOut(admitting.reads, heads);
     },
     /** That of what the last transaction went by. */
     source: () => {

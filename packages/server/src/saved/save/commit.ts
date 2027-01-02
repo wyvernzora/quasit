@@ -1,8 +1,9 @@
 import type { Queryable } from "../../store/queryable.js";
 import { pendingCheck, requestCheck } from "../../store/saved/draft/check.js";
-import { selectDraft, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
+import { countLabels, selectDraft, type WorkspaceHeads } from "../../store/saved/draft/heads.js";
 import { draftStamps, stampChanges, type StampKeys } from "../../store/saved/draft/stamps.js";
 import { insertDraft } from "../../store/saved/draft/write.js";
+import { giveLabels } from "../../store/saved/labels/store.js";
 import { finishCommand, startCommand } from "../../store/saved/receipts/store.js";
 import type { SaveCommand } from "../commands/accept.js";
 
@@ -37,6 +38,20 @@ async function storeDraft(session: Queryable, { prepared, inserts, touched, cove
   return { heads, check: await requestCheck(session, { snapshotId: draftId, contextId, scope }) };
 }
 
+/** Give the labels of the command. Answers the heads after that. */
+async function storeLabels(
+  session: Queryable,
+  { prepared: { labels } }: ReadySave,
+  heads: WorkspaceHeads,
+  actor: string,
+) {
+  if (labels.length === 0) {
+    return heads;
+  }
+  await giveLabels(session, labels, { actor, codeSeq: heads.codeSeq });
+  return countLabels(session);
+}
+
 /** Once started, whatever fails has to reject, so that the receipt is rolled back with the rest. */
 async function carryOut(
   session: Queryable,
@@ -49,12 +64,13 @@ async function carryOut(
   if (started.status !== "started") {
     return settledOutcome(receipt, { heads, check: await pendingCheck(session) }, started);
   }
+  const { requestId, principal: actor } = receipt;
+  const labelled = await storeLabels(session, ready, heads, actor);
   const now = ready.prepared.isChanged
     ? await storeDraft(session, ready)
-    : { heads, check: await pendingCheck(session) };
+    : { heads: labelled, check: await pendingCheck(session) };
   await finishCommand(session, receipt, ready.resultBytes);
-  const { requestId, principal } = receipt;
-  return { state: "completed", requestId, actor: principal, result: ready.result, ...now };
+  return { state: "completed", requestId, actor, result: ready.result, ...now };
 }
 
 /**

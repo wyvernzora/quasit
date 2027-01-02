@@ -143,7 +143,7 @@ test("says which workflow the changes break and why, and has Publish off", async
 test("says nothing of which workflows run what changes, if none does anything else", async () => {
   const owned = { caseId: "k1", versionId: "1", taskId: "t1", name: "refund" };
   const cases = [{ caseId: "k1", before: null, after: owned, fields: [] }];
-  reviewServer({ view: viewOf({ changes: { tasks: [], cases, callers: [], unselected: [] } }) });
+  reviewServer({ view: viewOf({ changes: { tasks: [], cases, callers: [], unselected: [], names: [] } }) });
   const { reviewDraft, text } = await page();
   await ended(reviewDraft());
   expect(text()).toContain("Publish No workflow does anything else once this is published.");

@@ -19,6 +19,7 @@ import type { Queryable } from "../../../dist/store/queryable.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { refusalOf, there } from "../../support/saved/api.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { changed, commandId, published, saved } from "../../support/saved/commands.js";
 import { polledInstallation } from "../../support/saved/polling.js";
 import { takingItems } from "../../support/saved/starting.js";
@@ -67,7 +68,7 @@ async function watched(via: Sender, address: string) {
   await changed(via, [box]);
   const draft = await saved(via, tasks);
   await published(via);
-  const idOf = (name: string) => there(draft.tasks.find(task => task.name === name)).taskId;
+  const idOf = (name: string) => there(draft.tasks.find(({ taskId }) => taskId === taskIdOf(name))).taskId;
   const producer = { kind: "poll", taskId: idOf("watch"), everyMs: 1_000, settings: {} };
   await changed(via, [
     { op: "setWorkflow", name: "letters", enabled: true, taskId: idOf("handle"), producer },

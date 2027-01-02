@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { useSay } from "../../controls/toast.js";
 import { connectionHash } from "../../routes/hashes.js";
-import { connectionAt, settings } from "../../saved/settings.js";
+import { settings } from "../../saved/settings.js";
 import { goFrom } from "../../workflow/config/save.js";
 import { type SaveEnd, unsavedText } from "../../workflows/change/save-end.js";
 import { useFaultFocus, useFormCommand } from "../../workflows/change/use-form.js";
@@ -12,7 +12,7 @@ import { askTools, tools } from "../tools.js";
 import { addedText, listedText, savedText } from "../words.js";
 
 import { type ConnectionForm, emptyForm, formFields, formOf } from "./form.js";
-import { saveConnection } from "./save.js";
+import { type ConnectionEnd, saveConnection } from "./save.js";
 
 interface Ended {
   readonly name: string;
@@ -23,7 +23,7 @@ interface Ended {
 }
 
 /** The toasts of an end: what came of it, and for a connection just added whether its tools could be listed. */
-async function sayEnd(end: SaveEnd<LiveConnection>, { name, isNew, isOpen, say }: Ended) {
+async function sayEnd(end: ConnectionEnd, { name, isNew, isOpen, say }: Ended) {
   if (!end.isSaved) {
     if (!isOpen) {
       say(unsavedText(end, "connection " + name), "info");
@@ -36,8 +36,8 @@ async function sayEnd(end: SaveEnd<LiveConnection>, { name, isNew, isOpen, say }
   }
   await askTools();
   const now = settings.snapshot().value;
-  const added = now && connectionAt(name, now);
-  if (added) {
+  const added = now?.connections.find(({ connectionId }) => connectionId === end.createdId);
+  if (now && added) {
     const told = tools.snapshot();
     const count = toldOf(told, added.connectionId)?.tools.length ?? 0;
     say(listedText(name, connectionState(added, now, told), count));

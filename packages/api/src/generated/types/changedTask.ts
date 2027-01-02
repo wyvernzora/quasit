@@ -7,14 +7,13 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { ChangedFields } from './changedFields.js';
-import type { NamedVersion } from './namedVersion.js';
 import type { SavedId } from './savedId.js';
 
 export interface ChangedTask {
   taskId: SavedId;
   /** What is live, or null for a task that is new. */
-  before: NamedVersion | null;
+  before: SavedId | null;
   /** What the candidate has, or null for a task that is removed. */
-  after: NamedVersion | null;
+  after: SavedId | null;
   fields: ChangedFields;
 }

@@ -28,11 +28,11 @@ function accept(
 async function publishedTask(session: Client, settingsId: string) {
   const checked = (id: string, scope: string) => `('${id}', 'one task', '${settingsId}', '${scope}', 'checked', 1)`;
   await session.query(`
-    INSERT INTO quasit_task_version VALUES ('a1', 'task a', 'a', 'typescript', 'text of a', 'digest a1');
+    INSERT INTO quasit_task_version VALUES ('a1', 'task a', 'typescript', 'text of a', 'digest a1');
     INSERT INTO quasit_task_outcome (version_id, abi, authored_digest, diagnostic)
       VALUES ('a1', 'one', 'digest a1', 'text');
     INSERT INTO quasit_snapshot VALUES ('one task', 'digest');
-    INSERT INTO quasit_snapshot_task VALUES ('one task', 'task a', 'a1', 'a');
+    INSERT INTO quasit_snapshot_task VALUES ('one task', 'task a', 'a1');
     INSERT INTO quasit_validation VALUES ${checked("own", "full")}, ${checked("first", "full")},
       ${checked("second", "full")}, ${checked("test", "test")}`);
   await insertReview(session, "published", "own");

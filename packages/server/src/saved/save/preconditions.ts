@@ -21,7 +21,8 @@ export type FailedPrecondition =
       readonly expected: VersionId | null;
       readonly actual: VersionId | null;
     })
-  | { readonly precondition: "absentName"; readonly name: string; readonly actual: ObjectId }
+  /** Another task of the same set has the name, or another set has it, letter case aside. */
+  | { readonly precondition: "absentName" | "absentSetName"; readonly name: string; readonly actual: string }
   | {
       readonly precondition: "absentCaseName";
       readonly taskId: ObjectId;

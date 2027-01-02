@@ -17,7 +17,7 @@ export const modeChoices = (row: CallPath, recorded = false): readonly TestMode[
 export const modeOf = ({ id, target }: CallPath, modes: Modes): TestMode =>
   modes.get(id) ?? (target.kind === "task" ? "live" : "refused");
 
-/** The rows by their keys, which name them, so that a row's parent is found without scanning every row. */
+/** The rows by their keys, so that a row's parent is found without scanning every row. */
 export type RowIndex = ReadonlyMap<string, CallPath>;
 
 export const rowIndex = (rows: readonly CallPath[]): RowIndex => new Map(rows.map(row => [row.key, row]));

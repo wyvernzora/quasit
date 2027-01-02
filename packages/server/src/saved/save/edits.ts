@@ -1,26 +1,13 @@
 import { authoredFields, oversizedCaseField, oversizedField } from "../commands/bounds.js";
-import { SaveRefusal } from "../commands/refusal.js";
 import type { Edit, EditCase, EditTask, TaskText } from "../commands/request.js";
-import type { SaveCommand } from "../commands/accept.js";
 import type { ObjectId } from "../identity/ids.js";
 
 import type { CaseFields, TaskFields } from "./authored.js";
+import type { Batch, Handler } from "./handler.js";
+import { labelHandlers, labelNewTask } from "./label-edits.js";
 import { countMatches } from "./matches.js";
-import type { SavedMembers } from "./membership.js";
 import type { FailedPrecondition } from "./preconditions.js";
-import { present, type ProposedDraft } from "./proposed.js";
-
-interface Batch {
-  readonly draft: ProposedDraft;
-  readonly live: SavedMembers;
-  readonly command: SaveCommand;
-}
-
-type Handler<Op extends Edit["op"]> = (
-  edit: Extract<Edit, { op: Op }>,
-  batch: Batch,
-  index: number,
-) => FailedPrecondition | undefined;
+import { present } from "./proposed.js";
 
 /** Asked after each edit, so that none reads a text past the bound that another edit of the request made. */
 function oversized(fields: TaskFields | CaseFields, edit: number): FailedPrecondition | undefined {
@@ -66,12 +53,11 @@ function removeTask({ draft }: Batch, taskId: ObjectId, cases: readonly { readon
 }
 
 const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
+  ...labelHandlers,
   createTask(edit, batch, index) {
-    const { taskId, name, source } = edit;
-    if ([...batch.draft.tasks.keys(), ...batch.live.tasks.map(({ id }) => id)].includes(taskId)) {
-      throw new SaveRefusal("used_id", `/edits/${String(index)}/taskId`);
-    }
-    const fields = { ...unwritten, name, source, tools: [], ...editedFields(edit) };
+    const { taskId, name, setId = null, source } = edit;
+    labelNewTask(batch, taskId, { name, setId }, index);
+    const fields = { ...unwritten, source, tools: [], ...editedFields(edit) };
     return oversized(batch.draft.createTask(taskId, fields), index);
   },
   editTask(edit, { draft }, index) {
@@ -88,12 +74,6 @@ const handlers: { readonly [Op in Edit["op"]]: Handler<Op> } = {
       return { source: source.slice(0, start) + newText + source.slice(start + oldText.length) };
     });
     return matches === 1 ? oversized(edited, index) : { precondition: "oneMatch", taskId, edit: index, matches };
-  },
-  renameTask({ taskId, name }, { draft }, index) {
-    return oversized(
-      draft.editTask(taskId, () => ({ name })),
-      index,
-    );
   },
   deleteTask({ taskId, cases }, batch) {
     removeTask(batch, taskId, cases);

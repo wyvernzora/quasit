@@ -11,6 +11,7 @@ import type { SavedId } from './savedId.js';
 import type { SavedWorkspaceCapabilities } from './savedWorkspaceCapabilities.js';
 import type { SavedWorkspaceConnections } from './savedWorkspaceConnections.js';
 import type { SavedWorkspaceDraftCheck } from './savedWorkspaceDraftCheck.js';
+import type { SavedWorkspaceSetsItem } from './savedWorkspaceSetsItem.js';
 import type { WorkspaceHeads } from './workspaceHeads.js';
 
 export interface SavedWorkspace {
@@ -20,6 +21,8 @@ export interface SavedWorkspace {
   liveSnapshotId: SavedId;
   /** The version of the settings that is live. */
   settingsId: SavedId;
+  /** The sets that tasks and workflows can be in beside the default set, by their names. They are as of `labelSeq` or later. */
+  sets: SavedWorkspaceSetsItem[];
   /** What the reader may do now. Each operation decides again. */
   capabilities: SavedWorkspaceCapabilities;
   /** Whether the check that follows a save has ended for the Draft as it is now. It is `unchecked` where no check is under way and the last one was of something else. */

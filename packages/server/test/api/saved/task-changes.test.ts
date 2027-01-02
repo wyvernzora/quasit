@@ -51,7 +51,7 @@ withPostgres("the history of a saved task", (url, databaseName) => {
       return result.tasks[0]?.versionId ?? "";
     };
     await publish();
-    const second = await published({ taskId, versionId: first }, { op: "renameTask", name: "renamed" });
+    const second = await published({ taskId, versionId: first }, { op: "editTask", description: "Renamed" });
     const renamed = await liveNow();
     await published(there(other), { op: "editTask", description: "Another" });
     await published({ taskId, versionId: second }, { op: "deleteTask", cases: [], confirm: true });
@@ -73,16 +73,14 @@ withPostgres("the history of a saved task", (url, databaseName) => {
     const rest = await listTaskChanges(taskId, { after: there(page.next) }, { via });
     expect(rest).toEqual({ changes: [expect.anything(), expect.anything()] });
     const changes = [...page.changes, ...rest.changes];
-    const told = changes.slice(46).map(({ operation, message, version }) => [operation, message, version]);
-    const asRenamed = { versionId: second, name: "renamed" };
-    const asEdited = { versionId: third, name: "renamed" };
+    const told = changes.slice(46).map(({ operation, message, versionId }) => [operation, message, versionId]);
     expect(told).toEqual([
-      ["publication", "", asRenamed],
-      ["publication", "", asEdited],
-      ["rollback", "Back", asRenamed],
+      ["publication", "", second],
+      ["publication", "", third],
+      ["rollback", "Back", second],
       ["publication", "", null],
-      ["publication", "", asRenamed],
-      ["publication", "", { versionId: first, name: "one" }],
+      ["publication", "", second],
+      ["publication", "", first],
     ]);
     expect(changes[49]).toMatchObject(removed);
     const sequences = changes.map(({ activationSeq }) => Number(activationSeq));

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { SavedTask } from "@quasit/api/internal";
-
+import type { NamedTask } from "../../../src/saved/members.js";
 import type { Asked } from "../../../src/task/test-panel/call-paths.js";
 import type { Typed } from "../../../src/task/test-panel/run.js";
 import { refusal } from "../../support/saved-api.js";
@@ -77,7 +76,7 @@ function testServer(server: ReturnType<typeof draftServer>) {
 }
 
 /** The panel of the first of these tasks of a draft, with what the server is asked of its tests. */
-async function openedPanel(task: SavedTask, ...others: SavedTask[]) {
+async function openedPanel(task: NamedTask, ...others: NamedTask[]) {
   const server = draftServer(task, ...others);
   const { answers, next, ...told } = testServer(server);
   const { fetch } = globalThis;

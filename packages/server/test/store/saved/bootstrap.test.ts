@@ -10,7 +10,7 @@ import { contents, digests, initialize, inTransaction, savedTables } from "./fix
 
 /** One of each kind that shows that something was saved: its name, its table and its values. */
 const records = [
-  ["task version", "quasit_task_version", "('a1', 'task a', 'a', 'typescript', '', 'digest a1')"],
+  ["task version", "quasit_task_version", "('a1', 'task a', 'typescript', '', 'digest a1')"],
   ["case version", "quasit_case_version", "('x1', 'case x', 'task a', '', 'digest x1')"],
   ["snapshot", "quasit_snapshot", "('left', 'digest left')"],
   ["settings version", "quasit_settings_version", "('left', '', 'digest left')"],

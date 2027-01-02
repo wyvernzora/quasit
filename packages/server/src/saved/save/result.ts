@@ -12,7 +12,6 @@ const maxResultBytes = 16 * 1024 * 1024;
 export interface SavedTaskVersion {
   readonly taskId: ObjectId;
   readonly versionId: VersionId;
-  readonly name: string;
 }
 
 export interface SavedCaseVersion {
@@ -24,11 +23,11 @@ export interface SavedCaseVersion {
 
 /**
  * What one save did. It is kept in the receipt, so every retry gets the same, whatever was saved since. The draft and
- * the versions it names can be gone by then. It has nothing of what was written but the names.
+ * the versions it names can be gone by then. It has nothing of what was written but the names of cases.
  */
 export interface SaveResult {
   /** Change it whenever the form of a result changes, and go on to read the forms before it. */
-  readonly form: 1;
+  readonly form: 2;
   /** The draft as the save left it, also where the save changed nothing. */
   readonly draftId: string;
   /** Only what the save changed. */
@@ -47,9 +46,9 @@ export const saveResult = (
   { tasks, cases }: DraftDifference,
   { diagnostics, omittedDiagnostics }: Pick<SaveResult, "diagnostics" | "omittedDiagnostics">,
 ): SaveResult => ({
-  form: 1,
+  form: 2,
   draftId,
-  tasks: tasks.saved.map(({ id, version, name }) => ({ taskId: id, versionId: version, name })),
+  tasks: tasks.saved.map(({ id, version }) => ({ taskId: id, versionId: version })),
   cases: cases.saved.map(({ id, version, taskId, name }) => ({ caseId: id, versionId: version, taskId, name })),
   removedTasks: tasks.removed.map(({ id }) => id),
   removedCases: cases.removed.map(({ id }) => id),
@@ -63,7 +62,7 @@ export const encodeResult = (result: SaveResult): Uint8Array =>
 /** Throws for what is of another form. */
 export function decodeResult(bytes: Uint8Array): SaveResult {
   const stored = JSON.parse(Buffer.from(bytes).toString()) as SaveResult;
-  if ((stored.form as number) !== 1) {
+  if ((stored.form as number) !== 2) {
     throw new QuasitError(codes.internal, "The result of a save has another form");
   }
   return stored;

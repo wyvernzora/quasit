@@ -1,6 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
 import { createTask } from "../../packages/server/test/support/durable/saves.js";
+import { taskIdOf } from "../../packages/server/test/support/saved/by-name.js";
 import { changed, saved } from "../../packages/server/test/support/saved/commands.js";
 import { mailServer } from "../../packages/server/test/support/saved/run-host.js";
 import type { CaseTest } from "../../packages/web/src/cases/verdict.js";
@@ -52,7 +53,8 @@ async function openedTask() {
   ];
   const { tasks } = await saved(via, [ranking, { ...createTask("greet", sourceOf("sent"), tools), ...anyInput }]);
   const [greet, rank] = ["greet", "rank"].map(name => {
-    const { taskId, versionId } = tasks.find(task => task.name === name) ?? expect.fail("No task " + name);
+    const { taskId, versionId } =
+      tasks.find(({ taskId }) => taskId === taskIdOf(name)) ?? expect.fail("No task " + name);
     return { taskId, versionId };
   }) as [Seen, Seen];
   const { taskId } = greet;
@@ -140,7 +142,7 @@ test("a test is saved as a case, which is run, renamed, opened and deleted", { t
   const { createCase, deleteCase, renameCase } = await import("../../packages/web/src/cases/edits.js");
   const made = madeCase(told, answers);
   const late = "fault" in made ? expect.fail(made.fault) : made;
-  await saved(via, [{ op: "renameTask", taskId: rank.taskId, name: "ops/rank" }], [rank]);
+  await saved(via, [{ op: "renameTask", taskId: rank.taskId, name: "order" }]);
   lose("/v2/draft/saves");
   expect(await createCase(taskId, "late", late)).toBe("saved");
   expect(await createCase(taskId, "late", late)).toEqual({ refusal: "The task has a case with that name already." });

@@ -41,6 +41,7 @@ export const wireHeads = (heads: WorkspaceHeads): WireHeads => ({
   liveId: heads.liveId,
   draftSeq: String(heads.draftSeq),
   codeSeq: String(heads.codeSeq),
+  labelSeq: String(heads.labelSeq),
   visibleSeq: String(heads.visibleSeq),
 });
 

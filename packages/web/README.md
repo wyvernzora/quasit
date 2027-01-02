@@ -581,11 +581,10 @@ task cannot call any more is named in the box as left out.
 
 Under a test that succeeded, **Save test 1 as a case** asks for a name and saves a new case to the draft: the
 input, the output as what is expected, and the answer to each call. A task that ran in the test runs in the case
-too, so its own calls are answered and not itself. Each answer goes to its target by the name that this has at the
-moment of the save: a task is known by its ID, a tool by its name in the test. In place of the button it says why
-no case can be made: an input or output that the run does not tell, a tool that failed, two answers to one input, or
-a task that was answered for one input and ran for another. A save that would answer for something that the task
-cannot call any more is refused.
+too, so its own calls are answered and not itself. Each answer goes to the very target of the call, also if that
+was renamed after the test. In place of the button it says why no case can be made: an input or output that the run
+does not tell, a tool that failed, two answers to one input, or a task that was answered for one input and ran for
+another. A save that would answer for something that the task cannot call any more is refused.
 
 ### Saved cases
 

@@ -64,7 +64,7 @@ const inferenceOptions = '{"model":"a/b"}';
 function storedTask(name: string, given: GivenTask) {
   const { source = "export default () => ({});\n", driver = "typescript", tools = [], input, output } = given;
   const fields = {
-    ...{ name, driver, source, tools, ...plainContract },
+    ...{ driver, source, tools, ...plainContract },
     options: driver === "inference" ? inferenceOptions : "{}",
     ...(input && { inputSchemaText: JSON.stringify(input) }),
     ...(output && { outputSchemaText: JSON.stringify(output) }),
@@ -72,11 +72,11 @@ function storedTask(name: string, given: GivenTask) {
   const authored = encodeTask(fields);
   const digest = taskDigest(fields);
   const abi = preparationAbis[driver];
-  const request = { taskId: id(name), versionId: version(`${name}-v1`), name, driver, authoredDigest: digest, abi };
+  const request = { taskId: id(name), versionId: version(`${name}-v1`), driver, authoredDigest: digest, abi };
   const outcome = prepareTask({ ...request, authored }, taskFormats, preparationLimits);
   const product = outcome.state === "prepared" ? outcome : undefined;
   const diagnostic = outcome.state === "refused" ? Buffer.from(JSON.stringify(outcome.diagnostic)) : null;
-  const member = { id: id(name), name, version: request.versionId, digest, driver, abi };
+  const member = { id: id(name), version: request.versionId, digest, driver, abi };
   const calls = linksIn(authored, member)?.calls ?? null;
   const subject: SubjectTask = { ...member, product: product?.digest ?? null, calls };
   return { subject, record: { id: id(name), authored, product: product?.bytes ?? null, diagnostic } };

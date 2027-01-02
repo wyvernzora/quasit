@@ -28,7 +28,7 @@ export const offerHelp = (from: string) =>
 
 /** What of the run or the case has no answer to pin here. */
 export const leftText = (left: readonly string[]) =>
-  "Left out, since the task can call nothing of this name now, or more than one thing: " + left.join(", ") + ".";
+  "Left out, since the task cannot call it any more: " + left.join(", ") + ".";
 
 /** What becomes of a call with another input than those that were recorded. */
 function otherwiseText({ target, task }: CallPath) {

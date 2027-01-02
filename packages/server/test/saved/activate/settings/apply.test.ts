@@ -11,7 +11,10 @@ const settings = settingsOf({
   workflows: [scheduledWorkflow("w1", "report")],
   connections: [{ ...mail, id: mailId }],
 });
-const nothing: KnownState = { held: new Set(["token"]), workflowIds: new Set(), connectionIds: new Set() };
+const nothing: KnownState = {
+  ...{ held: new Set(["token"]), sets: new Set() },
+  ...{ workflowIds: new Set(), connectionIds: new Set() },
+};
 
 const apply = (changes: readonly OperationChange[], known: Partial<KnownState> = {}, from = settings) =>
   applyChanges(
@@ -34,7 +37,7 @@ test("the changes are made to what is there, and a new thing has the ID that was
   ]) as AppliedChanges;
   expect(applied.settings.workflows).toMatchObject([
     { id: "w1", enabled: false },
-    { id: "new1", name: "second", set: null, input: {}, overlap: false },
+    { id: "new1", name: "second", setId: null, input: {}, overlap: false },
   ]);
   expect(applied).toMatchObject({ settings: { connections: [] }, held: new Set(["other"]), deleted: ["token"] });
   expect(settings.workflows[0]?.enabled).toBe(true);

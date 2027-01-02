@@ -16,6 +16,7 @@ import { admissionOf, insertAdmission } from "../../../dist/store/saved/admitted
 import type { decisions } from "../durable/decisions.js";
 import { createTask } from "../durable/saves.js";
 
+import { taskIdOf } from "./by-name.js";
 import { askedTest, selectionOf } from "./checking.js";
 import { staying } from "./checks.js";
 import { openedWorkspace } from "./opened-checks.js";
@@ -53,7 +54,7 @@ interface Admitting {
 
 /** What is written by hand of a task, beside what the evidence has of it. */
 const selectedTask = ({ subject }: CheckEvidence, name: string, bindings: SelectedTask["bindings"]): SelectedTask => {
-  const member = subject.tasks.find(task => task.name === name);
+  const member = subject.tasks.find(({ id }) => id === taskIdOf(name));
   if (!member?.product) {
     throw new Error("Not a prepared task: " + name);
   }
@@ -78,8 +79,8 @@ export async function admittingWorkspace(
   const server = workspace.open(saving);
   const { result } = await server.save({ edits });
   await workspace.settled();
-  const taskOf = (name: string) => id(result.tasks.find(task => task.name === name)?.taskId ?? "");
-  const versionOf = (name: string) => result.tasks.find(task => task.name === name)?.versionId ?? "";
+  const taskOf = (name: string) => id(result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId ?? "");
+  const versionOf = (name: string) => result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.versionId ?? "";
   const root = taskOf("root");
   const prompted = taskOf("prompted");
   const unrelated = taskOf("unrelated");

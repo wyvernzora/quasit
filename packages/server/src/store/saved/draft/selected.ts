@@ -25,22 +25,21 @@ export async function hasSnapshot(db: Queryable, snapshotId: string) {
   return (await guarded(db.query("SELECT FROM quasit_snapshot WHERE id = $1", [snapshotId]))).rows.length > 0;
 }
 
-/** The ID of a case is no `ObjectId`, and the name of one is in its content. */
+/** The ID of a case is no `ObjectId`. */
 export type ListedMember =
   | { readonly kind: "case"; readonly id: string; readonly version: VersionId }
   | {
       readonly kind: "task";
       readonly id: ObjectId;
       readonly version: VersionId;
-      readonly name: string;
       readonly driver: TaskText["driver"];
     };
 
 /** In the order of the primary keys, which finds a page without the rest of the set. */
 const readPage = `SELECT * FROM (
-  (SELECT 'case' AS kind, case_id AS id, version_id AS version, NULL AS name, NULL AS driver
+  (SELECT 'case' AS kind, case_id AS id, version_id AS version, NULL AS driver
   FROM quasit_snapshot_case WHERE snapshot_id = $1 AND case_id > $2 ORDER BY case_id LIMIT $4)
-  UNION ALL SELECT 'task', member.task_id, member.version_id, member.name, saved.driver
+  UNION ALL SELECT 'task', member.task_id, member.version_id, saved.driver
   FROM (
     SELECT * FROM quasit_snapshot_task WHERE snapshot_id = $1 AND task_id > $3 ORDER BY task_id LIMIT $4
   ) AS member JOIN quasit_task_version AS saved ON saved.id = member.version_id

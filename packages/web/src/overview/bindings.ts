@@ -1,5 +1,7 @@
-import type { Starter, TaskRow } from "../tasks/entries.js";
-import { triggerWords, wordsText } from "../workflows/words.js";
+import type { NamedTask } from "../saved/members.js";
+import type { TaskRow } from "../tasks/entries.js";
+import { type LiveTasks, type LiveWorkflow, producerWords } from "../workflows/live/entries.js";
+import { wordsText } from "../workflows/words.js";
 
 /** How many boxes a group shows before it offers to show the rest. */
 export const boxLimit = 8;
@@ -12,14 +14,12 @@ export function cut<T>(items: readonly T[], all: boolean) {
   return { shown: items.slice(0, boxLimit), hidden: items.length - boxLimit };
 }
 
-const states: Readonly<Record<Starter["status"], string>> = { on: "", off: "Off, ", broken: "Broken, " };
-
 /**
  * How the overview describes a workflow that starts the task: its trigger in the workflows list's words, after its
  * state when it starts nothing.
  */
-export const starterText = ({ workflow, status }: Starter) =>
-  states[status] + wordsText(triggerWords(workflow.trigger));
+export const starterText = ({ enabled, producer }: LiveWorkflow, tasks: LiveTasks) =>
+  (enabled ? "" : "Off, ") + wordsText(producerWords(producer, tasks));
 
 const isObject = (value: unknown): value is object =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -41,7 +41,10 @@ export function inputText(input: Readonly<Record<string, unknown>> | undefined) 
 
 /** What starts a task on its overview: a workflow that starts it or polls it, the failure settings, or a caller. */
 export type Start =
-  { readonly workflow: Starter } | { readonly poller: Starter } | { readonly told: true } | { readonly caller: string };
+  | { readonly workflow: LiveWorkflow }
+  | { readonly poller: LiveWorkflow }
+  | { readonly told: true }
+  | { readonly caller: NamedTask };
 
 /**
  * What starts a task, from the facts of its row in the list, so the page and the list agree: a workflow that starts
@@ -49,7 +52,7 @@ export type Start =
  */
 export const starts = (row: TaskRow): Start[] => [
   ...row.starters
-    .filter(starter => !row.pollers.some(poller => poller.workflow.id === starter.workflow.id))
+    .filter(starter => !row.pollers.some(({ workflowId }) => workflowId === starter.workflowId))
     .map(workflow => ({ workflow })),
   ...row.pollers.map(poller => ({ poller })),
   ...(row.told ? [{ told: true as const }] : []),

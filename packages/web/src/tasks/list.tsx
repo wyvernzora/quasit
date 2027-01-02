@@ -88,7 +88,7 @@ function usageSelect(usage: Usage, setUsage: (usage: Usage) => void) {
 interface Props {
   /** The rows once the tasks are read. */
   readonly rows: readonly TaskRow[] | undefined;
-  /** What the draft makes of the tasks it changes, by name; none while it changes nothing. */
+  /** What the draft makes of the tasks it changes, by ID; none while it changes nothing. */
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
   /** The set the list is narrowed to, none for all tasks. */
   readonly set: string | undefined;

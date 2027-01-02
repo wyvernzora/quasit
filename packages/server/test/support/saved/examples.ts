@@ -12,25 +12,27 @@ export const observedAt = 1_800_000_000_000;
 
 const installation = { installationId: "i1", restoreEpoch: "1" } as const;
 
-// A save advances `draftSeq`, a publication `codeSeq`, and either of them `visibleSeq`.
+// A save advances `draftSeq`, a publication `codeSeq`, a label `labelSeq`, and each of them `visibleSeq`.
 const reviewed = {
   ...installation,
   draftId: "d41",
   liveId: "a40",
   draftSeq: "41",
   codeSeq: "41",
+  labelSeq: "0",
   visibleSeq: "41",
 } as const;
 const savedOnce = { ...reviewed, draftId: "d42", draftSeq: "42", visibleSeq: "42" } as const;
-const savedTwice = { ...reviewed, draftId: "d43", draftSeq: "43", visibleSeq: "43" } as const;
-const published = { ...savedTwice, liveId: "a44", codeSeq: "42", visibleSeq: "44" } as const;
+/** The second save created a task, and so gave it a name. */
+const savedTwice = { ...reviewed, draftId: "d43", draftSeq: "43", labelSeq: "1", visibleSeq: "44" } as const;
+const published = { ...savedTwice, liveId: "a44", codeSeq: "42", visibleSeq: "45" } as const;
 const publishedAgain = {
   ...published,
   draftId: "d45",
   liveId: "a46",
   draftSeq: "44",
   codeSeq: "43",
-  visibleSeq: "46",
+  visibleSeq: "47",
 } as const;
 
 /** What the sender of a save saw. A later `draftSeq` alone refuses nothing, a later `codeSeq` is a missed publication. */
@@ -51,7 +53,6 @@ const greet = {
   ...contract,
   taskId: "t1",
   versionId: "tv1",
-  name: "greet",
   description: "Says hello.\r\n",
   source: 'export default () => ({ text: "hahaha, hello" });\r\n',
 } as const;
@@ -59,7 +60,6 @@ const shout = {
   ...contract,
   taskId: "t2",
   versionId: "tv2",
-  name: "shout",
   description: "Greets loudly.",
   source: "export default async (_, { tools }) => ({ text: (await tools.greet({})).text.toUpperCase() });\n",
 } as const;
@@ -67,7 +67,6 @@ const count = {
   ...contract,
   taskId: "t3",
   versionId: "tv3",
-  name: "count",
   description: "Counts to three.",
   source: "export default () => ({ count: 3 });\n",
   outputSchemaText: '{ "type": "object", "properties": { "count": { "type": "integer" } } }',
@@ -84,7 +83,6 @@ const farewell = {
   ...contract,
   taskId: farewellId,
   versionId: "tv43",
-  name: "farewell",
   description: "Says goodbye.",
   source: "export default () => ({ text: 'bye' });\n",
   limitsText: '{ "maxToolCalls": 0 }',
@@ -319,7 +317,7 @@ export const publish = {
     state: "completed",
     requestId: "w43.n6",
     actor: "fake-publisher",
-    result: { reviewId: "v41", snapshotId: "d41", liveId: "a44", visibleSeq: "44" },
+    result: { reviewId: "v41", snapshotId: "d41", liveId: "a44", visibleSeq: "45" },
     heads: published,
   },
 } as const;

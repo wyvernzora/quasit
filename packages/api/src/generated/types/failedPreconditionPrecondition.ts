@@ -8,6 +8,6 @@
  */
 
 /**
- * A head, or the `version` of a member that is edited, or the one that is live. `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again.
+ * A head, or the `version` of a member that is edited, or the one that is live. `absentName`, `absentSetName` and `absentCaseName` are taken, the first within its set. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again.
  */
-export type FailedPreconditionPrecondition = 'draftSeq' | 'codeSeq' | 'draftId' | 'liveId' | 'ownerGeneration' | 'version' | 'liveVersion' | 'absentName' | 'absentCaseName' | 'caseInventory' | 'oneMatch' | 'textBytes' | 'unchanged';
+export type FailedPreconditionPrecondition = 'draftSeq' | 'codeSeq' | 'draftId' | 'liveId' | 'ownerGeneration' | 'version' | 'liveVersion' | 'absentName' | 'absentSetName' | 'absentCaseName' | 'caseInventory' | 'oneMatch' | 'textBytes' | 'unchanged';

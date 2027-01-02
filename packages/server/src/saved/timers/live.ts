@@ -9,20 +9,19 @@ export const againMs = 1_000;
 /** Bounds what a clock that was set, a process that slept or a change that nobody told of can cost. */
 const longestPauseMs = 10_000;
 
-/** The workflows of an activation, and the snapshot that has the tasks that they name. */
+/** The workflows of an activation. */
 export interface LiveWorkflows {
-  readonly snapshotId: string;
   readonly workflows: readonly SavedWorkflow[];
 }
 
 /** Keeps what it read last. What an activation selects never changes, so that is read again only for another one. */
-export function readPerActivation<Live>(read: (db: Queryable, live: LiveWorkflows) => Live | Promise<Live>) {
+export function readPerActivation<Live>(read: (live: LiveWorkflows) => Live) {
   let last: { readonly activationId: string; readonly live: Live } | undefined;
   return async (db: Queryable, activationId: string): Promise<Live> => {
     if (last?.activationId !== activationId) {
-      const { snapshotId, settingsId } = await activatedPair(db, activationId);
+      const { settingsId } = await activatedPair(db, activationId);
       const { workflows } = decodeSettings(await settingsRow(db, settingsId));
-      last = { activationId, live: await read(db, { snapshotId, workflows }) };
+      last = { activationId, live: read({ workflows }) };
     }
     return last.live;
   };

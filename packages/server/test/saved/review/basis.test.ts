@@ -39,8 +39,8 @@ const evidence = {
 /** A task t1 beside t2, which owns the case c1. */
 const snapshot = (taskDigest: string, caseDigest: string): Membership => ({
   tasks: [
-    { id: "t1", name: "one", digest: taskDigest },
-    { id: "t2", name: "two", digest: "a" },
+    { id: "t1", digest: taskDigest },
+    { id: "t2", digest: "a" },
   ],
   cases: [{ id: "c1", taskId: "t2", name: "first", digest: caseDigest }],
 });
@@ -105,9 +105,9 @@ it("refuses a review once a task that it read was edited, though the task's case
 
 it.each<[string, Identity]>([
   ["the first case of a changed task", ["case inventory", "t1"]],
-  ["a new thing under a name that was read as absent", ["task name", "absent"]],
+  ["a new thing under a name that was read as absent", ["case name", "t1", "absent"]],
 ])("refuses a review after a save of %s", (_, touched) => {
-  const review = publishing(taskEdited, [["task name", "absent"]]);
+  const review = publishing(taskEdited, [["case name", "t1", "absent"]]);
   expect(reviewEligibility(review, command(review, stamps(review, [touched, 42n])))).toEqual(refused("edited"));
 });
 
@@ -119,7 +119,7 @@ it("refuses a review once the whole draft was replaced after it", () => {
 });
 
 it("refuses to publish without a stamp for all that is protected", () => {
-  const review = publishing(taskEdited, [["task name", "absent"]]);
+  const review = publishing(taskEdited, [["case name", "t1", "absent"]]);
   const all = stamps(review);
   const withoutLast = { ...all, identities: all.identities.slice(0, -1) };
   expect(reviewEligibility(review, command(review, withoutLast))).toEqual(refused("missing stamp"));

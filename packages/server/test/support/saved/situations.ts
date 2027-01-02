@@ -20,7 +20,7 @@ export function liveTasksOf(given: Readonly<Record<string, GivenTask>>): LiveTas
         record?.product && product
           ? decodeProduct(record.product, { driver: driver as "typescript", abi, digest: product }).contract
           : undefined;
-      return [member.id, { ...member, tools, ...(contract && { contract }) }];
+      return [member.id, { ...member, name: member.id, tools, ...(contract && { contract }) }];
     }),
   );
 }

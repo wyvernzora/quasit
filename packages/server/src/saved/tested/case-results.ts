@@ -23,11 +23,10 @@ interface Candidate {
 }
 
 /** Whether the candidate has the task as the run was admitted with it, and this server would prepare it alike. */
-function hasTask({ tasks }: Candidate, { id, version, name, driver, authored, abi, product }: SelectedTask) {
+function hasTask({ tasks }: Candidate, { id, version, driver, authored, abi, product }: SelectedTask) {
   const member = tasks.get(id);
   return (
     member?.version === version &&
-    member.name === name &&
     member.digest === authored &&
     member.driver === driver &&
     member.abi === abi &&

@@ -16,7 +16,7 @@ export const namePart = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 
 export const partRule = "Use letters, digits, hyphens, underscores and dots, not starting with a dot.";
 
-/** The most characters that the server takes for a set, and for the name of a task with its set. */
+/** The most characters that the server takes for the name of a set, and for that of a task in it. */
 export const maxLength = 200;
 
 export const tooLong = (what: string) => what + " is too long. Use at most " + String(maxLength) + " characters.";

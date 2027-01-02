@@ -5,6 +5,7 @@ import { signedZero } from "../../durable/encode-json.js";
 import { versionSizes } from "../../store/saved/check/records.js";
 import { MissingRecords, readContents } from "../../store/saved/draft/contents.js";
 import { readMembers } from "../../store/saved/draft/members.js";
+import { taskNames } from "../../store/saved/labels/store.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { Identity } from "../changes/protected.js";
@@ -19,12 +20,9 @@ import type { SavedCase, SavedMembers, SavedTask } from "../save/membership.js";
 import type { Reviewing } from "./reviewing.js";
 import type { ReviewSelection } from "./stored.js";
 
-interface TaskSide {
+interface CaseSide {
   readonly name: string;
   readonly versionId: VersionId;
-}
-
-interface CaseSide extends TaskSide {
   readonly taskId: ObjectId;
 }
 
@@ -35,12 +33,18 @@ interface Changed<Side> {
   readonly fields: readonly string[];
 }
 
-export interface ChangedTask extends Changed<TaskSide> {
+/** Its sides are only versions, since a name is of none. */
+export interface ChangedTask extends Changed<VersionId> {
   readonly taskId: ObjectId;
 }
 
 export interface ChangedCase extends Changed<CaseSide> {
   readonly caseId: string;
+}
+
+export interface ReviewedName {
+  readonly taskId: string;
+  readonly name: string;
 }
 
 /** What becomes live with a candidate, in the order of the IDs. The texts are those of the versions that it names. */
@@ -51,6 +55,8 @@ export interface ReviewedChanges {
   readonly callers: readonly ObjectId[];
   /** The cases of changed tasks that the review does not ask for. Nothing is known of how they end. */
   readonly unselected: readonly string[];
+  /** What the changed tasks are called now. */
+  readonly names: readonly ReviewedName[];
 }
 
 /** The two sets that are compared, each whole, and what the tasks of the candidate call. */
@@ -80,13 +86,19 @@ export async function comparedMembers(
 }
 
 /** What is not the same on both sides, as `protectedIdentities` compares it. */
-function changedPairs<One extends SavedTask | SavedCase>(live: readonly One[], candidate: readonly One[]) {
+function changedPairs<One extends SavedTask | SavedCase>(
+  live: readonly One[],
+  candidate: readonly One[],
+  nameOf: (one: One) => string | undefined = () => undefined,
+) {
   const before = new Map(live.map(member => [member.id, member]));
   const after = new Map(candidate.map(member => [member.id, member]));
+  const isSame = (one?: One, other?: One) =>
+    one && other && one.digest === other.digest && nameOf(one) === nameOf(other);
   return [...new Set([...before.keys(), ...after.keys()])]
     .sort()
     .map(id => ({ id, before: before.get(id), after: after.get(id) }))
-    .filter(pair => pair.before?.digest !== pair.after?.digest || pair.before?.name !== pair.after?.name);
+    .filter(pair => !isSame(pair.before, pair.after));
 }
 
 type Pair = ReturnType<typeof changedPairs>[number];
@@ -127,9 +139,6 @@ const fieldDigests = (fields: object) =>
     ]),
   );
 
-const taskSide = (task: SavedTask | undefined): TaskSide | null =>
-  task ? { name: task.name, versionId: task.version } : null;
-
 const caseSide = (one: SavedCase | undefined): CaseSide | null =>
   one ? { name: one.name, versionId: one.version, taskId: one.taskId } : null;
 
@@ -140,14 +149,14 @@ export async function reviewedChanges(
   selectedCases: readonly string[],
 ): Promise<ReviewedChanges> {
   const tasks = changedPairs(live.tasks, candidate.tasks);
-  const cases = changedPairs(live.cases, candidate.cases);
+  const cases = changedPairs(live.cases, candidate.cases, ({ name }) => name);
   const taskFields = await changedFields(db, "quasit_task_version", tasks, decodeTask);
   const caseFields = await changedFields(db, "quasit_case_version", cases, decodeCase);
   const changed = new Set(tasks.map(({ id }) => id));
   const selected = new Set(selectedCases);
   return {
     tasks: tasks.map(({ id, before, after }) => ({
-      ...{ taskId: id as ObjectId, before: taskSide(before), after: taskSide(after) },
+      ...{ taskId: id as ObjectId, before: before?.version ?? null, after: after?.version ?? null },
       fields: taskFields.get(id) ?? [],
     })),
     cases: cases.map(({ id, before, after }) => ({
@@ -162,6 +171,7 @@ export async function reviewedChanges(
       .filter(({ id, taskId }) => changed.has(taskId) && !selected.has(id))
       .map(({ id }) => id)
       .sort(),
+    names: Array.from(await taskNames(db, [...changed]), ([taskId, name]) => ({ taskId, name })),
   };
 }
 

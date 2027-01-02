@@ -13,10 +13,7 @@ function changedSides<Member extends { readonly id: string; readonly version: st
   return [...before, ...after].filter(({ version }) => !kept.has(version));
 }
 
-const taskSides = ({ id, name }: SavedTask): Identity[] => [
-  ["task", id],
-  ["task name", name],
-];
+const taskSide = ({ id }: SavedTask): Identity => ["task", id];
 
 /** The owner too: what a case tests is its task. */
 const caseSides = ({ id, taskId, name }: SavedCase): Identity[] => [
@@ -59,7 +56,7 @@ export function guardedIdentities({ request, before, after }: Changes): readonly
   const identities = [
     ...namedIdentities(request),
     ...namedOwners(request, before),
-    ...changedSides(before.tasks, after.tasks).flatMap(taskSides),
+    ...changedSides(before.tasks, after.tasks).map(taskSide),
     ...changedSides(before.cases, after.cases).flatMap(caseSides),
     ...removedInventories(request),
   ];

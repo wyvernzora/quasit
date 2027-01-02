@@ -1,7 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import type { LiveSettings } from "@quasit/api/internal";
-
+import type { LiveSettings } from "../../../src/saved/settings.js";
 import type { WorkflowForm } from "../../../src/workflow/config/form.js";
 import { goFrom } from "../../../src/workflow/config/save.js";
 import { openedSettings, workflowOf } from "../../support/settings-api.js";
@@ -23,13 +22,14 @@ test("a save sends the whole workflow with what the form does not show as it is 
   server.now = { ...server.now, workflows: [{ ...nightly, overlap: true }] };
   await settings.refresh();
   expect(await save(form)).toMatchObject({ isSaved: true });
-  const { workflowId, ...typed } = { ...nightly, name: "weekly" };
-  expect(server.sent[0]?.changes).toEqual([{ op: "setWorkflow", workflowId, ...typed, overlap: true }]);
-  const { name, taskId, producer, input } = typed;
+  const { workflowId, setId, enabled, taskId, producer, input } = nightly;
+  const name = "weekly";
+  const seen = { workflowId, setId, enabled, overlap: true };
+  expect(server.sent[0]?.changes).toEqual([{ op: "setWorkflow", ...seen, name, taskId, producer, input }]);
   const fresh = { ...form, base: { name, set: null, taskId, producer, input } };
-  expect(await save({ ...fresh, set: "reports" }, true)).toMatchObject({ createdId: "new" });
+  expect(await save({ ...fresh, set: "Ops" }, true)).toMatchObject({ createdId: "new" });
   const created = { op: "setWorkflow", enabled: true, name, taskId, producer, input };
-  expect(server.sent[1]?.changes).toEqual([{ ...created, set: "reports" }]);
+  expect(server.sent[1]?.changes).toEqual([{ ...created, setId: "ops" }]);
   await save({ ...fresh, set: "Default" }, true);
   expect(server.sent[2]?.changes).toEqual([created]);
 });
@@ -45,7 +45,7 @@ test("a workflow that changed, is gone or was switched on meanwhile is not saved
   expect(await save(form)).toEqual({ errors: {}, conflict: { stored: theirs } });
   await become([{ ...nightly, name: "hourly" }]);
   expect(await save(form)).toMatchObject({ conflict: { stored: { name: "hourly" } } });
-  await become([{ ...nightly, set: null }]);
+  await become([workflowOf({ overlap: false, set: null })]);
   expect(await save(form)).toMatchObject({ conflict: { stored: { set: null } } });
   const { wordsOf } = await import("../../../src/workflow/config/footer.js");
   const sets = [nightly, { ...nightly, set: null }].map(each => new Map(wordsOf(each, undefined)).get("Set"));
@@ -60,9 +60,21 @@ test("a workflow that changed, is gone or was switched on meanwhile is not saved
   expect(await save(form)).toMatchObject({ isSaved: true });
 });
 
+test("a set that is not there is created first, and without it the workflow is not saved", async () => {
+  const { server, form, save } = await opened([nightly]);
+  expect(await save({ ...form, set: "reports" })).toMatchObject({ isSaved: true });
+  const [{ edits: [edit] } = { edits: [] }] = server.saves;
+  const setId = edit?.op === "createSet" ? edit.setId : undefined;
+  expect(edit).toEqual({ op: "createSet", setId: expect.any(String) as string, name: "reports" });
+  expect(server.sent[0]?.changes).toMatchObject([{ setId }]);
+  server.refused = true;
+  expect(await save({ ...form, set: "letters" })).toMatchObject({ refused: expect.any(String) as string });
+  expect(server.sent).toHaveLength(1);
+});
+
 test.each([
   ["name", { rejections: [{ code: "workflow_name_taken", kind: "workflow", id: "w2" }] }],
-  ["set", { reason: "malformed", pointer: "/changes/0/set" }],
+  ["set", { reason: "malformed", pointer: "/changes/0/setId" }],
   ["source", { rejections: [{ code: "unprepared_task", kind: "task", id: "claim", workflowId: "w1" }] }],
   ["task", { rejections: [{ code: "unprepared_task", kind: "task", id: "report", workflowId: "made", change: 0 }] }],
   ["with", { reason: "malformed", pointer: "/changes/0/producer/settings/queue" }],
@@ -88,7 +100,7 @@ test("a set with a longer name than the server takes is not sent", async () => {
   const end = await save({ ...form, set: "a".repeat(201) });
   expect(end.errors).toEqual({ set: "The name of the set is too long. Use at most 200 characters." });
   await save({ ...form, set: "a".repeat(200) });
-  expect(server.sent).toHaveLength(1);
+  expect(server.saves).toHaveLength(1);
 });
 
 test("a workflow is deleted only as it was shown", async () => {

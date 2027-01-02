@@ -56,10 +56,10 @@ it("replaces the one match with the literal text", () => {
 });
 
 it.each([
-  ["with a direct caller", saveBreakingCaller],
-  ["without a caller", saveBesideUnrelatedError],
-])("checks a changed task %s, and nothing else", (_, { given, expected }) => {
-  const [{ taskId, name }] = expected.result.tasks;
+  ["with a direct caller", saveBreakingCaller, "greet"],
+  ["without a caller", saveBesideUnrelatedError, "farewell"],
+])("checks a changed task %s, and nothing else", (_, { given, expected }, name) => {
+  const [{ taskId }] = expected.result.tasks;
   const callers = given.tasks.filter(({ source }) => source.includes(`tools.${name}(`));
   expect(expected.check.scope.taskIds).toEqual([taskId, ...callers.map(caller => caller.taskId)]);
 });
@@ -138,9 +138,9 @@ it("advances the sequence of the Draft on a save, and that of the code on a publ
   expect(sequences).toEqual([
     ["41", "41", "41"],
     ["42", "41", "42"],
-    ["43", "41", "43"],
-    ["43", "42", "44"],
-    ["44", "43", "46"],
+    ["43", "41", "44"],
+    ["43", "42", "45"],
+    ["44", "43", "47"],
   ]);
 });
 

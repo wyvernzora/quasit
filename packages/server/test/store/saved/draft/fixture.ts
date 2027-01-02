@@ -17,11 +17,11 @@ export async function draftTables(url: string) {
 export async function storeSnapshot(session: Client, id: string, given: Parameters<typeof observe>[0]) {
   const { draft, authored }: Observed = observe(given);
   await session.query("INSERT INTO quasit_snapshot VALUES ($1, $2)", [id, membershipDigest(draft)]);
-  for (const { id: taskId, version, name, digest } of draft.tasks) {
-    await session.query("INSERT INTO quasit_task_version VALUES ($1, $2, $3, 'typescript', $4, $5)", [
-      ...[version, taskId, name, authored.get(version), digest],
+  for (const { id: taskId, version, digest } of draft.tasks) {
+    await session.query("INSERT INTO quasit_task_version VALUES ($1, $2, 'typescript', $3, $4)", [
+      ...[version, taskId, authored.get(version), digest],
     ]);
-    await session.query("INSERT INTO quasit_snapshot_task VALUES ($1, $2, $3, $4)", [id, taskId, version, name]);
+    await session.query("INSERT INTO quasit_snapshot_task VALUES ($1, $2, $3)", [id, taskId, version]);
   }
   for (const { id: caseId, taskId, version, digest } of draft.cases) {
     const bytes = authored.get(version);

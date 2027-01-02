@@ -38,7 +38,7 @@ FROM quasit_activation`;
 export const admitMadeUp = (session: Queryable, runId: string) => session.query(insertAdmission, [runId]);
 
 /** What is kept of the workflow if its target is refused. */
-export const scheduleFacts = { name: "Tidy up", target: { id: "tidy", name: "Tidy the files" } };
+export const scheduleFacts = { name: "Tidy up", targetId: "tidy" };
 
 /**
  * The workspace of the tests of polls, whose workflow has a schedule for every minute without overlap. It is a second
@@ -53,8 +53,9 @@ export async function scheduledWorkspace(url: string, opening: Pick<ReturnType<t
     INSERT INTO test_clock VALUES (${String(noon + second)});
     CREATE FUNCTION clock_timestamp() RETURNS timestamptz LANGUAGE sql
     AS $$ SELECT timestamptz 'epoch' + ms * interval '1 millisecond' FROM test_clock $$`);
-  await pool.query(`INSERT INTO quasit_task_version VALUES ('tidy-v1', 'tidy', 'Tidy the files', 'typescript', '', '');
-    INSERT INTO quasit_snapshot_task SELECT id, 'tidy', 'tidy-v1', 'Tidy the files' FROM quasit_snapshot`);
+  await pool.query(`INSERT INTO quasit_task_version VALUES ('tidy-v1', 'tidy', 'typescript', '', '');
+    INSERT INTO quasit_snapshot_task SELECT id, 'tidy', 'tidy-v1' FROM quasit_snapshot;
+    INSERT INTO quasit_label (kind, id, name, actor, code_seq) VALUES ('task', 'tidy', 'Tidy the files', 'someone', 0)`);
   // Postgres looks in its own schema first unless the path names it.
   const onTestClock = (session: Client | PoolClient) =>
     session.query("SELECT set_config('search_path', current_schema() || ', pg_catalog', false)");

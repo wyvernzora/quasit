@@ -17,12 +17,10 @@ import { stored } from "../../support/saved/stored-task.js";
 interface Task extends TaskText {
   readonly taskId: string;
   readonly versionId: string;
-  readonly name: string;
 }
 
 /** What a read gives of a task beside the IDs. */
 const writtenOf = (task: Task) => ({
-  name: task.name,
   driver: task.driver,
   source: task.source,
   options: task.options,
@@ -35,7 +33,7 @@ const writtenOf = (task: Task) => ({
 const observedOf = (tasks: readonly Task[]) =>
   observe({
     tasks: tasks.map(task => ({
-      ...{ id: task.taskId, version: task.versionId, name: task.name, source: task.source, options: task.options },
+      ...{ id: task.taskId, version: task.versionId, source: task.source, options: task.options },
       contract: {
         description: task.description,
         inputSchemaText: task.inputSchemaText,

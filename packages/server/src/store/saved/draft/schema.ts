@@ -4,8 +4,8 @@ import type { Queryable } from "../../queryable.js";
  * When each thing in the draft last changed, and the one check of the draft that nobody has finished.
  *
  * The identity of a change is JSON text, `wholeDraft` or one that `stampChanges` writes. It is kept for a thing that is
- * gone and for a name that nothing has any more, since that is what a later command has to be told. The sequence is that
- * of the draft which the change made.
+ * gone and for the name of a case that none has any more, since that is what a later command has to be told. The
+ * sequence is that of the draft which the change made.
  *
  * The check is of the newest draft alone. What it covers includes the tasks of the checks it replaced. Null in both
  * lists stands for every task.

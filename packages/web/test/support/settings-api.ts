@@ -1,6 +1,8 @@
 import { expect, onTestFinished, vi } from "vitest";
 
-import type { LiveSettings, SettingsChangeRequest } from "@quasit/api/internal";
+import type { SaveRequest, SettingsChangeRequest } from "@quasit/api/internal";
+
+import type { LiveSettings } from "../../src/saved/settings.js";
 
 import { headsOf, refusal, savedApi, workspaceOf } from "./saved-api.js";
 
@@ -12,8 +14,9 @@ export const connectionOf = (given: Partial<LiveConnection> = {}): LiveConnectio
   ...{ auth: { header: "Authorization", secret: "mail", account: "me" }, ...given },
 });
 
-export const workflowOf = (given: Partial<LiveWorkflow> = {}): LiveWorkflow => ({
-  ...{ workflowId: "w1", name: "nightly", set: "ops", enabled: false, taskId: "report", input: {} },
+/** A workflow in the set of this name, which has the same ID. */
+export const workflowOf = ({ set = "ops", ...given }: Partial<LiveWorkflow> = {}): LiveWorkflow => ({
+  ...{ workflowId: "w1", name: "nightly", set, setId: set, enabled: false, taskId: "report", input: {} },
   ...{ producer: { kind: "schedule", cron: "@daily", timezone: "UTC" }, overlap: true, ...given },
 });
 
@@ -34,19 +37,28 @@ export const publishedTasks = (names: Readonly<Record<string, string>>): Answers
 });
 
 /**
- * A server whose settings a test changes as others do, and that answers a change by `answer` or as completed, with a
- * page that has read them, until the test is over.
+ * A server whose settings a test changes as others do, and that answers a change by `answer` or as completed, and a
+ * save as completed unless it is to be `refused`, with a page that has read them, until the test is over.
  */
 export async function openedSettings(
   given: Partial<LiveSettings>,
   answer?: () => Response | Promise<Response>,
   others: Answers = {},
 ) {
-  const server = { now: settingsOf(given), sent: [] as SettingsChangeRequest[] };
+  const server = {
+    now: settingsOf(given),
+    sent: [] as SettingsChangeRequest[],
+    saves: [] as SaveRequest[],
+    refused: false,
+  };
   savedApi({
     ...others,
     "/v2/workspace": () => Response.json(workspaceOf(server.now.heads)),
     "/v2/settings": () => Response.json(server.now),
+    "/v2/draft/saves": body => {
+      server.saves.push(JSON.parse(body) as SaveRequest);
+      return server.refused ? refusal(422, "malformed") : Response.json({ state: "completed", result: {} });
+    },
     "/v2/settings/changes": async body => {
       const request = JSON.parse(body) as SettingsChangeRequest;
       server.sent.push(request);

@@ -1,9 +1,7 @@
 import { expect, test } from "vitest";
 
-import type { SavedTask } from "@quasit/api/internal";
-
 import { type CaseTest, endingOf, resultWords } from "../../src/cases/verdict.js";
-import type { Members } from "../../src/saved/members.js";
+import type { Members, NamedTask } from "../../src/saved/members.js";
 import { savedCase, savedTask } from "../support/saved-draft.js";
 import { calledAs, toldRun } from "../support/told-runs.js";
 
@@ -24,7 +22,7 @@ const judged = (given: Partial<Judged["judged"]> = {}, versions?: Judged["versio
 
 const both = [savedTask({ taskId: "t1" }), savedTask({ taskId: "t2" })];
 
-const draftOf = (tasks: readonly SavedTask[], { versionId = "c1-1", snapshotId = "s1" } = {}): Members => ({
+const draftOf = (tasks: readonly NamedTask[], { versionId = "c1-1", snapshotId = "s1" } = {}): Members => ({
   snapshotId,
   tasks: new Map(tasks.map(task => [task.taskId, task])),
   cases: [savedCase({ versionId })],

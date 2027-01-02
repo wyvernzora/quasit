@@ -68,7 +68,7 @@ export function TaskTestPanel({ view, shown }: Props) {
 }
 
 /** What is typed in the panel, and the test that this makes of the task as it is typed. */
-function usePlanned({ session, values, linked, entries, faults: { found } }: TaskView) {
+function usePlanned({ session, values, linked, faults: { found } }: TaskView) {
   const { taskId } = session.task;
   const panel = useTestPlan(taskId);
   const source = useSource(taskId);
@@ -77,8 +77,8 @@ function usePlanned({ session, values, linked, entries, faults: { found } }: Tas
   const unbuilt = workspace.useSnapshot().value?.connections.unbuilt;
   // They change only with what they are read from, not with each key typed into the input.
   const paths = useMemo(
-    () => callPaths({ taskId, tools: [...values.tools] }, { linked, entries, tools, unbuilt: unbuilt ?? [] }),
-    [taskId, values.tools, linked, entries, tools, unbuilt],
+    () => callPaths({ taskId, tools: [...values.tools] }, { linked, tools, unbuilt: unbuilt ?? [] }),
+    [taskId, values.tools, linked, tools, unbuilt],
   );
   const { input, modes, mocks, allowances } = panel;
   const typed: Typed = { input, modes, mocks, allowances, source: source?.run };

@@ -1,8 +1,8 @@
-import type { LiveSettings, Rejection, SettingsChanged, SettingsChangeRequest } from "@quasit/api/internal";
+import type { Rejection, SettingsChanged, SettingsChangeRequest } from "@quasit/api/internal";
 
 import { ApiError } from "../../api/client.js";
 import { changeSettings, commandOf, type Settled } from "../../saved/command.js";
-import { settings } from "../../saved/settings.js";
+import { type LiveSettings, settings } from "../../saved/settings.js";
 import { createStore } from "../../saved/store.js";
 
 type Change = Pick<SettingsChangeRequest, "intent" | "changes">;
@@ -106,9 +106,14 @@ function takeTurn(action: string) {
  * Change one entry of the live settings, and read them again. One change goes on at a time, in the order in which they
  * were asked for. `changeOf` makes it from the settings as they are then, or nothing if the entry is no more as its
  * editor saw it. Where only something else changed meanwhile, it is asked again and the change is sent as another
- * command. Answers nothing, as the command does, while one of this action goes on or once it is given up.
+ * command. Answers nothing, as the command does, while one of this action goes on or once it is given up. What the
+ * change needs is made by `first`, without which nothing is changed.
  */
-export async function changeEntry(action: string, changeOf: Asked["changeOf"]) {
+export async function changeEntry(
+  action: string,
+  changeOf: Asked["changeOf"],
+  first?: () => Promise<Settled<unknown> | undefined>,
+): Promise<EntryChanged | undefined> {
   if (isChanging(action)) {
     return undefined;
   }
@@ -117,6 +122,10 @@ export async function changeEntry(action: string, changeOf: Asked["changeOf"]) {
   const { before, isPassed, end } = takeTurn(action);
   try {
     await before;
+    const made = await first?.();
+    if (first && made?.state !== "completed") {
+      return made;
+    }
     return await changed({ action, changeOf, seen, isPassed });
   } finally {
     end();

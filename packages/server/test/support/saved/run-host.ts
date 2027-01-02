@@ -19,6 +19,7 @@ import { model, modelKey } from "../durable/model-server.js";
 import { keyedInference, sendingTo } from "../durable/provider-client.js";
 import { completed as completedSave, createTask, principal as actor } from "../durable/saves.js";
 
+import { nameOfTask, taskIdOf } from "./by-name.js";
 import { mail, secretKey } from "./operations.js";
 import { id } from "./saving.js";
 import { epoch, startingWorkspace, type StartingWorkspace, takingItems } from "./starting.js";
@@ -165,8 +166,8 @@ export async function runningWorkspace(
   await installing({ op: "switchWorkflow", workflowId, enabled: false }, connection);
   const { result } = completedSave(await save({ edits: [...edits, ...own] }));
   await publish(await proven(undefined, result.draftId));
-  const taskIds = new Map(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
-  const versionOf = (name: string) => result.tasks.find(task => task.name === name)?.versionId ?? "";
+  const taskIds = new Map(result.tasks.map(({ taskId }) => [nameOfTask(taskId), id(taskId)]));
+  const versionOf = (name: string) => result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.versionId ?? "";
   const taskOf = (name: string) => taskIds.get(name) ?? workspace.taskOf(name);
   const cases = new Map(result.cases.map(({ name, caseId, versionId }) => [name, { caseId, versionId }]));
   const caseOf = (name: string) => cases.get(name) ?? { caseId: "", versionId: "" };

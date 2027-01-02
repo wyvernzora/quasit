@@ -32,7 +32,7 @@ withPostgres("what a run of saved tasks was made from", (url, databaseName) => {
     const one = { caseId: cases.one?.caseId ?? "", versionId: cases.one?.versionId ?? "" };
     const asked = { taskIds: ["round", "echo"].map(taskOf), caseIds: [] };
     const written = (await readSelection(asked, { via: workspace.via })).tasks;
-    const [round, echo] = ["round", "echo"].map(name => there(written.find(task => task.name === name)));
+    const [round, echo] = ["round", "echo"].map(name => there(written.find(({ taskId }) => taskId === taskOf(name))));
     const edits = [
       { op: "renameTask", taskId: taskOf("echo"), name: "parrot" },
       { op: "editTask", taskId: taskOf("round"), source: there(round).source + "// Since then.\n" },

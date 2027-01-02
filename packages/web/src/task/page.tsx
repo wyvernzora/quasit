@@ -1,7 +1,5 @@
 import { useState } from "react";
 
-import type { SavedTask } from "@quasit/api/internal";
-
 import { Tabs, TabsContent } from "../components/ui/tabs.js";
 import { Page } from "../controls/page-header.js";
 import { useFound } from "../draft/findings.js";
@@ -10,12 +8,11 @@ import { sessionOf } from "../draft/session.js";
 import { type Route, tabHash, type TaskTab } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { listRefreshMs, taskRunCount, useRunList } from "../runs/use-list.js";
-import type { Members } from "../saved/members.js";
+import type { Members, NamedTask } from "../saved/members.js";
 import { settings } from "../saved/settings.js";
-import type { Settings } from "../settings/document.js";
-import { type TaskEntry, taskRow } from "../tasks/entries.js";
+import { taskRow } from "../tasks/entries.js";
 import { TaskReads } from "../tasks/reads.js";
-import { entryOf, type Linked, markOf } from "../tasks/saved.js";
+import { type Linked, markOf } from "../tasks/saved.js";
 
 import { TaskCases, useTaskCases } from "./cases/tab.js";
 import { TaskCode } from "./code/view.js";
@@ -29,13 +26,8 @@ import { workflowsOf } from "./workflow-rows.js";
 import { TaskWorkflows } from "./workflows.js";
 
 interface Props {
-  readonly task: SavedTask;
-  /** The tasks as the draft has them, and the live settings once they are read. */
-  readonly listed: {
-    readonly entries: readonly TaskEntry[];
-    readonly linked: Linked;
-    readonly document: Settings | undefined;
-  };
+  readonly task: NamedTask;
+  readonly linked: Linked;
   readonly published: Members | undefined;
   /** Where the address points: the tab. */
   readonly at: Route;
@@ -44,9 +36,9 @@ interface Props {
 }
 
 /** One task's page: its header and its tabs, the tab in view being part of the address. */
-export function TaskPage({ task, listed, published, at, active }: Props) {
+export function TaskPage({ task, linked, published, at, active }: Props) {
   const tab = shownTab(at);
-  const view = useTaskView({ task, listed, published });
+  const view = useTaskView({ task, linked, published });
   const runs = usePageRuns(task.taskId, active, tab === "runs");
   const cases = useTaskCases(task.taskId);
   const started = settings.useSnapshot().value;
@@ -89,20 +81,19 @@ const shownTab = ({ tab = "overview" }: Route): TaskTab =>
   (["code", "test", "runs", "workflows"] as const).find(each => each === tab) ?? "overview";
 
 /** The task as it is typed here, over the tasks as the draft has them. */
-function useTaskView({ task, listed, published }: Pick<Props, "task" | "listed" | "published">): TaskView {
+function useTaskView({ task, linked, published }: Pick<Props, "task" | "linked" | "published">): TaskView {
   const session = sessionOf(task);
   const state = session.useSnapshot();
   const { edits } = state;
   const faults = useFound(task.taskId, state);
-  const { entries, linked, document } = listed;
+  const running = settings.useSnapshot().value;
   const values = edits.mine.values;
-  const entry = entryOf({ ...task, ...values, tools: [...values.tools] }, linked);
   return {
-    ...{ session, values, original: edits.original.values, entries, linked, faults },
-    row: taskRow(entry, entries, document, []),
+    ...{ session, values, original: edits.original.values, linked, faults },
+    row: taskRow({ ...task, ...values, tools: [...values.tools] }, linked.tasks, running),
     mark: markOf(task, published?.tasks),
     isLiveRead: published !== undefined,
-    areWorkflowsRead: document !== undefined,
+    areWorkflowsRead: running !== undefined,
   };
 }
 

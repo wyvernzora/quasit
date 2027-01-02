@@ -13,17 +13,17 @@ export interface Names {
   readonly connection: (connectionId: string) => string;
 }
 
-/** The names by what changes, which has the first say, and by what the page has read. */
-export function useNames(changes: Pick<ReviewView["changes"], "tasks" | "cases"> | undefined): Names {
+/** The names by what the review says, which has the first say, and by what the page has read. */
+export function useNames(changes: Pick<ReviewView["changes"], "cases" | "names"> | undefined): Names {
   const sets = [draft.useSnapshot().value, live.useSnapshot().value];
   const { workflows = [], connections = [] } = settings.useSnapshot().value ?? {};
-  const changed = new Map(changes?.tasks.map(({ taskId, before, after }) => [taskId, (after ?? before)?.name]));
   const cases = [
     ...(changes?.cases.map(({ before, after }) => after ?? before) ?? []),
     ...sets.flatMap(set => set?.cases ?? []),
   ];
+  const told = new Map(changes?.names.map(({ taskId, name }) => [taskId, name]));
   const task = (id: string) =>
-    changed.get(id) ?? sets.map(set => set?.tasks.get(id)?.name).find(name => name !== undefined) ?? id;
+    told.get(id) ?? sets.map(set => set?.tasks.get(id)?.name).find(name => name !== undefined) ?? id;
   return {
     task,
     case: id => {

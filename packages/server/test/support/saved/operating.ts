@@ -36,7 +36,7 @@ export const scheduledWorkflow = (
   taskId: string,
   given: Partial<Omit<SavedWorkflow, "id" | "taskId">> = {},
 ): SavedWorkflow => ({
-  ...{ id, name: `workflow ${id}`, set: null, enabled: true, taskId },
+  ...{ id, name: `workflow ${id}`, setId: null, enabled: true, taskId },
   producer: { kind: "schedule", cron: "0 8 * * *", timezone: "UTC" },
   ...{ input: {}, overlap: false },
   ...given,

@@ -9,7 +9,7 @@ import { inputNote, outputNote } from "./words.js";
 
 /** What the task takes and returns, each as the text of its schema, with who passes the one and reads the other. */
 export function TaskContract({ view }: { readonly view: TaskView }) {
-  const { callers } = view.row;
+  const callers = view.row.callers.map(({ name }) => name);
   return (
     <Panel role="region" aria-labelledby="contract-title" className="gap-3.5 border-node px-[18px] py-4">
       <div className="flex flex-wrap items-center gap-2.5">

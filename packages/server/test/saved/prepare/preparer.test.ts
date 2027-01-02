@@ -68,7 +68,6 @@ it("a stored version that is not what its set says is damaged, and no mistake of
   const cut = request.authored.slice(0, -1);
   const tasks = preparer();
   for (const change of [
-    { name: "two" },
     { driver: "inference", abi: preparationAbis.inference },
     { authoredDigest: other.authoredDigest },
     { authored: other.authored },

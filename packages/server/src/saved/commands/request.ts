@@ -77,19 +77,31 @@ interface WithCases {
   readonly cases: readonly CaseOriginal[];
 }
 
+/** Changes what people call a set or a task, or the set that a task is in. It touches no version. */
+export type LabelEdit =
+  /** The ID is of its author's choice, and one that no set has had. */
+  | { readonly op: "createSet"; readonly setId: string; readonly name: string }
+  | { readonly op: "renameSet"; readonly setId: string; readonly name: string }
+  | { readonly op: "deleteSet"; readonly setId: string }
+  | { readonly op: "renameTask"; readonly taskId: ObjectId; readonly name: string }
+  /** Null for the default set. */
+  | { readonly op: "moveTask"; readonly taskId: ObjectId; readonly setId: string | null };
+
 export type Edit =
+  | LabelEdit
   | (Pick<TaskText, "source"> &
       Partial<TaskText> & {
         readonly op: "createTask";
         /** Of its author's choice, and one that no task has had. */
         readonly taskId: ObjectId;
         readonly name: string;
+        /** Without one it is in the default set. */
+        readonly setId?: string;
         readonly tools?: readonly LinkedBinding[];
       })
   | EditTask
   /** Puts `newText`, as it is written, in place of the only `oldText` in the source. */
   | { readonly op: "replace"; readonly taskId: ObjectId; readonly oldText: string; readonly newText: string }
-  | { readonly op: "renameTask"; readonly taskId: ObjectId; readonly name: string }
   | (Removal & WithCases & { readonly op: "deleteTask" })
   | (ToLive & WithCases & { readonly op: "discardTask" })
   | (Pick<CaseText, "inputText"> & {
@@ -112,14 +124,21 @@ export type Discard = Extract<Edit, { readonly op: "discardTask" | "discardCase"
 
 export const isDiscard = (edit: Edit): edit is Discard => edit.op === "discardTask" || edit.op === "discardCase";
 
-/** Edits of the draft, with what their author saw. Each sequence is decimal text that a `bigint` column can hold. */
+const labelOps: ReadonlySet<Edit["op"]> = new Set(["createSet", "renameSet", "deleteSet", "renameTask", "moveTask"]);
+
+export const isLabelEdit = (edit: Edit): edit is LabelEdit => labelOps.has(edit.op);
+
+/**
+ * Edits of the draft and of labels, with what their author saw. Each sequence is decimal text that a `bigint` column
+ * can hold.
+ */
 export interface SaveRequest {
   readonly installationId: string;
   readonly restoreEpoch: string;
   readonly requestId: string;
   readonly draftSeq: string;
   readonly codeSeq: string;
-  /** Of each member that is edited. */
+  /** Of each member that is edited. A label has no version. */
   readonly versions: readonly Original[];
   readonly edits: readonly Edit[];
 }

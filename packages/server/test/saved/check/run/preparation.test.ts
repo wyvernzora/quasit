@@ -5,6 +5,7 @@ import type { Queryable } from "../../../../src/store/queryable.js";
 import { collectSnapshots } from "../../../../src/store/saved/collect.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask } from "../../../support/durable/saves.js";
+import { nameOfTask, taskIdOf } from "../../../support/saved/by-name.js";
 import { askedTest, selectionOf } from "../../../support/saved/checking.js";
 import { checkedAs, checker, checkWorkspace, staying } from "../../../support/saved/checks.js";
 import type { CheckSubject } from "../../../../src/saved/check/subject.js";
@@ -32,23 +33,25 @@ withPostgres("the tasks of a check", (url, databaseName) => {
       },
       { preparation: workspace.coordinator(prepare) },
     );
-    const taskOf = (name: string) => id(result.tasks.find(task => task.name === name)?.taskId ?? "");
+    const taskOf = (name: string) => id(result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId ?? "");
     return { workspace, checks, requests, subjects, taskOf, versions, snapshotId: result.draftId };
   }
 
   const products = (subject: CheckSubject | undefined) =>
-    Object.fromEntries((subject?.tasks ?? []).map(({ name, product }) => [name, product]));
+    Object.fromEntries((subject?.tasks ?? []).map(({ id, product }) => [nameOfTask(id), product]));
 
   it("are prepared as far as its scope reaches, and it is of what they came to", async () => {
     const { workspace, checks, requests, subjects, taskOf, snapshotId } = await checking();
     const ask = (scope?: Parameters<typeof selectionOf>[2]) =>
       checks.selections.check(selectionOf("ann", snapshotId, scope), staying());
     expect(await ask(askedTest(taskOf("a")))).toMatchObject({ state: "checked" });
-    expect(requests.map(({ name }) => name).toSorted()).toEqual(["a", "b"]);
-    const digests = Object.fromEntries(requests.map(request => [request.name, productOf(request).digest]));
+    expect(requests.map(({ taskId }) => nameOfTask(taskId)).toSorted()).toEqual(["a", "b"]);
+    const digests = Object.fromEntries(
+      requests.map(request => [nameOfTask(request.taskId), productOf(request).digest]),
+    );
     expect(products(subjects[0])).toEqual({ ...digests, c: null });
     expect(await ask()).toMatchObject({ state: "checked" });
-    expect(requests.map(({ name }) => name).slice(2)).toEqual(["c"]);
+    expect(requests.map(({ taskId }) => nameOfTask(taskId)).slice(2)).toEqual(["c"]);
     expect(Object.values(products(subjects[1]))).not.toContain(null);
     expect(await workspace.evidence()).toHaveLength(2);
   });
@@ -57,7 +60,7 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     const { checks, subjects, snapshotId } = await checking(request => {
       const subject = { kind: "task", taskId: request.taskId, field: "source" } as const;
       const diagnostic = { subject, code: "syntax", message: "It does not parse" };
-      return request.name === "b" ? { state: "refused", diagnostic } : productOf(request);
+      return nameOfTask(request.taskId) === "b" ? { state: "refused", diagnostic } : productOf(request);
     });
     await checks.selections.check(selectionOf("ann", snapshotId), staying());
     expect(products(subjects[0])).toMatchObject({ a: expect.any(String) as string, b: null });
@@ -68,12 +71,12 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     ["busy", { state: "busy" }],
   ])("keep it from being made if nothing is known of one, as after %s", async (reason, outcome) => {
     const { workspace, checks, requests, subjects, snapshotId } = await checking(request =>
-      request.name === "b" ? outcome : productOf(request),
+      nameOfTask(request.taskId) === "b" ? outcome : productOf(request),
     );
     await checks.draft.wake();
     await checks.selections.check(selectionOf("ann", snapshotId), staying());
     expect(workspace.failures).toMatchObject([{ reason }, { name: "CheckUnavailable" }]);
-    expect(new Set(requests.map(({ name }) => name))).toEqual(new Set(["a", "b", "c"]));
+    expect(new Set(requests.map(({ taskId }) => nameOfTask(taskId)))).toEqual(new Set(["a", "b", "c"]));
     expect(subjects).toEqual([]);
     expect(await workspace.checkAttempts()).toEqual([]);
     expect(await workspace.evidence()).toEqual([]);
@@ -98,7 +101,7 @@ withPostgres("the tasks of a check", (url, databaseName) => {
     };
     const prepare = async (request: PreparationRequest) => {
       requests.push(request);
-      await (when === "prepared" && request.name === "b" && replace());
+      await (when === "prepared" && nameOfTask(request.taskId) === "b" && replace());
       return productOf(request);
     };
     const { draft } = workspace.checks(checker(), { reads: { query }, preparation: coordinator(prepare) });

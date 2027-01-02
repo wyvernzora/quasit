@@ -25,6 +25,7 @@ import { builtRing } from "../durable/built-ring.js";
 import type { decisions } from "../durable/decisions.js";
 import { createTask } from "../durable/saves.js";
 
+import { taskIdOf } from "./by-name.js";
 import { checker, staying } from "./checks.js";
 import { completed, madeBy, mail, operationsOn, token } from "./operations.js";
 import { published } from "./publishing.js";
@@ -110,7 +111,7 @@ export async function recheckWorkspace(
     { ...createTask("prompted", "Answer kindly.\n"), driver: "inference", options: '{"model":"a/b"}' },
     createTask("alone", plain),
   );
-  const taskOf = (name: string) => objectId(tasks.find(task => task.name === name)?.taskId ?? "");
+  const taskOf = (name: string) => objectId(tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId ?? "");
   const callerId = taskOf("caller");
   const first = await makeLive({}, firstCheck?.(callerId, objectId(mailId)));
 

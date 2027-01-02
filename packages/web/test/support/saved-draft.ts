@@ -1,8 +1,10 @@
-import type { SavedCase, SavedTask, SaveRequest, WorkspaceHeads } from "@quasit/api/internal";
+import type { SavedCase, SaveRequest, WorkspaceHeads } from "@quasit/api/internal";
+
+import type { NamedTask } from "../../src/saved/members.js";
 
 import { headsOf, refusal, savedApi, workspaceOf } from "./saved-api.js";
 
-export const savedTask = ({ taskId = "t1", ...given }: Partial<SavedTask> = {}): SavedTask => ({
+export const savedTask = ({ taskId = "t1", ...given }: Partial<NamedTask> = {}): NamedTask => ({
   ...{ taskId, versionId: taskId + "-1", name: "ops/route", driver: "typescript", source: "A", options: "{}" },
   ...{ description: "Routes", inputSchemaText: "{}", outputSchemaText: "{}", limitsText: "{}", tools: [], ...given },
 });
@@ -14,8 +16,8 @@ export const savedCase = (given: Partial<SavedCase> = {}): SavedCase => ({
 
 interface DraftServer {
   readonly heads: WorkspaceHeads;
-  readonly tasks: ReadonlyMap<string, SavedTask>;
-  readonly put: (...changed: SavedTask[]) => void;
+  readonly tasks: ReadonlyMap<string, NamedTask>;
+  readonly put: (...changed: NamedTask[]) => void;
 }
 
 /** Take a save as the server does: none that changes nothing, and none over another version than the draft has. */
@@ -39,7 +41,7 @@ function saveTo(server: DraftServer, request: SaveRequest) {
   return Response.json({ state: "completed", requestId: request.requestId, result, heads: server.heads });
 }
 /** A server whose draft takes each save, or answers it with the next of `answers`, and whose live set is empty. */
-export function draftServer(...tasks: SavedTask[]) {
+export function draftServer(...tasks: NamedTask[]) {
   const server = {
     heads: headsOf(),
     tasks: new Map(tasks.map(task => [task.taskId, task])),
@@ -48,7 +50,7 @@ export function draftServer(...tasks: SavedTask[]) {
     /** What each read of members waits for. */
     reading: Promise.resolve(),
     /** Have the draft hold these in place of what it has of them, as after a save of somebody else. */
-    put: (...changed: SavedTask[]) => {
+    put: (...changed: NamedTask[]) => {
       changed.forEach(task => server.tasks.set(task.taskId, task));
       const next = String(Number(server.heads.visibleSeq) + 1);
       server.move({ draftId: "d" + next, draftSeq: next });

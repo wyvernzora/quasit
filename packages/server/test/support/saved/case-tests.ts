@@ -15,6 +15,7 @@ import type { decisions } from "../durable/decisions.js";
 import { model } from "../durable/model-server.js";
 import { completed, createTask } from "../durable/saves.js";
 
+import { taskIdOf } from "./by-name.js";
 import { inferenceTask, queued, runningWorkspace, type RunningWorkspace } from "./run-host.js";
 import { id } from "./saving.js";
 import { storeId } from "./starting.js";
@@ -93,7 +94,7 @@ export async function caseWorkspace(
   const { draftId } = result;
   const rootOf = (name: string) => {
     const { of = "calling" } = given[name] ?? {};
-    return id(result.tasks.find(task => task.name === of)?.taskId ?? "");
+    return id(result.tasks.find(({ taskId }) => taskId === taskIdOf(of))?.taskId ?? "");
   };
   const cases = new Map(result.cases.map(({ name, caseId, versionId }) => [name, { caseId, versionId }]));
   const caseOf = (name: string) => cases.get(name) ?? { caseId: "", versionId: "" };

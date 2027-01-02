@@ -6,9 +6,10 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { SavedId } from './savedId.js';
 
-export interface NamedVersion {
-  versionId: SavedId;
-  name: string;
-}
+/**
+ * It starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No two tasks of one set have the same, whatever the case of letters.
+ * @minLength 1
+ * @maxLength 200
+ */
+export type TaskName = string;

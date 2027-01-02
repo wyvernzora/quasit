@@ -1,14 +1,12 @@
-import type { SavedTask } from "@quasit/api/internal";
-
-import { draft, live, type Members } from "../saved/members.js";
+import { draft, live, type Members, type NamedTask } from "../saved/members.js";
 import type { Read } from "../saved/store.js";
 
 type Sets = Pick<Members, "tasks" | "cases">;
 
-/** All of a version but its ID, since a text that was typed back makes another version of the same. */
-const contentOf = (task: SavedTask) => JSON.stringify({ ...task, versionId: undefined });
+/** All of a version but its ID, since a text that was typed back makes another version of the same, and no name. */
+const contentOf = (task: NamedTask) => JSON.stringify({ ...task, versionId: undefined, name: undefined });
 
-const isSame = (one: SavedTask | undefined, other: SavedTask | undefined) =>
+const isSame = (one: NamedTask | undefined, other: NamedTask | undefined) =>
   one !== undefined &&
   other !== undefined &&
   (one.versionId === other.versionId || contentOf(one) === contentOf(other));

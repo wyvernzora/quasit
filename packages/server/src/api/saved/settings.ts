@@ -7,6 +7,7 @@ import { operate } from "../../saved/activate/operate.js";
 import type { OperationOutcome } from "../../saved/activate/outcome.js";
 import { decodeSettings } from "../../saved/activate/settings/form.js";
 import { readHeadsWithSecrets } from "../../store/saved/draft/heads.js";
+import { presentSets } from "../../store/saved/labels/store.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
 import type { Asking } from "../guard.js";
 
@@ -24,13 +25,14 @@ async function settingsNow(services: SavedServices, principal: string): Promise<
   const { heads, held } = await readHeadsWithSecrets(reads);
   const { settingsId } = await activatedPair(reads, heads.liveId);
   const settings = decodeSettings(await settingsRow(reads, settingsId));
+  const sets = new Set((await presentSets(reads)).map(({ setId }) => setId));
   const { isUnread, problems } = services.live.state();
   return {
     heads: wireHeads(heads),
     ownerGeneration: String(heads.ownerGeneration),
     requestWindow: await windowAfter(services, principal, heads),
     settingsId,
-    ...wireSettings(settings),
+    ...wireSettings(settings, sets),
     builtins: services.starting.tools.map(({ id, tool }) => ({ id, name: tool.contract.name })),
     secrets: [...held],
     installation: { isUnread, unbuilt: problems.map(({ connectionId, code }) => ({ connectionId, code })) },

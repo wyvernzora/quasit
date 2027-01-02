@@ -1,7 +1,7 @@
 import type { ToolList } from "@quasit/api/internal";
 
 import type { EditedTool } from "../../draft/task-values.js";
-import { calledText, type TaskEntry } from "../../tasks/entries.js";
+import { calledText } from "../../tasks/entries.js";
 import type { CallNode } from "../../tasks/may-call.js";
 import { type Linked, targetName } from "../../tasks/saved.js";
 import { shortName } from "../../tasks/sets.js";
@@ -18,7 +18,6 @@ export interface Grant {
 /** What is known of what the grants of a task lead to. */
 export interface Known {
   readonly linked: Linked;
-  readonly entries: readonly TaskEntry[];
   /** The tools as they were read last, if they were. */
   readonly tools: ToolList | undefined;
   /** The connections that the server could not make ready, by ID. */
@@ -63,8 +62,8 @@ function nodeOf(tool: EditedTool, known: Known): CallNode {
   if (kind === "connection") {
     return { ...node, ...connectionNode(tool, verb, known) };
   }
-  const task = known.linked.tasks.has(id) && known.entries.find(({ name }) => name === target);
-  return task ? { target, title: target, sub: calledText(task), icon: "task", task: target } : { ...node, ...missing };
+  const task = known.linked.tasks.get(id);
+  return task ? { target, title: target, sub: calledText(task), icon: "task", task: id } : { ...node, ...missing };
 }
 
 /**

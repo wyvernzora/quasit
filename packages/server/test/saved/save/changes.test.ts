@@ -15,19 +15,6 @@ const a = { id: "a", name: "one" };
 const b = { id: "b", name: "two" };
 const inA = { id: "c", taskId: "a", name: "case" };
 
-it("touches both tasks and both names when two tasks swap them, and no inventory", () => {
-  const swapped = [
-    { id: "a", name: "two", version: "a-v2" },
-    { id: "b", name: "one", version: "b-v2" },
-  ];
-  expect(touched({ tasks: [a, b], cases: [inA] }, { tasks: swapped, cases: [inA] })).toEqual([
-    "task name: one",
-    "task name: two",
-    "task: a",
-    "task: b",
-  ]);
-});
-
 it("touches the names and inventories of both owners of a moved case, and neither owner", () => {
   const before = { tasks: [a, b], cases: [inA] };
   const after = { tasks: [a, b], cases: [{ ...inA, taskId: "b", version: "c-v2" }] };

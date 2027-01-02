@@ -21,20 +21,13 @@ export interface RunFacts {
   readonly workflow?: Labelled;
 }
 
-/** What is kept of a workflow whose source failed or whose target was refused, by the settings that decided it. */
-export interface WorkflowFacts {
-  readonly name: string;
-  readonly target: Labelled;
-  /** The task that it polls. A schedule has none. */
-  readonly source?: Labelled;
-}
-
-/** A subject that fails, with what is kept of it. */
-export type SubjectFailure = { readonly id: string } & (
-  | ({ readonly kind: "source_failure"; readonly source: Labelled } & WorkflowFacts)
-  | ({ readonly kind: "target_refusal" } & WorkflowFacts)
-  | { readonly kind: "connection" | "workflow"; readonly name: string }
-);
+/** A subject that fails, with what is kept of it. The name is its own, or that of the workflow. */
+export type SubjectFailure = Labelled &
+  (
+    | { readonly kind: "source_failure"; readonly source: Labelled; readonly target: Labelled }
+    | { readonly kind: "target_refusal"; readonly target: Labelled }
+    | { readonly kind: "connection" | "workflow" }
+  );
 
 /** Why a run ended, where no code says it. */
 export type RunFailureReason = "failed" | "interrupted" | "timeout" | "stopped_unknown";
@@ -117,8 +110,11 @@ ${insertEvent} SELECT kind, subject, episode, $3, ${now}, $4, $5, $6, NULL, $7 F
 const endEpisode = `UPDATE quasit_failure_episode SET failing = false
 WHERE kind = $1 AND subject = $2 AND failing`;
 
-/** The name of a connection has no bound of its own, and none may keep the end of a run from being stored. */
-const maxLabel = 200;
+/**
+ * That of a task with its set. The name of a connection has no bound of its own, and none may keep the end of a run
+ * from being stored.
+ */
+const maxLabel = 401;
 
 /** Postgres refuses a NUL and half of a surrogate pair, so neither is kept and the name is cut at a whole character. */
 const label = (name: string) => Array.from(name.toWellFormed().replaceAll("\0", "")).slice(0, maxLabel).join("");

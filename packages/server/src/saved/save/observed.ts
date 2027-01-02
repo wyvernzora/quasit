@@ -1,4 +1,5 @@
 import type { VersionId } from "../identity/ids.js";
+import type { Labels } from "../labels/labels.js";
 
 import type { SavedMembers } from "./membership.js";
 
@@ -23,4 +24,7 @@ export interface Observed {
   /** The stored bytes of each version that the request lists in `versions` and that the draft has. */
   readonly authored: ReadonlyMap<VersionId, Uint8Array>;
   readonly context: SaveContext;
+  readonly labels: Labels;
+  /** The sets that the live workflows are put in. Only whoever deletes a set needs them. */
+  readonly workflowSets: readonly (string | null)[];
 }

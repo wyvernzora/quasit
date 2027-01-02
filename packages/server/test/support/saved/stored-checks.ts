@@ -23,11 +23,11 @@ export const answering = (answers: Readonly<Record<string, ConnectionAnswer>> = 
   connection: ({ id }) => Promise.resolve(answers[id] ?? { state: "unknown" }),
 });
 
-const readTasks = `SELECT member.task_id AS id, member.name, member.version_id AS version, saved.driver,
+const readTasks = `SELECT member.task_id AS id, member.version_id AS version, saved.driver,
   saved.authored_digest AS digest, outcome.product_digest AS product
 FROM quasit_snapshot_task AS member JOIN quasit_task_version AS saved ON saved.id = member.version_id
 LEFT JOIN quasit_task_outcome AS outcome ON outcome.version_id = saved.id
-WHERE member.snapshot_id = $1 ORDER BY member.name`;
+WHERE member.snapshot_id = $1 ORDER BY member.task_id`;
 
 const readCases = `SELECT member.case_id AS id, member.task_id AS "taskId", member.version_id AS version, saved.digest,
   saved.authored

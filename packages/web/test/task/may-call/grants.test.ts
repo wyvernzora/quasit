@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 
 import type { EditedTool } from "../../../src/draft/task-values.js";
 import { grantsOf, type Known } from "../../../src/task/may-call/grants.js";
-import { entryOf } from "../../../src/tasks/saved.js";
 import { savedTask } from "../../support/saved-draft.js";
 
 type Target = EditedTool["target"];
@@ -13,10 +12,7 @@ const tool = (alias: string, target: Target, pinned?: object): EditedTool => ({
 const tasks = new Map([["t1", savedTask({ name: "a/find", driver: "inference" })]]);
 const connections = ["crm", "mail"].map(name => ({ connectionId: name + "-id", name })) as never;
 const linked = { tasks, connections, builtins: [{ id: "b1", name: "kv/get" }] };
-const known: Known = {
-  ...{ linked, entries: [entryOf(savedTask({ name: "a/find", driver: "inference" }), linked)] },
-  ...{ tools: undefined, unbuilt: ["mail-id"] },
-};
+const known: Known = { linked, tools: undefined, unbuilt: ["mail-id"] };
 const granted = [
   tool("find", { kind: "task", id: "t1" }),
   tool("get", { kind: "builtin", id: "b1" }, { namespace: "a" }),

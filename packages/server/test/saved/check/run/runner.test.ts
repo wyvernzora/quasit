@@ -7,6 +7,7 @@ import { evidenceCodec } from "../../../../src/saved/check/run/stored-evidence.j
 import type { CheckSubject } from "../../../../src/saved/check/subject.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, createTasks } from "../../../support/durable/saves.js";
+import { taskIdOf } from "../../../support/saved/by-name.js";
 import { selectionOf } from "../../../support/saved/checking.js";
 import { checkedAs, checker, checkWorkspace, heldChecker, reportOn, staying } from "../../../support/saved/checks.js";
 import { id } from "../../../support/saved/saving.js";
@@ -44,7 +45,7 @@ withPostgres("a finished check", (url, databaseName) => {
     const second = await held.begun(1);
     const coverage = { changed: [target?.taskId, other?.taskId].sort(), callers: [caller?.taskId] };
     expect(second.scope).toMatchObject({ draft: 4n, coverage });
-    const broken = second.tasks.find(({ name }) => name === "broken")?.id;
+    const broken = second.tasks.find(({ id }) => id === taskIdOf("broken"))?.id;
     // Its link to the removed task is still there, and the other task was broken all along.
     const atFault = [id(caller?.taskId ?? ""), broken];
     held.answer(1, checkedAs(second, atFault));

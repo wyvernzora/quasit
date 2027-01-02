@@ -29,6 +29,7 @@ import type { decisions } from "../durable/decisions.js";
 import { completed as completedSave, createTask, principal } from "../durable/saves.js";
 
 import { producer } from "./body-streams.js";
+import { nameOfTask } from "./by-name.js";
 import { selectionOf } from "./checking.js";
 import { checker, staying } from "./checks.js";
 import { completed, madeBy, mail, operatingWorkspace, token } from "./operations.js";
@@ -134,8 +135,8 @@ async function publishAll({ save, publish }: Workspace, { selections }: ReturnTy
     return checked.state === "checked" ? (checked.validation?.validationId ?? "") : "";
   };
   await publish(await proven());
-  const taskIds = Object.fromEntries(result.tasks.map(({ name, taskId }) => [name, id(taskId)]));
-  const versions = Object.fromEntries(result.tasks.map(({ name, versionId }) => [name, versionId]));
+  const taskIds = Object.fromEntries(result.tasks.map(({ taskId }) => [nameOfTask(taskId), id(taskId)]));
+  const versions = Object.fromEntries(result.tasks.map(({ taskId, versionId }) => [nameOfTask(taskId), versionId]));
   const cases = Object.fromEntries(result.cases.map(({ name, caseId, versionId }) => [name, { caseId, versionId }]));
   return { draftId, taskIds, versions, cases, caseId: cases.one?.caseId ?? "", proven };
 }

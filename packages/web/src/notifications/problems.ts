@@ -1,10 +1,11 @@
-import type { LiveSettings, PendingNoticePage, SavedWorkflowState } from "@quasit/api/internal";
+import type { PendingNoticePage, SavedWorkflowState } from "@quasit/api/internal";
 
 import type { LiveConnection } from "../connections/entries.js";
 import { connectionState } from "../connections/state.js";
 import { brokenLines } from "../connections/words.js";
 import { connectionHash, taskHash, workflowHash } from "../routes/hashes.js";
 import { dayStart, startedText } from "../runs/words.js";
+import type { LiveSettings } from "../saved/settings.js";
 import { sentence } from "../workflows/change/faults.js";
 import type { LiveWorkflow } from "../workflows/live/entries.js";
 
@@ -35,15 +36,19 @@ const passing: readonly string[] = ["closed", "changed"];
 /** Whether somebody has to do something about it. The rest passes by itself. */
 const isLasting = (code: string) => !passing.includes(code);
 
+/** What has a row: its name or what stands for it, and its page. */
+interface Subject {
+  readonly kind: string;
+  /** What tells it from the others of its kind. */
+  readonly id: string;
+  readonly subject: string;
+  readonly open: Open | undefined;
+}
+
 /** The row of what is wrong with one thing, which opens where the first of it is repaired. None if nothing is. */
-function problemRows(
-  kind: string,
-  subject: string,
-  open: Open | undefined,
-  troubles: readonly Trouble[],
-): AttentionRow[] {
+function problemRows({ kind, id, subject, open }: Subject, troubles: readonly Trouble[]): AttentionRow[] {
   const detail = [...new Set(troubles.map(({ text }) => text))].join(" ");
-  const row = { key: kind + " " + subject, problem: true, kind: "Problem: " + kind, subject, detail };
+  const row = { key: kind + " " + id, problem: true, kind: "Problem: " + kind, subject, detail };
   const [first] = troubles;
   return first ? [{ ...row, when: first.when ?? "Now", open: first.open ?? open }] : [];
 }
@@ -54,7 +59,8 @@ function ofConnection(connection: LiveConnection, settings: LiveSettings) {
   const state = connectionState(connection, settings, { isAsking: true });
   const [title, line] = brokenLines(name, state, auth?.secret);
   const troubles = state.state === "broken" ? [{ text: line === "" ? title + "." : line }] : [];
-  return problemRows("connection", name, openAt(name, connectionHash(connectionId)), troubles);
+  const open = openAt(name, connectionHash(connectionId));
+  return problemRows({ kind: "connection", id: connectionId, subject: name, open }, troubles);
 }
 
 /** Whether it is wrong in the workflow: what it gives its task, or that it names something that is gone. */
@@ -115,7 +121,8 @@ function ofWorkflow(workflow: LiveWorkflow, state: SavedWorkflowState, nameOf: N
     troubles.push({ text: counted(state.omitted, "more thing blocks it.", "more things block it.") });
   }
   troubles.push(...(producer.kind === "poll" ? ofSource(state, producer.taskId, nameOf) : ofSchedule(state, now)));
-  return problemRows("workflow", name, openAt(name, workflowHash(workflowId, "config")), troubles);
+  const open = openAt(name, workflowHash(workflowId, "config"));
+  return problemRows({ kind: "workflow", id: workflowId, subject: name, open }, troubles);
 }
 
 const connectionCodes: readonly string[] = [
@@ -137,7 +144,7 @@ function ofNotices({ notices, next }: PendingNoticePage, taskId: string | null, 
     }),
   );
   const open = taskId === null ? undefined : openAt(nameOf(taskId) ?? "task", taskHash(taskId));
-  const rows = problemRows("failure task", "Task told about failures", open, troubles);
+  const rows = problemRows({ kind: "failure task", id: "", subject: "Task told about failures", open }, troubles);
   return rows.map(row => ({ ...row, detail: count + " to be told. " + row.detail }));
 }
 

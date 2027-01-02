@@ -7,7 +7,7 @@ import { BoxColumn } from "../overview/column.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import { StartBox } from "../overview/start-box.js";
 import { shortName } from "../tasks/sets.js";
-import { kindText, type TaskEntry } from "../tasks/entries.js";
+import { kindText } from "../tasks/entries.js";
 
 import { GrantTool } from "./grant-tool/button.js";
 import { MayCallColumn } from "./may-call/column.js";
@@ -23,7 +23,7 @@ const heading = "text-[13px] font-bold text-ink-2";
 export function TaskOverview({ view }: { readonly view: TaskView }) {
   const { row, mark } = view;
   const { starters } = row;
-  const input = starters.length === 1 ? inputText(starters[0]?.workflow.input) : "";
+  const input = starters.length === 1 ? inputText(starters[0]?.input) : "";
   const [picks, setPicks] = useState(false);
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
@@ -65,7 +65,7 @@ function startsColumn({ row, areWorkflowsRead }: TaskView) {
   );
 }
 
-function taskBox(task: TaskEntry, mark: TaskView["mark"]) {
+function taskBox(task: TaskView["row"]["task"], mark: TaskView["mark"]) {
   const prompt = task.driver === "inference";
   return (
     <div className="min-w-0 self-center">

@@ -55,7 +55,7 @@ withPostgres("the settings of the saved workspace", (url, databaseName) => {
       builtins: [],
       workflows: [
         {
-          ...{ ...workflow, workflowId, set: null, input: {}, overlap: false },
+          ...{ ...workflow, workflowId, setId: null, input: {}, overlap: false },
           producer: { ...producer, timezone: "UTC" },
         },
       ],

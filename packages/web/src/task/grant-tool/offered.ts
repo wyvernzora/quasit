@@ -1,8 +1,6 @@
-import type { SavedTask } from "@quasit/api/internal";
-
 import { type EditedTool, type SavedTool, targetKey } from "../../draft/task-values.js";
 import { callersOf } from "../../saved/links.js";
-import type { Members } from "../../saved/members.js";
+import type { Members, NamedTask } from "../../saved/members.js";
 import { kindText } from "../../tasks/entries.js";
 import type { Linked } from "../../tasks/saved.js";
 import { byName, setOf, shortName } from "../../tasks/sets.js";
@@ -31,7 +29,7 @@ export interface Offered {
   readonly namespaced?: true;
 }
 
-export function taskOffered(task: SavedTask): Offered {
+export function taskOffered(task: NamedTask): Offered {
   const { taskId, name, driver } = task;
   const leadsTo = { kind: "task", id: taskId } as const;
   return {

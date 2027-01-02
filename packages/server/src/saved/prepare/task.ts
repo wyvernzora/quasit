@@ -15,11 +15,10 @@ import { preparationAbis } from "./product.js";
 export type TaskFormats = Readonly<Record<string, TaskFormat>>;
 
 /** The version, or nothing if it cannot be read or is not the one that is asked for. */
-function storedTask({ authored, name, driver, authoredDigest }: PreparationRequest) {
+function storedTask({ authored, driver, authoredDigest }: PreparationRequest) {
   try {
     const task = decodeTask(authored);
-    const isAsked = task.name === name && task.driver === driver && taskDigest(task) === authoredDigest;
-    return isAsked ? task : undefined;
+    return task.driver === driver && taskDigest(task) === authoredDigest ? task : undefined;
   } catch {
     return undefined;
   }

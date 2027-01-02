@@ -1,13 +1,14 @@
-import type { ToldRun } from "@quasit/api/internal";
+import type { SavedTarget, ToldRun } from "@quasit/api/internal";
 
+import { targetKey } from "../draft/task-values.js";
 import { exactJson } from "../format/exact-json.js";
 import type { GivenAnswers } from "../task/test-panel/run.js";
 import type { Call } from "../trace/call-tree.js";
 import { callsOf } from "../trace/saved-calls.js";
 
-/** What answered a call of a test: a task by its ID, or a tool by the name that it had. */
+/** What answered a call of a test, with the name that it had. */
 export interface MadeAnswer {
-  readonly taskId?: string | undefined;
+  readonly target: SavedTarget;
   readonly name: string;
   readonly inputText: string;
   readonly outputText: string;
@@ -34,38 +35,33 @@ function reachedCalls(call: Call, hasRun: (call: Call) => boolean): readonly Cal
 }
 
 /** Whether one of the answers that the test was given is for this call. Without its input, any for its task can be. */
-const isAnswered = ({ input }: Call, taskId: string | undefined, given: GivenAnswers) =>
+const isAnswered = ({ target, input }: Call, given: GivenAnswers) =>
   given.some(
     answer =>
-      answer.target.kind === "task" &&
-      answer.target.id === taskId &&
+      answer.target.id === target?.id &&
       (answer.kind === "mock" || !input || exactJson(answer.input) === exactJson(input.value)),
   );
 
-/** Why a call cannot be answered as it was. */
-function faultOf({ name, status, input, output, incomplete }: Call) {
-  if (incomplete || (status === "succeeded" && !(input && output))) {
-    return "what " + name + " answered is not told";
+/** What answered a call, or why it cannot be answered as it was. */
+function answerOf({ name, status, target, input, output, incomplete }: Call): MadeAnswer | Unmade {
+  if (!incomplete && status !== "succeeded") {
+    return unmade(name + " failed, which no answer of a case can do");
   }
-  return status === "succeeded" ? undefined : name + " failed, which no answer of a case can do";
+  if (incomplete || !target || !input || !output) {
+    return unmade("what " + name + " answered is not told");
+  }
+  return { target, name, inputText: textOf(input.value), outputText: textOf(output.value) };
 }
 
 /** Each answer once, or why the calls of the test cannot be answered alike. */
-function answersOf(calls: readonly Call[], idOf: (call: Call) => string | undefined): MadeCase["answers"] | Unmade {
+function answersOf(calls: readonly Call[]): MadeCase["answers"] | Unmade {
   const answers = new Map<string, MadeAnswer>();
   for (const call of calls) {
-    const fault = faultOf(call);
-    if (fault !== undefined) {
-      return unmade(fault);
+    const answer = answerOf(call);
+    if ("fault" in answer) {
+      return answer;
     }
-    const taskId = idOf(call);
-    const answer = {
-      taskId,
-      name: call.name,
-      inputText: textOf(call.input?.value),
-      outputText: textOf(call.output?.value),
-    };
-    const key = JSON.stringify([taskId, call.name, answer.inputText]);
+    const key = JSON.stringify([targetKey(answer.target), answer.inputText]);
     if ((answers.get(key)?.outputText ?? answer.outputText) !== answer.outputText) {
       return unmade(call.name + " gave two answers to one input");
     }
@@ -87,15 +83,14 @@ export function madeCase({ tree, selection, incomplete }: ToldRun, given: GivenA
   if (!root.input || !root.output) {
     return unmade((root.input ? "its output" : "its input") + " is not told");
   }
-  const idOf = ({ target }: Call) => (target?.kind === "task" ? target.id : undefined);
-  const hasRun = (call: Call) => call.driver === "typescript" && !isAnswered(call, idOf(call), given);
+  const hasRun = (call: Call) => call.driver === "typescript" && !isAnswered(call, given);
   const reached = reachedCalls(root, hasRun);
   const answered = reached.filter(call => !hasRun(call));
-  const both = reached.filter(hasRun).find(({ name }) => answered.some(call => call.task && call.name === name));
+  const both = reached.filter(hasRun).find(({ target }) => answered.some(call => call.target?.id === target?.id));
   if (both) {
     return unmade(both.name + " both ran and was answered, which no case can do");
   }
-  const answers = answersOf(answered, idOf);
+  const answers = answersOf(answered);
   return "fault" in answers
     ? answers
     : { inputText: textOf(root.input.value), expectedOutputText: textOf(root.output.value), answers };

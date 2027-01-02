@@ -13,7 +13,6 @@ import { decodeTarget, decodeTool, encodePins, encodeTarget, encodeTool } from "
 
 /** What an author decides of a task. */
 export interface TaskFields extends TaskText {
-  readonly name: string;
   readonly tools: readonly LinkedBinding[];
 }
 
@@ -26,10 +25,10 @@ export interface CaseFields extends CaseText {
 }
 
 /**
- * A task is these fields as `encodeFields` writes them: the form, name and driver, then each text of `writtenFields` in
+ * A task is these fields as `encodeFields` writes them: the form and driver, then each text of `writtenFields` in
  * that order, then one for each tool, in order, as `encodeTool` writes it. Change the number whenever this changes.
  */
-const taskForm = "quasit saved task 4";
+const taskForm = "quasit saved task 5";
 
 /** The order in which the texts of a task are stored and digested. */
 const writtenFields = [
@@ -54,7 +53,7 @@ const fieldsOfFixture = 4;
 const textsOf = (task: TaskText) => writtenFields.map(field => task[field]);
 
 export const encodeTask = (task: TaskFields) =>
-  encodeFields([taskForm, task.name, task.driver, ...textsOf(task), ...task.tools.map(encodeTool)]);
+  encodeFields([taskForm, task.driver, ...textsOf(task), ...task.tools.map(encodeTool)]);
 
 const fixtureTexts = (fixture: Fixture) => [
   fixture.kind,
@@ -97,13 +96,13 @@ function driverOf(text: string | undefined): TaskText["driver"] {
 
 export const decodeTask = (bytes: Uint8Array): TaskFields =>
   readStored(() => {
-    const [name, driver, ...rest] = decodeForm(taskForm, bytes);
-    if (name === undefined || rest.length < writtenFields.length) {
+    const [driver, ...rest] = decodeForm(taskForm, bytes);
+    if (rest.length < writtenFields.length) {
       throw new TypeError("A field is missing");
     }
     const texts = Object.fromEntries(writtenFields.map((field, index) => [field, rest[index]]));
     const tools = rest.slice(writtenFields.length).map(decodeTool);
-    return { name, driver: driverOf(driver), ...(texts as Record<AuthoredField, string>), tools };
+    return { driver: driverOf(driver), ...(texts as Record<AuthoredField, string>), tools };
   });
 
 function expectedIn(presence: string | undefined, text: string | undefined) {
@@ -154,7 +153,6 @@ export const decodeCaseHead = (bytes: Uint8Array): Pick<CaseFields, "name" | "ta
     return { name, taskId: taskId as ObjectId };
   });
 
-/** Without the name, which every member of a set has beside this digest, so that a rename leaves it as it is. */
 export const taskDigest = (task: TaskFields) =>
   authoredDigest(
     [task.driver, ...textsOf(task), ...task.tools.map(encodePins)].map(part => Buffer.from(part)),

@@ -10,11 +10,11 @@ import { kindText, startedText, type TaskRow } from "./entries.js";
 
 function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">) {
   const set = setOf(row.task.name);
-  const mark = marks?.get(row.task.name);
+  const mark = marks?.get(row.task.taskId);
   return (
-    <DataRow key={row.task.name}>
+    <DataRow key={row.task.taskId}>
       <Cell>
-        <TextLink href={taskHash(row.task.name)} title={row.task.name}>
+        <TextLink href={taskHash(row.task.taskId)} title={row.task.name}>
           {shortName(row.task.name)}
         </TextLink>
         <span className="block break-words text-[12.5px] text-muted-foreground">{row.task.description}</span>
@@ -26,7 +26,7 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
       </Cell>
       <Cell>{kindText(row.task.driver)}</Cell>
       <Cell className="break-words">{areWorkflowsRead ? startedText(row) : "Not read yet"}</Cell>
-      <Cell className="break-words">{row.callers.join(", ") || "—"}</Cell>
+      <Cell className="break-words">{row.callers.map(({ name }) => name).join(", ") || "—"}</Cell>
       {marks && <Cell>{mark === undefined ? "—" : <DraftMarkText>{mark}</DraftMarkText>}</Cell>}
     </DataRow>
   );
@@ -34,7 +34,7 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
 
 interface Props {
   readonly rows: readonly TaskRow[];
-  /** What the draft makes of the tasks it changes, by name; none while it changes nothing. */
+  /** What the draft makes of the tasks it changes, by ID; none while it changes nothing. */
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
   /** Whether the workflows that start each were read. */
   readonly areWorkflowsRead: boolean;

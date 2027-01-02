@@ -12,7 +12,11 @@ test("a connection that failed only while the settings were read is not shown as
     "/v2/workspace": () => Response.json(workspaceOf()),
     "/v2/settings": () => {
       server.reads += 1;
-      return Response.json({ heads: headsOf(), installation: { isUnread: false, unbuilt: server.unbuilt } });
+      return Response.json({
+        heads: headsOf(),
+        workflows: [],
+        installation: { isUnread: false, unbuilt: server.unbuilt },
+      });
     },
   });
   const { settings } = await import("../../src/saved/settings.js");

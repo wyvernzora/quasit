@@ -1,6 +1,4 @@
-import type { Tool } from "@quasit/api";
-
-import type { Problem } from "../settings/document.js";
+import type { SettingsProblem as Problem, Tool } from "@quasit/api";
 
 import { shortName } from "./sets.js";
 import { calledText, isUnloaded, type TaskEntry } from "./entries.js";

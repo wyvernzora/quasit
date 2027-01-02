@@ -20,10 +20,10 @@ import { type Grant, grantsOf } from "./grants.js";
 export function MayCallColumn({ view }: { readonly view: TaskView }) {
   const column = useRef<HTMLDivElement>(null);
   const say = useSay();
-  const { session, values, linked, entries, row, faults } = view;
+  const { session, values, linked, row, faults } = view;
   const unbuilt = workspace.useSnapshot().value?.connections.unbuilt ?? [];
   const error = errorsOf(faults.found, "tools");
-  const grants = grantsOf(values.tools, { linked, entries, tools: toolList.useSnapshot().value, unbuilt });
+  const grants = grantsOf(values.tools, { linked, tools: toolList.useSnapshot().value, unbuilt });
   const onRemove = ({ tool, name }: Grant) => {
     session.edit({ tools: values.tools.filter(each => each.alias !== tool.alias) });
     void session.save().then(isSaved => {

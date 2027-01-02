@@ -8,6 +8,7 @@
  */
 import type { ChangedCase } from './changedCase.js';
 import type { ChangedTask } from './changedTask.js';
+import type { ReviewedName } from './reviewedName.js';
 import type { SavedId } from './savedId.js';
 
 /**
@@ -20,4 +21,6 @@ export interface ReviewedChanges {
   callers: SavedId[];
   /** The cases of changed tasks that the review does not ask for. Nothing is known of how they end. */
   unselected: SavedId[];
+  /** What the changed tasks are called now. */
+  names: ReviewedName[];
 }

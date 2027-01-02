@@ -9,7 +9,7 @@ interface FieldProps {
   readonly onChange: (value: string) => void;
 }
 
-/** A choice. One that is not offered any more, such as a task that has another name now, is among its options too. */
+/** A choice. One that is not offered any more, such as a task that is gone, is among its options too. */
 export function Field({ label, name, value, options, onChange }: FieldProps) {
   const isOffered = options.some(([option]) => option === value);
   const shown = isOffered ? options : [...options, [value, value] as const];

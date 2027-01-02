@@ -25,7 +25,7 @@ const wireCase = ({ id, version, fixtures, ...one }: SelectedMembers["cases"][nu
 });
 
 const wireList = ({ tasks, cases, next }: MemberList, snapshotId: string): SelectionList => ({
-  tasks: tasks.map(({ id, version, name, driver }) => ({ taskId: id, versionId: version, name, driver })),
+  tasks: tasks.map(({ id, version, name, setId, driver }) => ({ taskId: id, versionId: version, name, setId, driver })),
   cases: cases.map(({ id, version, taskId, name }) => ({ caseId: id, versionId: version, taskId, name })),
   ...(next && { next: { snapshotId, kind: next.kind, id: next.id } }),
 });

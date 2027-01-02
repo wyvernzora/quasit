@@ -16,6 +16,7 @@ import {
   type SavedWorkspace,
 } from "../../support/durable/saves.js";
 import { fakeKey } from "../../support/fake-key.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { withPostgres } from "../../support/store/database.js";
 
 /** Calls `after` once a statement of a decision that writes is done, with how many have been. */
@@ -69,7 +70,7 @@ withPostgres("the commit of a save", (url, databaseName) => {
     const next = await workspace.takeOver();
     const before = await savedRows(workspace.pool);
     const found = completed(await saveDraft(next.saving, command));
-    expect(found).toMatchObject({ result: { tasks: [{ name: "a" }] }, heads: { draftSeq: 1n } });
+    expect(found).toMatchObject({ result: { tasks: [{ taskId: taskIdOf("a") }] }, heads: { draftSeq: 1n } });
     expect(await savedRows(workspace.pool)).toEqual(before);
   });
 

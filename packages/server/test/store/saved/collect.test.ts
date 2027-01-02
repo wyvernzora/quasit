@@ -38,10 +38,10 @@ async function saveSnapshots(session: Client, ids: string[]) {
   await session.query("INSERT INTO quasit_case_version VALUES ('shared', 'case', 'task', 'text', 'digest')");
   for (const id of ids) {
     await session.query("INSERT INTO quasit_snapshot VALUES ($1, 'digest')", [id]);
-    await session.query("INSERT INTO quasit_task_version VALUES ($1, 'task', 'name', 'typescript', 'text', 'digest')", [
+    await session.query("INSERT INTO quasit_task_version VALUES ($1, 'task', 'typescript', 'text', 'digest')", [
       `${id} version`,
     ]);
-    await session.query("INSERT INTO quasit_snapshot_task VALUES ($1, 'task', $2, 'name')", [id, `${id} version`]);
+    await session.query("INSERT INTO quasit_snapshot_task VALUES ($1, 'task', $2)", [id, `${id} version`]);
     await session.query("INSERT INTO quasit_snapshot_case VALUES ($1, 'task', 'case', 'shared')", [id]);
   }
 }
@@ -132,10 +132,10 @@ withPostgres("the collection of saved snapshots", url => {
     await saveSnapshots(session, ["kept", "left"]);
     await session.query(`
       INSERT INTO quasit_task_version VALUES
-        ('both', 'other', 'other', 'typescript', 'text of both', 'digest'),
-        ('unrelated', 'unrelated', 'unrelated', 'typescript', 'text', 'digest');
+        ('both', 'other', 'typescript', 'text of both', 'digest'),
+        ('unrelated', 'unrelated', 'typescript', 'text', 'digest');
       INSERT INTO quasit_case_version VALUES ('left case', 'other case', 'other', 'text', 'digest');
-      INSERT INTO quasit_snapshot_task VALUES ('kept', 'other', 'both', 'other'), ('left', 'other', 'both', 'other');
+      INSERT INTO quasit_snapshot_task VALUES ('kept', 'other', 'both'), ('left', 'other', 'both');
       INSERT INTO quasit_snapshot_case VALUES ('left', 'other', 'other case', 'left case');
       INSERT INTO review VALUES ('kept'), ('left')`);
     expect(await collect(session, 10)).toEqual(nothing);
@@ -273,7 +273,7 @@ withPostgres("the collection of saved snapshots", url => {
     const saving = await Promise.allSettled([
       observer.query(`INSERT INTO quasit_settings_version VALUES ('saved', '', 'digest');
         INSERT INTO quasit_snapshot VALUES ('saved', 'digest');
-        INSERT INTO quasit_snapshot_task VALUES ('saved', 'task', 'left version', 'name');
+        INSERT INTO quasit_snapshot_task VALUES ('saved', 'task', 'left version');
         INSERT INTO quasit_snapshot_case VALUES ('saved', 'task', 'case', 'shared');
         UPDATE quasit_workspace SET draft_snapshot = 'saved'`),
     ]);
@@ -353,7 +353,7 @@ withPostgres("the collection of saved snapshots", url => {
     await saveSnapshots(session, ["left"]);
     await observer.query(`BEGIN;
       INSERT INTO quasit_snapshot VALUES ('new', 'digest');
-      INSERT INTO quasit_snapshot_task VALUES ('new', 'task', 'left version', 'name');
+      INSERT INTO quasit_snapshot_task VALUES ('new', 'task', 'left version');
       INSERT INTO quasit_snapshot_case VALUES ('new', 'task', 'case', 'shared');
       INSERT INTO review VALUES ('new')`);
     const collecting = Promise.allSettled([collect(session, 10)]);
@@ -423,9 +423,9 @@ withPostgres("the collection of saved snapshots", url => {
   it("deletes an invalid version that was never published once its last test is gone", async () => {
     const { session, observer } = await installed(url());
     await session.query(`
-      INSERT INTO quasit_task_version VALUES ('invalid', 'task', 'name', 'typescript', 'not a task {', 'digest');
+      INSERT INTO quasit_task_version VALUES ('invalid', 'task', 'typescript', 'not a task {', 'digest');
       INSERT INTO quasit_snapshot VALUES ('tested', 'digest');
-      INSERT INTO quasit_snapshot_task VALUES ('tested', 'task', 'invalid', 'name');
+      INSERT INTO quasit_snapshot_task VALUES ('tested', 'task', 'invalid');
       INSERT INTO "Test run" VALUES ('tested')`);
     expect(await collect(session, 1)).toEqual(nothing);
     await session.query('DELETE FROM "Test run"');

@@ -11,7 +11,7 @@ import type { Review } from "./basis.js";
 import type { ReviewSelection, StoredReview } from "./stored.js";
 
 /** Change it whenever the form of what is written changes, and go on to read the forms before it. */
-const formVersion = 1;
+const formVersion = 2;
 
 const maxBasisBytes = 16 * 1024 * 1024;
 
@@ -47,7 +47,7 @@ const tuple = (...prefixItems: object[]) => ({
 });
 const identity = {
   oneOf: [
-    tuple({ enum: ["task", "task name", "case", "case inventory"] satisfies Identity[0][] }, text),
+    tuple({ enum: ["task", "case", "case inventory"] satisfies Identity[0][] }, text),
     tuple({ const: "case name" satisfies Identity[0] }, text, text),
   ],
 };

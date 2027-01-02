@@ -7,8 +7,10 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { CreateCaseEdit } from './createCaseEdit.js';
+import type { CreateSetEdit } from './createSetEdit.js';
 import type { CreateTaskEdit } from './createTaskEdit.js';
 import type { DeleteCaseEdit } from './deleteCaseEdit.js';
+import type { DeleteSetEdit } from './deleteSetEdit.js';
 import type { DeleteTaskEdit } from './deleteTaskEdit.js';
 import type { DiscardCaseEdit } from './discardCaseEdit.js';
 import type { DiscardDraftEdit } from './discardDraftEdit.js';
@@ -16,11 +18,13 @@ import type { DiscardTaskEdit } from './discardTaskEdit.js';
 import type { EditCaseEdit } from './editCaseEdit.js';
 import type { EditTaskEdit } from './editTaskEdit.js';
 import type { MoveCaseEdit } from './moveCaseEdit.js';
+import type { MoveTaskEdit } from './moveTaskEdit.js';
 import type { RenameCaseEdit } from './renameCaseEdit.js';
+import type { RenameSetEdit } from './renameSetEdit.js';
 import type { RenameTaskEdit } from './renameTaskEdit.js';
 import type { ReplaceEdit } from './replaceEdit.js';
 
 /**
  * One edit, with the members of the schema that its `op` names.
  */
-export type SaveEdit = CreateTaskEdit | EditTaskEdit | ReplaceEdit | RenameTaskEdit | DeleteTaskEdit | DiscardTaskEdit | CreateCaseEdit | EditCaseEdit | RenameCaseEdit | MoveCaseEdit | DeleteCaseEdit | DiscardCaseEdit | DiscardDraftEdit;
+export type SaveEdit = CreateTaskEdit | EditTaskEdit | ReplaceEdit | RenameTaskEdit | MoveTaskEdit | CreateSetEdit | RenameSetEdit | DeleteSetEdit | DeleteTaskEdit | DiscardTaskEdit | CreateCaseEdit | EditCaseEdit | RenameCaseEdit | MoveCaseEdit | DeleteCaseEdit | DiscardCaseEdit | DiscardDraftEdit;

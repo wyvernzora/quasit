@@ -24,6 +24,7 @@ import { completed as completedSave, principal, type SavedWorkspace, savedWorksp
 import { fakeKey } from "../fake-key.js";
 
 import type { Installed } from "./by-name.js";
+import { nameOfTask } from "./by-name.js";
 import { acceptText, operationText, type SentOperation } from "./operating.js";
 import { id as objectId, key } from "./saving.js";
 
@@ -180,7 +181,7 @@ export function operationsOn(workspace: SavedWorkspace) {
       const coordinator = new PreparationCoordinator({ decide: operating.decide, reads: pool, prepare });
       await coordinator.prepare({ snapshotId: result.draftId, tasks: "all" });
       await publish();
-      const tasks = result.tasks.map(({ name, taskId, versionId }) => [name, { taskId, versionId }] as const);
+      const tasks = result.tasks.map(({ taskId, versionId }) => [nameOfTask(taskId), { taskId, versionId }] as const);
       return Object.fromEntries(tasks) as Record<string, { taskId: string; versionId: string }>;
     },
     /** The settings that are live. */

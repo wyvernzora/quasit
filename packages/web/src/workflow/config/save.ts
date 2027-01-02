@@ -1,6 +1,8 @@
-import type { LiveSettings, SettingsChangeRequest } from "@quasit/api/internal";
+import type { SettingsChangeRequest } from "@quasit/api/internal";
 
-import { settings } from "../../saved/settings.js";
+import { saveToDraft } from "../../draft/save.js";
+import { setFor } from "../../saved/sets.js";
+import { type LiveSettings, settings } from "../../saved/settings.js";
 import { setError } from "../../tasks/sets.js";
 import { changeEntry } from "../../workflows/change/entry.js";
 import { type Fault, liveName } from "../../workflows/change/faults.js";
@@ -25,7 +27,7 @@ const fieldOfCode = new Map([
 
 const fieldOfPart = new Map([
   ["name", "name"],
-  ["set", "set"],
+  ["setId", "set"],
   ["taskId", "task"],
   ["producer/cron", "cron"],
   ["producer/timezone", "zone"],
@@ -57,10 +59,11 @@ const editedOf = ({ name, set, taskId, producer, input }: EditedWorkflow) => ({ 
 
 /** The request for the whole workflow, which keeps what the form does not show as it is by now. */
 function settingOf(
-  { set, ...workflow }: EditedWorkflow,
+  { name, taskId, producer, input }: EditedWorkflow,
+  setId: string | null,
   stored?: LiveWorkflow,
 ): SettingsChangeRequest["changes"][number] {
-  const edited = { ...workflow, ...(set !== null && { set }) };
+  const edited = { name, taskId, producer, input, ...(setId !== null && { setId }) };
   if (!stored) {
     return { op: "setWorkflow", enabled: true, ...edited };
   }
@@ -116,14 +119,17 @@ export async function saveForm(form: WorkflowForm, fields: FormFields, { action,
   const isAsSeen = (stored: LiveWorkflow | undefined) =>
     workflowId === undefined ||
     (stored !== undefined && [base, workflow].some(one => sameJson(editedOf(stored), editedOf(one))));
+  const { setId, edits } = setFor(workflow.set);
   let isSentOn = true;
-  const settled = await changeEntry(action, now => {
+  const changeOf = (now: LiveSettings) => {
     const stored = storedAt(now, workflowId);
     isSentOn = stored?.enabled ?? true;
     return isAsSeen(stored) && (isOn || !stored?.enabled)
-      ? { intent: "configure", changes: [settingOf(workflow, stored)] }
+      ? { intent: "configure" as const, changes: [settingOf(workflow, setId, stored)] }
       : undefined;
-  });
+  };
+  const createSet = () => saveToDraft(action, { edits, versions: [] });
+  const settled = await changeEntry(action, changeOf, edits.length > 0 ? createSet : undefined);
   const stored = () => storedAt(settings.snapshot().value, workflowId);
   if (settled?.state === "conflict" && isAsSeen(stored())) {
     return { errors, refused: "It was switched on meanwhile, so this was not saved. Save it again." };

@@ -1,5 +1,3 @@
-import type { SavedTask } from "@quasit/api/internal";
-
 import { CodeLines } from "../code/blocks.js";
 import { cn } from "../components/ui/utils.js";
 import { ConsoleButton } from "../controls/button.js";
@@ -7,6 +5,7 @@ import { Chip } from "../controls/chip.js";
 import { Icon } from "../controls/icon.js";
 import { Panel } from "../controls/panel.js";
 import { taskHash } from "../routes/hashes.js";
+import type { NamedTask } from "../saved/members.js";
 import { shortName } from "../tasks/sets.js";
 import type { LiveWorkflow } from "../workflows/live/entries.js";
 
@@ -14,7 +13,7 @@ interface Props {
   readonly workflow: LiveWorkflow;
   readonly workflows: readonly LiveWorkflow[];
   /** The published task it starts, if there is one. */
-  readonly task: SavedTask | undefined;
+  readonly task: NamedTask | undefined;
 }
 
 /** A workflow's Code tab: its task's source, read-only, under which other workflows a change to it reaches. */

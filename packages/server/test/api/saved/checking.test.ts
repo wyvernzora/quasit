@@ -5,6 +5,7 @@ import { checkDraft, checkTest, readDraftCheck, readWorkspace, type SavedCheckRe
 import { decisions } from "../../support/durable/decisions.js";
 import { completed, createTask } from "../../support/durable/saves.js";
 import { apiWorkspace, refusalOf, there } from "../../support/saved/api.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { selectedCase } from "../../support/saved/examples.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -35,7 +36,7 @@ withPostgres("the checks of the saved draft", (url, databaseName) => {
       }),
     ).result;
     const [fine = "", broken = ""] = ["fine", "broken"].map(
-      name => first.tasks.find(task => task.name === name)?.taskId ?? "",
+      name => first.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId ?? "",
     );
     await wake();
     const second = completed(

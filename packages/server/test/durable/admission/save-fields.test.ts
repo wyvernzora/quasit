@@ -12,6 +12,7 @@ import {
   savedWorkspace,
   type SavedWorkspace,
 } from "../../support/durable/saves.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { accept } from "../../support/saved/saving.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -51,7 +52,7 @@ withPostgres("the contract of a task and the fixtures of a case in a save", (url
     });
     const outcome = completed(await saveDraft(workspace.saving, command));
     const { tasks, cases } = outcome.result;
-    const idOf = (name: string) => tasks.find(task => task.name === name);
+    const idOf = (name: string) => tasks.find(({ taskId }) => taskId === taskIdOf(name));
     return { workspace, command, outcome, main: idOf("main"), helper: idOf("helper"), one: cases[0] };
   }
 

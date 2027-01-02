@@ -20,7 +20,7 @@ export interface TimedWorkflow extends PollTimer {
 }
 
 /** How often each workflow is polled that is switched on and has a source. */
-const intervalsIn = (_: Queryable, { workflows }: LiveWorkflows) =>
+const intervalsIn = ({ workflows }: LiveWorkflows) =>
   new Map(
     workflows.flatMap(({ id, enabled, producer }) =>
       enabled && producer.kind === "poll" ? [[id, producer.everyMs] as const] : [],

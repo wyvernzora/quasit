@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { selectionOf } from "../../support/saved/checking.js";
 import { staying } from "../../support/saved/checks.js";
 import { openedWorkspace } from "../../support/saved/opened-checks.js";
@@ -67,7 +68,8 @@ withPostgres("the opened checks of a large workspace", (url, databaseName) => {
 
     // Four call it, and it calls the two after it.
     const edited = taskCount - 3;
-    const { taskId = "", versionId = "" } = first.result.tasks.find(({ name }) => name === nameOf(edited)) ?? {};
+    const { taskId = "", versionId = "" } =
+      first.result.tasks.find(({ taskId }) => taskId === taskIdOf(nameOf(edited))) ?? {};
     const source = callerOf(edited).source + "// edited\n";
     const edit = { versions: [{ taskId, versionId }], edits: [{ op: "editTask", taskId, source }] };
     await server.save(edit);

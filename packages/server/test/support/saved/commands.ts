@@ -34,12 +34,13 @@ export async function saved(via: Sender, edits: readonly object[], versions: rea
   const { builtins, connections } = await readLiveSettings({ via });
   const named = connections.map(({ connectionId: id, name }) => ({ id, name }));
   const installed = { builtins, connections: named } as unknown as Installed;
-  const { installationId, restoreEpoch, draftSeq, codeSeq } = (await readWorkspace({ via })).heads;
+  const { heads, sets } = await readWorkspace({ via });
+  const { installationId, restoreEpoch, draftSeq, codeSeq } = heads;
   const seen = { installationId, restoreEpoch, draftSeq, codeSeq, versions };
   const request = {
     ...seen,
     requestId: await commandId(via),
-    edits: byIds(edits, installed),
+    edits: byIds(edits, installed, new Set(sets.map(({ setId }) => setId))),
   } as unknown as SaveRequest;
   return settled(await saveDraft(request, { via })).result;
 }

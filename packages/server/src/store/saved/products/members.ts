@@ -21,7 +21,7 @@ export type StoredMember = Omit<SelectedMember, "driver" | "authoredDigest"> &
 
 /** One row at least for a snapshot that is there, so that one that is gone is not taken for one without the tasks. */
 const readMembers = `SELECT snapshot.id AS "snapshotId", member.task_id AS "taskId", member.version_id AS "versionId",
-  member.name, version.driver, version.authored_digest AS "authoredDigest"
+  version.driver, version.authored_digest AS "authoredDigest"
 FROM quasit_snapshot AS snapshot
 LEFT JOIN quasit_snapshot_task AS member
   ON member.snapshot_id = snapshot.id AND ($2::text[] IS NULL OR member.task_id = ANY($2::text[]))

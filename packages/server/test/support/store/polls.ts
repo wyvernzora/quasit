@@ -25,8 +25,13 @@ export const evidence = { account, destination, sourceClosureDigest, format, con
 const polling: LivePoll = {
   ...{ sourceId: "inbox/claim", targetId: "inbox/answer", binding: "bound" },
   ...{ evidence, enabled: true, overlap: false },
-  names: { workflow: "Inbox", source: "inbox/new", target: "inbox/reply" },
+  name: "Inbox",
 };
+
+/** What the two tasks are called. */
+const names = `INSERT INTO quasit_label (kind, id, name, set_id, actor, code_seq) VALUES
+  ('set', 'inbox', 'inbox', NULL, 'someone', 0), ('task', 'inbox/claim', 'new', 'inbox', 'someone', 0),
+  ('task', 'inbox/answer', 'reply', 'inbox', 'someone', 0)`;
 
 export const timed = (given: Partial<PollRequest> = {}): PollRequest => ({
   ...{ decisionId: "poll-1", workflowId, actionGeneration: 3n },
@@ -72,6 +77,7 @@ export async function polledWorkspace(url: string, opening: Pick<ReturnType<type
   const workspace = await savedWorkspace(url, opening);
   const { pool } = workspace;
   await pool.query("INSERT INTO quasit_workflow_guard VALUES ($1, 3, 5, 0, false)", [workflowId]);
+  await pool.query(names);
   const live: { now: LivePoll | undefined } = { now: polling };
   const present: Present = () => Promise.resolve(live.now);
 

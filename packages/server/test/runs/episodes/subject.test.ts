@@ -5,7 +5,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { recordFailure, recordTransitions } from "../../../src/runs/episodes/subject.js";
 import { type FailureSubject, storeRecovery, type SubjectFailure } from "../../../src/store/notices/events.js";
 import { decidePoll, type PollDecision, type PollFacts } from "../../../src/triggers/progress/outcome.js";
-import { mail, withReporters } from "../../store/notices/fixture.js";
+import { withReporters } from "../../store/notices/fixture.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -24,6 +24,7 @@ const polled = (facts: Partial<PollFacts>) =>
     ...facts,
   });
 const provisional = polled({ result: { kind: "provisional" }, settled: false });
+const mail = { name: "Mail", targetId: "t1", sourceId: "s1" };
 const timedOut = { kind: "failed", error: "timeout" } as const;
 
 interface Reported {

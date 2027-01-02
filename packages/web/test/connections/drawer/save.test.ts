@@ -1,8 +1,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import type { LiveSettings } from "@quasit/api/internal";
-
 import type { ConnectionForm } from "../../../src/connections/drawer/form.js";
+import type { LiveSettings } from "../../../src/saved/settings.js";
 import { markup, textOf } from "../../support/markup.js";
 import { headsOf, refusal } from "../../support/saved-api.js";
 import { connectionOf, openedSettings, workflowOf } from "../../support/settings-api.js";

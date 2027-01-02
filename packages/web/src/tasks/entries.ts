@@ -1,13 +1,11 @@
 import type { ListedTask, WorkspaceTasks } from "@quasit/api";
 
-import {
-  isSchedule,
-  type Problem,
-  rowStatus,
-  type Settings,
-  type Workflow,
-  workflowProblem,
-} from "../settings/document.js";
+import { callersOf } from "../saved/links.js";
+import type { Members, NamedTask } from "../saved/members.js";
+import type { LiveSettings } from "../saved/settings.js";
+import type { LiveWorkflow } from "../workflows/live/entries.js";
+
+import { byName } from "./sets.js";
 
 /** A task that does not load, described by why and without a driver. */
 interface UnloadedTask extends Pick<ListedTask, "name" | "description" | "tools"> {
@@ -31,90 +29,50 @@ export const kindText = (driver = "—") => kinds[driver] ?? driver;
 export const isUnloaded = ({ driver }: Pick<TaskEntry, "driver">) => driver === undefined;
 
 /** What a task that another may call is, by its driver, or that it does not load, when its kind is not known. */
-export function calledText(task: TaskEntry) {
+export function calledText(task: Pick<TaskEntry, "driver">) {
   if (isUnloaded(task)) {
     return "Does not load";
   }
   return task.driver === "inference" ? "Prompt task" : "Task";
 }
 
-/** A workflow that starts a task, and whether it is on, off or switched on and broken. */
-export interface Starter {
-  readonly workflow: Workflow;
-  readonly status: "on" | "off" | "broken";
-}
-
-/** Whether a workflow's trigger polls the task `name`. */
-const polls = ({ trigger }: Workflow, name: string) => trigger.source === name && !isSchedule(trigger);
-
-/** The workflows `match` picks, in the document's order, each with its state. */
-function picked(workflows: readonly Workflow[], problems: readonly Problem[], match: (workflow: Workflow) => boolean) {
-  return workflows.flatMap((workflow, index): Starter[] =>
-    match(workflow) ? [{ workflow, status: rowStatus(workflow, workflowProblem(problems, index)) }] : [],
-  );
-}
-
-/** The workflows whose task is `name`, in the document's order, each with its state. */
-export const startedBy = (workflows: readonly Workflow[], problems: readonly Problem[], name: string) =>
-  picked(workflows, problems, workflow => workflow.task === name);
-
-/** The workflows whose trigger polls the task `name`, in the document's order, each with its state. */
-export const polledBy = (workflows: readonly Workflow[], problems: readonly Problem[], name: string) =>
-  picked(workflows, problems, workflow => polls(workflow, name));
-
-/** The other tasks that bind `name`, by name, in the list's order. */
-export const calledBy = (tasks: readonly TaskEntry[], name: string) =>
-  tasks.filter(task => task.name !== name && task.tools.some(tool => tool.target === name)).map(task => task.name);
-
 /** Which tasks the list shows: all, those a workflow starts, those another task calls, or those neither does. */
 export type Usage = "all" | "started" | "called" | "unused";
 
-/** The task the settings document names to report failures, from its server settings. */
-export const failureTask = (settings: Settings | undefined) => settings?.server.onFailure;
-
-/** The workflows that start a task or poll it, by name in the document's order, one that polls it marked so. */
-export const startedNames = (workflows: readonly Workflow[], name: string) =>
-  workflows
-    .filter(workflow => workflow.task === name || polls(workflow, name))
-    .map(workflow => workflow.name + (polls(workflow, name) ? " (polls)" : ""));
-
-/**
- * A task of the list with the workflows that start it, those that poll it, those that start or poll it by name,
- * whether it is told about failures, and who calls it.
- */
+/** What a task is used by: what of the live settings, and what other tasks of the draft. */
 export interface TaskRow {
-  readonly task: TaskEntry;
-  readonly starters: readonly Starter[];
-  readonly pollers: readonly Starter[];
+  readonly task: NamedTask;
+  readonly starters: readonly LiveWorkflow[];
+  readonly pollers: readonly LiveWorkflow[];
+  /** The names of both in their order, with what those do that poll it. */
   readonly started: readonly string[];
+  /** Whether it is told about failures. */
   readonly told: boolean;
-  readonly callers: readonly string[];
+  /** The other tasks that call it, by name. */
+  readonly callers: readonly NamedTask[];
 }
 
-/** The row of a task among `tasks`, with its starters, its pollers and its callers. */
-export function taskRow(
-  task: TaskEntry,
-  tasks: readonly TaskEntry[],
-  settings: Settings | undefined,
-  problems: readonly Problem[],
-): TaskRow {
-  const workflows = settings?.workflows ?? [];
+const inOrder = (tasks: Iterable<NamedTask>) => [...tasks].sort((one, other) => byName(one.name, other.name));
+
+/** The row of a task among those of the draft. */
+export function taskRow(task: NamedTask, tasks: Members["tasks"], settings: LiveSettings | undefined): TaskRow {
+  const { taskId } = task;
+  const { workflows = [], server } = settings ?? {};
+  const starters = workflows.filter(workflow => workflow.taskId === taskId);
+  const pollers = workflows.filter(({ producer }) => producer.kind === "poll" && producer.taskId === taskId);
   return {
-    task,
-    starters: startedBy(workflows, problems, task.name),
-    pollers: polledBy(workflows, problems, task.name),
-    started: startedNames(workflows, task.name),
-    told: task.name === failureTask(settings),
-    callers: calledBy(tasks, task.name),
+    ...{ task, starters, pollers },
+    started: workflows
+      .filter(workflow => starters.includes(workflow) || pollers.includes(workflow))
+      .map(workflow => workflow.name + (pollers.includes(workflow) ? " (polls)" : "")),
+    told: server?.failureTaskId === taskId,
+    callers: inOrder(callersOf(tasks, taskId)).filter(caller => caller.taskId !== taskId),
   };
 }
 
-/** One row per task. */
-export const taskRows = (
-  tasks: readonly TaskEntry[],
-  settings: Settings | undefined,
-  problems: readonly Problem[],
-): readonly TaskRow[] => tasks.map(task => taskRow(task, tasks, settings, problems));
+/** One row per task, by name. */
+export const taskRows = (tasks: Members["tasks"], settings: LiveSettings | undefined): readonly TaskRow[] =>
+  inOrder(tasks.values()).map(task => taskRow(task, tasks, settings));
 
 /** Who starts a task in words: the workflows, else "Told about failures" for the failure task, else a dash. */
 export const startedText = (row: TaskRow) => row.started.join(", ") || (row.told ? "Told about failures" : "—");

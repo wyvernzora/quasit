@@ -24,6 +24,8 @@ export interface WorkspaceHeads {
   draftSeq: Sequence;
   /** Grows with each publication and each rollback. */
   codeSeq: Sequence;
+  /** Grows with each change of what a set or a task is called, or of its set. */
+  labelSeq: Sequence;
   /** Grows with each change of anything here. */
   visibleSeq: Sequence;
 }

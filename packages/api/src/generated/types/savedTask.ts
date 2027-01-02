@@ -11,12 +11,11 @@ import type { SavedTool } from './savedTool.js';
 import type { TaskDriver } from './taskDriver.js';
 
 /**
- * A version of a task. Each text that holds JSON is as its author wrote it, and need not be valid.
+ * A version of a task, which tells no name of it. Each text that holds JSON is as its author wrote it, and need not be valid.
  */
 export interface SavedTask {
   taskId: SavedId;
   versionId: SavedId;
-  name: string;
   driver: TaskDriver;
   /** The module of a TypeScript task, or the instructions of an inference task. */
   source: string;

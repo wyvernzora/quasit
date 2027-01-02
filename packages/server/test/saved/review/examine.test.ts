@@ -6,6 +6,7 @@ import type { CheckResult } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { collected } from "../../support/saved/checking.js";
 import { checkedAs, checker, heldChecker } from "../../support/saved/checks.js";
 import { scheduledWorkflow } from "../../support/saved/operating.js";
@@ -108,7 +109,9 @@ withPostgres("examining a review", (url, databaseName) => {
     const workspace = await reviewWorkspace(url(), opening);
     const inputSchemaText = '{"type":"object","properties":{"items":{"type":"array"}}}';
     const saved = await workspace.edit({ ...createTask("a"), inputSchemaText }, createTask("b"));
-    const [a = "", b = ""] = ["a", "b"].map(name => saved.tasks.find(task => task.name === name)?.taskId);
+    const [a = "", b = ""] = ["a", "b"].map(
+      name => saved.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId,
+    );
     await workspace.publish();
     const workflows = [scheduledWorkflow("w1", a), scheduledWorkflow("off", b, { enabled: false })];
     await workspace.setSettings({ workflows, server: { failureTaskId: "gone" } });

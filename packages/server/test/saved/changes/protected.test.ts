@@ -10,12 +10,12 @@ import {
   type TaskMember,
 } from "../../../src/saved/changes/protected.js";
 
-const task = (id: string, name: string, digest = "a"): TaskMember => ({ id, name, digest });
+const task = (id: string, digest = "a"): TaskMember => ({ id, digest });
 const testCase = (id: string, taskId: string, name: string, digest = "a"): CaseMember => ({ id, taskId, name, digest });
 
-const one = task("t1", "one");
-const two = task("t2", "two");
-const unrelated = task("t9", "unrelated");
+const one = task("t1");
+const two = task("t2");
+const unrelated = task("t9");
 const unrelatedCase = testCase("c9", "t9", "unrelated");
 
 /** A snapshot of these members beside a task and a case that nothing touches. */
@@ -40,33 +40,30 @@ function expectProtected({ live, candidate, reads = [], expected }: Review) {
 
 it.each<[string, Review]>([
   [
-    "a renamed task without a case",
+    "an edited task without a case",
     {
       live: snapshot([one]),
-      candidate: snapshot([task("t1", "renamed")]),
+      candidate: snapshot([task("t1", "b")]),
       expected: [
         ["task", "t1"],
-        ["task name", "one"],
-        ["task name", "renamed"],
         ["case inventory", "t1"],
       ],
     },
   ],
   [
-    "a task removed and another created under its name",
+    "a task removed and another created",
     {
       live: snapshot([one]),
-      candidate: snapshot([task("t3", "one")]),
+      candidate: snapshot([task("t3")]),
       expected: [
         ["task", "t1"],
         ["task", "t3"],
-        ["task name", "one"],
         ["case inventory", "t1"],
         ["case inventory", "t3"],
       ],
     },
   ],
-])("protects the names, the IDs and the case inventory of %s", (_, review) => {
+])("protects the ID and the case inventory of %s", (_, review) => {
   expectProtected(review);
 });
 
@@ -120,7 +117,7 @@ it.each<[string, Review]>([
 
 it("protects what the review looked for, found or not, each once and by its kind", () => {
   const reads: Identity[] = [
-    ["task name", "absent"],
+    ["case name", "t1", "absent"],
     ["task", "t2"],
     ["case", "t2"],
     ["task", "t2"],
@@ -134,7 +131,7 @@ it("protects what the review looked for, found or not, each once and by its kind
 });
 
 it.each<[string, Membership]>([
-  ["task", snapshot([task("t1", "other"), one])],
+  ["task", snapshot([task("t1", "b"), one])],
   ["case", snapshot([one, two], [testCase("c1", "t2", "first"), owned])],
 ])("refuses a snapshot in which two members have the same %s ID", (_, repeated) => {
   const single = snapshot([one, two], [owned]);

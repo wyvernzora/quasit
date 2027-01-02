@@ -4,7 +4,7 @@ import { useSay } from "../controls/toast.js";
 import { focusNearest } from "../draft/revert-task.js";
 import { unsavedTask } from "../draft/session.js";
 import type { Route } from "../routes/hashes.js";
-import { draft, live, type Members, taskAt } from "../saved/members.js";
+import { draft, live, type Members, type NamedTask, taskAt } from "../saved/members.js";
 import { useIsPending } from "../saved/pending.js";
 import { settings } from "../saved/settings.js";
 import { workspace } from "../saved/workspace.js";
@@ -15,8 +15,7 @@ import { createdText, takeCreated } from "./create/created.js";
 import { taskRows } from "./entries.js";
 import { TaskList } from "./list.js";
 import { MissingTask } from "./missing.js";
-import { draftMarks, entryOf, settingsOf, usedName } from "./saved.js";
-import { byName } from "./sets.js";
+import { draftMarks } from "./saved.js";
 
 interface Props {
   /** Whether the view is shown, which is when the lists on a task's page refresh. */
@@ -41,30 +40,22 @@ export function TasksView({ active, at }: Props) {
     tasks: drafted?.tasks ?? new Map<string, never>(),
     ...{ connections: running?.connections, builtins: running?.builtins },
   };
-  const entries = [...linked.tasks.values()]
-    .map(task => entryOf(task, linked))
-    .sort((one, other) => byName(one.name, other.name));
-  const listed = {
-    entries,
-    linked,
-    document: running && settingsOf(running, taskId => usedName(taskId, drafted, published)),
-  };
   return (
     <>
       <div hidden={at.task !== undefined}>
         <TaskList
-          rows={drafted && taskRows(entries, listed.document, [])}
+          rows={drafted && taskRows(drafted.tasks, running)}
           marks={drafted && draftMarks(drafted.tasks, published?.tasks)}
           set={at.set}
           areWorkflowsRead={running !== undefined}
         />
       </div>
-      {at.task !== undefined && <OpenTask address={at.task} {...{ at, active, listed, published }} />}
+      {at.task !== undefined && <OpenTask address={at.task} {...{ at, active, linked, published }} />}
     </>
   );
 }
 
-interface Open extends Props, Pick<Parameters<typeof TaskPage>[0], "listed"> {
+interface Open extends Props, Pick<Parameters<typeof TaskPage>[0], "linked"> {
   readonly address: string;
   readonly published: Members | undefined;
 }
@@ -88,7 +79,7 @@ function OpenTask({ address, published, ...page }: Open) {
   const drafted = draft.useSnapshot().value;
   const { value: now, error } = workspace.useSnapshot();
   const { task, taskId } = useTaskOf(address, drafted);
-  useCreatedNews(task?.name);
+  useCreatedNews(task);
   if (task) {
     return <TaskPage key={task.taskId} task={task} published={published} {...page} />;
   }
@@ -97,12 +88,12 @@ function OpenTask({ address, published, ...page }: Open) {
 }
 
 /** Says that a task was created once its page shows it, the focus having gone with the dialog that created it. */
-function useCreatedNews(shown: string | undefined) {
+function useCreatedNews(shown: NamedTask | undefined) {
   const say = useSay();
   useEffect(() => {
-    if (shown !== undefined && takeCreated(shown)) {
-      say(createdText(shown), "draft");
+    if (shown && takeCreated(shown.taskId)) {
+      say(createdText(shown.name), "draft");
       focusNearest();
     }
-  }, [shown]);
+  }, [shown?.taskId]);
 }

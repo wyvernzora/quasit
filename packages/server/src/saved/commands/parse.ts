@@ -1,10 +1,10 @@
 import type { Json } from "@quasit/core";
 
 import { compileWire, wireSchema } from "../../request/wire.js";
-import { isSavedTaskName } from "../identity/names.js";
+import { isSetName, isTaskName } from "../identity/names.js";
 import type { LinkedBinding } from "../link/target.js";
 
-import type { Edit, EditCase, EditTask, Original, SaveRequest } from "./request.js";
+import { type Edit, type EditCase, type EditTask, isLabelEdit, type Original, type SaveRequest } from "./request.js";
 import { SaveRefusal } from "./refusal.js";
 
 /** What a schema cannot say is not checked, a missing `confirm` included. */
@@ -12,7 +12,7 @@ const isSaveRequest = compileWire<SaveRequest>(wireSchema("SaveRequest"));
 
 const maxBigint = 2n ** 63n - 1n;
 
-type MemberKey = `${"task" | "case"} ${string}`;
+type MemberKey = `${"task" | "case" | "set"} ${string}`;
 
 export const memberKey = (member: { readonly taskId: string } | { readonly caseId: string }): MemberKey =>
   "caseId" in member ? `case ${member.caseId}` : `task ${member.taskId}`;
@@ -24,12 +24,18 @@ const givenFields = (edit: EditTask | EditCase) =>
 const removedCases = (edit: Extract<Edit, { cases: unknown }>) =>
   edit.op === "deleteTask" || edit.liveVersionId === null ? edit.cases : [];
 
-/** What of a member an edit decides. Only a replacement can be made twice, and `all` leaves nothing to another edit. */
+/**
+ * What of a member or a set an edit decides. Only a replacement can be made twice, and `all` leaves nothing to another
+ * edit.
+ */
 type Claim = readonly [member: MemberKey, part: string];
 
 function claimsOf(edit: Edit): Claim[] {
   if (edit.op === "createCase" || edit.op === "discardDraft") {
     return [];
+  }
+  if (!("taskId" in edit) && !("caseId" in edit)) {
+    return [[`set ${edit.setId}`, "all"]];
   }
   const member = memberKey(edit);
   if (edit.op === "editTask" || edit.op === "editCase") {
@@ -78,15 +84,17 @@ const keysOf = (originals: readonly Original[]) => originals.map(memberKey);
 
 /** A discarded member may be unlisted, which says that the draft does not have it. */
 function refuseUnlisted(edit: Edit, { versions }: SaveRequest, pointer: string) {
-  const isSeen = !/^(create|discard)/.test(edit.op);
+  const isSeen = !/^(create|discard)/.test(edit.op) && !isLabelEdit(edit);
   const [edited] = isSeen ? claimsOf(edit) : [];
   if (edited && !keysOf(versions).includes(edited[0])) {
     throw new SaveRefusal("unlisted", pointer);
   }
 }
 
-function refuseTaskName(edit: Edit, pointer: string) {
-  if ((edit.op === "createTask" || edit.op === "renameTask") && !isSavedTaskName(edit.name)) {
+function refuseLabel(edit: Edit, pointer: string) {
+  const isOfTask = edit.op === "createTask" || edit.op === "renameTask";
+  const isOfSet = edit.op === "createSet" || edit.op === "renameSet";
+  if ((isOfTask && !isTaskName(edit.name)) || (isOfSet && !isSetName(edit.name))) {
     throw new SaveRefusal("malformed", pointer + "/name");
   }
 }
@@ -119,10 +127,10 @@ function checkTools(tools: readonly LinkedBinding[], pointer: string) {
 }
 
 function checkEdit(edit: Edit, request: SaveRequest, pointer: string) {
-  if ("confirm" in edit ? !edit.confirm : /^(delete|discard)/.test(edit.op)) {
+  if ("confirm" in edit ? !edit.confirm : /^(delete|discard)/.test(edit.op) && !isLabelEdit(edit)) {
     throw new SaveRefusal("unconfirmed", pointer);
   }
-  refuseTaskName(edit, pointer);
+  refuseLabel(edit, pointer);
   refuseUnlisted(edit, request, pointer);
   if ("tools" in edit) {
     checkTools(edit.tools ?? [], pointer + "/tools");

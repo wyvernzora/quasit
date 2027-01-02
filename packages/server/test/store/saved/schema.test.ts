@@ -14,12 +14,12 @@ const check = "23514";
 async function saveTwoTasks(session: Client) {
   await session.query(`
     INSERT INTO quasit_task_version VALUES
-      ('a1', 'task a', 'a', 'typescript', 'text of a', 'digest a1'),
-      ('b1', 'task b', 'b', 'typescript', 'text of b', 'digest b1');
+      ('a1', 'task a', 'typescript', 'text of a', 'digest a1'),
+      ('b1', 'task b', 'typescript', 'text of b', 'digest b1');
     INSERT INTO quasit_case_version VALUES
       ('x1', 'case x', 'task a', 'text of x', 'digest x1'), ('y1', 'case y', 'task b', 'text of y', 'digest y1');
     INSERT INTO quasit_snapshot VALUES ('both', 'digest both');
-    INSERT INTO quasit_snapshot_task VALUES ('both', 'task a', 'a1', 'a'), ('both', 'task b', 'b1', 'b');
+    INSERT INTO quasit_snapshot_task VALUES ('both', 'task a', 'a1'), ('both', 'task b', 'b1');
     INSERT INTO quasit_snapshot_case VALUES
       ('both', 'task a', 'case x', 'x1'), ('both', 'task b', 'case y', 'y1')`);
 }
@@ -44,7 +44,7 @@ withPostgres("the tables of a saved installation", url => {
       INSERT INTO quasit_settings_version VALUES ('changed', 'text', 'digest changed');
       INSERT INTO quasit_validation VALUES
         ('full', 'both', 'changed', 'full', 'checked', 1), ('test', 'both', 'changed', 'test', 'checked', 1)`);
-    const taskVersion = "quasit_snapshot_task_version_id_task_id_name_fkey";
+    const taskVersion = "quasit_snapshot_task_version_id_task_id_fkey";
     const caseVersion = "quasit_snapshot_case_version_id_case_id_task_id_fkey";
     const validation = "quasit_activation_validation_id_snapshot_id_settings_id_va_fkey";
     await insertReview(session, "next", "full");
@@ -53,8 +53,7 @@ withPostgres("the tables of a saved installation", url => {
        SELECT 'next', seq, '${snapshotId}', '${settingsId}', '${validationId}', 'publication', 'someone', 'next', ''
        FROM quasit_activation WHERE id = '${live.activationId}'`;
     await expectRefused(session, observer, [
-      ["INSERT INTO quasit_snapshot_task VALUES ('new', 'task a', 'b1', 'b')", foreignKey, taskVersion],
-      ["INSERT INTO quasit_snapshot_task VALUES ('new', 'task a', 'a1', 'b')", foreignKey, taskVersion],
+      ["INSERT INTO quasit_snapshot_task VALUES ('new', 'task a', 'b1')", foreignKey, taskVersion],
       ["UPDATE quasit_snapshot_case SET version_id = 'y1' WHERE case_id = 'case x'", foreignKey, caseVersion],
       ["UPDATE quasit_snapshot_case SET version_id = 'z1' WHERE case_id = 'case x'", foreignKey, caseVersion],
       ["UPDATE quasit_snapshot_case SET task_id = 'task b' WHERE case_id = 'case x'", foreignKey, caseVersion],
@@ -217,31 +216,16 @@ withPostgres("the tables of a saved installation", url => {
     expect((await observer.query("SELECT FROM quasit_activation")).rowCount).toBe(3);
   });
 
-  it("hold a name once in a snapshot, and a case only beside its task", async () => {
+  it("hold a case only beside its task", async () => {
     const { session, observer } = await savedTables(url());
     await saveTwoTasks(session);
-    await session.query(`
-      INSERT INTO quasit_task_version VALUES ('c1', 'task c', 'a', 'typescript', 'text of c', 'digest c1');
-      INSERT INTO quasit_snapshot VALUES ('new', 'digest new')`);
+    await session.query("INSERT INTO quasit_snapshot VALUES ('new', 'digest new')");
     await expectRefused(session, observer, [
-      [
-        "INSERT INTO quasit_snapshot_task VALUES ('both', 'task c', 'c1', 'a')",
-        uniqueKey,
-        "quasit_snapshot_task_snapshot_id_name_key",
-      ],
       [
         "INSERT INTO quasit_snapshot_case VALUES ('new', 'task a', 'case x', 'x1')",
         foreignKey,
         "quasit_snapshot_case_snapshot_id_task_id_fkey",
       ],
-    ]);
-    await session.query("INSERT INTO quasit_snapshot_task VALUES ('new', 'task c', 'c1', 'a')");
-    const named = await observer.query(
-      "SELECT snapshot_id, task_id FROM quasit_snapshot_task WHERE name = 'a' ORDER BY 1",
-    );
-    expect(named.rows).toEqual([
-      { snapshot_id: "both", task_id: "task a" },
-      { snapshot_id: "new", task_id: "task c" },
     ]);
   });
 
@@ -252,7 +236,7 @@ withPostgres("the tables of a saved installation", url => {
     await session.query(`
       INSERT INTO quasit_snapshot VALUES ('replaced', 'digest replaced'), ('draft', 'digest draft'), ('checked', '');
       INSERT INTO quasit_validation VALUES ('test', 'checked', '${live.settingsId}', 'test', '');
-      INSERT INTO quasit_snapshot_task VALUES ('replaced', 'task a', 'a1', 'a'), ('draft', 'task b', 'b1', 'b');
+      INSERT INTO quasit_snapshot_task VALUES ('replaced', 'task a', 'a1'), ('draft', 'task b', 'b1');
       INSERT INTO quasit_snapshot_case VALUES ('replaced', 'task a', 'case x', 'x1');
       UPDATE quasit_workspace SET draft_snapshot = 'draft';
       CREATE TABLE test_run (snapshot_id text REFERENCES quasit_snapshot);

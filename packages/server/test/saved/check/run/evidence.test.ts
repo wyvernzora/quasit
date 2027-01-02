@@ -7,6 +7,7 @@ import { digestOfSubject } from "../../../../src/saved/check/run/subject.js";
 import { readEvidence } from "../../../../src/store/saved/validation/evidence.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { createTasks } from "../../../support/durable/saves.js";
+import { taskIdOf } from "../../../support/saved/by-name.js";
 import { askedTest, selectionOf } from "../../../support/saved/checking.js";
 import { checker, checkWorkspace, staying } from "../../../support/saved/checks.js";
 import { start } from "../../../support/saved/preparations.js";
@@ -128,7 +129,7 @@ withPostgres("the evidence of a check", (url, databaseName) => {
   it("is not read once its bytes say something else, whatever its row says", async () => {
     const { evidence, put, readOwn } = await stored("test");
     const { subject, expiresAt } = evidence;
-    const other = subject.tasks.find(({ name }) => name === "b")?.id ?? "";
+    const other = subject.tasks.find(({ id }) => id === taskIdOf("b"))?.id ?? "";
     for (const changed of [
       { subject: { ...subject, scope: testOf(other) } },
       { outstanding: [{ taskId: id("a"), ...unasked }] },

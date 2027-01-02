@@ -6,6 +6,7 @@ import { applyScheduleSchema } from "../schedules/schema.js";
 
 import { applyAdmissionSchema } from "./admitted/schema.js";
 import { applyDraftSchema } from "./draft/schema.js";
+import { applyLabelSchema } from "./labels/schema.js";
 import { applyOperationsSchema } from "./operations/schema.js";
 import { applyProductsSchema } from "./products/schema.js";
 import { applyReceiptSchema } from "./receipts/schema.js";
@@ -25,6 +26,7 @@ export async function applySavedTables(db: Queryable) {
   await applyRecheckSchema(db);
   await applyReceiptSchema(db);
   await applyDraftSchema(db);
+  await applyLabelSchema(db);
   await applyProductsSchema(db);
   await applyPinSchema(db);
   await applyCheckSchema(db);

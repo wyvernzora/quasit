@@ -11,7 +11,7 @@ import { prepareSave } from "../../../src/saved/save/prepare.js";
 import { fakeKey } from "../fake-key.js";
 
 import { producer } from "./body-streams.js";
-import { byIds } from "./by-name.js";
+import { byIds, labelNamed } from "./by-name.js";
 import { plainContract } from "./contract.js";
 import { observedAt, saveBreakingCaller } from "./examples.js";
 
@@ -45,7 +45,8 @@ export const caseAt = (caseId: string, versionId = `${caseId}-v1`) => ({ caseId,
 
 interface TaskGiven {
   readonly id: string;
-  readonly name: string;
+  /** The ID, unless it is given, with its set as in `<set>/<name>`. */
+  readonly name?: string;
   readonly version?: string;
   readonly source?: string;
   readonly options?: string;
@@ -76,11 +77,11 @@ export function stored({ tasks = [], cases = [] }: SetGiven) {
   const authored = new Map<VersionId, Uint8Array>();
   const members: SavedMembers = {
     tasks: tasks.map(
-      ({ source = "export default () => 1;\n", options = "{}", tools = [], contract, name, ...task }) => {
-        const fields = { name, driver: "typescript" as const, source, options, tools, ...plainContract, ...contract };
-        const saved = version(task.version ?? `${task.id}-v1`);
+      ({ source = "export default () => 1;\n", options = "{}", tools = [], contract, id: taskId, version: given }) => {
+        const fields = { driver: "typescript" as const, source, options, tools, ...plainContract, ...contract };
+        const saved = version(given ?? `${taskId}-v1`);
         authored.set(saved, encodeTask(fields));
-        return { id: id(task.id), name, version: saved, digest: taskDigest(fields) };
+        return { id: id(taskId), version: saved, digest: taskDigest(fields) };
       },
     ),
     cases: cases.map(({ name, taskId, version: given, id: caseId, ...one }) => {
@@ -97,10 +98,20 @@ interface Given extends SetGiven {
   readonly live?: SetGiven;
   readonly heads?: Partial<Observed["heads"]>;
   readonly context?: Partial<Observed["context"]>;
+  readonly workflowSets?: Observed["workflowSets"];
+}
+
+/** The names of the tasks, and the sets that these tell. */
+function labelsOf(tasks: readonly TaskGiven[]): Observed["labels"] {
+  const labels = tasks.map(({ id: taskId, name = taskId }) => ({ taskId, name, label: labelNamed(name) }));
+  const sets = labels.flatMap(({ name, label: { setId } }) =>
+    setId === null ? [] : [[setId, name.slice(0, name.indexOf("/"))] as const],
+  );
+  return { sets: new Map(sets), tasks: new Map(labels.map(({ taskId, label }) => [taskId, label])) };
 }
 
 /** The draft of the first example's heads, with these members, none of them live unless they are given. */
-export function observe({ live = {}, heads, context, ...draft }: Given): Observed {
+export function observe({ live = {}, heads, context, workflowSets = [], ...draft }: Given): Observed {
   const { members, authored } = stored(draft);
   return {
     heads: { draftId: "d41", liveId: "a40", draftSeq: 41n, codeSeq: 41n, ...heads },
@@ -108,20 +119,30 @@ export function observe({ live = {}, heads, context, ...draft }: Given): Observe
     live: stored(live).members,
     authored,
     context: { contextId: "x1", ...context },
+    labels: labelsOf([...(live.tasks ?? []), ...(draft.tasks ?? [])]),
+    workflowSets,
   };
 }
 
 /** The same draft after a save of `command`, as another command observes it. */
-export function savedOver(observed: Observed, { members, newTasks, newCases }: Prepared): Observed {
+export function savedOver(observed: Observed, { members, newTasks, newCases, labels }: Prepared): Observed {
   const written = [...newTasks, ...newCases].map(({ member, authored }) => [member.version, authored] as const);
-  return { ...observed, draft: members, authored: new Map([...observed.authored, ...written]) };
+  const { sets, tasks } = observed.labels;
+  const given = {
+    sets: new Map([...sets, ...labels.flatMap(one => (one.kind === "set" ? [[one.id, one.name] as const] : []))]),
+    tasks: new Map([...tasks, ...labels.flatMap(one => (one.kind === "task" ? [[one.id, one] as const] : []))]),
+  };
+  return { ...observed, draft: members, authored: new Map([...observed.authored, ...written]), labels: given };
 }
 
 type Prepared = Extract<ReturnType<typeof prepareSave>, { state: "prepared" }>;
 
 /** The edits are as `byIds` takes them. */
 export const prepare = async ({ edits, ...sent }: Sent, observed: Observed) =>
-  prepareSave(await accept(requestText({ ...sent, edits: byIds(edits) })), observed);
+  prepareSave(
+    await accept(requestText({ ...sent, edits: byIds(edits, undefined, new Set(observed.labels.sets.keys())) })),
+    observed,
+  );
 
 /** What comes of edits that fit. */
 export async function prepared(sent: Sent, observed: Observed) {

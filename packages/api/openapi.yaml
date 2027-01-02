@@ -3349,7 +3349,8 @@ components:
       type: object
       description: What the workspace selects, and in which installation and restore epoch.
       additionalProperties: false
-      required: [installationId, restoreEpoch, draftId, liveId, draftSeq, codeSeq, visibleSeq]
+      required:
+        [installationId, restoreEpoch, draftId, liveId, draftSeq, codeSeq, labelSeq, visibleSeq]
       properties:
         installationId: { $ref: '#/components/schemas/SavedId' }
         restoreEpoch:
@@ -3367,6 +3368,9 @@ components:
         codeSeq:
           $ref: '#/components/schemas/Sequence'
           description: Grows with each publication and each rollback.
+        labelSeq:
+          $ref: '#/components/schemas/Sequence'
+          description: Grows with each change of what a set or a task is called, or of its set.
         visibleSeq:
           $ref: '#/components/schemas/Sequence'
           description: Grows with each change of anything here.
@@ -3379,7 +3383,16 @@ components:
       type: object
       additionalProperties: false
       required:
-        [heads, requestWindow, liveSnapshotId, settingsId, capabilities, draftCheck, connections]
+        [
+          heads,
+          requestWindow,
+          liveSnapshotId,
+          settingsId,
+          sets,
+          capabilities,
+          draftCheck,
+          connections,
+        ]
       properties:
         heads: { $ref: '#/components/schemas/WorkspaceHeads' }
         requestWindow: { $ref: '#/components/schemas/RequestWindow' }
@@ -3389,6 +3402,18 @@ components:
         settingsId:
           $ref: '#/components/schemas/SavedId'
           description: The version of the settings that is live.
+        sets:
+          type: array
+          description: >
+            The sets that tasks and workflows can be in beside the default set, by their names. They
+            are as of `labelSeq` or later.
+          items:
+            type: object
+            additionalProperties: false
+            required: [setId, name]
+            properties:
+              setId: { $ref: '#/components/schemas/SavedId' }
+              name: { type: string }
         capabilities:
           type: object
           description: What the reader may do now. Each operation decides again.
@@ -3492,11 +3517,16 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [taskId, versionId, name, driver]
+            required: [taskId, versionId, name, setId, driver]
             properties:
               taskId: { $ref: '#/components/schemas/SavedId' }
               versionId: { $ref: '#/components/schemas/SavedId' }
-              name: { type: string }
+              name:
+                type: string
+                description: What it is called now, whatever it was called in the time of this set.
+              setId:
+                description: The set that it is in now, or null for the default set.
+                anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
               driver: { $ref: '#/components/schemas/TaskDriver' }
         cases:
           type: array
@@ -3521,13 +3551,12 @@ components:
     SavedTask:
       type: object
       description: >
-        A version of a task. Each text that holds JSON is as its author wrote it, and need not be
-        valid.
+        A version of a task, which tells no name of it. Each text that holds JSON is as its author
+        wrote it, and need not be valid.
       additionalProperties: false
       required:
         - taskId
         - versionId
-        - name
         - driver
         - source
         - options
@@ -3539,7 +3568,6 @@ components:
       properties:
         taskId: { $ref: '#/components/schemas/SavedId' }
         versionId: { $ref: '#/components/schemas/SavedId' }
-        name: { type: string }
         driver: { $ref: '#/components/schemas/TaskDriver' }
         source:
           type: string
@@ -3633,7 +3661,8 @@ components:
       type: object
       description: An activation that changed the task.
       additionalProperties: false
-      required: [activationId, activationSeq, operation, activatedAt, message, snapshotId, version]
+      required:
+        [activationId, activationSeq, operation, activatedAt, message, snapshotId, versionId]
       properties:
         activationId: { $ref: '#/components/schemas/SavedId' }
         activationSeq:
@@ -3645,9 +3674,9 @@ components:
           description: By the clock of the database, in milliseconds since the Unix epoch.
         message: { type: string, description: What was said with it. }
         snapshotId: { $ref: '#/components/schemas/SavedId' }
-        version:
-          description: What the task was from then on, with its name. Null if it was removed.
-          anyOf: [{ $ref: '#/components/schemas/NamedVersion' }, { type: 'null' }]
+        versionId:
+          description: What the task was from then on. Null if it was removed.
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
     SavedRunStatus:
       type: string
       description: |
@@ -4240,6 +4269,10 @@ components:
         - { $ref: '#/components/schemas/EditTaskEdit' }
         - { $ref: '#/components/schemas/ReplaceEdit' }
         - { $ref: '#/components/schemas/RenameTaskEdit' }
+        - { $ref: '#/components/schemas/MoveTaskEdit' }
+        - { $ref: '#/components/schemas/CreateSetEdit' }
+        - { $ref: '#/components/schemas/RenameSetEdit' }
+        - { $ref: '#/components/schemas/DeleteSetEdit' }
         - { $ref: '#/components/schemas/DeleteTaskEdit' }
         - { $ref: '#/components/schemas/DiscardTaskEdit' }
         - { $ref: '#/components/schemas/CreateCaseEdit' }
@@ -4258,12 +4291,10 @@ components:
       properties:
         op: { type: string, const: createTask }
         taskId: { $ref: '#/components/schemas/NewId' }
-        name:
+        name: { $ref: '#/components/schemas/TaskName' }
+        setId:
           $ref: '#/components/schemas/SavedId'
-          description: >
-            `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an
-            ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called
-            `default`, in any case of letters.
+          description: The set that it is in, the default set without it.
         driver: { $ref: '#/components/schemas/TaskDriver' }
         source: { type: string }
         options: { type: string }
@@ -4309,18 +4340,66 @@ components:
         newText: { type: string }
     RenameTaskEdit:
       type: object
-      description: Gives a task another name.
+      description: Gives a task another name, for Live and the Draft at once. No version changes.
       additionalProperties: false
       required: [op, taskId, name]
       properties:
         op: { type: string, const: renameTask }
         taskId: { $ref: '#/components/schemas/SavedId' }
-        name:
-          $ref: '#/components/schemas/SavedId'
-          description: >
-            `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an
-            ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called
-            `default`, in any case of letters.
+        name: { $ref: '#/components/schemas/TaskName' }
+    MoveTaskEdit:
+      type: object
+      description: Puts a task in another set, for Live and the Draft at once. No version changes.
+      additionalProperties: false
+      required: [op, taskId, setId]
+      properties:
+        op: { type: string, const: moveTask }
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        setId:
+          description: Null for the default set.
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
+    CreateSetEdit:
+      type: object
+      description: Creates a set, which the other edits of the request can use wherever they stand.
+      additionalProperties: false
+      required: [op, setId, name]
+      properties:
+        op: { type: string, const: createSet }
+        setId: { $ref: '#/components/schemas/NewId' }
+        name: { $ref: '#/components/schemas/SetName' }
+    RenameSetEdit:
+      type: object
+      description: Gives a set another name, with all that is in it.
+      additionalProperties: false
+      required: [op, setId, name]
+      properties:
+        op: { type: string, const: renameSet }
+        setId: { $ref: '#/components/schemas/SavedId' }
+        name: { $ref: '#/components/schemas/SetName' }
+    DeleteSetEdit:
+      type: object
+      description: >
+        Deletes a set that no task of the Draft or of Live is in, and no workflow. What an earlier
+        activation has in it is in the default set once that is live again.
+      additionalProperties: false
+      required: [op, setId]
+      properties:
+        op: { type: string, const: deleteSet }
+        setId: { $ref: '#/components/schemas/SavedId' }
+    TaskName:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: >
+        It starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No two
+        tasks of one set have the same, whatever the case of letters.
+    SetName:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: >
+        It starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No two
+        sets have the same, whatever the case of letters, and none is called `default`.
     # `confirm` is not required in an edit, so that its absence has a reason of its own.
     DeleteTaskEdit:
       type: object
@@ -4506,7 +4585,7 @@ components:
       type: object
       description: >
         What the save did. Every retry gets the same, whatever was saved since. It has nothing of
-        what was written but the names.
+        what was written but the names of cases.
       additionalProperties: false
       required:
         - draftId
@@ -4526,11 +4605,10 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [taskId, versionId, name]
+            required: [taskId, versionId]
             properties:
               taskId: { $ref: '#/components/schemas/SavedId' }
               versionId: { $ref: '#/components/schemas/SavedId' }
-              name: { type: string }
         cases:
           type: array
           items: { $ref: '#/components/schemas/CaseVersion' }
@@ -4600,7 +4678,8 @@ components:
           type: string
           description: >
             A head, or the `version` of a member that is edited, or the one that is live.
-            `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases.
+            `absentName`, `absentSetName` and `absentCaseName` are taken, the first within its set.
+            `caseInventory` is another set of cases.
             `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a
             text that is too large. `unchanged` is something that was changed since, though it can
             look the same again.
@@ -4613,6 +4692,7 @@ components:
             - version
             - liveVersion
             - absentName
+            - absentSetName
             - absentCaseName
             - caseInventory
             - oneMatch
@@ -4700,6 +4780,9 @@ components:
             - unconfirmed
             - inexact_number
             - used_id
+            - unknown_task
+            - unknown_set
+            - set_not_empty
             - ownerless
             - installation
             - restore_epoch
@@ -5319,7 +5402,7 @@ components:
       type: object
       description: What becomes live with the candidate, in the order of the IDs.
       additionalProperties: false
-      required: [tasks, cases, callers, unselected]
+      required: [tasks, cases, callers, unselected, names]
       properties:
         tasks:
           type: array
@@ -5337,6 +5420,19 @@ components:
             The cases of changed tasks that the review does not ask for. Nothing is known of how
             they end.
           items: { $ref: '#/components/schemas/SavedId' }
+        names:
+          type: array
+          description: What the changed tasks are called now.
+          items: { $ref: '#/components/schemas/ReviewedName' }
+    ReviewedName:
+      type: object
+      additionalProperties: false
+      required: [taskId, name]
+      properties:
+        taskId: { $ref: '#/components/schemas/SavedId' }
+        name:
+          type: string
+          description: Its name after the name of its set and a slash, if it is in one.
     ChangedTask:
       type: object
       additionalProperties: false
@@ -5345,18 +5441,11 @@ components:
         taskId: { $ref: '#/components/schemas/SavedId' }
         before:
           description: What is live, or null for a task that is new.
-          anyOf: [{ $ref: '#/components/schemas/NamedVersion' }, { type: 'null' }]
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
         after:
           description: What the candidate has, or null for a task that is removed.
-          anyOf: [{ $ref: '#/components/schemas/NamedVersion' }, { type: 'null' }]
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
         fields: { $ref: '#/components/schemas/ChangedFields' }
-    NamedVersion:
-      type: object
-      additionalProperties: false
-      required: [versionId, name]
-      properties:
-        versionId: { $ref: '#/components/schemas/SavedId' }
-        name: { type: string }
     ChangedCase:
       type: object
       additionalProperties: false
@@ -5453,8 +5542,10 @@ components:
             Only a change of the settings tells these:
 
             - `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.
-            - `workflow_name`, `workflow_set`: the workflow or its set cannot be called so.
-            - `workflow_name_taken`, `connection_name_taken`: another one has the name.
+            - `workflow_name`: the workflow cannot be called so, as with a `/` in its name.
+            - `workflow_set`: the set of the workflow is not there.
+            - `workflow_name_taken`: another workflow of the same set has the name.
+            - `connection_name_taken`: another connection has the name.
             - `connection_refused`: its name, driver, address or header is not valid.
             - `account_contradicted`: two connections name different accounts for one secret.
             - `account_mismatch`: the value is said to be of another account than a connection names.
@@ -5842,13 +5933,13 @@ components:
     LiveWorkflow:
       type: object
       additionalProperties: false
-      required: [workflowId, name, set, enabled, taskId, producer, input, overlap]
+      required: [workflowId, name, setId, enabled, taskId, producer, input, overlap]
       properties:
         workflowId: { $ref: '#/components/schemas/SavedId' }
         name: { type: string }
-        set:
-          type: [string, 'null']
-          description: The one set that the workflow is in, or null for the default set.
+        setId:
+          description: The set that the workflow is in, or null for the default set.
+          anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
         enabled: { type: boolean }
         taskId: { $ref: '#/components/schemas/SavedId' }
         producer: { $ref: '#/components/schemas/WorkflowProducer' }
@@ -6022,13 +6113,14 @@ components:
         workflowId:
           $ref: '#/components/schemas/SavedId'
           description: Without it the workflow is a new one.
-        name: { type: string }
-        set:
-          $ref: '#/components/schemas/SavedId'
+        name:
+          type: string
           description: >
-            The one set that the workflow is in, the default set without it. It is one name without a
-            `/`, which starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`.
-            No set is called `default`, in any case of letters.
+            1 to 100 characters without a `/`, a control character or white space at either end. No other workflow of
+            the set has the name, letter case aside.
+        setId:
+          $ref: '#/components/schemas/SavedId'
+          description: The set that the workflow is in, the default set without it.
         enabled: { type: boolean }
         taskId: { $ref: '#/components/schemas/SavedId' }
         producer: { $ref: '#/components/schemas/WorkflowProducer' }

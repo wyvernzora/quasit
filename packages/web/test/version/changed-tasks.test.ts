@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 
-import type { SavedTask } from "@quasit/api/internal";
-
+import type { NamedTask } from "../../src/saved/members.js";
 import { changesBetween } from "../../src/version/changed-tasks.js";
 
-const task = (versionId: string, name = "one", taskId = "t1") => ({ versionId, name, taskId }) as SavedTask;
-const setOf = (tasks: readonly SavedTask[], cases: readonly string[] = []) => ({
+const task = (versionId: string, source = "one", taskId = "t1") =>
+  ({ versionId, source, taskId }) as unknown as NamedTask;
+const setOf = (tasks: readonly NamedTask[], cases: readonly string[] = []) => ({
   tasks: new Map(tasks.map(each => [each.taskId, each])),
   cases: cases.map(versionId => ({ caseId: "k1", versionId, taskId: "t1", name: "a" })),
 });

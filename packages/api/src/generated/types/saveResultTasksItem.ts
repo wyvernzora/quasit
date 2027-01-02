@@ -11,5 +11,4 @@ import type { SavedId } from './savedId.js';
 export type SaveResultTasksItem = {
   taskId: SavedId;
   versionId: SavedId;
-  name: string;
 };

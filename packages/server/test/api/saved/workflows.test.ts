@@ -15,6 +15,7 @@ import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { completed as completedSave, createTask } from "../../support/durable/saves.js";
 import { answered, apiOfStarts, apiOn, refusalOf, there, watchedLogs } from "../../support/saved/api.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { scheduledRun } from "../../support/saved/occupying.js";
 import { completed, mail } from "../../support/saved/operations.js";
 import { polledInstallation, runIdOf } from "../../support/saved/polling.js";
@@ -150,7 +151,7 @@ withPostgres("the state of saved workflows", (url, databaseName) => {
     const picky = { ...createTask("picky", source), ...taking({ settings: box }), ...returning };
     const { result } = completedSave(await save({ edits: [names, dated, picky] }));
     await publish(await proven(undefined, result.draftId));
-    const idOf = (name: string) => there(result.tasks.find(task => task.name === name)).taskId;
+    const idOf = (name: string) => there(result.tasks.find(({ taskId }) => taskId === taskIdOf(name))).taskId;
     const made = { op: "setWorkflow", enabled: true, input: {}, overlap: false };
     const schedule = { kind: "schedule", cron: "0 8 * * *", timezone: "UTC" };
     const polling = { kind: "poll", taskId: idOf("picky"), everyMs: 60_000 };

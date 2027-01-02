@@ -34,10 +34,13 @@ export const savedText = (workflow: EditedWorkflow, tasks: LiveTasks, isOn: bool
 /** The toast after a new workflow is created. */
 export const createdText = (name: string) => "Created " + name + ". It is on. Nothing to publish.";
 
-/** What the browser refuses of a name: none, or one with white space at either end. */
+/** What the browser refuses of a name: none, or one with a slash or with white space at either end. */
 export function nameError(name: string) {
   if (name === "") {
     return "Give the workflow a name.";
+  }
+  if (name.includes("/")) {
+    return "A name can't have a slash.";
   }
   return name.trim() === name ? undefined : "A name can't start or end with a space.";
 }

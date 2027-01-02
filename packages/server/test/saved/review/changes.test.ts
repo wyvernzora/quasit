@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { comparedMembers, reviewedChanges, reviewReads } from "../../../src/saved/review/changes.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, createTasks } from "../../support/durable/saves.js";
+import { taskIdOf } from "../../support/saved/by-name.js";
 import { createCase, opened, reviewWorkspace } from "../../support/saved/reviewing.js";
 import { withPostgres } from "../../support/store/database.js";
 
@@ -11,7 +12,7 @@ withPostgres("what a review shows", (url, databaseName) => {
 
   async function published() {
     const workspace = await reviewWorkspace(url(), opening);
-    const tasks = await createTasks(workspace, ["edited", "renamed", "removed", "owner", "other"]);
+    const tasks = await createTasks(workspace, ["edited", "removed", "owner", "other"]);
     const idOf = (name: string) => tasks[name]?.taskId ?? "";
     const caller = createTask("caller", undefined, [{ alias: "callee", select: "edited" }]);
     const cases = [
@@ -29,7 +30,6 @@ withPostgres("what a review shows", (url, databaseName) => {
     const [first, moved, same] = cases.map(({ caseId }) => caseId);
     const result = await workspace.edit(
       { op: "editTask", taskId: idOf("edited"), source: "export default () => 2;\n", description: "another" },
-      { op: "renameTask", taskId: idOf("renamed"), name: "newname" },
       { op: "deleteTask", taskId: idOf("removed"), cases: [], confirm: true },
       { op: "moveCase", caseId: moved, taskId: idOf("other") },
       createTask("added"),
@@ -41,15 +41,14 @@ withPostgres("what a review shows", (url, databaseName) => {
       throw new Error("It may not be seen");
     }
     const shown = await reviewedChanges(workspace.reviewing.reads, compared, []);
-    const added = result.tasks.find(({ name }) => name === "added")?.taskId;
+    const added = result.tasks.find(({ taskId }) => taskId === taskIdOf("added"))?.taskId;
 
     expect(Object.fromEntries(shown.tasks.map(({ taskId, ...task }) => [taskId, task]))).toMatchObject({
       [idOf("edited")]: { fields: ["source", "description"] },
-      [idOf("renamed")]: { before: { name: "renamed" }, after: { name: "newname" }, fields: ["name"] },
       [idOf("removed")]: { after: null, fields: [] },
       [added ?? ""]: { before: null, fields: [] },
     });
-    expect(shown.tasks).toHaveLength(4);
+    expect(shown.tasks).toHaveLength(3);
     expect(shown.cases).toMatchObject([
       { caseId: moved, before: { taskId: idOf("owner") }, after: { taskId: idOf("other") }, fields: ["taskId"] },
     ]);

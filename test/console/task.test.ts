@@ -31,7 +31,7 @@ async function createdTask(name: string) {
   const { draft } = await import("../../packages/web/src/saved/members.js");
   const { newTask } = await import("../../packages/web/src/tasks/create/new.js");
   const saved = await saveToDraft("create-task", {
-    edits: [newTask(crypto.randomUUID(), name, "typescript")],
+    edits: newTask(crypto.randomUUID(), name, "typescript"),
     versions: [],
   });
   expect(saved).toMatchObject({ state: "completed" });

@@ -53,7 +53,7 @@ const without = (name: string): Tasks => Object.fromEntries(Object.entries(tasks
 
 test.each<[string, Side, Side, ReturnType<typeof move> | []]>([
   ["nothing", {}, {}, []],
-  ["another name", {}, { workflow: { name: "renamed", set: "reports" } }, []],
+  ["another name", {}, { workflow: { name: "renamed", setId: "reports" } }, []],
   [
     "a helper's new body",
     {},

@@ -1,12 +1,13 @@
-import type { SavedTask, ToolList } from "@quasit/api/internal";
+import type { ToolList } from "@quasit/api/internal";
 
+import type { NamedTask } from "../../src/saved/members.js";
 import { callPaths, type Root } from "../../src/task/test-panel/call-paths.js";
 import type { Known } from "../../src/task/may-call/grants.js";
-import { entryOf, type Linked } from "../../src/tasks/saved.js";
+import type { Linked } from "../../src/tasks/saved.js";
 
 import { savedTask } from "./saved-draft.js";
 
-type Target = SavedTask["tools"][number]["target"];
+type Target = NamedTask["tools"][number]["target"];
 
 const builtins = ["kv/get", "kv/set"];
 
@@ -30,7 +31,7 @@ export const byTarget = <Value>(entries: Readonly<Record<string, Value>>): Reado
   new Map(Object.entries(entries).map(([name, value]) => [idOf(name), value]));
 
 /** A task that may call what has these names, whose ID and version are made of its name. */
-export const entry = (name: string, driver: SavedTask["driver"], targets: readonly string[]) =>
+export const entry = (name: string, driver: NamedTask["driver"], targets: readonly string[]) =>
   savedTask({
     ...{ taskId: "id of " + name, name, driver, options: '{"model":"lab/small"}' },
     tools: targets.map((target, index) => ({
@@ -64,19 +65,18 @@ export const tools: ToolList = {
 };
 
 /** What the links of a draft with these tasks lead to. */
-export const linkedTo = (draft: readonly SavedTask[]): Linked => ({
+export const linkedTo = (draft: readonly NamedTask[]): Linked => ({
   tasks: new Map(draft.map(task => [task.taskId, task])),
   connections: [{ connectionId: "crm-id", name: "crm" }] as unknown as Linked["connections"],
   builtins: builtins.map(name => ({ id: "own " + name, name })),
 });
 
 /** What is known where the draft has these tasks. */
-export function knownOf(draft: readonly SavedTask[], given: Partial<Known> = {}): Known {
-  const linked = linkedTo(draft);
-  return { linked, entries: draft.map(task => entryOf(task, linked)), tools, unbuilt: [], ...given };
+export function knownOf(draft: readonly NamedTask[], given: Partial<Known> = {}): Known {
+  return { linked: linkedTo(draft), tools, unbuilt: [], ...given };
 }
 
-export const task = (name: string, draft = tasks): SavedTask => {
+export const task = (name: string, draft = tasks): NamedTask => {
   const found = draft.find(each => each.name === name);
   if (!found) {
     throw new Error("No task " + name);

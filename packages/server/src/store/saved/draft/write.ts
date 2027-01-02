@@ -4,8 +4,8 @@ import type { Queryable } from "../../queryable.js";
 
 import { batchesOf } from "./batches.js";
 
-const insertTasks = `INSERT INTO quasit_snapshot_task (snapshot_id, task_id, version_id, name)
-SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[])`;
+const insertTasks = `INSERT INTO quasit_snapshot_task (snapshot_id, task_id, version_id)
+SELECT $1, * FROM unnest($2::text[], $3::text[])`;
 
 const insertCases = `INSERT INTO quasit_snapshot_case (snapshot_id, task_id, case_id, version_id)
 SELECT $1, * FROM unnest($2::text[], $3::text[], $4::text[])`;
@@ -50,7 +50,7 @@ function snapshotInserts({ draftId, members, membershipDigest }: PreparedSave): 
     },
     {
       sql: insertTasks,
-      values: [draftId, tasks.map(({ id }) => id), tasks.map(({ version }) => version), tasks.map(({ name }) => name)],
+      values: [draftId, tasks.map(({ id }) => id), tasks.map(({ version }) => version)],
     },
     {
       sql: insertCases,
@@ -67,9 +67,9 @@ function snapshotInserts({ draftId, members, membershipDigest }: PreparedSave): 
 /** What stores the new versions of a prepared draft and the snapshot with all its members, in this order. */
 export const draftInserts = (prepared: PreparedSave): readonly Statement[] => [
   ...versionInserts(
-    "quasit_task_version (id, task_id, name, driver, authored, authored_digest)",
+    "quasit_task_version (id, task_id, driver, authored, authored_digest)",
     prepared.newTasks,
-    ({ member, driver, authored }) => [member.version, member.id, member.name, driver, authored, member.digest],
+    ({ member, driver, authored }) => [member.version, member.id, driver, authored, member.digest],
   ),
   ...versionInserts(
     "quasit_case_version (id, case_id, task_id, authored, digest)",

@@ -19,11 +19,10 @@ const schema = `
 CREATE TABLE IF NOT EXISTS quasit_task_version (
   id text PRIMARY KEY,
   task_id text NOT NULL,
-  name text NOT NULL,
   driver text NOT NULL,
   authored bytea NOT NULL,
   authored_digest text NOT NULL,
-  UNIQUE (id, task_id, name)
+  UNIQUE (id, task_id)
 );
 CREATE TABLE IF NOT EXISTS quasit_case_version (
   id text PRIMARY KEY,
@@ -41,10 +40,8 @@ CREATE TABLE IF NOT EXISTS quasit_snapshot_task (
   snapshot_id text NOT NULL REFERENCES quasit_snapshot ON DELETE CASCADE,
   task_id text NOT NULL,
   version_id text NOT NULL,
-  name text NOT NULL,
   PRIMARY KEY (snapshot_id, task_id),
-  UNIQUE (snapshot_id, name),
-  FOREIGN KEY (version_id, task_id, name) REFERENCES quasit_task_version (id, task_id, name)
+  FOREIGN KEY (version_id, task_id) REFERENCES quasit_task_version (id, task_id)
 );
 CREATE INDEX IF NOT EXISTS quasit_snapshot_task_version ON quasit_snapshot_task (version_id);
 CREATE TABLE IF NOT EXISTS quasit_snapshot_case (
@@ -121,6 +118,7 @@ CREATE TABLE IF NOT EXISTS quasit_workspace (
   draft_snapshot text NOT NULL REFERENCES quasit_snapshot,
   draft_seq bigint NOT NULL DEFAULT 0 CHECK (draft_seq >= 0),
   code_seq bigint NOT NULL DEFAULT 0 CHECK (code_seq >= 0),
+  label_seq bigint NOT NULL DEFAULT 0 CHECK (label_seq >= 0),
   live_activation text NOT NULL REFERENCES quasit_activation,
   visible_seq bigint NOT NULL DEFAULT 0 CHECK (visible_seq >= 0),
   owner_generation bigint NOT NULL DEFAULT 0 CHECK (owner_generation >= 0)

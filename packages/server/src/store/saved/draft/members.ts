@@ -11,10 +11,10 @@ import { MissingRecords, readContents, type SizedVersion } from "./contents.js";
 
 const readSnapshot = "SELECT membership_digest AS digest FROM quasit_snapshot WHERE id = $1";
 
-const readTasks = `SELECT member.task_id AS id, member.name, member.version_id AS version,
+const readTasks = `SELECT member.task_id AS id, member.version_id AS version,
   saved.authored_digest AS digest, octet_length(saved.authored) AS bytes
 FROM quasit_snapshot_task AS member JOIN quasit_task_version AS saved
-  ON saved.id = member.version_id AND saved.task_id = member.task_id AND saved.name = member.name
+  ON saved.id = member.version_id AND saved.task_id = member.task_id
 WHERE member.snapshot_id = $1`;
 
 const readCases = `SELECT member.case_id AS id, member.task_id AS "taskId", member.version_id AS version,
@@ -63,7 +63,7 @@ const bySize = (versions: readonly SizedVersion[]) =>
 /** The set under the digest it was stored with, which covers every member and so shows one that is gone. */
 function wholeSet({ digest, tasks, cases }: StoredSet, names: ReadonlyMap<VersionId, string>): SavedMembers {
   const members = {
-    tasks: tasks.map(task => ({ id: task.id, name: task.name, version: task.version, digest: task.digest })),
+    tasks: tasks.map(({ id, version, digest: authored }) => ({ id, version, digest: authored })),
     cases: cases.map(({ id, taskId, version, ...one }) => {
       const name = names.get(version);
       if (name === undefined) {

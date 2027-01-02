@@ -2,6 +2,7 @@ import { codes, QuasitError } from "@quasit/core";
 
 import { memberKey } from "../commands/parse.js";
 import type { ObjectId, VersionId } from "../identity/ids.js";
+import type { TaskLabel } from "../labels/labels.js";
 
 import { type CaseFields, decodeCase, decodeTask, type TaskFields } from "./authored.js";
 import type { SavedCase, SavedMembers, SavedTask } from "./membership.js";
@@ -11,11 +12,14 @@ import type { Observed } from "./observed.js";
 export class ProposedDraft {
   readonly tasks = new Map<ObjectId, SavedTask | TaskFields>();
   readonly cases = new Map<string, SavedCase | CaseFields>();
+  /** Of Live as well, which has the same. */
+  readonly labels: { readonly sets: Map<string, string | null>; readonly tasks: Map<string, TaskLabel> };
   readonly #written = new Map<ReturnType<typeof memberKey>, ReadonlySet<string>>();
   readonly #authored: Observed["authored"];
 
-  constructor({ draft, authored }: Observed) {
+  constructor({ draft, authored, labels }: Observed) {
     this.#authored = authored;
+    this.labels = { sets: new Map(labels.sets), tasks: new Map(labels.tasks) };
     this.replaceAll(draft);
   }
 
@@ -24,6 +28,11 @@ export class ProposedDraft {
     this.cases.clear();
     tasks.forEach(task => this.tasks.set(task.id, task));
     cases.forEach(one => this.cases.set(one.id, one));
+  }
+
+  /** The tasks of the draft and of Live, which people tell apart by their names. */
+  taskIdsWith(live: SavedMembers): ReadonlySet<string> {
+    return new Set([...this.tasks.keys(), ...live.tasks.map(({ id }) => id)]);
   }
 
   createTask(id: ObjectId, fields: TaskFields) {

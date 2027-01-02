@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, onTestFinished, vi } from "vit
 
 import { type FailureEvent, failureEventTables } from "../../../src/store/notices/events.js";
 import type { Queryable } from "../../../src/store/queryable.js";
+import { applyLabelSchema } from "../../../src/store/saved/labels/schema.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 const readEvents = `SELECT kind, subject, episode, reason, occurred_at AS "occurredAt" FROM quasit_failure_event
@@ -40,6 +41,7 @@ export function withReporters(name: string, tests: (reporters: Reporters) => voi
     async function open() {
       pool = openPool(url());
       await pool.query(failureEventTables);
+      await applyLabelSchema(pool);
     }
 
     beforeAll(async () => {

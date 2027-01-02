@@ -53,7 +53,7 @@ export const typedKeys = ({ original, mine, lost }: Edits<TaskValues>) => [
 
 /**
  * The same with nothing to send or to choose where there is nothing: each field that was typed is as the draft has it,
- * or the draft has all fields as they were, as under another name of the task. While nobody knows what came of a save,
+ * or the draft has all fields as they were, as once a change is taken back. While nobody knows what came of a save,
  * the draft tells nothing until it changes, and whose change it then has is not guessed.
  */
 function withoutSame(edits: Edits<TaskValues>): Edits<TaskValues> {

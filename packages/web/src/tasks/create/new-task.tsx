@@ -91,9 +91,7 @@ function useCreate() {
     const from = location.hash;
     setCreating(true);
     const taskId = crypto.randomUUID();
-    const saved = await inTurn(action, () =>
-      saveToDraft(action, { edits: [newTask(taskId, task, kind)], versions: [] }),
-    );
+    const saved = await inTurn(action, () => saveToDraft(action, { edits: newTask(taskId, task, kind), versions: [] }));
     setCreating(false);
     if (saved?.state === "refused") {
       say(refusedCreation(task, saved.error), "info");
@@ -103,7 +101,7 @@ function useCreate() {
     }
     // Another dialog can be open by now, which would close with what was typed into it.
     if (location.hash === from && document.querySelector("dialog[open]") === null) {
-      created(task);
+      created(taskId);
       location.hash = tabHash(taskId, "code");
     } else {
       say(createdText(task), "draft");

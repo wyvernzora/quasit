@@ -4,6 +4,7 @@ import {
   readSelection,
   type SavedCase,
   type SavedTask,
+  type SavedWorkspace,
   type SelectionList,
   type SelectionRead,
 } from "@quasit/api/internal";
@@ -11,14 +12,18 @@ import {
 import { ApiError, via } from "../api/client.js";
 
 import { followed } from "./followed.js";
+import { setNameOf } from "./sets.js";
 
 /** The most members that one request may ask for whole. */
 const mostAtOnce = 200;
 
+/** A task with what it is called now: the name of its set, if it is in one, and its own. */
+export type NamedTask = SavedTask & { readonly name: string };
+
 /** One saved set: its tasks whole, by their IDs, and its cases by name alone, which `readCases` reads whole. */
 export interface Members {
   readonly snapshotId: string;
-  readonly tasks: ReadonlyMap<string, SavedTask>;
+  readonly tasks: ReadonlyMap<string, NamedTask>;
   readonly cases: readonly CaseVersion[];
 }
 
@@ -90,7 +95,17 @@ function keepListed(name: SetName, versionIds: readonly string[]) {
   }
 }
 
-async function readMembers(name: SetName, selected: Selected) {
+/** What is listed as a task, whole. */
+function namedTask({ name, setId, versionId }: SelectionList["tasks"][number], now: SavedWorkspace): NamedTask[] {
+  const task = taskVersions.get(versionId);
+  const set = setNameOf(setId, now);
+  return task ? [{ ...task, name: set === null ? name : set + "/" + name }] : [];
+}
+
+/** Which snapshot was read, and as of which change of a name. */
+const keyFor = (snapshotId: string, { heads }: SavedWorkspace) => snapshotId + "/" + heads.labelSeq;
+
+async function readMembers(name: SetName, now: SavedWorkspace, selected: Selected) {
   const { heads, snapshotId, tasks, cases } = await listMembers(selected);
   keepListed(
     name,
@@ -101,9 +116,8 @@ async function readMembers(name: SetName, selected: Selected) {
   for (const task of answers.flatMap(answer => answer.tasks)) {
     taskVersions.set(task.versionId, task);
   }
-  const whole = tasks.flatMap(({ versionId }) => taskVersions.get(versionId) ?? []);
-  const byId = new Map(whole.map(task => [task.taskId, task]));
-  return { heads, key: snapshotId, value: { snapshotId, tasks: byId, cases } };
+  const byId = new Map(tasks.flatMap(listed => namedTask(listed, now)).map(task => [task.taskId, task]));
+  return { heads, key: keyFor(snapshotId, now), value: { snapshotId, tasks: byId, cases } };
 }
 
 let lastTurn: Promise<unknown> = Promise.resolve();
@@ -115,16 +129,16 @@ function inTurn<Result>(work: () => Promise<Result>): Promise<Result> {
   return turn;
 }
 
-/** The Draft, read again when its snapshot is another one. */
+/** The Draft, read again when its snapshot is another one or something has another name. */
 export const draft = followed<Members>({
-  keyOf: ({ heads }) => heads.draftId,
-  read: () => inTurn(() => readMembers("draft", {})),
+  keyOf: now => keyFor(now.heads.draftId, now),
+  read: now => inTurn(() => readMembers("draft", now, {})),
 });
 
 /** What is live. A change of the settings alone makes another activation live, of the same snapshot. */
 export const live = followed<Members>({
-  keyOf: ({ liveSnapshotId }) => liveSnapshotId,
-  read: ({ heads }) => inTurn(() => readMembers("live", { activationId: heads.liveId })),
+  keyOf: now => keyFor(now.liveSnapshotId, now),
+  read: now => inTurn(() => readMembers("live", now, { activationId: now.heads.liveId })),
 });
 
 /**
@@ -142,7 +156,7 @@ export const readCases = (cases: readonly CaseVersion[]): Promise<readonly Saved
 
 /** The task of an address, which has its ID or its name: by ID in any of the sets, else by name in the first with it. */
 export function taskAt(address: string, ...sets: readonly (Members | undefined)[]) {
-  const tasks = sets.map(set => set?.tasks ?? new Map<string, SavedTask>());
+  const tasks = sets.map(set => set?.tasks ?? new Map<string, NamedTask>());
   const byId = tasks.map(set => set.get(address)).find(task => task !== undefined);
   return byId ?? tasks.flatMap(set => [...set.values()]).find(({ name }) => name === address);
 }

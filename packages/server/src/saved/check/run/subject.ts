@@ -79,8 +79,8 @@ export function digestOfSubject({ scope, tasks, cases, ...subject }: CheckSubjec
     [
       ["quasit saved check subject", attemptId, keyOf({ snapshotId, contextId, scope }), membershipDigest],
       covered && [[...covered.changed], [...covered.callers]],
-      tasks.map(({ id, name, version, digest, driver, abi, product, calls }) => [
-        ...[id, name, version, digest, driver, abi],
+      tasks.map(({ id, version, digest, driver, abi, product, calls }) => [
+        ...[id, version, digest, driver, abi],
         product,
         calls && [...calls],
       ]),

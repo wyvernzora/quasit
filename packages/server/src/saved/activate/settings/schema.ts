@@ -14,7 +14,7 @@ const producer = {
   ],
 };
 const workflow = object({
-  ...{ id: text, name: text, set: textOrNull, enabled: flag, taskId: text, producer },
+  ...{ id: text, name: text, setId: textOrNull, enabled: flag, taskId: text, producer },
   ...{ input: anyObject, overlap: flag },
 });
 const connection = object({
@@ -31,6 +31,6 @@ const server = object({
 
 /** What settings are stored as. It says what there is, and not what a request may ask for. */
 export const settingsSchema = object({
-  form: { const: 1 },
+  form: { const: 2 },
   ...{ workflows: list(workflow), connections: list(connection), server },
 });

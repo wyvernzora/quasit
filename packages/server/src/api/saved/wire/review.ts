@@ -1,6 +1,6 @@
 import type { OpenedReview as WireOpened, ReviewView as WireView } from "@quasit/api/internal";
 
-import type { ChangedCase, ChangedTask, ReviewedChanges } from "../../../saved/review/changes.js";
+import type { ChangedCase, ReviewedChanges } from "../../../saved/review/changes.js";
 import type { ReviewView } from "../../../saved/review/examine.js";
 import type { OpenedReview } from "../../../saved/review/opened.js";
 import type { ReviewedWorkflows } from "../../../saved/review/workflows.js";
@@ -12,16 +12,12 @@ export const wireOpened = (review: OpenedReview): WireOpened => {
   return { reviewId, operation, snapshotId, draftSeq, targetId, liveId, settingsId, expiresAt };
 };
 
-const taskSide = (side: ChangedTask["before"]) => side && { versionId: side.versionId, name: side.name };
-
 const caseSide = (caseId: string, side: ChangedCase["before"]) =>
   side && { caseId, versionId: side.versionId, taskId: side.taskId, name: side.name };
 
-const wireChanges = ({ tasks, cases, callers, unselected }: ReviewedChanges): WireView["changes"] => ({
+const wireChanges = ({ tasks, cases, callers, unselected, names }: ReviewedChanges): WireView["changes"] => ({
   tasks: tasks.map(({ taskId, before, after, fields }) => ({
-    taskId,
-    before: taskSide(before),
-    after: taskSide(after),
+    ...{ taskId, before, after },
     fields: [...fields],
   })),
   cases: cases.map(({ caseId, before, after, fields }) => ({
@@ -32,6 +28,7 @@ const wireChanges = ({ tasks, cases, callers, unselected }: ReviewedChanges): Wi
   })),
   callers: [...callers],
   unselected: [...unselected],
+  names: [...names],
 });
 
 const wireCase = ({ caseId, versionId, outcome, resultId }: ReviewView["cases"][number]) => ({

@@ -120,5 +120,5 @@ it("tells twenty faults of a member at most and counts the others, so that a res
   const result = saveResult("d42", { tasks: nothing, cases: nothing }, saved);
   expect(result.omittedDiagnostics).toBe(saved.omittedDiagnostics);
   expect(encodeResult(result).byteLength).toBeLessThan(200_000);
-  expect(() => decodeResult(encodeResult({ ...result, form: 2 as 1 }))).toThrow("another form");
+  expect(() => decodeResult(encodeResult({ ...result, form: 3 as 2 }))).toThrow("another form");
 });

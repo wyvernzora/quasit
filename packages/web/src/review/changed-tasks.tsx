@@ -21,8 +21,7 @@ type Changed = Changes["tasks"][number];
 
 function partsOf({ before, after, fields }: Changed) {
   const whole = before ? (after ? [] : ["removed"]) : ["new"];
-  const renamed = before && after && before.name !== after.name ? ["renamed from " + before.name] : [];
-  return [...whole, ...renamed, ...fields.filter(field => field !== "name").map(fieldWord)];
+  return [...whole, ...fields.map(fieldWord)];
 }
 
 /** A row for each task that changes, or of which a case does, by name. */

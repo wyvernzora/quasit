@@ -5,7 +5,6 @@ import { codes, QuasitError } from "@quasit/core";
 /** IDs and digests are opaque and compared as text. */
 export interface TaskMember {
   readonly id: string;
-  readonly name: string;
   readonly digest: string;
 }
 
@@ -24,13 +23,12 @@ export interface Membership {
 }
 
 /**
- * Something a save can touch. A name stands for whatever has it, nothing included, and an inventory for all the cases
- * a task has, none included. Every save that adds, removes, moves or edits a case of a task touches the task's
- * inventory. An edit of the task itself does not.
+ * Something a save can touch. The name of a case stands for whatever has it, nothing included, and an inventory for all
+ * the cases a task has, none included. Every save that adds, removes, moves or edits a case of a task touches the
+ * task's inventory. An edit of the task itself does not.
  */
 export type Identity =
   | readonly [kind: "task", id: string]
-  | readonly [kind: "task name", name: string]
   | readonly [kind: "case", id: string]
   | readonly [kind: "case name", taskId: string, name: string]
   | readonly [kind: "case inventory", taskId: string];
@@ -51,9 +49,8 @@ function changes<Member extends { readonly id: string }>(
     .filter(([one, other]) => !one || !other || !isDeepStrictEqual(fields(one), fields(other)));
 }
 
-const taskIdentities = ({ id, name }: TaskMember): Identity[] => [
+const taskIdentities = ({ id }: TaskMember): Identity[] => [
   ["task", id],
-  ["task name", name],
   ["case inventory", id],
 ];
 
@@ -70,10 +67,10 @@ function movedBetween(sides: readonly CaseMember[]): Identity[] {
 }
 
 /**
- * What a review of `candidate` against `live` rests on, each identity once: all that differs between them, under its
- * old and its new name, and `reads`, whatever else the review looked at, found or not. A later save to any of these is
- * a conflict, even one that is undone again, so comparing the snapshots at the end cannot stand in for it. A case that
- * was edited, added or removed does not protect its task, so a task whose case the review ran or showed belongs in
+ * What a review of `candidate` against `live` rests on, each identity once: all that differs between them, a case under
+ * its old and its new name, and `reads`, whatever else the review looked at, found or not. A later save to any of these
+ * is a conflict, even one that is undone again, so comparing the snapshots at the end cannot stand in for it. A case
+ * that was edited, added or removed does not protect its task, so a task whose case the review ran or showed belongs in
  * `reads`.
  */
 export function protectedIdentities(
@@ -81,7 +78,7 @@ export function protectedIdentities(
   candidate: Membership,
   reads: readonly Identity[],
 ): readonly Identity[] {
-  const tasks = changes(live.tasks, candidate.tasks, ({ name, digest }) => [name, digest]);
+  const tasks = changes(live.tasks, candidate.tasks, ({ digest }) => [digest]);
   const cases = changes(live.cases, candidate.cases, ({ taskId, name, digest }) => [taskId, name, digest]);
   const identities = [
     ...tasks.flat().flatMap(taskIdentities),

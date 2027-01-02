@@ -22,7 +22,7 @@ const patience = { timeout: 20_000, interval: 20 };
 /** What the workflow of this task comes to under its settings, but that it is due each second. */
 const everySecond = (taskId: string) => ({
   ...{ schedule: new Cron("* * * * * *"), overlap: false },
-  facts: { name: "daily", target: { id: taskId, name: "errand" } },
+  facts: { name: "daily", targetId: taskId },
 });
 
 /** Have the timer of the workflow start a run of this task for the present second. Answers its ID. */

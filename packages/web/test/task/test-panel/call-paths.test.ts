@@ -4,7 +4,9 @@ import { callPaths, pathCeiling } from "../../../src/task/test-panel/call-paths.
 import { entry, idOf, knownOf, rowsOf } from "../../support/task-code.js";
 
 test("each target a task may call is a row once, with a task's own targets under it", () => {
-  const shape = rowsOf("helpdesk/triage").map(({ key, id, depth, parent, writes }) => [key, id, depth, parent, writes]);
+  const rows = rowsOf("helpdesk/triage");
+  const pathAt = new Map(rows.map(({ key, path }) => [key, path]));
+  const shape = rows.map(({ path, id, depth, parent = "", writes }) => [path, id, depth, pathAt.get(parent), writes]);
   expect(shape).toEqual([
     ["helpdesk/classify", idOf("helpdesk/classify"), 0, undefined, false],
     ["helpdesk/route", idOf("helpdesk/route"), 0, undefined, false],
@@ -18,7 +20,7 @@ test("each target a task may call is a row once, with a task's own targets under
 
 test("a task already above itself on its path is drawn once more and not followed", () => {
   // The root counts as above its own calls.
-  expect(rowsOf("loops/ping").map(({ key, loop }) => [key, loop])).toEqual([
+  expect(rowsOf("loops/ping").map(({ path, loop }) => [path, loop])).toEqual([
     ["loops/pong", false],
     ["loops/pong › loops/ping", true],
   ]);

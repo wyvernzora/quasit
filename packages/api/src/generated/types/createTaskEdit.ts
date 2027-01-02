@@ -10,6 +10,7 @@ import type { NewId } from './newId.js';
 import type { SavedId } from './savedId.js';
 import type { SavedTool } from './savedTool.js';
 import type { TaskDriver } from './taskDriver.js';
+import type { TaskName } from './taskName.js';
 
 /**
  * Creates a task.
@@ -17,8 +18,9 @@ import type { TaskDriver } from './taskDriver.js';
 export interface CreateTaskEdit {
   op: 'createTask';
   taskId: NewId;
-  /** `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters. */
-  name: SavedId;
+  name: TaskName;
+  /** The set that it is in, the default set without it. */
+  setId?: SavedId;
   driver?: TaskDriver;
   source: string;
   options?: string;

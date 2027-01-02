@@ -2,10 +2,12 @@ import type { Queryable } from "../../store/queryable.js";
 import { caseHeads, memberPage, type ListedMember, type MemberPlace } from "../../store/saved/draft/selected.js";
 import { decodeCaseHead } from "../save/authored.js";
 import { MissingRecords } from "../../store/saved/draft/contents.js";
+import { presentLabels } from "../../store/saved/labels/store.js";
+import type { TaskLabel } from "../labels/labels.js";
 
 const pageSize = 500;
 
-type ListedTask = Extract<ListedMember, { readonly kind: "task" }>;
+type ListedTask = Extract<ListedMember, { readonly kind: "task" }> & TaskLabel;
 type ListedCase = Extract<ListedMember, { readonly kind: "case" }> & ReturnType<typeof decodeCaseHead>;
 
 /** One page of what a snapshot has, without any text of it. */
@@ -28,6 +30,12 @@ async function namedCases(db: Queryable, cases: readonly Extract<ListedMember, {
   });
 }
 
+async function labelledTasks(db: Queryable, tasks: readonly Extract<ListedMember, { readonly kind: "task" }>[]) {
+  const ids = tasks.map(({ id }) => id);
+  const labels = await presentLabels(db, ids);
+  return tasks.map(task => ({ ...task, ...(labels.get(task.id) ?? { name: task.id, setId: null }) }));
+}
+
 export async function memberList(
   db: Queryable,
   snapshotId: string,
@@ -36,7 +44,10 @@ export async function memberList(
   const found = await memberPage(db, snapshotId, after, pageSize + 1);
   const page = found.slice(0, pageSize);
   return {
-    tasks: page.filter(member => member.kind === "task"),
+    tasks: await labelledTasks(
+      db,
+      page.filter(member => member.kind === "task"),
+    ),
     cases: await namedCases(
       db,
       page.filter(member => member.kind === "case"),

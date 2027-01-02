@@ -1,4 +1,4 @@
-import type { SavedTask } from "@quasit/api/internal";
+import type { NamedTask } from "../../saved/members.js";
 
 import { type Allowances, type ModelOffer, offerFor } from "./allowances.js";
 import { type Asked, type CallPath, isPrompt } from "./call-paths.js";
@@ -23,7 +23,7 @@ export interface Typed {
 
 export interface Planned {
   /** The task that is tested as the draft has it. */
-  readonly task: SavedTask;
+  readonly task: NamedTask;
   readonly rows: readonly CallPath[];
   readonly typed: Typed;
   /** How many errors the Problems strip shows. */
@@ -75,7 +75,7 @@ const pinnedAnswers = ({ rows, modes, recorded }: Reached): GivenAnswers =>
     );
 
 /** The models that a test asks: of the task itself, and of each prompt task that it runs. */
-function modelOffers(task: SavedTask, live: readonly CallPath[], allowances: Allowances): readonly ModelOffer[] {
+function modelOffers(task: NamedTask, live: readonly CallPath[], allowances: Allowances): readonly ModelOffer[] {
   const prompts = [task, ...live.flatMap(row => row.task ?? [])].filter(isPrompt);
   return uniqueBy(prompts, ({ taskId }) => taskId).flatMap(each => offerFor(each, allowances));
 }

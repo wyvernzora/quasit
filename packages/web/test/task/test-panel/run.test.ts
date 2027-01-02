@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { ceilingError } from "../../../src/task/test-panel/allowances.js";
 import { type Planned, testPlan, type Typed } from "../../../src/task/test-panel/run.js";
 import type { TestMode } from "../../../src/task/test-panel/modes.js";
-import { byTarget, idOf, rowsOf, task } from "../../support/task-code.js";
+import { byTarget, entry, idOf, knownOf, rowsOf, targetOf, task } from "../../support/task-code.js";
 
 const prompt = "id of helpdesk/classify";
 const allowed = { allowedVersion: prompt + "-1", maxRequests: "5", maxTokens: "6" };
@@ -75,6 +75,18 @@ test("a test names its task, its input, what may be called and what is answered,
   // The task calls it, and so does a task that it calls.
   const twice = planOf({ "helpdesk/classify": "mocked" }).asked;
   expect(twice?.given).toMatchObject({ answers: [{ target: target("helpdesk/classify") }] });
+});
+
+test("a tool that is refused stops nothing under the task that has the same name", () => {
+  const named = entry("kv/get", "typescript", ["ops/ask"]);
+  const tools = [
+    { alias: "task", target: { kind: "task" as const, id: named.taskId } },
+    { alias: "tool", target: targetOf("kv/get") },
+  ];
+  const caller = { ...entry("ops/caller", "typescript", []), tools };
+  const known = knownOf([caller, named, entry("ops/ask", "inference", [])]);
+  const plan = planOf({ "kv/get": "refused" }, { task: caller, rows: rowsOf("", known, caller) });
+  expect(plan.offers.map(offer => offer.task.name)).toEqual(["ops/ask"]);
 });
 
 test("nothing is sent of what is only under a task that does not run", () => {

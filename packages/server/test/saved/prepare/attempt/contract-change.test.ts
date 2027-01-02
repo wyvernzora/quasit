@@ -7,6 +7,7 @@ import { projectSet } from "../../../../src/saved/link/project.js";
 import { decodeTask } from "../../../../src/saved/save/authored.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask, type SavedWorkspace } from "../../../support/durable/saves.js";
+import { nameOfTask, taskIdOf } from "../../../support/saved/by-name.js";
 import { preparationWorkspace } from "../../../support/saved/preparations.js";
 import { withPostgres } from "../../../support/store/database.js";
 
@@ -14,13 +15,12 @@ import { withPostgres } from "../../../support/store/database.js";
 vi.setConfig({ testTimeout: 30_000 });
 
 interface StoredVersion extends Pick<LinkedTask, "id" | "version" | "authored" | "product"> {
-  readonly name: string;
   readonly bytes: Uint8Array;
 }
 
 /** Each task of the draft with the digests of what was written, of its product and of what it executes. */
 async function identities({ pool }: SavedWorkspace) {
-  const { rows } = await pool.query(`SELECT task.task_id AS id, task.id AS version, task.name, task.authored AS bytes,
+  const { rows } = await pool.query(`SELECT task.task_id AS id, task.id AS version, task.authored AS bytes,
       task.authored_digest AS authored, outcome.product_digest AS product
     FROM quasit_workspace AS head JOIN quasit_snapshot_task AS member ON member.snapshot_id = head.draft_snapshot
     JOIN quasit_task_version AS task ON task.id = member.version_id
@@ -31,9 +31,9 @@ async function identities({ pool }: SavedWorkspace) {
   return Object.fromEntries(
     projections.map(projection => {
       const { id, version, authored } = projection;
-      const { name = "", product } = tasks.find(task => task.id === id) ?? {};
+      const { product } = tasks.find(task => task.id === id) ?? {};
       const execution = projection.state === "whole" ? projection.execution : undefined;
-      return [name, { version, authored, product, execution }];
+      return [nameOfTask(id), { version, authored, product, execution }];
     }),
   );
 }
@@ -49,7 +49,7 @@ withPostgres("the contract of a stored task that its author changes", (url, data
     const coordinator = workspace.coordinator(prepare);
     const calling = createTask("a", "export default () => ({});\n", [{ alias: "callee", select: "b" }]);
     const { result } = completed(await workspace.save({ edits: [calling, createTask("b")] }));
-    const [a, b] = ["a", "b"].map(name => result.tasks.find(task => task.name === name));
+    const [a, b] = ["a", "b"].map(name => result.tasks.find(({ taskId }) => taskId === taskIdOf(name)));
     await coordinator.prepare({ snapshotId: result.draftId, tasks: "all" });
     const before = await identities(workspace);
     await workspace.pool.query("DELETE FROM quasit_draft_check");
@@ -69,6 +69,6 @@ withPostgres("the contract of a stored task that its author changes", (url, data
       expect(after.b?.[identity], identity).toMatch(/^[0-9a-f]{64}$/);
       expect(after.b?.[identity], identity).not.toBe(before.b?.[identity]);
     }
-    expect(prepare.mock.calls.map(([{ name }]) => name).toSorted()).toEqual(["a", "b", "b"]);
+    expect(prepare.mock.calls.map(([{ taskId }]) => nameOfTask(taskId)).toSorted()).toEqual(["a", "b", "b"]);
   });
 });

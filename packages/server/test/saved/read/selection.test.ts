@@ -199,12 +199,11 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
 
     // Also if the one that changed is of a task that the run does not reach.
     const { taskId, versionId } = { taskId: workspace.unrelated, versionId: workspace.versionOf("unrelated") };
-    const rename = { op: "renameTask", taskId, name: "moved" };
-    const { result } = await workspace.server.save({ versions: [{ taskId, versionId }], edits: [rename] });
-    const moved = result.tasks.find(({ name }) => name === "moved")?.versionId;
+    const edit = { op: "editTask", taskId, description: "Another" };
+    const { result } = await workspace.server.save({ versions: [{ taskId, versionId }], edits: [edit] });
     await workspace.pool.query(
-      "UPDATE quasit_snapshot_task SET version_id = $3, name = 'moved' WHERE snapshot_id = $1 AND task_id = $2",
-      [workspace.snapshotId, taskId, moved],
+      "UPDATE quasit_snapshot_task SET version_id = $3 WHERE snapshot_id = $1 AND task_id = $2",
+      [workspace.snapshotId, taskId, result.tasks[0]?.versionId],
     );
     expect(await read()).toEqual(damaged("selection_mismatch", "snapshot"));
   });
@@ -215,7 +214,7 @@ withPostgres("the saved versions of a run", (url, databaseName) => {
     const { id } = await workspace.admit(selectors);
     expect(await workspace.source(id, workspace.prompted)).toMatchObject({
       state: "proven",
-      task: { written: { name: "prompted", source: prompt, options: '{"model":"a/b"}' } },
+      task: { selected: { name: "prompted" }, written: { source: prompt, options: '{"model":"a/b"}' } },
     });
     const asked = JSON.stringify(workspace.statements);
     expect(asked).toContain(workspace.versionOf("prompted"));

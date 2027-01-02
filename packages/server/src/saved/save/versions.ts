@@ -8,7 +8,7 @@ import type { SavedCase, SavedMembers, SavedTask } from "./membership.js";
 import type { Observed } from "./observed.js";
 import type { ProposedDraft } from "./proposed.js";
 
-/** A version to store, which no set had before. The name and the driver repeat what is in `authored`. */
+/** A version to store, which no set had before. The driver repeats what is in `authored`. */
 export interface NewTaskVersion {
   readonly member: SavedTask;
   readonly driver: TaskText["driver"];
@@ -42,8 +42,8 @@ interface Making {
 }
 
 function newTask({ id, version, ...task }: TaskFields & Pick<SavedTask, "id" | "version">, { writtenIn }: Making) {
-  const { name, driver } = task;
-  const member = { id, version, name, digest: taskDigest(task) };
+  const { driver } = task;
+  const member = { id, version, digest: taskDigest(task) };
   return { member, driver, authored: encodeTask(task), ...taskFindings(id, task, writtenIn({ taskId: id })) };
 }
 

@@ -5495,6 +5495,7 @@
           "liveId",
           "draftSeq",
           "codeSeq",
+          "labelSeq",
           "visibleSeq"
         ],
         "properties": {
@@ -5521,6 +5522,10 @@
             "$ref": "#/components/schemas/Sequence",
             "description": "Grows with each publication and each rollback."
           },
+          "labelSeq": {
+            "$ref": "#/components/schemas/Sequence",
+            "description": "Grows with each change of what a set or a task is called, or of its set."
+          },
           "visibleSeq": {
             "$ref": "#/components/schemas/Sequence",
             "description": "Grows with each change of anything here."
@@ -5539,6 +5544,7 @@
           "requestWindow",
           "liveSnapshotId",
           "settingsId",
+          "sets",
           "capabilities",
           "draftCheck",
           "connections"
@@ -5557,6 +5563,26 @@
           "settingsId": {
             "$ref": "#/components/schemas/SavedId",
             "description": "The version of the settings that is live."
+          },
+          "sets": {
+            "type": "array",
+            "description": "The sets that tasks and workflows can be in beside the default set, by their names. They are as of `labelSeq` or later.\n",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "setId",
+                "name"
+              ],
+              "properties": {
+                "setId": {
+                  "$ref": "#/components/schemas/SavedId"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "capabilities": {
             "type": "object",
@@ -5735,6 +5761,7 @@
                 "taskId",
                 "versionId",
                 "name",
+                "setId",
                 "driver"
               ],
               "properties": {
@@ -5745,7 +5772,19 @@
                   "$ref": "#/components/schemas/SavedId"
                 },
                 "name": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "What it is called now, whatever it was called in the time of this set."
+                },
+                "setId": {
+                  "description": "The set that it is in now, or null for the default set.",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SavedId"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 },
                 "driver": {
                   "$ref": "#/components/schemas/TaskDriver"
@@ -5799,12 +5838,11 @@
       },
       "SavedTask": {
         "type": "object",
-        "description": "A version of a task. Each text that holds JSON is as its author wrote it, and need not be valid.\n",
+        "description": "A version of a task, which tells no name of it. Each text that holds JSON is as its author wrote it, and need not be valid.\n",
         "additionalProperties": false,
         "required": [
           "taskId",
           "versionId",
-          "name",
           "driver",
           "source",
           "options",
@@ -5820,9 +5858,6 @@
           },
           "versionId": {
             "$ref": "#/components/schemas/SavedId"
-          },
-          "name": {
-            "type": "string"
           },
           "driver": {
             "$ref": "#/components/schemas/TaskDriver"
@@ -6024,7 +6059,7 @@
           "activatedAt",
           "message",
           "snapshotId",
-          "version"
+          "versionId"
         ],
         "properties": {
           "activationId": {
@@ -6048,11 +6083,11 @@
           "snapshotId": {
             "$ref": "#/components/schemas/SavedId"
           },
-          "version": {
-            "description": "What the task was from then on, with its name. Null if it was removed.",
+          "versionId": {
+            "description": "What the task was from then on. Null if it was removed.",
             "anyOf": [
               {
-                "$ref": "#/components/schemas/NamedVersion"
+                "$ref": "#/components/schemas/SavedId"
               },
               {
                 "type": "null"
@@ -7129,6 +7164,18 @@
             "$ref": "#/components/schemas/RenameTaskEdit"
           },
           {
+            "$ref": "#/components/schemas/MoveTaskEdit"
+          },
+          {
+            "$ref": "#/components/schemas/CreateSetEdit"
+          },
+          {
+            "$ref": "#/components/schemas/RenameSetEdit"
+          },
+          {
+            "$ref": "#/components/schemas/DeleteSetEdit"
+          },
+          {
             "$ref": "#/components/schemas/DeleteTaskEdit"
           },
           {
@@ -7179,8 +7226,11 @@
             "$ref": "#/components/schemas/NewId"
           },
           "name": {
+            "$ref": "#/components/schemas/TaskName"
+          },
+          "setId": {
             "$ref": "#/components/schemas/SavedId",
-            "description": "`<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters.\n"
+            "description": "The set that it is in, the default set without it."
           },
           "driver": {
             "$ref": "#/components/schemas/TaskDriver"
@@ -7291,7 +7341,7 @@
       },
       "RenameTaskEdit": {
         "type": "object",
-        "description": "Gives a task another name.",
+        "description": "Gives a task another name, for Live and the Draft at once. No version changes.",
         "additionalProperties": false,
         "required": [
           "op",
@@ -7307,10 +7357,113 @@
             "$ref": "#/components/schemas/SavedId"
           },
           "name": {
-            "$ref": "#/components/schemas/SavedId",
-            "description": "`<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters.\n"
+            "$ref": "#/components/schemas/TaskName"
           }
         }
+      },
+      "MoveTaskEdit": {
+        "type": "object",
+        "description": "Puts a task in another set, for Live and the Draft at once. No version changes.",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "taskId",
+          "setId"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "moveTask"
+          },
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "setId": {
+            "description": "Null for the default set.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CreateSetEdit": {
+        "type": "object",
+        "description": "Creates a set, which the other edits of the request can use wherever they stand.",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "setId",
+          "name"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "createSet"
+          },
+          "setId": {
+            "$ref": "#/components/schemas/NewId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SetName"
+          }
+        }
+      },
+      "RenameSetEdit": {
+        "type": "object",
+        "description": "Gives a set another name, with all that is in it.",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "setId",
+          "name"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "renameSet"
+          },
+          "setId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SetName"
+          }
+        }
+      },
+      "DeleteSetEdit": {
+        "type": "object",
+        "description": "Deletes a set that no task of the Draft or of Live is in, and no workflow. What an earlier activation has in it is in the default set once that is live again.\n",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "setId"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "deleteSet"
+          },
+          "setId": {
+            "$ref": "#/components/schemas/SavedId"
+          }
+        }
+      },
+      "TaskName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "It starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No two tasks of one set have the same, whatever the case of letters.\n"
+      },
+      "SetName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "description": "It starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No two sets have the same, whatever the case of letters, and none is called `default`.\n"
       },
       "DeleteTaskEdit": {
         "type": "object",
@@ -7713,7 +7866,7 @@
       },
       "SaveResult": {
         "type": "object",
-        "description": "What the save did. Every retry gets the same, whatever was saved since. It has nothing of what was written but the names.\n",
+        "description": "What the save did. Every retry gets the same, whatever was saved since. It has nothing of what was written but the names of cases.\n",
         "additionalProperties": false,
         "required": [
           "draftId",
@@ -7737,8 +7890,7 @@
               "additionalProperties": false,
               "required": [
                 "taskId",
-                "versionId",
-                "name"
+                "versionId"
               ],
               "properties": {
                 "taskId": {
@@ -7746,9 +7898,6 @@
                 },
                 "versionId": {
                   "$ref": "#/components/schemas/SavedId"
-                },
-                "name": {
-                  "type": "string"
                 }
               }
             }
@@ -7899,7 +8048,7 @@
         "properties": {
           "precondition": {
             "type": "string",
-            "description": "A head, or the `version` of a member that is edited, or the one that is live. `absentName` and `absentCaseName` are taken. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again.\n",
+            "description": "A head, or the `version` of a member that is edited, or the one that is live. `absentName`, `absentSetName` and `absentCaseName` are taken, the first within its set. `caseInventory` is another set of cases. `oneMatch` is a replacement whose `oldText` is not there exactly once. `textBytes` is a text that is too large. `unchanged` is something that was changed since, though it can look the same again.\n",
             "enum": [
               "draftSeq",
               "codeSeq",
@@ -7909,6 +8058,7 @@
               "version",
               "liveVersion",
               "absentName",
+              "absentSetName",
               "absentCaseName",
               "caseInventory",
               "oneMatch",
@@ -8008,6 +8158,9 @@
               "unconfirmed",
               "inexact_number",
               "used_id",
+              "unknown_task",
+              "unknown_set",
+              "set_not_empty",
               "ownerless",
               "installation",
               "restore_epoch",
@@ -9245,7 +9398,8 @@
           "tasks",
           "cases",
           "callers",
-          "unselected"
+          "unselected",
+          "names"
         ],
         "properties": {
           "tasks": {
@@ -9273,6 +9427,30 @@
             "items": {
               "$ref": "#/components/schemas/SavedId"
             }
+          },
+          "names": {
+            "type": "array",
+            "description": "What the changed tasks are called now.",
+            "items": {
+              "$ref": "#/components/schemas/ReviewedName"
+            }
+          }
+        }
+      },
+      "ReviewedName": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "taskId",
+          "name"
+        ],
+        "properties": {
+          "taskId": {
+            "$ref": "#/components/schemas/SavedId"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name after the name of its set and a slash, if it is in one."
           }
         }
       },
@@ -9293,7 +9471,7 @@
             "description": "What is live, or null for a task that is new.",
             "anyOf": [
               {
-                "$ref": "#/components/schemas/NamedVersion"
+                "$ref": "#/components/schemas/SavedId"
               },
               {
                 "type": "null"
@@ -9304,7 +9482,7 @@
             "description": "What the candidate has, or null for a task that is removed.",
             "anyOf": [
               {
-                "$ref": "#/components/schemas/NamedVersion"
+                "$ref": "#/components/schemas/SavedId"
               },
               {
                 "type": "null"
@@ -9313,22 +9491,6 @@
           },
           "fields": {
             "$ref": "#/components/schemas/ChangedFields"
-          }
-        }
-      },
-      "NamedVersion": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "versionId",
-          "name"
-        ],
-        "properties": {
-          "versionId": {
-            "$ref": "#/components/schemas/SavedId"
-          },
-          "name": {
-            "type": "string"
           }
         }
       },
@@ -9490,7 +9652,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What is wrong. A review and a change of the settings tell of a workflow or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the workflow sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the workflow sets.\n- `input_incomplete`: the workflow leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.\n- `workflow_name`, `workflow_set`: the workflow or its set cannot be called so.\n- `workflow_name_taken`, `connection_name_taken`: another one has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `unauthorized`: the caller may not change the settings any more.\n"
+            "description": "What is wrong. A review and a change of the settings tell of a workflow or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the workflow sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the workflow sets.\n- `input_incomplete`: the workflow leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.\n- `workflow_name`: the workflow cannot be called so, as with a `/` in its name.\n- `workflow_set`: the set of the workflow is not there.\n- `workflow_name_taken`: another workflow of the same set has the name.\n- `connection_name_taken`: another connection has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `unauthorized`: the caller may not change the settings any more.\n"
           },
           "kind": {
             "type": "string",
@@ -10190,7 +10352,7 @@
         "required": [
           "workflowId",
           "name",
-          "set",
+          "setId",
           "enabled",
           "taskId",
           "producer",
@@ -10204,12 +10366,16 @@
           "name": {
             "type": "string"
           },
-          "set": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The one set that the workflow is in, or null for the default set."
+          "setId": {
+            "description": "The set that the workflow is in, or null for the default set.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedId"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "enabled": {
             "type": "boolean"
@@ -10586,11 +10752,12 @@
             "description": "Without it the workflow is a new one."
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "1 to 100 characters without a `/`, a control character or white space at either end. No other workflow of the set has the name, letter case aside.\n"
           },
-          "set": {
+          "setId": {
             "$ref": "#/components/schemas/SavedId",
-            "description": "The one set that the workflow is in, the default set without it. It is one name without a `/`, which starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters.\n"
+            "description": "The set that the workflow is in, the default set without it."
           },
           "enabled": {
             "type": "boolean"

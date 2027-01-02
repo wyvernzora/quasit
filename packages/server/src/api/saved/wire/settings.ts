@@ -15,8 +15,11 @@ const wireProducer = (producer: SavedProducer): WireWorkflow["producer"] =>
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
     : { kind: producer.kind, taskId: producer.taskId, everyMs: producer.everyMs, settings: producer.settings };
 
-const wireWorkflow = ({ id, name, set, enabled, taskId, producer, input, overlap }: SavedWorkflow): WireWorkflow => ({
-  ...{ workflowId: id, name, set, enabled, taskId },
+const wireWorkflow = (
+  { id, name, setId, enabled, taskId, producer, input, overlap }: SavedWorkflow,
+  sets: ReadonlySet<string>,
+): WireWorkflow => ({
+  ...{ workflowId: id, name, setId: setId !== null && sets.has(setId) ? setId : null, enabled, taskId },
   ...{ producer: wireProducer(producer), input, overlap },
 });
 
@@ -28,10 +31,14 @@ const wireConnection = ({ id, name, driver, address, auth, tools }: SavedConnect
 
 type WireSettings = Pick<LiveSettings, "workflows" | "connections" | "server">;
 
-export const wireSettings = ({ workflows, connections, server }: SavedSettings): WireSettings => {
+/** `sets` are the IDs of those that there are. */
+export const wireSettings = (
+  { workflows, connections, server }: SavedSettings,
+  sets: ReadonlySet<string>,
+): WireSettings => {
   const { limits, captureConversation, maxSessions, failureTaskId } = server;
   return {
-    workflows: workflows.map(wireWorkflow),
+    workflows: workflows.map(one => wireWorkflow(one, sets)),
     connections: connections.map(wireConnection),
     server: { limits, captureConversation, maxSessions, failureTaskId },
   };

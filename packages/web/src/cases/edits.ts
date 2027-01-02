@@ -1,13 +1,12 @@
-import type { CaseVersion, SavedTarget, SaveRequest } from "@quasit/api/internal";
+import type { CaseVersion, SaveRequest } from "@quasit/api/internal";
 
 import { failedPrecondition, inTurn, isOutrun, saveToDraft } from "../draft/save.js";
+import { targetKey } from "../draft/task-values.js";
 import { writeFailure } from "../draft/words.js";
 import { reachedFrom } from "../saved/links.js";
 import { draft, type Members } from "../saved/members.js";
 import { isDraftShown } from "../saved/pending.js";
 import { refreshWorkspace } from "../saved/workspace.js";
-import { linkedNow } from "../tasks/linked.js";
-import { targetName } from "../tasks/saved.js";
 
 import type { MadeAnswer, MadeCase } from "./made.js";
 
@@ -54,27 +53,24 @@ async function save(taskId: string, editsOf: (now: Members) => Edits): Promise<E
   }
 }
 
-/** What gave an answer: a task by its ID, or the tool that the task can call now under the name that the run told. */
-function targetOf({ taskId, name }: MadeAnswer, ownerId: string, tasks: Members["tasks"]): SavedTarget {
-  const targets = reachedFrom(tasks, ownerId).flatMap(({ tools }) => tools.map(({ target }) => target));
-  const linked = { ...linkedNow(), tasks };
-  const found = targets.find(target =>
-    taskId === undefined
-      ? target.kind !== "task" && targetName(target, linked) === name
-      : target.id === taskId && tasks.has(taskId),
-  );
-  if (!found) {
-    throw new NotSent("Nothing was saved: the task cannot call " + name + " any more, which the case answers for.");
+/** The answers, each of something that the task can still call, itself or by what it calls. */
+function requireCalled(answers: readonly MadeAnswer[], taskId: string, tasks: Members["tasks"]) {
+  const targets = reachedFrom(tasks, taskId).flatMap(({ tools }) => tools.map(({ target }) => target));
+  const called = new Set(targets.filter(({ kind, id }) => kind !== "task" || tasks.has(id)).map(targetKey));
+  const gone = answers.find(({ target }) => !called.has(targetKey(target)));
+  if (gone) {
+    throw new NotSent(
+      "Nothing was saved: the task cannot call " + gone.name + " any more, which the case answers for.",
+    );
   }
-  return found;
 }
 
 /** Save a new case of a task. */
 export const createCase = (taskId: string, name: string, { answers, ...texts }: MadeCase) =>
   save(taskId, ({ tasks }) => {
-    const fixtures = answers.map(answer => ({
-      ...{ kind: "recorded" as const, target: targetOf(answer, taskId, tasks) },
-      ...{ inputText: answer.inputText, outputText: answer.outputText },
+    requireCalled(answers, taskId, tasks);
+    const fixtures = answers.map(({ target, inputText, outputText }) => ({
+      ...{ kind: "recorded" as const, target, inputText, outputText },
     }));
     return { edits: [{ op: "createCase", taskId, name, ...texts, fixtures }], versions: [] };
   });

@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 
-import type { LiveSettings } from "@quasit/api/internal";
-
+import type { LiveSettings } from "../../../src/saved/settings.js";
 import { headsOf } from "../../support/saved-api.js";
 import { openedSettings, workflowOf } from "../../support/settings-api.js";
 

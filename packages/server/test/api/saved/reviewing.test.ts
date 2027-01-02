@@ -28,7 +28,10 @@ withPostgres("the reviews of the saved workspace", (url, databaseName) => {
     const { taskId, versionId } = there(tasks[0]);
     expect(view).toMatchObject({
       review: { reviewId, snapshotId: draftId, draftSeq: "1", targetId: null, liveId: before.liveId },
-      changes: { tasks: [{ taskId, before: null, after: { versionId, name: "one" }, fields: [] }], cases: [] },
+      changes: {
+        ...{ tasks: [{ taskId, before: null, after: versionId, fields: [] }], cases: [] },
+        names: [{ taskId, name: "one" }],
+      },
       required: [{ taskId, alias: "send", connectionId: "c1", tool: "send", basis: "pinned" }],
       acknowledged: [],
     });

@@ -24,7 +24,7 @@ export function focusMode(pressed: HTMLElement, targets: readonly string[]) {
 export function modeSelect({ row, mode, recorded, setMode }: ModeSelect) {
   return (
     <select
-      aria-label={"Mode for " + row.key}
+      aria-label={"Mode for " + row.path}
       data-target={row.id}
       className={cn(control, "min-h-[30px] px-1.5 py-0.5 font-bold")}
       value={mode}
@@ -45,7 +45,7 @@ export function pinButton(row: CallPath, onPin: () => void) {
   return (
     <ConsoleButton
       small
-      aria-label={"Pin the recorded answer for " + row.key}
+      aria-label={"Pin the recorded answer for " + row.path}
       className="self-start"
       onClick={event => {
         focusMode(event.currentTarget, [row.id]);
@@ -71,7 +71,7 @@ export function mockField({ row, mock, error, setMock }: MockField) {
     <>
       <input
         {...invalid(field, error)}
-        aria-label={"Mocked answer for " + row.key}
+        aria-label={"Mocked answer for " + row.path}
         spellCheck={false}
         className={cn(control, "border-dashed font-mono text-[12px]")}
         value={mock}

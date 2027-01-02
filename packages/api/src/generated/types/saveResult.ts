@@ -12,7 +12,7 @@ import type { SavedId } from './savedId.js';
 import type { SaveResultTasksItem } from './saveResultTasksItem.js';
 
 /**
- * What the save did. Every retry gets the same, whatever was saved since. It has nothing of what was written but the names.
+ * What the save did. Every retry gets the same, whatever was saved since. It has nothing of what was written but the names of cases.
  */
 export interface SaveResult {
   /** The Draft as the save left it, also where it changed nothing. */

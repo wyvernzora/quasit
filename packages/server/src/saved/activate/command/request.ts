@@ -9,7 +9,7 @@ export interface SetWorkflow {
   readonly workflowId?: string;
   readonly name: string;
   /** Without one it is in the default set. */
-  readonly set?: string;
+  readonly setId?: string;
   readonly enabled: boolean;
   readonly taskId: string;
   readonly producer:

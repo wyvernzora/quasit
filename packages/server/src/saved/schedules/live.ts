@@ -1,7 +1,6 @@
 import type { Cron } from "croner";
 
 import type { Queryable } from "../../store/queryable.js";
-import { taskNames } from "../../store/saved/operations/live.js";
 import type { LiveSchedule } from "../../store/schedules/decide.js";
 import type { LogEntry } from "../../triggers/run.js";
 import { scheduleOf } from "../../triggers/schedule-settings.js";
@@ -23,15 +22,9 @@ const scheduledIn = ({ workflows }: LiveWorkflows) =>
   );
 
 export const scheduleReader = (timesOf: TimesOf, log: (entry: LogEntry) => void): ReadSchedules =>
-  readPerActivation(async (db, live) => {
-    const workflows = scheduledIn(live);
-    const names = await taskNames(
-      db,
-      live.snapshotId,
-      workflows.map(({ taskId }) => taskId),
-    );
+  readPerActivation(live => {
     const schedules = new Map<string, LiveSchedule>();
-    for (const { id, name, taskId, producer, overlap } of workflows) {
+    for (const { id, name, taskId, producer, overlap } of scheduledIn(live)) {
       let schedule: Cron;
       try {
         schedule = timesOf(producer);
@@ -40,8 +33,7 @@ export const scheduleReader = (timesOf: TimesOf, log: (entry: LogEntry) => void)
         log({ level: "error", msg: "schedule not read", workflow: id });
         continue;
       }
-      const target = { id: taskId, name: names.get(taskId) ?? taskId };
-      schedules.set(id, { schedule, overlap, facts: { name, target } });
+      schedules.set(id, { schedule, overlap, facts: { name, targetId: taskId } });
     }
     return schedules;
   });

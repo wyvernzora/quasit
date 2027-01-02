@@ -9,7 +9,7 @@ import {
   suppressionOf,
 } from "../../triggers/occurrences.js";
 import type { Availability, EpisodeTransition } from "../../triggers/progress/outcome.js";
-import type { WorkflowFacts } from "../notices/events.js";
+import type { WorkflowFacts } from "../../runs/episodes/subject.js";
 import { postgresOccupancyStore } from "../occupancy/store.js";
 import type { Queryable } from "../queryable.js";
 import { lockHeads } from "../saved/draft/heads.js";
@@ -23,7 +23,7 @@ export interface LiveSchedule {
   readonly schedule: Cron;
   readonly overlap: boolean;
   /** What is kept of the workflow if its target is refused, by the settings of that activation. */
-  readonly facts: Omit<WorkflowFacts, "source">;
+  readonly facts: Omit<WorkflowFacts, "sourceId">;
 }
 
 export interface SlotJoining {

@@ -12,6 +12,9 @@ import type { TaskDriver } from './taskDriver.js';
 export type SelectionListTasksItem = {
   taskId: SavedId;
   versionId: SavedId;
+  /** What it is called now, whatever it was called in the time of this set. */
   name: string;
+  /** The set that it is in now, or null for the default set. */
+  setId: SavedId | null;
   driver: TaskDriver;
 };

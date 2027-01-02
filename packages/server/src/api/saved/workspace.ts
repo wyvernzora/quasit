@@ -5,6 +5,7 @@ import type { SavedWorkspace } from "@quasit/api/internal";
 import { issueSaveWindow } from "../../saved/commands/accept.js";
 import { type HeadsAndCheck, headsAndCheck, type PendingCheck } from "../../store/saved/draft/check.js";
 import type { WorkspaceHeads } from "../../store/saved/draft/heads.js";
+import { presentSets } from "../../store/saved/labels/store.js";
 import { activatedPair, databaseNow } from "../../store/saved/operations/live.js";
 import { lastCheck } from "../../store/saved/validation/feedback.js";
 import type { Asking } from "../guard.js";
@@ -38,7 +39,10 @@ async function draftCheck(
   return last && (await isCurrentCheck(services, heads, last)) ? "checked" : "unchecked";
 }
 
-/** All of it goes by one read of the heads: what they name never changes, and a check says which draft it is of. */
+/**
+ * All of it goes by one read of the heads: what they name never changes, a check says which draft it is of, and the
+ * sets can only be newer.
+ */
 async function workspaceNow(services: SavedServices, principal: string): Promise<SavedWorkspace> {
   const { saving, rules, live } = services;
   const { reads } = saving;
@@ -51,6 +55,7 @@ async function workspaceNow(services: SavedServices, principal: string): Promise
     requestWindow: await windowAfter(services, principal, heads),
     liveSnapshotId: snapshotId,
     settingsId,
+    sets: await presentSets(reads),
     capabilities: {
       save: await saving.maySave(reads, principal),
       check: await rules.mayCheck(reads, principal),

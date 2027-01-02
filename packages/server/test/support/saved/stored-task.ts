@@ -10,7 +10,6 @@ export type StoredFields = Partial<TaskFields>;
 /** A stored task, as the set that selects it tells of it. */
 export function stored(given: StoredFields): PreparationRequest {
   const fields = {
-    name: "one",
     driver: "typescript" as const,
     source: "export default () => 1;",
     options: "{}",
@@ -18,11 +17,10 @@ export function stored(given: StoredFields): PreparationRequest {
     tools: [],
     ...given,
   };
-  const { name, driver } = fields;
+  const { driver } = fields;
   return {
     taskId: "a" as ObjectId,
     versionId: "a-v1" as VersionId,
-    name,
     driver,
     authoredDigest: taskDigest(fields),
     abi: preparationAbis[driver],

@@ -31,6 +31,11 @@ const fieldOf = ({ code, pointer }: Fault) =>
 const storedOf = (now: LiveSettings | undefined, opened: LiveConnection | undefined) =>
   now?.connections.find(({ connectionId }) => connectionId === opened?.connectionId);
 
+/** What came of an attempt to save a connection, with the ID of a new one. */
+export interface ConnectionEnd extends SaveEnd<LiveConnection> {
+  readonly createdId?: string | undefined;
+}
+
 /**
  * Save the form over the connection as it was opened, or as a new one, with the secret typed in the same request. What
  * an earlier attempt or somebody else made of it that is just what the form makes is no conflict. The command is of
@@ -40,7 +45,7 @@ export async function saveConnection(
   form: ConnectionForm,
   opened?: LiveConnection,
   action = "connection",
-): Promise<SaveEnd<LiveConnection>> {
+): Promise<ConnectionEnd> {
   let errors: FormErrors = {};
   const settled = await changeEntry(action, now => {
     errors = formErrors(form, now, opened);
@@ -50,5 +55,6 @@ export async function saveConnection(
       ? { intent: "configure", changes: changesOf(form, opened) }
       : undefined;
   });
-  return endOf(settled, { errors, stored: () => storedOf(settings.snapshot().value, opened), fieldOf });
+  const end = endOf(settled, { errors, stored: () => storedOf(settings.snapshot().value, opened), fieldOf });
+  return settled?.state === "completed" ? { ...end, createdId: settled.answer?.result.created[0] ?? undefined } : end;
 }

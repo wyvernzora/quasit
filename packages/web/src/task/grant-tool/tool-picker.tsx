@@ -91,9 +91,9 @@ interface FieldProps {
   readonly onType: (text: string) => void;
 }
 
-const PinnedField = ({ item: { target }, text, onType }: FieldProps) => (
+const PinnedField = ({ item: { id, target }, text, onType }: FieldProps) => (
   <TextField
-    name={"picked/" + target}
+    name={"picked/" + id}
     label={"Pinned for " + target}
     original=""
     text={text}

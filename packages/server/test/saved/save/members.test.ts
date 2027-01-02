@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { prepareSave } from "../../../src/saved/save/prepare.js";
-import { byIds, taskIdOf } from "../../support/saved/by-name.js";
+import { byIds } from "../../support/saved/by-name.js";
 import {
   accept,
   caseAt,
@@ -42,17 +42,6 @@ it("moves and renames a case, and rests on both tasks and both names", async () 
     ["task", "a"],
     ["task", "b"],
   ]);
-});
-
-it("rests on the names that a rename, a creation and a removal of a task give and take", async () => {
-  const edits = [
-    { op: "renameTask", taskId: id("a"), name: "uno" },
-    { op: "createTask", name: "three", source: "" },
-    { op: "deleteTask", taskId: id("b"), cases: [caseAt("d")], confirm: true },
-  ] as const;
-  const { guarded } = await prepared({ versions: [taskAt("a"), taskAt("b")], edits }, observe(draft));
-  const names = guarded.filter(([kind]) => kind === "task name").map(([, name]) => name);
-  expect(names.toSorted()).toEqual(["one", "three", "two", "uno"]);
 });
 
 it("rests on the owner of a case that is edited to what it was, beside another change", async () => {
@@ -124,12 +113,6 @@ it.each<[string, Sent, object, object]>([
     { precondition: "caseInventory", taskId: "a", actual: [caseAt("c")] },
   ],
   [
-    "a taken name that was not listed",
-    { edits: [{ ...create, name: "one" }] },
-    {},
-    { precondition: "absentName", name: "one", actual: "a" },
-  ],
-  [
     "a taken name of a case",
     { edits: [{ op: "createCase", taskId: "a", name: "x", inputText: "" }] },
     {},
@@ -140,7 +123,6 @@ it.each<[string, Sent, object, object]>([
 });
 
 it.each([
-  ["two tasks one name", [create, { ...create, taskId: taskIdOf("other") }], "duplicate"],
   [
     "a case to a task that is removed",
     [
@@ -151,15 +133,6 @@ it.each([
   ],
 ])("refuses edits that give %s", async (_case, edits, reason) => {
   await expect(prepare({ versions: [taskAt("a")], edits }, observe(draft))).rejects.toMatchObject({ reason });
-});
-
-it("lets two tasks change names in one request", async () => {
-  const edits = [
-    { op: "renameTask", taskId: id("a"), name: "two" },
-    { op: "renameTask", taskId: id("b"), name: "one" },
-  ] as const;
-  const { members } = await prepared({ versions: [taskAt("a"), taskAt("b")], edits }, observe(draft));
-  expect(members.tasks.map(({ name }) => name)).toEqual(["two", "one"]);
 });
 
 it("prepares one command twice to one whole result, and on a later draft with the same IDs and guards", async () => {

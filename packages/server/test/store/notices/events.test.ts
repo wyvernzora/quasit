@@ -53,10 +53,10 @@ withReporters("the events of failures", (reporters: Reporters) => {
   });
 
   it("keeps a name cut to its length, as text that Postgres takes", async () => {
-    const connection: SubjectFailure = { kind: "connection", id: "c1", name: `\0\ud800${"a".repeat(198)}😀😀` };
+    const connection: SubjectFailure = { kind: "connection", id: "c1", name: `\0\ud800${"a".repeat(399)}😀😀` };
     await committed(session => storeFailure(session, connection, "provider"));
     const none = { failedTaskId: null, task: null, source: null, workflowId: null };
-    expect(await facts()).toEqual([{ ...none, name: `\ufffd${"a".repeat(198)}😀` }]);
+    expect(await facts()).toEqual([{ ...none, name: `\ufffd${"a".repeat(399)}😀` }]);
   });
 
   it("keeps neither the episode nor its event if the caller rolls back", async () => {

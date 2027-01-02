@@ -6,7 +6,6 @@
  *
  * OpenAPI spec version: 0.0.0
  */
-import type { NamedVersion } from './namedVersion.js';
 import type { ReviewedOperation } from './reviewedOperation.js';
 import type { SavedId } from './savedId.js';
 import type { Sequence } from './sequence.js';
@@ -24,6 +23,6 @@ export interface TaskChange {
   /** What was said with it. */
   message: string;
   snapshotId: SavedId;
-  /** What the task was from then on, with its name. Null if it was removed. */
-  version: NamedVersion | null;
+  /** What the task was from then on. Null if it was removed. */
+  versionId: SavedId | null;
 }

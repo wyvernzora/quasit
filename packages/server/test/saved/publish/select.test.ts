@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, createTasks } from "../../support/durable/saves.js";
-import { taskIdOf } from "../../support/saved/by-name.js";
 import { collected } from "../../support/saved/checking.js";
 import {
   createCase,
@@ -21,7 +20,7 @@ withPostgres("selecting what was reviewed", (url, databaseName) => {
   /** Tasks that are live, of which the draft edits one, renames one and edits the case of a third. */
   async function changed() {
     const workspace = await reviewWorkspace(url(), opening);
-    const tasks = await createTasks(workspace, ["edited", "renamed", "owner", "other"]);
+    const tasks = await createTasks(workspace, ["edited", "owner", "other"]);
     const idOf = (name: string) => tasks[name]?.taskId ?? "";
     const caller = createTask("caller", undefined, [{ alias: "callee", select: "edited" }]);
     const saved = await workspace.edit(caller, createCase(idOf("owner"), "one"));
@@ -29,7 +28,6 @@ withPostgres("selecting what was reviewed", (url, databaseName) => {
     const liveId = await workspace.liveId();
     await workspace.edit(
       { op: "editTask", taskId: idOf("edited"), source },
-      { op: "renameTask", taskId: idOf("renamed"), name: "fresh" },
       { op: "editCase", caseId: saved.cases[0]?.caseId, inputText: '{"a":1}' },
     );
     return { workspace, idOf, liveId, callerId: saved.tasks[0]?.taskId ?? "" };
@@ -69,11 +67,6 @@ withPostgres("selecting what was reviewed", (url, databaseName) => {
     ["an edit of the owner of a case", "edited", ({ workspace, idOf }) => workspace.edit(edit(idOf("owner"), source))],
     ["a case of a changed task", "edited", ({ workspace, idOf }) => workspace.edit(createCase(idOf("edited"), "new"))],
     ["an edit of a caller", "edited", ({ workspace, callerId }) => workspace.edit(edit(callerId, source))],
-    [
-      "another task under an old name",
-      "edited",
-      ({ workspace }) => workspace.edit({ ...createTask("renamed"), taskId: taskIdOf("another") }),
-    ],
     [
       "another whole draft",
       "replaced",

@@ -13,8 +13,8 @@ export const viewOf = (given: Partial<ReviewView> = {}): ReviewView => ({
     ...{ liveId: "a1", settingsId: "c1", expiresAt: Date.now() + 3_600_000 },
   },
   changes: {
-    tasks: [{ taskId: "t1", before: null, after: { versionId: "1", name: "route" }, fields: [] }],
-    ...{ cases: [], callers: [], unselected: [] },
+    tasks: [{ taskId: "t1", before: null, after: "1", fields: [] }],
+    ...{ cases: [], callers: [], unselected: [], names: [{ taskId: "t1", name: "route" }] },
   },
   ...{ cases: [], workflows: { changed: [], broken: [], blocked: [] }, required: [], acknowledged: [] },
   ...given,

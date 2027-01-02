@@ -11,6 +11,8 @@ export interface KnownState {
   /** The workflows and connections that were removed, under whose IDs they can come back. */
   readonly workflowIds: ReadonlySet<string>;
   readonly connectionIds: ReadonlySet<string>;
+  /** The sets that there are, by their IDs. */
+  readonly sets: ReadonlySet<string>;
 }
 
 /** What the changes of one request come to, none of which is decided yet. */
@@ -38,7 +40,7 @@ function producerOf({ producer }: SetWorkflow): SavedProducer {
 }
 
 const workflowOf = (id: string, change: SetWorkflow): SavedWorkflow => ({
-  ...{ id, name: change.name, set: change.set ?? null, enabled: change.enabled, taskId: change.taskId },
+  ...{ id, name: change.name, setId: change.setId ?? null, enabled: change.enabled, taskId: change.taskId },
   ...{ producer: producerOf(change), input: change.input ?? {}, overlap: change.overlap ?? false },
 });
 

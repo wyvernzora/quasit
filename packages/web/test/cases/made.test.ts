@@ -4,6 +4,7 @@ import type { RunCall, ToldRun } from "@quasit/api/internal";
 
 import { madeCase } from "../../src/cases/made.js";
 import type { GivenAnswers } from "../../src/task/test-panel/run.js";
+import { targetOf } from "../support/task-code.js";
 import { calledAs, toldRun } from "../support/told-runs.js";
 
 const call = (path: string, name: string, driver: string, given: Partial<RunCall> = {}) =>
@@ -27,6 +28,7 @@ const mock = { kind: "mock", target, output: { b: 2 } } as const;
 const pinned = { kind: "recorded", target, input: { a: -0 }, output: { b: 2 } } as const;
 
 const text = (value: object) => JSON.stringify(value, null, 2);
+const of = (name: string) => ({ name, target: targetOf(name) });
 
 test("a case answers what the test called, but for the tasks that ran, whose own calls it answers", () => {
   const children = [
@@ -40,10 +42,10 @@ test("a case answers what the test called, but for the tasks that ran, whose own
   expect(madeCase(testOf(children), [mock])).toEqual({
     ...{ inputText: '{\n  "n": -0\n}', expectedOutputText: '{\n  "n": -0\n}' },
     answers: [
-      { taskId: undefined, name: "kv/get", inputText: text({ a: 1 }), outputText: text({ b: 2 }) },
-      { taskId: "id of leaf", name: "leaf", inputText: text({ a: 1 }), outputText: text({ b: 2 }) },
-      { taskId: "id of rank", name: "rank", inputText: text({ a: 1 }), outputText: text({ b: 2 }) },
-      { taskId: undefined, name: "kv/get", inputText: '{\n  "a": -0\n}', outputText: '{\n  "b": -0\n}' },
+      { inputText: text({ a: 1 }), outputText: text({ b: 2 }), ...of("kv/get") },
+      { inputText: text({ a: 1 }), outputText: text({ b: 2 }), ...of("leaf") },
+      { inputText: text({ a: 1 }), outputText: text({ b: 2 }), ...of("rank") },
+      { inputText: '{\n  "a": -0\n}', outputText: '{\n  "b": -0\n}', ...of("kv/get") },
     ],
   });
 });
@@ -52,7 +54,7 @@ test("a task that was pinned to another input ran, so the case does not answer f
   const ran = madeCase(testOf([call("0/1", "leaf", "typescript", { input: { a: 0 } })]), [pinned]);
   expect(ran).toMatchObject({ answers: [] });
   const answered = madeCase(testOf([call("0/1", "leaf", "typescript", { input: { a: -0 } })]), [pinned]);
-  expect(answered).toMatchObject({ answers: [{ taskId: "id of leaf" }] });
+  expect(answered).toMatchObject({ answers: [{ target }] });
 });
 
 test("a task that ran and failed without calls of its own needs no answer, as it fails again", () => {
@@ -89,6 +91,7 @@ test.each<[string, ToldRun, string, GivenAnswers?]>([
   ["its output is withheld", testOf([], { output: withheld }), "its output is not told"],
   ["an answer is withheld", testOf([tool({ output: withheld })]), "what kv/get answered is not told"],
   ["what was asked is withheld", testOf([tool({ input: withheld })]), "what kv/get answered is not told"],
+  ["nothing tells what was called", testOf([tool({ target: withheld })]), "what kv/get answered is not told"],
   ["something of a call is missing", testOf([tool({ incomplete: true })]), "what kv/get answered is not told"],
   ["a call failed", testOf([tool({ status: "failed" })]), "kv/get failed"],
   [

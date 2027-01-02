@@ -9,6 +9,8 @@ export interface WorkspaceHeads extends Heads {
   readonly installationId: string;
   /** Decimal text, as the windows of commands have it. */
   readonly restoreEpoch: string;
+  /** Counts the saves that gave a set or a task another label. */
+  readonly labelSeq: bigint;
   readonly visibleSeq: bigint;
   /** Counts the servers that took over the installation. */
   readonly ownerGeneration: bigint;
@@ -17,8 +19,8 @@ export interface WorkspaceHeads extends Heads {
 type HeadRow = { readonly [Field in keyof WorkspaceHeads]: string };
 
 const columns = `installation_id AS "installationId", restore_epoch AS "restoreEpoch", draft_snapshot AS "draftId",
-  live_activation AS "liveId", draft_seq AS "draftSeq", code_seq AS "codeSeq", visible_seq AS "visibleSeq",
-  owner_generation AS "ownerGeneration"`;
+  live_activation AS "liveId", draft_seq AS "draftSeq", code_seq AS "codeSeq", label_seq AS "labelSeq",
+  visible_seq AS "visibleSeq", owner_generation AS "ownerGeneration"`;
 
 export const readWorkspace = `SELECT ${columns} FROM quasit_workspace`;
 
@@ -41,6 +43,9 @@ SET live_activation = $1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 const advanceCode = `UPDATE quasit_workspace
 SET live_activation = $1, code_seq = code_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
 
+const advanceLabels = `UPDATE quasit_workspace
+SET label_seq = label_seq + 1, visible_seq = visible_seq + 1 RETURNING ${columns}`;
+
 /** The rows can have more than the heads. */
 export function headsOf(rows: readonly unknown[]): WorkspaceHeads {
   const [row] = rows as readonly HeadRow[];
@@ -52,6 +57,7 @@ export function headsOf(rows: readonly unknown[]): WorkspaceHeads {
     ...{ installationId, restoreEpoch, draftId, liveId },
     draftSeq: BigInt(row.draftSeq),
     codeSeq: BigInt(row.codeSeq),
+    labelSeq: BigInt(row.labelSeq),
     visibleSeq: BigInt(row.visibleSeq),
     ownerGeneration: BigInt(row.ownerGeneration),
   };
@@ -81,3 +87,6 @@ export const selectOperation = async (session: Queryable, activationId: string) 
 /** Make a stored activation of other code live, and answer the heads after it. The draft is as it was. */
 export const selectCode = async (session: Queryable, activationId: string) =>
   headsOf((await guarded(session.query(advanceCode, [activationId]))).rows);
+
+/** Count the labels that were just given, and answer the heads after them. */
+export const countLabels = async (session: Queryable) => headsOf((await guarded(session.query(advanceLabels))).rows);

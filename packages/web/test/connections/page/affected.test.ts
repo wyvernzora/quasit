@@ -1,12 +1,11 @@
 import { expect, test } from "vitest";
 
-import type { SavedTask } from "@quasit/api/internal";
-
 import { affectedText } from "../../../src/connections/page/affected.js";
+import type { NamedTask } from "../../../src/saved/members.js";
 import { workflowOf } from "../../support/settings-api.js";
 
 const calling = (kind: "connection" | "task", id: string) =>
-  ({ tools: [{ target: { kind, id } }] }) as unknown as SavedTask;
+  ({ tools: [{ target: { kind, id } }] }) as unknown as NamedTask;
 
 test("a broken connection affects the workflows of each task that reaches it", () => {
   const tasks = new Map(

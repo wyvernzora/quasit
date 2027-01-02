@@ -156,8 +156,11 @@ withPostgres("the decision of a poll", (url, databaseName) => {
   });
 
   it("keeps with a failure what the workflow and its tasks are called by then", async () => {
-    const { change, decide, owner, reserved, told } = await reservedPoll();
-    change({ names: { workflow: "Post", source: "post/new", target: "post/reply" } });
+    const { change, decide, owner, pool, reserved, told } = await reservedPoll();
+    change({ name: "Post" });
+    await pool.query(
+      "INSERT INTO quasit_label (kind, id, name, actor, code_seq) VALUES ('set', 'inbox', 'post', 'someone', 0)",
+    );
     await decide(owner, timeout);
     await decide(await reserved(timed({ decisionId: "poll-2" })), batch, { available: refusing });
     expect(await told()).toEqual([

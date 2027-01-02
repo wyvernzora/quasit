@@ -14,9 +14,8 @@ interface Props {
   readonly call: Call;
 }
 
-/** By the name that the task had then, which is all that a call tells of it. No two tasks of a run have the same. */
-const taskIdOf = (selection: RunSelection, { name }: Call) =>
-  selection.state === "proven" ? selection.tasks.find(task => task.name === name)?.taskId : undefined;
+const taskIdOf = (selection: RunSelection, { target }: Call) =>
+  selection.state === "proven" ? selection.tasks.find(({ taskId }) => taskId === target?.id)?.taskId : undefined;
 
 /**
  * The code a call ran: for a task its source as the run was carried out with it, read once per task while the run is

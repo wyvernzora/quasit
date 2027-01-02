@@ -80,7 +80,7 @@ it("serves a new database until a signal, and the next process has what was save
   const via = senderTo(Number(held.apiPort));
   const { taskId } = there(draft.tasks[0]);
   const { tasks } = await readSelection({ taskIds: [taskId], caseIds: [] }, { via });
-  expect(tasks).toMatchObject([{ name: "plain" }]);
+  expect(tasks).toMatchObject([{ taskId }]);
 });
 
 it("fails at a port that is taken before it opens the database", async () => {

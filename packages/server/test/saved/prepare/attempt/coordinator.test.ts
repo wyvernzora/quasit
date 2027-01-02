@@ -10,6 +10,7 @@ import { readProduct } from "../../../../src/store/saved/products/outcomes.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { createTask, createTasks, completed } from "../../../support/durable/saves.js";
 import { openTransactions } from "../../../support/durable/sessions.js";
+import { nameOfTask } from "../../../support/saved/by-name.js";
 import {
   heldRunner,
   onlyResult,
@@ -130,7 +131,7 @@ withPostgres("the preparation of selected tasks", (url, databaseName) => {
     const { digest, driver, abi } = await createTasks(workspace, ["digest", "driver", "abi"]);
     const model = { model: "a/b" };
     const { prepare } = runner(request => {
-      switch (request.name) {
+      switch (nameOfTask(request.taskId)) {
         case "digest":
           return { ...productOf(request), digest: productOf(request, "other").digest };
         case "abi":

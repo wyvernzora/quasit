@@ -104,7 +104,7 @@ withPostgres("the reads of the saved workspace", (url, databaseName) => {
       { ...nothing, activationId, taskIds: [there(first).taskId, there(second).taskId] },
       { via },
     );
-    expect(tasks.map(({ name }) => name)).toEqual(["first"]);
+    expect(tasks.map(({ taskId }) => taskId)).toEqual([there(first).taskId]);
     await expect(listActivations({ after: "gone" }, { via })).rejects.toMatchObject({ status: 404 });
     await expect(readSelection({ ...nothing, activationId: "gone" }, { via })).rejects.toMatchObject({ status: 404 });
   });

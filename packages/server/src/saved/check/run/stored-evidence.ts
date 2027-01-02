@@ -9,7 +9,7 @@ import type { CheckSubject } from "../subject.js";
 import type { CheckEvidence } from "./evidence.js";
 
 /** Change it whenever the form of what is written changes, and go on to read the forms before it. */
-const formVersion = 2;
+const formVersion = 3;
 
 const text = { type: "string" };
 const digest = { type: "string", pattern: "^[0-9a-f]{64}$" };
@@ -24,7 +24,7 @@ const scope = {
   ],
 };
 const task = object({
-  ...{ ...named, version: text, digest, driver: text, abi: text },
+  ...{ id: text, version: text, digest, driver: text, abi: text },
   product: { anyOf: [digest, { type: "null" }] },
   calls: { anyOf: [list(text), { type: "null" }] },
 });

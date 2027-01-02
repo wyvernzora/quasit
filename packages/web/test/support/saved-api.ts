@@ -5,7 +5,7 @@ import type { SavedFailure, SavedWorkspace, WorkspaceHeads } from "@quasit/api/i
 /** The heads of an installation in which little has happened, but for what is given. */
 export const headsOf = (given: Partial<WorkspaceHeads> = {}): WorkspaceHeads => ({
   ...{ installationId: "here", restoreEpoch: "1", draftId: "d1", liveId: "a1" },
-  ...{ draftSeq: "1", codeSeq: "1", visibleSeq: "1", ...given },
+  ...{ draftSeq: "1", codeSeq: "1", labelSeq: "1", visibleSeq: "1", ...given },
 });
 
 export const workspaceOf = (
@@ -13,7 +13,7 @@ export const workspaceOf = (
   given: Partial<SavedWorkspace> = {},
 ): SavedWorkspace => ({
   ...{ heads: headsOf(heads), requestWindow: "window", liveSnapshotId: "s1", settingsId: "c1" },
-  ...{ capabilities: { save: true, check: true }, draftCheck: "checked" },
+  ...{ sets: [{ setId: "ops", name: "ops" }], capabilities: { save: true, check: true }, draftCheck: "checked" },
   ...{ connections: { isUnread: false, unbuilt: [] }, ...given },
 });
 

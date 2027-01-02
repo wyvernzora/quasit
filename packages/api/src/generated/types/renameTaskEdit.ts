@@ -7,13 +7,13 @@
  * OpenAPI spec version: 0.0.0
  */
 import type { SavedId } from './savedId.js';
+import type { TaskName } from './taskName.js';
 
 /**
- * Gives a task another name.
+ * Gives a task another name, for Live and the Draft at once. No version changes.
  */
 export interface RenameTaskEdit {
   op: 'renameTask';
   taskId: SavedId;
-  /** `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters. */
-  name: SavedId;
+  name: TaskName;
 }

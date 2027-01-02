@@ -1,7 +1,7 @@
 import type { Session } from "../draft/session.js";
 import type { useFound } from "../draft/findings.js";
 import type { TaskValues } from "../draft/task-values.js";
-import type { TaskEntry, TaskRow } from "../tasks/entries.js";
+import type { TaskRow } from "../tasks/entries.js";
 import type { DraftMark, Linked } from "../tasks/saved.js";
 
 /** What the parts of a task's page show: the task as it is typed here, among the others as the draft has them. */
@@ -11,7 +11,6 @@ export interface TaskView {
   /** What was last saved of it. */
   readonly original: TaskValues;
   readonly row: TaskRow;
-  readonly entries: readonly TaskEntry[];
   readonly linked: Linked;
   /** What the draft makes of it, or none of one that is live as it is. */
   readonly mark: DraftMark | undefined;

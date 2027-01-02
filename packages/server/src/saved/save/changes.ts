@@ -37,7 +37,6 @@ export const draftDifference = (before: SavedMembers, after: SavedMembers): Draf
 
 type Holder = readonly [name: Identity, id: string];
 
-const taskHolder = ({ id, name }: SavedTask): Holder => [["task name", name], id];
 const caseHolder = ({ id, taskId, name }: SavedCase): Holder => [["case name", taskId, name], id];
 
 /** The names that something else has now, or nothing, or nothing had. */
@@ -60,7 +59,6 @@ export function touchedIdentities({ tasks, cases }: DraftDifference): readonly I
   const caseSides = [...cases.replaced, ...cases.saved];
   const identities: Identity[] = [
     ...taskSides.map(({ id }): Identity => ["task", id]),
-    ...movedNames(tasks.replaced.map(taskHolder), tasks.saved.map(taskHolder)),
     ...caseSides.map(({ id }): Identity => ["case", id]),
     ...movedNames(cases.replaced.map(caseHolder), cases.saved.map(caseHolder)),
     ...caseSides.map(({ taskId }): Identity => ["case inventory", taskId]),

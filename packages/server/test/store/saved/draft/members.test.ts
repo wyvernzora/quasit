@@ -71,6 +71,7 @@ withPostgres("the draft that is read for an edit", url => {
       liveId: installation.live.activationId,
       draftSeq: 9_007_199_254_740_993n,
       codeSeq: 0n,
+      labelSeq: 0n,
       visibleSeq: 0n,
       ownerGeneration: 0n,
     });

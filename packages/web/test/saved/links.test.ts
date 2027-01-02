@@ -1,21 +1,21 @@
 import { expect, test } from "vitest";
 
-import type { LiveSettings, SavedTask } from "@quasit/api/internal";
+import type { LiveSettings } from "@quasit/api/internal";
 
 import { callersOf, reachedFrom, usersOf } from "../../src/saved/links.js";
-import { type Members, taskAt } from "../../src/saved/members.js";
+import { type Members, type NamedTask, taskAt } from "../../src/saved/members.js";
 import { connectionAt } from "../../src/saved/settings.js";
 
-type Target = SavedTask["tools"][number]["target"];
+type Target = NamedTask["tools"][number]["target"];
 
 const task = (taskId: string, name: string, ...targets: readonly Target[]) =>
-  [taskId, { taskId, name, tools: targets.map(target => ({ target })) } as unknown as SavedTask] as const;
+  [taskId, { taskId, name, tools: targets.map(target => ({ target })) } as unknown as NamedTask] as const;
 
-const setOf = (...tasks: readonly (readonly [string, SavedTask])[]): Members => ({
+const setOf = (...tasks: readonly (readonly [string, NamedTask])[]): Members => ({
   ...{ snapshotId: "s", cases: [], tasks: new Map(tasks) },
 });
 
-const idsOf = (tasks: readonly SavedTask[]) => tasks.map(({ taskId }) => taskId);
+const idsOf = (tasks: readonly NamedTask[]) => tasks.map(({ taskId }) => taskId);
 
 test("links are followed by ID, each task once though they lead back to it", () => {
   const { tasks } = setOf(

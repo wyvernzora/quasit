@@ -33,10 +33,7 @@ it("saves a link whose target is not there, and rests on no target", async () =>
   const tools = [linkedTo("gone"), { ...linkedTo("b"), alias: "other" }];
   const saved = await prepared({ versions: [taskAt("a")], edits: [{ op: "editTask", taskId: "a", tools }] }, observed);
   expect(toolsOf(saved, "a")).toEqual(tools);
-  expect(saved.guarded).toEqual([
-    ["task", "a"],
-    ["task name", "main"],
-  ]);
+  expect(saved.guarded).toEqual([["task", "a"]]);
 });
 
 it.each(["draft", "live"])("refuses to create a task with the ID of one of the %s", async where => {

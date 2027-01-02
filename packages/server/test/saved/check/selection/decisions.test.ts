@@ -8,6 +8,7 @@ import {
 } from "../../../../src/saved/check/selection/decisions.js";
 import { decisions } from "../../../support/durable/decisions.js";
 import { completed, createTask } from "../../../support/durable/saves.js";
+import { taskIdOf } from "../../../support/saved/by-name.js";
 import {
   askedTest,
   checkingWorkspace,
@@ -28,7 +29,7 @@ withPostgres("a selection that someone wants checked", (url, databaseName) => {
     const workspace = await checkingWorkspace(url(), opening);
     const edits = [createTask("a"), createTask("b"), { op: "createCase", taskName: "a", name: "one", inputText: "{}" }];
     const { result } = completed(await workspace.save({ edits }));
-    const taskOf = (name: string) => id(result.tasks.find(task => task.name === name)?.taskId ?? "");
+    const taskOf = (name: string) => id(result.tasks.find(({ taskId }) => taskId === taskIdOf(name))?.taskId ?? "");
     completed(await workspace.save({ edits: [createTask("later")] }));
     return {
       workspace,

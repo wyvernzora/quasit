@@ -1,7 +1,6 @@
-import type { ListContracts200 } from "@quasit/api";
+import type { ListContracts200, SettingsProblem as Problem } from "@quasit/api";
 
 import type { IconName } from "../controls/icons.js";
-import type { Problem } from "../settings/document.js";
 
 import type { TaskEntry } from "./entries.js";
 import { callNode } from "./call-nodes.js";
@@ -18,7 +17,7 @@ export interface CallNode {
   readonly title: string;
   readonly sub: string;
   readonly icon: IconName;
-  /** The task's page when the target is a task. */
+  /** What its page is found by when the target is a task. */
   readonly task?: string;
   /** A task that does not load, so what running it does is not known. */
   readonly unloaded?: true;

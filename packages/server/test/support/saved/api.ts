@@ -20,6 +20,7 @@ import type { LinkedBinding } from "../../../src/saved/link/target.js";
 import type { Queryable } from "../../../src/store/queryable.js";
 import { readHeads } from "../../../src/store/saved/draft/heads.js";
 import { draftInserts } from "../../../src/store/saved/draft/write.js";
+import { giveLabels } from "../../../src/store/saved/labels/store.js";
 import { heldResponse } from "../api-document.js";
 import type { decisions } from "../durable/decisions.js";
 import { principal } from "../durable/saves.js";
@@ -106,8 +107,8 @@ interface Given {
 /** Put the workspace in the state that an example is given, under the IDs that it has there. */
 export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
   const { members, authored } = stored({
-    tasks: tasks.map(({ taskId, versionId, name, source, options, tools = [], ...contract }) => ({
-      ...{ id: taskId, version: versionId, name, source, options, contract },
+    tasks: tasks.map(({ taskId, versionId, source, options, tools = [], ...contract }) => ({
+      ...{ id: taskId, version: versionId, source, options, contract },
       tools,
     })),
     cases: cases.map(({ caseId, versionId, ...one }) => ({ ...one, id: caseId, version: versionId })) as never,
@@ -132,12 +133,14 @@ export async function seed(db: Queryable, { heads, tasks, cases = [] }: Given) {
   );
   await db.query(
     `INSERT INTO quasit_workspace (installation_id, restore_epoch, draft_snapshot, draft_seq, code_seq, live_activation,
-       visible_seq) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+       label_seq, visible_seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [
       ...[heads.installationId, heads.restoreEpoch, heads.draftId, heads.draftSeq, heads.codeSeq],
-      ...[heads.liveId, heads.visibleSeq],
+      ...[heads.liveId, heads.labelSeq, heads.visibleSeq],
     ],
   );
+  const labels = tasks.map(({ taskId }) => ({ kind: "task" as const, id: taskId, name: taskId, setId: null }));
+  await giveLabels(db, labels, { actor: principal, codeSeq: 0n });
 }
 
 /** Readers that fail, for those that a test does not put others in place of. */

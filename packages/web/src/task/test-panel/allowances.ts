@@ -1,5 +1,7 @@
 import type { SavedTask } from "@quasit/api/internal";
 
+import type { NamedTask } from "../../saved/members.js";
+
 import type { Asked } from "./call-paths.js";
 import { jsonObject } from "./json-object.js";
 
@@ -18,7 +20,7 @@ export type Allowances = ReadonlyMap<string, Allowance>;
 
 /** A prompt task that a test reaches, with the model that it asks, the ceilings as they are typed or proposed. */
 export interface ModelOffer {
-  readonly task: SavedTask;
+  readonly task: NamedTask;
   readonly model: string;
   readonly isAllowed: boolean;
   readonly maxRequests: string;
@@ -52,7 +54,7 @@ function proposalFor({ limitsText }: SavedTask) {
 }
 
 /** What to ask before a test of this task, or nothing where it names no model, which the check of the test tells. */
-export function offerFor(task: SavedTask, allowances: Allowances): ModelOffer[] {
+export function offerFor(task: NamedTask, allowances: Allowances): ModelOffer[] {
   const { model } = valueOf(task.options);
   const [, provider, name] = typeof model === "string" ? (/^([^/]+)\/(.+)$/.exec(model) ?? []) : [];
   if (typeof model !== "string" || provider === undefined || name === undefined) {

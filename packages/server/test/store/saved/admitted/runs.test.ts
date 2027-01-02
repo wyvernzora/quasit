@@ -18,10 +18,10 @@ async function installed(url: string) {
   await initialize(session);
   await applySavedTables(session);
   await session.query(`
-    INSERT INTO quasit_task_version VALUES ('v1', 't1', 'greet', 'typescript', 'text', 'digest');
+    INSERT INTO quasit_task_version VALUES ('v1', 't1', 'typescript', 'text', 'digest');
     INSERT INTO quasit_case_version VALUES ('c1-v1', 'c1', 't1', 'text', 'digest');
     INSERT INTO quasit_snapshot VALUES ('d1', 'digest');
-    INSERT INTO quasit_snapshot_task VALUES ('d1', 't1', 'v1', 'greet');
+    INSERT INTO quasit_snapshot_task VALUES ('d1', 't1', 'v1');
     INSERT INTO quasit_snapshot_case VALUES ('d1', 't1', 'c1', 'c1-v1');
     INSERT INTO quasit_settings_version VALUES ('s1', 'text', 'digest');
     INSERT INTO quasit_validation VALUES ('e1', 'd1', 's1', 'full', '');

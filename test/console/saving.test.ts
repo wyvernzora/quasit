@@ -24,7 +24,7 @@ test("a task is saved, the draft moves and its check ends, and nothing is publis
   const contract = { description: "Ends", inputSchemaText: schema, outputSchemaText: schema };
   const edits = [{ op: "createTask" as const, taskId: crypto.randomUUID(), name: "plain", source, ...contract }];
   const saved = await saveEdits("create", { edits, versions: [] });
-  expect(saved).toMatchObject({ state: "completed", answer: { result: { tasks: [{ name: "plain" }] } } });
+  expect(saved).toMatchObject({ state: "completed", answer: { result: { tasks: [{ taskId: edits[0]?.taskId }] } } });
   await vi.waitFor(() => {
     const now = workspace.snapshot().value;
     expect(now?.draftCheck).toBe("checked");
@@ -96,7 +96,7 @@ async function typedPage(place: keyof typeof elsewhere) {
   };
   type("the task", () => ({
     versions: [{ taskId, versionId }],
-    edits: [{ op: "renameTask", taskId, name: "renamed" }],
+    edits: [{ op: "editTask", taskId, description: "One" }],
   }));
   type(place, () => elsewhere[place]({ task: shown(), seenCase: { caseId, versionId: caseVersion } }));
   return { flush, told };
