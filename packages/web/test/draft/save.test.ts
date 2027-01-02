@@ -20,7 +20,7 @@ test("a save waits for the one before it, but not once nobody knows what came of
     inTurn("task/" + taskId, () =>
       saveToDraft("task/" + taskId, {
         edits: [{ op: "editTask", taskId, source: "B" }],
-        ...{ versions: [{ taskId, versionId: taskId + "-1" }], reads: [], absentNames: [] },
+        versions: [{ taskId, versionId: taskId + "-1" }],
       }),
     );
   const saved = () => server.saves.map(({ edits: [edit] }) => edit && "taskId" in edit && edit.taskId);
