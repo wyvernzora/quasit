@@ -61,6 +61,12 @@ test.each([
     "2027-11-06T12:00:00.000Z",
     ["2027-11-07T05:30:00.000Z", "2027-11-08T06:30:00.000Z"],
   ],
+  // Hours that are listed come as one hour does, and not as those of a wildcard, which come twice.
+  [
+    { cron: "30 1,3 * * *", timezone: newYork },
+    "2027-11-06T12:00:00.000Z",
+    ["2027-11-07T05:30:00.000Z", "2027-11-07T08:30:00.000Z", "2027-11-08T06:30:00.000Z"],
+  ],
 ])("the times of %j after %s", (settings, after, times) => {
   const named = read(settings).nextRuns(times.length, new Date(after));
   expect(named.map(time => time.toISOString())).toEqual(times);
