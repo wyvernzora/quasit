@@ -1120,8 +1120,9 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   library keeps of its steps.
 - **The last answer of an agent looks unanswered in the tree of its run.** That an answer was accepted
   is in no saved step, so the last turn that `packages/server/src/durable/history/tree/requests.ts`
-  builds ends with the call of `submit_response`. The API of saved tasks tells the tree. A fix would
-  have the console take that call as the end.
+  builds ends with the call of `submit_response`. The console takes it as accepted if the agent
+  succeeded (`packages/web/src/run/conversation.ts`). Whoever else reads the tree from the API has to do
+  the same. A fix would save with the call that its answer was accepted.
 - **No call of a batch has its `callId` in the tree of a run if one of them was refused before it was
   called.** No saved step says which one that was, so `nameCalls` in
   `packages/server/src/durable/history/tree/requests.ts` names none. The same holds while only some of
@@ -2152,21 +2153,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A command whose end is not known is forgotten when the page is loaded again.** Its request is held
   in memory alone, as it can have a secret in it (`packages/web/src/saved/command.ts`). Whether it was
   carried out shows only in what it changed. A fix would keep its ID, which is enough to look it up.
-- **A change can wait for minutes without saying why.** Each request may take as long as the server and
-  what is between let it, and is looked up and sent again three times before its end counts as not
-  known, so a server that hangs keeps a button at "sending" for about eight minutes. A change of the
-  settings also waits for an earlier one of the same kind
-  (`packages/web/src/automations/change/entry.ts`), and does not say so. A fix would end a request after
-  a time of its own.
-- **The first change of the settings after each start of the server is refused.** The page holds the
-  generation of the server that it read last, and reads it again only for a refusal or on a screen that
-  shows settings (`changeSettings` in `packages/web/src/saved/command.ts`). The second try works. A fix
-  would read the settings before each change and compare what it rests on.
-- **Ask again sends the whole request, its secret included, to whatever answers at the address by
-  then.** `recover` in `packages/web/src/saved/command.ts` does not compare the installation first.
-  Another installation refuses the request, but has received it. It takes two installations that change
-  places behind one name while a change is not settled. A fix would read the workspace first and give up
-  if it is another.
+- **A change can wait for minutes without saying why.** The page waits up to 70 seconds for each answer
+  (`packages/web/src/api/client.ts`). A command without one is looked up and sent again three times before
+  its end counts as not known, so a server that hangs keeps a button at "sending" for about eight minutes.
+  A change of the settings also waits for an earlier one of the same kind
+  (`packages/web/src/automations/change/entry.ts`), and does not say so. A fix would say what is waited
+  for.
 - **The console cannot save anything over plain `http`, but on `localhost`.** Each command needs
   `crypto.randomUUID`, which a browser offers only in a secure context. It fails as a command that could
   not be sent. A fix would make the ID from `crypto.getRandomValues`, which has no such limit.
