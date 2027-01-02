@@ -1,9 +1,6 @@
-import type { Settings, SettingsProblem as Problem, StoredSettings, Workflow } from "@quasit/api";
+import type { Settings, SettingsProblem as Problem, Workflow } from "@quasit/api";
 
 export type { Problem, Settings, Workflow };
-
-/** What `GET /settings` and a stored `PUT /settings` answer. */
-export type SettingsAnswer = StoredSettings;
 
 const workflowsPath = "/settings/workflows/";
 
