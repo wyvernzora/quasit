@@ -17,10 +17,21 @@ export async function serveCommand(args: readonly string[], host: ServeHost): Pr
     error(usage);
     return 2;
   }
-  const write = jsonLines(log);
+  const writeLine = jsonLines(log);
+  let isOver = false;
+  const write: Write = entry => {
+    if (!isOver) {
+      writeLine(entry);
+    }
+  };
   const end = forcedEnd(host.signals, options.graceSeconds);
   const ended = Promise.race([untilStopped(options, host, write, end), end.over]);
-  const status = await ended.catch((failure: unknown) => shutdownFailed(write, failure));
+  const status = await ended.catch((failure: unknown) => {
+    const failed = shutdownFailed(write, failure);
+    // What was given up goes on until the process has ended, and what it says would contradict this.
+    isOver = true;
+    return failed;
+  });
   end.stopListening();
   host.exit?.(status);
   return status;
@@ -61,11 +72,7 @@ async function untilStopped(options: ServeOptions, host: ServeHost, write: Write
       const database = endings(server, stop);
       opened(server);
       await stop.promise;
-      try {
-        await server.close({ graceMs: database.lost ? 0 : graceSeconds * 1000 });
-      } catch (failure) {
-        return shutdownFailed(write, failure);
-      }
+      await server.close({ graceMs: database.lost ? 0 : graceSeconds * 1000 });
       return stopped(write, database);
     } finally {
       // After a drain this returns the settled shutdown. After an unexpected failure it cancels what is running.

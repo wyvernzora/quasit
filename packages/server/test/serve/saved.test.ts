@@ -43,9 +43,8 @@ const ends = [
     status: 0,
     lines: [...served, { msg: "stopped" }],
   },
-  { how: "a close that is not over", open: closing(() => never), signals: [0], endsAt: 85, lines: [...served, late] },
   {
-    how: "a second signal after that",
+    how: "a second signal at a close that is not over",
     open: closing(() => never),
     signals: [0, 10],
     endsAt: 70,
@@ -59,9 +58,45 @@ const ends = [
     status: 0,
     lines: [...served, { msg: "stopped" }],
   },
-  { how: "an opening that is not over", open: () => never, signals: [0], endsAt: 85, lines: [late] },
-  { how: "a second signal during that", open: () => never, signals: [0, 10], endsAt: 70, lines: [late] },
+  {
+    how: "a close that is over only later",
+    open: closing(() => sleep(100_000).then(() => ({ status: "stopped" }))),
+    signals: [0],
+    endsAt: 85,
+    lines: [...served, late],
+  },
+  {
+    how: "an opening that is over only later",
+    open: () => sleep(100_000).then(clean),
+    signals: [0],
+    endsAt: 85,
+    lines: [late],
+  },
+  {
+    how: "a second signal at an opening that is not over",
+    open: () => never,
+    signals: [0, 10],
+    endsAt: 70,
+    lines: [late],
+  },
   { how: "a lock lost during it", open: lose, signals: [], endsAt: 0, lines: [{ error: "The database was lost" }] },
+  {
+    how: "a close that fails and a lock lost after it",
+    open: ({ onLost }: OpeningEvents) => {
+      let isFailed = false;
+      return closing(() => {
+        // At the second call, which ends what is left.
+        if (isFailed) {
+          onLost?.();
+        }
+        isFailed = true;
+        return Promise.reject(new Error("Of another library"));
+      })();
+    },
+    signals: [0],
+    endsAt: 0,
+    lines: [...served, { msg: "shutdown failed", error: "The database was lost" }],
+  },
   {
     how: "a failed one that stays open",
     open: fail,
@@ -113,6 +148,8 @@ it.each(ends)("ends the process after $how", async row => {
   }
   await until(endsAt * 1000);
   expect(exit.mock.calls).toEqual([[status]]);
+  // A reader that is behind holds the process for longer, and what lost can end meanwhile.
+  await until(200_000);
   expect(written.map(line => JSON.parse(line) as unknown)).toMatchObject(lines);
 });
 

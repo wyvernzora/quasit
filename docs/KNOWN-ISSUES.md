@@ -2023,11 +2023,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   launches that fail after the library put the run back on the queue and before they decided the request. The
   runs stay held for failed launches, and asking again changes nothing. One start with `--hold` and one
   without it let them go on.
-- **The last lines of a server that was ended by force can contradict each other.** If whoever reads the
-  output is slow, the process waits for it after the forced end
-  (`packages/server/src/serve/forced-end.ts`), and the opening or the close that lost can still write
-  `ready` or `stopped` meanwhile. The exit status is right. A second signal ends the process at once
-  then, and what was not read is lost. A fix would write nothing more after the forced end.
 - **A tool that blocks the process keeps the server from ending by force.** The forced end is a timer of
   the same process (`packages/server/src/serve/forced-end.ts`), so code of the server's own tools or of
   a driver that never gives way stops it too. Whoever runs the server has to kill it after a time of its
