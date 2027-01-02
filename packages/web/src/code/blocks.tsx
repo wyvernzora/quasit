@@ -71,23 +71,17 @@ export function CodeBlock({ lines, path }: { readonly lines: readonly string[]; 
 interface LinesProps {
   readonly lines: readonly string[];
   readonly path: string;
-  /** The line numbers to mark as the design marks a line a problem names. */
-  readonly marked?: ReadonlySet<number>;
 }
 
-/** Numbered lines of code, painted by the language of `path`, the lines in `marked` on the design's error colours. */
-export function CodeLines({ lines, path, marked }: LinesProps) {
+/** Numbered lines of code, painted by the language of `path`. */
+export function CodeLines({ lines, path }: LinesProps) {
   return (
     <div className="overflow-auto py-2 font-mono text-[12.5px] leading-[19px]">
       {lines.map((line, index) => (
-        <div
-          key={index}
-          data-marked={marked?.has(index + 1)}
-          className="group flex min-h-[19px] whitespace-pre data-[marked=true]:bg-[#fbe4e1] dark:data-[marked=true]:bg-bad-fill"
-        >
+        <div key={index} className="flex min-h-[19px] whitespace-pre">
           <span
             aria-hidden="true"
-            className="w-11 flex-none pr-3.5 text-right text-[#68717d] group-data-[marked=true]:text-bad dark:text-muted-foreground dark:group-data-[marked=true]:text-bad"
+            className="w-11 flex-none pr-3.5 text-right text-[#68717d] dark:text-muted-foreground"
           >
             {index + 1}
           </span>
