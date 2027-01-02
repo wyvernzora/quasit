@@ -90,13 +90,3 @@ test("keeps each call's test mode, its retries and its conversation", () => {
   expect(children.map(call => call.mode)).toEqual(["pinned", "mocked", "live", "refused", undefined]);
   expect(children[4]).toMatchObject({ messages: [{ role: "user", text: "hello" }], retries: ["validation"] });
 });
-
-test("keeps that a tool declared it only reads", () => {
-  const events: RunEvent[] = [
-    start("root", "support/route"),
-    start("g", "kv/get", { parentId: "root", driver: "host", revision: undefined, readOnly: true }),
-    start("s", "kv/set", { parentId: "root", driver: "host", revision: undefined }),
-  ];
-  const children = callTree(events, "succeeded")[0]?.children ?? [];
-  expect(children.map(call => call.readOnly)).toEqual([true, undefined]);
-});

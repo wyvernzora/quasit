@@ -16,45 +16,11 @@ export function callKind(call: Call): IconName {
   return call.driver === "host" ? "cube" : "conn";
 }
 
-/**
- * Whether a call writes: a call to a server or connection tool that did not declare that it only reads. A call a test
- * run answered from a pin or a mock, or refused, reached no tool and wrote nothing.
- */
-export const writes = (call: Call) => !call.task && !call.readOnly && (call.mode === undefined || call.mode === "live");
-
 /** A call's target as the run page names it: a task by its last segment, a tool by its whole name. */
 export const callName = (call: Call) => (call.task ? shortName(call.name) : call.name);
 
 /** The connection a tool call went to: its name's first segment. */
 export const connectionOf = (call: Call) => call.name.split("/")[0] ?? call.name;
-
-const every = (calls: readonly Call[]): Call[] => calls.flatMap(call => [call, ...every(call.children)]);
-
-/** Names in words: "a", "a and b", "a, b and c". */
-export function listed(names: readonly string[]) {
-  return names.length < 2 ? (names[0] ?? "") : names.slice(0, -1).join(", ") + " and " + (names.at(-1) ?? "");
-}
-
-/**
- * The banner over a failed run that a write completed in before it failed: the tools that wrote, each named once. It
- * cannot say what a write changed. Undefined for a run that did not fail or wrote nothing.
- */
-export function writeBanner(roots: readonly Call[], status: string) {
-  if (status !== "failed") {
-    return undefined;
-  }
-  const wrote = [
-    ...new Set(
-      every(roots)
-        .filter(call => writes(call) && call.status === "succeeded")
-        .map(call => call.name),
-    ),
-  ];
-  if (!wrote.length) {
-    return undefined;
-  }
-  return "This run failed after a write had completed. " + listed(wrote) + " completed. The failure did not undo it.";
-}
 
 /** A value in a line, as `inlineJson` prints it; nothing for no value. */
 export const brief = (value: unknown, redacted: readonly JsonPath[] = []) =>

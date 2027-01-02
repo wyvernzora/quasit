@@ -5,7 +5,7 @@ import { finish, type OfCall, startedCall } from "./call-records.js";
 /** One call of a run with the calls it made, in the order they started, and what its start and its finish recorded. */
 export interface Call
   extends
-    Pick<CallStarted, "name" | "driver" | "mode" | "unlisted" | "readOnly" | "input" | "queuedAt">,
+    Pick<CallStarted, "name" | "driver" | "mode" | "unlisted" | "input" | "queuedAt">,
     Pick<CallFinished, "output" | "error" | "errorText" | "usage"> {
   id: string;
   /** Whether the target is a task, which the trace says by recording its revision. */

@@ -1,37 +1,12 @@
 import { expect, test } from "vitest";
 
-import { brief, failureText, outcomeLine, writeBanner, writes } from "../../src/trace/call-facts.js";
+import { brief, failureText, outcomeLine } from "../../src/trace/call-facts.js";
 import type { Call } from "../../src/trace/call-tree.js";
 
 const call = (name: string, extra: Partial<Call> = {}): Call => ({
   ...{ id: name, name, driver: "http", task: false, status: "succeeded", startedAt: 0 },
   ...{ messages: [], retries: [], children: [] },
   ...extra,
-});
-
-test("a tool call writes unless it declared it only reads, or a test answered or refused it without the tool", () => {
-  expect(writes(call("zendesk/request"))).toBe(true);
-  expect(writes(call("zendesk/request", { mode: "live" }))).toBe(true);
-  expect(writes(call("kv/get", { driver: "host", readOnly: true }))).toBe(false);
-  expect(writes(call("zendesk/request", { mode: "pinned" }))).toBe(false);
-  expect(writes(call("zendesk/request", { mode: "mocked" }))).toBe(false);
-  expect(writes(call("zendesk/request", { mode: "refused" }))).toBe(false);
-  expect(writes(call("helpdesk/route-ticket", { driver: "typescript", task: true }))).toBe(false);
-});
-
-test("a failed run's banner names each tool that wrote once, joined in words", () => {
-  const root = (children: Call[]) => [call("helpdesk/triage", { task: true, status: "failed", children })];
-  const one = root([call("zendesk/request"), call("zendesk/request"), call("alerts/request", { status: "failed" })]);
-  expect(writeBanner(one, "failed")).toBe(
-    "This run failed after a write had completed. zendesk/request completed. The failure did not undo it.",
-  );
-  const three = root([call("zendesk/request"), call("kv/set", { children: [call("jira/create")] }), call("b/c")]);
-  expect(writeBanner(three, "failed")).toBe(
-    "This run failed after a write had completed. zendesk/request, kv/set, jira/create and b/c completed. " +
-      "The failure did not undo it.",
-  );
-  expect(writeBanner(one, "succeeded")).toBeUndefined();
-  expect(writeBanner(root([call("kv/get", { readOnly: true })]), "failed")).toBeUndefined();
 });
 
 test("the line under a call stops at a fixed depth, however deep its output nests", () => {

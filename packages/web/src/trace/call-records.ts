@@ -5,7 +5,7 @@ import type { Call } from "./call-tree.js";
 export type OfCall = Extract<RunEvent, { type: "message" | "retry" | "finished" }>;
 
 export function startedCall(event: CallStarted, status: Call["status"]): Call {
-  const { invocationId: id, name, driver, revision, mode, unlisted, readOnly, input, queuedAt, at } = event;
+  const { invocationId: id, name, driver, revision, mode, unlisted, input, queuedAt, at } = event;
   const call: Call = {
     id,
     name,
@@ -18,9 +18,6 @@ export function startedCall(event: CallStarted, status: Call["status"]): Call {
     children: [],
   };
   Object.assign(call, { ...(mode && { mode }), ...(unlisted && { unlisted }), ...(input && { input }) });
-  if (readOnly) {
-    call.readOnly = readOnly;
-  }
   if (queuedAt !== undefined) {
     call.queuedAt = queuedAt;
   }
