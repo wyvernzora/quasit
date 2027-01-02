@@ -5,10 +5,8 @@ import type { KeyValueStore, TaskCatalog, ToolPolicy } from "@quasit/core";
 import { isPassing } from "../../store/failure.js";
 import type { TaskRevisionStore } from "../../store/task-revisions/store.js";
 import { admittedCatalog } from "../admission/catalog.js";
-import { type Graph, reachedTasks, refuseUnregistered } from "../admission/graph.js";
+import { type Graph, reachedTasks } from "../admission/graph.js";
 import { refuseOtherTerms } from "../admission/terms.js";
-import { refuseUntestable } from "../admission/test-bindings.js";
-import { refuseOtherGrants, refuseOtherRules } from "../admission/test-rules.js";
 import { runOwner } from "../changes/owner.js";
 import { isolatedCalls } from "../discovery/isolated.js";
 import type { RunConnections } from "../discovery/reach.js";
@@ -45,8 +43,6 @@ export function preparingOn(host: PreparingHost): Evaluating["prepare"] {
   const live = liveOutside(host);
   return async (id, sealed) => {
     const envelope = await openEnvelope(sealed, { keys, lineage: id });
-    // Before anything of the run is read, so that a run that has ended is refused for its plan as well.
-    refuseOtherRules(envelope);
     const { terms, limits, test } = envelope;
     const load = async (reading: Reading) => {
       const tasks = await storedTasks(id, envelope, host.revisions, reading);
@@ -68,7 +64,7 @@ const storedTasks = (id: string, envelope: EnvelopeBody, revisions: PreparingHos
   readPatiently(id, { read: () => admittedCatalog(revisions, envelope), isPassing, waiting }, reading);
 
 /** The tasks that the run reaches. Refuses an envelope whose tasks or terms are not exactly those of that graph. */
-async function graphOf({ task, snapshot, terms, test }: EnvelopeBody, catalog: TaskCatalog): Promise<Graph> {
+async function graphOf({ task, snapshot, terms }: EnvelopeBody, catalog: TaskCatalog): Promise<Graph> {
   const { tasks } = await catalog.snapshot();
   const reached = reachedTasks(tasks, task);
   const revisions = reached.map(({ revision }) => revision);
@@ -78,10 +74,5 @@ async function graphOf({ task, snapshot, terms, test }: EnvelopeBody, catalog: T
   }
   const graph = { reached, tasks };
   refuseOtherTerms(graph, terms);
-  refuseUnregistered(graph, terms.hosts);
-  if (test) {
-    refuseUntestable(graph, terms.hosts);
-    refuseOtherGrants(reached, test);
-  }
   return graph;
 }

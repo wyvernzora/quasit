@@ -1,4 +1,4 @@
-import { codes, QuasitError, type TaskRevision } from "@quasit/core";
+import type { TaskRevision } from "@quasit/core";
 
 import { maxNameBytes } from "../journal/ceilings.js";
 
@@ -21,23 +21,6 @@ export function overlongCall({ reached, tasks }: Graph, maxDepth: number, driver
     }
   }
   return undefined;
-}
-
-/** Refuse a run that can make such a call. */
-export function refuseLongNames(graph: Graph, maxDepth: number, driverOf: DriverOf) {
-  const found = overlongCall(graph, maxDepth, driverOf);
-  if (found) {
-    const { target, bytes } = found;
-    const taken = `take ${String(bytes)} bytes, and a durable run's records have room for ${String(maxNameBytes)}`;
-    const call = `a call to ${beginning(target)}${callerOf(target, graph.reached)}`;
-    throw new QuasitError(codes.invalid, `The path and the names of ${call} ${taken}`);
-  }
-}
-
-/** Nothing for a root that no task calls. */
-function callerOf(target: string, reached: readonly TaskRevision[]) {
-  const caller = reached.find(({ manifest }) => manifest.tools?.some(tool => tool.target === target));
-  return caller ? ` by ${beginning(caller.manifest.name)}` : "";
 }
 
 /** What the run can call, the root included, each with the deepest level at which it can be called. */
@@ -67,5 +50,3 @@ const longestPath = (level: number) => 1 + level * (1 + longestNumber);
 
 /** The bytes that a name takes within the quotes of a JSON text. */
 const escapedBytes = (name: string) => Buffer.byteLength(JSON.stringify(name)) - 2;
-
-const beginning = (name: string) => (name.length > 100 ? name.slice(0, 100) + "…" : name);

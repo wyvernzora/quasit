@@ -2,61 +2,16 @@ import { expect, it } from "vitest";
 
 import { codes } from "@quasit/core";
 
-import { envelopeText, maxEnvelopeBytes } from "../../../src/durable/frames/envelope.js";
-import { admitting, calling, withRevisions } from "../../support/admission.js";
+import { admittedLimits } from "../../../src/durable/admission/sizes.js";
 
-const most = 67_108_864;
-const files = calling("jobs/root", "root");
-
-/** An input whose text takes this many bytes. */
-const inputOf = (bytes: number) => ({ text: "x".repeat(bytes - '{"text":""}'.length) });
-
-withRevisions("a run too large for its journal", stored => {
-  it("may have a maxBytes of 64 MiB", async () => {
-    const { limits } = await admitting(files, stored().store, { limits: { maxBytes: most } });
-    expect(limits.maxBytes).toBe(most);
-  });
-
-  it("is refused for a maxBytes of one more", async () => {
-    await expect(admitting(files, stored().store, { limits: { maxBytes: most + 1 } })).rejects.toMatchObject({
+it("a run may have a maxBytes of 64 MiB, and is refused for one more", () => {
+  const most = 67_108_864;
+  expect(admittedLimits({ maxBytes: most }).maxBytes).toBe(most);
+  expect(() => admittedLimits({ maxBytes: most + 1 })).toThrow(
+    expect.objectContaining({
       name: "QuasitError",
       code: codes.invalid,
       message: "The limit maxBytes is 67108865. A durable run can have at most 67108864",
-    });
-    expect(await stored().rows()).toEqual([]);
-  });
-
-  const refusal = {
-    name: "QuasitError",
-    code: codes.invalid,
-    message: "The input cannot be recorded in 67108864 bytes: record_too_large",
-  };
-
-  it("may have an input of 64 MiB, whatever its limits", async () => {
-    const input = inputOf(most);
-    const envelope = await admitting(files, stored().store, { input, limits: { maxBytes: 1 } });
-    // Compared as one value, since a difference in so long a text would be printed.
-    expect(envelope.input.text === input.text).toBe(true);
-  });
-
-  it("is refused for an input of one byte more", async () => {
-    await expect(admitting(files, stored().store, { input: inputOf(most + 1) })).rejects.toMatchObject(refusal);
-    expect(await stored().rows()).toEqual([]);
-  });
-
-  it("may have a plan that fills its envelope, and is refused for one byte more", async () => {
-    const planned = (length: number) => ({ answers: { "jobs/one": [{ output: { text: "x".repeat(length) } }] } });
-    const input = inputOf(most);
-    const small = await admitting(files, stored().store, { input: {}, test: planned(0) });
-    await stored().delete(small.snapshot.tasks[0]?.revision ?? "");
-    const left = maxEnvelopeBytes - (most - "{}".length) - Buffer.byteLength(envelopeText(small));
-    await expect(admitting(files, stored().store, { input, test: planned(left + 1) })).rejects.toMatchObject({
-      name: "QuasitError",
-      code: codes.invalid,
-      message: "The run with its test plan and tasks cannot be recorded in 134217728 bytes: record_too_large",
-    });
-    expect(await stored().rows()).toEqual([]);
-    const { snapshot } = await admitting(files, stored().store, { input, test: planned(left) });
-    expect(snapshot.tasks).toHaveLength(1);
-  });
+    }),
+  );
 });

@@ -1860,8 +1860,8 @@ input over the run's limit is recorded, and the run then ends as `limit`.
 `admitRun` answers the envelope that a run of an open durable host is to be started with, which only the tests use. A
 [run of saved tasks](#starts-of-runs-of-saved-tasks) has an argument of its own, and the terms, the plan and the grants
 below in the same form. The envelope has the task, its input and the plan of a test run. It stores the root and every
-task that it reaches, each revision once, in the table `quasit_task_revisions`, and lists those revisions. With each it
-has the SHA-256 of the task's JSON text as admission wrote it, not as a row that was there already has it.
+task that it reaches, each revision once, in the table `quasit_task_revisions`, and lists those revisions with the
+SHA-256 of each task's JSON text.
 
 The envelope also holds the run's seven [limits](../core/README.md#run-budgets-and-cancellation): core's
 defaults with the ceilings that the caller gives over them, as they were at admission, so that every
@@ -1872,8 +1872,7 @@ server's own tools, policy and connections make them, and nothing of the request
 
 - **The state** that the server's own tools act on: `server` for what the server stores, or `private`, which
   every test run has and no other. A test run binds `kv/*` and `lease/*` by the same names and contracts,
-  and only for a state of its own. An envelope whose state and plan do not agree is refused when it is
-  opened, before any task is read.
+  and only for a state of its own.
 - **The host's own tools** that the run's tasks bind, each with its whole contract, its driver, its schema
   tier and whether it says that it only reads, so that a saved call can be checked after the tool changed.
 - **What the [policy](../core/README.md#tool-grants) answered** for each binding of a task or of one of these
@@ -1892,11 +1891,10 @@ one to a name that no task, tool or source has, unless the run is a test, which 
 answers the call. `refuseOtherTerms`
 refuses terms that are not exactly those of the run's tasks.
 
-The plan of a test run is copied, checked and brought to one form before the tasks are read, and checked
-again when the envelope is opened. It has two members and no other: `live`, the targets that it lets the run
-call, and `answers` by target, at most one of each without an `input`. Every target is one exact name of up to
-1,024 characters. A pattern such as `kv/*` is refused, so what a run may do can
-be read from its envelope. A refusal does not repeat what the plan says.
+The plan of a test run is checked when the envelope is sealed and when it is opened. It has two members and no
+other: `live`, the targets that it lets the run call, and `answers` by target, at most one of each without an
+`input`. Every target is one exact name of up to 1,024 characters. A pattern such as `kv/*` is refused, so what a
+run may do can be read from its envelope.
 
 Whoever starts a test run can consent to real model requests with `modelGrants`, beside the plan and never in
 it, so a saved plan cannot ask to pay. Each grant is for one task at one revision, which the run must reach, and
@@ -1916,25 +1914,9 @@ provider that tells none. A run that is no test is charged in the same way, with
 `maxTokens` in place of a grant. Core refuses by these first, so the rows never stop such a run. They tell what it may
 have spent, also if it was interrupted.
 
-A request that is refused stores nothing. Refused are an unknown task, a
-`maxBytes` over 67,108,864, which is core's default, and, whatever the limits, an input whose text takes
-more than that: the run's records could not be sure to hold them. So is an envelope that
-[could not be sealed](#durable-journal-records), above all for the size of its test plan. A run is also
-refused, whatever a test plan would answer, for any of these that it can reach:
-
-- **A binding that is not exactly one thing**, if the run is a test: a name that both a task and one of the
-  server's own tools have, a name that no task has and that is in no namespace or beside the server's own
-  tools, such as `kv/gett`, or one of these tools that has no private state. Its plan could answer such a
-  name, and so hide that a real run fails on it. A source without a connection is no such case.
-- **A tool of the server's own that is not registered** in `src/engine/tools/local.ts`, which says of each
-  whether it reads or changes what the server stores. What the tool itself declares does not count. The same
-  registration decides when a run is taken up, for the policy of its records and for each call.
-- **A task of another driver** than `typescript` and `inference`, since durable runs have only these.
-- **An inference task whose model is of Amazon Bedrock.** Its client in Pi sends by itself, so nothing could check or
-  charge a request of it.
-- **Names too long for a record**: a call whose path, target, driver and revision could together take more
-  than 50,000 bytes of JSON text. The path grows with each level that calls can nest under `maxDepth` and
-  the tasks' tools. Of a source's tool only the name counts, since its driver is not known yet.
+A `maxBytes` over 67,108,864, which is core's default, is refused. `src/engine/tools/local.ts` registers each of the
+server's own tools and says whether it reads or changes what the server stores. What the tool itself declares does not
+count.
 
 `admittedCatalog` makes a catalog of exactly those tasks from an envelope. Before it parses any, it
 compares the SHA-256 of each stored text with the envelope's, so a row that was changed, whether the run
@@ -2836,9 +2818,9 @@ says nothing of the run's content. The key is derived from `QUASIT_ENCRYPTION_KE
   revision. That room is in bytes of the JSON text, escapes included: a driver's name of 15,000
   NUL characters takes 90,000 and is refused under a limit of 10,000. So what core accepts fits its
   record, with these exceptions:
-  - The path and the names take more than their room. The run ends as `record_too_large`. Admission refuses
-    what it can foresee of this, which is all but the driver of a source's tool. The
-    [discovery](#sources-of-tools) refuses that.
+  - The path and the names take more than their room. The [discovery](#sources-of-tools) ends a run that could
+    make such a call as `record_too_large`. The path grows with each level that calls can nest under `maxDepth`
+    and the tasks' tools.
   - The limit is over about 170 MiB, where a record's text could be longer than the longest string. This
     is derived, not tested. [Admission](#admission) refuses any limit over 64 MiB.
 - **Errors.** `safeFailure` turns anything thrown into an error with a code from a closed list and

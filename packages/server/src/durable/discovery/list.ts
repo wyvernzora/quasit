@@ -149,7 +149,7 @@ function listed(name: string, tools: Tools, edges: readonly Edge[], policy: Tool
   return { name, status: "listed", tools: kept.map(storedTool), grants };
 }
 
-/** As on admission, now that the drivers of the sources' tools are known. */
+/** Looked at here, where the drivers of the sources' tools are known. */
 function refuseLongNames(
   { graph, terms, limits }: Pick<Discovering, "graph" | "terms" | "limits">,
   listing: readonly Listing[],

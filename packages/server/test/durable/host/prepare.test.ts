@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { EnvelopeBody } from "../../../dist/durable/frames/kinds.js";
 import { asAdmin } from "../../support/store/admin.ts";
@@ -17,8 +17,6 @@ import {
 } from "../../support/durable/hosted.ts";
 import { credential } from "../../support/durable/hosting.ts";
 import { holdLock } from "../../support/durable/lock.ts";
-import { soon } from "../../support/durable/sending.ts";
-import { preparingHere } from "../../support/durable/started-here.ts";
 
 const large = "x".repeat(300_000);
 
@@ -133,33 +131,7 @@ it.each([
   expect(server.output()).not.toContain(credential);
 });
 
-/** The test run that this would have been with a model grant for its root of so many requests. */
-const granting =
-  (maxRequests: number, revision?: string) =>
-  (body: EnvelopeBody): EnvelopeBody => {
-    const reached = body.snapshot.tasks[0]?.revision ?? "";
-    const names = { task: "jobs/root", revision: revision ?? reached, provider: "a", model: "b" };
-    const test = { live: [], answers: {}, modelGrants: [{ ...names, maxRequests, maxTokens: 1 }] };
-    return { ...body, terms: { ...body.terms, state: "private" }, test };
-  };
-
-it("the rules of a test run are checked before a task is read, which one that has ended never needs", async () => {
-  const stored = await hostedDatabase();
-  const workspace = echo;
-  const read = vi.fn((revisions: readonly string[]) => stored.revisions.read(revisions));
-  const prepare = preparingHere({ revisions: { read } });
-  const over = await admitted(stored, workspace, { change: granting(1_000_000) });
-  await expect(prepare(over.id, over.sealed)).rejects.toThrow("record_invalid");
-  const { id, sealed } = await admitted(stored, workspace, { change: granting(1) });
-  const { envelope } = await prepare(id, sealed);
-  await expect(envelope({ ...soon, closing: new AbortController().signal })).resolves.toMatchObject({
-    test: { live: [], answers: {} },
-  });
-  expect(read).not.toHaveBeenCalled();
-});
-
 it.each<[string, string, (body: EnvelopeBody) => EnvelopeBody]>([
-  ["granted revisions", "invalid", granting(1, "0".repeat(64))],
   ["tasks", "record_invalid", body => ({ ...body, snapshot: { tasks: [...body.snapshot.tasks].reverse() } })],
   ["terms", "record_invalid", body => ({ ...body, terms: { ...body.terms, grants: [] } })],
 ])("an envelope whose %s are not of its run ends the run as %s before it begins", async (_, code, change) => {

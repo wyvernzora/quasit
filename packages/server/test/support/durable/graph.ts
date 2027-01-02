@@ -33,9 +33,6 @@ export const graphOf = (...reached: TaskRevision[]) => ({
 export const readingOnly = (tools: readonly HostTool[]): LocalTools =>
   new Map(tools.map(({ contract }) => [contract.name, "read"]));
 
-/** What such a server admits a run with. */
-export const owning = (...tools: HostTool[]) => ({ tools, registered: readingOnly(tools) });
-
 /** A tool that answers with its own name and its input. */
 export function toolOf(name: string, given: Partial<HostTool> = {}): HostTool {
   return {

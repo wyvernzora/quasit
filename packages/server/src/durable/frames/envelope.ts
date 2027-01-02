@@ -1,7 +1,7 @@
 import { maxRunBytes } from "../journal/ceilings.js";
 
 import type { EnvelopeBody } from "./kinds.js";
-import { type FrameSealing, frameText, openFrame, sealFrame } from "./seal.js";
+import { type FrameSealing, openFrame, sealFrame } from "./seal.js";
 
 const head = { kind: "envelope", path: "0" } as const;
 
@@ -12,9 +12,6 @@ const head = { kind: "envelope", path: "0" } as const;
 export const maxEnvelopeBytes = 2 * maxRunBytes;
 
 type EnvelopeSealing = Omit<FrameSealing, "maxBytes">;
-
-/** What `sealEnvelope` seals. Refuses all that it would refuse. */
-export const envelopeText = (body: EnvelopeBody) => frameText(head, body, maxEnvelopeBytes);
 
 export const sealEnvelope = (body: EnvelopeBody, sealing: EnvelopeSealing) =>
   sealFrame(head, body, { ...sealing, maxBytes: maxEnvelopeBytes });

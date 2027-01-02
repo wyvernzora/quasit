@@ -2,18 +2,26 @@ import { randomUUID } from "node:crypto";
 
 import { onTestFinished } from "vitest";
 
-import type { JsonObject, TaskLimits, TestPlan } from "@quasit/core";
+import {
+  inMemoryKeyValueStore,
+  inMemoryLeaseStore,
+  type JsonObject,
+  type TaskLimits,
+  type TestPlan,
+} from "@quasit/core";
 
 import { serveMcp, text } from "../../../../driver-mcp/test/mcp-server.js";
 import { admitRun } from "../../../dist/durable/admission/admit.js";
 import { sealEnvelope } from "../../../dist/durable/frames/envelope.js";
 import { type FrameHead, openFrame } from "../../../dist/durable/frames/seal.js";
 import type { EnvelopeBody, FrameKind } from "../../../dist/durable/frames/kinds.js";
+import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
+import { leaseTools } from "../../../dist/engine/tools/lease.js";
+import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { usedIdentity } from "../../../dist/saved/admit/access.js";
 import { applySchema } from "../../../dist/store/schema.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
 import { postgresTaskRevisionStore, taskRevisionTable } from "../../../dist/store/task-revisions/store.js";
-import { admissionHost } from "../admission.js";
 import { binding, catalogOf, manifest, type TaskFiles } from "../task-files.js";
 import { asAdmin, createDatabase, databaseUrl, openPool, randomName } from "../store/database.js";
 
@@ -118,7 +126,10 @@ const identityIn = (connections: JsonObject) => (name: string) => {
 /** Admit a run of `jobs/root` as the files have it, and seal what it is started with. */
 export async function admitted({ revisions }: Pick<Hosted, "revisions">, files: TaskFiles, given: Admission = {}) {
   const { connections = {}, input = {}, change, identity = identityIn(connections), ...rest } = given;
-  const host = admissionHost(catalogOf(files), revisions, { connections: { identity } });
+  const host = {
+    ...{ catalog: catalogOf(files), revisions, policy: toolPolicy, connections: { identity } },
+    tools: [...leaseTools(inMemoryLeaseStore()), ...keyValueTools(inMemoryKeyValueStore())],
+  };
   const asked = await admitRun(host, { task: "jobs/root", input, ...rest });
   const body = change?.(asked) ?? asked;
   const id = randomUUID();

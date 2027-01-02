@@ -12,8 +12,8 @@ import {
   type ToolPolicy,
 } from "@quasit/core";
 
+import { rulesOf } from "../../../dist/durable/admission/admit.js";
 import { currentTerms } from "../../../dist/durable/admission/terms.js";
-import { readTestRules } from "../../../dist/durable/admission/test-rules.js";
 import { liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { isolatedCalls } from "../../../dist/durable/discovery/isolated.js";
 import { discover } from "../../../dist/durable/discovery/list.js";
@@ -70,7 +70,7 @@ export async function startSourced(durable: DurableWorker, server: Server, tasks
   const id = randomUUID();
   const { input = {}, handlers, disposing } = given;
   const limits = limitsFor(given.limits);
-  const test = readTestRules({ plan: given.test, modelGrants: undefined }, limits);
+  const test = given.test && rulesOf(given.test);
   const body = {
     task: "root",
     input,

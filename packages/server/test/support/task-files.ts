@@ -14,11 +14,6 @@ export function manifest(input: string, output: string, tools = "") {
   return `description: A task\ndriver: typescript\ninput: ${input}\noutput: ${output}\n${tools ? "tools:\n" + tools : ""}`;
 }
 
-/** An inference task whose `model` selects what the fake driver does. */
-export function inference(model: string, extra = "") {
-  return `description: Fake inference\ndriver: inference\nmodel: ${model}\ninput: { type: object }\noutput: { type: object }\n${extra}`;
-}
-
 /** A `tools` entry binding `alias` to `target`, with further YAML lines at its indentation. */
 export const binding = (alias: string, target: string, ...lines: string[]) =>
   `  - alias: ${alias}\n    target: ${target}\n` + lines.map(line => "    " + line + "\n").join("");

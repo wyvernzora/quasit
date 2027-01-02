@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 
 import { limitsFor } from "@quasit/core";
 
-import { envelopeText, maxEnvelopeBytes, openEnvelope, sealEnvelope } from "../../../src/durable/frames/envelope.js";
-import { frameVersion } from "../../../src/durable/frames/seal.js";
+import { maxEnvelopeBytes, openEnvelope, sealEnvelope } from "../../../src/durable/frames/envelope.js";
+import { frameText, frameVersion } from "../../../src/durable/frames/seal.js";
 import { sealRecord } from "../../../src/durable/sealed-record.js";
 import { bare } from "../../support/durable/bare.js";
 import { fakeRing } from "../../support/durable/fake-ring.js";
@@ -17,6 +17,8 @@ const body = {
   limits: limitsFor({ maxBytes: 1 }),
   snapshot: { tasks: [{ revision: "0123456789abcdef".repeat(4), digest: "fedcba9876543210".repeat(4) }] },
 };
+
+const envelopeText = (envelope: typeof body) => frameText({ kind: "envelope", path: "0" }, envelope, maxEnvelopeBytes);
 
 it("an envelope opens without its run's limits being known, however low they are", async () => {
   await expect(sealEnvelope(body, sealing).then(sealed => openEnvelope(sealed, sealing))).resolves.toEqual(body);

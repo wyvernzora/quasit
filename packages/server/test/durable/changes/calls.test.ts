@@ -1,11 +1,8 @@
 import { expect, it } from "vitest";
 
-import { type Json, limitsFor } from "@quasit/core";
+import type { Json } from "@quasit/core";
 
-import { storedTool } from "../../../dist/durable/admission/terms.js";
-import type { EnvelopeBody } from "../../../dist/durable/frames/kinds.js";
 import { asAdmin } from "../../support/store/admin.ts";
-import { toolOf } from "../../support/durable/graph.ts";
 import {
   admitted,
   hostedDatabase,
@@ -16,7 +13,7 @@ import {
   scriptOf,
 } from "../../support/durable/hosted.ts";
 import { waitingWith } from "../../support/durable/local-changes.ts";
-import { createWriteTables, dispatched, revoke, written } from "../../support/durable/local-writes.ts";
+import { createWriteTables, revoke, written } from "../../support/durable/local-writes.ts";
 import type { Opening } from "../../support/durable/local-writes-host.ts";
 import { localWritesProcess } from "../../support/durable/local-writes-process.ts";
 import { holdLock } from "../../support/durable/lock.ts";
@@ -167,34 +164,4 @@ it("a write is bounded, stays in its namespace and is refused once its binding i
   const ends = ["tool", "invalid", "tool", {}, { found: false }, "tool"];
   await expect(hostedOutput({ ask: () => host.result(run.id) } as never, run.id)).resolves.toEqual({ ends });
   expect(await written(database)).toEqual(["notes one 1"]);
-});
-
-const nested = {
-  ...scriptOf("jobs/root", "return tools.step({});", { step: "jobs/step" }),
-  ...scriptOf("jobs/step", `return tools.set({ key: "one", value: 1 });`, { set: ["kv/set", inNotes] }),
-};
-
-const own = scriptOf("jobs/root", "return tools.made({});", { made: "own/made" });
-
-/** As if the server had admitted a tool that it never registered. */
-function asOwn(body: EnvelopeBody): EnvelopeBody {
-  const [root] = body.snapshot.tasks;
-  const grant = { callerRevision: root?.revision ?? "", alias: "made", target: "own/made", allowed: true };
-  return { ...body, terms: { state: "server", hosts: [storedTool(toolOf("own/made"))], grants: [grant], sources: [] } };
-}
-
-const inTest = (body: EnvelopeBody): EnvelopeBody => ({
-  ...body,
-  test: { live: ["kv/set"], answers: {}, modelGrants: [] },
-});
-
-it.each<[string, Record<string, string>, (body: EnvelopeBody) => EnvelopeBody, string]>([
-  ["is a test with the server's own state", nested, inTest, "record_invalid"],
-  ["binds a tool that is not registered", own, asOwn, "invalid"],
-])("a run that %s ends before it begins, though it was admitted", async (_, files, change, code) => {
-  const { database, id, host } = await started(files, { change, limits: limitsFor() });
-  await expect(host.result(id)).rejects.toThrow(new RegExp(`SafeFailure: ${code}$`));
-  expect(await outline(database, id)).toEqual([]);
-  expect(await dispatched(database)).toBe(0);
-  expect(await written(database)).toEqual([]);
 });
