@@ -6,6 +6,8 @@ import { workspace } from "./workspace.js";
 export const setNameOf = (setId: string | null, { sets }: Pick<SavedWorkspace, "sets">) =>
   sets.find(set => set.setId === setId)?.name ?? null;
 
+export const useSets = (): SavedWorkspace["sets"] => workspace.useSnapshot().value?.sets ?? [];
+
 /** The set with the name that somebody gave, null for the default one, and the edits that create it if it is new. */
 export function setFor(given: string | null): { readonly setId: string | null; readonly edits: SaveRequest["edits"] } {
   const isGiven = ({ name }: { readonly name: string }) => name.toLowerCase() === given?.toLowerCase();

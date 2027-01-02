@@ -1,3 +1,5 @@
+import type { SavedWorkspace } from "@quasit/api/internal";
+
 import type { Usage } from "./entries.js";
 
 /** A task's name without its set. */
@@ -36,6 +38,28 @@ export function setCounts(sets: readonly string[]) {
   return names.map(set => ({ set, count: sets.filter(each => each === set).length }));
 }
 
+/** A set by its ID, which is null for the default one, whose name is "". */
+export interface SetLabel {
+  readonly setId: string | null;
+  readonly name: string;
+}
+
+const defaultSet: SetLabel = { setId: null, name: "" };
+
+/** The set that a list is narrowed to by its address, or nothing for all and where that set is gone. */
+export const setAt = (address: string | undefined, sets: SavedWorkspace["sets"]): SetLabel | undefined =>
+  address === "" ? defaultSet : sets.find(({ setId }) => setId === address);
+
+/** The heading of a list that is narrowed to a set. */
+export const setTitle = (set: SetLabel | undefined) => (set ? "Set " + setText(set.name) : "No such set");
+
+/** Every set by name and the default one last, each with how many things are in it, from the set of each thing. */
+export const setRows = (setIds: readonly (string | null)[], sets: SavedWorkspace["sets"]) =>
+  [...sets.toSorted((one, other) => byName(one.name, other.name)), defaultSet].map(set => ({
+    ...set,
+    count: setIds.filter(setId => setId === set.setId).length,
+  }));
+
 /** The design's four tile colours. */
 const tileColours = ["#8A4500", "#2E6B4F", "#4A525D", "#1F4FD1"] as const;
 
@@ -55,8 +79,8 @@ export const setTile = (name: string) => ({
 });
 
 /**
- * Why the list is empty under the set and the filter: in a set, nothing in it matches; across all tasks only the unused
- * can be none, when every task is in use. Undefined when there is nothing more to say.
+ * Why no task of the set, or of all without one, is shown under the filter: nothing in the set matches; across all tasks
+ * only the unused can be none, when every task is in use. Undefined when there is nothing more to say.
  */
 export function emptyText(set: string | undefined, usage: Usage) {
   if (set !== undefined) {

@@ -3,8 +3,9 @@ import type { Read } from "../saved/store.js";
 
 type Sets = Pick<Members, "tasks" | "cases">;
 
-/** All of a version but its ID, since a text that was typed back makes another version of the same, and no name. */
-const contentOf = (task: NamedTask) => JSON.stringify({ ...task, versionId: undefined, name: undefined });
+/** All of a version but its ID, since a text that was typed back makes another version of the same, and no label. */
+const contentOf = (task: NamedTask) =>
+  JSON.stringify({ ...task, versionId: undefined, name: undefined, setId: undefined });
 
 const isSame = (one: NamedTask | undefined, other: NamedTask | undefined) =>
   one !== undefined &&

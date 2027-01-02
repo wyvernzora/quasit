@@ -16,7 +16,7 @@ export function TaskHeader({ view }: { readonly view: TaskView }) {
   const set = setOf(task.name);
   const crumbs = [
     { label: "Tasks", href: "#tasks" },
-    { label: setText(set), href: setHash("tasks", set) },
+    { label: setText(set), href: setHash("tasks", task.setId) },
     { label: shortName(task.name) },
   ];
   return (

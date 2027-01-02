@@ -72,7 +72,7 @@ test(
     }, 20_000);
     const listed = (set?: string) => textOf(markup(web.WorkflowList, { active: false, set }));
     expect(listed()).toMatch(/All workflows 1 .*reports 1 .*nightly report /);
-    expect(listed("reports")).toContain("nightly");
+    expect(listed(created.setId ?? "")).toContain("nightly");
     expect(listed("")).not.toContain("nightly");
 
     const connection = withMail?.connections[0];

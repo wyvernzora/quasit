@@ -21,7 +21,7 @@ export interface Route {
   readonly view: "runs" | "tasks" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
   /** The task whose page is open, by its name, or by its ID once it is a saved one: `taskAt` finds either. */
   readonly task?: string;
-  /** The set that the list is narrowed to, "" for the default set. */
+  /** The ID of the set that the list is narrowed to, "" for the default set. */
   readonly set?: string;
   /** The tab of a task's page, none when the address names none; the page then opens on its first. */
   readonly tab?: TaskTab;
@@ -45,7 +45,7 @@ export interface Route {
 
 /**
  * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after
- * `/history`, or with `?set=<set>`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such
+ * `/history`, or with `?set=<ID>`, `#draft`, the workflows, `#connections` with `/<name>`, a screen not built yet such
  * as `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on
  * its own, so a name or an ID cannot reach another segment. A tab a task's page does not have is none, and anything else is the runs view.
  */
@@ -106,6 +106,6 @@ export const codeHash = (name: string, file?: string) =>
 /** The hash of a task's History tab with one of its commits, or an activation, selected. */
 export const commitHash = (name: string, commit: string) => taskHash(name) + "/history/" + encodeURIComponent(commit);
 
-/** The hash of a list narrowed to a set, "" for the default set, or of all that is in the list. */
-export const setHash = (view: "tasks" | "workflows", set?: string) =>
-  "#" + view + (set === undefined ? "" : "?" + new URLSearchParams({ set }).toString());
+/** The hash of a list narrowed to the set with an ID, null for the default set, or of all that is in the list. */
+export const setHash = (view: "tasks" | "workflows", setId?: string | null) =>
+  "#" + view + (setId === undefined ? "" : "?" + new URLSearchParams({ set: setId ?? "" }).toString());

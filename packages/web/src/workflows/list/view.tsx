@@ -5,8 +5,9 @@ import { Note, PanelTitle } from "../../controls/panel.js";
 import { ReadFailure, SettingsFailure } from "../../controls/read-failure.js";
 import { newWorkflowHash } from "../../routes/hashes.js";
 import { live } from "../../saved/members.js";
+import { useSets } from "../../saved/sets.js";
 import { settings } from "../../saved/settings.js";
-import { byName, setText } from "../../tasks/sets.js";
+import { byName, setAt, setRows, setTitle } from "../../tasks/sets.js";
 import { SetsPanel } from "../../tasks/sets-panel.js";
 import type { LiveWorkflow } from "../live/entries.js";
 import { useNewestRuns } from "../live/newest.js";
@@ -35,14 +36,24 @@ const emptyNote = (
 const tasksFailure = (error: string | undefined) =>
   error !== undefined && <ReadFailure what="The tasks" error={error} onRetry={() => void live.refresh()} />;
 
+interface ListedProps extends Omit<TableProps, "workflows"> {
+  readonly all: readonly LiveWorkflow[];
+  readonly set: string | undefined;
+}
+
 /** The workflows beside their sets, those of one set alone where the list is narrowed to it. */
-function listed(all: readonly LiveWorkflow[], set: string | undefined, table: Omit<TableProps, "workflows">) {
-  const workflows = all.filter(workflow => set === undefined || setIn(workflow) === set);
+function Listed({ all, set, ...table }: ListedProps) {
+  const sets = useSets();
+  const workflows = all.filter(({ setId }) => set === undefined || (setId ?? "") === set);
+  const rows = setRows(
+    all.map(({ setId }) => setId),
+    sets,
+  );
   return (
     <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
-      <SetsPanel view="workflows" sets={all.map(setIn)} current={set} />
+      <SetsPanel view="workflows" sets={rows.filter(({ count }) => count > 0)} total={all.length} current={set} />
       <div className="flex min-w-0 flex-col gap-2">
-        {set !== undefined && <PanelTitle>{"Set " + setText(set)}</PanelTitle>}
+        {set !== undefined && <PanelTitle>{setTitle(setAt(set, sets))}</PanelTitle>}
         {workflows.length === 0 ? (
           <Note title="No workflows in this set" />
         ) : (
@@ -53,11 +64,9 @@ function listed(all: readonly LiveWorkflow[], set: string | undefined, table: Om
   );
 }
 
-const setIn = ({ set }: LiveWorkflow) => set ?? "";
-
 interface Props {
   readonly active: boolean;
-  /** The set that the list is narrowed to, none for all workflows. */
+  /** The address of the set that the list is narrowed to, none for all workflows. */
   readonly set: string | undefined;
 }
 
@@ -77,11 +86,13 @@ export function WorkflowList({ active, set }: Props) {
       {error !== undefined && <SettingsFailure error={error} />}
       {now && tasksFailure(tasks.error)}
       {question}
-      {workflows === undefined
-        ? error === undefined && <p className="text-muted-foreground">Reading the workflows…</p>
-        : workflows.length === 0
-          ? emptyNote
-          : listed(workflows, set, { tasks: tasks.value?.tasks, newest, onSwitch: toggle, askedId })}
+      {workflows === undefined ? (
+        error === undefined && <p className="text-muted-foreground">Reading the workflows…</p>
+      ) : workflows.length === 0 ? (
+        emptyNote
+      ) : (
+        <Listed all={workflows} tasks={tasks.value?.tasks} onSwitch={toggle} {...{ set, newest, askedId }} />
+      )}
     </Page>
   );
 }

@@ -2,10 +2,11 @@ import { useState } from "react";
 
 import { Page, PageHeader } from "../controls/page-header.js";
 import { Note, PanelTitle } from "../controls/panel.js";
+import { useSets } from "../saved/sets.js";
 
 import { NewTask } from "./create/new-task.js";
 import { TaskReads } from "./reads.js";
-import { emptyText, setOf, setText } from "./sets.js";
+import { emptyText, type SetLabel, setAt, setRows, setTitle } from "./sets.js";
 import type { DraftMark } from "./saved.js";
 import { SetsPanel } from "./sets-panel.js";
 import { shows, type TaskRow, type Usage } from "./entries.js";
@@ -21,32 +22,37 @@ const usages: readonly { readonly value: Usage; readonly label: string }[] = [
 const field =
   "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
 
-interface Listed {
+interface Listed extends Pick<Props, "marks" | "areWorkflowsRead"> {
   readonly rows: readonly TaskRow[];
-  readonly set: string | undefined;
-  readonly usage: Usage;
-  readonly setUsage: (usage: Usage) => void;
-  readonly shown: readonly TaskRow[];
-  readonly marks: Props["marks"];
-  readonly areWorkflowsRead: boolean;
+  /** The address of the set that they are narrowed to. */
+  readonly address: string | undefined;
 }
 
-function listed({ rows, set, usage, setUsage, shown, ...table }: Listed) {
-  if (rows.length === 0) {
-    return <Note title="The workspace has no tasks." />;
+/** The tasks beside their sets, narrowed to a set and by how each is used. */
+function Listed({ rows, address, ...table }: Listed) {
+  const [usage, setUsage] = useState<Usage>("all");
+  const sets = useSets();
+  if (rows.length === 0 && sets.length === 0) {
+    return <Note title={noTasks} />;
   }
-  const title = set === undefined ? "Tasks" : "Set " + setText(set);
+  const set = setAt(address, sets);
+  const narrowed = address === undefined ? rows : rows.filter(({ task }) => task.setId === set?.setId);
+  const title = address === undefined ? "Tasks" : setTitle(set);
+  const inSets = setRows(
+    rows.map(({ task }) => task.setId),
+    sets,
+  );
   return (
     <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
-      <SetsPanel view="tasks" sets={rows.map(row => setOf(row.task.name))} current={set} />
+      <SetsPanel view="tasks" sets={inSets} total={rows.length} current={address} />
       <div className="flex min-w-0 flex-col gap-3.5">
         {usageSelect(usage, setUsage)}
         <section aria-label={title} className="flex flex-col gap-2">
-          {set !== undefined && <PanelTitle>{title}</PanelTitle>}
-          {isKnown(usage, table.areWorkflowsRead) ? (
-            tasksShown(shown, emptyText(set, usage), table)
+          {address !== undefined && <PanelTitle>{title}</PanelTitle>}
+          {narrowed.length === 0 ? (
+            <Note title={address === undefined ? noTasks : "No tasks in this set"} />
           ) : (
-            <Note title="The workflows are not read yet">Nothing tells until then which tasks a workflow starts.</Note>
+            tasksUsed(narrowed, { usage, set }, table)
           )}
         </section>
       </div>
@@ -57,11 +63,24 @@ function listed({ rows, set, usage, setUsage, shown, ...table }: Listed) {
 /** Whether it can be told which tasks are used so. What another task calls is known without the workflows. */
 const isKnown = (usage: Usage, areWorkflowsRead: boolean) => areWorkflowsRead || usage === "all" || usage === "called";
 
-const tasksShown = (
+const noTasks = "The workspace has no tasks.";
+
+/** Those of the tasks of a set, or of all, that are used as the filter asks, or why none is shown. */
+function tasksUsed(
   rows: readonly TaskRow[],
-  whyNone: string | undefined,
+  { usage, set }: { readonly usage: Usage; readonly set: SetLabel | undefined },
   table: Pick<Listed, "marks" | "areWorkflowsRead">,
-) => (rows.length === 0 ? <Note title="No tasks match">{whyNone}</Note> : <TaskTable rows={rows} {...table} />);
+) {
+  if (!isKnown(usage, table.areWorkflowsRead)) {
+    return <Note title="The workflows are not read yet">Nothing tells until then which tasks a workflow starts.</Note>;
+  }
+  const shown = rows.filter(row => shows(row, usage));
+  return shown.length === 0 ? (
+    <Note title="No tasks match">{emptyText(set?.name, usage)}</Note>
+  ) : (
+    <TaskTable rows={shown} {...table} />
+  );
+}
 
 function usageSelect(usage: Usage, setUsage: (usage: Usage) => void) {
   return (
@@ -90,7 +109,7 @@ interface Props {
   readonly rows: readonly TaskRow[] | undefined;
   /** What the draft makes of the tasks it changes, by ID; none while it changes nothing. */
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
-  /** The set the list is narrowed to, none for all tasks. */
+  /** The address of the set that the list is narrowed to, none for all tasks. */
   readonly set: string | undefined;
   /** Whether the workflows that start each were read. */
   readonly areWorkflowsRead: boolean;
@@ -98,13 +117,12 @@ interface Props {
 
 /** The workspace's tasks beside the sets their names make, narrowed to a set and by how each is used. */
 export function TaskList({ rows, marks, set, areWorkflowsRead }: Props) {
-  const [usage, setUsage] = useState<Usage>("all");
-  const shown = rows?.filter(row => (set === undefined || setOf(row.task.name) === set) && shows(row, usage)) ?? [];
+  const startSet = setAt(set, useSets())?.name ?? "";
   return (
     <Page label="Tasks">
-      <PageHeader title="Tasks" actions={rows && <NewTask set={set ?? ""} taken={rows.map(({ task }) => task)} />} />
+      <PageHeader title="Tasks" actions={rows && <NewTask set={startSet} taken={rows.map(({ task }) => task)} />} />
       <TaskReads />
-      {rows && listed({ rows, set, usage, setUsage, shown, marks, areWorkflowsRead })}
+      {rows && <Listed address={set} {...{ rows, marks, areWorkflowsRead }} />}
     </Page>
   );
 }

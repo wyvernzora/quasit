@@ -6,7 +6,8 @@ import { headsOf, refusal, savedApi, workspaceOf } from "./saved-api.js";
 
 export const savedTask = ({ taskId = "t1", ...given }: Partial<NamedTask> = {}): NamedTask => ({
   ...{ taskId, versionId: taskId + "-1", name: "ops/route", driver: "typescript", source: "A", options: "{}" },
-  ...{ description: "Routes", inputSchemaText: "{}", outputSchemaText: "{}", limitsText: "{}", tools: [], ...given },
+  ...{ description: "Routes", inputSchemaText: "{}", outputSchemaText: "{}", limitsText: "{}" },
+  ...{ tools: [], setId: null, ...given },
 });
 
 export const savedCase = (given: Partial<SavedCase> = {}): SavedCase => ({

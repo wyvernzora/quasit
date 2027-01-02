@@ -18,7 +18,11 @@ import { setNameOf } from "./sets.js";
 const mostAtOnce = 200;
 
 /** A task with what it is called now: the name of its set, if it is in one, and its own. */
-export type NamedTask = SavedTask & { readonly name: string };
+export type NamedTask = SavedTask & {
+  readonly name: string;
+  /** Null for the default set, in which is also what names a set that is gone. */
+  readonly setId: string | null;
+};
 
 /** One saved set: its tasks whole, by their IDs, and its cases by name alone, which `readCases` reads whole. */
 export interface Members {
@@ -99,7 +103,8 @@ function keepListed(name: SetName, versionIds: readonly string[]) {
 function namedTask({ name, setId, versionId }: SelectionList["tasks"][number], now: SavedWorkspace): NamedTask[] {
   const task = taskVersions.get(versionId);
   const set = setNameOf(setId, now);
-  return task ? [{ ...task, name: set === null ? name : set + "/" + name }] : [];
+  const label = set === null ? { name, setId: null } : { name: set + "/" + name, setId };
+  return task ? [{ ...task, ...label }] : [];
 }
 
 /** Which snapshot was read, and as of which change of a name. */

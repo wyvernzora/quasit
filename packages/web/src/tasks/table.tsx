@@ -20,7 +20,7 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
         <span className="block break-words text-[12.5px] text-muted-foreground">{row.task.description}</span>
       </Cell>
       <Cell className="break-words">
-        <TextLink href={setHash("tasks", set)} className="font-mono text-[12.5px]">
+        <TextLink href={setHash("tasks", row.task.setId)} className="font-mono text-[12.5px]">
           {setText(set)}
         </TextLink>
       </Cell>

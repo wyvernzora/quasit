@@ -4,7 +4,7 @@ import { Icon } from "../controls/icon.js";
 import type { IconName } from "../controls/icons.js";
 import { setHash } from "../routes/hashes.js";
 
-import { setCounts, setText, setTile } from "./sets.js";
+import { type setRows, setText, setTile } from "./sets.js";
 
 interface RowProps {
   readonly tile: ReactNode;
@@ -76,14 +76,15 @@ const SetLink = ({ href, ...row }: RowProps & { readonly href: string }) => (
 interface PanelProps {
   /** The list that the sets are of. */
   readonly view: "tasks" | "workflows";
-  /** The set of each thing in the list, "" for the default set. */
-  readonly sets: readonly string[];
-  /** The set that the list is narrowed to, none for all. */
+  readonly sets: ReturnType<typeof setRows>;
+  /** How many things are in the whole list. */
+  readonly total: number;
+  /** The address of the set that the list is narrowed to, none for all. */
   readonly current: string | undefined;
 }
 
-/** All of a list, then each set that something in it is in, each a link that narrows the list to it. */
-export const SetsPanel = ({ view, sets, current }: PanelProps) => (
+/** All of a list, then its sets, each a link that narrows the list to it. */
+export const SetsPanel = ({ view, sets, total, current }: PanelProps) => (
   <nav aria-label="Sets" className="flex min-w-0 flex-col gap-0.5 rounded-lg border bg-card px-2 py-2.5">
     <h2 className="px-2 pb-1 text-[14px] font-bold">Sets</h2>
     <SetLink
@@ -91,15 +92,15 @@ export const SetsPanel = ({ view, sets, current }: PanelProps) => (
       current={current === undefined}
       tile={<IconTile icon={view === "tasks" ? "task" : "wf"} />}
       text={"All " + view}
-      count={sets.length}
+      count={total}
     />
-    {setCounts(sets).map(({ set, count }) => (
+    {sets.map(({ setId, name, count }) => (
       <SetLink
-        key={set}
-        href={setHash(view, set)}
-        current={current === set}
-        tile={<SetTile name={setText(set)} />}
-        text={setText(set)}
+        key={setId ?? ""}
+        href={setHash(view, setId)}
+        current={current === (setId ?? "")}
+        tile={<SetTile name={setText(name)} />}
+        text={setText(name)}
         count={count}
       />
     ))}
