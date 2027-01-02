@@ -54,17 +54,15 @@ const ended = (position: number, body: OpenedStep["body"], path = "0/0"): Opened
 /** What the last of the steps shows. */
 const read = (...steps: OpenedStep[]) => steps.map(operationReader().read).at(-1);
 
-const call = { path: "0/0", at, tool: "kv/get", input };
-
-it("an operation has the tool, the input and the instant of its own open", () => {
-  expect(read(opened(3), ended(4, succeeded(receipt)))).toEqual({ call, receipt });
+it("a call that succeeded shows the receipt of its operation", () => {
+  expect(read(opened(3), ended(4, succeeded(receipt)))).toEqual(receipt);
 });
 
 it.each([
   ["succeeded", receipt],
   ["was rejected", rejected],
 ])("a call that failed is known to have been applied when its operation %s", (_, operation) => {
-  expect(read(opened(3), ended(4, failed(operation)))).toEqual({ call, receipt: operation });
+  expect(read(opened(3), ended(4, failed(operation)))).toEqual(operation);
 });
 
 it.each<[string, OpenedStep[]]>([
@@ -80,7 +78,7 @@ it("a claim that won nothing says so, and one that does not say what it won is r
   const input = { entries: [], ttlSeconds: 1 };
   const claim = opened(3, { name: "lease/claim", input });
   const nothing = succeededWith({ claimed: [] }, { input: digestOf(input), acquired: [] });
-  expect(read(claim, ended(4, succeeded(nothing, { claimed: [] })))?.receipt).toEqual(nothing);
+  expect(read(claim, ended(4, succeeded(nothing, { claimed: [] })))).toEqual(nothing);
   expect(thrownBy(() => read(claim, ended(4, succeeded({ ...receipt, input: digestOf(input) }))))).toMatchObject({
     code: "record_invalid",
   });
@@ -125,7 +123,7 @@ it.each<[string, Open, FrameBodies["result"]]>([
   ["a claim that ran out of time as it was refused", claiming, failed(isLost)],
   ["a call that the tool rejected", claiming, failed(isRejected, "tool")],
 ])("the receipt of %s is of its call", (_, open, result) => {
-  expect(read(opened(3, open), ended(4, result))?.receipt).toEqual(result.operation);
+  expect(read(opened(3, open), ended(4, result))).toEqual(result.operation);
 });
 
 it.each<[string, Open, FrameBodies["result"]]>([

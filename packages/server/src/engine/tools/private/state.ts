@@ -5,26 +5,23 @@ import { leaseTools } from "../lease.js";
 
 import { type LeaseRecord, namedLeaseStore, type Turn } from "./leases.js";
 
-/** One call of a lease or key-value tool. It carries the record of its first execution when it is read back. */
-export interface PrivateOperation extends LeaseRecord {
+/** One call of a lease or key-value tool. */
+export interface PrivateOperation {
   /** The name of the tool's contract, such as `lease/claim`. */
   readonly tool: string;
   /** The input as the tool received it. */
   readonly input: JsonObject;
-  /** The instant recorded for the operation, in epoch milliseconds. */
+  /** The instant of the operation, in epoch milliseconds. */
   readonly at: number;
 }
 
-/** What the tool returned, with the record to keep so that the operation can be read back. */
+/** What the tool returned, with what it did to the leases. */
 export interface PrivateOutcome extends LeaseRecord {
   readonly output: JsonObject;
 }
 
 export interface PrivateToolState {
-  /**
-   * Apply an operation at its own instant, whether it is executed now or read back. Apply each one once, in recorded
-   * order and only when the one before it has ended. It rejects as the tool does.
-   */
+  /** Apply an operation at its own instant, once the one before it has ended. It rejects as the tool does. */
   apply(operation: PrivateOperation): Promise<PrivateOutcome>;
 }
 
@@ -40,14 +37,14 @@ export const privateTools: ReadonlyMap<string, Omit<HostTool, "execute">> = new 
 
 /**
  * The leases and entries of one test run, empty at first and reachable from nowhere else. It never reads the process's
- * clock, so applying the recorded operations to a new state gives the state they left, however much later that is.
+ * clock.
  */
 export function privateToolState(): PrivateToolState {
   let turn: Turn = { at: 0, record: {} };
   const tools = toolsOver(() => turn);
 
-  async function apply({ tool, input, at, acquired, released }: PrivateOperation): Promise<PrivateOutcome> {
-    turn = { at, record: { ...(acquired && { acquired }), ...(released && { released }) } };
+  async function apply({ tool, input, at }: PrivateOperation): Promise<PrivateOutcome> {
+    turn = { at, record: {} };
     const named = tools.find(({ contract }) => contract.name === tool);
     if (!named) {
       throw new QuasitError(codes.internal, "A test run has no private state for this tool");

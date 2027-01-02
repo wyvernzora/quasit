@@ -9,22 +9,16 @@ import { stepTags } from "../step-name.js";
 
 import { digestOf, type PrivateCall } from "./operations.js";
 
-/** A call that was applied to a run's private state, with what is recorded of that. */
-export interface RecordedOperation {
-  readonly call: PrivateCall;
-  readonly receipt: OperationReceipt;
-}
-
 /**
  * Reads the saved steps of a run in their order, and answers at each result what the call did to the private state, or
  * nothing if it did nothing. The tool and its input are those of the open right before. Refuses a receipt that is not of
- * that call, and a call that has none though it cannot have ended so without. Only whoever applies the operations again
- * can tell whether one is of the state that it found.
+ * that call, and a call that has none though it cannot have ended so without. Whether one is of the state that it found
+ * is not checked.
  */
 export function operationReader() {
   let previous: OpenedStep | undefined;
   const turns = turnsOf();
-  const read = (saved: OpenedStep): RecordedOperation | undefined => {
+  const read = (saved: OpenedStep): OperationReceipt | undefined => {
     const open = previous;
     previous = saved;
     if (saved.step.tag !== stepTags.leafResult) {
@@ -35,7 +29,7 @@ export function operationReader() {
     }
     const found = operationOf(saved.step.path, open.body as FrameBodies["open"], saved.body as FrameBodies["result"]);
     if (found) {
-      turns.add(found.receipt);
+      turns.add(found);
     }
     return found;
   };
@@ -88,7 +82,7 @@ function operationOf(path: string, open: FrameBodies["open"], result: FrameBodie
   if (!isOfCall(receipt, call) || !agrees(receipt, result) || !isOfInput(call, receipt)) {
     throw refusal("a receipt that is not of its call");
   }
-  return { call, receipt };
+  return receipt;
 }
 
 /** Whether only an operation can have ended so. */

@@ -2798,10 +2798,6 @@ says nothing of the run's content. The key is derived from `QUASIT_ENCRYPTION_KE
   times. A receipt is checked against its call, its input and its result, and not whether the run could have
   come to it in the state that it found. Nothing but the sealed record has a receipt: no task, trace, log or
   error.
-  `restoredOperations` applies the recorded calls to a new private state before anything is evaluated, each at
-  the time, in the order and with the lease IDs of its receipt. The state goes on from the last of these times.
-  A call that does not do again exactly what its receipt says ends that with core's `ReplayError`, which no
-  task can catch. The server does not call it yet, since a run that has saved any step is not evaluated again.
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.

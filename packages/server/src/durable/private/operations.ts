@@ -25,8 +25,6 @@ export interface PrivateOperations {
   readonly apply: (call: PrivateCall, refuse?: () => void) => Promise<JsonObject>;
   /** Throws once a lease has expired that the run won and did not give back, for what acts outside of this state. */
   readonly refuseLost: () => void;
-  /** Apply a recorded call again. Refuses one that does not do again exactly what its receipt says. */
-  readonly restore: (call: PrivateCall, receipt: OperationReceipt) => Promise<void>;
   /** What the call at `path` did, if it was applied and that is not settled yet. */
   readonly receiptOf: (path: string) => OperationReceipt | undefined;
   /** Take note of what is stored of the call at `path`, which has to be what was applied here for it. */
@@ -83,14 +81,12 @@ export function privateOperations(now: () => number): PrivateOperations {
   let turnAt = 0;
   const inTurn = oneAtATime();
 
-  /** `recorded` has the time at which a call was first applied, and the IDs that a claim gave its wins then. */
-  async function perform({ tool, input, path, at }: PrivateCall, recorded?: OperationReceipt) {
-    const { acquired } = recorded ?? {};
-    turnAt = recorded?.at ?? Math.max(turnAt, at, now());
+  async function perform({ tool, input, path, at }: PrivateCall) {
+    turnAt = Math.max(turnAt, at, now());
     const place = { at: turnAt, order: applied++, input: digestOf(input) };
     try {
       refuseLost(held, turnAt, tool);
-      const outcome = await state.apply({ tool, input, at: turnAt, ...(acquired && { acquired }) });
+      const outcome = await state.apply({ tool, input, at: turnAt });
       const { output, ...leases } = outcome;
       held = heldAfter(held, leases);
       receipts.set(path, { ...place, outcome: succeeded(outcome), ...leases });
@@ -106,20 +102,12 @@ export function privateOperations(now: () => number): PrivateOperations {
     refuseLost: () => {
       refuseLost(held, Math.max(turnAt, now()));
     },
-    async restore(call, receipt) {
-      await inTurn(() => perform(call, receipt)).catch(() => undefined);
-      requireSame(call.path, receipts.get(call.path), receipt);
-    },
     receiptOf: path => receipts.get(path),
     settle(path, stored) {
-      requireSame(path, receipts.get(path), stored);
+      if (!isDeepStrictEqual(receipts.get(path), stored)) {
+        throw new ReplayError(`What is recorded of a private operation is not what it does: result of ${path}`);
+      }
       receipts.delete(path);
     },
   };
-}
-
-function requireSame(path: string, found: OperationReceipt | undefined, recorded: OperationReceipt | undefined) {
-  if (!isDeepStrictEqual(found, recorded)) {
-    throw new ReplayError(`What is recorded of a private operation is not what it does: result of ${path}`);
-  }
 }

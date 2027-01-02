@@ -11,7 +11,6 @@ import { savedSteps } from "./library.ts";
 
 let use: (journal: Journal, operations: PrivateOperations) => Promise<void>;
 let now: () => number;
-let operationsOf: (id: string) => PrivateOperations | Promise<PrivateOperations>;
 /** The paths of the calls that the runs here are said to have sent. */
 export const handedOff = new Set<string>();
 const discover = () => Promise.resolve([]);
@@ -21,7 +20,7 @@ const recording = DBOS.registerWorkflow(
   async () => {
     const id = String(DBOS.workflowID);
     const steps = await savedSteps(id);
-    const operations = await operationsOf(id);
+    const operations = privateOperations(now);
     const recording = {
       id,
       keys: builtRing,
@@ -42,18 +41,10 @@ const recording = DBOS.registerWorkflow(
   { name: "recording" },
 );
 
-/**
- * Do `work` with the journal of every attempt from now on, which times its steps by `clock`, and with the private state
- * that `restored` makes for the run.
- */
-export const useJournals = (
-  work: typeof use,
-  clock = Date.now,
-  restored: typeof operationsOf = () => privateOperations(clock),
-) => {
+/** Do `work` with the journal of every attempt from now on, which times its steps by `clock`. */
+export const useJournals = (work: typeof use, clock = Date.now) => {
   use = work;
   now = clock;
-  operationsOf = restored;
 };
 
 /** Do `work` with the journal of a new run, inside the run. */
