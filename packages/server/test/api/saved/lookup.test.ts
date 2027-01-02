@@ -13,7 +13,7 @@ import {
   saveDraft,
 } from "@quasit/api/internal";
 
-import { recordFailure } from "../../../src/runs/episodes/subject.js";
+import { storeFailure } from "../../../src/store/notices/events.js";
 import { finishCommand, startCommand } from "../../../src/store/saved/receipts/store.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask, principal } from "../../support/durable/saves.js";
@@ -96,7 +96,7 @@ withPostgres("the lookup of a command", (url, databaseName) => {
       const changes = [{ op: "switchWorkflow" as const, workflowId, enabled: false }];
       return changeSettings({ ...seen, intent: "restrict", changes }, { via });
     };
-    await stores.decide(({ db }) => recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined));
+    await stores.decide(({ db }) => storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal"));
     const failure = { kind: "connection" as const, subject: "c1", episode: "1" };
     const dismissal = { requestId: (await stamp()).requestId, failure, reason: "known" };
     const dismiss = () => dismissNotice(dismissal, { via });

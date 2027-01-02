@@ -1,6 +1,5 @@
 import { codes, QuasitError } from "@quasit/core";
 
-import { safeFailure } from "../../durable/safe-failure.js";
 import {
   type FailureEvent,
   type FailureSubject,
@@ -19,14 +18,6 @@ export interface WorkflowFacts {
   readonly targetId: string;
   /** The task that it polls. A schedule has none. */
   readonly sourceId?: string;
-}
-
-/**
- * Store that the subject fails, in the caller's transaction. Returns the event of a new episode, or undefined if the
- * subject fails already. Of `failure`, which may be anything that was thrown, only a code of a closed list is kept.
- */
-export async function recordFailure(session: Queryable, subject: SubjectFailure, failure: unknown) {
-  return storeFailure(session, subject, safeFailure(failure).code);
 }
 
 /**

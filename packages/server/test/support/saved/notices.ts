@@ -3,12 +3,12 @@ import {
   type Transaction,
   type TransactionDatabase,
 } from "../../../dist/durable/admission/transaction.js";
-import { recordFailure } from "../../../src/runs/episodes/subject.js";
 import { decideNotice, type Deciding } from "../../../src/runs/notices/decide.js";
 import {
   type FailureEvent,
   type FailureKey,
   type RunFacts,
+  storeFailure,
   storeRecovery,
   storeRunFailure,
   type SubjectFailure,
@@ -86,7 +86,7 @@ export async function notifyingWorkspace(url: string, opening: Pick<ReturnType<t
     decide: (key: FailureKey, given: Partial<Deciding> = {}) => decideNotice({ ...deciding(), ...given }, key),
     /** Store that the subject failed, and answer the key of that. */
     fail: async (subject: SubjectFailure) =>
-      keyOf(await stores.decide(({ db }) => recordFailure(db, subject, undefined))),
+      keyOf(await stores.decide(({ db }) => storeFailure(db, subject, "internal"))),
     failRun: async (runId: string, facts: RunFacts, reason: "failed" | "interrupted" = "failed") =>
       keyOf(await stores.decide(({ db }) => storeRunFailure(db, runId, reason, facts))),
     recover: (subject: SubjectFailure) => stores.decide(({ db }) => storeRecovery(db, subject)),

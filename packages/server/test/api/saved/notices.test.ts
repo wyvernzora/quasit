@@ -5,9 +5,8 @@ import { dismissNotice, listPendingNotices, lookupReceipt } from "@quasit/api/in
 
 import { storeDecision } from "../../../src/store/notices/decided.js";
 import type { Telling } from "../../../dist/runs/notices/telling.js";
-import { recordFailure } from "../../../src/runs/episodes/subject.js";
 import { notificationIdOf } from "../../../src/runs/notices/notice.js";
-import { type FailureKey, storeRunFailure } from "../../../src/store/notices/events.js";
+import { type FailureKey, storeFailure, storeRunFailure } from "../../../src/store/notices/events.js";
 import { decisions, replace } from "../../support/durable/decisions.js";
 import { principal } from "../../support/durable/saves.js";
 import { apiOfStarts, apiWorkspace, posted, refusalOf, there } from "../../support/saved/api.js";
@@ -91,7 +90,7 @@ withPostgres("the notices of failures over HTTP", (url, databaseName) => {
     // A run that tells of the same failure in another test has the same ID.
     await workspace.pool.query("TRUNCATE dbos.workflow_status, dbos.workflow_input CASCADE");
     await workspace.stores.decide(async ({ db }) => {
-      await recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined);
+      await storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal");
       await storeRunFailure(db, "r1", "failed", { task: { id: "t1", name: "triage" } });
     });
     const requestOf = async (failure = connectionKey, reason = "known") => {

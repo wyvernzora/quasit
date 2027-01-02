@@ -4,8 +4,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { notificationIdOf } from "../../../dist/runs/notices/notice.js";
 import { keepTelling, type Telling } from "../../../dist/runs/notices/telling.js";
-import { recordFailure } from "../../../src/runs/episodes/subject.js";
-import type { FailureKey } from "../../../src/store/notices/events.js";
+import { type FailureKey, storeFailure } from "../../../src/store/notices/events.js";
 import { decisions } from "../../support/durable/decisions.js";
 import {
   askToStop,
@@ -280,7 +279,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
 
     // What is live is another then, so that both are decided, this one first.
     await setWorkflow({ name: "hourly" });
-    await stores.decide(({ db }) => recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined));
+    await stores.decide(({ db }) => storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal"));
     ask();
     await expect.poll(() => server.calls.map(({ input }) => input.event), patience).toEqual(["connection broken"]);
     expect(blockersOf(failure)).toEqual(blockers);
@@ -306,7 +305,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
   it("waits with others for one repair, which is looked for by one of them each time", async () => {
     const workspace = await workspaceHere();
     const fail = (id: string) =>
-      workspace.stores.decide(({ db }) => recordFailure(db, { kind: "connection", id, name: id }, undefined));
+      workspace.stores.decide(({ db }) => storeFailure(db, { kind: "connection", id, name: id }, "internal"));
     for (const id of ["unfit", "first", "second"]) {
       await fail(id);
     }
@@ -345,7 +344,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
   it("is looked at again within the minute if it could not be after another activation", async () => {
     const workspace = await workspaceHere();
     await workspace.stores.decide(({ db }) =>
-      recordFailure(db, { kind: "connection", id: "c5", name: "mail" }, undefined),
+      storeFailure(db, { kind: "connection", id: "c5", name: "mail" }, "internal"),
     );
     const given = tellingHere(workspace);
     const prepare = vi.fn(given.prepare);
@@ -390,7 +389,7 @@ withPostgres("the failure of a saved run", (url, databaseName) => {
     const workspace = await workspaceHere();
     // Others than in the tests before, whose notices have runs in the same tables of the library.
     for (const id of ["c2", "c3", "c4"]) {
-      await workspace.stores.decide(({ db }) => recordFailure(db, { kind: "connection", id, name: id }, undefined));
+      await workspace.stores.decide(({ db }) => storeFailure(db, { kind: "connection", id, name: id }, "internal"));
     }
     const given = tellingHere(workspace);
     const order: string[] = [];

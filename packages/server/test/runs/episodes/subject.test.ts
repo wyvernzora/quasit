@@ -1,9 +1,12 @@
 import { expect, it, vi } from "vitest";
 
-import { codes, QuasitError } from "@quasit/core";
-
-import { recordFailure, recordTransitions } from "../../../src/runs/episodes/subject.js";
-import { type FailureSubject, storeRecovery, type SubjectFailure } from "../../../src/store/notices/events.js";
+import { recordTransitions } from "../../../src/runs/episodes/subject.js";
+import {
+  type FailureSubject,
+  storeFailure,
+  storeRecovery,
+  type SubjectFailure,
+} from "../../../src/store/notices/events.js";
 import { decidePoll, type PollDecision, type PollFacts } from "../../../src/triggers/progress/outcome.js";
 import { withReporters } from "../../store/notices/fixture.js";
 
@@ -96,12 +99,11 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
   });
 
   it("keeps a connection and a workflow of one ID apart, and the events of both after a repair", async () => {
-    const down = new QuasitError(codes.unavailable, "secret-token at mail.example");
     const connection: SubjectFailure = { kind: "connection", id: "mail", name: "mail" };
     const workflow: SubjectFailure = { kind: "workflow", id: "mail", name: "Mail" };
     const stored = [
-      await committed(session => recordFailure(session, connection, down)),
-      await committed(session => recordFailure(session, workflow, down)),
+      await committed(session => storeFailure(session, connection, "unavailable")),
+      await committed(session => storeFailure(session, workflow, "unavailable")),
     ];
     await committed(session => storeRecovery(session, connection));
     expect(await episodes()).toEqual([
@@ -120,20 +122,5 @@ withReporters("the failures of subjects", ({ begin, committed, guard, someoneWai
     await someoneWaits();
     await recovering.query("COMMIT");
     expect(await failing).toMatchObject([{ episode: "2" }]);
-  });
-
-  it.each<[string, unknown, string]>([
-    ["a failure of this server", new QuasitError(codes.unavailable, "secret-token at mail.example"), "unavailable"],
-    ["what is no error", { password: "secret-token" }, "internal"],
-  ])("keeps only a known code of %s", async (_, failure, reason) => {
-    await committed(session => recordFailure(session, { kind: "connection", id: "mail", name: "mail" }, failure));
-    const [event] = await events();
-    expect(event).toEqual({
-      kind: "connection",
-      subject: "mail",
-      episode: "1",
-      reason,
-      occurredAt: expect.any(Number) as number,
-    });
   });
 });

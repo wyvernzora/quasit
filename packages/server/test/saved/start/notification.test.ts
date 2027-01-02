@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { notificationOf } from "../../../dist/saved/start/notification.js";
-import { recordFailure } from "../../../src/runs/episodes/subject.js";
+import { storeFailure } from "../../../src/store/notices/events.js";
 import { decideNotice, type Deciding } from "../../../src/runs/notices/decide.js";
 import { notificationIdOf } from "../../../src/runs/notices/notice.js";
 import { pendingFailures } from "../../../src/store/notices/pending.js";
@@ -15,7 +15,7 @@ withPostgres("the run that tells of a failure", (url, databaseName) => {
   it("is queued with the decision of its notice, which waits while anything is in its way", async () => {
     const workspace = await startingWorkspace(url(), opening);
     const { installing, mailId, pool, requesting, runs, stores, taskOf } = workspace;
-    await stores.decide(({ db }) => recordFailure(db, { kind: "connection", id: "c1", name: "mail" }, undefined));
+    await stores.decide(({ db }) => storeFailure(db, { kind: "connection", id: "c1", name: "mail" }, "internal"));
     const pending = () => pendingFailures(pool, { limit: 9 });
     const [failure] = await pending();
     if (!failure) {
