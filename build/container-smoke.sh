@@ -269,9 +269,9 @@ docker logs "$server" 2>&1 | grep -F "$password" >/dev/null && fail "the second 
 [ "$(docker inspect -f '{{.State.Running}}' "$first")" = true ] || fail "the first server stopped"
 pass "a second server on the database exited with status $code, refused by the lock, and the first still runs"
 
-# 8. Fresh named volumes take /credentials as node with mode 700. On an empty credentials volume the
-#    server creates the file that QUASIT_AUTH_PATH names, and that file keeps its owner and mode, and
-#    stays readable and writable, in the next containers.
+# 8. Fresh named volumes take /credentials as node with mode 700. With an empty credentials volume the
+#    server starts. A file that is put where QUASIT_AUTH_PATH names it, as the README says, keeps its
+#    owner and mode, and stays readable and writable, in the next containers.
 credentials="$prefix-credentials"
 volume credentials
 modes=$(docker run --rm --network none -v "$credentials:/credentials" --entrypoint stat "$image" -c '%n %U %a' \
@@ -283,13 +283,15 @@ wait_healthy "$server" 30
 auth=$(docker exec "$server" printenv QUASIT_AUTH_PATH)
 [ "$auth" = /credentials/auth.json ] || fail "QUASIT_AUTH_PATH is '$auth', not /credentials/auth.json"
 docker stop -t 30 "$server" >/dev/null
+docker run --rm --network none -v "$credentials:/credentials" --entrypoint sh "$image" -c \
+  'umask 077 && printf "{}\n" >"$QUASIT_AUTH_PATH"' || fail "could not put a file at $auth"
 check_credentials='stat -c "%u %a" "$QUASIT_AUTH_PATH" && cat "$QUASIT_AUTH_PATH" >/dev/null && printf "{}\n" >"$QUASIT_AUTH_PATH"'
 for container in second third; do
   owner=$(docker run --rm --network none -v "$credentials:/credentials" --entrypoint sh "$image" -c \
     "$check_credentials" 2>&1) || fail "the $container container could not read and write \$QUASIT_AUTH_PATH: $owner"
   [ "$owner" = "1000 600" ] || fail "in the $container container the credential file is '$owner', not '1000 600'"
 done
-pass "a fresh volume is node's with mode 700, the server created $auth, and it kept uid 1000 and mode 600"
+pass "a fresh volume is node's with mode 700, a server starts with it empty, and $auth kept uid 1000 and mode 600"
 
 # 9. Once the first server has stopped, a new one on the same database lists its run. It runs with a
 #    read-only root filesystem, no writable /tmp and no writable mount but /credentials, and runs

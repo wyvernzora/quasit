@@ -138,7 +138,8 @@ quasit serve --health-port 8080 --api-port 8081
   copy of it apart from the database: without it no stored secret and no record of a run can be read again.
 - `--hold` carries out no run, so that an operator can [look first](#while-the-runs-are-held).
 - `--grace-seconds`, `--health-port` and `--api-port` are as with a workspace, and so is `QUASIT_AUTH_PATH`. Without
-  `--api-port` nothing serves the API.
+  `--api-port` nothing serves the API. Without `QUASIT_AUTH_PATH` nobody can
+  [sign in to a provider](#sign-in-to-a-provider).
 - The API's port has the [operations on saved tasks](#api-of-saved-tasks-and-cases), behind the
   [same two checks](#http-api). If the server asks for a [token](#behind-a-proxy-that-signs-who-asks), the check of that
   takes the place of the one of the `Host`. The other operations of the [HTTP API](#http-api), such as `/runs` and
@@ -147,6 +148,32 @@ quasit serve --health-port 8080 --api-port 8081
 - There is no login. Whoever reaches the port may do everything, which is why it listens on `127.0.0.1` alone, unless
   the server is [behind a proxy](#behind-a-proxy-that-signs-who-asks) that lets people in.
 - `/metrics` has the [metrics](#metrics) that begin with `quasit_inference_`, and no count of runs.
+
+### Sign in to a provider
+
+Open the web page, go to **Settings** and choose **Sign in** beside OpenAI Codex. The page shows a code and a link.
+Open the link on any machine, sign in there and enter the code within 15 minutes. The server stores the credential in
+the file at `QUASIT_AUTH_PATH`, and the next run uses it without a restart. Where a credential is there already, runs
+go on with it until the new one is stored.
+
+- The server asks OpenAI for the code and then whether it was entered, so it must reach `auth.openai.com`. No port of
+  it has to be reached from outside.
+- The path has to be absolute and its directory writable. Without `QUASIT_AUTH_PATH` the page says that nobody can sign
+  in.
+- **Signed in** says that a credential is stored. Whether the provider still takes it shows only in a run, so the page
+  always offers to sign in again.
+- **Not known** says that the server cannot tell. If the sign-in in the file is damaged, sign in again. If the file as a
+  whole is, that starts it again, and the sign-ins of other providers in it are lost. If the server cannot read the file, correct its permissions or the disk.
+  No sign-in replaces it.
+- A sign-in that is not finished in the time of the code ends. Then begin again.
+- A sign-in that fails, also because the file cannot be written, leaves the one before as it was.
+- A sign-in that is under way is kept in memory. It ends when the server closes or restarts. Then begin again.
+- **Sign out** removes the credential from the file. OpenAI is told nothing of it.
+
+The other way is a file that is made elsewhere. Sign in on a host as the
+[driver describes](../driver-inference/README.md#openai-codex-oauth), and put the file at `QUASIT_AUTH_PATH` with mode
+`0600`. The server finds it without a restart. Use each such file in one place only, since a refresh rotates its tokens and
+nothing locks the file. Mount its directory and not the file alone, since each change puts a new file in its place.
 
 Three keys are derived from the one in the variable, by HKDF (RFC 5869) with SHA-256, no salt and a name for each use:
 `quasit secrets 1` seals the values of secrets, `quasit receipts 1` authenticates commands and `quasit runs 1` seals what
@@ -390,7 +417,7 @@ that both containers join. It needs two mounts:
 | Mount          | Holds                                                                                                      |
 | -------------- | ---------------------------------------------------------------------------------------------------------- |
 | `/workspace`   | The workspace, with its `tasks/` directory. The server only reads it unless it publishes, so mount it `ro` |
-| `/credentials` | The provider credential file `auth.json`, which the server refreshes in place                              |
+| `/credentials` | The provider credential file `auth.json`, which the server replaces at each refresh                        |
 
 To [serve saved tasks](#serve-saved-tasks), replace the command and leave out the mount of `/workspace`. The stop timeout
 has to be longer than the grace and 60 seconds, so 90 with the default grace in place of 35:
@@ -419,9 +446,10 @@ docker exec quasit node -e 'fetch("http://127.0.0.1:8081/runs").then(r => r.text
 
 Set the [secrets](#secrets) that the [connections](#connections) name through the API once the server
 runs. Pass a provider's API key, such as `OPENAI_API_KEY`, with `--env` or `--env-file`. `QUASIT_AUTH_PATH`
-is set to `/credentials/auth.json`. The image provides no way to sign in to a provider. For
-[Codex OAuth](../driver-inference/README.md#openai-codex-oauth), sign in on a host as that section
-describes and copy the file into the volume, where it belongs to `node` with mode `0600`:
+is set to `/credentials/auth.json`. For OpenAI Codex, a server of saved tasks lets one
+[sign in on its web page](#sign-in-to-a-provider). The other way is to sign in on a host as the
+[driver describes](../driver-inference/README.md#openai-codex-oauth) and to copy the file into the
+volume, where it belongs to `node` with mode `0600`:
 
 ```sh
 docker run --rm --interactive --volume quasit-credentials:/credentials --entrypoint sh \
@@ -429,10 +457,11 @@ docker run --rm --interactive --volume quasit-credentials:/credentials --entrypo
 ```
 
 Refreshing rotates the tokens in that copy, so use it in one place only. Without the file the server
-still starts and creates it, as an empty credential store owned by `node` with mode `0600`, so the
-credentials directory must be writable. A file that holds invalid JSON or that the server cannot
-read does not stop start-up either. In each case a run whose provider has no credentials fails with
-`provider`.
+still starts, and the first sign-in creates it, owned by `node` with mode `0600`. Each change puts a
+new file in its place, so the credentials directory must be writable. A file that is damaged or that
+the server cannot read does not stop start-up either, but until it is repaired every run that asks a model fails with
+`provider`, one with an API key from the environment too. Otherwise only a run whose provider has no
+credentials does.
 
 The container runtime's stop timeout must exceed `--grace-seconds`, with room for cancellation and
 the history flush. Docker's default of 10 seconds is below the default grace of 25 seconds, so set
@@ -660,6 +689,10 @@ call to be made.
 | `POST /v2/reviews/{reviewId}/acknowledgements` | All that was accepted for the review                                                    |
 | `GET /v2/settings`                             | The live settings, the names of the secrets and the connections that could not be built |
 | `POST /v2/settings/changes`                    | What a change of the settings made and left blocked, or all that stands against it      |
+| `GET /v2/providers`                            | The providers that one can sign in to, and how each and its newest sign-in stands       |
+| `POST /v2/providers/{providerId}/sign-in`      | The code to sign in with, the address to enter it at and until when it holds            |
+| `POST /v2/providers/{providerId}/sign-in/stop` | How the provider stands once the sign-in that was under way has ended                   |
+| `POST /v2/providers/{providerId}/sign-out`     | How the provider stands once its credential is removed                                  |
 | `POST /v2/runs`                                | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
 | `GET /v2/runs`                                 | The runs, live and test, the latest first, in pages, with filters and finer statuses    |
 | `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
@@ -707,6 +740,11 @@ call to be made.
 - The settings are for whoever may change them. A secret is told by its name, and its value is in no answer, no
   refusal and no log. One with another value is another request, so to learn what came of a change, send the very same
   bytes again or look the command up.
+- To see the providers, to sign in and to sign out takes the right to change the settings. These are no commands, have
+  no `requestId` and store nothing in the database. Only the answer to the beginning of a sign-in has its code. Another
+  window is told that one is under way and until when. It cannot show the code, but it can begin anew, which ends the
+  first one, and the first window is told so. Each is right to repeat: a sign-in that begins again has another code.
+  None can be begun where there is no file for credentials, which is `404` as an unknown provider is.
 - A page of runs can be short of its limit, or empty, and still have a `next`, since one request reads a bounded
   number of them. Figures of more runs than that are `422` with `too_many_runs`. Once the caller has left or
   30 seconds are over, which is `504`, either reads to the end of the page that is under way. Both tell of every run to
@@ -1059,6 +1097,9 @@ Besides the lines that the sections of its parts name, the log has these:
 | `polls not opened`         | The polls of an earlier server could not be let go, four times in a row. Nothing is polled.    |
 | `saved tasks not checked`  | The check of a draft or of a selection failed, and not because the server closes.              |
 | `runs held`                | The server executes no run, for `reason`.                                                      |
+| `signed in`                | The credential of the `provider` was stored.                                                   |
+| `signed out`               | The credential of the `provider` was removed, or there was none. Nobody is named.              |
+| `sign-in ended`            | A sign-in to the `provider` came to nothing, for one of its fixed words as the `reason`.       |
 | `database lost`            | The lock is gone.                                                                              |
 
 The tools that a connection last told are kept in memory. While its server cannot be asked, a check goes by them, and

@@ -111,6 +111,14 @@ import type {
 } from './types/lookupReceipt.js';
 
 import type {
+  ModelProvider
+} from './types/modelProvider.js';
+
+import type {
+  ModelProviders
+} from './types/modelProviders.js';
+
+import type {
   OverlayBody
 } from './types/overlayBody.js';
 
@@ -269,6 +277,10 @@ import type {
 import type {
   SettingsChanged
 } from './types/settingsChanged.js';
+
+import type {
+  SignInCode
+} from './types/signInCode.js';
 
 import type {
   SpentTokens
@@ -1787,6 +1799,103 @@ export const listTools = async ( options?: Parameters<typeof send>[1]): Promise<
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export const getListProvidersUrl = () => {
+
+
+
+
+  return `/v2/providers`
+}
+
+/**
+ * Is for whoever may change the settings. It has no code of a sign-in and asks no provider.
+ * @summary List the model providers that one can sign in to, and how each stands
+ */
+export const listProviders = async ( options?: Parameters<typeof send>[1]): Promise<ModelProviders> => {
+
+  return send<ModelProviders>(getListProvidersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export const getBeginSignInUrl = (providerId: string,) => {
+
+
+
+
+  return `/v2/providers/${providerId}/sign-in`
+}
+
+/**
+ * Answers the code as soon as the provider gave one, and the sign-in goes on after that. Only this answer has the code, so whoever loses it begins anew. The list of the providers says what became of it, until the server starts again. A credential that is stored serves until there is another. One sign-in of a provider is under way at a time: this ends the one before as `stopped`, whoever began it, and another window sees the new one in its place. With `503` the provider gave no code within 20 seconds, or the sign-in was ended before it did. No provider can be signed in to that is `not_offered`, which is `404`. Where the state is `damaged`, a completed sign-in replaces what is damaged. If that is the whole file, the credentials of all other providers in it are lost. Send an empty object.
+ * @summary Ask a provider for a code to sign in with
+ */
+export const beginSignIn = async (providerId: string,
+    emptyRequest: EmptyRequest, options?: Parameters<typeof send>[1]): Promise<SignInCode> => {
+
+  return send<SignInCode>(getBeginSignInUrl(providerId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', emptyRequest, options?.headers)
+  }
+);}
+
+
+
+export const getStopSignInUrl = (providerId: string,) => {
+
+
+
+
+  return `/v2/providers/${providerId}/sign-in/stop`
+}
+
+/**
+ * Nothing of it is stored after the answer. One that was complete before stays, and is told as `signed_in`. To ask again changes nothing. Send an empty object.
+ * @summary End the sign-in to a provider that is under way, whoever began it
+ */
+export const stopSignIn = async (providerId: string,
+    emptyRequest: EmptyRequest, options?: Parameters<typeof send>[1]): Promise<ModelProvider> => {
+
+  return send<ModelProvider>(getStopSignInUrl(providerId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', emptyRequest, options?.headers)
+  }
+);}
+
+
+
+export const getSignOutUrl = (providerId: string,) => {
+
+
+
+
+  return `/v2/providers/${providerId}/sign-out`
+}
+
+/**
+ * Ends the sign-in that is under way too. A request to the provider that was sent before can still be answered, and each later one fails. The provider itself is told nothing. After a `504` the credential can still be removed a little later. To ask again changes nothing. Send an empty object.
+ * @summary Remove the credential of a provider
+ */
+export const signOut = async (providerId: string,
+    emptyRequest: EmptyRequest, options?: Parameters<typeof send>[1]): Promise<ModelProvider> => {
+
+  return send<ModelProvider>(getSignOutUrl(providerId),
+  {
+    ...options,
+    ...jsonRequestOptions('POST', emptyRequest, options?.headers)
   }
 );}
 

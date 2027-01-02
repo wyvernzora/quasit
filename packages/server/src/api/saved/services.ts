@@ -1,4 +1,5 @@
 import type { ToolList } from "@quasit/api/internal";
+import type { ModelProvider } from "@quasit/driver-inference";
 
 import type { Asking, askToCancel } from "../../durable/cancellation/request.js";
 import type { ClassifiedListQuery, listClassifiedRuns } from "../../durable/history/summary/list.js";
@@ -49,6 +50,8 @@ export interface SavedServices {
   readonly checks: Pick<SelectionChecks, "check">;
   /** The tools that a task can be granted. It asks the connections for them until `leaving` aborts. */
   readonly tools: (leaving: AbortSignal) => Promise<ToolList>;
+  /** Those that one can sign in to, of the inference driver. */
+  readonly providers: readonly ModelProvider[];
   /** Whether the principal may start anything. Asked before the body is read, which says what `starting` is asked of. */
   readonly mayStart: Right;
   readonly starting: Requesting;

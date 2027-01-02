@@ -70,7 +70,7 @@ async function openParts(opening: Opening) {
     opened.polls?.look();
   });
   const services = servicesOf({
-    ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, contracts, admitting },
+    ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, contracts, admitting, inference },
     ...{ live: followedLive, isReady: () => standing.isReady(), transact: asked },
     notices: { blockers: failure => opened.telling?.blockers(failure) },
     polls: askedPolls(() => opened.polls?.now(), transact),

@@ -471,18 +471,16 @@ That timestamp cannot predict when an operator will need to sign in again.
 
 ### Sign in to providers from the web UI
 
-Tracked in [#17](https://github.com/wyvernzora/quasit/issues/17). An operator should be
-able to sign in for the first time or recover from an expired login using only a browser.
+Tracked in [#17](https://github.com/wyvernzora/quasit/issues/17). The console's Settings screen
+[signs in to OpenAI Codex](../packages/server/README.md#sign-in-to-a-provider) by a code that is
+entered on any machine, shows how the sign-in stands and ended, and signs out. Runs use a new sign-in
+without a restart, and one that fails leaves the one before. Tokens stay on the server, and codes and
+tokens are in no log.
 
-- Show configured providers, their sign-in status and a sign-in action. Reuse
+- Show a stored sign-in that the provider no longer takes. Today only a run shows it. Reuse
   the health information above when available.
-- Start with Pi's OpenAI Codex device flow. Show the verification link and
-  short-lived user code, then report success, denial, cancellation or expiry.
-  Allow a fresh attempt without restarting the server.
-- Keep the page reachable when provider credentials are missing or
-  expired. Enable affected models once sign-in succeeds. Preserve working
-  credentials if a replacement attempt fails.
-- Keep provider tokens on the server and codes out of logs.
+- Offer other providers, which needs one that signs in with a code.
+- Run the exit test against OpenAI itself. The automated tests sign in to a simulated one.
 
 **Exit test** — From a fresh installation with persistent credential storage,
 sign in through the browser, run a job and restart the server. Verify the

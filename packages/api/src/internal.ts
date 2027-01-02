@@ -14,6 +14,7 @@ export { readTestResult } from "./generated/client.js";
 export { pollWorkflow, readPoll, stopPoll } from "./generated/client.js";
 export { chooseCursor, readSavedWorkflowStates } from "./generated/client.js";
 export { listTools } from "./generated/client.js";
+export { beginSignIn, listProviders, signOut, stopSignIn } from "./generated/client.js";
 export { listSavedRuns, readSavedRun, readSavedRunStats, readSpentTokens } from "./generated/client.js";
 export type { Activation } from "./generated/types/activation.js";
 export type { CaseVersion } from "./generated/types/caseVersion.js";
@@ -83,3 +84,6 @@ export type { SavedWorkflowState } from "./generated/types/savedWorkflowState.js
 export type { SavedWorkflowStates } from "./generated/types/savedWorkflowStates.js";
 export type { WorkflowPoll } from "./generated/types/workflowPoll.js";
 export type { ToolList } from "./generated/types/toolList.js";
+export type { ModelProvider } from "./generated/types/modelProvider.js";
+export type { ModelProviders } from "./generated/types/modelProviders.js";
+export type { SignInCode } from "./generated/types/signInCode.js";

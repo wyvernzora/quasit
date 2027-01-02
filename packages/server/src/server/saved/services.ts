@@ -67,6 +67,7 @@ export interface ServedParts {
   readonly transact: Requesting["transact"];
   readonly notices: SavedServices["notices"];
   readonly polls: SavedServices["polls"];
+  readonly inference: { readonly providers?: SavedServices["providers"] };
 }
 
 /** What every run is admitted with, whoever or whatever starts it. */
@@ -129,6 +130,7 @@ export function servicesOf(parts: ServedParts): SavedServices {
     ...{ installationId: parts.installationId, ready: parts.isReady, log, reader: new BodyReader() },
     ...{ mayRead: allowed, mayStart: allowed, mayStop: allowed, rules, live, checks: checks.selections },
     ...{ readView: read => sealed.readView(read), polls: parts.polls, notices: parts.notices },
+    providers: parts.inference.providers ?? [],
     mayReadRun: (session, _, runId) => isKept(session, runId),
     runs: readingOf(parts, tests),
     tools: offeredTools(async () => (await liveSettings(reads)).settings.connections, parts.contracts),

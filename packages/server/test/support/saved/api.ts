@@ -177,6 +177,7 @@ async function served(
     ...{ mayRead: allowing, mayReadRun: allowing, mayStart: allowing, mayStop: allowing, runs: noRuns, polls: noPolls },
     notices: { blockers: () => undefined },
     tools: unreadable,
+    providers: [],
     live: await installOn(given.saving),
     reviewing: {
       ...{ decide, reads, receiptKey, rules, checks, mayPublish: allowing },

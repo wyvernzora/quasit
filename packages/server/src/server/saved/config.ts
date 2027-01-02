@@ -1,5 +1,5 @@
 import { codes, QuasitError, type TaskDriver } from "@quasit/core";
-import type { InferenceDriver, InferenceDriverOptions } from "@quasit/driver-inference";
+import type { InferenceDriver, InferenceDriverOptions, ModelProvider } from "@quasit/driver-inference";
 
 import { KeyRing } from "../../durable/key-ring.js";
 import { unbounded } from "../../engine/open.js";
@@ -19,6 +19,9 @@ export interface OpeningEvents {
   readonly onFailure?: ((failure: unknown) => void) | undefined;
 }
 
+type OpenedInference = TaskDriver &
+  Partial<Pick<InferenceDriver, "setMaxSessions"> & { readonly providers: readonly ModelProvider[] }>;
+
 /** What a server of saved tasks is opened with. The URL and the keys are secrets, which nothing here quotes. */
 export interface SavedServerConfig extends OpeningEvents {
   /** The one database, with everything that the server stores. */
@@ -35,10 +38,8 @@ export interface SavedServerConfig extends OpeningEvents {
   readonly graceMs: number;
   /** Execute no run, for an operator to look at them first. */
   readonly hold?: boolean;
-  /** Opens the one inference driver. This server closes it. */
-  readonly inference: (
-    options: InferenceDriverOptions,
-  ) => Promise<TaskDriver & Partial<Pick<InferenceDriver, "setMaxSessions">>>;
+  /** Opens the one inference driver. This server closes it. One can sign in to its `providers`, if it has any. */
+  readonly inference: (options: InferenceDriverOptions) => Promise<OpenedInference>;
 }
 
 /** All that has to be right before anything is opened, in the form in which it is used. */

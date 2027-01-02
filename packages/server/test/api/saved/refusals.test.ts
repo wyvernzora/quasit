@@ -48,6 +48,9 @@ const bodies: Readonly<Record<string, object>> = {
   "/v2/reviews/{reviewId}/acknowledgements": { itemIds: [] },
   "/v2/notices/dismiss": { requestId, failure: { kind: "run", subject: "r1", episode: "1" }, reason: "known" },
   "/v2/workflows/{workflowId}/cursor": { requestId, choice: "clear", observed },
+  "/v2/providers/{providerId}/sign-in": {},
+  "/v2/providers/{providerId}/sign-in/stop": {},
+  "/v2/providers/{providerId}/sign-out": {},
   "/v2/settings/changes": JSON.parse(operationText({ changes: [token] })) as object,
 };
 
@@ -85,6 +88,10 @@ const rights: readonly [method: "GET" | "POST", path: string, without: Without][
   ["GET", "/v2/tools", noReading],
   ["GET", "/v2/settings", noOperating],
   ["POST", "/v2/settings/changes", noOperating],
+  ["GET", "/v2/providers", noOperating],
+  ["POST", "/v2/providers/{providerId}/sign-in", noOperating],
+  ["POST", "/v2/providers/{providerId}/sign-in/stop", noOperating],
+  ["POST", "/v2/providers/{providerId}/sign-out", noOperating],
   ["POST", "/v2/runs", noStarting],
   ["GET", "/v2/runs", noReading],
   ["GET", "/v2/runs/stats", noReading],
@@ -260,6 +267,9 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
       rules: { ...services.rules, mayCheck: yes },
       starting: { ...services.starting, transact: fails },
       readView: fails,
+      providers: [
+        { id: "{providerId}", name: "", signIn: { status: fails, begin: fails, stop: fails, signOut: fails } },
+      ],
     });
     const endLogs = watchedLogs();
     const received: { readonly code: string }[] = [];

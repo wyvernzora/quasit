@@ -2263,6 +2263,103 @@ paths:
         '500': { $ref: '#/components/responses/SavedInternal' }
         '503': { $ref: '#/components/responses/SavedUnavailable' }
         '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/providers:
+    get:
+      operationId: listProviders
+      x-internal: true
+      summary: List the model providers that one can sign in to, and how each stands
+      description: >
+        Is for whoever may change the settings. It has no code of a sign-in and asks no provider.
+      responses:
+        '200':
+          description: The providers, always in the same order.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelProviders' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/providers/{providerId}/sign-in:
+    post:
+      operationId: beginSignIn
+      x-internal: true
+      summary: Ask a provider for a code to sign in with
+      description: >
+        Answers the code as soon as the provider gave one, and the sign-in goes on after that. Only
+        this answer has the code, so whoever loses it begins anew. The list of the providers says
+        what became of it, until the server starts again. A credential that is stored serves until
+        there is another. One sign-in of a provider is under way at a time: this ends the one before
+        as `stopped`, whoever began it, and another window sees the new one in its place. With `503`
+        the provider gave no code within 20 seconds, or the sign-in was ended before it did. No
+        provider can be signed in to that is `not_offered`, which is `404`. Where the state is
+        `damaged`, a completed sign-in replaces what is damaged. If that is the whole file, the
+        credentials of all other providers in it are lost. Send an empty object.
+      parameters: &providerPath
+        - name: providerId
+          in: path
+          required: true
+          description: The `providerId` of a provider of the list.
+          schema: { type: string, minLength: 1 }
+      requestBody: &noBody
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmptyRequest' }
+      responses:
+        '200':
+          description: What to enter at the provider, and where.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignInCode' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/providers/{providerId}/sign-in/stop:
+    post:
+      operationId: stopSignIn
+      x-internal: true
+      summary: End the sign-in to a provider that is under way, whoever began it
+      description: >
+        Nothing of it is stored after the answer. One that was complete before stays, and is told as
+        `signed_in`. To ask again changes nothing. Send an empty object.
+      parameters: *providerPath
+      requestBody: *noBody
+      responses: &providerAfter
+        '200':
+          description: How the provider stands after that.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ModelProvider' }
+        '400': { $ref: '#/components/responses/SavedInvalid' }
+        '401': { $ref: '#/components/responses/SavedUnauthenticated' }
+        '403': { $ref: '#/components/responses/SavedForbidden' }
+        '404': { $ref: '#/components/responses/SavedNotFound' }
+        '413': { $ref: '#/components/responses/SavedLimit' }
+        '415': { $ref: '#/components/responses/SavedMediaType' }
+        '500': { $ref: '#/components/responses/SavedInternal' }
+        '503': { $ref: '#/components/responses/SavedUnavailable' }
+        '504': { $ref: '#/components/responses/SavedTimeout' }
+  /v2/providers/{providerId}/sign-out:
+    post:
+      operationId: signOut
+      x-internal: true
+      summary: Remove the credential of a provider
+      description: >
+        Ends the sign-in that is under way too. A request to the provider that was sent before can
+        still be answered, and each later one fails. The provider itself is told nothing. After a
+        `504` the credential can still be removed a little later. To ask again changes nothing. Send
+        an empty object.
+      parameters: *providerPath
+      requestBody: *noBody
+      responses: *providerAfter
   /v2/workflows/state:
     get:
       operationId: readSavedWorkflowStates
@@ -5247,6 +5344,64 @@ components:
           anyOf: [{ $ref: '#/components/schemas/SavedId' }, { type: 'null' }]
         heads: { $ref: '#/components/schemas/WorkspaceHeads' }
         check: { $ref: '#/components/schemas/DraftCheckScope' }
+    ModelProviders:
+      type: object
+      additionalProperties: false
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items: { $ref: '#/components/schemas/ModelProvider' }
+    ModelProvider:
+      type: object
+      description: A provider of models that one can sign in to.
+      additionalProperties: false
+      required: [providerId, name, state]
+      properties:
+        providerId: { type: string, description: With which the ID of each of its models begins. }
+        name: { type: string, description: What to show. }
+        state:
+          type: string
+          description: |
+            - `signed_in`: a credential is stored. Only a run shows whether the provider still takes it.
+            - `signed_out`: none is stored.
+            - `damaged`: not known, as the file of the credentials is damaged, or what it has for this
+              provider. Another sign-in replaces that.
+            - `unreadable`: not known, as the server cannot read that file. No sign-in replaces it.
+            - `not_offered`: the server has no file to store one in, so nobody can sign in here.
+          enum: [signed_in, signed_out, damaged, unreadable, not_offered]
+        attempt: { $ref: '#/components/schemas/SignInAttempt' }
+    SignInAttempt:
+      type: object
+      description: The newest sign-in since the server started, whoever began it. Without one there was none.
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          description: |
+            - `under_way`: it is not finished yet.
+            - `signed_in`: its credential was stored.
+            - `expired`: it was not finished in time.
+            - `stopped`: it was ended here, by a request or by another sign-in.
+            - `unavailable`: the provider refused it or could not be reached.
+            - `unstored`: the server could not read or write the file with its credential.
+          enum: [under_way, signed_in, expired, stopped, unavailable, unstored]
+        endsAt:
+          type: number
+          description: >
+            Until when its code holds, in milliseconds since the Unix epoch. Absent if the provider
+            gave none.
+    SignInCode:
+      type: object
+      additionalProperties: false
+      required: [userCode, address, endsAt]
+      properties:
+        userCode: { type: string, description: 'What to enter there, on any machine.' }
+        address: { type: string, description: Where the provider asks for the code. }
+        endsAt:
+          type: number
+          description: Until when the code holds, in milliseconds since the Unix epoch.
     EmptyRequest:
       type: object
       description: There is nothing to say.

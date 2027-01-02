@@ -13,6 +13,7 @@ import { toldFaults } from "./faults.js";
 import { figureRoutes } from "./figures.js";
 import { noticeRoutes } from "./notices.js";
 import { pollRoutes } from "./polls.js";
+import { providerRoutes } from "./providers.js";
 import { receiptRoutes } from "./receipts.js";
 import { reviewRoutes } from "./reviews.js";
 import { oneRunRoutes } from "./run.js";
@@ -52,6 +53,7 @@ export function savedApi(services: SavedServices): SavedApi {
     ].map(routes => routes(app, services)),
     ...reviewRoutes(app, services),
     ...settingsRoutes(app, services),
+    ...providerRoutes(app, services),
     ...figureRoutes(app, services),
     ...oneRunRoutes(app, services),
     ...noticeRoutes(app, services),
