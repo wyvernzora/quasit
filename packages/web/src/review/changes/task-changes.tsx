@@ -5,7 +5,7 @@ import { Help } from "../../controls/panel.js";
 import { fieldLabels, toolJson } from "../../draft/task-values.js";
 import { fieldWord } from "../field-words.js";
 
-import { Comparison } from "./comparison.js";
+import { ShownComparison } from "./shown-comparison.js";
 
 type Field = keyof typeof fieldLabels;
 
@@ -45,7 +45,7 @@ export function TaskChanges({ before, after, fields, nameOf }: Props) {
     <>
       {fields.filter(isShown).map(field => (
         <Part key={field} title={titleOf(field)}>
-          <Comparison
+          <ShownComparison
             before={textOf(before, field)}
             after={textOf(after, field)}
             path={pathOf(field, after)}

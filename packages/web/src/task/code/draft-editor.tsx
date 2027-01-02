@@ -1,10 +1,11 @@
 import { lintGutter, setDiagnostics } from "@codemirror/lint";
 import { EditorState, type Extension } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { language } from "../../code/language.js";
 import { type Mark, place } from "../../code/marks.js";
+import { type SelectedRef, takeOver } from "../../code/plain-text.js";
 
 import { editorTheme, highlighting } from "./editor-theme.js";
 import { outsideState } from "./outside-state.js";
@@ -17,6 +18,7 @@ interface Props {
   readonly label: string;
   /** The line to show, which `onShown` hears of once it is, so that asking for it again shows it again. */
   readonly goTo: number | undefined;
+  readonly selected: SelectedRef;
   readonly onShown: () => void;
   readonly onChange: (text: string) => void;
 }
@@ -26,13 +28,14 @@ interface Props {
  * from outside, such as a revert or the draft read again, replaces its state when the two differ, history included,
  * so that Undo never brings back a text the page no longer holds; the page's echo of what was typed replaces nothing.
  */
-export function DraftEditor({ path, text, marks, label, goTo, onShown, onChange }: Props) {
+export function DraftEditor({ path, text, marks, label, goTo, selected, onShown, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(undefined);
   const extensions = useRef<Extension>(undefined);
   const changed = useRef(onChange);
   changed.current = onChange;
-  useEffect(() => {
+  // Each before anybody can type again, or what was typed meanwhile would be lost.
+  useLayoutEffect(() => {
     if (!host.current) {
       return;
     }
@@ -42,20 +45,21 @@ export function DraftEditor({ path, text, marks, label, goTo, onShown, onChange 
       state: EditorState.create({ doc: text, extensions: extensions.current }),
     });
     view.current = created;
+    takeOver(created, selected);
     return () => {
       created.destroy();
     };
     // Made once for its file; the effect below follows its text and its marks.
   }, []);
   const shown = JSON.stringify(marks);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const current = view.current;
     if (!current || !extensions.current) {
       return;
     }
     followText({ view: current, text, marks, extensions: extensions.current });
   }, [text, shown]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (view.current && goTo !== undefined) {
       showLine(view.current, goTo);
       onShown();

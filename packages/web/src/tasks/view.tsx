@@ -91,10 +91,10 @@ function OpenTask({ address, published, ...page }: Open) {
   return <MissingTask {...{ address, taskId, isRead }} live={published} />;
 }
 
-/** Focus the editor of the task's code, else the task page's tab in view. */
+/** Focus the task's code, in its editor or as plain text until that is there, else the task page's tab in view. */
 function focusNearest() {
   requestAnimationFrame(() => {
-    const editor = document.querySelector<HTMLElement>(".cm-content");
+    const editor = document.querySelector<HTMLElement>('section[aria-label="Code"] :is(.cm-content, textarea)');
     (editor ?? document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'))?.focus();
   });
 }

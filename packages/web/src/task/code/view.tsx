@@ -1,17 +1,20 @@
-import { useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 
+import { lazyEditor, PlainText, type SelectedRef } from "../../code/plain-text.js";
 import { cn } from "../../components/ui/utils.js";
 import { shortName } from "../../tasks/sets.js";
 import { fromTextArea, inTextArea } from "../fields/text.js";
 import { TaskTestPanel } from "../test-panel/view.js";
 import type { TaskView } from "../view.js";
 
-import { DraftEditor } from "./draft-editor.js";
+import type { DraftEditor } from "./draft-editor.js";
 import { ProblemsStrip } from "./problems-strip.js";
 import { useStatusText } from "./status.js";
 
 /** The names under which the page shows a task's code, which say what language it is in. */
 const files = { typescript: "task.ts", inference: "task.md" } as const;
+
+const useEditor = lazyEditor(async () => (await import("./draft-editor.js")).DraftEditor);
 
 interface Props {
   readonly view: TaskView;
@@ -32,7 +35,7 @@ export function TaskCode({ view, shown }: Props) {
       <section aria-label="Code" className="flex h-[70svh] min-h-0 @2xl:h-auto min-w-0 flex-col">
         {codeBar(shortName(row.task.name) + "/" + file, status, mark !== undefined)}
         <div className="min-h-0 flex-1 overflow-hidden">
-          <DraftEditor
+          <CodeEditor
             key={file}
             path={file}
             text={inTextArea(values.source)}
@@ -51,6 +54,25 @@ export function TaskCode({ view, shown }: Props) {
       </section>
       <TaskTestPanel view={view} shown={shown} />
     </div>
+  );
+}
+
+/** The code in its editor, or as plain text for as long as that is not there. */
+function CodeEditor(props: Omit<ComponentProps<typeof DraftEditor>, "selected">) {
+  const Editor = useEditor();
+  const selected: SelectedRef = useRef(undefined);
+  return Editor ? (
+    <Editor {...props} selected={selected} />
+  ) : (
+    <PlainText
+      selected={selected}
+      aria-label={props.label}
+      className="size-full resize-none bg-card p-3 font-mono text-[12.5px] leading-[19px]"
+      value={props.text}
+      onChange={({ target }) => {
+        props.onChange(target.value);
+      }}
+    />
   );
 }
 

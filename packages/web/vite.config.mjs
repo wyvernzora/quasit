@@ -27,7 +27,7 @@ export default defineConfig({
   root: 'src',
   base: '/ui/',
   plugins: [tailwindcss(), fontLicenses],
-  // One bundle, mostly CodeMirror's languages, served from the same machine.
+  // Editors are loaded when they are first shown. The rest is one bundle, served from the same machine.
   build: { outDir: '../dist/page', emptyOutDir: true, chunkSizeWarningLimit: 1024 },
   server: { proxy },
 });

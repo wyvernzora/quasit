@@ -9,7 +9,9 @@ import { buttonTag, markup, textOf } from "../../packages/web/test/support/marku
 
 import { openedConsole } from "./opened-console.js";
 
-vi.mock("../../packages/web/src/review/changes/comparison.js", async original => withoutEditor(await original()));
+vi.mock("../../packages/web/src/review/changes/shown-comparison.js", async () =>
+  withoutEditor(await import("../../packages/web/src/review/changes/comparison.js")),
+);
 
 const timeout = 120_000;
 const schema = '{"type":"object"}';

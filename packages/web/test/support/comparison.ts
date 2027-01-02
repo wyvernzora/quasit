@@ -12,9 +12,8 @@ export function changedLines(state: EditorState) {
   ]);
 }
 
-/** The module of the comparison with its editor, which needs a browser, as the lines that it would mark. */
+/** The comparison as it is shown, without its editor, which needs a browser: the lines that it would mark. */
 export const withoutEditor = (module: typeof import("../../src/review/changes/comparison.js")) => ({
-  ...module,
-  Comparison: (props: Parameters<typeof module.comparedState>[0]) =>
+  ShownComparison: (props: Parameters<typeof module.comparedState>[0]) =>
     createElement("pre", {}, changedLines(module.comparedState(props)).join("\n")),
 });

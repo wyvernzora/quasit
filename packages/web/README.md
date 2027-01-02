@@ -10,6 +10,7 @@ neither converts nor checks.
 ## Build and run
 
 `corepack pnpm run build` at the root builds the page into `dist/page`, where the server finds it.
+The editors and the comparison of two texts are scripts of their own there, loaded when they are first shown.
 Then [start the server](../server/README.md#run-the-server) with `--api-port 8081` and open
 `http://127.0.0.1:8081/ui/`.
 

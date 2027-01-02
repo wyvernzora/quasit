@@ -7,7 +7,9 @@ import { changed, published, saved } from "../../packages/server/test/support/sa
 
 import { openedConsole } from "./opened-console.js";
 
-vi.mock("../../packages/web/src/review/changes/comparison.js", async original => withoutEditor(await original()));
+vi.mock("../../packages/web/src/review/changes/shown-comparison.js", async () =>
+  withoutEditor(await import("../../packages/web/src/review/changes/comparison.js")),
+);
 
 const connection = { op: "setConnection", name: "mail", driver: "mcp", address: "http://127.0.0.1:9/", auth: null };
 const schema = '{"type":"object"}';

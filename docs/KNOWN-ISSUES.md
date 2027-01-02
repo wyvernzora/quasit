@@ -2370,12 +2370,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   "New" once that is read. After the last "Show earlier", the keyboard starts from the top of the page.
   A fix would keep the rows that were read and give the focus to the first new one.
 
-## Build
-
-- **Every build of the console warns about its size.** The script is about 1,370 kB, over the 1,024 kB
-  set in `packages/web/vite.config.mjs`, so the warning says nothing new when the script grows. A fix
-  would split the script or raise the limit.
-
 ## Command line
 
 ## Tests

@@ -8,7 +8,9 @@ import { reviewServer, viewOf } from "../../support/review-server.js";
 import { refusal } from "../../support/saved-api.js";
 import { savedTask } from "../../support/saved-draft.js";
 
-vi.mock("../../../src/review/changes/comparison.js", async original => withoutEditor(await original()));
+vi.mock("../../../src/review/changes/shown-comparison.js", async () =>
+  withoutEditor(await import("../../../src/review/changes/comparison.js")),
+);
 
 beforeEach(() => {
   vi.useFakeTimers();
