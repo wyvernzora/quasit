@@ -2168,10 +2168,15 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **The console cannot save anything over plain `http`, but on `localhost`.** Each command needs
   `crypto.randomUUID`, which a browser offers only in a secure context. It fails as a command that could
   not be sent. A fix would make the ID from `crypto.getRandomValues`, which has no such limit.
-- **A secret that another window has set can be overwritten unnoticed.** The form of a connection sends
-  a typed secret without a version to compare (`packages/web/src/connections/drawer/save.ts`), and a
+- **A secret that another window has set can be overwritten unnoticed.** The form of a connection or a
+  provider sends a typed secret without a version to compare
+  (`packages/web/src/connections/drawer/shared/save.ts`), and a
   connection that begins to share the secret between two tries is not told of before the second. A fix
   would have the server take the generation of the secret with the change.
+- **The form of a provider is not always clear about its models.** One that is added after the last one was
+  refused and taken out begins with that one's error, as it gets the same key
+  (`packages/web/src/settings/keyed/form.ts`). More than 200 are refused as "not valid" alone. A fix would
+  count the keys on and name the limit.
 - **The form of a connection does not always say whose account a shared secret is for.** Two connections
   can name one secret with two accounts, and the form shows the account of its own. A fix would name the
   connections that share it beside the field.

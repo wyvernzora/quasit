@@ -74,7 +74,7 @@ const isAccountLeftOut = ({ account, secret }: ConnectionForm, opened?: LiveConn
 export const secretMovedError = (form: ConnectionForm, users: readonly SecretUser[], opened?: LiveConnection) =>
   opened && form.secret === ""
     ? movedError({
-        ...{ users, was: connectionUser(opened) },
+        ...{ noun: "secret", users, was: connectionUser(opened) },
         made: connectionUser({ ...madeOf(form, opened), connectionId: opened.connectionId }),
       })
     : undefined;

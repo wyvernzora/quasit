@@ -14,6 +14,8 @@ interface Props {
   readonly saving: { readonly opened: unknown; readonly action: string; readonly save: () => void };
   /** What came of the last attempt that no field holds. */
   readonly told: ReactNode;
+  /** What stands after the buttons, such as one that removes the entry. */
+  readonly more?: ReactNode;
   readonly onClose: () => void;
   /** The fields, disabled while the form is saved. */
   readonly children: ReactNode;
@@ -23,7 +25,7 @@ interface Props {
  * The drawer that adds or edits an entry of the settings. Escape, like its close button and Cancel, closes it, except
  * while a save is in flight whose end can still come to be known.
  */
-export function EntryDrawer({ title, focus, saving: { opened, action, save }, told, onClose, children }: Props) {
+export function EntryDrawer({ title, focus, saving: { opened, action, save }, told, more, onClose, children }: Props) {
   const form = useId();
   const busy = useIsChanging(action);
   const close = () => {
@@ -52,6 +54,7 @@ export function EntryDrawer({ title, focus, saving: { opened, action, save }, to
           {opened === undefined ? "Add" : "Save"}, applies now
         </ConsoleButton>
         <ConsoleButton onClick={close}>Cancel</ConsoleButton>
+        {more}
         {told}
       </div>
     </Drawer>

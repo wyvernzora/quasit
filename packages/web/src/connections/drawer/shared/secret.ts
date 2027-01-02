@@ -54,9 +54,11 @@ export function addressError(text: string) {
 /** An origin, or the provider itself where only the server knows the address. Nothing for a text that is no URL yet. */
 const placeOf = ({ id, address }: SecretUse) => (address === null ? id : URL.parse(address)?.origin);
 
-const again = "Type the secret again: it was given for another ";
+const again = (noun: string) => "Type the " + noun + " again: it was given for another ";
 
 interface Kept {
+  /** What the form calls the secret. */
+  readonly noun: "secret" | "key";
   /** What sends it, as it was opened and as the form makes it. */
   readonly was: SecretUse;
   readonly made: SecretUse;
@@ -73,7 +75,7 @@ const isSameUse = (one: SecretUse, other: SecretUse) =>
  * Why the secret that `was` has cannot be kept: it was never sent for that account to where the form leads, and the
  * server takes that only with the secret. An account that is left out is a fault of its own.
  */
-export function movedError({ was, made, users }: Kept) {
+export function movedError({ noun, was, made, users }: Kept) {
   if (!was.auth || !made.auth || placeOf(made) === undefined) {
     return undefined;
   }
@@ -82,11 +84,12 @@ export function movedError({ was, made, users }: Kept) {
   if ((account === null && !isSameAccount) || [was, ...users].some(one => isSameUse(one, made))) {
     return undefined;
   }
-  return again + (isSameAccount ? "scheme, host or port." : "account.");
+  return again(noun) + (isSameAccount ? "scheme, host or port." : "account.");
 }
 
 /** The errors with why the secret has to be typed again at its field, for as long as that is so and no longer. */
 export function withMoved({ secret: refused, ...others }: FieldErrors, moved: string | undefined): FieldErrors {
-  const secret = moved ?? (refused?.startsWith(again) ? undefined : refused);
+  const isOver = refused !== undefined && [again("secret"), again("key")].some(text => refused.startsWith(text));
+  const secret = moved ?? (isOver ? undefined : refused);
   return secret === undefined ? others : { ...others, secret };
 }

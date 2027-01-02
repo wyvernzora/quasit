@@ -34,17 +34,29 @@ export function DrawerField({ name, label, help, errors, children }: Props) {
   );
 }
 
+interface TextInput {
+  readonly name: string;
+  readonly value: string;
+  readonly error: string | undefined;
+  readonly look?: string;
+}
+
+/** What makes an input or a select the one of a field. */
+export const textInput = ({ name, value, error, look }: TextInput) => ({
+  ...{ ...invalid(name, error), className: cn(control, look), autoComplete: "off", value },
+});
+
 interface Typing<Form> {
   readonly form: Form;
   readonly errors: FieldErrors;
   readonly onForm: (form: Form) => void;
 }
 
-/** What makes an input the one of a text of the form. */
+/** The same for each text of a form by its name. */
 export const inputsOf =
   <Name extends string, Form extends Readonly<Record<Name, string>>>({ form, errors, onForm }: Typing<Form>) =>
   (name: Name, look = "") => ({
-    ...{ ...invalid(name, errors[name]), className: cn(control, look), autoComplete: "off", value: form[name] },
+    ...textInput({ name, value: form[name], error: errors[name], look }),
     onChange: (event: { target: { value: string } }) => {
       onForm({ ...form, [name]: event.target.value });
     },

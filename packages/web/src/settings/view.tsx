@@ -1,9 +1,14 @@
+import { lazy, Suspense } from "react";
+
 import { Page, PageHeader } from "../controls/page-header.js";
-import { Help, Panel, PanelTitle } from "../controls/panel.js";
+import { Panel, PanelTitle } from "../controls/panel.js";
 import { ReadFailure, Reading } from "../controls/read-failure.js";
 
 import { ProviderRow } from "./provider-row.js";
 import { providers, refresh } from "./providers.js";
+
+/** Loaded with the first look at the settings, as no other screen needs its form. */
+const KeyedProviders = lazy(async () => ({ default: (await import("./keyed/list.js")).KeyedProviders }));
 
 function ProviderRows() {
   const { value, error, done } = providers.useSnapshot();
@@ -29,11 +34,11 @@ export function SettingsView() {
     <Page label="Settings">
       <PageHeader title="Settings" />
       <Panel className="max-w-[860px]">
-        <div className="flex flex-col gap-0.5">
-          <PanelTitle>Model providers</PanelTitle>
-          <Help>Every task that asks a model uses the server’s one sign-in at its provider.</Help>
-        </div>
+        <PanelTitle>Model providers</PanelTitle>
         <ProviderRows />
+        <Suspense>
+          <KeyedProviders />
+        </Suspense>
       </Panel>
     </Page>
   );

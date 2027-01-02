@@ -762,8 +762,8 @@ deleted but asked about again.
 
 ## Settings
 
-The settings screen, `#settings`, has one section so far, **Model providers**: each provider that the server can
-sign in to, by `GET /v2/providers`, which is asked every 3 seconds while the screen is shown. Without a file for
+The settings screen, `#settings`, has one section so far, **Model providers**. It begins with each provider that the
+server can sign in to, by `GET /v2/providers`, which is asked every 3 seconds while the screen is shown. Without a file for
 credentials on the server a provider is **Not offered**, and the row says what is missing.
 
 - **Sign in**, or **Sign in again**, asks the provider for a code and shows it with **Copy**, the address to enter it
@@ -781,3 +781,18 @@ credentials on the server a provider is **Not offered**, and the row says what i
   reload, and in any other window, the row says that a sign-in is under way and offers **Begin anew**, which ends that
   one. A page tells its own sign-in from another by when the code ends.
 - **Sign out** asks first, since each task that uses the provider fails from then on.
+
+Under these are the [providers with a key](../server/README.md#model-providers-with-a-key) of the live settings: the ID,
+where it leads, which is the name of one that the server knows or else the address, whose key it is, and **No key** where
+its secret has no value, as runs with it fail then. This part is loaded when the settings are first shown.
+
+**Add provider** opens a drawer, and so does a provider. It offers those that the server knows and that are not there yet,
+and **Your own**, which has a name, an address and its models too. The name cannot be changed, as tasks use it in the
+names of models such as `litellm/team/gpt-x`. A model has 128,000 tokens of context and 16,000 of output and does not
+reason unless its line says otherwise.
+
+- The drawer saves as [that of a connection](#connections) does. A new key is kept as `provider-<ID>`, an empty field
+  keeps the key, and choosing another provider clears one that was typed. The key is asked for again for another scheme,
+  host, port or account. With `http:` the drawer warns that it is sent in the clear.
+- **Remove** asks first and names the published tasks that use the provider. Its key goes in the same request, unless
+  something else sends it too. A provider that changed since is not removed, and the drawer shows what it is now.
