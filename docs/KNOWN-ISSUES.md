@@ -2132,39 +2132,15 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
   number of different case files run, and a reload empties it. A fix would drop the results whose
   case no listing shows.
-- **A saved case cannot be deleted or renamed from the console.** The test panel saves one and the
-  Code tab edits its text, also the name shown for it, but neither takes the file away or gives it
-  another file name, so one saved by mistake has to be removed in a checkout once it is published. A
-  fix would let the draft delete the file, which its overlay already can.
 - **A test saved as a case keeps a mock as the answers it gave.** A case of a run holds an answer on
   its recorded input for each call (`packages/catalog/src/case/recording.ts`), so a mock that
   answered any input is saved for the inputs the test saw. After the task changed what it
   asks, where the mock would have answered, a replay refuses a tool and runs a task, a prompt task on
   its model. A fix would save the fixed answer, which a case file can hold.
-- **The test panel answers more than a replay of the case it was opened from.** An only answer of a
-  target is pinned for any input (`packages/web/src/task/test-panel/case-source.ts`), so that it
-  holds while the input is edited, where a replay refuses a tool called with another input than the
-  answer names, or runs the task. A task that asks something else can then succeed in the panel and
-  fail as a case. A fix would keep the answer's input until the test's input is edited.
-- **The console does not say what a saved case leaves out.** A call that failed and was caught has no
-  answer in the case, and of two answers to one input only the first is kept.
-  `quasit run --save-case` warns of both; the test panel saves without a word
-  (`packages/web/src/task/test-panel/save/save.ts`), and the replay may then end differently. A fix
-  would show the warnings in the form.
-- **A save can replace a case that was deployed a moment before.** The test panel picks a file name
-  that neither the draft nor the files it has just read hold
-  (`packages/web/src/task/test-panel/save/save.ts`). When a pull adds a case under that name between
-  this read and the write, the page still remembers the old commit and the write carries the draft's
-  version only, which a pull leaves as it is, so the draft then changes the new case to the saved one.
-  Publishing a draft that held nothing else makes that final, and the review shows it as a change; one
-  that held other files is refused as stale until it is rebased. A publish from elsewhere moves the
-  draft's version on, and the save is refused. A fix would have the write name the deployed commit it
-  expects.
-- **A test can appear in a test panel that was cleared after it was started.** A new test, a panel
-  opened from a run and **Open in test panel** on the Test tab clear the listed tests, but a test
-  whose start the server has not answered yet is listed once it does
-  (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with. It bites when
-  the server is slow to answer. A fix would drop an answer for a list cleared since.
+- **A test can appear in a test panel that was cleared after it was started.** A panel that is opened
+  from a run clears the listed tests, but one whose start was sent and not answered yet is listed once
+  it is (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with. It bites
+  when the server is slow to answer. A fix would drop an answer for a list cleared since.
 - **A case made of a run with a hidden value expects `null` in its place.** A capture that hides part
   of a value records `null` there and the path in `redactedPaths`, which `recordedCase`
   (`packages/catalog/src/case/recording.ts`) does not read, for the console and for
@@ -2310,6 +2286,62 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **The editor marks the place of an error without its code.** The strip under the editor has the code
   and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
   text.
+- **The line that older failed runs can be missing can show when none is.** `GET /v2/runs` has no filter
+  by time and looks at a bounded number of runs a request, and the Notifications screen asks three times
+  for each status (`packages/web/src/notifications/attention.ts`). With thousands of old failed runs,
+  the look for interrupted ones does not come to its end. A fix would give the list a filter by time.
+- **A run that was queued before midnight and failed today can be missing from the notifications.** The
+  list goes by when a run was queued, and the look ends at the first page that reaches back before today
+  (`packages/web/src/notifications/attention.ts`). It takes more failed runs since then than one page
+  has. A fix would filter the list by the end of a run.
+- **A connection whose service does not answer is not among the notifications.** Only `GET /v2/tools`
+  tells that, by asking the services, which the page does not do on a timer
+  (`packages/web/src/notifications/problems.ts`). A run or a source that fails for it is listed. A fix
+  would have the server tell what it found last with the live settings.
+- **The console has no way to choose where a changed source goes on.** The notifications tell that the
+  source of a workflow waits for that choice and open the workflow, whose page does not offer it. Until
+  somebody sends the choice to the API, the source is not asked. A fix would offer it on that page.
+- **A problem that was repaired can stay among the notifications for a minute.** The state of the
+  workflows and the failures that wait are read once a minute
+  (`packages/web/src/notifications/each-minute.ts`). Opening the screen reads them at once. A fix would
+  read them again when other settings are live.
+- **The notification of failures that cannot be told does not say which connection is at fault.** The
+  answer of `GET /v2/notices` has only codes, so the row opens the list of the connections
+  (`packages/web/src/notifications/problems.ts`). A fix would have it name what each code is about.
+- **A failed run that can never be read keeps the next ones from saying how they failed.** The
+  Notifications screen reads the runs one after the other, a read that fails ends the round, and the
+  next round begins with the same run (`packages/web/src/notifications/details.ts`). The rows behind it
+  say that their run could not be read yet, and still open it. It takes a run that the server fails on
+  each time. Marking it as seen lets the others go on. A fix would begin the next round with another
+  run.
+- **A new task with the name of a built-in tool is refused only after its dialog is closed.** The server
+  keeps names such as `kv/get` (`packages/server/src/saved/save/collisions.ts`), and the dialog compares
+  with the connections alone, once the settings are read. What was typed is lost. A fix would compare
+  with the built-in tools too, or keep the dialog open until the answer.
+- **An address kept from before a rename can open another task.** The list of tasks, the callers and the
+  grants link by name. Once another task has the old name, a bookmark or the way back opens that one,
+  whose page shows its set. A fix would link them by ID.
+- **The field for a set offers the other sets only once it is emptied.** A browser narrows the choices
+  of a `datalist` to what is in the field (`packages/web/src/tasks/set-field.tsx`). A set can be typed
+  at any time. A fix would use a menu of its own.
+- **Two sets can differ in the case of their letters alone.** `ops/plan` and `Ops/plan` are two tasks in
+  two sets, as names are compared exactly, so a slip makes a second set without a word. The list shows
+  both. A rule against it would have to rename what is stored by then.
+- **The test panel can turn `-0` into `0`.** The input that is taken from a run, and an answer that is
+  mocked from it, are written by `JSON.stringify`, which drops the sign
+  (`packages/web/src/task/test-panel/recorded.ts`). An answer recorded for the input `-0` then does not
+  match, and of two answers that differ in this alone the second is dropped. An arithmetic such as
+  `Math.round(-0.2)` can make one. One that is typed is sent as it is. A fix would write these as
+  `packages/api/src/send.ts` does.
+- **The test panel can name a task that is not saved by the name it had before.** It takes the name from
+  when the task was opened (`unsavedTask` in `packages/web/src/draft/session.ts`), and another window
+  can rename it meanwhile. Nothing is sent by that name. A fix would take the name from the Draft first.
+- **The focus is lost after Ask again or Leave it.** The two buttons go with the line that says that it
+  is not known whether something was carried out (`packages/web/src/run/commands-view.tsx`), and the
+  next key press begins at the top of the page. A fix would put the focus where the other screens put it
+  when a button goes.
+- **The code editor stays light in dark mode.** The colours of its text are made for a light page
+  (`packages/web/src/task/code/draft-editor.tsx`). A fix would give it a second set of colours.
 
 ## Build
 
