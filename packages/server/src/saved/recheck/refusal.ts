@@ -1,13 +1,11 @@
 import type { Queryable } from "../../store/queryable.js";
 import type { PublishedCheck } from "../../store/saved/admitted/basis.js";
 import type { ActivatedPair } from "../../store/saved/operations/live.js";
-import { acknowledgedFor } from "../../store/saved/recheck/store.js";
 import type { MemberRows } from "../../store/saved/validation/membership.js";
 import { distinct } from "../activate/effect/reach.js";
 import type { CheckReport, TaskReport } from "../check/result.js";
 import type { CheckEvidence } from "../check/run/evidence.js";
-import type { ObjectId } from "../identity/ids.js";
-import { requiredItems } from "../review/examine.js";
+import { assumedItems, sameConnections } from "../review/items.js";
 import { reviewEvidence } from "../review/standing.js";
 
 import { liveEvidence } from "./covering.js";
@@ -56,18 +54,15 @@ async function changedProducts(db: Queryable, live: ActivatedPair, { subject }: 
 }
 
 /**
- * What nobody could ask while checking, and nobody accepted for the publication. Its review has to have the same item,
- * and the connection has to lead where it led then, which the ID of an item does not say.
+ * What nobody could ask while checking, and the publication did not assume. Its evidence has to have the same item,
+ * whether its actor had to accept that or it was live before, and the connection has to lead where it led then, which
+ * the ID of an item does not say.
  */
-async function unacceptedItems(db: Queryable, { live, published }: Publication, evidence: CheckEvidence) {
+async function unreviewedItems(db: Queryable, { live, published }: Publication, evidence: CheckEvidence) {
   const reviewed = await reviewEvidence({ reads: db }, live, published.validationId);
-  const acknowledged = await acknowledgedFor(db, published.activationId);
-  const destinations = new Map(evidence.context.connections.map(({ id, destination }) => [id, destination]));
-  const isWhereItWas = (connectionId: ObjectId) =>
-    reviewed.context.connections.some(
-      ({ id, destination }) => id === connectionId && destination === destinations.get(id),
-    );
-  return requiredItems(evidence).filter(({ id, connection }) => !acknowledged.has(id) || !isWhereItWas(connection));
+  const assumed = new Set(assumedItems(reviewed).map(({ id }) => id));
+  const unmoved = sameConnections(evidence, reviewed, "destination");
+  return assumedItems(evidence).filter(({ id, connection }) => !assumed.has(id) || !unmoved.has(connection));
 }
 
 /**
@@ -79,9 +74,9 @@ export async function evidenceRefusals(
   publication: Publication,
   evidence: CheckEvidence,
 ): Promise<readonly RecheckRefusal[]> {
-  const unaccepted = await unacceptedItems(db, publication, evidence);
+  const unreviewed = await unreviewedItems(db, publication, evidence);
   return distinct([
     ...(await changedProducts(db, publication.live, evidence)).map(taskId => ({ code: "changed_product", taskId })),
-    ...unaccepted.map(({ taskId }) => ({ code: "unacknowledged_edge", taskId })),
+    ...unreviewed.map(({ taskId }) => ({ code: "unacknowledged_edge", taskId })),
   ]);
 }

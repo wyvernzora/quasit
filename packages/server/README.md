@@ -541,7 +541,7 @@ No transaction is open during steps 3, 5 and 6.
 
 | Answer        | Meaning                                                                                     |
 | ------------- | ------------------------------------------------------------------------------------------- |
-| `checked`     | The report. With nothing wrong it has a `validation`, whose `outstanding` is yet to accept. |
+| `checked`     | The report. With nothing wrong it has a `validation`, whose `outstanding` was only assumed. |
 | `refused`     | The actor may not ask, or there can be no such test: see below.                             |
 | `stale`       | The snapshot is gone, or something that the check was made from has changed.                |
 | `expired`     | The pin of the request ran out.                                                             |
@@ -1223,12 +1223,30 @@ Only the [operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
    checks anything, each look compares what the last decision compares, though without the lock, and answers
    `conflict` where that would. So nothing is checked for a review that something contradicts already.
 4. `acknowledge` takes the IDs of what the review requires: each tool that could not be asked and was only checked
-   against an assumed interface. A finding, a broken automation or a case without a pass is never among them.
+   against an assumed interface, unless it is live so already. A finding, a broken automation or a case without a pass
+   is never among them.
 5. `acceptPublication` reads the command to publish or to roll back, with a message that may be empty and has at
    most 65,536 bytes. `publish` [carries it out](#order-of-a-publication).
 
 Once something became live by a review, it is never over. Opening it again, examining it and acknowledging then name
 the activation that came of it, and another command that goes by it is a `conflict`.
+
+### Which assumed tools have to be accepted
+
+A tool that could not be asked for is live so already, and nobody has to accept it, if all of this is so by the
+evidence of the publication or rollback that made the live code live:
+
+- Its task is live in the same version.
+- Its connection led where it leads now.
+- It was assumed then with the same item ID, or its connection was asked then and had the same contracts.
+
+If nothing was published yet, or that evidence cannot be read, every assumed tool has to be accepted. The last answer
+of a tool server is kept in memory alone. So a tool that was listed at the last publication has to be accepted once
+after Quasit was started again while the tool server is away.
+
+The record keeps three things apart. `outstanding` of the evidence is all that was assumed, `required` of the basis
+is what the actor was asked to accept, and `acknowledged` is what they did accept. What was live so already is in the
+first alone.
 
 ### Order of a publication
 
@@ -1329,7 +1347,7 @@ run reaches.
 | Any `…_too_large`     | The code or the report is over a limit.                         | An author.                     |
 | `unauthorized`        | The `actor` may not have selections checked.                    | The rules that the server has. |
 | `unverified_task`     | A tool's interface is not known, or its product cannot be read. | The connection, or an author.  |
-| `unacknowledged_edge` | It was checked against an interface that nobody accepted.       | The connection, or an author.  |
+| `unacknowledged_edge` | It was checked against what the publication did not assume.     | The connection, or an author.  |
 | `missing_tool`        | The connection says that it has no such tool.                   | The connection, or an author.  |
 | `broken_link`         | A connection, a task or a tool that it calls is gone.           | The connection, or an author.  |
 | `incompatible`        | A tool is not as the task expects, or its bindings disagree.    | The connection, or an author.  |
@@ -1337,11 +1355,12 @@ run reaches.
 | `changed_product`     | It has other bytes than an earlier check saw, for the same ABI. | An author.                     |
 | Any other finding     | The content is at fault.                                        | An author.                     |
 
-An `unacknowledged_edge` is a tool that could not be asked for, and that the publication was not reviewed with so: not
-with this interface, or not while the connection led to this address. An author helps with other code, which has to be
-published. A connection helps once it answers again or is set right, with nothing published. Ask again then, and not in
-a loop: the evidence of each check that finds nothing wrong is kept for a day after it expired, so for about 25 hours,
-also if the check is refused as `unacknowledged_edge`.
+An `unacknowledged_edge` is a tool that could not be asked for, and that the publication did not assume so: not with
+this interface, or not while the connection led to this address. Whether its actor was asked to accept it does not
+matter, since a publication assumes nothing that was neither accepted nor live so already. An author helps with other
+code, which has to be published. A connection helps once it answers again or is set right, with nothing published. Ask
+again then, and not in a loop: the evidence of each check that finds nothing wrong is kept for a day after it expired,
+so for about 25 hours, also if the check is refused as `unacknowledged_edge`.
 
 If the answer of the `COMMIT` is lost, it rejects as any decision does, and the next call tells what was accepted.
 

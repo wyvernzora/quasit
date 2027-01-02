@@ -5,6 +5,7 @@ import type { CheckResult } from "../../../src/saved/check/result.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
 import type { ObjectId } from "../../../src/saved/identity/ids.js";
 import { type Rechecking, type RecheckOutcome, recheckLive } from "../../../src/saved/recheck/accept.js";
+import { readEvidence } from "../../../src/store/saved/validation/evidence.js";
 import { decisions, type Query, replace, thrownBy } from "../../support/durable/decisions.js";
 import { checker, reportOn, staying } from "../../support/saved/checks.js";
 import { completed, mail, token, watching } from "../../support/saved/operations.js";
@@ -199,6 +200,34 @@ withPostgres("accepting a check of live code that is prepared otherwise", (url, 
     expect(await workspace.accepted()).toEqual([]);
     expect(await refusals(assuming(callerId, mailId))).toMatchObject({ state: "accepted" });
     await workspace.admitted();
+  });
+
+  it("goes by what the publication assumed, also where nobody was asked to accept it again", async () => {
+    const workspace = await recheckWorkspace(url(), opening, assuming);
+    const { callerId, aloneId, mailId, reads } = workspace;
+    const check = assuming(callerId, mailId);
+    await workspace.edit({ op: "editTask", taskId: aloneId, source: "export default () => 2;\n" });
+    await workspace.makeLive({}, check);
+    raiseAbis(later);
+    await setMail(workspace, { address: "https://other.example.test/" });
+    expect(await recheckLive(workspace.recheckingOn(check), staying())).toEqual({
+      state: "refused",
+      refusals: [{ code: "unacknowledged_edge", taskId: callerId }],
+    });
+    await setMail(workspace);
+    expect(await recheckLive(workspace.recheckingOn(check), staying())).toMatchObject({ state: "accepted" });
+    await workspace.admitted();
+
+    const [first, last] = (await workspace.reviews()).map(review => ({
+      accepted: review.acknowledged,
+      required: (JSON.parse(String(review.basis)) as { basis: { required: string[] } }).basis.required,
+      ...{ snapshotId: String(review.snapshot_id), validationId: String(review.validation_id) },
+    }));
+    expect(first).toMatchObject({ accepted: [expect.any(String)], required: first?.accepted });
+    expect(last).toMatchObject({ accepted: [], required: [] });
+    const { snapshotId = "", validationId = "" } = last ?? {};
+    const evidence = await readEvidence(reads, validationId, { snapshotId, scope: { kind: "review" } });
+    expect(evidence?.outstanding).toMatchObject([{ taskId: callerId, connection: mailId, tool: "send" }]);
   });
 
   it("is of the publication also after the settings changed, and gives nothing that they forbid", async () => {

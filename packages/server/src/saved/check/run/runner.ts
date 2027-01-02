@@ -47,7 +47,7 @@ export interface Validation {
   readonly validationId: string;
   /** In epoch milliseconds of the database's clock. Whoever goes by it asks again under the lock. */
   readonly expiresAt: number;
-  /** What it assumes, and someone still has to accept. */
+  /** What it assumes, since nobody could ask. */
   readonly outstanding: readonly OutstandingEdge[];
 }
 

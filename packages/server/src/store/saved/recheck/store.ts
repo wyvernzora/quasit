@@ -37,12 +37,3 @@ export async function acceptCheck(
   const { rows } = await guarded(session.query(sql, [publicationId, productsDigest]));
   return (rows as [AcceptedCheck])[0].validationId;
 }
-
-const readAcknowledged = `SELECT review.acknowledged FROM quasit_activation AS published
-JOIN quasit_review AS review ON review.id = published.review_id WHERE published.id = $1`;
-
-/** What was accepted of what the review of the publication required. It never changes once that is stored. */
-export async function acknowledgedFor(db: Queryable, publicationId: string): Promise<ReadonlySet<string>> {
-  const { rows } = await guarded(db.query(readAcknowledged, [publicationId]));
-  return new Set((rows as { readonly acknowledged: readonly string[] }[])[0]?.acknowledged);
-}

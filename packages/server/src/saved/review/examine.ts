@@ -1,13 +1,13 @@
-import { createHash } from "node:crypto";
-
 import { codes, QuasitError } from "@quasit/core";
 
+import { publishedCheck } from "../../store/saved/admitted/basis.js";
 import { MissingRecords } from "../../store/saved/draft/contents.js";
+import { activatedPair } from "../../store/saved/operations/live.js";
 import { readReview } from "../../store/saved/reviews/store.js";
 import { protectedIdentities } from "../changes/protected.js";
 import { CheckRefusal } from "../check/read/refusal.js";
 import type { CheckReport } from "../check/result.js";
-import type { CheckEvidence, OutstandingEdge } from "../check/run/evidence.js";
+import type { CheckEvidence } from "../check/run/evidence.js";
 
 import type { Conflict } from "./basis.js";
 import { passedCases, type SelectedCase, selectedCases } from "./cases.js";
@@ -21,9 +21,10 @@ import {
 import { type Checked, checkedNow, keepEvidence, keptEvidence, type Unchecked } from "./checked.js";
 import { finish } from "./finish.js";
 import { decodeBasis, type ReviewBasis } from "./form.js";
+import { type AssumedItem, assumedItems, requiredItems } from "./items.js";
 import { openedOf, type OpenedReview } from "./opened.js";
 import type { Reviewing } from "./reviewing.js";
-import { conflictSeen } from "./standing.js";
+import { conflictSeen, reviewEvidence } from "./standing.js";
 import type { StoredReview } from "./stored.js";
 import { judgeAutomations, type ReviewedAutomations } from "./automations.js";
 
@@ -31,11 +32,6 @@ import { judgeAutomations, type ReviewedAutomations } from "./automations.js";
 export interface ReviewReference {
   readonly reviewId: string;
   readonly actor: string;
-}
-
-/** Something that nobody could find out, and that the actor has to accept by its ID. */
-export interface RequiredItem extends OutstandingEdge {
-  readonly id: string;
 }
 
 /** All that there is to decide on, for its actor to read. */
@@ -46,7 +42,7 @@ export interface ReviewView {
   /** What `broken` names stops the review, and nobody can accept it. `blocked` is what was so before, which does not. */
   readonly automations: ReviewedAutomations;
   /** What the actor has to accept before the candidate can become live, and what of it they did. */
-  readonly required: readonly RequiredItem[];
+  readonly required: readonly AssumedItem[];
   readonly acknowledged: readonly string[];
 }
 
@@ -70,13 +66,30 @@ export type Examination =
   | UsedReview
   | Unchecked;
 
-/** The ID is of all that the item says, so to accept one is to accept nothing that reads otherwise. */
-export const requiredItems = ({ outstanding }: CheckEvidence): RequiredItem[] =>
-  outstanding.map(edge => {
-    const { taskId, alias, connection, tool, contract, basis } = edge;
-    const text = JSON.stringify(["quasit review item 1", taskId, alias, connection, tool, contract, basis]);
-    return { ...edge, id: createHash("sha256").update(text).digest("hex") };
-  });
+/** The evidence by which the live code became so. Nothing before the first publication, or if it cannot be read. */
+async function evidenceOfLive({ reads }: Reviewing, { liveId }: StoredReview) {
+  const live = await activatedPair(reads, liveId);
+  const published = await publishedCheck(reads, live);
+  return published && reviewEvidence({ reads }, live, published.validationId).catch(ifUnreadable);
+}
+
+/** Damage to what is live must not keep other code from being published. */
+function ifUnreadable(error: unknown) {
+  if (error instanceof QuasitError && error.code === codes.internal) {
+    return undefined;
+  }
+  throw error;
+}
+
+/** What the actor has to accept: for a finished review what it was finished with, whatever the rule was then. */
+async function requiredOf(reviewing: Reviewing, stored: StoredReview, evidence: CheckEvidence) {
+  const finished = decodeBasis(stored)?.required;
+  if (finished) {
+    const required = new Set(finished);
+    return assumedItems(evidence).filter(({ id }) => required.has(id));
+  }
+  return evidence.outstanding.length > 0 ? requiredItems(evidence, await evidenceOfLive(reviewing, stored)) : [];
+}
 
 const refused = (reason: "unauthorized" | "not_found") => ({ state: "refused", reason }) as const;
 
@@ -106,7 +119,7 @@ async function viewOf(
     review: openedOf(stored, stored.expiresAt),
     cases: ran ?? (await selectedCases(reviewing, stored, candidate)),
     automations: judged.automations,
-    required: evidence ? requiredItems(evidence) : [],
+    required: evidence ? await requiredOf(reviewing, stored, evidence) : [],
     acknowledged: stored.acknowledged,
   };
 }

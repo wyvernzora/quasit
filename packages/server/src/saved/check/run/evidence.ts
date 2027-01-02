@@ -13,7 +13,7 @@ const validityMs = 60 * 60_000;
 
 const maxTextBytes = 64 * 1024 * 1024;
 
-/** What nobody could ask while checking, and someone still has to accept. */
+/** What nobody could ask while checking, and what is assumed of it instead. */
 export interface OutstandingEdge extends UnresolvedEdge {
   readonly taskId: ObjectId;
 }

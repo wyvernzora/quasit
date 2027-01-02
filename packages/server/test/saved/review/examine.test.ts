@@ -1,11 +1,18 @@
 import { expect, it, vi } from "vitest";
 
 import type { CaseResult } from "../../../src/saved/review/reviewing.js";
-import { contextIdOf } from "../../../src/saved/check/context.js";
-import type { CheckResult } from "../../../src/saved/check/result.js";
+import { type CheckContext, contextIdOf } from "../../../src/saved/check/context.js";
+import type { CheckResult, UnresolvedEdge } from "../../../src/saved/check/result.js";
+import { sealed } from "../../../src/saved/check/run/evidence.js";
+import { digestOfSubject } from "../../../src/saved/check/run/subject.js";
 import type { CheckSubject } from "../../../src/saved/check/subject.js";
+import type { Digest } from "../../../src/saved/identity/ids.js";
+import { acknowledge } from "../../../src/saved/review/acknowledge.js";
+import { decodeBasis, encodeBasis } from "../../../src/saved/review/form.js";
+import { requiredItems } from "../../../src/saved/review/items.js";
+import { readReview } from "../../../src/store/saved/reviews/store.js";
 import { decisions } from "../../support/durable/decisions.js";
-import { createTask } from "../../support/durable/saves.js";
+import { createTask, createTasks } from "../../support/durable/saves.js";
 import { taskIdOf } from "../../support/saved/by-name.js";
 import { collected } from "../../support/saved/checking.js";
 import { checkedAs, checker, heldChecker } from "../../support/saved/checks.js";
@@ -17,9 +24,54 @@ import {
   prepareOtherwise,
   type ReviewWorkspace,
   reviewWorkspace,
+  unable,
 } from "../../support/saved/reviewing.js";
-import { id } from "../../support/saved/saving.js";
+import { id, version } from "../../support/saved/saving.js";
+import { plainContext } from "../../support/saved/stored-checks.js";
+import { subjectParts, unasked } from "../../support/saved/subjects.js";
 import { withPostgres } from "../../support/store/database.js";
+
+interface Checked {
+  /** The version of the one task, none where there is no such task. */
+  readonly task?: string | undefined;
+  readonly connection?: Partial<CheckContext["connections"][number]>;
+  /** What was assumed of its tool, none where the connection was asked. */
+  readonly assumed?: UnresolvedEdge | undefined;
+}
+
+/** The evidence of a check of a task that calls a tool, which could not be asked for unless something else is given. */
+function evidenceWith({ task = "a-v1", connection, ...given }: Checked = {}) {
+  const parts = subjectParts({ kind: "review" }, { a: [], b: [] });
+  const tasks = parts.tasks.map(one => (one.id === id("a") ? { ...one, version: version(task) } : one));
+  const subject = { ...parts, tasks: tasks.filter(one => one.version !== "") };
+  const assumed = "assumed" in given ? given.assumed : unasked;
+  return sealed({
+    ...{ subject, subjectDigest: digestOfSubject(subject), checkersVersion: 1, checkedAt: 1_000, expiresAt: 2_000 },
+    context: {
+      ...plainContext,
+      connections: [{ id: id("c1"), destination: "https://mail.example.test", contracts: "1", ...connection }],
+    },
+    outstanding: assumed ? [{ taskId: id("a"), ...assumed }] : [],
+  });
+}
+
+const otherInterface = { ...unasked, contract: "1".repeat(64) as Digest };
+const elsewhere = { destination: "https://other.example.test" };
+
+it.each<[what: string, live: Checked | undefined, asked: boolean]>([
+  ["is live in the same version, with the same assumption", {}, false],
+  ["is live in another version", { task: "a-v0" }, true],
+  ["is new", { task: "" }, true],
+  ["calls a connection that led elsewhere", { connection: elsewhere }, true],
+  ["was live with another assumption", { assumed: otherInterface }, true],
+  ["was listed with the same contracts", { assumed: undefined }, false],
+  ["was listed with other contracts", { assumed: undefined, connection: { contracts: "0" } }, true],
+  ["was listed with the same contracts elsewhere", { assumed: undefined, connection: elsewhere }, true],
+  ["comes before anything was published", undefined, true],
+])("asks to accept a tool that could not be asked for where its task %s: %#", (_, live, isAsked) => {
+  const items = requiredItems(evidenceWith(), live && evidenceWith(live));
+  expect(items.map(({ taskId, tool }) => [taskId, tool])).toEqual(isAsked ? [[id("a"), "send"]] : []);
+});
 
 withPostgres("examining a review", (url, databaseName) => {
   const opening = decisions(url, databaseName);
@@ -103,6 +155,52 @@ withPostgres("examining a review", (url, databaseName) => {
     expect(await workspace.examine(review.reviewId)).toMatchObject({
       view: { cases: [{ caseId, outcome: "passed", resultId: "r1" }] },
     });
+  });
+
+  /** A live task whose tool was assumed when it was published, and a review of another task while it still is. */
+  async function withAssumed() {
+    const workspace = await reviewWorkspace(url(), opening);
+    const { a } = await createTasks(workspace, ["a"]);
+    const check = unable(a?.taskId ?? "");
+    const [item] = (await workspace.finished({}, { check })).required;
+    const validationId = String((await workspace.evidence())[0]?.id);
+    await workspace.publish(validationId);
+    await workspace.edit(createTask("b"));
+    const { reviewId } = opened(await workspace.open());
+    const required = async () => {
+      const examined = await workspace.examine(reviewId, { check });
+      return examined.state === "finished" ? examined.view.required.map(({ id: itemId }) => itemId) : examined.state;
+    };
+    return { workspace, validationId, item: item?.id ?? "", reviewId, required };
+  }
+
+  it("asks for everything where what the live code rests on cannot be read", async () => {
+    const { workspace, validationId, item, required } = await withAssumed();
+    const { reads } = workspace.reviewing;
+    await reads.query("UPDATE quasit_validation SET evidence = 'damaged' WHERE id = $1", [validationId]);
+    expect(await required()).toEqual([item]);
+  });
+
+  it("still asks for what a review was finished with, also where another one would not be", async () => {
+    const { workspace, item, reviewId, required } = await withAssumed();
+    const { reads } = workspace.reviewing;
+    expect(await required()).toEqual([]);
+    const stored = await readReview(reads, reviewId, "ann");
+    const basis = stored && decodeBasis(stored);
+    if (!basis || !stored.finished) {
+      throw new Error("Not finished");
+    }
+    const earlier = encodeBasis(
+      { ...stored, validationId: stored.finished.validationId },
+      { ...basis, required: [item] },
+    );
+    await reads.query("UPDATE quasit_review SET basis = $2 WHERE id = $1", [reviewId, earlier]);
+
+    expect(await required()).toEqual([item]);
+    const command = await workspace.publicationCommand({ reviewId });
+    expect(await workspace.select(command)).toMatchObject({ state: "conflict", reason: "acknowledgement" });
+    await acknowledge(workspace.reviewing, { reviewId, actor: "ann" }, [item]);
+    expect(await workspace.select(await workspace.publicationCommand({ reviewId }))).toMatchObject({ state: "ready" });
   });
 
   it("is stopped by what the candidate newly breaks, and not by what was blocked before", async () => {
