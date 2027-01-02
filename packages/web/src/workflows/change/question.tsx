@@ -46,8 +46,9 @@ function useFocus(isUnknown: boolean) {
 /** What is asked before something goes live or away. It stays until that is settled, and says where nobody knows what came of it. */
 export function Question({ title, text, yes, isRemoval = false, no, action, what, onYes, onNo }: Props) {
   const id = useId();
-  const first = useFocus(commandOf(action).useSnapshot() === "unknown");
-  const isWaiting = useIsChanging(action);
+  const state = commandOf(action).useSnapshot();
+  const first = useFocus(state === "unknown");
+  const isWaiting = useIsChanging(action) || state !== "idle";
   return (
     <div
       role="alertdialog"
