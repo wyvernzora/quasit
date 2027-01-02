@@ -2101,86 +2101,26 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   (`packages/web/src/api/client.ts`) sets the content type of such a request in place of the headers
   it was given. No caller passes headers today; one that did would lose them on those requests only.
   A fix would merge the two.
-- **A `503` to some settings writes is told as a plain failure.** The change may still have been
-  stored, but when a workflow is saved, switched or deleted the console shows only `unavailable`, when
-  a connection is deleted it says the delete was refused, and in none of these does it read the
-  settings again (`packages/web/src/workflow/config/failed-write.ts`,
-  `packages/web/src/workflows/actions.ts`, `packages/web/src/connections/page/remove.ts`). Saving a
-  connection already says that the end is not known. A fix would treat a server error like a request
-  without an answer, which is read again.
-- **Deleting a connection can delete a secret that is in use again.** The console removes the
-  connection and then its secret in two requests (`packages/web/src/connections/page/remove.ts`). If
-  another window gives the secret to a second connection in between, that one fails until the secret
-  is typed again. A fix would have the server delete the secret with the settings write.
 - **Some failures show only a code.** When the server sends no message, `describe` in
   `packages/web/src/api/client.ts` shows the bare code, such as `unavailable` or `timeout`. A fix
   would give each code a sentence.
 - **The Code tab is too wide for a small window.** Its editor and test panel need about 840 px
-  (`packages/web/src/task/code/tab.tsx`), and a window of 1,024 px leaves about 816 px beside the
-  open sidebar, so the page scrolls sideways below about 1,080 px. Folding the sidebar avoids it. A
-  fix would let the panel shrink or move below the editor.
+  (`packages/web/src/task/code/view.tsx`), and a window of 1,024 px leaves about 816 px beside the open
+  sidebar, so the page scrolls sideways below about 1,080 px. Folding the sidebar avoids it. A fix would
+  let the panel shrink or move below the editor.
 - **A browser that refuses local storage breaks the console.** `packages/web/src/reads/hooks.ts` and
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
   memory.
-- **The Problems strip can say "No errors." of a task that was not checked.** The server's check
-  stops at the first directory that does not load, so while one task does not load, no other is
-  checked. A task that loads then says "No errors." whatever its code holds, over a row that counts
-  the error elsewhere. A task whose manifest was broken a moment ago says so too, until the task
-  list has been read again (`packages/web/test/task/code/problems.test.ts`). A fix would have the
-  check name every directory that does not load and check the tasks that do.
-- **A refusal over a task that does not load can name the file with its commit.** While the deployed
-  commit holds such a task, `GET /files` is refused, and while the draft leaves one or makes one, a
-  test that carries its changes is, with the catalog's message,
-  `<commit>:tasks/<name>/<file>: <error>`. The Code tabs of every task and of a workflow
-  (`packages/web/src/task/code/draft.tsx`,
-  `packages/web/src/task/code/published-body.tsx`, `packages/web/src/workflows/workflow-tabs.tsx`)
-  and the test panel (`packages/web/src/task/test-panel/store.ts`) show it as it is, where the list
-  of tasks names the file alone. The refusal does not say which directory failed, which the page
-  needs to word the error. A fix would have the server send that directory with the message.
-- **The Problems strip can count an error that was repaired on disk.** While the check stops at
-  another directory that does not load, the strip takes a task's own error from the list of tasks.
-  On a working tree, a task repaired on disk can show its old error as current from the check's
-  answer until the list of tasks is read again, which can be long after. A fix would not take the
-  list as current while it is read again, and would read it with the check
-  (`packages/web/src/tasks/working.ts`).
 - **A long problem runs into the next one in the Problems strip.** The strip has a height of its own
   and its rows may shrink to one line, so once they do not all fit, a problem of two lines is drawn
   over the row below it and neither can be read. It bites a task with one long error and a note or
   two. A fix would keep the rows from shrinking, as the strip scrolls
   (`packages/web/src/task/code/problems-strip.tsx`); the rows of the console's design shrink the same
   way, so that fix departs from it.
-- **A description of several lines is edited as one line.** The field in a task's header shows its
-  line breaks as spaces, and saving a change writes it so. It bites a description written as a block
-  or with line breaks in quotes; the Code tab still edits it as it is. A fix would give such a
-  description a field of several lines.
-- **A pull while a description is saved can put the older `task.yaml` into the draft.** Saving reads
-  Published's files and then writes the changed one. A pull between the two goes unnoticed while the
-  draft holds no file: the write does not say which commit its text was read at, the server takes
-  it, and the page learns of the new commit only from the answer to that write. The draft then holds
-  the earlier commit's `task.yaml` with the new description, and publishing it takes back what the
-  pull changed in that file. It bites in the moment between the read and the write
-  (`packages/web/src/task/description/save.ts`). A fix would send that commit with the write and have
-  the server refuse another.
-- **A revert that fails during a save leaves the description changed.** A description is saved, the
-  draft is reverted while that write is on its way, the write is accepted and the revert refused,
-  as it is while the workspace is busy. The field says the description was not changed; the server's
-  draft holds it, and the revert waits to be sent again. A fix would word that case for what is
-  stored.
-- **A description typed back can close its field over another window's newer one.** A save writes
-  nothing when the file, as this window holds the draft, already has the text typed. Another window
-  can have stored a newer description since this one read the draft. Typing the older text back and
-  saving then closes the field without a request or a word, and the draft keeps the newer one. It
-  bites two windows on one task's description. A fix would read the draft before comparing
-  (`packages/web/src/task/description/save.ts`).
-- **The toast about a description that was not saved can be wrong.** When another commit is deployed
-  while a description's field holds text typed and not stored, the field goes and a toast says "The
-  description of <task> was not saved." Three cases differ. A save whose answer was lost may have
-  stored the text, and the toast says the same. A letter typed and deleted again counts as typed, so
-  the toast comes though nothing was lost. And when the new commit has no such task any more, the
-  field goes without a toast. Each needs a publish from another window at that moment
-  (`packages/web/src/task/description/line.tsx`). A fix would say "may not be saved", compare the
-  text with what the field opened with, and speak when the task is gone too.
+- **A description of several lines is edited as one line.** The field in a task's header shows its line
+  breaks as spaces, and saving a change writes it so. It bites a description that came with line breaks,
+  by the API. A fix would give such a description a field of several lines.
 - **A cancelled replay goes on running on the server.** The API that is served cannot stop a run, so
   cancelling the replay of a saved case in the page only stops watching it. Cancelling and starting
   again several times leaves several runs going at once, and the server has no cap on them. Each keeps
@@ -2231,275 +2171,145 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `quasit run --save-case` alike. The replay is then given the `null` or fails on it. The server
   captures everything (`packages/server/src/engine/settled.ts`), so it bites only once capture can be
   narrowed. A fix would refuse to make a case of a run with a hidden value.
-- **The draft's cases are not listed while Published's files cannot be read.** The Test tab then
-  shows the failure alone, though the draft may hold cases. The server refuses that read while any
-  deployed task does not load, so a draft that repairs such a task cannot be tested with its cases
-  in the console before it is published. The list is made in
-  `packages/web/src/task/cases/use-cases.ts`. A fix would list the draft's cases under the failure,
-  as the Code tab does its files.
-- **The review runs only the changed tasks' own cases.** The Cases panel of the draft's review lists
-  the cases of each task with a changed file. A change that breaks a case of another task, one that
-  calls the changed one, is not seen there and the review does not warn of it, though `quasit publish`
-  on the command line replays every case. A fix would also list the cases of the tasks that reach a
-  changed one.
-- **Cases run over a commit the page does not show yet read as not run.** When another commit is
-  deployed while a task's Test tab or the draft's review is open, a run of the cases is over that
-  commit, so its results do not stand for the one shown: the toast counts what passed, as "passed
-  against Published.", while every row says that it was not run, and the review warns of no failure.
-  Once the page has read the new commit, as after a refused publish, the results appear. A draft that
-  changes while several cases run does the same: each case runs on the draft as it then is, while the
-  toast names one. A fix would read the deployed commit again after the cases have run, and run them
-  all on the draft as it was at the start.
-- **After a rebase the toast may not ask to run the cases again.** Pressed before the review has read
-  the files, **Rebase on the latest commit** counts the changed tasks as having no cases. A fix would
-  look for them once the rebase is done.
-- **A limit above the server's default gets no note.** Under a limit above the one in the server's
-  settings, a task's Limits panel says what the server allows. For a limit the settings leave out the
-  server uses a default of its own (`packages/core/src/budget/limits.ts`) and does not tell it, so a
-  timeout of `2h` shows no note and the server still applies its 30 minutes. It bites a server whose
-  settings leave limits out, as they do at first. A fix would have the server answer the limits it
-  uses.
-- **A field in error may already have changed the draft.** The Limits panel writes at every keystroke
-  that reads (`packages/web/src/task/limits/edit.ts`). With `30s` cleared and `45` typed, the field
-  shows `45` with an error while the draft has no `timeoutMs`; `1m30s` typed over the old time shows
-  an error while the draft holds 60000, and `1.5` in a count while it holds 1. The Contract panel does
-  the same with every text that is a YAML mapping (`packages/web/src/task/contract/edit.ts`): with
-  `type: object` typed and then `x: [` under it, the box shows both lines with an error while the
-  draft holds `x:` without a value under the first, since that was a mapping before the `[`. A box in
-  error also keeps its text when that schema is changed
-  elsewhere, and its next keystroke that parses writes over that change. It bites whoever leaves the
-  field like that: the draft's review shows what the draft holds, and so does the field, without the
-  error, when the tab is shown again. A fix would write when the field is left, which is not what the
-  console's design does: it too writes at every keystroke, a text in error included.
-- **Clearing a limit can take more than its line, or be refused.** With the limit go a comment that
-  stands alone between its key and its number, the anchor of its key (`&key timeoutMs: 5`), which the
-  panel accepts though it refuses an anchored number, and the file's byte-order mark when `limits` is
-  the first key and the limit its only one. Where a comment stands on a line of its own above or
-  below the only limit, under a description written as a block just above, clearing would make the
-  comment part of the description:
-  it is refused, in words that say the file has no limits that can be changed here, though changing
-  the number works. It bites files written by hand in these ways. A fix, in
-  `packages/web/src/manifest/limits.ts`, would keep those parts, and word that refusal for what it is.
-- **A comment under a schema in flow style can be lost.** In `input: { type: object }` with an indented
-  comment on the next line, the comment is no part of the schema. Once a change moves the schema below
-  its key, the comment reads as the schema's last line, though the box does not show it yet. The next
-  keystroke in the box still starts from the file as it was; one made after an edit of another box or
-  panel does not, and takes the comment out. The move also cuts the spaces at the end of a comment on
-  the key's own line: `input: {} # hello   ` becomes `input: # hello`. It bites a file with such
-  comments, edited so. A fix would keep the comment below apart when the schema moves, in
-  `packages/web/src/manifest/contract.ts`, and the spaces in `places.ts` beside it.
-- **Some YAML cannot stand in the Contract panel's boxes.** A schema that ends in a text written as
-  `|+`, with blank lines after it, is refused when typed, and the panel shows no boxes when the file
-  has it. An anchor typed over a schema whose key has one is refused too. The error says that the text
-  cannot stand in the file, not which part of it. It bites whoever writes such YAML, which the Code
-  tab takes. A fix would give those blank lines to the schema in
-  `packages/web/src/manifest/places.ts`.
-- **A schema put back after its key left the draft goes at the file's end.** With `input` deleted in
-  the Code tab and Published's schema typed into the empty box, the file has the same content in
-  another order, so it stays in the draft. It bites whoever does that; reverting the task gives the
-  file back. A fix would put the key where Published has it.
-- **A missing schema cannot be added to every `task.yaml`.** Where the file ends in the marker `...`,
-  or its top-level keys are all indented, a schema typed into the empty box is refused, since its key
-  would go on a line of its own at the file's end. The error, "This cannot stand in task.yaml as it is
-  written.", blames the text typed, which is sound. It bites files written so; the Code tab takes the
-  change. A fix, in `packages/web/src/manifest/contract.ts`, would put the key after the last one, as
-  deep as that.
-- **A file typed back to Published's text can stay in the draft.** While Published's files cannot be
-  read, as while any published task is broken, the console has no text of Published's to compare with,
-  so a `task.yaml` edited then in the Limits or Contract panel
-  (`packages/web/src/task/manifest/file.tsx`), as any file in the Code tab, stays in the draft though
-  it is as published again. It bites until the file is changed and changed back once they are read
-  again; reverting the task takes it out. A fix would compare the draft's files with Published's once
-  those are read.
-- **A limit's note about the server can be out of date.** The Limits panel compares with the
-  server's settings as the console last read them (`packages/web/src/task/page.tsx`), and keeps those
-  when a later read fails. With the server's limit changed elsewhere and the read after it failed, the
-  note names the old limit, or stays away under a new, lower one. It bites until the settings are read
-  again. A fix would show no note while the last read of the settings failed.
-- **A panel's field that is disabled while it has the focus keeps its state.** The Limits panel keeps
-  its fields, and the Contract panel its box for the whole file, until a blur leaves them
-  (`packages/web/src/task/limits/panel.tsx`, `packages/web/src/task/contract/panel.tsx`), and a field
-  that is disabled while focused gets none. When the server stops keeping a draft while someone types
-  there, a file that parses stays shown as one disabled box, and a cleared limit's field stays, until
-  the tab is shown again. Nothing is written or lost. A fix would drop that state once the file's
-  draft is off.
-- **A tab before `#` at the end of a schema keeps it out of the Contract panel.** A schema whose last
-  line belongs to a text written with `|` and reads as a tab and a `#`, as `\t# value` does, is taken
-  for a comment after the schema (`packages/web/src/manifest/places.ts`), so the panel shows no boxes
-  and says to edit the file in the Code tab. A comment after a schema that begins with a tab is left
-  out of the box and stays when the schema is cut. A fix would tell a comment from a text's line by the
-  parsed document.
-- **The box for a whole `task.yaml` evens out line breaks.** The Contract panel's box for a file that
-  does not parse writes every line break as the file's first one
-  (`packages/web/src/task/contract/panel.tsx`), so a file that mixes them has more lines changed than
-  were typed in. It bites whoever repairs such a file there. A fix would keep the breaks of the lines
-  that were not typed in.
-- **A server without `--overlays` does not say that a schema breaks a rule.** It goes on listing
-  Published's tasks while the draft holds `type: strin`, so nothing stands under the Contract panel's
-  boxes and the page keeps every tab. It bites a server with drafts started so. A fix would have the
-  server check a draft it does not run.
-- **The line named for one indented too far differs from the server's.** For a `properties:` one space
-  deeper than the `type: object` above it, the Contract panel names its line, and the page's header
-  and the Code tab, which show the server's message, name the line above, where the YAML library sees
-  the fault begin. It bites whoever compares the two. A fix would choose the line in
-  `packages/catalog/src/manifest/yaml.ts` as `packages/web/src/manifest/document.ts` does.
-- **The forms change a `task.yaml` that the server refuses for a number that is not finite.** With
-  `tools: .inf` in the file, the Limits panel, the Contract panel and the description's field read and
-  change it, while the server's reader refuses it (`packages/catalog/src/manifest/yaml.ts`). Where the
-  server lists the draft's tasks, the task no longer loads once they have been read again: the
-  description has no field then, and the two panels go on changing the file, with the server's reason
-  under the Contract panel's boxes. A server with drafts and without `--overlays` goes on listing
-  Published's tasks, so there all three stay and nothing says why the file is refused. It bites
-  whoever types such a number in the Code tab. A fix would refuse it in
-  `packages/web/src/manifest/document.ts`.
-- **A task's page over a working tree reads every file twice.** It reads them for the task's
-  cases and again for the Limits and Contract panels each time the Overview tab is shown, though
-  there both are read-only. A commit's files are read once and shared; a working tree has no
-  commit to keep them by. It bites a large workspace served without `--ref`. A fix would hand
-  the panels what `packages/web/src/task/cases/use-cases.ts` has read. There, too, the first
-  showing of the Code tab after the Overview tab asks for the check twice for a task whose code
-  is not read for calls, such as a prompt task (`packages/web/src/task/reads.ts`).
-- **A grant the code calls can be removed while another task does not load.** The check stops at the
-  first directory that does not load and then names no calls, so on every other TypeScript task's
-  Overview tab nothing reads "Granted, never called" and every control can be used
-  (`packages/web/src/task/may-call/calls.ts`). A publish of a draft so changed is refused, and the
-  Code tab names the error once the other task loads. It bites until that is repaired. A fix would
-  have the server check the tasks that do load.
-- **The task's own box starts with a dash while the task does not load.** It has no kind then, so with
-  a file in the draft it reads "—, changed in draft" (`packages/web/src/task/overview.tsx`). A fix
-  would leave the dash out.
 - **The controls that remove grants are out of view in a narrow window.** The overview's columns have
   fixed least widths, so at 1,024 pixels the last one is cut off at its right edge, where the controls
   are, until the page is scrolled sideways. A fix would let the columns shrink or stack.
-- **A workflow whose task does not exist says that the task is granted no tools.** The page says "Does
-  not exist" in the task's box and "Nothing: it is granted no tools." beside it
-  (`packages/web/src/workflow/overview.tsx`), though nobody knows what it would call. A fix would say
-  nothing there.
-- **A grant can be removed after one failed check though the code calls it.** A check that fails as
-  a request leaves the controls usable, and they stay so while the next check, of a later text, is
-  being read (`packages/web/src/task/may-call/calls.ts`), so a call typed since is not seen in that
-  time. A publish checks again and is refused. A fix would have the checker say which text its
-  failure is for.
-- **A grant the check cannot trace reads "Granted, never called".** For code that calls a tool
-  by a computed name the server lists as never called each grant the code does not also call by
-  its name, and for a task whose own schemas cannot be turned into types it lists no calls at
-  all, so a grant the code calls can be removed (`packages/web/src/task/may-call/calls.ts`). The
-  check names the fault in the Code tab, and a publish is refused. A fix would say nothing of
-  the calls of a task with such a fault.
-- **A form's write replaces what another window stored in the same file.** A write that meets a
-  newer draft reads it and writes its own whole text of the file over it
-  (`packages/web/src/draft/request.ts`), as typing in the Code tab does, so a description saved in
-  one window is lost to a grant removed in another that had not read it. Other files of the draft
-  are kept. A fix would refuse the write when the file changed since the window read it.
-- **Some forms of `tools` are refused or lose a mark when a grant is removed.** An entry with a
-  comment between its keys that is indented no deeper than its dash, and the last grant under a
-  key written `? tools` (every grant there when the first dash is on the line of its `:`), are
-  refused and removed in the text. A comment under an entry that is indented with a tab after
-  its spaces stays, as do the empty lines that end a `|+` scalar; a byte order mark goes when
-  `tools` is the file's first key and loses its last grant
-  (`packages/web/src/manifest/grants.ts`). No other value of the file changes. A fix would take
-  the entry's extent from the parser's tokens.
 - **The two pickers of grants are cut off in a narrow window.** They are as wide as the overview's
   columns, which have fixed least widths, so at 1,024 pixels the filter and the Cancel button are
   partly out of view until the page is scrolled sideways. A fix would let the columns shrink or stack.
-- **A note about a grant never called can be out of date.** The Problems strip keeps the notes of
-  the last check while a newer one is read, as it keeps other problems, so right after a call is
-  typed the note still says the code never calls the grant
-  (`packages/web/src/task/code/problems.ts`). Right after a grant is removed, the note of the last
-  check stays and names it by its alias, since the file no longer gives the alias a target. A fix
-  would hold the notes back until the check of the text shown has answered.
-- **On a server run from a working tree, "May call" can show the grants of an older `task.yaml`.**
-  Such a server has no commit, so the file is read once for as long as the Overview tab stays mounted
-  (`packages/web/src/task/manifest/file.tsx`), and the column shows what that text binds
-  (`packages/web/src/task/page.tsx`). After **New workflow** and back, with the file changed on disk
-  meanwhile, the list of tasks is read again and the file is not, so the column shows the old grants
-  until the tab is left and shown again. Nothing can be written there, since a working tree keeps no
-  draft. A fix would read the file again when the page is shown again.
-- **"Grant to a task" can say "once you publish" of a file that is as published again.** Granting
-  again what the draft had removed can give Published's text, and the toast says that the grants are as
-  published again only when every file written is, and only when Published's files could be read
-  (`packages/web/src/task/grant-to-task/task-picker.tsx`). Of several tasks picked of which some are
-  as published again, and of any after a failed read, it says "They may call it once you publish."
-  After a failed read such a file also stays in the draft, equal to Published's. A fix would name the
-  tasks that are as published again apart from the others.
-- **Granting into an empty `tools` list that is not on the key's line moves a comment.** With
-  `tools:`, blank lines, and `[]` on a line of its own, the blank lines go and a comment beside the
-  `[]` moves up to the `tools:` line, behind one that is there
-  (`packages/web/src/manifest/new-grants.ts`). No value changes. A fix would replace the `[]` where
-  it stands.
-- **Some files that could take a grant send it to the Code tab.** `tools: ~` and `tools: null`, a
-  list whose last entry ends in a block scalar that keeps its final blank lines (`|+`, `>+`), a
-  scalar that begins with a tab, and a file that is empty, only comments, or ends in `...` are
-  refused, with "Grant in draft" off (`packages/web/src/manifest/new-grants.ts`). A fix would open
-  each of those forms.
-- **"Grant to a task" does not offer to read the files again.** When the read of Published's files
-  fails, the title of the button that is off says why, but they are read again only once no card is
-  picked and one is picked anew (`packages/web/src/task/grant-to-task/task-picker.tsx`). A fix would
-  say why in the picker, with **Try again**.
-- **A new workflow of a task in a set with a very long part starts in a folder the server refuses.**
-  It is filed in the first eight parts of the task's set
-  (`packages/web/src/workflow/config/drafts.ts`), and a part of a folder has at most 100 characters,
-  which a part of a task's name may exceed. The save is then refused until another folder is chosen.
-  A fix would leave such a workflow unsorted.
-- **A save that is applied after a restore ends in a conflict with itself, and no event lets the user
-  leave a conflict.** In `packages/web/src/draft/edits/reduce.ts` a save whose answer comes from
-  another restore epoch is not settled. The handshake then reads a draft that holds the same values,
-  and the state is a conflict between two equal values. The reducer has no event for "keep mine" or
-  "take the current one", so a conflict ends only if the server's draft changes again. No screen uses
-  the reducer yet. A fix would add those two events with the screen that shows a conflict, and take
-  equal values as no conflict.
-- **The reducer of a draft's edits leaves the repeat of an unanswered save to its caller.**
-  `canSubmit` in `packages/web/src/draft/edits/state.ts` covers new saves only. A save without an answer stays in `sent`, to be repeated under the same request ID, and so does one that was accepted while a handshake was needed. Nothing says that it must not be repeated during the handshake: the
-  caller has to look at `handshake` itself. No screen uses the reducer yet. A fix would give the
-  caller one answer for "may repeat".
-- **Autosave stays off for a text that the server refused because of the restore epoch.** In
-  `packages/web/src/draft/edits/reduce.ts` a refusal sets `refused` to the generation that was sent,
-  whatever its cause, and `canAutosave` in `state.ts` beside it is false for that generation. After
-  the handshake the text is still unsaved until the user saves by hand or types again. No screen uses
-  the reducer yet. A fix would clear `refused` when a handshake is adopted.
-- **A late answer from the epoch that a restore left costs one more handshake.** In
-  `packages/web/src/draft/edits/reduce.ts` a handshake counts only if no other history was seen since
-  it began, and an answer that nobody waits for is a read of the draft it carries. A read of the old
-  epoch that arrives late is such a history, and so is the late answer to an old save or to an earlier
-  handshake, so the handshake is asked for again though nothing changed. It delays sending and loses
-  nothing. A fix would ignore a history that was already left.
-- **Two tasks of one name give two identical options in the field that links to a task.**
-  `packages/web/src/task/fields/link-field.tsx` labels each option with the task's name. The selection
-  is by ID and stays right, but the user cannot tell the options apart. An empty list of targets, as
-  while they load, also reads as "no longer exists" for the selected task. No screen uses the field
-  yet. A fix would add the directory of a task to its label and take a state for "not loaded".
 - **The token table of a call gives part sums as if a count that was not reported were zero.**
-  `tokenRows` in `packages/web/src/run/call-code.ts` adds the tokens read from and written to the
-  cache, and takes the reasoning from the output, with zero for a count that the report left out. A
-  report of only `cacheRead: 7` and `output: 9` reads "Cached input 7" and "Answer 9" though the cache
-  writes and the reasoning are unknown, and one of `output: 2` with `reasoning: 9` reads "Answer -7".
-  The heading says "Tokens (incomplete)" then, and the total is the reported one. The run screen and
-  the view of a recorded run (`packages/web/src/run/evidence/tree.tsx`) both show it. A fix would show
-  a dash for a sum with a part missing.
-- **The view of a recorded run shows a recorded `-0` as `0`.** `InvocationView` in
-  `packages/web/src/run/evidence/tree.tsx` takes the input and output of a call as parsed values and
-  prints them through `JsonBlock`, which writes both zeros alike, as the other screens do. Under
-  "Conflicting answers" in `packages/web/src/run/evidence/coverage.tsx` the answers `{ "f": -0 }` and
-  `{ "f": 0 }` look the same for that reason. The exact input of a call in that panel is the recorded
-  text and keeps the sign. No screen uses these views yet. A fix would take the recorded text there
-  too.
-- **A publication receipt that is newer than the heads shown with it reads falsely.** `completedLines`
-  in `packages/web/src/review/saved/receipt.tsx` compares the receipt with the heads it is given: with
-  a receipt that made Live a44 and heads still at a40 the page reads "published d41 as Live a44" and
-  then "Live is now a40". If such a receipt is of another review, `standing.ts` beside it still offers
-  Publish for this one, since it looks only at the heads. The server's answer with a receipt carries
-  its own heads, so this needs a screen that passes older ones; none uses the view yet. A fix would
-  take the heads from the answer that brought the receipt.
+  `tokenRows` in `packages/web/src/run/call-code.ts` adds the tokens read from and written to the cache,
+  and takes the reasoning from the output, with zero for a count that the report left out. A report of
+  only `cacheRead: 7` and `output: 9` reads "Cached input 7" and "Answer 9" though the cache writes and
+  the reasoning are unknown, and one of `output: 2` with `reasoning: 9` reads "Answer -7". The heading
+  says "Tokens (incomplete)" then, and the total is the reported one. A fix would show a dash for a sum
+  with a part missing.
+- **The page of a run shows a recorded `-0` as `0`.** The input and output of a call are printed as
+  parsed values (`JsonBlock` in `packages/web/src/code/blocks.tsx`), which writes both zeros alike, as
+  the other screens do. Two answers that differ in this alone look the same. A fix would show the
+  recorded text.
 - **An offer of a model request with an empty cost shows no cost.** `offerRows` in
   `packages/web/src/review/saved/model-consent.tsx` says "Unknown, which does not mean free" only for
   a cost that is absent, so an empty text is shown as a blank, which reads as free. An offer without
   one of its two allowances throws while it renders. No screen uses the view yet. A fix would treat an
   empty cost as an unknown one and give the allowances a default wording.
-- **The headings of a recorded run do not name its calls.** In
-  `packages/web/src/run/evidence/tree.tsx` and `coverage.tsx` the name of a call is a `span`, while
-  "Input", "Output" and "Exact input" are headings of one level. Going by heading gives "Input,
-  Output, Input, Output" without whose, and a nested call stands at the level of its caller. No screen
-  uses these views yet. A fix would make the name of a call a heading whose level follows its depth.
+- **Saving all that is typed can have to be asked for twice.** `flush` in
+  `packages/web/src/saved/pending.ts` stops where the last read of the workspace failed, without trying
+  it again. What is typed stays typed. A fix would call `refreshWorkspace` in `isDraftShown`.
+- **A tool that is chosen from a connection can be linked to another one.** An edit chooses it by the
+  name of the connection, and the save tells the server what each task was called and not what each
+  connection was (`saveEdits` in `packages/web/src/saved/command.ts`). It takes a connection that is
+  renamed or deleted and another that is given its name, between the choice and the save. The review
+  shows the connection. A fix would have the request list the connections by ID too.
+- **The edit of a case is stored although its task was changed meanwhile.** `saveEdits` lists the
+  version of a task only for a case that is new or moved. The run of the case shows that it does not
+  fit. A fix would list it for each case that is edited.
+- **A task that was typed before a restore can be saved after it.** The names that no task may have are
+  looked at by the server as they are then, and a new task has no version that would be another
+  (`packages/web/src/saved/command.ts`). It is in the Draft alone. A fix would drop what is typed when
+  the workspace tells of another history.
+- **A command whose end is not known is forgotten when the page is loaded again.** Its request is held
+  in memory alone, as it can have a secret in it (`packages/web/src/saved/command.ts`). Whether it was
+  carried out shows only in what it changed. A fix would keep its ID, which is enough to look it up.
+- **A change can wait for minutes without saying why.** Each request may take as long as the server and
+  what is between let it, and is looked up and sent again three times before its end counts as not
+  known, so a server that hangs keeps a button at "sending" for about eight minutes. A change of the
+  settings also waits for an earlier one of the same kind
+  (`packages/web/src/workflows/change/entry.ts`), and does not say so. A fix would end a request after a
+  time of its own.
+- **The first change of the settings after each start of the server is refused.** The page holds the
+  generation of the server that it read last, and reads it again only for a refusal or on a screen that
+  shows settings (`changeSettings` in `packages/web/src/saved/command.ts`). The second try works. A fix
+  would read the settings before each change and compare what it rests on.
+- **Ask again sends the whole request, its secret included, to whatever answers at the address by
+  then.** `recover` in `packages/web/src/saved/command.ts` does not compare the installation first.
+  Another installation refuses the request, but has received it. It takes two installations that change
+  places behind one name while a change is not settled. A fix would read the workspace first and give up
+  if it is another.
+- **The console cannot save anything over plain `http`, but on `localhost`.** Each command needs
+  `crypto.randomUUID`, which a browser offers only in a secure context. It fails as a command that could
+  not be sent. A fix would make the ID from `crypto.getRandomValues`, which has no such limit.
+- **A secret that another window has set can be overwritten unnoticed.** The form of a connection sends
+  a typed secret without a version to compare (`packages/web/src/connections/drawer/save.ts`), and a
+  connection that begins to share the secret between two tries is not told of before the second. A fix
+  would have the server take the generation of the secret with the change.
+- **The form of a connection does not always say whose account a shared secret is for.** Two connections
+  can name one secret with two accounts, and the form shows the account of its own. A fix would name the
+  connections that share it beside the field.
+- **A connection that was added, but whose answer was lost and given up, is told as a name that is
+  taken.** The next try finds the connection that the first one made. Its page shows that it is the one.
+  A fix would compare the two and say that it was saved.
+- **A connection whose tools were never listed does not say why.** Its page says only that there are
+  none yet (`packages/web/src/connections/page/tools.tsx`). The log of the server has the reason. A fix
+  would have the API tell it.
+- **The question before a workflow goes live tells what was so when it was asked.** A publication or a
+  restore meanwhile can change what its tasks do, and the text stays
+  (`packages/web/src/workflows/live/switch.tsx`). The workflow itself is compared again before it is
+  switched. A fix would ask anew once the live version is another.
+- **A run that is started by hand is of the workflow as it is when the server takes it.** The request
+  names the workflow alone. The console reads the settings again and names no task if they differ, but
+  one that was changed and changed back in between is told with the wrong task
+  (`packages/web/src/workflows/live/run-once.tsx`). The page of the run tells which it was. A fix would
+  have the request name what the workflow was seen to do.
+- **A deletion whose end is not known is settled only where it was asked for.** Somebody who left the
+  page of the workflow or the connection hears of it only when that page is opened again. The lists show
+  what is there. A fix would tell it in a toast on any page.
+- **Try again for the tasks does nothing while the workspace was never read.** The reads of the members
+  wait for the workspace (`packages/web/src/saved/followed.ts`), which is read again within five seconds
+  by itself. A fix would have the button read both.
+- **An interrupted look at older runs is still told as going on.** `follow` in
+  `packages/web/src/runs/reader.ts` ends the look, and the note "Looking at older runs…" stays until the
+  next read ends, some seconds later. It takes leaving the list during the look and coming back. A fix
+  would publish what was found when the look ends.
+- **A cancelled run does not say when it began.** The server tells no time for it once its turn was
+  taken back, so its page and its row have a dash (`packages/web/src/runs/words.ts`). A fix would keep
+  the time in the admission.
+- **The page of a run is not read again once the run has ended.** One that is open through a restore
+  stays as it was, and so does one that was cancelled while its last calls were still being written.
+  Loading the page again shows what there is. A fix would read it once more when the workspace tells of
+  another history.
+- **A publication that was given up can be carried out without anybody being told.** Its answer can come
+  after another review was opened (`packages/web/src/review/opened/store.ts`). The version menu shows
+  what is live. A fix would compare the live version with the review that was given up.
+- **The review of a publication takes a change that was typed back for a change.**
+  `packages/web/src/review/to-accept.tsx` shows what the server compares, which is versions and not
+  their content, and shows `-0` as `0`. A fix would have the server leave out a member whose content is
+  the same.
+- **A restore between a lost answer and its lookup is told as a refusal.** Only the reasons
+  `installation` and `restore_epoch` of a repeated request say that nothing is known
+  (`packages/web/src/saved/command.ts`), and a lookup of a request from before the restore can end in
+  another one. A fix would compare the history that the command was sent to.
+- **What was typed for a task that is chosen no more can be out of reach.** The form of a workflow keeps
+  the input for each task and the settings for each source, but its select offers a task that is not
+  published, or does not fit, only while it is chosen (`taskOptions` in
+  `packages/web/src/workflow/config/schema.ts`). After another is chosen there is no way back but to
+  load the server's version. A fix would offer each task that something was typed for.
+- **An edit elsewhere that changes only the order of keys, or `-0` to `0`, is overwritten unnoticed.**
+  The form of a workflow compares what it was opened with and what is stored by value
+  (`packages/web/src/workflow/config/conflict.ts`). Neither changes what a run gets, but for a task that
+  looks at the order. A fix would compare the text.
+- **A source that calls a broken task is told at "Task it starts".** The refusal names the broken task
+  and not which of the two tasks reaches it, and the form of a workflow puts it at the first. A fix
+  would have the refusal name the path.
+- **A time zone that the browser does not know cannot be saved.** The form of a workflow asks the
+  browser first (`packages/web/src/workflow/config/save.ts`), whose list can be older than the server's.
+  A fix would leave it to the server, whose refusal would have to name the field.
+- **A lost save that is carried out late can replace the text typed back over it.** The request of a
+  save hangs, its lookups fail, the text is typed back and the save is left. What is sent then changes
+  nothing, so the draft keeps its version (`packages/server/src/saved/save/commit.ts`), and if the first
+  request is carried out after that, its version still fits. The page shows its text with the next read
+  and asks nothing. A fix would let a save name the request that it takes the place of.
+- **A toast can say that a grant was made that was removed before it was saved.** While the save of
+  another task is under way, a grant that is added and removed again ends with nothing to save, and both
+  toasts are shown (`packages/web/src/draft/saver.ts`). The boxes show what is granted. A fix would tell
+  a save that had nothing to send from one that was made.
+- **The saved check of a draft can count as current though a name became ambiguous.** The server holds
+  it to the draft and the settings that it was made for (`GET /v2/checks/draft`), and a connection that
+  is added later can give a grant two meanings. The review checks it anew. A fix would hold the check to
+  the names that it used.
+- **The editor marks the place of an error without its code.** The strip under the editor has the code
+  and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
+  text.
 
 ## Build
 
@@ -2554,8 +2364,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   leaves the shared worker closed, which fails the files that follow. That a close ends a pause is
   shown for the same pause in `journal/saved-steps.test.ts`. A fix would hold a long pause open
   across the close, count the queries after the library's error, and launch again in a `finally`.
-- **One failed test of a durable close fails the tests after it.** The durable tests of one process share
-  its one library. Those that close it and launch it again, such as in
+- **One failed test of a durable close fails the tests after it.** The durable tests of one process
+  share its one library. Those that close it and launch it again, such as in
   `packages/server/test/durable/prompt-close.test.ts` and
   `packages/server/test/durable/host/shutdown.test.ts`, do not launch it when an assertion fails in
   between. The later tests then fail with "The durable runs are closed", so only the first failure says
@@ -2589,17 +2399,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   that strip had. A fix would move those decisions into functions without a view and test them.
 - **Some request details of the console have no test.** The cursor of a task's history pages
   (`packages/web/src/task/history/use-pages.ts`), the commit of a commit's files
-  (`packages/web/src/task/history/commit-files.ts`), the limit of a workflow's live runs
-  (`packages/web/src/workflows/use-live.ts`) and the overlay sent with a check
+  (`packages/web/src/task/history/commit-files.ts`), and the overlay sent with a check
   (`packages/web/src/draft/check.ts`). The tests of those screens replace the request.
-- **Some paths of a task's grants in the console have no test.** Which list a task keeps its grants
-  from when the draft deletes its `task.yaml` or the text cannot be read, Published's or the working
-  one, in `packages/web/src/task/drafted-grants.ts`; a `with` that is empty or a text in
-  `packages/web/src/manifest/new-grants.ts`; the toast of "Grant a tool" for two names
-  that end alike (`packages/web/src/task/grant-tool/grant.ts`); a namespace made of a name with
-  characters outside the first 65,536 (`packages/web/src/task/grant-tool/namespace.ts`); and a copy
-  and a task of one name as two pages of a new workflow (`packages/web/src/workflow/config/drafts.ts`).
-  A change to one of those passes the suite.
 - **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
   the focus goes and how the hooks are wired to the stores are not covered; the tests call the
   functions beneath. A fix would add a DOM environment for `packages/web/test`.
@@ -2773,17 +2574,15 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   saved version of a task requires. No test requires the restore epoch to be decimal
   text. A route that needs one of these has to define it first. A fix would add each pair with the
   route that answers it.
-- **No test renders the three field components of a task.** The tests of
-  `packages/web/src/task/fields/` cover `link.ts` and `text.ts`. `link-field.tsx`, `text-field.tsx`
-  and `versions.tsx` are rendered by none, so a component that passed the wrong text to
-  `fromTextArea`, or the problems of the wrong field to `aria-describedby`, would pass. A test that
-  imports a `.tsx` file fails the root type check, which sets no `jsx` option. A fix would set it and
-  render the components with `react-dom/server`.
-- **Two guards of the reducer of a draft's edits are held by no test.** In
-  `packages/web/src/draft/edits/reduce.ts` every test passes without the comparison of generations in
-  `answersSent`, which matters only if a request ID repeats, and without the `structuredClone` of the
-  values that are sent, which matters only if a caller changes values in place. The rules of the handshake are tested by fixed sequences alone, and a reducer that drops a `saved` nobody waits for during a handshake passes them. A fix would add a case for each guard and a test of
-  random sequences against a model.
+- **No test renders the two field components of a task.** The tests of `packages/web/src/task/fields/`
+  cover `text.ts` alone. `text-field.tsx` and `versions.tsx` are rendered by none, so a component that
+  passed the wrong text to `fromTextArea`, or the problems of the wrong field to `aria-describedby`,
+  would pass. A test that imports a `.tsx` file fails the root type check, which sets no `jsx` option. A
+  fix would set it and render the components with `react-dom/server`.
+- **One guard of the reducer of a draft's edits is held by no test.** In
+  `packages/web/src/draft/edits/reduce.ts` every test passes without the `structuredClone` of the values
+  that are sent, which matters only if a caller changes values in place. A fix would add a case that
+  does.
 - **The ticket test of the HTTP driver does not check the body that is sent.**
   `packages/driver-http/test/task-call.test.ts` compares the method and the URL of what its server
   received. A driver that sent `{}` instead of the ticket passes every test of that file; "sends a
@@ -2798,16 +2597,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   credential in its recorded input passes, since `toMatchObject` with `input: {}` accepts more keys.
   No such fault exists today. A fix would search the requests and the records before each comparison,
   and compare the refused input exactly.
-- **The views of a saved review and of a recorded run pass ten faults.** Each of these builds and
-  passes every test under `packages/web/test/review/saved/` and `packages/web/test/run/evidence/`: the
-  verdict of the coverage worked out from the calls instead of taken from the server; Publish offered
-  while the check is under way (`standing.ts`); a second button beside a pending receipt; Cancel of
-  the model consent giving consent, since no test presses a button; a completed receipt of another
-  review not blocking this one; the retries of a call not shown; "The run asked no model." not shown;
-  an error reply in a turn called a reply; a missing total of a run shown as zero, since the
-  expression in `tree.test.ts` reaches the total of a call; and spaces in a recorded input collapsed,
-  since `test/support/markup.ts` collapses them too. The code is right in each. A fix would be the
-  tests of the screen that first uses these views, with one case for each.
 - **A commit that failed but is reported as done passes the test of a loss during the commit.** "is
   whole or absent for the next owner from its first read, when lost during the commit" in
   `packages/server/test/durable/admission/lock-loss.test.ts` compares what is stored with the outcome,
