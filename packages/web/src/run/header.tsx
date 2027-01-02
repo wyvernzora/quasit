@@ -30,7 +30,7 @@ async function rerunAndOpen(runId: string, repeat: Repeat) {
 
 /** By the ID of the task where it is known, which a task keeps when it is renamed. */
 function OpenTask({ told: { run, selection } }: Pick<Props, "told">) {
-  const address = selection.state === "proven" ? selection.rootTaskId : run.task;
+  const address = selection.state === "proven" ? selection.rootTaskId : (run.taskId ?? run.task);
   return (
     <ConsoleButton
       disabled={address === undefined}

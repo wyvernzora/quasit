@@ -282,12 +282,12 @@ The runs screen, `#runs`, only reads: opening a run never runs anything. It goes
 on it.
 
 The filters, **Workflow** (each workflow of the live settings by name), **Task** (each live task),
-**Status** and **Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent to
-`GET /v2/runs` as `workflow`, `task`, `status`, `test` and `origin`; By hand is `origin=request` with
-`test=false`. A run is found by the name that its task had when the run was queued. The address
-`#runs?workflow=<id>` sets the Workflow filter alone, and `#runs?status=<status>` the Status filter,
-one or both; changing a filter leaves that address. A name or an ID that is not live any more stays
-among the choices while it is the one chosen.
+**Status** and **Started by** (**Anything**, **Not tests**, **Tests only**, **By hand**), are sent
+to `GET /v2/runs` as `workflow`, `taskId`, `status`, `test` and `origin`; By hand is
+`origin=request` with `test=false`. The address `#runs?workflow=<id>` sets the Workflow filter
+alone, and `#runs?status=<status>` the Status filter, one or both; changing a filter leaves that
+address. A name or an ID that is not live any more stays among the choices while it is the one
+chosen.
 
 **Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
 first eight characters linking to its page with the full ID as the tooltip, the task's last segment

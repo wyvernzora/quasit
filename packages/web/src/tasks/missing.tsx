@@ -33,6 +33,6 @@ function missingText(address: string, taskId: string, live: string | undefined) 
     return "The draft deletes the task " + live + ". ";
   }
   return taskId === address
-    ? "The draft has no task named " + address + ". "
+    ? "The draft has no task with the name or the ID " + address + ". "
     : "The task " + address + " was deleted. ";
 }

@@ -2,13 +2,17 @@ import type { RunFilters, StartedBy } from "./query.js";
 import { filterStatuses, statusLook } from "./status.js";
 import { Field } from "./filter-field.js";
 
+interface Choice {
+  readonly id: string;
+  readonly name: string;
+}
+
 interface Props {
   readonly filters: RunFilters;
   readonly onChange: (change: Partial<RunFilters>) => void;
-  /** The workflows to choose from, by ID and name. */
-  readonly workflows: readonly { readonly id: string; readonly name: string }[];
-  /** The tasks to choose from by name, or none when the list is locked to one task. */
-  readonly tasks?: readonly string[];
+  readonly workflows: readonly Choice[];
+  /** None when the list is locked to one task. */
+  readonly tasks?: readonly Choice[];
 }
 
 const startedBy: readonly (readonly [StartedBy, string])[] = [
@@ -18,13 +22,13 @@ const startedBy: readonly (readonly [StartedBy, string])[] = [
   ["hand", "By hand"],
 ];
 
-function taskField(value: string, tasks: readonly string[], onChange: Props["onChange"]) {
+function taskField(value: string, tasks: readonly Choice[], onChange: Props["onChange"]) {
   return (
     <Field
       label="Task"
       name="task"
       value={value}
-      options={[["", "Any task"], ...tasks.map(name => [name, name] as const)]}
+      options={[["", "Any task"], ...tasks.map(({ id, name }) => [id, name] as const)]}
       onChange={task => {
         onChange({ task });
       }}

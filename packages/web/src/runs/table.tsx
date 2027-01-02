@@ -22,8 +22,9 @@ const columns = [
 /** Words that lead somewhere as a link, or as plain text. */
 const wordsText = ({ text, href }: Words) => (href === undefined ? text : <TextLink href={href}>{text}</TextLink>);
 
-const taskLink = (task: string) => (
-  <TextLink href={taskHash(task)} title={task}>
+/** By the ID of the task, which it keeps when it is renamed. */
+const taskLink = (task: string, taskId = task) => (
+  <TextLink href={taskHash(taskId)} title={task}>
     {shortName(task)}
   </TextLink>
 );
@@ -39,7 +40,7 @@ function runRow(run: SavedRun, now: number) {
           {shortRun(run.runId)}
         </TextLink>
       </Cell>
-      <Cell>{run.task === undefined ? notKnown : taskLink(run.task)}</Cell>
+      <Cell>{run.task === undefined ? notKnown : taskLink(run.task, run.taskId)}</Cell>
       <Cell>{wordsText(startedBy(run))}</Cell>
       <Cell>{startText(run, now)}</Cell>
       <Cell>{tookText(run, now)}</Cell>

@@ -4,7 +4,7 @@ import type { ListSavedRunsParams, SavedRun } from "@quasit/api/internal";
 /** Who started the runs a list shows: anything, anything but tests, only tests, or a person by hand. */
 export type StartedBy = "all" | "notest" | "test" | "hand";
 
-/** What a run list is narrowed to: a workflow's ID, a task's name and a status, "" for any, and who started it. */
+/** What a run list is narrowed to: a workflow's ID, a task's ID and a status, "" for any, and who started it. */
 export interface RunFilters {
   readonly workflow: string;
   readonly task: string;
@@ -19,7 +19,7 @@ export type Period = ReadRunStatsWindow;
 
 /** What narrows a list and its figures. "By hand" is a request that is not a test, which the server tells by both. */
 const narrowed = ({ task, workflow, startedBy }: RunFilters) => ({
-  ...(task && { task }),
+  ...(task && { taskId: task }),
   ...(workflow && { workflow }),
   ...(startedBy !== "all" && { test: startedBy === "test" ? ("true" as const) : ("false" as const) }),
   ...(startedBy === "hand" && { origin: "request" as const }),

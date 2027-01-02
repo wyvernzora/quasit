@@ -36,12 +36,14 @@ function useRunFilters(workflow: string | undefined, status: Props["status"]) {
   return { filters, change };
 }
 
-/** What the filters offer to choose from: the live tasks by name, and the workflows of the live settings. */
+/** What the filters offer to choose from: the live tasks, and the workflows of the live settings. */
 function useFilterChoices() {
   const tasks = live.useSnapshot().value?.tasks.values() ?? [];
   const workflows = settings.useSnapshot().value?.workflows ?? [];
   return {
-    tasks: [...tasks].map(({ name }) => name).toSorted(),
+    tasks: [...tasks]
+      .map(({ taskId, name }) => ({ id: taskId, name }))
+      .toSorted((one, other) => (one.name < other.name ? -1 : 1)),
     workflows: workflows.map(({ workflowId, name }) => ({ id: workflowId, name })),
   };
 }

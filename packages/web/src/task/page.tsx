@@ -10,7 +10,7 @@ import { sessionOf } from "../draft/session.js";
 import { type Route, tabHash, type TaskTab } from "../routes/hashes.js";
 import { anyRun, type RunFilters } from "../runs/query.js";
 import { listRefreshMs, taskRunCount, useRunList } from "../runs/use-list.js";
-import { type Members, taskAt } from "../saved/members.js";
+import type { Members } from "../saved/members.js";
 import { settings } from "../saved/settings.js";
 import type { Settings } from "../settings/document.js";
 import { type TaskEntry, taskRow } from "../tasks/entries.js";
@@ -46,8 +46,7 @@ interface Props {
 export function TaskPage({ task, listed, published, at, active }: Props) {
   const tab = shownTab(at);
   const view = useTaskView({ task, listed, published });
-  // The name that the runs have: the live one, which a rename in the draft does not change yet.
-  const runs = usePageRuns(taskAt(task.taskId, published)?.name ?? task.name, active, tab === "runs");
+  const runs = usePageRuns(task.taskId, active, tab === "runs");
   const started = settings.useSnapshot().value;
   const workflows = started && workflowsOf(task.taskId, started.workflows).length;
   const goTo = (next: string) => {
