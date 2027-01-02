@@ -1,4 +1,3 @@
-import { badgeText } from "../notifications/attention.js";
 import { cn } from "../components/ui/utils.js";
 import { useStored } from "../reads/hooks.js";
 import { Icon } from "../controls/icon.js";
@@ -35,19 +34,13 @@ const mark = (
   </svg>
 );
 
-interface Props {
-  readonly view: Route["view"];
-  /** How many problems the server reports, which the Notifications entry counts with the failed runs. */
-  readonly problems: number;
-}
-
 /**
  * The console's sections, dark in either colour scheme. Each is a link to its address, so it can also open in a new
  * tab, and the one in view is marked as the current page. It folds to its icons, and stays folded across a reload.
  */
-export function ConsoleSidebar({ view, problems }: Props) {
+export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
   const [folded, setFolded] = useStored("quasit.sidebar.folded", false, isBoolean);
-  const badge = badgeText(useAttentionCount(problems));
+  const attention = useAttentionCount();
   return (
     <nav
       aria-label="Console"
@@ -60,27 +53,25 @@ export function ConsoleSidebar({ view, problems }: Props) {
         {mark}
         {!folded && <span className="text-[18px] font-bold tracking-[-0.01em]">Quasit</span>}
       </div>
-      {sections.map(section => sectionLink(section, { view, folded, badge }))}
+      {sections.map(section =>
+        sectionLink(section, { view, folded, count: section.view === "notifications" ? attention : 0 }),
+      )}
       <div className="flex-1" />
       {foldToggle(folded, setFolded)}
     </nav>
   );
 }
 
-/** A section's link, marked while in view, folded to its icon, Notifications with its badge. */
+/** A section's link, marked while in view, folded to its icon, with the count of what needs attention there if there is any. */
 function sectionLink(
   { view: section, label, icon }: Section,
-  {
-    view,
-    folded,
-    badge,
-  }: { readonly view: Route["view"]; readonly folded: boolean; readonly badge: string | undefined },
+  { view, folded, count }: { readonly view: Route["view"]; readonly folded: boolean; readonly count: number },
 ) {
   return (
     <a
       key={section}
       href={"#" + section}
-      aria-label={label}
+      aria-label={label + (count > 0 ? " " + String(count) : "")}
       aria-current={section === view ? "page" : undefined}
       className={cn(
         row,
@@ -89,9 +80,9 @@ function sectionLink(
     >
       <Icon name={icon} />
       {!folded && <span>{label}</span>}
-      {!folded && section === "notifications" && badge !== undefined && (
+      {!folded && count > 0 && (
         <span className="ml-auto rounded-[9px] bg-sidebar-primary px-[7px] py-px text-[11.5px] text-sidebar-primary-foreground">
-          {badge}
+          {count}
         </span>
       )}
     </a>

@@ -8,14 +8,13 @@ import { TextLink } from "../controls/text-link.js";
 
 import { chipText, type Show, showChoices } from "./words.js";
 import type { AttentionRow } from "./rows.js";
-import { cappedWords } from "./attention.js";
 
 interface Props {
   readonly rows: readonly AttentionRow[];
   /** What the panel says with no row. */
   readonly empty: string;
-  /** Whether older failed runs of today may have been left out. */
-  readonly capped: boolean;
+  /** Whether there can be older failed runs of today than those listed. */
+  readonly canMiss: boolean;
 }
 
 const line = "border-t border-hairline px-4";
@@ -49,20 +48,21 @@ function Row({ row }: { readonly row: AttentionRow }) {
   return (
     <div
       className={
-        line + " grid grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] items-center gap-3.5 py-2.5"
+        line +
+        " grid grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] items-center gap-3.5 py-2.5 wrap-anywhere"
       }
     >
       <span className={"inline-flex items-center gap-1.5 font-semibold " + (row.problem ? "text-warn" : "text-bad")}>
         <Icon name={row.problem ? "broken" : "failed"} />
         {row.kind}
       </span>
-      <strong className="min-w-0 truncate">{row.subject}</strong>
-      <span className="min-w-0 break-words text-[#2a3038] dark:text-ink-2">{row.detail}</span>
+      <strong>{row.subject}</strong>
+      <span className="text-[#2a3038] dark:text-ink-2">{row.detail}</span>
       <span className="text-[12.5px] text-muted-foreground">{row.when}</span>
       {open && (
         <ConsoleButton
           small
-          className="justify-self-end"
+          className="shrink justify-self-end py-1 whitespace-normal"
           onClick={() => {
             location.hash = open.href;
           }}
@@ -75,24 +75,25 @@ function Row({ row }: { readonly row: AttentionRow }) {
 }
 
 /** The panel of what needs attention: its count in a chip, one row each, or what it says with none. */
-export function AttentionPanel({ rows, empty, capped: more }: Props) {
+export function AttentionPanel({ rows, empty, canMiss }: Props) {
   return (
     <Panel aria-labelledby="needs-attention" className="gap-0 p-0">
       <div className="flex items-center gap-2.5 px-4 py-3">
         <PanelTitle id="needs-attention">Needs attention</PanelTitle>
-        <Chip tone={rows.length ? "warn" : "mute"} icon={rows.length ? "broken" : "ok"}>
-          {chipText(rows)}
-        </Chip>
+        {(rows.length > 0 || !canMiss) && (
+          <Chip tone={rows.length ? "warn" : "mute"} icon={rows.length ? "broken" : "ok"}>
+            {chipText(rows)}
+          </Chip>
+        )}
       </div>
-      {rows.length === 0 && <p className={line + " pt-3 pb-3.5 text-ink-2"}>{empty}</p>}
+      {rows.length === 0 && !canMiss && <p className={line + " pt-3 pb-3.5 text-ink-2"}>{empty}</p>}
       {rows.map(row => (
         <Row key={row.key} row={row} />
       ))}
-      {more && (
+      {canMiss && (
         <p className={line + " pt-3 pb-3.5 text-ink-2"}>
-          {cappedWords.before}
-          <TextLink href={statusHash("failed")}>{cappedWords.link}</TextLink>
-          {cappedWords.after}
+          Not all runs of today were looked at, so older <TextLink href={statusHash("failed")}>failed runs</TextLink>{" "}
+          can be missing here.
         </p>
       )}
     </Panel>

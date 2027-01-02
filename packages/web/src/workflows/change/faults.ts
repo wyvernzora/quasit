@@ -76,12 +76,6 @@ export interface Fault extends Partial<Omit<Rejection, "code">> {
 export const sentence = (code: string, name = "It", tool = "a tool") =>
   (sentences[code] ?? "The server refused this: " + code).replace("{tool}", tool).replace("{}", name);
 
-/** One reason in words. `nameOf` tells what an ID is called, if the sentence is to name it. */
-export const reasonText = (
-  { code, id, tool }: Pick<Rejection, "code" | "id" | "tool">,
-  nameOf: (id: string) => string | undefined,
-) => sentence(code, id === undefined ? undefined : nameOf(id), tool);
-
 /** What a live task, a workflow or a connection is called, by its ID. */
 export function liveName(id: string) {
   const { workflows = [], connections = [] } = settings.snapshot().value ?? {};
@@ -101,7 +95,7 @@ export function faultsOf(error: unknown, nameOf = liveName): readonly Fault[] {
   if (found) {
     return found.map(one => {
       const broken = one.workflowId == null ? undefined : nameOf(one.workflowId);
-      const text = reasonText(one, nameOf);
+      const text = sentence(one.code, one.id === undefined ? undefined : nameOf(one.id), one.tool);
       return { ...one, text: (broken === undefined ? "" : broken + ": ") + text };
     });
   }

@@ -1,79 +1,65 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { Page, PageHeader } from "../controls/page-header.js";
-import type { WorkflowsState } from "../settings/workflows-state.js";
 import { useSay } from "../controls/toast.js";
+import { standingText } from "../run/notices.js";
 
+import { canMissRuns } from "./attention.js";
+import { readingText } from "./details.js";
 import { AttentionPanel, ShowFilter } from "./panel.js";
-import { emptyText, panelDrawn, readState, type Show, shownRows } from "./words.js";
-import { type Attention, unseen } from "./store.js";
-import { problemRow, runRow } from "./rows.js";
-import { capped } from "./attention.js";
-import { failedRunsRead, markButton, settingsRead } from "./reads.js";
-import { attention, useAttention, useDetails } from "./use-attention.js";
+import { markButton, useReads } from "./reads.js";
+import { runRow } from "./rows.js";
+import { details, endedRuns, notices, useProblems, useUnseenRuns, workflowStates } from "./use-attention.js";
+import { emptyText, panelDrawn, type Show } from "./words.js";
 
-interface Props {
-  readonly show: Show;
-  /** The settings answer the header holds, whose problems the screen lists. */
-  readonly settings: WorkflowsState;
+/** Opening the screen reads at once what is else read each minute. */
+function readNow() {
+  for (const { refresh } of [endedRuns, workflowStates, notices]) {
+    refresh();
+  }
 }
 
 /**
- * What needs attention: today's failed runs not marked as seen, then the server's problems, narrowed by the Show filter,
- * which the address holds. A failed run's detail is read from its trace for the rows drawn.
+ * What needs attention: today's failed runs not marked as seen, then the problems, narrowed by the Show filter, which
+ * the address holds. How a run failed is read from its calls for the rows drawn, where the list does not tell it.
  */
-export function NotificationsView({ show, settings }: Props) {
+export function NotificationsView({ show }: { readonly show: Show }) {
   const say = useSay();
-  const failed = useAttention();
-  const details = useDetails();
-  // Opening the screen reads the failed runs at once.
-  useEffect(attention.read, []);
-  const listed = unseen(failed);
-  const drawn = show === "problems" ? [] : listed;
+  const unseen = useUnseenRuns();
+  const problems = useProblems();
+  const ended = endedRuns.useSnapshot().value;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const read = details.useSnapshot();
+  useEffect(readNow, []);
+  const drawn = show === "problems" ? [] : unseen;
   const now = Date.now();
-  const runs = drawn.map(run => runRow(run, details.detail(run.runId), now));
-  const problems = problemRows(show, settings);
-  const reads = shownReads(show, failed, settings);
-  const rows = shownRows(show, runs, problems);
-  const ready = panelDrawn(reads, rows.length);
+  const runs = drawn.map(run => runRow(run, standingText(run) ?? read.get(run.runId) ?? readingText, now));
+  const reads = useReads(show);
+  const rows = [...runs, ...(show === "failed" ? [] : problems)];
+  const ready = panelDrawn(
+    reads.map(({ state }) => state),
+    rows.length,
+  );
   // Only the rows of a panel that is drawn are read, and none once the screen is left.
   useEffect(() => {
-    details.want(ready ? drawn.map(run => run.runId) : []);
+    details.want(ready ? drawn.filter(run => standingText(run) === undefined).map(({ runId }) => runId) : []);
     return () => {
       details.want([]);
     };
   });
-  const mark = ready && listed.length > 0 && markButton(say);
+  const canMiss = show !== "problems" && ended !== undefined && canMissRuns(ended);
   return (
     <Page label="Notifications">
-      <PageHeader title="Notifications" actions={mark} />
+      <PageHeader
+        title="Notifications"
+        titleRef={heading}
+        actions={ready && unseen.length > 0 && markButton(unseen, say, heading)}
+      />
       <div className="flex flex-wrap items-center gap-3.5">
         <ShowFilter show={show} />
       </div>
-      {show !== "problems" && failedRunsRead(failed)}
-      {show !== "failed" && settingsRead(settings)}
-      {ready && (
-        <AttentionPanel
-          rows={rows}
-          empty={emptyText[show]}
-          capped={show !== "problems" && capped(failed.runs ?? [], listed)}
-        />
-      )}
+      {reads.map(({ told }) => told)}
+      {ready && <AttentionPanel rows={rows} empty={emptyText[show]} canMiss={canMiss} />}
     </Page>
   );
-}
-
-/** The server's problems as rows, unless the filter shows the failed runs alone. */
-function problemRows(show: Show, { answer }: WorkflowsState) {
-  return show === "failed"
-    ? []
-    : (answer?.problems ?? []).map((problem, index) => problemRow(problem, index, answer?.settings.workflows ?? []));
-}
-
-/** How the reads the filter lists from stand: the failed runs', then the settings'. */
-function shownReads(show: Show, failed: Attention, { answer, error }: WorkflowsState) {
-  return [
-    ...(show === "problems" ? [] : [readState(failed.runs, failed.error)]),
-    ...(show === "failed" ? [] : [readState(answer, error)]),
-  ];
 }

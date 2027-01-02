@@ -17,7 +17,7 @@ export const workflowOf = (given: Partial<LiveWorkflow> = {}): LiveWorkflow => (
   ...{ producer: { kind: "schedule", cron: "@daily", timezone: "UTC" }, overlap: true, ...given },
 });
 
-const settingsOf = (given: Partial<LiveSettings> = {}): LiveSettings => ({
+export const settingsOf = (given: Partial<LiveSettings> = {}): LiveSettings => ({
   ...{ heads: headsOf(), ownerGeneration: "1", requestWindow: "window", settingsId: "c1" },
   ...{ workflows: [], connections: [], secrets: [], installation: { isUnread: false, unbuilt: [] } },
   ...{ server: { limits: {}, captureConversation: false, maxSessions: null, failureTaskId: null }, ...given },

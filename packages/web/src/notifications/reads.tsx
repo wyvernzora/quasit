@@ -1,42 +1,59 @@
+import type { RefObject } from "react";
+
+import type { SavedRun } from "@quasit/api/internal";
+
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
-import { ReadFailure, Reading, SettingsFailure } from "../controls/read-failure.js";
-import type { WorkflowsState } from "../settings/workflows-state.js";
+import { Reading } from "../controls/read-failure.js";
 import type { useSay } from "../controls/toast.js";
+import { live } from "../saved/members.js";
+import { settings } from "../saved/settings.js";
 
-import type { Attention } from "./store.js";
 import { seenToast } from "./attention.js";
-import { attention } from "./use-attention.js";
+import { markSeen } from "./seen.js";
+import { endedRuns, notices, workflowStates } from "./use-attention.js";
+import { readState, type Show } from "./words.js";
 
-/** The failed runs' read while it has not answered, or once it failed; nothing once it answered. */
-export function failedRunsRead(failed: Attention) {
-  return failed.runs === undefined ? (
-    <Reading what="The failed runs" error={failed.error} onRetry={attention.read} />
-  ) : (
-    failed.error !== undefined && <ReadFailure what="The failed runs" error={failed.error} onRetry={attention.read} />
-  );
+/** What the filter lists from: how each read stands, and what there is to tell of it. */
+export function useReads(show: Show) {
+  const reads = [
+    { kind: "failed", what: "The failed runs", read: endedRuns.useSnapshot(), again: endedRuns.refresh },
+    { kind: "problems", what: "The settings", read: settings.useSnapshot(), again: () => void settings.refresh() },
+    { kind: "problems", what: "The tasks", read: live.useSnapshot(), again: () => void live.refresh() },
+    {
+      kind: "problems",
+      what: "The state of the workflows",
+      read: workflowStates.useSnapshot(),
+      again: workflowStates.refresh,
+    },
+    {
+      kind: "problems",
+      what: "The failures that wait to be told",
+      read: notices.useSnapshot(),
+      again: notices.refresh,
+    },
+  ].filter(({ kind }) => show === "all" || show === kind);
+  return reads.map(({ what, read: { value, error }, again }) => {
+    const state = readState(value, error);
+    return { state, told: state !== "read" && <Reading key={what} what={what} error={error} onRetry={again} /> };
+  });
 }
 
-/** The settings' read while it has not answered, or once it failed; nothing once it answered. */
-export function settingsRead({ answer, error }: WorkflowsState) {
-  return answer === undefined && error === undefined ? (
-    <p className="text-muted-foreground">Reading the settings…</p>
-  ) : (
-    error !== undefined && <SettingsFailure error={error} />
-  );
-}
-
-/** Mark failed runs as seen, with a toast that says how many. */
-export function markButton(say: ReturnType<typeof useSay>) {
-  return (
-    <ConsoleButton
-      look="now"
-      onClick={() => {
-        say(seenToast(attention.markSeen()));
-      }}
-    >
-      <Icon name="now" />
-      Mark failed runs as seen
-    </ConsoleButton>
-  );
-}
+/** Mark these failed runs as seen, with a toast that says how many. The button goes with them, and the focus to `heading`. */
+export const markButton = (
+  runs: readonly SavedRun[],
+  say: ReturnType<typeof useSay>,
+  heading: RefObject<HTMLElement | null>,
+) => (
+  <ConsoleButton
+    look="now"
+    onClick={() => {
+      markSeen(runs);
+      say(seenToast(runs.length));
+      heading.current?.focus();
+    }}
+  >
+    <Icon name="now" />
+    Mark failed runs as seen
+  </ConsoleButton>
+);

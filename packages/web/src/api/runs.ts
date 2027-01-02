@@ -12,8 +12,6 @@ export const readRun = (runId: string) => api.readRun(encodeURIComponent(runId),
 export const readTaskSource = (runId: string, task: string) =>
   api.readTaskSource(encodeURIComponent(runId), task.split("/").map(encodeURIComponent).join("/"), { via });
 
-export const listRuns = (query: api.ListRunsParams) => api.listRuns(query, { via });
-
 export const readRunStats = (query: api.ReadRunStatsParams) => api.readRunStats(query, { via });
 
 export const startRun = (body: api.StartRunBody) => api.startRun(body, { via });

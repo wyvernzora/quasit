@@ -2,7 +2,6 @@ import { IconSprite } from "../controls/icon.js";
 import { FlightDialog } from "../review/flight/dialog.js";
 import { ToastProvider } from "../controls/toast.js";
 import { useRoute } from "../routes/use-address.js";
-import { settingsKey, useSettings } from "../settings/use-document.js";
 
 import { keptScreens, shownScreens } from "./screens.js";
 import { ConsoleSidebar } from "./sidebar.js";
@@ -16,18 +15,16 @@ import { ConsoleHeader } from "./header.js";
  */
 export function App() {
   const route = useRoute();
-  const settings = useSettings(settingsKey(route));
-  const problems = settings.state.answer?.problems;
   return (
     <ToastProvider>
       <div className="flex h-svh overflow-hidden bg-sidebar">
         <IconSprite />
-        <ConsoleSidebar view={route.view} problems={problems?.length ?? 0} />
+        <ConsoleSidebar view={route.view} />
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pr-3 pb-3">
-          <ConsoleHeader problems={problems} />
+          <ConsoleHeader />
           <ConsoleMain>
             {keptScreens(route)}
-            {shownScreens(route, settings)}
+            {shownScreens(route)}
           </ConsoleMain>
         </div>
       </div>

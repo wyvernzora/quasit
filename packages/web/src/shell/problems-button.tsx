@@ -1,16 +1,16 @@
 import { ConsoleButton } from "../controls/button.js";
 import { Icon } from "../controls/icon.js";
+import { useProblems } from "../notifications/use-attention.js";
 import { notificationsHash } from "../routes/queries.js";
-import type { Problem } from "../settings/document.js";
 
 import { problemsLabel } from "./problems.js";
 
 /**
- * The count of what the server reports it cannot run, which opens the problems on the Notifications screen. With no
- * problem, or before the settings were read, it shows nothing.
+ * The count of what does not work, which opens the problems on the Notifications screen. With no problem, or before
+ * the server told of any, it shows nothing.
  */
-export function ProblemsButton({ problems = [] }: { readonly problems?: readonly Problem[] | undefined }) {
-  const label = problemsLabel(problems.length);
+export function ProblemsButton() {
+  const label = problemsLabel(useProblems().length);
   if (label === undefined) {
     return null;
   }

@@ -4,7 +4,6 @@ import { DraftReview } from "../review/view.js";
 import { type Route, unbuilt } from "../routes/hashes.js";
 import { RunsView } from "../runs/view.js";
 import { TasksView } from "../tasks/view.js";
-import type { SettingsStore } from "../settings/use-document.js";
 import { WorkflowScreens } from "../workflows/screens.js";
 
 import { ViewBoundary } from "./view-boundary.js";
@@ -34,12 +33,12 @@ export function keptScreens(route: Route) {
 }
 
 /** The screens drawn only while in view, and the connections, which keep their own. */
-export function shownScreens(route: Route, settings: SettingsStore) {
+export function shownScreens(route: Route) {
   return (
     <>
       {route.view === "notifications" && (
         <ViewBoundary at={location.hash}>
-          <NotificationsView show={route.show ?? "all"} settings={settings.state} />
+          <NotificationsView show={route.show ?? "all"} />
         </ViewBoundary>
       )}
       {route.view === "draft" && (

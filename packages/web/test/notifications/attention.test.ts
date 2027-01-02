@@ -1,37 +1,54 @@
-import { expect, test } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 
-import type { RunSummary } from "@quasit/api";
-import * as api from "@quasit/api";
+import type { SavedRun } from "@quasit/api/internal";
 
-import { attentionLimit, failedRuns, seenTime, unseenRuns } from "../../src/notifications/attention.js";
-import { pathOf } from "../support/path-of.js";
+import { savedApi } from "../support/saved-api.js";
+import { toldRun } from "../support/told-runs.js";
 
 const midnight = new Date(2026, 11, 27).getTime();
-const run = (startedAt: number, runId = String(startedAt)): RunSummary => ({
-  runId,
-  task: "helpdesk/triage",
-  startedAt,
-  status: "failed",
-  origin: "trigger",
+const run = (runId: string, createdAt: number, given: Partial<SavedRun> = {}) =>
+  toldRun({ runId, status: "failed", createdAt, completedAt: createdAt + 10, ...given }).run;
+
+/** The rules of a page whose server answers the two lists with these pages, one after the other. */
+async function readFrom(lists: Readonly<Record<"failed" | "interrupted", readonly (readonly SavedRun[])[]>>) {
+  const paths: string[] = [];
+  const pagesOf = (status: "failed" | "interrupted") =>
+    lists[status].map((runs, page) => {
+      const before = lists[status].slice(0, page).flat().length;
+      const path = `/v2/runs?status=${status}&test=false&limit=${String(100 - before)}`;
+      const isLast = status === "interrupted" && page + 1 === lists[status].length;
+      const answer = () => {
+        paths.push(status);
+        return Response.json({ runs, ...(!isLast && { next: `n${String(page + 1)}` }) });
+      };
+      return [page === 0 ? path : path + `&after=n${String(page)}`, answer] as const;
+    });
+  savedApi(Object.fromEntries([...pagesOf("failed"), ...pagesOf("interrupted")]));
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const rules = await import("../../src/notifications/attention.js");
+  return { ...rules, paths, ended: await rules.readEndedRuns(midnight) };
+}
+
+test("the failed and the interrupted runs that ended today and were not seen need attention, the latest first", async () => {
+  const lost = run("lost", midnight + 300, { status: "interrupted" });
+  const overnight = run("overnight", midnight - 50, { completedAt: midnight + 400 });
+  const unended = run("unended", midnight + 200);
+  delete unended.completedAt;
+  const failed = [unended, run("seen", midnight + 20), overnight, run("yesterday", midnight - 60)];
+  const { ended, unseenRuns } = await readFrom({ failed: [failed], interrupted: [[lost]] });
+  expect(unseenRuns(ended, { seen: midnight + 30 })).toEqual([overnight, lost, unended]);
 });
 
-test("one read asks for the newest 100 failed runs that are not tests", async () => {
-  expect(await pathOf(options => api.listRuns(failedRuns, options))).toBe("/runs?status=failed&test=false&limit=100");
-  expect(attentionLimit).toBe(100);
-});
+test("a short page is read on to the start of the day, and older runs are missed if that is not reached", async () => {
+  const today = run("today", midnight + 50);
+  const yesterday = run("yesterday", midnight - 50);
+  const reached = await readFrom({ failed: [[today], [], [yesterday]], interrupted: [[]] });
+  expect(reached.ended.runs).toEqual([today, yesterday]);
+  expect(reached.canMissRuns(reached.ended)).toBe(false);
 
-test("a run that fails after the mark needs attention though it started before it", () => {
-  const slow: RunSummary = { ...run(midnight + 10, "slow"), endedAt: midnight + 500 };
-  const quick: RunSummary = { ...run(midnight + 20, "quick"), endedAt: midnight + 30 };
-  expect(seenTime([quick])).toBe(midnight + 30);
-  expect(seenTime([quick, slow])).toBe(midnight + 500);
-  expect(unseenRuns([quick, slow], midnight, seenTime([quick]))).toEqual([slow]);
-  expect(unseenRuns([quick, slow], midnight, midnight + 500)).toEqual([]);
-});
-
-test("a run counts for the day it failed, and the latest failure is listed first", () => {
-  const overnight: RunSummary = { ...run(midnight - 600_000, "overnight"), endedAt: midnight + 900 };
-  const yesterday: RunSummary = { ...run(midnight - 500_000, "yesterday"), endedAt: midnight - 1 };
-  const morning: RunSummary = { ...run(midnight + 100, "morning"), endedAt: midnight + 200 };
-  expect(unseenRuns([morning, yesterday, overnight], midnight, undefined)).toEqual([overnight, morning]);
+  const { ended, canMissRuns, paths } = await readFrom({ failed: [[], [today], [], [yesterday]], interrupted: [[]] });
+  expect(paths).toEqual(["failed", "failed", "failed", "interrupted"]);
+  expect(canMissRuns(ended)).toBe(true);
 });

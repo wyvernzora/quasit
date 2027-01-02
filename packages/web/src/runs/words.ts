@@ -68,12 +68,12 @@ export function tookText({ status, dequeuedAt, completedAt }: SavedRun, now: num
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 
-/** The start of a day, in the browser's time zone. */
-const day = (at: number) => new Date(at).setHours(0, 0, 0, 0);
+/** The start of the day that a time falls in: the browser's local midnight. */
+export const dayStart = (at: number) => new Date(at).setHours(0, 0, 0, 0);
 
 /** When something happened, in the browser's time zone: "Today 09:13:58", "Yesterday 17:40:02", "24 Dec 07:00:00". */
 export function startedText(at: number, now: number) {
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  const days = Math.round((dayStart(now) - dayStart(at)) / 86_400_000);
   const when = days === 0 ? "Today" : days === 1 ? "Yesterday" : date.format(at);
   return when + " " + clock.format(at);
 }

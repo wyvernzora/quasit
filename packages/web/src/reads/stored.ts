@@ -23,8 +23,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export const isBoolean: Accepts<boolean> = (value): value is boolean => typeof value === "boolean";
 
-/** A time in milliseconds, as `Date.now()` gives it. */
-export const isTime: Accepts<number> = (value): value is number => typeof value === "number" && Number.isFinite(value);
+/** Times in milliseconds, as `Date.now()` gives them, each by the ID of what it is of. */
+export const isTimes: Accepts<Readonly<Record<string, number>>> = (value): value is Record<string, number> =>
+  isRecord(value) && Object.values(value).every(Number.isFinite);
 
 /** A task's test as its Code tab keeps it: the input and the mocked answers by target, as text. */
 export interface KeptTest {

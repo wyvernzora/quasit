@@ -1,8 +1,11 @@
-import type { RunAnswer } from "../api/client.js";
-import { writeBanner } from "../trace/call-facts.js";
-import { endedText, failedCallText, firstFailed, runError } from "../trace/failure.js";
+import type { ToldRun } from "@quasit/api/internal";
+
+import { gapTexts, standingTexts } from "../run/notices.js";
 import { statusLook } from "../runs/status.js";
-import { callTree } from "../trace/call-tree.js";
+import { createStore } from "../saved/store.js";
+import type { Call } from "../trace/call-tree.js";
+import { failedCallText } from "../trace/failure.js";
+import { callsOf } from "../trace/saved-calls.js";
 
 /** How many runs are read at once. */
 export const detailReads = 5;
@@ -11,87 +14,53 @@ export const detailReads = 5;
 export const readingText = "Reading the run…";
 export const unreadText = "The run could not be read.";
 
-/**
- * How a failed run failed, as the run page words it: the first call to fail and its error, or the run's error, then
- * that a write had already completed when the run page's banner says so.
- */
-export function runDetail({ run, events }: RunAnswer) {
-  const calls = callTree(events, run.status);
-  const failed = firstFailed(calls);
-  const error = runError(events, calls);
-  const words = failed ? failedCallText(failed) : error === undefined ? statusLook(run.status).word : endedText(error);
-  if (writeBanner(calls, run.status) === undefined) {
-    return words;
+/** The calls, each after those that it made, which ended before it. */
+const byEnd = (calls: readonly Call[]): Call[] => calls.flatMap(call => [...byEnd(call.children), call]);
+
+/** How a run failed, as its page words it: the first call to fail and its error, or what else is told of its end. */
+export function runDetail(told: ToldRun | "gone") {
+  if (told === "gone") {
+    return "The run is not there any more.";
   }
-  return (words.endsWith(".") ? words : words + ".") + " A write had already completed.";
+  const failed = byEnd(callsOf(told.tree)).find(
+    ({ status, error, errorText }) => status === "failed" && (errorText ?? error) !== undefined,
+  );
+  const [text = statusLook(told.run.status).word] = [...standingTexts(told), ...gapTexts(told)];
+  return failed ? failedCallText(failed) : text;
 }
 
-/** What a detail reader's functions share: the details read, the runs started and waiting, and who listens. */
-interface DetailReaderState {
-  readonly details: Map<string, string>;
-  readonly started: Set<string>;
-  queue: readonly string[];
-  readonly listeners: Set<() => void>;
-  reading: number;
-  version: number;
-}
+/**
+ * The details of failed runs, each read once with `read` while the page is loaded, at most `detailReads` at a time, in
+ * the order they were last asked for. A run still waiting its turn when it is no longer asked for is not read. A read
+ * that fails leaves `unreadText`.
+ */
+export function detailReader(read: (runId: string) => Promise<string>) {
+  const started = new Set<string>();
+  let queue: readonly string[] = [];
+  let reading = 0;
+  const { store, set } = createStore<ReadonlyMap<string, string>>(new Map());
 
-/** Start the runs waiting, at most `detailReads` at a time, each telling the listeners once it is read. */
-function pump(reader: DetailReaderState, load: (runId: string) => Promise<RunAnswer>) {
-  while (reader.reading < detailReads) {
-    const runId = reader.queue[0];
-    if (runId === undefined) {
-      return;
+  async function readOne(runId: string) {
+    const text = await read(runId).catch(() => unreadText);
+    reading -= 1;
+    set(new Map([...store.snapshot(), [runId, text]]));
+    readNext();
+  }
+
+  function readNext() {
+    for (const runId of queue.slice(0, detailReads - reading)) {
+      started.add(runId);
+      reading += 1;
+      void readOne(runId);
     }
-    reader.queue = reader.queue.slice(1);
-    reader.started.add(runId);
-    reader.reading++;
-    void load(runId)
-      .then(runDetail)
-      .catch(() => unreadText)
-      .then(text => {
-        reader.reading--;
-        reader.details.set(runId, text);
-        reader.version++;
-        for (const listener of reader.listeners) {
-          listener();
-        }
-        pump(reader, load);
-      });
+    queue = queue.filter(runId => !started.has(runId));
   }
-}
-
-/** Add `listener`, returning what removes it. */
-function subscribe(listeners: Set<() => void>, listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-/**
- * The details of failed runs, each read once with `load` while the page is loaded, at most `detailReads` at a time,
- * in the order they were last asked for. A run still waiting its turn when it is no longer asked for is not read. A
- * read that fails leaves `unreadText`.
- */
-export function detailReader(load: (runId: string) => Promise<RunAnswer>) {
-  const reader: DetailReaderState = {
-    details: new Map<string, string>(),
-    started: new Set<string>(),
-    queue: [],
-    listeners: new Set<() => void>(),
-    reading: 0,
-    version: 0,
-  };
   return {
+    ...store,
     /** Read each of `runIds` whose read has not started, and none other that was waiting. */
     want(runIds: readonly string[]) {
-      reader.queue = runIds.filter(runId => !reader.started.has(runId));
-      pump(reader, load);
+      queue = runIds.filter(runId => !started.has(runId));
+      readNext();
     },
-    /** A run's detail, or the reading word until it is read. */
-    detail: (runId: string) => reader.details.get(runId) ?? readingText,
-    snapshot: () => reader.version,
-    subscribe: (listener: () => void) => subscribe(reader.listeners, listener),
   };
 }

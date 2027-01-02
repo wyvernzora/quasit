@@ -1,33 +1,38 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { listPendingNotices, readSavedWorkflowStates } from "@quasit/api/internal";
 
-import { listRuns, readRun } from "../api/runs.js";
+import { via } from "../api/client.js";
+import { readRun } from "../run/read.js";
+import { settings } from "../saved/settings.js";
+import { dayStart } from "../runs/words.js";
+import { liveName } from "../workflows/change/faults.js";
 
-import { failedRuns } from "./attention.js";
-import { attentionStore, unseen } from "./store.js";
-import { detailReader } from "./details.js";
+import { readEndedRuns, unseenRuns } from "./attention.js";
+import { detailReader, runDetail } from "./details.js";
+import { readEachMinute } from "./each-minute.js";
+import { problemsOf } from "./problems.js";
+import { seen } from "./seen.js";
 
-/** The page's one store of the failed runs that need attention, which the badge and the Notifications screen share. */
-export const attention = attentionStore({
-  load: () => listRuns(failedRuns),
-  now: Date.now,
-  visible: () => document.visibilityState === "visible",
-  storage: localStorage,
-});
+/** What the badge, the header's button and the Notifications screen share. */
+export const endedRuns = readEachMinute(() => readEndedRuns(dayStart(Date.now())));
+export const workflowStates = readEachMinute(() => readSavedWorkflowStates({ via }));
+export const notices = readEachMinute(() => listPendingNotices({}, { via }));
 
-/** The details of the failed runs the Notifications screen lists, each read once while the page is loaded. */
-export const details = detailReader(readRun);
+/** How each run that the screen lists failed, where the list does not tell. */
+export const details = detailReader(async runId => runDetail(await readRun(runId)));
 
-/** What the store holds of the failed runs that need attention, drawing again as it changes. */
-export const useAttention = () => useSyncExternalStore(attention.subscribe, attention.snapshot);
-
-/** How many things need attention: the failed runs, read from when the page loads, and the `problems`. */
-export function useAttentionCount(problems: number) {
-  useEffect(() => attention.start(), []);
-  return unseen(useAttention()).length + problems;
+/** The failed runs of today that are not marked as seen. */
+export function useUnseenRuns() {
+  const { value } = endedRuns.useSnapshot();
+  const marked = seen.useSnapshot();
+  return value ? unseenRuns(value, marked) : [];
 }
 
-/** The details read so far, drawing again as each is read. */
-export function useDetails() {
-  useSyncExternalStore(details.subscribe, details.snapshot);
-  return details;
+/** What does not work, as far as the server told. */
+export function useProblems() {
+  const { value } = settings.useSnapshot();
+  const states = workflowStates.useSnapshot().value?.workflows;
+  return problemsOf({ settings: value, states, notices: notices.useSnapshot().value }, liveName);
 }
+
+/** How many things need attention: the failed runs and the problems. */
+export const useAttentionCount = () => useUnseenRuns().length + useProblems().length;
