@@ -23,7 +23,6 @@
     "@prometheus-io/client": "0.16.1",
     "@quasit/api": "workspace:*",
     "@quasit/catalog": "workspace:*",
-    "@quasit/client": "workspace:*",
     "@quasit/connections": "workspace:*",
     "@quasit/core": "workspace:*",
     "@quasit/driver-http": "workspace:*",

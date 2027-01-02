@@ -72,18 +72,6 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
 
-  packages/client:
-    dependencies:
-      '@quasit/api':
-        specifier: workspace:*
-        version: link:../api
-      '@quasit/catalog':
-        specifier: workspace:*
-        version: link:../catalog
-      yaml:
-        specifier: 2.9.0
-        version: 2.9.0
-
   packages/connections:
     dependencies:
       '@quasit/core':
@@ -179,9 +167,6 @@ importers:
       '@quasit/catalog':
         specifier: workspace:*
         version: link:../catalog
-      '@quasit/client':
-        specifier: workspace:*
-        version: link:../client
       '@quasit/connections':
         specifier: workspace:*
         version: link:../connections

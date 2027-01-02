@@ -16,6 +16,7 @@ const saved = vi.hoisted(() => ({ open: vi.fn<(events: OpeningEvents) => Promise
 vi.mock("../../src/server/saved/open.js", () => ({ openSavedServer: saved.open }));
 
 const never = new Promise<never>(() => undefined);
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
 const closing = (close: () => ReturnType<SavedServer["close"]>) => () =>
   Promise.resolve<Opened>({ runs: { status: "running" }, lost: never, close });
 const lose = ({ onLost }: OpeningEvents) => {
@@ -23,7 +24,7 @@ const lose = ({ onLost }: OpeningEvents) => {
   return never;
 };
 const fail = ({ onFailure }: OpeningEvents) => {
-  onFailure?.(new Error("Unreadable"));
+  onFailure?.(new Error("Of another library, whose text is told to nobody"));
   return never;
 };
 const late = { msg: "shutdown failed", error: "The server did not close in time" };
@@ -33,7 +34,31 @@ const clean = closing(() => Promise.resolve({ status: "stopped" }));
 /** The seconds are counted from when the opening has begun, and the grace is 25 seconds. */
 const ends = [
   { how: "a clean close", open: clean, signals: [0], endsAt: 0, status: 0, lines: [...served, { msg: "stopped" }] },
+  {
+    how: "a clean close that SIGINT asks for",
+    open: clean,
+    signal: "SIGINT",
+    signals: [0],
+    endsAt: 0,
+    status: 0,
+    lines: [...served, { msg: "stopped" }],
+  },
   { how: "a close that is not over", open: closing(() => never), signals: [0], endsAt: 85, lines: [...served, late] },
+  {
+    how: "a second signal after that",
+    open: closing(() => never),
+    signals: [0, 10],
+    endsAt: 70,
+    lines: [...served, { msg: "cancelling" }, late],
+  },
+  {
+    how: "an opening that is over after the signal",
+    open: () => sleep(5_000).then(clean),
+    signals: [0],
+    endsAt: 5,
+    status: 0,
+    lines: [...served, { msg: "stopped" }],
+  },
   { how: "an opening that is not over", open: () => never, signals: [0], endsAt: 85, lines: [late] },
   { how: "a second signal during that", open: () => never, signals: [0, 10], endsAt: 70, lines: [late] },
   { how: "a lock lost during it", open: lose, signals: [], endsAt: 0, lines: [{ error: "The database was lost" }] },
@@ -42,7 +67,7 @@ const ends = [
     open: fail,
     signals: [],
     endsAt: 60,
-    lines: [{ msg: "start-up failed" }, late],
+    lines: [{ msg: "start-up failed", error: "The server could not start" }, late],
   },
 ];
 
@@ -59,7 +84,8 @@ function serving(env: Record<string, string | undefined>, ...args: string[]) {
   return { signals, lines, exit, ended };
 }
 
-it.each(ends)("ends the process after $how", async ({ open, signals: signalsAt, endsAt, status = 1, lines }) => {
+it.each(ends)("ends the process after $how", async row => {
+  const { open, signal = "SIGTERM", signals: signalsAt, endsAt, status = 1, lines } = row;
   vi.useFakeTimers();
   onTestFinished(() => {
     vi.useRealTimers();
@@ -75,7 +101,7 @@ it.each(ends)("ends the process after $how", async ({ open, signals: signalsAt, 
   const until = (ms: number) => vi.advanceTimersByTimeAsync(startsAt + ms - Date.now());
   for (const at of signalsAt) {
     await until(at * 1000);
-    signals.emit("SIGTERM");
+    signals.emit(signal);
   }
   if (endsAt > 0) {
     await until(endsAt * 1000 - 1);

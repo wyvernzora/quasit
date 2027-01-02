@@ -24,9 +24,8 @@ const startMs = 30_000;
 /** Who waits for the key-value entries. */
 const waiting = "SELECT FROM pg_locks WHERE relation = 'quasit_kv'::regclass AND NOT granted";
 
-/** A server of its own process, whose home is no directory. */
 const served = (url: string, ...args: string[]) =>
-  serveProcess("/nonexistent", { DATABASE_URL: url, QUASIT_ENCRYPTION_KEY: fakeKey(1).toString("base64") }, [...args]);
+  serveProcess({ DATABASE_URL: url, QUASIT_ENCRYPTION_KEY: fakeKey(1).toString("base64") }, args);
 
 /** A port that something listens on until `free`. */
 async function takenPort() {
@@ -93,6 +92,16 @@ it("fails at a port that is taken before it opens the database", async () => {
     { level: "error", msg: "start-up failed", error: "The API port could not be opened (EADDRINUSE)" },
   ]);
   expect((await db.query("SELECT FROM pg_tables WHERE schemaname = 'public'")).rowCount).toBe(0);
+});
+
+it("drains and ends with 0 when the reader of its log has gone away", async () => {
+  const { url } = await ownDatabase();
+  const { child, output, next, exit } = served(url);
+  await next("ready", startMs);
+  child.stdout.destroy();
+  child.kill("SIGTERM");
+  expect(await exit(startMs)).toBe(0);
+  expect(output.stderr).toBe("");
 });
 
 it("ends when the lock of its database is lost, without any signal", async () => {

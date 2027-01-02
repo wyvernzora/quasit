@@ -1,8 +1,7 @@
-import type { Server } from "../server/host.js";
-
 import type { jsonLines } from "./json-lines.js";
+import type { ServedTasks } from "./saved.js";
 
-type Closing = Pick<Server, "close">;
+type Closing = Pick<ServedTasks, "close">;
 
 export type Signal = "SIGTERM" | "SIGINT";
 

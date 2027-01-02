@@ -1,12 +1,12 @@
 import { codes, QuasitError } from "@quasit/core";
 
-import type { ServeHost } from "./command.js";
+import type { ServeHost } from "./host.js";
 
 /** How long a server may take to close after the grace. What it waits for then ends within half a minute. */
 const closingMs = 60_000;
 
 /**
- * When a server of saved tasks has to end whether it can or not, from its start on: at once if the lock of its database
+ * When the server has to end whether it can or not, from its start on: at once if the lock of its database
  * is lost, since another server can have it then, and a minute after the grace of the first signal, after the second
  * signal or after a start that failed, whichever is first.
  */

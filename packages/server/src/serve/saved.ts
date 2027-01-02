@@ -8,28 +8,30 @@ import { tokenSettings } from "../api/token/settings.js";
 import { inferenceMetrics } from "../engine/inference-metrics.js";
 import { installationKeys } from "../secrets/installation-keys.js";
 import { healthCheck } from "../server/health-check.js";
-import type { ServerHost } from "../server/host.js";
-import type { OpeningEvents } from "../server/saved/config.js";
+import type { OpeningEvents, SavedServerConfig } from "../server/saved/config.js";
 import { openSavedServer, type SavedServer } from "../server/saved/open.js";
 import { stage } from "../server/stages.js";
 
-import type { SavedOptions } from "./arguments.js";
+import type { ServeOptions } from "./arguments.js";
+import type { ServeHost } from "./host.js";
 
-function requireUrl({ DATABASE_URL: url }: ServerHost["env"]) {
+function requireUrl({ DATABASE_URL: url }: ServeHost["env"]) {
   if (!url) {
     throw new QuasitError(codes.invalid, "Set DATABASE_URL to the Postgres database that keeps the saved tasks");
   }
   return url;
 }
 
+export type ServedTasks = Awaited<ReturnType<typeof openSavedTasks>>;
+
 /**
  * Serve the saved tasks of a database. The ports are bound first, so that one that is taken fails the start before the
  * lock of the database is taken or a run is carried out. They admit as they always do, and answer `503` until all is open.
  */
 export async function openSavedTasks(
-  { healthPort, apiPort, graceSeconds, hold }: SavedOptions,
-  { env, encryptionKey, inference }: Pick<ServerHost, "env" | "encryptionKey" | "inference">,
-  log: NonNullable<ServerHost["log"]>,
+  { healthPort, apiPort, graceSeconds, hold }: ServeOptions,
+  { env, encryptionKey, inference }: Pick<ServeHost, "env" | "encryptionKey" | "inference">,
+  log: NonNullable<SavedServerConfig["log"]>,
   opening: OpeningEvents,
 ) {
   const database = { url: requireUrl(env), ...installationKeys(encryptionKey) };
