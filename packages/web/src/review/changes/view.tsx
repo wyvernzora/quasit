@@ -79,8 +79,8 @@ function changesOf({ before, after, fields }: Changed, versions: ReadonlyMap<str
   if (was === undefined || is === undefined) {
     return (
       <Help role="status">
-        A version that this review is of could not be read any more, so nothing is compared. Review the draft again to
-        see its changes.
+        A version that this review is of could not be read any more, so nothing is compared. Review it again to see its
+        changes.
       </Help>
     );
   }

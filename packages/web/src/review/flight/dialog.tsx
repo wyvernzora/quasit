@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
 import { commandOf, type CommandState } from "../../saved/command.js";
+import { reviewState } from "../opened/store.js";
 
 import { dialogWords } from "./words.js";
 
@@ -17,7 +18,7 @@ export function FlightDialog() {
 function BlockingDialog({ state }: { readonly state: Exclude<CommandState, "idle"> }) {
   const box = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const { title, body } = dialogWords[state];
+  const { title, body } = dialogWords(reviewState.useSnapshot().targetId)[state];
   useLayoutEffect(() => {
     const shown = box.current;
     shown?.showModal();

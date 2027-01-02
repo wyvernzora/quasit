@@ -8,7 +8,7 @@ import { taskHash } from "../routes/hashes.js";
 import { changeLine } from "./field-words.js";
 import { fromTitle } from "./flight/use-focus.js";
 import type { Names } from "./names.js";
-import { reviewDraft } from "./opened/follow.js";
+import { reviewAnew } from "./opened/follow.js";
 
 type Changes = ReviewView["changes"];
 
@@ -46,24 +46,34 @@ export function changedRows(changes: Pick<Changes, "tasks" | "cases" | "names">,
   return rows.sort((one, other) => one.name.localeCompare(other.name, "en"));
 }
 
-/** The tasks that change, one row each with what changes of it, and the button that drops that or all. */
-export function ChangedTasks({ rows }: { readonly rows: readonly ChangedRow[] }) {
+interface Props {
+  readonly rows: readonly ChangedRow[];
+  /** Whether it is the draft that changes them, which can drop that. */
+  readonly isDraft: boolean;
+}
+
+/** The tasks that change, one row each with what changes of it, and for the draft the button that drops that or all. */
+export function ChangedTasks({ rows, isDraft }: Props) {
   return (
     <Panel role="region" aria-label="Changed tasks">
       <PanelTitle>Changed tasks</PanelTitle>
       {rows.map(row => (
         <div key={row.taskId} className="flex min-w-0 items-start gap-2.5">
           <span className="min-w-0 flex-1">{changeOf(row)}</span>
-          <DropButton small asked={{ taskId: row.taskId }} onDone={fromTitle(reviewDraft)}>
-            {row.isRemoved ? "Bring back" : "Drop changes"}
-          </DropButton>
+          {isDraft && (
+            <DropButton small asked={{ taskId: row.taskId }} onDone={fromTitle(reviewAnew)}>
+              {row.isRemoved ? "Bring back" : "Drop changes"}
+            </DropButton>
+          )}
         </div>
       ))}
-      <div>
-        <DropButton small look="danger" asked={{}} onDone={fromTitle(reviewDraft)}>
-          Drop the whole draft…
-        </DropButton>
-      </div>
+      {isDraft && (
+        <div>
+          <DropButton small look="danger" asked={{}} onDone={fromTitle(reviewAnew)}>
+            Drop the whole draft…
+          </DropButton>
+        </div>
+      )}
     </Panel>
   );
 }

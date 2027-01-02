@@ -39,6 +39,9 @@ type Answer = () => Response | Promise<Response>;
 export function reviewServer({ openings = [], looks = [], view = viewOf(), publish }: Partial<Given> = {}) {
   const server = {
     ...{ asked: [] as string[], draftId: "d1", opened: 0, published: false, codeSeq: "2", labelSeq: "1" },
+    /** What each review is of: a publication, or the activation to go back to. */
+    reviewed: [] as string[],
+    views: new Map<string, ReviewView>(),
     tasks: [] as NamedTask[],
     live: [] as NamedTask[],
   };
@@ -52,10 +55,17 @@ export function reviewServer({ openings = [], looks = [], view = viewOf(), publi
       const tasks = isLive ? server.live : server.tasks;
       return json({ heads: heads(), snapshotId, tasks, cases: [], list: { tasks, cases: [] } });
     },
-    "/v2/reviews": async () => {
+    "/v2/reviews": async body => {
+      const { operation, targetId = null } = JSON.parse(body) as Pick<ReviewView["review"], "operation"> & {
+        targetId?: string;
+      };
       await openings.shift()?.();
       server.opened += 1;
-      const review = { ...view.review, reviewId: "v" + String(server.opened), snapshotId: server.draftId };
+      server.reviewed.push(targetId ?? operation);
+      const reviewId = "v" + String(server.opened);
+      const ofTarget = targetId === null ? { snapshotId: server.draftId } : { snapshotId: "s0", draftSeq: null };
+      const review = { ...view.review, ...ofTarget, reviewId, operation, targetId };
+      server.views.set(reviewId, { ...view, review });
       const settled = { state: "completed", requestId: "", isOpen: true, activationId: null, heads: heads() };
       return json({ ...settled, result: review });
     },
@@ -65,9 +75,10 @@ export function reviewServer({ openings = [], looks = [], view = viewOf(), publi
         ? json({ state: "completed", requestId: "", result: { reviewId: "v1", codeSeq: "2" }, heads: heads() })
         : json({ state: "unseen", requestId: "" }),
   };
-  for (const reviewId of ["v1", "v2"]) {
+  for (const reviewId of ["v1", "v2", "v3"]) {
     answers[`/v2/reviews/${reviewId}/examine`] = () =>
-      looks.shift()?.() ?? json(server.published && reviewId === "v1" ? used : { state: "finished", view });
+      looks.shift()?.() ??
+      json(server.published && reviewId === "v1" ? used : { state: "finished", view: server.views.get(reviewId) });
     answers[`/v2/reviews/${reviewId}/acknowledgements`] = body =>
       json({ state: "acknowledged", acknowledged: (JSON.parse(body) as { itemIds: string[] }).itemIds });
   }

@@ -29,14 +29,14 @@ async function page() {
   const { DraftReview } = await import("../../../src/review/view.js");
   const { publish } = await import("../../../src/review/flight/publish.js");
   const { commandOf } = await import("../../../src/saved/command.js");
-  const { look, reviewDraft } = await import("../../../src/review/opened/follow.js");
+  const { look, reviewAnew } = await import("../../../src/review/opened/follow.js");
   const said: string[] = [];
   const shown = { message: "", tasks: 1, automations: ["nightly"], say: (text: string) => said.push(text) };
   const ended = async (work: Promise<unknown>) => {
     await vi.runAllTimersAsync();
     await work;
   };
-  await ended(reviewDraft());
+  await ended(reviewAnew());
   const text = () => textOf(markup(DraftReview, {}));
   return { command: commandOf("publish"), ended, look, publish: () => publish(shown), said, text };
 }

@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Chip } from "../../controls/chip.js";
 import { momentText } from "../../version/words.js";
 
+import { GoBack } from "./go-back.js";
 import type { HistoryRow } from "./rows.js";
 import { Versions } from "./versions.js";
 
@@ -37,11 +38,14 @@ export function HistoryEntry({ taskId, row }: Props) {
         </span>
       </summary>
       {isOpen && (
-        <Versions
-          {...{ taskId, row, when }}
-          // The button that had the focus goes once the draft has the version.
-          onTaken={() => summary.current?.focus()}
-        />
+        <>
+          <GoBack {...{ taskId, change }} />
+          <Versions
+            {...{ taskId, row, when }}
+            // The button that had the focus goes once the draft has the version.
+            onTaken={() => summary.current?.focus()}
+          />
+        </>
       )}
     </details>
   );

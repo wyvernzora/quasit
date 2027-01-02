@@ -41,7 +41,8 @@ its own, the cells of a row follow one another and those that need it name their
 its box.
 
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
-The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Any
+The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Neither has that of
+[going back](#going-back), which a task's history opens. Any
 other address opens the runs. The runs, the tasks, the automations and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications, the draft's review and the settings are drawn only while
 shown, the notifications' filter being in the address and their runs in what the sidebar's count
 reads.
@@ -164,8 +165,9 @@ is what runs." and **Nothing to publish**.
 What was typed on any screen is saved first, since a review is of what is saved. When that fails, or
 is not known after 10 seconds, no review is opened, and the page says so with **Try again**. When it is
 not known whether a review was opened, **Ask again** looks it up and **Open another** leaves it. The
-page keeps one review while other screens are shown. Coming back opens another only when the Draft is
-another by then or something typed is not saved. One that does not hold any more stays with the reason
+page keeps one review while other screens are shown, be it of the Draft or of [going back](#going-back). Coming
+back opens another only when the one that is open is of something else, the Draft is another by then or
+something typed is not saved. One that does not hold any more stays with the reason
 until **Review again** is pressed, and one that was refused for another reason until something typed
 is not saved.
 
@@ -229,6 +231,23 @@ then brings the page back to `#draft`.
 
 Once the dialog closes, the focus goes to the title, or to the refusal. A button that goes as it is
 pressed, such as **Review again**, gives it to the title too.
+
+### Going back
+
+**Make this state live again…** in an opened row of a task's [history](#a-tasks-page) leads to
+`#go-back/<activationId>?task=<taskId>`, unless the state is live. All tasks go back to what was live then, and the
+test cases with them. The newest row of a task has the button too once another task was published since.
+
+"Go back to version 2" is the same review, but of what was live then. The API tells the number of the live
+version alone, so the page counts back from there over the list of what was live. First it names the other tasks that
+go back: "This also takes back classify and triage." Then it says that settings, automations and the draft stay, and
+that whatever the draft has otherwise goes live with its next publication. For somebody who means
+one task, a link leads to its history, where its version can be taken into the draft. What is typed need not be
+saved for it.
+
+**Go back** asks and is sent as a publication is, and ends, is refused or is not known as one. While its outcome is not
+known no other review is opened. Afterwards the page says "Went back to version 2", and once more that the draft is not
+changed, with a link to it. The draft's review is opened anew the next time that it is looked at.
 
 ### Dropping changes
 
@@ -596,6 +615,7 @@ nothing that is typed.
   for more. A row has the time, the message, and **Published**, **Went back**, **New** or **Removed**. The one
   that is live says **Live**. A row opens to the lines that it changed of the version before. Both versions are
   read then. The list is read again once something else is live.
+- **Make this state live again…** in an opened row leads to the review of [going back](#going-back).
 - **Compare with** **Draft** in an opened row shows what the version would change of the draft, with **Take
   into the draft**. That gives the task in the draft the code, texts, limits, schemas and tools of the version,
   and its kind if that was another. The test cases, the name and the set stay, and nothing runs differently until

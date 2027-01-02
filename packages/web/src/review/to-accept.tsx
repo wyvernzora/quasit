@@ -36,7 +36,7 @@ export function ToAccept({ required, notRequired, blocked, accepted, error, name
   return (
     <Panel role="region" aria-label="To accept">
       <PanelTitle>To accept</PanelTitle>
-      <Help>The server could not ask for these tools. {blocked ?? "Accept each one to publish."}</Help>
+      <Help>The server could not ask for these tools. {blocked ?? "Accept each one first."}</Help>
       {required.map(({ itemId, taskId, alias, connectionId, tool, basis }) => (
         <label key={itemId} className="flex items-start gap-2 [overflow-wrap:anywhere]">
           <input

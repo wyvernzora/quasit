@@ -7,12 +7,6 @@ import { taskHash } from "../routes/hashes.js";
 import { rejectionText } from "./broken-words.js";
 import type { Names } from "./names.js";
 
-/** The Publish panel's sentence of the automations that do something else once this is published. */
-export const reachText = (automations: readonly string[]) =>
-  automations.length > 0
-    ? "Publishing makes this the live version for " + automations.join(", ") + ", at once."
-    : "No automation does anything else once this is published.";
-
 interface Props {
   readonly view: Pick<ReviewView, "changes" | "automations">;
   readonly names: Names;

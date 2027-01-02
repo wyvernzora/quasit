@@ -51,9 +51,9 @@ async function ended(work: Promise<unknown> | undefined) {
 
 test("saves what was typed before a review is opened, and opens none of what could not be saved", async () => {
   const server = reviewServer();
-  const { reviewDraft, setPending, text } = await page();
+  const { reviewAnew, setPending, text } = await page();
   const isSaved = setPending("t1", () => Promise.reject(new Error("Refused")));
-  await ended(reviewDraft());
+  await ended(reviewAnew());
   expect(server.asked).not.toContain("/v2/reviews");
   expect(text()).toContain("Not all that was typed is known to be saved, so it cannot be reviewed yet.");
   isSaved();
@@ -62,16 +62,16 @@ test("saves what was typed before a review is opened, and opens none of what cou
     isSavedNow();
     return Promise.resolve();
   });
-  await ended(reviewDraft());
+  await ended(reviewAnew());
   expect(server.asked.filter(path => ["saved", "/v2/reviews"].includes(path))).toEqual(["saved", "/v2/reviews"]);
   expect(text()).toContain("Check passed: no errors in route");
 });
 
 test("does not wait without an end for a save that nobody could confirm", async () => {
   const server = reviewServer();
-  const { reviewDraft, setPending, text } = await page();
+  const { reviewAnew, setPending, text } = await page();
   setPending("t1", () => new Promise(() => undefined));
-  await ended(reviewDraft());
+  await ended(reviewAnew());
   expect(server.opened).toBe(0);
   expect(text()).toContain("See the page where it was typed. Try again");
 });
@@ -80,14 +80,14 @@ test("reviews what was typed while a review was being opened, once somebody come
   const held = Promise.withResolvers<undefined>();
   const server = reviewServer({ openings: [() => held.promise] });
   const { setPending, showReview } = await page();
-  const first = showReview();
+  const first = showReview(null);
   await vi.advanceTimersByTimeAsync(0);
   const isSaved = setPending("t1", () => {
     server.asked.push("saved");
     isSaved();
     return Promise.resolve();
   });
-  const second = showReview();
+  const second = showReview(null);
   held.resolve(undefined);
   await ended(Promise.all([first, second]));
   const order = server.asked.filter(path => ["saved", "/v2/reviews"].includes(path));
@@ -96,8 +96,8 @@ test("reviews what was typed while a review was being opened, once somebody come
 
 test("lets somebody leave an opening that nobody could confirm, and opens another", async () => {
   const server = reviewServer({ openings: [lost, lost, lost, lost] });
-  const { opening, reviewDraft, text } = await page();
-  const work = reviewDraft();
+  const { opening, reviewAnew, text } = await page();
+  const work = reviewAnew();
   await vi.runAllTimersAsync();
   expect(text()).toContain("It is not known whether the review was opened. Ask again Open another");
   opening.giveUp();
@@ -109,8 +109,8 @@ test("lets somebody leave an opening that nobody could confirm, and opens anothe
 test("asks a server that is busy or late again, and never tells it as failed", async () => {
   const unclear = [() => refusal(503), () => refusal(504), lost];
   reviewServer({ looks: [...unclear, ...unclear, () => refusal(503)] });
-  const { look, reviewDraft, text } = await page();
-  await ended(reviewDraft());
+  const { look, reviewAnew, text } = await page();
+  await ended(reviewAnew());
   expect(text()).toContain("The server is busy, and has not ended the check yet. Check again");
   expect(text()).not.toContain("could not be read");
   await ended(look());
@@ -119,8 +119,8 @@ test("asks a server that is busy or late again, and never tells it as failed", a
 
 test("has each thing that nobody could find out accepted before Publish is on", async () => {
   reviewServer({ view: viewOf({ required: [itemOf("one"), itemOf("two")] }) });
-  const { accept, html, reviewDraft, text } = await page();
-  await ended(reviewDraft());
+  const { accept, html, reviewAnew, text } = await page();
+  await ended(reviewAnew());
   expect(text()).toContain("mail/send-one in route, as one.");
   await accept("one");
   expect([...html().matchAll(/<input[^>]*>/g)].map(([tag]) => tag.includes("checked"))).toEqual([true, false]);
@@ -133,7 +133,7 @@ test("has an open review tell another name of a task without a request for it", 
   const changes = { ...viewOf().changes, tasks: [{ taskId: "t1", before: "0", after: "1", fields: [] }] };
   const server = reviewServer({ view: viewOf({ changes }) });
   server.tasks = [savedTask({ name: "route" })];
-  const { html, refreshWorkspace, reviewDraft, text } = await page();
+  const { html, refreshWorkspace, reviewAnew, text } = await page();
   const { draft } = await import("../../src/saved/members.js");
   const readAgain = async () => {
     await refreshWorkspace();
@@ -145,7 +145,7 @@ test("has an open review tell another name of a task without a request for it", 
     html();
     return [...effects];
   };
-  await ended(reviewDraft());
+  await ended(reviewAnew());
   await readAgain();
   expect(text()).toContain("Changed tasks route Drop changes Drop the whole draft… Check");
   const asked = () => server.asked.filter(path => path.startsWith("/v2/reviews"));
@@ -171,8 +171,8 @@ test("says which automation the changes break and why, and has Publish off", asy
   const automations = { changed: ["nightly"], broken: [...broken], blocked: [] };
   const view = viewOf({ automations, required: [itemOf("one")] });
   reviewServer({ looks: [() => Response.json({ state: "unfinished", view })] });
-  const { html, reviewDraft, text } = await page();
-  await ended(reviewDraft());
+  const { html, reviewAnew, text } = await page();
+  await ended(reviewAnew());
   expect(text()).toContain("nightly could not start any more: The task does not take this input (route).");
   expect(buttonTag(html(), "Publish")).toContain(off);
   expect(boxTag(html())).toContain(off);
@@ -183,8 +183,8 @@ test("says nothing of which automations run what changes, if none does anything 
   const owned = { caseId: "k1", versionId: "1", taskId: "t1", name: "refund" };
   const cases = [{ caseId: "k1", before: null, after: owned, fields: [] }];
   reviewServer({ view: viewOf({ changes: { tasks: [], cases, callers: [], unselected: [], names: [] } }) });
-  const { reviewDraft, text } = await page();
-  await ended(reviewDraft());
+  const { reviewAnew, text } = await page();
+  await ended(reviewAnew());
   expect(text()).toContain("Publish No automation does anything else once this is published.");
 });
 
@@ -192,8 +192,8 @@ test("has Publish and the boxes off from a check that could not be read until on
   const shown = () => Response.json({ state: "finished", view: viewOf({ required: [itemOf("one")] }) });
   const held = Promise.withResolvers<Response>();
   reviewServer({ looks: [shown, () => refusal(500), () => held.promise] });
-  const { accept, html, look, reviewDraft, text } = await page();
-  await ended(reviewDraft());
+  const { accept, html, look, reviewAnew, text } = await page();
+  await ended(reviewAnew());
   await accept("one");
   await ended(look());
   expect(text()).toContain("The check could not be read: The server failed. Its log says why. Try again");
@@ -217,13 +217,13 @@ test.each([
   const shown = () => Response.json({ state: "finished", view });
   const server = reviewServer({ looks: [shown, () => refusal(status, reason)], view });
   const review = await page();
-  await ended(review.reviewDraft());
+  await ended(review.reviewAnew());
   await review.accept("one");
   await ended(review.look());
   expect(review.text()).toContain(text + " Review again");
   expect(buttonTag(review.html(), "Publish")).toContain(off);
   expect(boxTag(review.html())).toContain(off);
-  await ended(review.reviewDraft());
+  await ended(review.reviewAnew());
   expect(server.opened).toBe(2);
   await review.accept("one");
   expect(buttonTag(review.html(), "Publish")).not.toContain(off);
@@ -231,8 +231,8 @@ test.each([
 
 test("keeps the review that is open after a later save, and says that the draft has newer changes", async () => {
   const server = reviewServer();
-  const { followHeads, html, refreshWorkspace, reviewDraft, showReview, text } = await page();
-  await ended(reviewDraft());
+  const { followHeads, html, refreshWorkspace, reviewAnew, showReview, text } = await page();
+  await ended(reviewAnew());
   expect(text()).not.toContain("newer changes");
   server.draftId = "d2";
   await refreshWorkspace();
@@ -240,25 +240,25 @@ test("keeps the review that is open after a later save, and says that the draft 
   expect(text()).toContain("The draft has newer changes, which this review does not have. Review again");
   expect(buttonTag(html(), "Publish")).not.toContain(off);
   expect(server.opened).toBe(1);
-  await ended(showReview());
-  await ended(showReview());
+  await ended(showReview(null));
+  await ended(showReview(null));
   expect(server.opened).toBe(2);
 });
 
 test("keeps a refusal that needs no other review until something typed is not in the review", async () => {
   const server = reviewServer({ publish: () => refusal(400, "message_too_long") });
-  const { publish, refreshWorkspace, reviewDraft, setPending, showReview, text } = await page();
-  await ended(reviewDraft());
+  const { publish, refreshWorkspace, reviewAnew, setPending, showReview, text } = await page();
+  await ended(reviewAnew());
   await ended(publish({ message: "", tasks: 1, automations: [], say: () => undefined }));
   server.draftId = "d2";
   await refreshWorkspace();
-  await ended(showReview());
+  await ended(showReview(null));
   expect([server.opened, text()]).toEqual([1, expect.stringContaining("Publish refused")]);
   const isSaved = setPending("t1", () => {
     isSaved();
     return Promise.resolve();
   });
-  await ended(showReview());
+  await ended(showReview(null));
   expect([server.opened, text()]).toEqual([2, expect.not.stringContaining("Publish refused")]);
 });
 
@@ -268,8 +268,8 @@ test("keeps that a review has expired when the refusal of its publication comes 
     looks: [() => Response.json({ state: "finished", view: viewOf() }), () => refusal(409, "review_expired")],
     publish: () => held.promise.then(() => refusal(400, "message_too_long")),
   });
-  const { look, publish, reviewDraft, text } = await page();
-  await ended(reviewDraft());
+  const { look, publish, reviewAnew, text } = await page();
+  await ended(reviewAnew());
   const published = publish({ message: "", tasks: 1, automations: [], say: () => undefined });
   await ended(look());
   held.resolve(undefined);

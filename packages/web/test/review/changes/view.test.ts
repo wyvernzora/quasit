@@ -29,7 +29,7 @@ const viewWith = (...tasks: Changed[]) => viewOf({ changes: { ...viewOf().change
 
 async function page() {
   const { DraftReview } = await import("../../../src/review/view.js");
-  const { followHeads, look, reviewDraft } = await import("../../../src/review/opened/follow.js");
+  const { followHeads, look, reviewAnew } = await import("../../../src/review/opened/follow.js");
   const { draft, live } = await import("../../../src/saved/members.js");
   const { refreshWorkspace } = await import("../../../src/saved/workspace.js");
   const ended = async (work: Promise<unknown> | undefined) => {
@@ -40,7 +40,7 @@ async function page() {
   return {
     ...{ ended, html, text: () => textOf(html()) },
     look: () => ended(look()),
-    review: () => ended(reviewDraft()),
+    review: () => ended(reviewAnew()),
     /** As the page does when it hears of another draft. */
     follow: async () => {
       await refreshWorkspace();

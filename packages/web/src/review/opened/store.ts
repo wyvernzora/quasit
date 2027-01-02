@@ -6,8 +6,16 @@ import type { Refusal } from "../refusals.js";
 /** What the server found out about the candidate, which the review is of whatever is saved since. */
 export type Examined = Exclude<Examination, { readonly state: "activated" }>;
 
+/** What a review is of: the activation to go back to, or the draft if that is null. */
+export type Target = string | null;
+
+/** What the server is asked for to have that live. */
+export const operationOf = (targetId: Target) =>
+  targetId === null ? { operation: "publication" as const } : { operation: "rollback" as const, targetId };
+
 export interface ReviewOpen {
   readonly step: "open";
+  readonly targetId: Target;
   readonly review: OpenedReview;
   /** What it found last. Without it nothing is known of the candidate yet. */
   readonly examined?: Examined;
@@ -31,12 +39,12 @@ export interface ReviewOpen {
 
 export type ReviewState =
   | ReviewOpen
-  | { readonly step: "saving" | "unsaved" | "opening" | "nothing" }
-  | { readonly step: "failed"; readonly error: string };
+  | { readonly step: "saving" | "unsaved" | "opening" | "nothing" | "wentBack"; readonly targetId: Target }
+  | { readonly step: "failed"; readonly targetId: Target; readonly error: string };
 
-const { store, set } = createStore<ReviewState>({ step: "opening" });
+const { store, set } = createStore<ReviewState>({ step: "opening", targetId: null });
 
-/** The one review of the page, kept while other screens are shown, so that no visit opens another of the same Draft. */
+/** The one review of the page, kept while other screens are shown, so that no visit opens another of the same target. */
 export const reviewState = store;
 export const enter = set;
 

@@ -34,7 +34,7 @@ async function openedOver(...edits: readonly object[]) {
   const { carryOut, questionOf } = await import("../../packages/web/src/draft/drop/question.js");
   const { QuestionDetails } = await import("../../packages/web/src/draft/drop/dialog.js");
   const { wordsOf } = await import("../../packages/web/src/draft/drop/words.js");
-  const { reviewDraft } = await import("../../packages/web/src/review/opened/follow.js");
+  const { reviewAnew } = await import("../../packages/web/src/review/opened/follow.js");
   const { DraftReview } = await import("../../packages/web/src/review/view.js");
   const stops = [draft, live, settings, workspace].map(store => store.subscribe(() => undefined));
   onTestFinished(() => {
@@ -64,7 +64,7 @@ async function openedOver(...edits: readonly object[]) {
       details: textOf(markup(QuestionDetails, { question })).trim(),
     }),
     review: async () => {
-      await reviewDraft();
+      await reviewAnew();
       return textOf(markup(DraftReview, {}));
     },
     reviewed: () => textOf(markup(DraftReview, {})),

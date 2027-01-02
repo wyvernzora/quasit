@@ -60,12 +60,12 @@ export function overRefusal(error: unknown): Refusal | undefined {
   return text === undefined ? undefined : { title: "This review is over", text, needsReview: true };
 }
 
-/** Why nothing was published. An error that is not of the API kept the page from sending the request. */
-export function publishRefusal(error: unknown): Refusal {
+/** Why nothing became live. An error that is not of the API kept the page from sending the request. */
+export function publishRefusal(error: unknown, title: string): Refusal {
   const over = overText(error);
   const said = error instanceof ApiError ? "The server refused this: " : "The request could not be sent: ";
   return {
-    title: "Publish refused",
+    title,
     text: over ?? staysBy.get(reasonOf(error)) ?? said + failureText(error),
     needsReview: over !== undefined,
   };

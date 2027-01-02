@@ -17,7 +17,8 @@ export async function readChanged(reviewId: string): Promise<void> {
   update(reviewId, { versionsError: undefined });
   try {
     const before = await readVersions({ activationId: review.liveId }, versionsOf("before"));
-    const after = await readVersions({}, versionsOf("after"));
+    const candidate = review.targetId === null ? {} : { activationId: review.targetId };
+    const after = await readVersions(candidate, versionsOf("after"));
     const read = [...before, ...after].map(task => [task.versionId, task] as const);
     // An earlier attempt can have ended meanwhile, with a version that the draft has no more.
     update(reviewId, { versions: new Map([...(openReviewNow()?.versions ?? []), ...read]) });

@@ -3,9 +3,10 @@ import { useEffect, useId, useState } from "react";
 import { ConsoleButton } from "../controls/button.js";
 import { control, fieldId, FormField } from "../controls/form.js";
 
+import type { ActionWords } from "./action-words.js";
+
 interface Props {
-  /** The message it starts with. */
-  readonly prefill: string;
+  readonly words: ActionWords;
   /** Whether the draft cannot be published as it stands. */
   readonly blocked: boolean;
   readonly onPublish: (message: string) => void;
@@ -13,12 +14,12 @@ interface Props {
 }
 
 /**
- * The question before a publish, in a draft's violet: the message, which takes the focus, then Publish now, off
+ * The question before a publish, in a draft's violet: the message, which takes the focus, then the button, off
  * without one, and Cancel, which Escape does too wherever the focus is.
  */
-export function PublishConfirm({ prefill, blocked, onPublish, onCancel }: Props) {
+export function PublishConfirm({ words, blocked, onPublish, onCancel }: Props) {
   const id = useId();
-  const [message, setMessage] = useState(prefill);
+  const [message, setMessage] = useState(words.message);
   useEscape(onCancel);
   return (
     <div
@@ -26,7 +27,7 @@ export function PublishConfirm({ prefill, blocked, onPublish, onCancel }: Props)
       aria-labelledby={id}
       className="flex flex-col gap-2 rounded-md border-[1.5px] border-draft bg-draft-fill p-2.5"
     >
-      <strong id={id}>Publish these changes as one version?</strong>
+      <strong id={id}>{words.question}</strong>
       <span>The server looks at the review again first. If it still holds, this becomes the only live version.</span>
       <FormField name="publish-message" label="Message" error={undefined}>
         <input
@@ -47,7 +48,7 @@ export function PublishConfirm({ prefill, blocked, onPublish, onCancel }: Props)
             onPublish(message);
           }}
         >
-          Publish now
+          {words.confirm}
         </ConsoleButton>
         <ConsoleButton onClick={onCancel}>Cancel</ConsoleButton>
       </div>

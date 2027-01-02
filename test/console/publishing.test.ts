@@ -70,7 +70,7 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
     await saveEdits("route", { versions: [], edits: [route] });
     isSaved();
   });
-  await showReview();
+  await showReview(null);
   expect(textOf(review())).toContain("On top of Published · 1 changed task: route");
   expect(textOf(review())).toContain("mail/send in route, as send.");
   expect(buttonTag(review(), "Publish")).toContain('disabled=""');
@@ -102,7 +102,7 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
     }
   };
   await edit(sourceOf("second"));
-  await showReview();
+  await showReview(null);
   await accept(openReviewNow()?.examined?.view.required[0]?.itemId ?? "");
   expect(textOf(review())).toContain("route Code");
   const changedLine = `Code -${sourceOf("first")}+${sourceOf("second")}`.trimEnd();
@@ -128,13 +128,13 @@ test("a stored case with a fault is removed in the review, and the draft can be 
   await published(via);
   const { draft, header, openReviewNow, publish, review, showReview, close } = await page();
   const { brokenCases, removeCases } = await import("../../packages/web/src/review/broken-cases/remove.js");
-  const { reviewDraft } = await import("../../packages/web/src/review/opened/follow.js");
+  const { reviewAnew } = await import("../../packages/web/src/review/opened/follow.js");
   const say = vi.fn<(text: string) => void>();
   const shown = { message: "Cases", tasks: 1, automations: [], say };
   const caseNames = () => draft.snapshot().value?.cases.map(({ name }) => name);
 
   await saved(via, [{ op: "createCase", taskId, name: "fine", inputText: "{}" }], [created]);
-  await showReview();
+  await showReview(null);
   await waitFor(() => {
     expect(header()).toContain("Draft 1 changed task");
   });
@@ -150,7 +150,7 @@ test("a stored case with a fault is removed in the review, and the draft can be 
     ],
     [created],
   );
-  await reviewDraft();
+  await reviewAnew();
   await waitFor(() => {
     expect(caseNames()).toContain("broken");
   });
@@ -172,7 +172,7 @@ test("a stored case with a fault is removed in the review, and the draft can be 
   });
   expect(caseNames()).toContain("broken");
 
-  await reviewDraft();
+  await reviewAnew();
   await waitFor(() => {
     expect(button()).toBeDefined();
   });

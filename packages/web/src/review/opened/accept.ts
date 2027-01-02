@@ -3,7 +3,7 @@ import { acknowledgeReview } from "@quasit/api/internal";
 import { ApiError, via } from "../../api/client.js";
 import { failureText, overRefusal } from "../refusals.js";
 
-import { reviewDraft } from "./follow.js";
+import { afterUse } from "./follow.js";
 import { addAccepted, openReviewNow, update } from "./store.js";
 
 const isRefusal = (error: unknown) => error instanceof ApiError && error.status < 500;
@@ -17,7 +17,7 @@ export async function accept(itemId: string) {
   try {
     const answer = await acknowledgeReview(reviewId, { itemIds: [itemId] }, { via });
     if (answer.state === "activated") {
-      await reviewDraft();
+      await afterUse(reviewId);
       return;
     }
     update(reviewId, { acceptError: undefined });

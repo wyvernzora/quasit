@@ -1,6 +1,7 @@
 import { ConnectionsScreen } from "../connections/view.js";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { NotificationsView } from "../notifications/view.js";
+import { GoBackReview } from "../review/back/view.js";
 import { DraftReview } from "../review/view.js";
 import type { Route } from "../routes/hashes.js";
 import { RunsView } from "../runs/view.js";
@@ -45,6 +46,11 @@ export function shownScreens(route: Route) {
       {route.view === "draft" && (
         <ViewBoundary at={location.hash}>
           <DraftReview />
+        </ViewBoundary>
+      )}
+      {route.view === "go-back" && route.activationId !== undefined && (
+        <ViewBoundary at={location.hash}>
+          <GoBackReview key={route.activationId} activationId={route.activationId} taskId={route.task} />
         </ViewBoundary>
       )}
       <ConnectionsScreen active={route.view === "connections"} at={route} />

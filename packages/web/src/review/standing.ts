@@ -1,9 +1,9 @@
 import type { ReviewOpen } from "./opened/store.js";
 
 /** Why nobody can go by this review, or nothing while it stands. */
-function notStandingText({ lookError, refusal }: ReviewOpen) {
+function notStandingText({ targetId, lookError, refusal }: ReviewOpen) {
   if (refusal?.needsReview) {
-    return "Review the draft again to publish it.";
+    return targetId === null ? "Review the draft again to publish it." : "Review it again to go back.";
   }
   return lookError === undefined
     ? undefined

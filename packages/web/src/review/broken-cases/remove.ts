@@ -7,7 +7,7 @@ import { draft, type Members } from "../../saved/members.js";
 import { isDraftShown } from "../../saved/pending.js";
 import { refreshWorkspace } from "../../saved/workspace.js";
 import { fromTitle } from "../flight/use-focus.js";
-import { look, reviewDraft } from "../opened/follow.js";
+import { look, reviewAnew } from "../opened/follow.js";
 import { openReviewNow, type ReviewOpen } from "../opened/store.js";
 
 /** The command that removes them. */
@@ -27,7 +27,7 @@ export function brokenCases(
   members: Members | undefined,
 ): readonly CaseVersion[] {
   const report = examined?.state === "unfinished" ? examined.report : undefined;
-  if (!report || refusal?.needsReview || members?.snapshotId !== review.snapshotId) {
+  if (!report || review.targetId !== null || refusal?.needsReview || members?.snapshotId !== review.snapshotId) {
     return [];
   }
   const found = report.cases.filter(({ findings, omittedFindings }) => findings.length + omittedFindings > 0);
@@ -63,7 +63,7 @@ export async function removeCases(cases: readonly CaseVersion[]): Promise<string
     return outrun;
   }
   if (settled?.state === "completed") {
-    fromTitle(reviewDraft)();
+    fromTitle(reviewAnew)();
   }
   if (settled?.state !== "refused") {
     return undefined;

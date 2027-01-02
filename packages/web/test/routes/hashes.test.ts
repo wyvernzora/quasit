@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 
+import { goBackHash } from "../../src/routes/go-back.js";
 import { automationHash, route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
 
 test.each(["tasks", "automations"] as const)("the %s can be narrowed to a set or the default set", view => {
@@ -33,6 +34,12 @@ test("an address of an automation from before it was called one still opens it, 
 
 test("a hash names the draft's review", () => {
   expect(route("#draft")).toEqual({ view: "draft" });
+});
+
+test("a hash names the review of going back, with the task whose history led there if it has one", () => {
+  expect(route(goBackHash("a/1", "t&2"))).toEqual({ view: "go-back", activationId: "a/1", task: "t&2" });
+  expect(route("#go-back/a1")).toEqual({ view: "go-back", activationId: "a1" });
+  expect(route("#go-back/")).toEqual({ view: "runs" });
 });
 
 test("each ID is escaped on its own, so a slash in one cannot name another segment", () => {

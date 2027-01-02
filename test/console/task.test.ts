@@ -186,7 +186,7 @@ test("a published task is renamed into a new set, which is renamed too, and ther
     expect(shown({ task: taskId })).toContain("Tasks / letters / welcome welcome TypeScript Published Rename");
     expect(now()?.name).toBe("letters/welcome");
   }, 10_000);
-  await showReview();
+  await showReview(null);
   expect(textOf(markup(DraftReview, {}))).toContain("Nothing to publish");
 
   const setId = now()?.setId ?? expect.fail("The task is in no set");
