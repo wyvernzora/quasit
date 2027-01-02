@@ -10,21 +10,11 @@ neither converts nor checks.
 ## Build and run
 
 `corepack pnpm run build` at the root builds the page into `dist/page`, where the server finds it.
-Then serve a branch of a workspace's git repository with the API and open
-`http://127.0.0.1:8081/ui/`:
-
-```sh
-node packages/server/dist/main.js serve --workspace <path> --ref main --publish --overlays --memory --api-port 8081
-```
-
-`--ref` and `--publish` give the server [a draft](#the-draft) of files, without which the page shows
-no changes of files, though it still changes the workflows, the connections and their secrets;
-`--overlays` lets it list the tasks as the draft has them.
+Then [start the server](../server/README.md#run-the-server) with `--api-port 8081` and open
+`http://127.0.0.1:8081/ui/`.
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
-page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,
-`/draft`, `/history`, `/settings`, `/tasks`, `/workflows`, `/server`, `/secrets` and `/v2` to
-`127.0.0.1:8081`:
+page as its sources change and forwards `/v2` to `127.0.0.1:8081`:
 
 ```sh
 corepack pnpm --filter @quasit/web dev
@@ -48,7 +38,7 @@ other address opens the runs. The runs, the tasks, the workflows and the connect
 shown, the notifications' filter being in the address and their runs in what the sidebar's count
 reads.
 Every request the page sends, a write as much as a read, fails when no whole answer has come in 70
-seconds, past the 60 the server gives a check or a read of the workspace. A write that fails so, or
+seconds, past the 60 the server gives a check. A write that fails so, or
 on a dropped connection, may still have been applied, so the page never reports it as refused or as
 done.
 A screen that throws while it renders shows the error and **Reload the page** in its place, and only
@@ -92,34 +82,12 @@ built on them: the breadcrumb and title row, tabs, panels, chips, buttons, statu
 tables. The tasks and runs screens use these and the theme's colours only, but for a model's
 conversation on a run's page, which has its own rules in `src/page.css`.
 
-### The deployed commit
-
-The screens that still go by the workspace's files follow the commit the server runs without a
-reload. A draft with changes keeps the commit it was made on through a pull, so reading it does not
-tell that another was deployed: every read of the draft is followed by a read of `GET /commit` begun
-after it, which reads of the draft that end while one is in flight share. The answer to a write or a
-revert, which names the commit the draft is on, is followed by one only when that is not the commit
-known. The commit is read one read at a time, so an older answer never replaces a newer one. An
-answer with the same commit changes nothing, and so does a read that fails, which the next read of
-the draft tries again.
-
-Another commit, another Draft or another version makes no screen anew, since somebody can be typing
-in it. Each screen reads again what it shows.
-
-## The draft
-
-What is edited on a [task's page](#tasks) is saved to the Draft of the [saved tasks](#saved-tasks), which
-the header and the [review](#draft-review) tell of. The code that edits the draft of a git workspace
-(`src/draft/store.ts` and what it uses) is left for the history of a task, which is not on the page yet.
-
 ## Saved tasks
 
 `src/saved/` is what screens build on that go by the
-[API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases) in place of the workspace's
-files. All screens do but the [settings](#settings). Each store
+[API of saved tasks](../server/README.md#api-of-saved-tasks-and-cases), as all do. Each store
 there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds the `value` read last and
-the `error` of a later read that
-failed. While the workspace was never read, each has the error of that.
+the `error` of a later read that failed. While the workspace was never read, each has the error of that.
 
 | Module         | Gives                                                                                |
 | -------------- | ------------------------------------------------------------------------------------ |

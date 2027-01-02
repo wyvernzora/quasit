@@ -2,24 +2,23 @@
 
 `createInferenceDriver` returns the task driver for manifests whose `driver` is `inference`. It runs
 each task's reviewed prompt through Pi in the host's Node.js process. Pi stays inside this package.
-The engine, the catalog and the other drivers never import it.
+The engine and the other drivers never import it.
 
 ## Register the driver
 
-Register the driver under `inference` in the [engine](../core/README.md) and pass `inferenceTask` to
-the [catalog](../catalog/README.md). This example runs the `support/classify-message` task from
-[the task format](#task-format) below.
+Register the driver under `inference` in the [engine](../core/README.md). This example runs a `classify-message` task,
+whose `instructions` and `manifest` are those of [the task format](#task-format) below.
 
 ```ts
-import { filesystemCatalog } from '@quasit/catalog';
-import { createEngine } from '@quasit/core';
+import { createEngine, inMemoryCatalog } from '@quasit/core';
 import { createInferenceDriver, inferenceTask } from '@quasit/driver-inference';
 
 const inference = await createInferenceDriver({ models: ['openai/gpt-4.1'] });
-const tasks = filesystemCatalog({ inference: inferenceTask });
+const artifact = inferenceTask.prepare({ model: 'openai/gpt-4.1' })(instructions);
+const tasks = inMemoryCatalog([{ revision: '1', manifest, artifact }]);
 const engine = createEngine({ tasks, drivers: { inference } });
 try {
-  const { output } = await engine.invoke('support/classify-message', {
+  const { output } = await engine.invoke('classify-message', {
     message: 'Where is my order?',
   });
   console.log(output);
@@ -49,32 +48,30 @@ ignores cancellation can delay shutdown.
 
 ## Task format
 
-`inferenceTask` reads `task.md` beside the manifest. For example, put the following in
-`support/classify-message/task.yaml` under `tasks/`.
+`inferenceTask` prepares a task of its options and its source. The source is the prompt, reviewed instructions in
+Markdown such as “Return the orders queue for order questions and general otherwise”. The manifest of the example is:
 
-```yaml
-description: Classify the message by topic
-driver: inference
-model: openai/gpt-4.1
-input:
-  type: object
-  properties:
-    message: { type: string }
-  required: [message]
-  additionalProperties: false
-output:
-  type: object
-  properties:
-    queue: { type: string, enum: [orders, general] }
-  required: [queue]
-  additionalProperties: false
+```ts
+const manifest = {
+  name: 'classify-message',
+  description: 'Classify the message by topic',
+  driver: 'inference',
+  input: {
+    type: 'object',
+    properties: { message: { type: 'string' } },
+    required: ['message'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: { queue: { type: 'string', enum: ['orders', 'general'] } },
+    required: ['queue'],
+    additionalProperties: false,
+  },
+};
 ```
 
-Put reviewed instructions such as “Return the orders queue for order questions and general
-otherwise” in `task.md`. The [catalog](../catalog/README.md#manifest) describes the common manifest
-keys. The inference format adds two.
-
-| Key               | Meaning                                                               |
+| Option            | Meaning                                                               |
 | ----------------- | --------------------------------------------------------------------- |
 | `model`           | A `provider/model` ID                                                 |
 | `reasoningEffort` | Optional. `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max` |
@@ -125,7 +122,7 @@ providers may perform transport retries that Pi does not expose.
 Shared limits across the invocation tree belong to the engine. The driver uses the invocation handle
 to reserve requests, report usage, dispatch granted calls and honor cancellation. The engine adds the
 reports up for each invocation and run, as described in
-[Inspect a run](../core/README.md#inspect-a-run).
+[Inspect a run](../core/README.md#run-history).
 
 A session makes its calls one at a time, so when a run is
 [evaluated against a journal](../core/README.md#evaluating-a-run-against-a-journal) the driver

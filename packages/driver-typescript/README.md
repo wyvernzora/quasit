@@ -30,18 +30,24 @@ const result = await runSandbox({
 ## TypeScript tasks
 
 Register `createTypeScriptDriver()` under `typescript` in the [engine](../core).
-Pass `typescriptTask` to the [filesystem catalog](../catalog), which reads `task.yaml` and
-uses it to prepare `task.ts` on the host.
-For an in-memory catalog, supply the same version 1 artifact with a payload of
-`{ source: "export default input => input" }`. The source must already be JavaScript.
+`typescriptTask` prepares the source of a task on the host. Its artifact has version 1 and a payload of
+`{ source }`, which is JavaScript.
 
 ```ts
-import { filesystemCatalog } from '@quasit/catalog';
-import { createEngine } from '@quasit/core';
+import { createEngine, inMemoryCatalog } from '@quasit/core';
 import { createTypeScriptDriver, typescriptTask } from '@quasit/driver-typescript';
 
+const object = { type: 'object' };
+const manifest = {
+  name: 'echo',
+  description: 'Echo',
+  driver: 'typescript',
+  input: object,
+  output: object,
+};
+const artifact = typescriptTask.prepare({})('export default (input: object) => input');
 const engine = createEngine({
-  tasks: filesystemCatalog({ typescript: typescriptTask }),
+  tasks: inMemoryCatalog([{ revision: '1', manifest, artifact }]),
   drivers: { typescript: createTypeScriptDriver({ timeoutMs: 3000 }) },
 });
 try {
@@ -145,9 +151,7 @@ export default function plan(input: { lastChecked?: string }) {
 
 ## Task format
 
-`typescriptTask` reads `task.ts` beside the manifest and adds no manifest keys. For the
-[`support/route-ticket` manifest](../catalog/README.md#manifest), place a single, self-contained
-`task.ts` beside it.
+The source of a task is one self-contained TypeScript module, which messages call `task.ts`. It takes no options.
 
 ```ts
 interface Input {
@@ -181,7 +185,7 @@ the schemas.
 
 The types a task's author would otherwise write by hand follow from its manifest and from what each of
 its bindings reaches, so `checkTasks(tasks, signal, limits?)` writes them and type-checks each
-`task.ts` against them. The server's check calls it; a task never sees it. Each entry of `tasks`
+`task.ts` against them. The check of saved tasks calls it; a task never sees it. Each entry of `tasks`
 is `{ source, input, output, tools }`: the text of `task.ts`, the manifest's schemas and, for each
 binding in manifest order, `{ alias, description, input?, output?, pinned? }` with the target's
 contract as the caller sees it, its input without the pinned properties as the engine narrows it,

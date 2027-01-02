@@ -6,19 +6,21 @@ it, never the reverse.
 
 The package exports the document as `apiDocument`, an object parsed from the YAML when it is
 generated, so nothing parses YAML at run time, the TypeScript types of the parts of it that code
-reads, a function for every operation, and, of the types generated from it, only those that other
-packages use so far.
+reads, a function for every operation, and the types generated from it.
 
 ## Call an operation
 
-Each operation is a function named by its `operationId`, such as `readRun(runId, { via })`. It
+Each operation is a function named by its `operationId`, such as `readSavedRun(runId, { via })`. It
 resolves with what `via` resolves with, typed as the operation's answer, which nothing checks
 as it arrives; the server's tests hold each answer the API gives them to the document. The caller
 gives `via(url, request)`: it gets the operation's path with its query, without an origin, and
 the `RequestInit`, and sends them. The origin, the deadline, the redirects and which statuses fail,
 and how, are its to settle, and a call without it rejects. A path parameter is put in the URL as it
-is, not encoded, and a `POST` without a body, `pullWorkspace` or `runWorkflow`, names no
-`Content-Type`, without which the server refuses it.
+is, not encoded.
+
+`@quasit/api/internal` is another name for the same exports. `src/unserved.ts` is written by hand: it has functions and
+types of operations that no server answers any more, for the parts of the console that still name them and are on none
+of its screens.
 
 ## Lint and generate
 
@@ -31,8 +33,7 @@ corepack pnpm --filter @quasit/api run generate
 The lint runs with its update notice and telemetry off, so it writes nothing outside the
 repository and asks no registry.
 
-`generate` writes `src/generated/` from the document: `whole.json`, the document as JSON,
-`openapi.json`, the same without what is marked `x-internal`, and,
+`generate` writes `src/generated/` from the document: `openapi.json`, the document as JSON, and,
 with [orval](https://orval.dev), `types/`, which holds types only, with each enum as a union of its
 literals, and `client.ts`, the functions, which send through the hand-written
 [`src/send.ts`](src/send.ts). A function or type the package exports is named in `src/index.ts`. The
@@ -43,33 +44,21 @@ it is, so the check fails again until the files are generated. Run `generate` af
 `openapi.yaml` and commit what it writes. ESLint and Prettier skip `src/generated/`. An interrupted
 check can leave `.generate-check/` behind, which Git and ESLint ignore and the next check removes.
 
-## Operations that are not served yet
-
-An operation marked `x-internal: true` is linted and generated like any other, but only a server of
-saved tasks serves it, which has no `GET /openapi.json`. Redocly's decorators in
-[`redocly.yaml`](redocly.yaml) leave it out of `openapi.json`, with every component that nothing
-else there uses. `openapi.json` is `apiDocument` and what `GET /openapi.json` answers. The tests of
-this package hold only what is in it to the rules below, so an operation meets them when its mark
-goes. Its function and types are exported from `@quasit/api/internal`, with the document that has
-all operations as `wholeDocument`. When the server serves the operation, its mark goes and its
-exports move to `src/index.ts`.
-
 ## Adding an operation
 
 The document is read by people, by generated clients and by tools that turn each operation into a
 tool an agent can call, which skip or mangle what does not follow these rules:
 
 - Every operation has an `operationId`: lowerCamelCase, a verb then a noun, such as
-  `readSettings`, `listRuns` or `startRun`, unique in the document. It becomes a tool's name, so
+  `readWorkspace`, `listTools` or `saveDraft`, unique in the document. It becomes a tool's name, so
   once merged it never changes.
 - `summary` is one line saying what the operation does, written for a model choosing a tool.
   `description` adds what a person needs: preconditions, what is stored and what each refusal
   means.
-- There is no `servers` entry: a client calls the origin it fetched the document from. There is
+- There is no `servers` entry: a client calls the origin that the server is on. There is
   no `securitySchemes`: a client has no credentials to send, which the root `security: []` states.
-- Every success is an explicit `200`, `201`, `202` or `204`. A `200` or `201` body is an object
-  schema at the top level, not a bare `oneOf` or `allOf`. Each error status is listed with the
-  shared `Failure` schema, never as `default`.
+- Every success is an explicit `200`, `201`, `202` or `204`. Each error status is listed with the
+  shared `SavedFailure` schema, never as `default`.
 - Every schema that can be closed is, with `additionalProperties: false`, and every property has
   a `description` unless its name says it all.
 - A map whose keys are data, such as secret names, connection names or file paths, may describe

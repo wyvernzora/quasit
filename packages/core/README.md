@@ -1,13 +1,13 @@
 # @quasit/core
 
-Use `createEngine` with a catalog and one driver instance per registered kind.
+The engine: contracts, tool grants, run budgets and run history. The server carries out each of its runs and polls with
+[`evaluateRun`](#evaluating-a-run-against-a-journal). `createEngine` holds the same rules for runs that live in one
+process and keep no journal. Use it with a catalog and one driver instance per registered kind.
 The host chooses the root task and authorizes access to that entry point. Each run
 pins a catalog snapshot before resolving nested tasks and host operations.
 
-A catalog's `snapshot()` resolves to `{ tasks, commit? }`: the task revisions by name and, when
-the catalog reads its tasks from a commit, the hexadecimal object name of that commit.
-`inMemoryCatalog(tasks, commit?)` names the commit it is given in every snapshot, and none without
-one.
+A catalog's `snapshot()` resolves to `{ tasks, commit? }`: the task revisions by name and, when they are those of a
+commit, its hexadecimal object name. `inMemoryCatalog(tasks, commit?)` makes one of the tasks that it is given.
 
 ## Values
 
@@ -132,7 +132,7 @@ engine's tools.
 ### A run's own tasks
 
 Pass `tasks`, a `TaskCatalog`, to `invoke` or `start` to have one run read its tasks from that
-catalog in place of the engine's, for example a workspace with changes no other run should see.
+catalog in place of the engine's.
 The run takes one snapshot of it, and its whole call tree resolves against that snapshot. Drivers,
 tools, sources, the policy and the limits are the engine's. Other runs read the engine's catalog.
 
@@ -178,7 +178,7 @@ count as a tool call. An empty, multi-segment or duplicate source name, or a
 static tool inside a source's namespace, fails `createEngine`. The host owns
 each source and closes it after the engine.
 
-A host that shows a source's tools outside a run, such as a listing of what a workspace can call,
+A host that shows a source's tools outside a run, such as a listing of what a task can call,
 applies the same checks through two exports. `sourceTools(name, tools)` returns what a source named
 `name` listed, by tool name, as a run registers it, and throws a `QuasitError` with `invalid` for a
 list a run would refuse as a whole: an invalid or repeated tool, or one outside the namespace.
@@ -190,7 +190,7 @@ calls both itself, so a host that uses them cannot disagree with a run. A thrown
 tool name or schema detail from the source, so do not show it to a caller.
 
 `checkBindings({ tasks, drivers, tools?, listed?, policy? })` checks every binding of every task in
-`tasks` without running anything, for a host that reports all of a workspace's problems at once
+`tasks` without running anything, for a host that reports all problems at once
 where a run stops at its first. `drivers`, `tools` and `policy` are what `createEngine` takes, and
 `listed` maps each source's name to what it listed, as `sourceTools` returns it, or to `undefined`
 for a source that could not be asked. It answers, by task name, one entry per binding in manifest
@@ -741,13 +741,31 @@ loaded, the call rejects and marks nothing. Call it only while no other process
 or store instance holds a writer for an unfinished run. The engine never calls
 it, and readers cannot reach it.
 
-## Trigger state
+### Capture an inference conversation
 
-A host that polls trigger sources keeps each trigger's cursor, the time of
-its last poll and the error code of a failed poll in a `TriggerStore`, keyed
-by a string the host chooses; the server uses a workflow's ID and source. `set` replaces the whole state, and values are copied on write
-and on read. `inMemoryTriggerStore()` keeps the state for the life of the
-process, and the engine never touches it.
+Enable `history.captureConversation: true` on the engine to record the
+conversation for each inference invocation, as `message` events of its trace. A function in its place is
+called once as each run starts, and the run keeps its answer. A test run
+records it whatever the setting says.
+
+Messages follow trace order. The system instructions and user input are
+followed by assistant turns with ordered text and tool calls. Match each
+tool reply's `callId` to the request's `id` in the corresponding turn.
+A rejected submission, validation feedback and a later correction are
+separate messages. Only the validated invocation output is authoritative.
+A request can lack a reply if execution stops. Check the invocation status
+and `incompleteTail`.
+
+This option records full prompts, narration, tool arguments and replies,
+independently of `history.capture`. Keep credentials in host operations and
+out of their replies. All readers authorized for a run can read its messages.
+The thread preserves original turns across context compaction. See the
+invocation's retries for compaction notices. Pi's synthetic summaries,
+thinking blocks, signatures and transport diagnostics are excluded.
+Malformed tool arguments appear as `{}` with `malformed: true`. Responses
+that exceed the output byte limit are omitted.
+Message usage describes that response. Use the run totals for accounting,
+including retries and compaction, without adding message usage again.
 
 ## Leases
 
@@ -833,7 +851,6 @@ A `SecretStore` keeps secret values by name for a host that sends them on its
 connections' behalf, such as the token a connection puts in a header.
 
 ```ts
-const store = inMemorySecretStore();
 await store.set('tickets-token', 'Bearer made-up');
 await store.list(); // [{ name: 'tickets-token', updatedAt: 1700000000000 }]
 await store.values(); // Map { 'tickets-token' => 'Bearer made-up' }
@@ -850,87 +867,4 @@ to read once when it starts and then keep current itself. `set` replaces the val
 and its time, and deleting a name that holds nothing is not an error. The store
 checks neither names nor values: the host does.
 
-`inMemorySecretStore(now?)` keeps the values in the clear for the life of the
-process and reads time only from its `now`, as the lease store does. The
-engine never touches the store.
-
-## Inspect a run
-
-Pass a permission-scoped `RunReader` to `createRunInspector`. Each lookup
-reads a fresh trace. A missing run, denied run or unknown invocation returns
-`undefined`. Reader failures propagate to the caller.
-
-```ts
-import { createRunInspector, type RunReader } from '@quasit/core';
-
-async function inspect(reader: RunReader, runId: string) {
-  const runs = createRunInspector(reader);
-  for await (const summary of runs.list()) console.log(summary);
-  const tree = await runs.tree(runId);
-  const root = tree?.calls[0];
-  if (root) return runs.invocation(runId, root.invocationId);
-}
-```
-
-`tree.calls` contains root invocations. Each invocation's `children` is a
-list of `RunNode` values in trace order. Check `kind` before traversing a
-child. An `invocation` has its own children and a zero-based dispatch
-`position` among calls. A `turn` contains captured messages and a zero-based
-`index` among that invocation's turns. The array order interleaves both.
-Runs without conversation capture contain only invocations.
-
-A run that failed before dispatch can have an empty `calls` array and a
-run-level error. Select by `invocationId` to see a call's input and output
-with redaction metadata, and the `errorText` its tool reported, if recorded.
-Timestamps are Unix milliseconds. Unfinished calls omit the finish time and
-duration. `incompleteTail` preserves the reader's warning about a partial write.
-
-`retries` contains recorded timestamps and reasons. These notices alone
-do not establish how many requests reached the provider. Node usage covers
-that call alone. Tree usage adds each reported finish once, keeping overlapping
-breakdowns separate. The total is marked incomplete for an unfinished trace,
-a partial tail or a partial usage report. With no reports, usage stays absent.
-
-### Capture an inference conversation
-
-Enable `history.captureConversation: true` on the engine to record the
-conversation for each inference invocation. A function in its place is
-called once as each run starts, and the run keeps its answer. A test run
-records it whatever the setting says. Read it after the run
-using the classifier's invocation ID from the tree.
-
-```ts
-const chat = await createRunInspector(engine.runs).conversation(runId, invocationId);
-for (const message of chat?.messages ?? []) console.log(message);
-```
-
-If you already have the classifier's tree node, its direct children contain
-the same thread. Each turn groups the prompts leading up to one assistant
-response with that response and any tool replies. An interrupted run can end
-with just a prompt. Dispatched calls are separate invocation siblings.
-Nested inference tasks have their own threads.
-
-```ts
-const messages = classifier.children.flatMap((child) =>
-  child.kind === 'turn' ? child.messages : [],
-);
-```
-
-Messages follow trace order. The system instructions and user input are
-followed by assistant turns with ordered text and tool calls. Match each
-tool reply's `callId` to the request's `id` in the corresponding turn.
-A rejected submission, validation feedback and a later correction are
-separate messages. Only the validated invocation output is authoritative.
-A request can lack a reply if execution stops. Check the invocation status
-and `incompleteTail`. Missing conversations return `undefined`.
-
-This option records full prompts, narration, tool arguments and replies,
-independently of `history.capture`. Keep credentials in host operations and
-out of their replies. All readers authorized for a run can read its messages.
-The thread preserves original turns across context compaction. See the
-invocation's retries for compaction notices. Pi's synthetic summaries,
-thinking blocks, signatures and transport diagnostics are excluded.
-Malformed tool arguments appear as `{}` with `malformed: true`. Responses
-that exceed the output byte limit are omitted.
-Message usage describes that response. Use the run totals for accounting,
-including retries and compaction, without adding message usage again.
+The engine never touches the store.
