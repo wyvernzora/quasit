@@ -19,7 +19,7 @@ node packages/server/dist/main.js serve --workspace <path> --ref main --publish 
 
 `--ref` and `--publish` give the server [a draft](#the-draft) of files, without which the page shows
 no changes of files, though it still changes the workflows, the connections and their secrets;
-`--overlays` lets it check the draft's changes.
+`--overlays` lets it list the tasks as the draft has them.
 
 To work on the page itself, run the server as above and start Vite's dev server, which reloads the
 page as its sources change and forwards `/runs`, `/files`, `/check`, `/contracts`, `/commit`,

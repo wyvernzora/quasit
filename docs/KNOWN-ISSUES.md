@@ -2423,9 +2423,8 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   whenever it has no heading (`packages/web/src/task/code/problems-strip.tsx`), which is the fault
   that strip had. A fix would move those decisions into functions without a view and test them.
 - **Some request details of the console have no test.** The cursor of a task's history pages
-  (`packages/web/src/task/history/use-pages.ts`), the commit of a commit's files
-  (`packages/web/src/task/history/commit-files.ts`), and the overlay sent with a check
-  (`packages/web/src/draft/check.ts`). The tests of those screens replace the request.
+  (`packages/web/src/task/history/use-pages.ts`) and the commit of a commit's files
+  (`packages/web/src/task/history/commit-files.ts`). The tests of those screens replace the request.
 - **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
   the focus goes and how the hooks are wired to the stores are not covered; the tests call the
   functions beneath. A fix would add a DOM environment for `packages/web/test`.

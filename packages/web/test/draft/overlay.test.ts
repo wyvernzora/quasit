@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { changedTasks, taskChanges, taskRevert, without } from "../../src/draft/overlay.js";
+import { changedTasks, overlayBody, taskChanges, taskRevert, without } from "../../src/draft/overlay.js";
 
 /** A draft that changes each of `paths`, deleting none. */
 const changes = (...paths: string[]) => new Map(paths.map(path => [path, "changed"]));
@@ -83,4 +83,15 @@ test("a task the draft deletes still owns its files, so that reverting it brings
   ]);
   expect(taskChanges(files, "tasks/billing", taskPaths)).toBe(2);
   expect(taskRevert("tasks/billing", taskPaths)("tasks/billing/task.yaml", files)).toBe(true);
+});
+
+test("the files of the draft are sent only when it changes any, those it deletes and odd names included", () => {
+  expect(overlayBody(new Map())).toEqual({});
+  const body = overlayBody(
+    new Map([
+      ["__proto__", "p"],
+      ["constructor", null],
+    ]),
+  );
+  expect(JSON.stringify(body)).toBe('{"overlay":{"__proto__":"p","constructor":null}}');
 });

@@ -1,3 +1,5 @@
+import type { OverlayBody } from "@quasit/api";
+
 import { nameAt } from "../tasks/directory.js";
 import { ownerOf } from "../task/code/problems.js";
 
@@ -15,6 +17,10 @@ export function layTexts(overlay: DraftFiles, wants: ReadonlyMap<string, string 
   }
   return files;
 }
+
+/** What a read of the tasks sends for the draft: its files when it changes any, else nothing. */
+export const overlayBody = (files: DraftFiles): OverlayBody =>
+  files.size > 0 ? { overlay: Object.fromEntries(files) } : {};
 
 /** A revert: whether it takes the file at `path` out of a draft that holds `files`. */
 export type Revert = (path: string, files: DraftFiles) => boolean;

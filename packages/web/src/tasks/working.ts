@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { ApiError, describe } from "../api/client.js";
 import { listOverlaidTasks, listTasks } from "../api/workspace.js";
-import { overlayBody } from "../draft/check.js";
+import { overlayBody } from "../draft/overlay.js";
 import type { DraftFiles } from "../draft/server.js";
 import * as draft from "../draft/store.js";
 import * as published from "../version/published.js";

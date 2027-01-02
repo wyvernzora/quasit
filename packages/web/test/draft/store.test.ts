@@ -324,13 +324,6 @@ test("a conflict whose reread finds the server keeps no draft leaves no draft an
   expect(one.files()).toEqual({});
 });
 
-test("the check and a test send the text typed and not yet stored", async () => {
-  const { checkBody } = await import("../../src/draft/check.js");
-  const one = await page();
-  one.typed("a/task.ts", "a1", "a0");
-  expect(checkBody(one.draftState())).toEqual({ overlay: { "a/task.ts": "a1" } });
-});
-
 test("a failed write whose text is put back keeps its failure until the next write is stored", async () => {
   const one = await page();
   one.typed("a/task.ts", "a1", "a0");
