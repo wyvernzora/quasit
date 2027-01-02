@@ -3,6 +3,7 @@ import { expect, test, vi } from "vitest";
 import { changed, published } from "../../packages/server/test/support/saved/commands.js";
 import { mailServer } from "../../packages/server/test/support/saved/run-host.js";
 import { markup, textOf } from "../../packages/web/test/support/markup.js";
+import type { TaskView } from "../../packages/web/src/task/view.js";
 
 import { openedConsole } from "./opened-console.js";
 
@@ -42,50 +43,92 @@ async function createdTask(name: string, newSet = "default") {
   }, 10_000);
 }
 
-test("a task is created, its fault is shown and corrected, and it is granted tools", { timeout: 90_000 }, async () => {
-  const { linked, findings, draft } = await openedTasks();
-  const { offeredTo } = await import("../../packages/web/src/task/grant-tool/offered.js");
-  const { namedTools, readTools, toolList } = await import("../../packages/web/src/task/grant-tool/tools.js");
-  await createdTask("triage", "letters");
-  const session = await createdTask("greet");
-  /** What the page shows of the check once that is of the task as it is typed. */
-  const found = () =>
-    vi.waitFor(() => {
-      const Found = () => {
-        const faults = findings.useFound(session.task.taskId, session.useSnapshot());
-        const verdict = faults.found.state === "found" && faults.found.report.verdict;
-        return JSON.stringify([verdict, findings.errorsOf(faults.found, "source")]);
+test(
+  "a task is created, its fault is shown and corrected, and tools are granted, pinned and removed",
+  { timeout: 90_000 },
+  async () => {
+    const { linked, findings, draft } = await openedTasks();
+    const { withGrants, withoutGrants } = await import("../../packages/web/src/task/grant-tool/grant.js");
+    const { readTools } = await import("../../packages/web/src/task/grant-tool/tools.js");
+    const { useMayCall } = await import("../../packages/web/src/task/may-call/reads.js");
+    await createdTask("triage", "letters");
+    const session = await createdTask("greet");
+    /** What the page shows of the check once that is of the task as it is typed. */
+    const found = () =>
+      vi.waitFor(() => {
+        const Found = () => {
+          const faults = findings.useFound(session.task.taskId, session.useSnapshot());
+          const verdict = faults.found.state === "found" && faults.found.report.verdict;
+          return JSON.stringify([verdict, findings.errorsOf(faults.found, "source")]);
+        };
+        const html = markup(Found, {});
+        expect(html).not.toContain("false");
+        return JSON.parse(html.replaceAll("&quot;", '"').replaceAll("&#x27;", "'")) as unknown;
+      }, 30_000);
+
+    const { source } = session.snapshot().edits.mine.values;
+    session.edit({ source: source.replace("return {};", 'const count: number = "one";\n  return {};') });
+    await expect(found()).resolves.toEqual(["invalid", "Line 4: Type 'string' is not assignable to type 'number'."]);
+    session.edit({ source });
+    await expect(found()).resolves.toEqual(["valid", null]);
+
+    /** What the page shows of what the task may call, by the tools as they were read last. */
+    const mayCall = () => {
+      const { values } = session.snapshot().edits.mine;
+      const shown: ReturnType<typeof useMayCall>[] = [];
+      const MayCall = () => {
+        const { found } = findings.useFound(session.task.taskId, session.useSnapshot());
+        shown.push(useMayCall({ session, values, linked: linked(), faults: { found } } as unknown as TaskView));
+        return null;
       };
-      const html = markup(Found, {});
-      expect(html).not.toContain("false");
-      return JSON.parse(html.replaceAll("&quot;", '"').replaceAll("&#x27;", "'")) as unknown;
-    }, 30_000);
+      markup(MayCall, {});
+      return shown[0] ?? expect.fail("Nothing is shown");
+    };
+    const boxes = () => mayCall().boxes.map(({ set, line }) => [set.name, line.map(({ text }) => text).join(", ")]);
+    const rowOf = (name: string) =>
+      mayCall().rows.find(({ target }) => target === name) ?? expect.fail("There is no " + name);
+    const savedTools = async () => {
+      await draft.refresh();
+      return draft.snapshot().value?.tasks.get(session.task.taskId)?.tools;
+    };
+    const names = ["letters/triage", "mail/send", "kv/get"];
+    const rows = await vi.waitFor(async () => {
+      await readTools();
+      return names.map(rowOf);
+    }, 10_000);
 
-  const { source } = session.snapshot().edits.mine.values;
-  session.edit({ source: source.replace("return {};", 'const count: number = "one";\n  return {};') });
-  await expect(found()).resolves.toEqual(["invalid", "Line 4: Type 'string' is not assignable to type 'number'."]);
-  session.edit({ source });
-  await expect(found()).resolves.toEqual(["valid", null]);
+    const { taskId } = session.task;
+    session.edit({ tools: withGrants([], rows, taskId) });
+    await expect(session.save()).resolves.toBe(true);
+    await expect(found()).resolves.toEqual(["valid", null]);
+    const [triage, send, get] = rows.map(({ leadsTo: target }) => ({ target }));
+    const granted = [
+      { ...triage, alias: "triage" },
+      { ...send, alias: "send" },
+      { ...get, alias: "get", with: { namespace: taskId } },
+    ];
+    await expect(savedTools()).resolves.toEqual(granted);
 
-  /** What the picker offers under these names. */
-  const offered = (...names: string[]) => {
-    const list = toolList.snapshot().value ?? expect.fail("The tools are not read");
-    const all = offeredTo(session.task.taskId, [], linked(), namedTools(list, linked()));
-    return names.map(name => all.find(({ target }) => target === name) ?? expect.fail("There is no " + name));
-  };
-  const names = ["letters/triage", "mail/send", "kv/get"];
-  const picked = await vi.waitFor(async () => {
-    await readTools();
-    return offered(...names);
-  }, 10_000);
-  const [triage, send, get] = picked.map(({ leadsTo }, index) => ({ alias: "tool" + String(index), target: leadsTo }));
-  const tools = [triage, send, get && { ...get, with: { namespace: "greet" } }].filter(tool => tool !== undefined);
-  session.edit({ tools });
-  await expect(session.save()).resolves.toBe(true);
-  await expect(found()).resolves.toEqual(["valid", null]);
-  await draft.refresh();
-  expect(draft.snapshot().value?.tasks.get(session.task.taskId)?.tools).toMatchObject(tools);
-});
+    const pinned = (withText: string) =>
+      session.snapshot().edits.mine.values.tools.map(tool => (tool.alias === "send" ? { ...tool, withText } : tool));
+    session.edit({ tools: pinned('{"nobody":') });
+    await expect(session.save()).resolves.toBe(false);
+    expect(boxes()[1]).toEqual(["mail", "1 write, 1 pinned text is no JSON"]);
+    session.edit({ tools: pinned('{"nobody": 1}') });
+    await expect(session.save()).resolves.toBe(true);
+    await expect(found()).resolves.toEqual(["invalid", null]);
+    expect(boxes()[1]).toEqual(["mail", "1 write, 1 needs a correction"]);
+    expect(rowOf("mail/send").fault?.pinned).toContain("fixed arguments");
+
+    session.edit({
+      tools: withoutGrants(session.snapshot().edits.mine.values.tools, [rowOf("mail/send").tool?.alias]),
+    });
+    await expect(session.save()).resolves.toBe(true);
+    await expect(found()).resolves.toEqual(["valid", null]);
+    await expect(savedTools()).resolves.toEqual([granted[0], granted[2]]);
+    expect(mayCall().others.map(({ set }) => set.name)).toEqual(["mail"]);
+  },
+);
 
 test("a task, a grant of it and a new case of it, typed together, are all saved by one flush", async () => {
   await openedTasks();

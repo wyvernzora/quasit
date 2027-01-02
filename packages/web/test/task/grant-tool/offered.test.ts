@@ -2,18 +2,14 @@ import { expect, test } from "vitest";
 
 import type { ToolList } from "@quasit/api/internal";
 
-import type { EditedTool } from "../../../src/draft/task-values.js";
 import { offeredTo } from "../../../src/task/grant-tool/offered.js";
 import { namedTools, silentConnections } from "../../../src/task/grant-tool/tools.js";
 import { savedTask } from "../../support/saved-draft.js";
 
-type Target = EditedTool["target"];
-const grantOf = (target: Target) => ({ alias: "a", target });
-const toTask = (id: string) => ({ kind: "task", id }) as const;
 const taskOf = (taskId: string, name: string, ...called: string[]) =>
   savedTask({
-    ...{ taskId, name },
-    tools: called.map(id => grantOf(toTask(id))),
+    ...{ taskId, name, setId: name.includes("/") ? "s1" : null },
+    tools: called.map(id => ({ alias: "a", target: { kind: "task", id } })),
   });
 
 const members = [
@@ -47,42 +43,29 @@ const connections = [
 const builtins = list.builtins.map(({ id, name }) => ({ id, name }));
 const linked = { tasks: new Map(members.map(task => [task.taskId, task])), connections, builtins };
 
-const offered = (...granted: Target[]) => offeredTo("a", granted.map(grantOf), linked, namedTools(list, linked));
+const offered = offeredTo("a", linked, namedTools(list, linked));
 
 test("every other task is offered, then every tool", () => {
-  expect(offered().map(({ target, title, line, writes }) => [target, title, line, writes])).toEqual([
+  expect(offered.map(({ target, title, line, writes }) => [target, title, line, writes])).toEqual([
     ["ops/b", "b", "Prompt task", false],
-    ["ops/caller", "caller", "TypeScript task", false],
     ["top", "top", "TypeScript task", false],
+    ["ops/caller", "caller", "TypeScript task", false],
     ["kv/get", "kv/get", "Reads, built in", false],
     ["lease/claim", "lease/claim", "Writes, built in", true],
     ["crm/find", "find", "Reads", false],
     ["crm/set.one", "set.one", "Writes", true],
   ]);
-  expect(offered().map(({ origin }) => origin)).toEqual([
-    ...[{ set: "ops" }, { set: "ops" }, { set: "" }, { builtIn: true }, { builtIn: true }],
-    ...[{ connection: "crm" }, { connection: "crm" }],
-  ]);
-  expect(silentConnections(list, linked)).toEqual(["zendesk"]);
+  expect(offered.map(({ set }) => set.name)).toEqual(["ops", "Default", "ops", "Built in", "Built in", "crm", "crm"]);
+  expect(silentConnections(list, linked)).toEqual([connections[1]]);
 });
 
-test("a target that is granted is off by its ID, and so is a task that reaches this one, at any distance", () => {
-  const off = (...granted: Target[]) =>
-    offered(...granted).flatMap(each => (each.off ? [[each.target, each.off]] : []));
-  expect(off()).toEqual([
-    ["ops/caller", "Would call itself"],
+test("a task that reaches this one is off, at any distance", () => {
+  expect(offered.flatMap(({ target, off }) => (off ? [[target, off]] : []))).toEqual([
     ["top", "Would call itself"],
-  ]);
-  const find = { kind: "connection", id: "c1", tool: "find" } as const;
-  expect(off(toTask("b"), find)).toEqual([
-    ["ops/b", "Already granted"],
     ["ops/caller", "Would call itself"],
-    ["top", "Would call itself"],
-    ["crm/find", "Already granted"],
   ]);
-  expect(off(toTask("gone"))).toEqual(off());
 });
 
 test("a tool of the server's own that requires a namespace needs one pinned, and no other tool does", () => {
-  expect(offered().flatMap(({ target, namespaced }) => (namespaced ? [target] : []))).toEqual(["kv/get"]);
+  expect(offered.flatMap(({ target, namespaced }) => (namespaced ? [target] : []))).toEqual(["kv/get"]);
 });

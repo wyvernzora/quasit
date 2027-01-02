@@ -2,18 +2,7 @@ import type { ToolList } from "@quasit/api/internal";
 
 import type { EditedTool } from "../../draft/task-values.js";
 import { calledText } from "../../tasks/entries.js";
-import type { CallNode } from "../../tasks/may-call.js";
 import { type Linked, targetName } from "../../tasks/saved.js";
-import { shortName } from "../../tasks/sets.js";
-
-/** One grant of a task: what it calls, and the line under its name. */
-export interface Grant {
-  readonly tool: EditedTool;
-  readonly node: CallNode;
-  /** What it leads to, with the alias where another grant leads there too. */
-  readonly name: string;
-  readonly line: string;
-}
 
 /** What is known of what the grants of a task lead to. */
 export interface Known {
@@ -31,59 +20,35 @@ export function readOnlyOf({ target }: EditedTool, tools: ToolList | undefined):
   return (own ?? connection?.tools.find(({ name }) => "tool" in target && name === target.tool))?.readOnly;
 }
 
-function verbOf(tool: EditedTool, tools: ToolList | undefined) {
-  const readOnly = readOnlyOf(tool, tools);
-  return { writes: readOnly === false, verb: readOnly === undefined ? "" : readOnly ? "Reads, " : "Writes, " };
+/** What a grant leads to. */
+export interface CallNode {
+  readonly target: string;
+  readonly title: string;
+  /** What it is, in words. */
+  readonly sub: string;
 }
 
-type Described = Pick<CallNode, "sub" | "icon" | "broken">;
-
-const missing: Described = { sub: "Does not exist", icon: "broken" };
-
-/** A tool of a connection, or that there is none such any more where the connections were read. */
-function connectionNode({ target }: EditedTool, verb: string, { linked, unbuilt }: Known): Described {
-  const connection = linked.connections?.find(({ connectionId }) => connectionId === target.id);
+/** The words for a tool of a connection, or that there is none such any more where the connections were read. */
+function connectionText(id: string, verb: string, { linked, unbuilt }: Known) {
+  const connection = linked.connections?.find(({ connectionId }) => connectionId === id);
   if (!connection) {
-    return linked.connections ? missing : { sub: "", icon: "conn" };
+    return linked.connections ? "Does not exist" : "";
   }
-  const isBroken = unbuilt.includes(connection.connectionId);
-  const sub = verb + connection.name + (isBroken ? ", broken" : "");
-  return { sub, icon: "conn", ...(isBroken && { broken: true }) };
+  return verb + connection.name + (unbuilt.includes(id) ? ", broken" : "");
 }
 
-function nodeOf(tool: EditedTool, known: Known): CallNode {
+function nodeText(tool: EditedTool, known: Known) {
   const { kind, id } = tool.target;
-  const target = targetName(tool.target, known.linked);
-  const { writes, verb } = verbOf(tool, known.tools);
-  const node = { target, title: target, ...(writes && { writes: true as const }) };
-  if (kind === "builtin") {
-    return { ...node, sub: verb ? verb + "built in" : "Built in", icon: "cube", builtIn: true };
+  if (kind === "task") {
+    const task = known.linked.tasks.get(id);
+    return task ? calledText(task) : "Does not exist";
   }
-  if (kind === "connection") {
-    return { ...node, ...connectionNode(tool, verb, known) };
-  }
-  const task = known.linked.tasks.get(id);
-  return task ? { target, title: target, sub: calledText(task), icon: "task", task: id } : { ...node, ...missing };
+  const readOnly = readOnlyOf(tool, known.tools);
+  const verb = readOnly === undefined ? "" : readOnly ? "Reads, " : "Writes, ";
+  return kind === "connection" ? connectionText(id, verb, known) : verb ? verb + "built in" : "Built in";
 }
 
-/**
- * What a task may call, one grant for each of its tools in their order: what it leads to, then its alias when that is
- * not the last segment of the name, and the properties it pins.
- */
-export function grantsOf(tools: readonly EditedTool[], known: Known): Grant[] {
-  const grants = tools.map(tool => {
-    const node = nodeOf(tool, known);
-    const pinned = Object.keys(tool.with ?? {});
-    const line = [
-      node.sub,
-      tool.alias !== shortName(node.target) && "as " + tool.alias,
-      pinned.length > 0 && "Pinned: " + pinned.join(", "),
-    ];
-    return { tool, node, line: line.filter(Boolean).join(", ") };
-  });
-  return grants.map(grant => {
-    const { title } = grant.node;
-    const isAlone = grants.filter(({ node }) => node.title === title).length === 1;
-    return { ...grant, name: isAlone ? title : title + " as " + grant.tool.alias };
-  });
+export function nodeOf(tool: EditedTool, known: Known): CallNode {
+  const target = targetName(tool.target, known.linked);
+  return { target, title: target, sub: nodeText(tool, known) };
 }

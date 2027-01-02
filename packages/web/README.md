@@ -367,8 +367,8 @@ or leaves it.
 
 A toast closes by itself 8 seconds after it is shown, on **Dismiss**, or when the next one replaces it
 and starts the 8 seconds again. It does not close while the pointer is over it or the keyboard focus
-is inside it, and gets a fresh 8 seconds once both have left. A screen reader is told each toast once,
-and the text stays for it after the toast closes.
+is inside it, and gets a fresh 8 seconds once both have left. A screen
+reader is told each toast once, and the text stays for it after the toast closes.
 
 A workflow's page, `#workflows/<id>`, has its name, its switch and **Run once now**. Its tab is part of
 the address (`/runs`, `/config` or `/code`).
@@ -498,16 +498,25 @@ nothing differs. Another task saved elsewhere, another name of this one, or a pu
 nothing that is typed.
 
 - **Overview** has three columns. **Started by** lists the workflows, the failure settings and the
-  tasks that start the task, with **New workflow** under them. **May call** has a box for each grant,
-  with what it leads to now, its alias where that is not the last segment, and the names of what it
-  pins. Its pencil opens that as JSON, over the interface that the grant expects, and its cross removes
-  the grant.
-- **Grant a tool** opens a picker of the other tasks, the server's tools and those of the connections,
-  which are asked for theirs each time it opens, and never on a timer. A target that is granted already, or a
-  task that reaches this one, is off. Each one picked gets a box of JSON for what it pins; that of a
-  key-value tool starts with the task's ID as its namespace, which no other task has and a rename leaves.
-  A grant leads to its task by ID, so a rename leaves it, and one of a task that is gone is a grant of no
-  other.
+  tasks that start the task, with **New workflow** under them. **May call** has a box for each connection,
+  each set of called tasks and the built-in tools, if the task is granted anything of it. A box says how
+  much that is, as "12 read, 3 write" once the connection told its tools, and is amber with what is wrong:
+  what does not exist, a broken connection, a pinned text that is no JSON, or what the check found. A
+  connection or a task that is gone has a box of its own.
+- A box opens a **drawer** at the window's edge, and **Add** under the boxes opens it at the sets that have
+  none. The connections are asked for their tools each time it opens, and never on a timer. It has a tick
+  for each tool or task and for each group, **Reads**, **Writes** or **Tasks**; a group's tick is for the
+  rows that the filter leaves. A tick goes into the Draft at once. What keeps it from being saved is
+  told over the list, as on the page. A task that reaches this one cannot be ticked. What is granted unfolds to its name in the code, its pinned
+  values as JSON and the interface that the grant expects. What has a fault stands first, unfolded, under
+  **To correct**, and nothing joins or leaves these once something was edited. The tools of a
+  connection that did not answer before are shown once it was asked again. A tool granted under two names has two rows.
+- A grant of a key-value tool starts with the task's ID as its namespace, which no other task has and a
+  rename leaves. A grant leads to its task by ID, so a rename leaves it, and one of a task that is gone is a
+  grant of no other.
+- Escape and the close button close the drawer, as does another address. The focus goes back to the box, or
+  to **Add** if the box is gone. A pinned text that is no JSON stays while the drawer is closed, and nothing
+  of the task is saved until it is corrected.
 - **Options and limits** and **Contract** have a box of JSON for the driver's options, the limits and the
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip and beside the

@@ -17,14 +17,14 @@ const tileClass =
   "inline-flex size-[22px] flex-none items-center justify-center rounded-[5px] text-[10.5px] font-bold tracking-[.02em]";
 
 /** A tile with an icon, for what is no set. */
-export const IconTile = ({ icon }: { readonly icon: IconName }) => (
+const IconTile = ({ icon }: { readonly icon: IconName }) => (
   <span aria-hidden="true" className={tileClass + " bg-hairline text-foreground"}>
     <Icon name={icon} className="size-3.5" />
   </span>
 );
 
 /** The tile of a set by what it is called. */
-export function SetTile({ name }: { readonly name: string }) {
+function SetTile({ name }: { readonly name: string }) {
   const { monogram, colour } = setTile(name);
   return (
     <span aria-hidden="true" className={tileClass + " text-white"} style={{ background: colour }}>
@@ -33,14 +33,7 @@ export function SetTile({ name }: { readonly name: string }) {
   );
 }
 
-/** The tile of a connection: a set's letters, outlined. */
-export const ConnectionTile = ({ name }: { readonly name: string }) => (
-  <span aria-hidden="true" className={tileClass + " border-[1.5px] border-input bg-card text-foreground"}>
-    {setTile(name).monogram}
-  </span>
-);
-
-export const Count = ({ count }: { readonly count: number }) => (
+const Count = ({ count }: { readonly count: number }) => (
   <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{count}</span>
 );
 
@@ -57,13 +50,6 @@ const rowContent = ({ tile, text, count }: RowProps) => (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
     <Count count={count} />
   </>
-);
-
-/** One set of a list that narrows what is beside it in place. */
-export const SetButton = ({ onClick, ...row }: RowProps & { readonly onClick: () => void }) => (
-  <button type="button" {...rowProps(row)} onClick={onClick}>
-    {rowContent(row)}
-  </button>
 );
 
 /** One set of a list, a link to the address that narrows what is beside it. */

@@ -151,12 +151,17 @@ export const faultText = ({ alias, code, message }: CheckFinding) =>
 const lineText = (finding: CheckFinding) =>
   (finding.line === undefined ? "" : "Line " + String(finding.line) + ": ") + faultText(finding);
 
-/** What is wrong with one field in words, if anything is: of the tools, with one of them, or with none alone. */
-export function errorsOf(found: Found, key: keyof TaskValues, alias?: string) {
+/** What is wrong with one field: of the tools, with one of them, or with none alone. */
+export function findingsOf(found: Found, key: keyof TaskValues, alias?: string): readonly CheckFinding[] {
   const findings = found.state === "found" ? found.report.findings : [];
-  const own = findings.filter(each => each.field === key && each.alias === alias);
-  return own.length > 0 ? own.map(lineText).join("; ") : undefined;
+  return findings.filter(each => each.field === key && each.alias === alias);
 }
+
+/** Findings in words, if there is any. */
+export const findingsText = (findings: readonly CheckFinding[]) =>
+  findings.length > 0 ? findings.map(lineText).join("; ") : undefined;
+
+export const errorsOf = (...of: Parameters<typeof findingsOf>) => findingsText(findingsOf(...of));
 
 const placeNames: Readonly<Record<string, string | undefined>> = fieldLabels;
 

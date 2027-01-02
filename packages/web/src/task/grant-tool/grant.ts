@@ -1,3 +1,4 @@
+import type { EditedTool } from "../../draft/task-values.js";
 import { shortName } from "../../tasks/sets.js";
 
 import type { Offered } from "./offered.js";
@@ -14,29 +15,25 @@ function freeAlias(base: string, taken: ReadonlySet<string>) {
   return alias;
 }
 
-type Named = Pick<Offered, "target">;
-
 /**
- * An alias for each target that was picked, for a task that has the aliases `held`: its last segment in the characters
- * that an alias may have. One that is taken, or reserved for a prompt task's answer, gets a number.
+ * The tools of a task once it is granted `items` too. An alias is the last segment of what it leads to, in the characters
+ * that an alias may have. One that is taken, or reserved for a prompt task's answer, gets a number. A tool that needs a
+ * namespace gets the ID of the task, which no other task has and a rename leaves.
  */
-export function newAliases(picked: readonly Named[], held: readonly string[]) {
-  const taken = new Set(["submit_response", ...held]);
-  return picked.map(({ target }) => {
+export function withGrants(
+  tools: readonly EditedTool[],
+  items: readonly Pick<Offered, "target" | "leadsTo" | "namespaced">[],
+  taskId: string,
+): EditedTool[] {
+  const taken = new Set(["submit_response", ...tools.map(({ alias }) => alias)]);
+  const added = items.map(({ target, leadsTo, namespaced }) => {
     const alias = freeAlias(shortName(target).replace(/[^a-zA-Z0-9_-]/gu, "-"), taken);
     taken.add(alias);
-    return alias;
+    return { alias, target: leadsTo, ...(namespaced && { with: { namespace: taskId } }) };
   });
+  return [...tools, ...added];
 }
 
-export const grantLabel = (count: number) => (count > 1 ? "Grant " + String(count) + " in draft" : "Grant in draft");
-
-const namesText = (picked: readonly Named[]) => picked.map(({ target }) => target).join(", ");
-
-/** The footer's line: how many were picked and which, in the order picked. */
-export const pickedText = (picked: readonly Named[]) =>
-  picked.length === 0 ? "Nothing selected" : String(picked.length) + " selected: " + namesText(picked);
-
-/** The toast once the grants are in the draft. */
-export const grantedText = (picked: readonly Named[], task: string) =>
-  "Granted " + namesText(picked) + " to " + task + " in the draft. It applies when you publish.";
+/** The tools of a task without those of these names. */
+export const withoutGrants = (tools: readonly EditedTool[], aliases: readonly (string | undefined)[]) =>
+  tools.filter(({ alias }) => !aliases.includes(alias));

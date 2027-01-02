@@ -1,141 +1,94 @@
-import { type ComponentProps, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
-import { cn } from "../../components/ui/utils.js";
+import { ConsoleButton } from "../../controls/button.js";
+import { useLeave } from "../../controls/dialog.js";
+import { fieldId } from "../../controls/field-id.js";
 import { FieldError } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 import { Help } from "../../controls/panel.js";
-import { useSay } from "../../controls/toast.js";
 import { errorsOf } from "../../draft/findings.js";
-import { pinnedIn, pinnedText } from "../../draft/task-values.js";
-import { BoxColumn } from "../../overview/column.js";
-import { workspace } from "../../saved/workspace.js";
-import { CallBox } from "../../workflow/nodes.js";
-import { rowsFor, TextField } from "../fields/text-field.js";
-import { toolList } from "../grant-tool/tools.js";
+import type { ToolSet } from "../grant-tool/sets.js";
+import { readTools } from "../grant-tool/tools.js";
 import type { TaskView } from "../view.js";
 
-import { type Grant, grantsOf } from "./grants.js";
+import type { SetBox } from "./boxes.js";
+import { ToolDrawer } from "./drawer.js";
+import { useMayCall } from "./reads.js";
+import { ToolSetBox } from "./set-box.js";
 
-/** What a task may call, a box for each grant with the controls that change what it pins and that remove it. */
-export function MayCallColumn({ view }: { readonly view: TaskView }) {
-  const column = useRef<HTMLDivElement>(null);
-  const say = useSay();
-  const { session, values, linked, row, faults } = view;
-  const unbuilt = workspace.useSnapshot().value?.connections.unbuilt ?? [];
-  const error = errorsOf(faults.found, "tools");
-  const grants = grantsOf(values.tools, { linked, tools: toolList.useSnapshot().value, unbuilt });
-  const onRemove = ({ tool, name }: Grant) => {
-    session.edit({ tools: values.tools.filter(each => each.alias !== tool.alias) });
-    void session.save().then(isSaved => {
-      if (isSaved) {
-        say(removedText(name, row.task.name), "draft");
-      }
+const boxId = (set: ToolSet | undefined) => fieldId("set/" + (set?.key ?? ""));
+
+/** What the drawer shows, a set or the sets that have no box, and how it opens and closes. */
+function useDrawer() {
+  const [at, setAt] = useState<{ readonly set: ToolSet | undefined }>();
+  const add = useRef<HTMLButtonElement>(null);
+  useLeave(() => {
+    setAt(undefined);
+  });
+  const close = () => {
+    // Nothing behind an open dialog can take the focus.
+    flushSync(() => {
+      setAt(undefined);
     });
-    // The control is gone, and the focus with it.
-    column.current?.focus();
+    (document.getElementById(boxId(at?.set)) ?? add.current)?.focus();
   };
-  return (
-    <div ref={column} tabIndex={-1} className="flex min-w-0 flex-col gap-1.5 self-center">
-      {grants.length === 0 ? (
-        <Help>Nothing: it is granted no tools.</Help>
-      ) : (
-        <BoxColumn items={grants} render={grant => <GrantBox {...{ grant, view, onRemove }} />} />
-      )}
-      {error !== undefined && <FieldError>{error}</FieldError>}
-    </div>
-  );
+  const open = (set?: ToolSet) => {
+    setAt({ set });
+    void readTools();
+  };
+  return { at, setAt, add, open, close };
 }
 
-const removedText = (name: string, task: string) =>
-  "Removed the grant for " + name + " from " + task + " in the draft. It applies when you publish.";
-
-interface GrantBoxProps {
-  readonly grant: Grant;
-  readonly view: TaskView;
-  readonly onRemove: (grant: Grant) => void;
-}
-
-function GrantBox({ grant, view, onRemove }: GrantBoxProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const { node, line, name, tool } = grant;
-  const error = errorsOf(view.faults.found, "tools", tool.alias);
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="relative [&>:first-child]:pr-[74px]">
-        <CallBox node={node} line={line} />
-        <BoxButton
-          aria-label={"Change what is pinned for " + name}
-          aria-expanded={isOpen}
-          className="right-9 enabled:hover:text-draft-ink"
+const boxList = (boxes: readonly SetBox[], onOpen: (set: ToolSet) => void) => (
+  <ul className="flex flex-col gap-1.5">
+    {boxes.map(box => (
+      <li key={box.set.key}>
+        <ToolSetBox
+          {...{ box, id: boxId(box.set) }}
+          popup="dialog"
           onClick={() => {
-            setIsOpen(!isOpen);
+            onOpen(box.set);
           }}
-        >
-          <Icon name="edit" />
-        </BoxButton>
-        <BoxButton
-          aria-label={"Remove the grant for " + name}
-          title="Remove grant (goes into the draft)"
-          className="right-2 enabled:hover:bg-bad-fill enabled:hover:text-bad"
-          onClick={({ detail }) => {
-            // The second click of a double click would land on the grant that moved up into this one's place.
-            if (detail < 2) {
-              onRemove(grant);
-            }
-          }}
-        >
-          <Icon name="x" />
-        </BoxButton>
-      </div>
-      {isOpen ? <PinnedField {...{ grant, view, error }} /> : error !== undefined && <FieldError>{error}</FieldError>}
-    </div>
-  );
-}
-
-const BoxButton = ({ className, ...props }: ComponentProps<"button">) => (
-  <button
-    type="button"
-    className={cn(
-      "absolute top-1/2 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md",
-      className,
-    )}
-    {...props}
-  />
+        />
+      </li>
+    ))}
+  </ul>
 );
 
-const sameObject = (one: string, other: string) => JSON.stringify(pinnedIn(one)) === JSON.stringify(pinnedIn(other));
-
-/** What a grant pins, as the text of its JSON: as it was typed while it is the same object, for the caret to stay. */
-function PinnedField({
-  grant: { tool, name },
-  view,
-  error,
-}: Omit<GrantBoxProps, "onRemove"> & { readonly error: string | undefined }) {
-  const { session, values } = view;
-  const saved = pinnedText(tool);
-  const [typed, setTyped] = useState(saved);
-  const text = sameObject(typed, saved) ? typed : saved;
-  const problem = pinnedIn(text) ? undefined : "This is not a JSON object. Nothing is saved until it is one.";
+/** The last column of the overview: a box for each set that the task may call something of, and what adds to them. */
+export function MayCall({ view }: { readonly view: TaskView }) {
+  const reads = useMayCall(view);
+  const { at, setAt, add, open, close } = useDrawer();
+  const error = errorsOf(view.faults.found, "tools");
   return (
     <>
-      <TextField
-        name={"with/" + tool.alias}
-        label={"Pinned for " + name}
-        original={saved}
-        text={text}
-        error={problem ?? error}
-        rows={rowsFor(text)}
-        onType={withText => {
-          setTyped(withText);
-          const change = { ...tool, withText, with: pinnedIn(withText) ?? tool.with ?? {} };
-          session.edit({ tools: values.tools.map(each => (each.alias === tool.alias ? change : each)) });
-        }}
-      />
-      {tool.expected && (
-        <details className="text-[12.5px]">
-          <summary>The interface it expects</summary>
-          <pre className="m-0 overflow-x-auto font-mono">{JSON.stringify(tool.expected, null, 2)}</pre>
-        </details>
+      <div className="flex min-w-0 flex-col gap-1.5 self-center">
+        {reads.boxes.length > 0 ? boxList(reads.boxes, open) : <Help>Nothing: it is granted no tools.</Help>}
+        {error !== undefined && <FieldError>{error}</FieldError>}
+      </div>
+      <div className="col-start-5 row-start-3">
+        <ConsoleButton
+          ref={add}
+          small
+          look="draft"
+          aria-haspopup="dialog"
+          onClick={() => {
+            open();
+          }}
+        >
+          <Icon name="draft" />
+          Add
+        </ConsoleButton>
+      </div>
+      {at && (
+        <ToolDrawer
+          {...{ view, reads, set: at.set }}
+          onChoose={set => {
+            setAt({ set });
+          }}
+          onClose={close}
+        />
       )}
     </>
   );

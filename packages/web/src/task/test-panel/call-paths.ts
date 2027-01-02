@@ -2,8 +2,7 @@ import type { checkTest, SavedTask } from "@quasit/api/internal";
 
 import { targetKey } from "../../draft/task-values.js";
 import type { NamedTask } from "../../saved/members.js";
-import type { CallNode } from "../../tasks/may-call.js";
-import { grantsOf, type Known, readOnlyOf } from "../may-call/grants.js";
+import { type CallNode, type Known, nodeOf, readOnlyOf } from "../may-call/grants.js";
 
 /** All that a test is, but for the snapshot that it is checked in. */
 export type Asked = Omit<Parameters<typeof checkTest>[0], "snapshotId">;
@@ -43,7 +42,7 @@ export const pathCeiling = 300;
 
 /** What a task may call, each target once. */
 const targetsOf = (tools: Root["tools"], known: Known) =>
-  new Map(grantsOf(tools, known).map(({ tool, node }) => [targetKey(tool.target), { tool, node }]));
+  new Map(tools.map(tool => [targetKey(tool.target), { tool, node: nodeOf(tool, known) }]));
 
 const isMissing = ({ kind, id }: Target, { tasks, connections }: Known["linked"]) =>
   kind === "task"

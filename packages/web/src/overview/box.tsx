@@ -1,23 +1,26 @@
+import type { ReactNode } from "react";
+
 import { cn } from "../components/ui/utils.js";
 import { Icon } from "../controls/icon.js";
 import type { IconName } from "../controls/icons.js";
 
 interface BoxProps {
+  readonly id?: string;
   readonly icon: IconName;
   readonly title: string;
   /** What the box stands for in full, as its tooltip, where its name is a short one. */
   readonly hint?: string;
   /** What it is, on the line under its name. */
-  readonly sub: string;
+  readonly sub: ReactNode;
   readonly href?: string;
-  /** What a box that leads nowhere does when pressed, when it does anything. */
+  /** What a box that is no link does when pressed, when it does anything. */
   readonly onClick?: () => void;
+  /** What pressing it opens, for assistive technology. */
+  readonly popup?: "dialog";
   /** The task itself, set apart from the boxes around it. */
   readonly current?: boolean;
   /** A box for nothing, in muted text. */
   readonly muted?: boolean;
-  /** A box whose line under its name warns. */
-  readonly warns?: boolean;
   /** A box for something broken, filled in amber. */
   readonly bad?: boolean;
   /** A box for something the draft changes, dashed in its violet. */
@@ -26,7 +29,7 @@ interface BoxProps {
 
 /** One box of the overview, as the design draws its nodes: an icon, a name and what it is, a link when it leads on. */
 export function Box(props: BoxProps) {
-  const { hint, href, onClick } = props;
+  const { id, hint, href, onClick, popup } = props;
   const className = boxClass(props);
   const content = boxContent(props);
   if (href !== undefined) {
@@ -37,7 +40,7 @@ export function Box(props: BoxProps) {
     );
   }
   return onClick ? (
-    <button type="button" className={className} title={hint} onClick={onClick}>
+    <button type="button" {...{ id, className, onClick }} title={hint} aria-haspopup={popup}>
       {content}
     </button>
   ) : (
@@ -60,15 +63,13 @@ function boxClass({ current, muted, bad, drafted, href, onClick }: BoxProps) {
 }
 
 /** The box's icon, name and the line under it. */
-function boxContent({ icon, title, sub, current, warns }: BoxProps) {
+function boxContent({ icon, title, sub, current }: BoxProps) {
   return (
     <>
       <Icon name={icon} />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <strong className={cn("block", current && "text-[15px]")}>{title}</strong>
-        <span className={cn("block text-[12.5px] text-muted-foreground", warns && "font-semibold text-warn")}>
-          {sub}
-        </span>
+        <span className="block text-[12.5px] text-muted-foreground">{sub}</span>
       </span>
     </>
   );

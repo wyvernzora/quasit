@@ -2113,12 +2113,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
   read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
   read them before the question, and have the server compare the source alone.
-- **The controls that remove grants are out of view in a narrow window.** The overview's columns have
-  fixed least widths, so at 1,024 pixels the last one is cut off at its right edge, where the controls
-  are, until the page is scrolled sideways. A fix would let the columns shrink or stack.
-- **The two pickers of grants are cut off in a narrow window.** They are as wide as the overview's
-  columns, which have fixed least widths, so at 1,024 pixels the filter and the Cancel button are
-  partly out of view until the page is scrolled sideways. A fix would let the columns shrink or stack.
+- **The overview of a task is cut off in a window narrower than 1,024 pixels.** Its columns have least
+  widths (`packages/web/src/task/overview.tsx`), so on a phone the boxes of what the task may call are out
+  of view until the page is scrolled sideways. The drawer that they open fits. A fix would stack the
+  columns.
 - **The token table of a call gives part sums as if a count that was not reported were zero.**
   `tokenRows` in `packages/web/src/run/call-code.ts` adds the tokens read from and written to the cache,
   and takes the reasoning from the output, with zero for a count that the report left out. A report of
@@ -2232,6 +2230,15 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   another task is under way, a grant that is added and removed again ends with nothing to save, and both
   toasts are shown (`packages/web/src/draft/saver.ts`). The boxes show what is granted. A fix would tell
   a save that had nothing to send from one that was made.
+- **A box can say that a tool does not exist while its connection has it.** The list of tools is read as
+  the drawer or the test panel opens, and not as a grant is saved, so a tool that the connection told
+  later is missing from it (`packages/web/src/task/may-call/rows.ts`). Opening the box reads it anew,
+  within about five seconds if a connection does not answer. A fix would read it as the page opens.
+- **A row of the drawer can move under somebody who types in it.** The group of a row follows the list of
+  tools (`packages/web/src/task/may-call/rows.ts`). If a list that comes meanwhile no longer knows the
+  tool, if the settings are read only at a second try, or if the check finds a fault before the first
+  key, the row goes to another group and the box loses the focus. What was typed so far stays. A fix
+  would hold the group of each row from the first focus on, in place of waiting for the list.
 - **The editor marks the place of an error without its code.** The strip under the editor has the code
   and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
   text.

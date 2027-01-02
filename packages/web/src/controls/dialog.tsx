@@ -10,20 +10,23 @@ type ButtonProps = Pick<ComponentProps<typeof ConsoleButton>, "look" | "small" |
   readonly dialog: (close: () => void) => ReactNode;
 };
 
-/** A button that opens a dialog, and has the focus again once that is closed. */
-export function DialogButton({ dialog, ...props }: ButtonProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
+/** Calls `leave` at another address: a screen can stay mounted there, and a dialog over it unseen take every click. */
+export function useLeave(leave: () => void) {
   useEffect(() => {
-    // A screen can stay mounted under another address, where an open dialog would be unseen and still take every click.
-    const leave = () => {
-      setIsOpen(false);
-    };
     addEventListener("hashchange", leave);
     return () => {
       removeEventListener("hashchange", leave);
     };
   }, []);
+}
+
+/** A button that opens a dialog, and has the focus again once that is closed. */
+export function DialogButton({ dialog, ...props }: ButtonProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  useLeave(() => {
+    setIsOpen(false);
+  });
   const close = () => {
     // Nothing behind an open dialog can take the focus.
     flushSync(() => {

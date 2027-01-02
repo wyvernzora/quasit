@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 import { inputText, starts } from "../overview/bindings.js";
 import { Arrow } from "../overview/arrow.js";
 import { Box } from "../overview/box.js";
@@ -9,8 +7,7 @@ import { StartBox } from "../overview/start-box.js";
 import { shortName } from "../tasks/sets.js";
 import { kindText } from "../tasks/entries.js";
 
-import { GrantTool } from "./grant-tool/button.js";
-import { MayCallColumn } from "./may-call/column.js";
+import { MayCall } from "./may-call/column.js";
 import { NewWorkflow } from "./new-workflow.js";
 import type { TaskView } from "./view.js";
 
@@ -24,14 +21,13 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
   const { row, mark } = view;
   const { starters } = row;
   const input = starters.length === 1 ? inputText(starters[0]?.input) : "";
-  const [picks, setPicks] = useState(false);
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
       <div className="flex items-center gap-2.5">
         <PanelTitle id="overview-title">Overview</PanelTitle>
         <Help>What starts it, and what it may call</Help>
       </div>
-      <div className="grid grid-cols-[minmax(200px,1fr)_120px_minmax(200px,1fr)_56px_minmax(220px,1.15fr)] gap-y-2">
+      <div className="grid grid-cols-[minmax(200px,1fr)_120px_minmax(200px,1fr)_56px_minmax(150px,1.15fr)] gap-y-2">
         <h3 className={heading}>Started by</h3>
         <span />
         <h3 className={heading}>Task</h3>
@@ -41,11 +37,10 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
         <Arrow {...(input && { above: input, below: "fixed input" })} />
         {taskBox(row.task, mark)}
         <Arrow />
-        <MayCallColumn view={view} />
+        <MayCall view={view} />
         <div className="col-start-1 row-start-3">
           <NewWorkflow taskId={view.session.task.taskId} icon="now" small />
         </div>
-        <GrantTool view={view} open={picks} onOpen={setPicks} />
       </div>
     </Panel>
   );

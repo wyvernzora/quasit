@@ -36,7 +36,6 @@ export const icons = {
   none: "",
   bell: '<path d="M4 11.5V7a4 4 0 0 1 8 0v4.5l1.2 1.3H2.8z"></path><path d="M6.6 14.2a1.5 1.5 0 0 0 2.8 0"></path>',
   edit: '<path d="M10.6 2.6l2.8 2.8-7.9 7.9-3.4.6.6-3.4z"></path><path d="M9.2 4l2.8 2.8"></path>',
-  check: '<path d="M3.5 8.4l3 3 6-6.6"></path>',
   dash: '<rect x="2" y="2" width="5" height="5" rx="1"></rect><rect x="9" y="2" width="5" height="5" rx="1"></rect><rect x="2" y="9" width="5" height="5" rx="1"></rect><rect x="9" y="9" width="5" height="5" rx="1"></rect>',
   wf: '<circle cx="8" cy="8" r="6.25"></circle><path d="M8 4.5V8l2.4 1.6"></path>',
   runs: '<path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"></path>',
