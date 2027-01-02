@@ -19,6 +19,7 @@ export const viewOf = (given: Partial<ReviewView> = {}): ReviewView => ({
     ...{ cases: [], callers: [], unselected: [], names: [{ taskId: "t1", name: "route" }] },
   },
   ...{ cases: [], automations: { changed: [], broken: [], blocked: [] }, required: [], acknowledged: [] },
+  notRequired: 0,
   ...given,
 });
 

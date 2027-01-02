@@ -5,7 +5,7 @@ import { acknowledgeReview, activateReview, examineReview, listActivations, read
 import { decisions } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { apiWorkspace, refusalOf, there } from "../../support/saved/api.js";
-import { commandId, finished, opened, saved, settled } from "../../support/saved/commands.js";
+import { commandId, finished, opened, published, saved, settled } from "../../support/saved/commands.js";
 import { withPostgres } from "../../support/store/database.js";
 
 /** A tool of the one connection that there is. Its server cannot be asked, so its author pins what it takes. */
@@ -34,6 +34,7 @@ withPostgres("the reviews of the saved workspace", (url, databaseName) => {
       },
       required: [{ taskId, alias: "send", connectionId: "c1", tool: "send", basis: "pinned" }],
       acknowledged: [],
+      notRequired: 0,
     });
     const requestId = await commandId(via);
     const publication = { operation: "publication", requestId, reviewId, message: "The first" } as const;
@@ -64,6 +65,15 @@ withPostgres("the reviews of the saved workspace", (url, databaseName) => {
       ["publication", "The first"],
       ["start", undefined],
     ]);
+  });
+
+  it("tells how many tools are assumed for tasks that do not change, and asks for none of them", async () => {
+    const { via } = await apiWorkspace(url(), opening);
+    await saved(via, [createTask("one", sound, [unasked])]);
+    await published(via);
+    await saved(via, [createTask("two", sound)]);
+    const next = await opened(via);
+    expect(await finished(via, next.reviewId)).toMatchObject({ required: [], notRequired: 1, acknowledged: [] });
   });
 
   it("asks for another look where what the check goes by changed meanwhile", async () => {

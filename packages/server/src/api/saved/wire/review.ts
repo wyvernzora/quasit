@@ -51,4 +51,5 @@ export const wireView = (view: ReviewView): WireView => ({
     ...{ itemId: id, taskId, alias, connectionId: connection, tool, contract, basis },
   })),
   acknowledged: [...view.acknowledged],
+  notRequired: view.notRequired,
 });

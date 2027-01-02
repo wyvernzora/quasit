@@ -1246,7 +1246,7 @@ after Quasit was started again while the tool server is away.
 
 The record keeps three things apart. `outstanding` of the evidence is all that was assumed, `required` of the basis
 is what the actor was asked to accept, and `acknowledged` is what they did accept. What was live so already is in the
-first alone.
+first alone. The `notRequired` of an examination is how many tools that is.
 
 ### Order of a publication
 

@@ -9,6 +9,8 @@ type Item = ReviewView["required"][number];
 
 interface Props {
   readonly required: readonly Item[];
+  /** How many tools could not be asked either that are live so already. */
+  readonly notRequired: number;
   /** Why nothing can be accepted, or none. */
   readonly blocked: string | undefined;
   readonly accepted: ReadonlySet<string>;
@@ -21,10 +23,15 @@ const checkedAgainst: Readonly<Record<Item["basis"], string>> = {
   "same destination": "what the same server said of it before",
 };
 
+const notRequiredText = (count: number) =>
+  (count === 1 ? "1 tool of a task that does not" : String(count) + " tools of tasks that do not") +
+  " change could not be asked either.";
+
 /** What nobody could find out, each thing with its own box. A box stays ticked, since nothing accepted is taken back. */
-export function ToAccept({ required, blocked, accepted, error, names }: Props) {
+export function ToAccept({ required, notRequired, blocked, accepted, error, names }: Props) {
+  const others = notRequired > 0 && <Help>{notRequiredText(notRequired)}</Help>;
   if (required.length === 0) {
-    return null;
+    return others || null;
   }
   return (
     <Panel role="region" aria-label="To accept">
@@ -45,6 +52,7 @@ export function ToAccept({ required, blocked, accepted, error, names }: Props) {
           </span>
         </label>
       ))}
+      {others}
       {error !== undefined && (
         <span role="alert" className="font-medium text-bad">
           {error}

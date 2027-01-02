@@ -6383,7 +6383,8 @@
           "cases",
           "automations",
           "required",
-          "acknowledged"
+          "acknowledged",
+          "notRequired"
         ],
         "properties": {
           "review": {
@@ -6411,6 +6412,11 @@
           },
           "acknowledged": {
             "$ref": "#/components/schemas/AcknowledgedItems"
+          },
+          "notRequired": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many other tools could not be asked either. Nobody has to accept these, since the same was assumed or listed of them for the live version of their tasks.\n"
           }
         }
       },

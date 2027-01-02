@@ -3308,7 +3308,7 @@ components:
       type: object
       description: All that there is to decide on.
       additionalProperties: false
-      required: [review, changes, cases, automations, required, acknowledged]
+      required: [review, changes, cases, automations, required, acknowledged, notRequired]
       properties:
         review: { $ref: '#/components/schemas/OpenedReview' }
         changes: { $ref: '#/components/schemas/ReviewedChanges' }
@@ -3322,6 +3322,12 @@ components:
           description: What nobody could find out, each of which has to be accepted.
           items: { $ref: '#/components/schemas/RequiredItem' }
         acknowledged: { $ref: '#/components/schemas/AcknowledgedItems' }
+        notRequired:
+          type: integer
+          minimum: 0
+          description: >
+            How many other tools could not be asked either. Nobody has to accept these, since the same
+            was assumed or listed of them for the live version of their tasks.
     ReviewedChanges:
       type: object
       description: What becomes live with the candidate, in the order of the IDs.

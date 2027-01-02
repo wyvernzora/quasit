@@ -25,4 +25,9 @@ export interface ReviewView {
   /** What nobody could find out, each of which has to be accepted. */
   required: RequiredItem[];
   acknowledged: AcknowledgedItems;
+  /**
+     * How many other tools could not be asked either. Nobody has to accept these, since the same was assumed or listed of them for the live version of their tasks.
+     * @minimum 0
+     */
+  notRequired: number;
 }

@@ -179,6 +179,7 @@ The left column has these panels:
 
 In the right column **To accept** has a box for each tool that the server could not ask for, with what
 its use was checked against instead. A box is ticked once the server has the acceptance, and stays so.
+A tool that is live so already has no box: "3 tools of tasks that do not change could not be asked either."
 While something else stands against the changes the server takes none, so the boxes are off, as they
 are once the review does not hold any more or its check could not be read.
 Then each changed task has a panel with the lines that change, one comparison for each field that

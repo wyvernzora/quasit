@@ -34,6 +34,7 @@ export function ReviewBody({ open, rows, names }: Props) {
         <section aria-label="Changes" className="flex min-w-0 flex-col gap-3">
           <ToAccept
             required={view.required}
+            notRequired={view.notRequired}
             blocked={notAcceptableText(open)}
             accepted={open.accepted}
             error={open.acceptError}

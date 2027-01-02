@@ -44,6 +44,8 @@ export interface ReviewView {
   /** What the actor has to accept before the candidate can become live, and what of it they did. */
   readonly required: readonly AssumedItem[];
   readonly acknowledged: readonly string[];
+  /** How many tools were assumed that nobody has to accept, since they are live so already. */
+  readonly notRequired: number;
 }
 
 /** The review did what it was for. Nothing of it can be decided any more. */
@@ -57,7 +59,7 @@ export type Examination =
   | { readonly state: "finished"; readonly view: ReviewView }
   /**
    * Something in the report or in the view stands against the candidate. It can be looked at again. There is a report
-   * only where the check found something wrong, since `required` says all that one without a finding does.
+   * only where the check found something wrong, since `required` and `notRequired` say all that one without a finding does.
    */
   | { readonly state: "unfinished"; readonly view: ReviewView; readonly report?: CheckReport }
   /** What the review rests on is no longer so. Only a new one helps. */
@@ -114,12 +116,13 @@ async function viewOf(
   if (!judged) {
     return undefined;
   }
+  const required = evidence ? await requiredOf(reviewing, stored, evidence) : [];
   const ran = decodeBasis(stored)?.cases.map((one): SelectedCase => ({ ...one, outcome: "passed" }));
   return {
     review: openedOf(stored, stored.expiresAt),
     cases: ran ?? (await selectedCases(reviewing, stored, candidate)),
     automations: judged.automations,
-    required: evidence ? await requiredOf(reviewing, stored, evidence) : [],
+    ...{ required, notRequired: (evidence?.outstanding.length ?? 0) - required.length },
     acknowledged: stored.acknowledged,
   };
 }
