@@ -50,7 +50,8 @@ export function route(hash: string): Route {
   if (view === "tasks") {
     return tasksRoute({ first, second }, query);
   }
-  if (view === "automations") {
+  // The second is what an automation was called before; only old links have it.
+  if (view === "automations" || view === "workflows") {
     return automationsRoute(first, second, new URLSearchParams(query));
   }
   if (view === "connections") {

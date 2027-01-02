@@ -9,7 +9,8 @@ import type { Route } from "./hashes.js";
  */
 export function runsRoute(first: string | undefined, second: string | undefined, query: string | undefined): Route {
   const params = new URLSearchParams(query);
-  const automation = params.get("automation");
+  // The second is what an old link has.
+  const automation = params.get("automation") ?? params.get("workflow");
   const status = filterStatuses.find(each => each === params.get("status"));
   if (!first) {
     return { view: "runs", ...(automation && { automation }), ...(status && { status }) };

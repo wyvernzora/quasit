@@ -2975,6 +2975,16 @@ request is pending) and `quasit_run_wait` (one row per call that a run waits at 
 and position, when it began and is due by the server's clock, what became of it, and who answered with the sealed
 answer). Nothing writes to the last one yet.
 
+An automation was called a workflow before, and what is stored still has that word, so the releases of before and after
+read the same database: the tables and columns, the key `workflows` of the settings, the kinds in the evidence of a
+change, the kind of a failure, the field `workflow` in the argument of a run, the attributes `workflowId` and
+`workflowName` of a run, and `workflow` in the header that core writes of it. Digests and the IDs of notices cover some
+of them. What is read and written has the word of today from there on: a query names its columns, and the others are
+mapped in `src/saved/activate/settings/form.ts` for the settings, `src/saved/activate/decide/restriction.ts` for the
+evidence, `src/store/notices/events.ts` for a failure, `src/saved/start/` and `src/saved/host/` for the argument of a
+run and the attributes that it is given, and `src/durable/history/summary/` where these and the header are read.
+Elsewhere in `src/durable/` a workflow is a run as the library has it.
+
 Key-value values are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no
 negative zero, so `-0` reads back as `0`. There is no migration runner: a change that an

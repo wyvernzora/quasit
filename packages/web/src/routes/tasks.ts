@@ -20,7 +20,9 @@ export function tasksRoute({ first, second }: Segments, query: string | undefine
   if (!first) {
     return { view: "tasks", ...(set !== null && { set }) };
   }
-  const tab = taskTabs.find(each => each === second);
+  // The tab had another name before, which old links have.
+  const named = second === "workflows" ? "automations" : second;
+  const tab = taskTabs.find(each => each === named);
   return {
     view: "tasks",
     task: first,

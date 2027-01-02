@@ -362,7 +362,9 @@ conversation once, with its last answer.
 The automations screen, `#automations`, lists the automations of the live settings by their names, from
 `GET /v2/settings` with the published tasks, beside the same **Sets** panel as that of the [tasks](#tasks).
 The panel lists here only the sets that an automation is in. `#automations?set=<ID>` narrows the list to one
-set. Without automations a note says so. Each has a row: its switch, its
+set. Old addresses open the same: `#workflows`, a task's tab `/workflows`, and `#runs?workflow=`. The page
+writes none of them.
+Without automations a note says so. Each has a row: its switch, its
 name linking to its page, its task's name linking to the task, the trigger in words
 ("polls support/claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
 of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. One that

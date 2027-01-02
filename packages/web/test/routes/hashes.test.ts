@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
+import { automationHash, route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
 
 test.each(["tasks", "automations"] as const)("the %s can be narrowed to a set or the default set", view => {
   for (const narrowed of [{}, { set: "" }, { set: "a b" }]) {
@@ -19,6 +19,16 @@ test("a hash names the tasks, the automations, or the runs with a run and one of
   expect(route("#editor")).toEqual({ view: "runs" });
   expect(route("#files")).toEqual({ view: "runs" });
   expect(route("#runs/%E0")).toEqual({ view: "runs" });
+});
+
+test("an address of an automation from before it was called one still opens it, and none is written", () => {
+  for (const rest of ["", "?set=s1", "/new?task=t1", "/w1", "/w1/runs"]) {
+    expect(route("#workflows" + rest)).toEqual(route("#automations" + rest));
+    expect(route("#workflows" + rest).view).toBe("automations");
+  }
+  expect(route("#tasks/t1/workflows")).toEqual(route("#tasks/t1/automations"));
+  expect(route("#runs?workflow=w1&status=failed")).toEqual(route("#runs?automation=w1&status=failed"));
+  expect([automationHash("w1", "runs"), setHash("automations")]).toEqual(["#automations/w1/runs", "#automations"]);
 });
 
 test("a hash names the draft's review", () => {

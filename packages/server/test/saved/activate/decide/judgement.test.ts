@@ -201,12 +201,16 @@ test.each<[string, JsonObject, boolean]>([
   ],
   ["takes no member", { maxProperties: 0 }, false],
   ["takes one kind alone", { properties: { event: text, name: text, code: text }, additionalProperties: false }, true],
+  ["wants the member that an automation had before", { required: ["workflow"], properties: { workflow: text } }, false],
   ["looks for one code", { required: ["code"], properties: { code: { const: "timeout" } } }, true],
 ])("a failure task that %s", (_, input, isTaken) => {
-  const failing = (failureTaskId: string | null) =>
-    situation(settingsOf({ server: { failureTaskId } }), { report: { input: { type: "object", ...input } } });
+  const failing = (failureTaskId: string | null, given = input) =>
+    situation(settingsOf({ server: { failureTaskId } }), { report: { input: { type: "object", ...given } } });
   const refused = { code: "notices_refused", kind: "task", id: "report", automationId: null };
-  expect(judge(failing(null), failing("report")).broken).toEqual(isTaken ? [] : [refused]);
+  const chosen = failing("report");
+  expect(judge(failing(null), chosen).broken).toEqual(isTaken ? [] : [refused]);
+  // And when it is published while it is the one chosen.
+  expect(judge(failing("report", {}), chosen).broken).toEqual(isTaken ? [] : [refused]);
 });
 
 test("an access counts whenever it is another, and is revoked once it is gone", () => {

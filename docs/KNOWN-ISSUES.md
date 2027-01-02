@@ -2058,10 +2058,17 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   (`packages/server/src/saved/polls/`). Four of them took 20 seconds. The process ends by force a minute
   after the grace all the same. A fix would end what waits when the close begins, as it does for the
   polls themselves.
+- **What is stored still calls an automation a workflow.** The [server's README](../packages/server/README.md#schema)
+  says what, and where it is mapped. A fix would rename it and drop the mapping with the next change that
+  needs the data wiped or migrated anyway.
 - **A sign-in to a provider that gets no code is logged twice.** The request that began it logs its
   failure, and the end of the attempt is logged as well
   (`packages/server/src/api/saved/providers.ts`). It is noise. A fix would leave the second line out
   if the attempt never had a code.
+- **A query parameter that the API does not have is ignored.** `parameterValues`
+  (`packages/server/src/request/values.ts`) takes the parameters that an operation has and looks at no
+  other, so a filter with a name that is misspelt or old answers everything. It bites whoever calls the API by
+  hand. A fix would refuse such a request as malformed.
 
 ## Console
 
@@ -2074,6 +2081,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
   memory.
+- **A page that was open while another release replaced the server does not say that it is old.** Nothing
+  compares the two (`packages/web/src/reads/`). After a change of the API it says "The settings could not be
+  read" with a fault of its own code, or "This is not valid.", and a filter that the server calls otherwise
+  by now is left out without a word, so a list shows more than it says. What is typed stays until the page is
+  loaded again, which ends all of this. A fix would have the server tell its release and the page ask to be
+  loaded again.
 - **The comparison of a review leaves two things untold.** That line ends changed is said only where nothing
   else of the field differs. And of a removal of more than 2,000 lines the library shows the start and the
   end, and the rest only for a pointer, whatever **Show all lines** says, without a character at each of its
