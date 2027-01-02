@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import type { CaseVersion, SavedCase } from "@quasit/api/internal";
 
 import { useCaseTests } from "../../cases/tests.js";
@@ -9,15 +7,12 @@ import { TableHeader } from "../../components/ui/table.js";
 import { cn } from "../../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../../controls/data-table.js";
 import { Icon } from "../../controls/icon.js";
-import { TextLink } from "../../controls/text-link.js";
-import { runHash } from "../../routes/hashes.js";
 import { CommandButton } from "../../run/header.js";
-import { RunStatus } from "../../runs/status-mark.js";
-import { shortRun } from "../../runs/words.js";
 import { draft, live } from "../../saved/members.js";
 import { versionMark } from "../../tasks/saved.js";
 
 import { CaseEdits } from "./case-edits.js";
+import { LastResult, SubLine } from "./last-result.js";
 import { canRun, type ListedCase } from "./listed.js";
 
 const columns = [
@@ -128,25 +123,14 @@ function expectation({ whole, fault }: ListedCase) {
   );
 }
 
-/** The last result of a case, as the server told it, and only while the draft is still what it is of. */
+/** The last result of a case, only while the draft is still what it is of. */
 function CaseResult({ version }: { readonly version: CaseVersion }) {
   const test = useCaseTests().get(version.caseId);
-  const { status, text, detail } = resultWords(test, draft.useSnapshot().value);
-  const runId = test && "runId" in test ? test.runId : undefined;
+  const now = draft.useSnapshot().value;
+  const isFailed = resultWords(test, now).status === "failed";
   return (
-    <Cell className={cn(status === "failed" && "bg-row-bad")}>
-      <RunStatus status={status} text={text} />
-      <SubLine>{detail}</SubLine>
-      {runId !== undefined && (
-        <TextLink href={runHash(runId)} className="block w-fit text-[12.5px]">
-          Open run {shortRun(runId)}
-        </TextLink>
-      )}
+    <Cell className={cn(isFailed && "bg-row-bad")}>
+      <LastResult {...{ test, now }} />
     </Cell>
   );
 }
-
-/** The small line under a cell's words, if there is something in it. */
-const SubLine = ({ children }: { readonly children: ReactNode }) => (
-  <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere] empty:hidden">{children}</span>
-);
