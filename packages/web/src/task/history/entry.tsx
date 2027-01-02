@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Chip } from "../../controls/chip.js";
 import { momentText } from "../../version/words.js";
@@ -14,7 +14,9 @@ interface Props {
 /** One change of a task, which opens to what it changed. Its message is cut to a line until then. */
 export function HistoryEntry({ taskId, row }: Props) {
   const [isOpen, setIsOpen] = useState(false);
+  const summary = useRef<HTMLElement>(null);
   const { change, word, isLive } = row;
+  const when = momentText(change.activatedAt, Date.now());
   return (
     <details
       onToggle={({ currentTarget }) => {
@@ -22,9 +24,9 @@ export function HistoryEntry({ taskId, row }: Props) {
       }}
       className="min-w-0 py-2.5"
     >
-      <summary className="cursor-pointer">
+      <summary ref={summary} className="cursor-pointer">
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 align-middle">
-          <span className="font-semibold">{momentText(change.activatedAt, Date.now())}</span>
+          <span className="font-semibold">{when}</span>
           <Chip>{word}</Chip>
           {isLive && <Chip tone="ok">Live</Chip>}
         </span>
@@ -34,7 +36,13 @@ export function HistoryEntry({ taskId, row }: Props) {
           {change.message}
         </span>
       </summary>
-      {isOpen && <Versions taskId={taskId} row={row} />}
+      {isOpen && (
+        <Versions
+          {...{ taskId, row, when }}
+          // The button that had the focus goes once the draft has the version.
+          onTaken={() => summary.current?.focus()}
+        />
+      )}
     </details>
   );
 }

@@ -19,7 +19,7 @@ interface Props {
 
 type ButtonProps = Props & Pick<ComponentProps<typeof DialogButton>, "look" | "small" | "children">;
 
-/** A button that drops something of the draft, which asks first. */
+/** A button that drops or replaces something of the draft, which asks first. */
 export const DropButton = ({ asked, onDone, ...button }: ButtonProps) => (
   <DialogButton {...button} dialog={close => <DropDialog {...{ asked, onDone, onClose: close }} />} />
 );
@@ -95,6 +95,13 @@ const noQuestion = {
   unread: "The draft or what is published could not be read.",
 } as const;
 
+function noQuestionText(state: keyof typeof noQuestion, { isDeletion, taken }: Asked) {
+  if (state === "nothing" && taken) {
+    return "The draft has this version already, or does not have the task any more.";
+  }
+  return state === "nothing" && isDeletion ? "The draft does not have the task any more." : noQuestion[state];
+}
+
 interface NoQuestionProps {
   readonly id: string;
   readonly asked: Asked;
@@ -105,11 +112,10 @@ interface NoQuestionProps {
 
 /** What stands in the question's place while there is none to ask. */
 function NoQuestion({ id, asked, state, onRetry, onClose }: NoQuestionProps) {
-  const isGone = state === "nothing" && asked.isDeletion;
   return (
     <>
       <strong id={id} role="status">
-        {isGone ? "The draft does not have the task any more." : noQuestion[state]}
+        {noQuestionText(state, asked)}
       </strong>
       <div className="flex gap-2">
         {state === "unread" && <ConsoleButton onClick={onRetry}>Try again</ConsoleButton>}
@@ -125,7 +131,7 @@ function NoQuestion({ id, asked, state, onRetry, onClose }: NoQuestionProps) {
 export function QuestionDetails({ question: { asked, changes, uses, typed } }: { readonly question: Question }) {
   const isAll = asked.taskId === undefined;
   const isWhole = takesTask(asked, changes[0]);
-  const title = isWhole ? "What is lost" : "What is lost:";
+  const title = asked.taken ? "What is replaced:" : isWhole ? "What is lost" : "What is lost:";
   return (
     <>
       {uses.length > 0 && <span className="text-warn">{uses.join(" ")}</span>}

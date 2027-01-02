@@ -1,4 +1,4 @@
-import type { SaveRequest } from "@quasit/api/internal";
+import type { SavedTask, SaveRequest } from "@quasit/api/internal";
 
 import { draft, live, type Members, type NamedTask } from "../../saved/members.js";
 import { isDraftShown, isLiveShown } from "../../saved/pending.js";
@@ -9,13 +9,35 @@ import { endSave, failedPrecondition, inTurn, saveToDraft } from "../save.js";
 import { type Session, unsavedSessions } from "../session.js";
 import { writeFailure } from "../words.js";
 
-import { deleteEdits, dropEdits, isDrafted, type TaskChange, taskChange } from "./change.js";
+import {
+  changedFields,
+  deleteEdits,
+  dropEdits,
+  isDrafted,
+  takeEdits,
+  takenChange,
+  type TaskChange,
+  taskChange,
+} from "./change.js";
 import { usesOf } from "./uses.js";
 
-/** What somebody wants to go: the changes of one task, the task itself, or the whole draft without one. */
+/** An earlier version of a task, which takes the place of what the draft has. */
+export interface Taken {
+  readonly version: SavedTask;
+  /** When it became live, in words. */
+  readonly when: string;
+  /** The version of the draft that it was compared with. */
+  readonly seen: string;
+}
+
+/**
+ * What somebody wants to go: the changes of one task, the task itself, what an earlier version replaces of it, or the
+ * whole draft without a task.
+ */
 export interface Asked {
   readonly taskId?: string;
   readonly isDeletion?: boolean;
+  readonly taken?: Taken;
 }
 
 /** What is asked before something is dropped, and what its yes sends: the versions that it shows and no others. */
@@ -27,6 +49,8 @@ export interface Question {
   readonly request: Pick<SaveRequest, "edits" | "versions">;
   /** Where something is typed that could not be saved, with the edit that was the last one then. */
   readonly typed: readonly { readonly session: Session; readonly generation: number }[];
+  /** Whether nothing is lost by it that is not published, so that it is done without a yes. */
+  readonly isSafe?: boolean;
 }
 
 export const dropAction = ({ taskId }: Asked) => "drop/" + (taskId ?? "");
@@ -84,6 +108,19 @@ async function setsNow(): Promise<Sets | undefined> {
 const usesNow = async (task: NamedTask, sets: Sets) =>
   usesOf(task, { ...sets, settings: (await settings.refresh()) ? settings.snapshot().value : undefined });
 
+/** The question of a version that is taken, which is safe over what is published if that is what it was compared with. */
+function takingOf(asked: Asked, { version, seen }: Taken, { drafted, published }: Sets, typed: Question["typed"]) {
+  const now = drafted.tasks.get(version.taskId);
+  const change = now && takenChange(now, version);
+  if (!change || change.fields.length === 0) {
+    return "nothing";
+  }
+  const ofLive = published.tasks.get(version.taskId);
+  const isPublished = ofLive !== undefined && changedFields(ofLive, now).length === 0;
+  const isSafe = isPublished && now.versionId === seen && typed.length === 0;
+  return { asked, changes: [change] as const, uses: [], request: takeEdits(now, version), typed, isSafe };
+}
+
 /**
  * Save what is typed of it, and make the question of what the draft then has. Answers `nothing` if it has no change of
  * it, and `unread` if that could not be found out.
@@ -95,13 +132,16 @@ export async function questionOf(asked: Asked): Promise<Question | "nothing" | "
     return "unread";
   }
   const unsaved = unsavedSessions(asked.taskId);
+  const typed = unsaved.map(session => ({ session, generation: session.snapshot().edits.mine.generation }));
+  if (asked.taken) {
+    return takingOf(asked, asked.taken, now, typed);
+  }
   const [first, ...others] = changesOf(asked, now.drafted, now.published);
   if (!first) {
     return "nothing";
   }
   const going = takesTask(asked, first) ? first.after : null;
   const uses = going ? await usesNow(going, now) : [];
-  const typed = unsaved.map(session => ({ session, generation: session.snapshot().edits.mine.generation }));
   return { asked, changes: [first, ...others], uses, request: requestOf(asked, first, now), typed };
 }
 

@@ -13,19 +13,27 @@ interface Shown {
   readonly isBusy: boolean;
 }
 
-/** The question, asked anew of what there is by then each time that it was not carried out. */
+/**
+ * The question, asked anew of what there is by then each time that it was not carried out. One that is safe is carried
+ * out at once, unless it was left meanwhile.
+ */
 export function useQuestion(asked: Asked, onDone: (question: Question) => void) {
   const say = useSay();
   const mounted = useMounted();
   const [shown, setShown] = useState<Shown>({ question: "reading", isBusy: true });
   const ask = async (why?: string) => {
-    setShown({ question: await questionOf(asked), why, isBusy: false });
+    const question = await questionOf(asked);
+    if (typeof question !== "string" && question.isSafe && why === undefined) {
+      await (mounted.current && confirm(question));
+    } else {
+      setShown({ question, why, isBusy: false });
+    }
   };
   useEffect(() => void ask(), []);
 
   const confirm = async (question: Question) => {
     const from = location.hash;
-    setShown({ question, isBusy: true });
+    setShown(({ question: before }) => ({ question: before, isBusy: true }));
     const why = await carryOut(question);
     if (why === undefined) {
       say(wordsOf(question).done, "draft");

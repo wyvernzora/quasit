@@ -1,7 +1,7 @@
 import type { SavedTask, SaveRequest } from "@quasit/api/internal";
 
 import type { Members, NamedTask } from "../../saved/members.js";
-import { changedKeys, valuesOf } from "../task-values.js";
+import { changedKeys, taskEdit } from "../task-values.js";
 
 /** A saved test case, with its version as it is live and in the draft, null where it is not. */
 interface SavedCase {
@@ -11,7 +11,10 @@ interface SavedCase {
   readonly after: string | null;
 }
 
-/** What the draft makes of one task and of its saved test cases. */
+/**
+ * What the draft makes of one task and of its saved test cases. Of a version that is taken into the draft, `before` is
+ * the task as the draft has it, and `after` that version.
+ */
 export interface TaskChange {
   readonly taskId: string;
   readonly name: string;
@@ -39,7 +42,7 @@ function changedCases(taskId: string, draft: Members, live: Members): SavedCase[
 
 /** The fields in which two versions of a task differ, as the server names them. */
 export function changedFields(before: SavedTask, after: SavedTask) {
-  const fields: string[] = changedKeys(valuesOf(before), valuesOf(after));
+  const fields: string[] = changedKeys(before, after);
   return before.driver === after.driver ? fields : [...fields, "driver"];
 }
 
@@ -62,6 +65,15 @@ export function taskChange(taskId: string, draft: Members, live: Members): TaskC
 /** Whether the draft has anything of it otherwise than it is live. */
 export const isDrafted = ({ before, after, fields, changedCases: cases }: TaskChange) =>
   !before || !after || fields.length > 0 || cases.length > 0;
+
+/** What a version that is taken makes of the task as the draft has it now, whose name it gets. */
+export function takenChange(now: NamedTask, version: SavedTask): TaskChange {
+  const { taskId, name, setId } = now;
+  return {
+    ...{ taskId, name, before: now, after: { ...version, name, setId }, fields: changedFields(now, version) },
+    ...{ changedCases: [], draftCases: [] },
+  };
+}
 
 const casesSeen = ({ draftCases }: TaskChange) => draftCases.map(({ caseId, versionId }) => ({ caseId, versionId }));
 
@@ -92,5 +104,16 @@ export function dropEdits(change: TaskChange): Pick<SaveRequest, "edits" | "vers
         ...{ op: "discardCase" as const, caseId: one.caseId, liveVersionId: one.before, confirm: true },
       })),
     ],
+  };
+}
+
+/** What gives the task the fields of the version that it has otherwise, by the version of the draft that was seen. */
+export function takeEdits(now: NamedTask, version: SavedTask): Pick<SaveRequest, "edits" | "versions"> {
+  const { taskId, versionId, driver } = now;
+  const edit = taskEdit(taskId, version, changedKeys(now, version));
+  // The code of one driver is of no use to another.
+  return {
+    versions: [{ taskId, versionId }],
+    edits: [{ ...edit, ...(driver !== version.driver && { driver: version.driver }) }],
   };
 }

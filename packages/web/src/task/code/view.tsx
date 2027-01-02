@@ -23,7 +23,7 @@ interface Props {
 export function TaskCode({ view, shown }: Props) {
   const { session, values, original, row, faults, mark } = view;
   const [line, setLine] = useState<number>();
-  const file = files[session.task.driver];
+  const file = files[row.task.driver];
   const { found } = faults;
   const findings = found.state === "found" ? found.report.findings : [];
   const status = useStatusText(view);
@@ -33,6 +33,7 @@ export function TaskCode({ view, shown }: Props) {
         {codeBar(shortName(row.task.name) + "/" + file, status, mark !== undefined)}
         <div className="min-h-0 flex-1 overflow-hidden">
           <DraftEditor
+            key={file}
             path={file}
             text={inTextArea(values.source)}
             marks={findings.filter(({ field }) => field === "source")}

@@ -86,3 +86,34 @@ test("what is typed after the question stays typed", async () => {
   await expect(ended()).resolves.toBeUndefined();
   expect(session.snapshot().edits.mine.values.source).toBe("C");
 });
+
+test("a version is not taken over what another window saved after the comparison", async () => {
+  const server = draftServer(savedTask());
+  const { carryOut, questionOf } = await import("../../../src/draft/drop/question.js");
+  const taken = { version: savedTask({ versionId: "t1-0", source: "Old" }), when: "1 Jan", seen: "t1-1" };
+  const question = await questionOf({ taskId: "t1", taken });
+  if (typeof question === "string") {
+    return expect.fail("There is no question: " + question);
+  }
+  server.put(savedTask({ versionId: "t1-2", source: "Theirs" }));
+  const why = await carryOut(question);
+  expect(server.tasks.get("t1")?.source).toBe("Theirs");
+  expect(why).toContain("It was changed meanwhile, so nothing was done.");
+});
+
+test("a version of another kind is taken with its kind, and asked about once something typed would be lost", async () => {
+  const server = draftServer(savedTask());
+  server.published.push(savedTask());
+  const { sessionOf } = await import("../../../src/draft/session.js");
+  const { questionOf } = await import("../../../src/draft/drop/question.js");
+  const version = savedTask({ versionId: "t1-0", source: "Old", driver: "inference" });
+  const asked = { taskId: "t1", taken: { version, when: "1 Jan", seen: "t1-1" } };
+  const edits = [{ op: "editTask", taskId: "t1", source: "Old", driver: "inference" }];
+  await expect(questionOf(asked)).resolves.toMatchObject({ isSafe: true, request: { edits } });
+  const session = sessionOf(savedTask(), server.heads);
+  session.subscribe(() => undefined);
+  server.answers.push(...Array.from({ length: 4 }, () => () => refusal(503)));
+  session.edit({ source: "B" });
+  await vi.advanceTimersByTimeAsync(20_000);
+  await expect(questionOf(asked)).resolves.toMatchObject({ isSafe: false });
+});

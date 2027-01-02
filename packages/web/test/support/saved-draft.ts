@@ -36,11 +36,12 @@ function saveTo(server: DraftServer, request: SaveRequest) {
   const result = { draftId: server.heads.draftId, tasks: changed };
   return Response.json({ state: "completed", requestId: request.requestId, result, heads: server.heads });
 }
-/** A server whose draft takes each save, or answers it with the next of `answers`, and whose live set is empty. */
+/** A server whose draft takes each save, or answers it with the next of `answers`, and whose live set is `published`. */
 export function draftServer(...tasks: NamedTask[]) {
   const server = {
     heads: headsOf(),
     tasks: new Map(tasks.map(task => [task.taskId, task])),
+    published: [] as NamedTask[],
     saves: [] as SaveRequest[],
     answers: [] as ((request: SaveRequest) => Response | Promise<Response>)[],
     /** What each read of members waits for. */
@@ -67,7 +68,7 @@ export function draftServer(...tasks: NamedTask[]) {
     "/v2/workspace/read": async body => {
       await server.reading;
       const { activationId, list, taskIds } = JSON.parse(body) as Record<string, unknown> & { taskIds: string[] };
-      const members = activationId === undefined ? [...server.tasks.values()] : [];
+      const members = activationId === undefined ? [...server.tasks.values()] : server.published;
       const ofSet = { heads: server.heads, snapshotId: activationId === undefined ? server.heads.draftId : "s1" };
       return Response.json({
         ...{ ...ofSet, cases: [], tasks: list ? [] : members.filter(({ taskId }) => taskIds.includes(taskId)) },

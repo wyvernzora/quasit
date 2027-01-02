@@ -65,6 +65,7 @@ async function openedOver(...edits: readonly object[]) {
       await reviewDraft();
       return textOf(markup(DraftReview, {}));
     },
+    reviewed: () => textOf(markup(DraftReview, {})),
     publishButton: () => buttonTag(markup(DraftReview, {}), "Publish"),
   };
 }
@@ -263,3 +264,115 @@ test(
     await expect(drafted()).resolves.toEqual(live());
   },
 );
+
+const sourceOf = (word: string) => `export default () => ({ ${word}: true });\n`;
+
+/** The History tab of a task over the same page: its rows, what each changed, and the question that takes one. */
+async function openedHistory(taskId: string) {
+  const { readBothVersions, readHistory } = await import("../../packages/web/src/saved/history.js");
+  const { historyRows } = await import("../../packages/web/src/task/history/rows.js");
+  const { BesideDraft, Compared } = await import("../../packages/web/src/task/history/versions.js");
+  const rows = async () => historyRows(await readHistory(taskId));
+  const both = ({ change, earlier }: Awaited<ReturnType<typeof rows>>[number]) =>
+    readBothVersions(taskId, change, earlier);
+  return {
+    rows,
+    told: async () => (await rows()).map(({ word, isLive }) => word + (isLive ? ", live" : "")),
+    changes: async () => {
+      const shown = [];
+      for (const row of await rows()) {
+        shown.push(textOf(markup(Compared, await both(row))).trim());
+      }
+      return shown;
+    },
+    /** As the button of the oldest version asks, with what stands beside it. */
+    oldest: async (seen: string | undefined) => {
+      const version = (await both((await rows()).at(-1) ?? expect.fail("No row"))).after ?? expect.fail("Removed");
+      const beside = () => textOf(markup(BesideDraft, { version, when: "1 Jan", onTaken: () => undefined }));
+      return { version, beside, asked: { taskId, taken: { version, when: "1 Jan", seen: seen ?? "" } } };
+    },
+  };
+}
+
+test(
+  "an earlier version is taken into the draft, asked about over a change, and published anew",
+  { timeout },
+  async () => {
+    const taskId = taskIdOf("route");
+    const { via, ask, carryOut, draft, drafted, live, review, reviewed, wordsOf } = await openedOver(
+      task("route", { source: sourceOf("first") }),
+      ofCase("route", "kept"),
+    );
+    const edit = async (given: object) => {
+      const { route: versionId } = await drafted();
+      await saved(via, [{ op: "editTask", taskId, ...given }], [{ taskId, versionId }]);
+    };
+    for (const source of ["second", "third"].map(sourceOf)) {
+      await edit({ source });
+      await published(via);
+    }
+    const { told, changes, oldest } = await openedHistory(taskId);
+    await expect(told()).resolves.toEqual(["Published, live", "Published", "New"]);
+    await expect(changes()).resolves.toEqual([
+      `Code -${sourceOf("second")}+${sourceOf("third")}`.trim(),
+      `Code -${sourceOf("first")}+${sourceOf("second")}`.trim(),
+      expect.stringMatching(/^Code 1 export default \(\) => \(\{ first: true \}\);.*Description 1 Live/s),
+    ]);
+
+    const { route: compared } = await drafted();
+    const { version, beside, asked } = await oldest(compared);
+    expect(beside()).toContain("Take into the draft Nothing runs differently until you publish.");
+    await expect(ask(asked)).resolves.toMatchObject({ isSafe: true });
+    await expect(ask({ taskId, taken: { ...asked.taken, seen: "older" } })).resolves.toMatchObject({ isSafe: false });
+
+    await edit({ description: "Drafted" });
+    const question = await ask({ taskId, taken: { ...asked.taken, seen: (await drafted()).route ?? "" } });
+    expect(question.isSafe).toBe(false);
+    expect(wordsOf(question)).toMatchObject({
+      title: "Take the version of 1 Jan into the draft?",
+      details: "What is replaced: Code, description",
+    });
+    await expect(carryOut(question)).resolves.toBeUndefined();
+    await drafted();
+    expect(beside()).toContain("The draft has this version.");
+    expect(await review()).toContain("1 changed task: route");
+    await vi.waitFor(() => {
+      expect(reviewed()).toContain(`route Code Drop changes`);
+      expect(reviewed()).toContain(`route Code Code -${sourceOf("third")}+${sourceOf("first")}`.trim());
+    });
+
+    const { route: liveBefore, kept } = live();
+    await published(via);
+    await expect(told()).resolves.toEqual(["Published, live", "Published", "Published", "New"]);
+    const { route: published4, ...others } = await drafted();
+    expect([liveBefore, version.versionId]).not.toContain(published4);
+    expect(others).toEqual({ kept });
+    expect(draft.snapshot().value?.tasks.get(taskId)?.source).toBe(sourceOf("first"));
+  },
+);
+
+test("a version that calls a task that is gone is taken, and the review says what is wrong", { timeout }, async () => {
+  const taskId = taskIdOf("route");
+  const { via, ask, carryOut, drafted, review } = await openedOver(
+    task("helper"),
+    task("route", { tools: [{ alias: "help", select: "helper" }] }),
+  );
+  const { helper, route } = await drafted();
+  const helperId = taskIdOf("helper");
+  await saved(
+    via,
+    [
+      { op: "editTask", taskId, tools: [] },
+      { op: "deleteTask", taskId: helperId, cases: [], confirm: true },
+    ],
+    [
+      { taskId, versionId: route },
+      { taskId: helperId, versionId: helper },
+    ],
+  );
+  await published(via);
+  const { oldest } = await openedHistory(taskId);
+  const { asked } = await oldest((await drafted()).route);
+  await expect(carryOut(await ask(asked))).resolves.toBeUndefined();
+  expect(await review()).toContain("Error: route, tools, help What this binding leads to is not there");
+});

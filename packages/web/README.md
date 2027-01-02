@@ -584,6 +584,11 @@ nothing that is typed.
   for more. A row has the time, the message, and **Published**, **Went back**, **New** or **Removed**. The one
   that is live says **Live**. A row opens to the lines that it changed of the version before. Both versions are
   read then. The list is read again once something else is live.
+- **Compare with** **Draft** in an opened row shows what the version would change of the draft, with **Take
+  into the draft**. That gives the task in the draft the code, texts, limits, schemas and tools of the version,
+  and its kind if that was another. The test cases, the name and the set stay, and nothing runs differently until
+  it is published. It asks first, as [the drop of changes](#dropping-changes) does, where the draft has changes
+  of the task that are not published or is not as it was compared, and shows what is replaced.
 
 What the check of the Draft finds stands at its field, and for the code at its line too, only while it
 is of the text that is shown. The strip has the first line of what the compiler says, and **More** shows
@@ -592,7 +597,7 @@ it quotes. The check that follows a save is of the tasks concerned alone, so the
 one can say that the last check was not of it, and **Check** then checks the whole Draft.
 
 Not on the page for now, and to come back with a later change: a control for each limit;
-**Grant to a task**, which grants this one to others; the revert of a task; that the code never calls a grant; and
+**Grant to a task**, which grants this one to others; that the code never calls a grant; and
 that an automation is broken.
 
 ### The test panel

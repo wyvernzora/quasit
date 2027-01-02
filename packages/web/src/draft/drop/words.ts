@@ -1,7 +1,7 @@
 import { counted } from "../words.js";
 
 import type { TaskChange } from "./change.js";
-import type { Question } from "./question.js";
+import type { Question, Taken } from "./question.js";
 
 /** What a question is called, what it says, its button, and what is said once that is done. */
 interface Words {
@@ -68,7 +68,20 @@ const dropAllWords = (changes: Question["changes"]): Words => ({
   done: "Dropped the whole draft.",
 });
 
+/** What taking an earlier version into the draft leaves as it is. */
+export const takenNote = "Nothing runs differently until you publish. The name and the set stay as they are.";
+
+const takeWords = ({ when }: Taken): Words => ({
+  title: `Take the version of ${when} into the draft?`,
+  body: "It replaces what the draft has now. " + takenNote,
+  label: "Take into the draft",
+  done: `Took the version of ${when} into the draft. Nothing runs differently until you publish.`,
+});
+
 export function wordsOf({ asked, changes }: Question): Words {
+  if (asked.taken) {
+    return takeWords(asked.taken);
+  }
   if (asked.taskId === undefined) {
     return dropAllWords(changes);
   }
