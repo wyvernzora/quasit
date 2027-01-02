@@ -222,9 +222,12 @@ pressed, such as **Review again**, gives it to the title too.
 **Drop changes** stands at each changed task of the review and on the page of a task that the draft
 changes. It puts back what is published of the task and of its saved test cases, in one request with
 `discardTask` and a `discardCase` for each case that differs. A task that was never published is removed.
-The names and the sets stay as they are. It is built in `src/draft/drop/`.
+It is built in `src/draft/drop/`.
 
-What is typed of the task is saved first. Then a dialog over the page says what goes, with the lines that
+**Drop the whole draft…** under the changed tasks does that for all of them, with `discardDraft`, and lists
+them with their test cases. The names and the sets stay as they are, since these are live already.
+
+What is typed of it is saved first. Then a dialog over the page says what goes, with the lines that
 are lost folded under it, and its button how much that is. It goes by the versions that it shows: if one
 of them is another by then, nothing is dropped, and it says so and asks again with what there is. What was
 typed and cannot be saved is shown as lost too, and goes only once the server has dropped the rest. The

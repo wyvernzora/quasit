@@ -17,7 +17,9 @@ export function DropTask({ taskId }: { readonly taskId: string }) {
         onDone={({ changes: [{ before }] }) => {
           afterDrop(before !== null);
         }}
-      />
+      >
+        Drop changes
+      </DropButton>
     )
   );
 }

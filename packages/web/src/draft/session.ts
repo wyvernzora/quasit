@@ -64,9 +64,11 @@ export function sessionOf(task: NamedTask, heads = workspace.snapshot().value?.h
   return session;
 }
 
-/** The sessions of this task, which is one at most, in which something typed is not saved. */
-export const unsavedSessions = (taskId: string) =>
-  [...sessions.values()].filter(({ task, snapshot }) => task.taskId === taskId && isDirty(snapshot().edits));
+/** The sessions, of this task or else of all, in which something typed is not saved. */
+export const unsavedSessions = (taskId?: string) =>
+  [...sessions.values()].filter(
+    ({ task, snapshot }) => (taskId === undefined || task.taskId === taskId) && isDirty(snapshot().edits),
+  );
 
 /** The task of an address, by its ID or its name, while something typed into it is not saved. */
 export const unsavedTask = (address: string) =>

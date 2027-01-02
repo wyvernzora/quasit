@@ -1,17 +1,18 @@
 import type { SaveRequest } from "@quasit/api/internal";
 
-import { draft, live } from "../../saved/members.js";
+import { draft, live, type Members } from "../../saved/members.js";
 import { isDraftShown, isLiveShown } from "../../saved/pending.js";
-import { refreshWorkspace } from "../../saved/workspace.js";
+import { refreshWorkspace, workspace } from "../../saved/workspace.js";
+import { byName } from "../../tasks/sets.js";
 import { endSave, failedPrecondition, inTurn, saveToDraft } from "../save.js";
 import { type Session, unsavedSessions } from "../session.js";
 import { writeFailure } from "../words.js";
 
 import { dropEdits, isDrafted, type TaskChange, taskChange } from "./change.js";
 
-/** What somebody wants to drop: the changes of one task. */
+/** What somebody wants to drop: the changes of one task, or the whole draft without one. */
 export interface Asked {
-  readonly taskId: string;
+  readonly taskId?: string;
 }
 
 /** What is asked before something is dropped, and what its yes sends: the versions that it shows and no others. */
@@ -23,7 +24,37 @@ export interface Question {
   readonly typed: readonly { readonly session: Session; readonly generation: number }[];
 }
 
-export const dropAction = ({ taskId }: Asked) => "drop/" + taskId;
+export const dropAction = ({ taskId }: Asked) => "drop/" + (taskId ?? "");
+
+/** The changes that the question is about, by name. */
+function changesOf({ taskId }: Asked, drafted: Members, published: Members) {
+  const ids = taskId === undefined ? new Set([...drafted.tasks.keys(), ...published.tasks.keys()]) : [taskId];
+  return [...ids]
+    .flatMap(id => taskChange(id, drafted, published) ?? [])
+    .filter(isDrafted)
+    .sort((one, other) => byName(one.name, other.name));
+}
+
+/** What puts everything back as it is live, if the draft and what is live are still the ones that were read. */
+const dropAllEdits = (draftId: string, liveId: string): Question["request"] => ({
+  versions: [],
+  edits: [{ op: "discardDraft", draftId, liveId, confirm: true }],
+});
+
+/** The draft and what is live as they are selected by now, or nothing if either could not be read. */
+async function setsNow() {
+  await refreshWorkspace();
+  const areRead = (await isDraftShown()) && (await isLiveShown());
+  const now = workspace.snapshot().value;
+  const drafted = draft.snapshot().value;
+  const published = live.snapshot().value;
+  if (!areRead || !now || !drafted || !published) {
+    return undefined;
+  }
+  const { draftId, liveId } = now.heads;
+  const areOfNow = drafted.snapshotId === draftId && published.snapshotId === now.liveSnapshotId;
+  return areOfNow ? { drafted, published, liveId } : undefined;
+}
 
 /**
  * Save what is typed of it, and make the question of what the draft then has. Answers `nothing` if it has no change of
@@ -31,20 +62,18 @@ export const dropAction = ({ taskId }: Asked) => "drop/" + taskId;
  */
 export async function questionOf(asked: Asked): Promise<Question | "nothing" | "unread"> {
   await Promise.all(unsavedSessions(asked.taskId).map(({ save }) => save()));
-  await refreshWorkspace();
-  const areShown = (await isDraftShown()) && (await isLiveShown());
-  const drafted = draft.snapshot().value;
-  const published = live.snapshot().value;
-  if (!areShown || !drafted || !published) {
+  const now = await setsNow();
+  if (!now) {
     return "unread";
   }
   const unsaved = unsavedSessions(asked.taskId);
-  const change = taskChange(asked.taskId, drafted, published);
-  if (!change || !isDrafted(change)) {
+  const [first, ...others] = changesOf(asked, now.drafted, now.published);
+  if (!first) {
     return "nothing";
   }
+  const request = asked.taskId === undefined ? dropAllEdits(now.drafted.snapshotId, now.liveId) : dropEdits(first);
   const typed = unsaved.map(session => ({ session, generation: session.snapshot().edits.mine.generation }));
-  return { asked, changes: [change], request: dropEdits(change), typed };
+  return { asked, changes: [first, ...others], request, typed };
 }
 
 const changedText = "It was changed meanwhile, so nothing was done. This is how it is now.";

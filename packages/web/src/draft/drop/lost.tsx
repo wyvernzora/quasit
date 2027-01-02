@@ -12,19 +12,29 @@ interface Props {
   readonly title: string;
 }
 
-/** What is lost of a task, folded: its lines beside those that are published, and the names of its cases. */
+/**
+ * What is lost of a task, folded: its lines beside those that are published, and the names of its cases. Nothing is of
+ * one that comes back.
+ */
 export function Lost({ change, title }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const { before, after, fields, changedCases } = change;
+  const line = after ? changeLine(change, changedCases.length) : "Comes back";
+  const summary = (
+    <>
+      {title} <span className="text-[12.5px] text-muted-foreground">{line}</span>
+    </>
+  );
+  if (!after) {
+    return <span>{summary}</span>;
+  }
   return (
     <details
       onToggle={({ currentTarget }) => {
         setIsOpen(currentTarget.open);
       }}
     >
-      <summary className="cursor-pointer [overflow-wrap:anywhere]">
-        {title} <span className="text-[12.5px] text-muted-foreground">{changeLine(change, changedCases.length)}</span>
-      </summary>
+      <summary className="cursor-pointer">{summary}</summary>
       {isOpen && (
         <div className="mt-2.5 flex min-w-0 flex-col gap-3">
           <TaskChanges {...{ before, after, fields }} nameOf={namesInEither()} />

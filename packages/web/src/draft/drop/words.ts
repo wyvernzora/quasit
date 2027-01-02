@@ -42,4 +42,14 @@ function dropWords(change: TaskChange): Words {
   };
 }
 
-export const wordsOf = ({ changes: [change] }: Question): Words => dropWords(change);
+const dropAllWords = (changes: Question["changes"]): Words => ({
+  title: "Drop the whole draft?",
+  body:
+    "All tasks go back to what is published. Names and sets stay as they are, since these are live already." +
+    (changes.some(({ before }) => !before) ? " A new task was never published, so it is lost." : ""),
+  label: "Drop changes of " + counted(changes.length, "task"),
+  done: "Dropped the whole draft.",
+});
+
+export const wordsOf = ({ asked, changes }: Question): Words =>
+  asked.taskId === undefined ? dropAllWords(changes) : dropWords(changes[0]);

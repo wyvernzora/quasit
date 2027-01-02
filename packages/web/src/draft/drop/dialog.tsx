@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
 import { DialogButton } from "../../controls/dialog.js";
@@ -17,17 +17,11 @@ interface Props {
   readonly onDone: (question: Question) => void;
 }
 
-interface ButtonProps extends Props {
-  /** Whether the draft deletes the task, so that its one change is that. */
-  readonly isBack?: boolean;
-  readonly small?: boolean;
-}
+type ButtonProps = Props & Pick<ComponentProps<typeof DialogButton>, "look" | "small" | "children">;
 
-/** The button that drops the changes of a task, which asks first. */
-export const DropButton = ({ asked, isBack = false, small = false, onDone }: ButtonProps) => (
-  <DialogButton small={small} dialog={close => <DropDialog {...{ asked, onDone, onClose: close }} />}>
-    {isBack ? "Bring back" : "Drop changes"}
-  </DialogButton>
+/** A button that drops something of the draft, which asks first. */
+export const DropButton = ({ asked, onDone, ...button }: ButtonProps) => (
+  <DialogButton {...button} dialog={close => <DropDialog {...{ asked, onDone, onClose: close }} />} />
 );
 
 /** What is asked before something of the draft goes, over the page, in which nothing can be typed meanwhile. */
@@ -126,12 +120,18 @@ function NoQuestion({ id, state, onRetry, onClose }: NoQuestionProps) {
 }
 
 /** What is lost, as far as the words before it do not say so. */
-export function QuestionDetails({ question: { changes, typed } }: { readonly question: Question }) {
+export function QuestionDetails({ question: { asked, changes, typed } }: { readonly question: Question }) {
+  const isAll = asked.taskId === undefined;
   return (
     <>
       {typed.length > 0 && <span>What was typed and could not be saved is lost too.</span>}
       <div className="flex max-h-[55vh] flex-col gap-2 overflow-auto">
-        {changes.map(change => change.after && <Lost key={change.taskId} title="What is lost:" change={change} />)}
+        {changes.map(
+          change =>
+            (isAll || change.after) && (
+              <Lost key={change.taskId} title={isAll ? change.name : "What is lost:"} change={change} />
+            ),
+        )}
       </div>
     </>
   );

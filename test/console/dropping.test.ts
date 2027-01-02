@@ -70,7 +70,7 @@ async function openedOver(...edits: readonly object[]) {
 const ids = (listed: readonly { readonly caseId: string; readonly versionId: string }[]) =>
   listed.map(({ caseId, versionId }) => ({ caseId, versionId }));
 
-test("what the draft makes of one task is dropped, with its cases, and the rest stays", { timeout }, async () => {
+test("the changes of one task are dropped with those of its cases, and then the whole draft", { timeout }, async () => {
   const page = await openedOver(
     ...[task("route"), task("digest"), ofCase("route", "kept"), ofCase("route", "gone"), ofCase("digest", "own")],
   );
@@ -116,6 +116,35 @@ test("what the draft makes of one task is dropped, with its cases, and the rest 
   });
   await expect(carryOut(removal)).resolves.toBeUndefined();
   await expect(drafted()).resolves.toEqual(live());
+  expect(await review()).toContain("Nothing to publish");
+
+  await saved(
+    via,
+    [
+      { op: "renameTask", taskId: route?.taskId, name: "router" },
+      { op: "editTask", taskId: route?.taskId, description: "Drafted" },
+      { op: "editCase", caseId: kept?.caseId, inputText: '{"a":1}' },
+      { op: "deleteTask", taskId: digest?.taskId, cases: [own], confirm: true },
+      task("newer"),
+    ],
+    [route, kept, digest].map(each => each ?? {}),
+  );
+  const all = await ask({});
+  expect(wordsOf(all)).toMatchObject({
+    ...{ title: "Drop the whole draft?", label: "Drop changes of 3 tasks" },
+    details: "digest Comes back newer New router Description, 1 case",
+  });
+  await saved(
+    via,
+    [{ op: "deleteTask", taskId: taskIdOf("newer"), cases: [], confirm: true }],
+    [{ taskId: taskIdOf("newer"), versionId: (await drafted()).newer }],
+  );
+  const meanwhile = await drafted();
+  await expect(carryOut(all)).resolves.toContain("It was changed meanwhile, so nothing was done.");
+  await expect(drafted()).resolves.toEqual(meanwhile);
+  await expect(carryOut(await ask({}))).resolves.toBeUndefined();
+  await expect(drafted()).resolves.toEqual(live());
+  expect(Object.keys(live())).toContain("router");
   expect(await review()).toContain("Nothing to publish");
 });
 

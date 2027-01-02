@@ -46,7 +46,7 @@ export function changedRows(changes: Pick<Changes, "tasks" | "cases" | "names">,
   return rows.sort((one, other) => one.name.localeCompare(other.name, "en"));
 }
 
-/** The tasks that change, one row each with what changes of it, and the button that drops that. */
+/** The tasks that change, one row each with what changes of it, and the button that drops that or all. */
 export function ChangedTasks({ rows }: { readonly rows: readonly ChangedRow[] }) {
   return (
     <Panel role="region" aria-label="Changed tasks">
@@ -54,9 +54,16 @@ export function ChangedTasks({ rows }: { readonly rows: readonly ChangedRow[] })
       {rows.map(row => (
         <div key={row.taskId} className="flex min-w-0 items-start gap-2.5">
           <span className="min-w-0 flex-1">{changeOf(row)}</span>
-          <DropButton small asked={{ taskId: row.taskId }} isBack={row.isRemoved} onDone={fromTitle(reviewDraft)} />
+          <DropButton small asked={{ taskId: row.taskId }} onDone={fromTitle(reviewDraft)}>
+            {row.isRemoved ? "Bring back" : "Drop changes"}
+          </DropButton>
         </div>
       ))}
+      <div>
+        <DropButton small look="danger" asked={{}} onDone={fromTitle(reviewDraft)}>
+          Drop the whole draft…
+        </DropButton>
+      </div>
     </Panel>
   );
 }
