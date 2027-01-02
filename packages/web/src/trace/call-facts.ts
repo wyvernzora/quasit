@@ -1,5 +1,4 @@
 import type { IconName } from "../controls/icons.js";
-import { type JsonPath, payloadShown } from "../format/json-lines.js";
 import { inlineJson } from "../format/json-text.js";
 
 import type { Call } from "./call-tree.js";
@@ -19,8 +18,7 @@ export function callKind(call: Call): IconName {
 export const connectionOf = (call: Call) => call.name.split("/")[0] ?? call.name;
 
 /** A value in a line, as `inlineJson` prints it; nothing for no value. */
-export const brief = (value: unknown, redacted: readonly JsonPath[] = []) =>
-  value === undefined ? "" : inlineJson(value, redacted);
+export const brief = (value: unknown) => (value === undefined ? "" : inlineJson(value));
 
 /** How a call failed: its error code and, when its tool reported one, its error text; none for a call that did not. */
 export function failureText(call: Call) {
@@ -34,13 +32,12 @@ export function failureText(call: Call) {
 }
 
 /**
- * The line under a call's name in the tree: its output in brief with what the capture policy hid marked, nothing when
- * it recorded none, that it runs, or how it failed.
+ * The line under a call's name in the tree: its output in brief, nothing when it recorded none, that it runs, or how it
+ * failed.
  */
 export function outcomeLine(call: Call) {
   if (call.status === "succeeded") {
-    const shown = payloadShown(call.output);
-    return "none" in shown ? "" : brief(shown.value, shown.redacted);
+    return brief(call.output?.value);
   }
   if (call.status === "running") {
     return "running…";

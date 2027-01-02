@@ -20,10 +20,6 @@ export interface Route {
   readonly set?: string;
   /** The tab of a task's page, none when the address names none; the page then opens on its first. */
   readonly tab?: TaskTab;
-  /** The file a task's Code tab shows, by its path in the task's directory; its implementation without one. */
-  readonly file?: string;
-  /** What a task's History tab selects: a commit, or for a saved task an activation by its ID. */
-  readonly commit?: string;
   readonly runId?: string | undefined;
   readonly invocationId?: string | undefined;
   /** The ID of the workflow whose runs the list is narrowed to when the view is opened. */
@@ -39,9 +35,9 @@ export interface Route {
 }
 
 /**
- * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, and a file's path after `/code` or `/<commit>` after
- * `/history`, or with `?set=<ID>`, `#draft`, the workflows, `#connections` with `/<name>`, `#settings`,
- * `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or narrowed by a query. Each segment is escaped on
+ * The route a hash names: `#tasks` with `/<name>` and `/<tab>`, or with `?set=<ID>`, `#draft`, the workflows,
+ * `#connections` with `/<name>`, `#settings`, `#dashboard`, or `#runs` with `/<runId>` and `/<invocationId>`, or
+ * narrowed by a query. Each segment is escaped on
  * its own, so a name or an ID cannot reach another segment. A tab a task's page does not have is none, and anything else is the runs view.
  */
 export function route(hash: string): Route {
@@ -50,9 +46,9 @@ export function route(hash: string): Route {
     return { view: "runs" };
   }
   const { query } = parsed;
-  const [view, first, second, ...rest] = parsed.segments;
+  const [view, first, second] = parsed.segments;
   if (view === "tasks") {
-    return tasksRoute({ first, second, rest }, query);
+    return tasksRoute({ first, second }, query);
   }
   if (view === "workflows") {
     return workflowsRoute(first, second, new URLSearchParams(query));
@@ -93,13 +89,6 @@ export const taskHash = (address: string) => "#tasks/" + encodeURIComponent(addr
 
 /** The hash of a task's page on one of its tabs. */
 export const tabHash = (name: string, tab: TaskTab) => taskHash(name) + "/" + tab;
-
-/** The hash of a task's Code tab, showing the file at the path `file` in the task, or its implementation without one. */
-export const codeHash = (name: string, file?: string) =>
-  [taskHash(name), "code", ...(file === undefined ? [] : file.split("/").map(encodeURIComponent))].join("/");
-
-/** The hash of a task's History tab with one of its commits, or an activation, selected. */
-export const commitHash = (name: string, commit: string) => taskHash(name) + "/history/" + encodeURIComponent(commit);
 
 /** The hash of a list narrowed to the set with an ID, null for the default set, or of all that is in the list. */
 export const setHash = (view: "tasks" | "workflows", setId?: string | null) =>

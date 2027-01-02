@@ -1,6 +1,5 @@
 import { expect, test, vi } from "vitest";
 
-import { publishedState, readPublished } from "../../../src/version/published.js";
 import { afterSave, draftHolder } from "../../../src/workflow/config/use-draft.js";
 
 test("a finished save drops only the draft it sent: not another page's, nor one typed in since", () => {
@@ -13,15 +12,10 @@ test("a finished save drops only the draft it sent: not another page's, nor one 
   expect(afterSave(undefined, "w1", sent)).toBeUndefined();
 });
 
-test("a held form outlives the component that showed it when another commit is followed, and tells the next", async () => {
-  const commits = ["c0", "c1"];
-  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ commit: commits.shift() })));
-  await readPublished();
+test("a held form outlives the component that showed it, and tells the next", () => {
   const holder = draftHolder<string>();
   const leave = holder.subscribe(() => undefined);
   holder.hold({ key: "w1", value: "half" });
-  await readPublished();
-  expect(publishedState().round).toBe(1);
   leave();
   expect(holder.held()).toEqual({ key: "w1", value: "half" });
   const changed = vi.fn();
@@ -29,5 +23,4 @@ test("a held form outlives the component that showed it when another commit is f
   holder.hold(undefined);
   expect(changed).toHaveBeenCalledOnce();
   expect(holder.held()).toBeUndefined();
-  vi.unstubAllGlobals();
 });

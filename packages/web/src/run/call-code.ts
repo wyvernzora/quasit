@@ -1,9 +1,8 @@
 import type { TokenUsage } from "@quasit/api";
 
 import { connectionOf } from "../trace/call-facts.js";
-import { isHidden, type JsonPath, maxDepth, payloadShown } from "../format/json-lines.js";
-import type { Call } from "../trace/call-tree.js";
-import type { Payload } from "../trace/payload.js";
+import { maxDepth } from "../format/json-lines.js";
+import type { Call, Payload } from "../trace/call-tree.js";
 
 const number = (value: number | undefined) => (value === undefined ? "—" : value.toLocaleString("en-US"));
 
@@ -39,49 +38,40 @@ export function toolLabel(call: Call) {
 
 /**
  * A recorded value's shape as a type: an object's fields with the types of their values, an array's distinct member
- * types, a hidden value as such wherever it is, and an object or array `maxDepth` levels down as `…`.
+ * types, and an object or array `maxDepth` levels down as `…`.
  */
-function shape(value: unknown, hidden: readonly JsonPath[], path: JsonPath = []): string {
-  if (isHidden(hidden, path)) {
-    return "redacted";
-  }
-  if (path.length >= maxDepth && typeof value === "object" && value !== null) {
-    return "…";
-  }
+function shape(value: unknown, depth = 0): string {
   if (value === null) {
     return "null";
-  }
-  if (Array.isArray(value)) {
-    return arrayShape(value, hidden, path);
   }
   if (typeof value !== "object") {
     return typeof value;
   }
-  return objectShape(value as Record<string, unknown>, hidden, path);
+  if (depth >= maxDepth) {
+    return "…";
+  }
+  return Array.isArray(value) ? arrayShape(value, depth + 1) : objectShape(value, depth + 1);
 }
 
-function arrayShape(value: readonly unknown[], hidden: readonly JsonPath[], path: JsonPath) {
-  const members = [...new Set(value.map((item, index) => shape(item, hidden, [...path, String(index)])))];
+function arrayShape(value: readonly unknown[], depth: number) {
+  const members = [...new Set(value.map(item => shape(item, depth)))];
   if (!members.length) {
     return "[]";
   }
   return (members.length === 1 ? (members[0] ?? "") : "(" + members.join(" | ") + ")") + "[]";
 }
 
-function objectShape(value: Record<string, unknown>, hidden: readonly JsonPath[], path: JsonPath) {
-  const fields = Object.entries(value).map(([key, item]) => key + ": " + shape(item, hidden, [...path, key]));
+function objectShape(value: object, depth: number) {
+  const fields = Object.entries(value).map(([key, item]) => key + ": " + shape(item, depth));
   return fields.length ? "{ " + fields.join("; ") + " }" : "{}";
 }
 
-/** A payload's shape, "redacted" for one hidden whole, or a dash for none recorded. */
-function recorded(payload: Payload | undefined) {
-  const shown = payloadShown(payload);
-  return "none" in shown ? "—" : shape(shown.value, shown.redacted);
-}
+/** A payload's shape, or a dash for none recorded. */
+const recorded = (payload: Payload | undefined) => (payload ? shape(payload.value) : "—");
 
 /**
- * A tool call's three-line signature: what the tool is, and the shapes of the input and output the call recorded, with
- * what the capture policy hid named so, and a dash for one it has none of.
+ * A tool call's three-line signature: what the tool is, and the shapes of the input and output the call recorded, with a
+ * dash for one it has none of.
  */
 export function toolSignature(call: Call) {
   return [

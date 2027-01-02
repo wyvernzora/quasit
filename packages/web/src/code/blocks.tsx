@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-import { jsonLines, payloadShown } from "../format/json-lines.js";
-import type { Payload } from "../trace/payload.js";
+import { jsonLines } from "../format/json-lines.js";
+import type { Payload } from "../trace/call-tree.js";
 
 import { paint, type TokenKind } from "./paint.js";
 
@@ -19,8 +19,8 @@ const chip =
   "rounded-[3px] border-[1.5px] border-dashed border-muted-foreground px-[5px] font-sans text-[11.5px] font-semibold text-ink-2";
 
 /**
- * A recorded payload printed in a grey box, keys in blue, each level indented, the empty string, each value the
- * capture policy hid and a value nested too deep to print marked; or `none`, or that nothing was recorded, in its place.
+ * A recorded payload printed in a grey box, keys in blue, each level indented, the empty string and a value nested too
+ * deep to print marked; or `none`, or that nothing was recorded, in its place.
  */
 export function JsonBlock({
   payload,
@@ -29,19 +29,16 @@ export function JsonBlock({
   readonly payload: Payload | undefined;
   readonly none?: string | undefined;
 }) {
-  const shown = payloadShown(payload);
-  const text = none ?? ("none" in shown ? shown.none : undefined);
   return (
     <div className="rounded-md border border-hairline bg-muted px-2.5 py-2">
-      {text !== undefined || "none" in shown ? (
-        <span className="text-[12.5px] text-muted-foreground">{text}</span>
+      {none !== undefined || payload === undefined ? (
+        <span className="text-[12.5px] text-muted-foreground">{none ?? "Nothing was recorded."}</span>
       ) : (
         <div className="font-mono text-[12px] leading-[19px] [overflow-wrap:anywhere]">
-          {jsonLines(shown.value, shown.redacted).map((line, index) => (
+          {jsonLines(payload.value).map((line, index) => (
             <div key={index} style={{ paddingLeft: line.depth * 14 }}>
               <span className="text-json-key">{line.key}</span>
               <span>{line.value}</span>
-              {line.redacted && <span className={chip}>redacted</span>}
               <span>{line.comma}</span>
               {line.empty && <span className={"ml-1.5 " + chip}>empty string</span>}
               {line.deep && <span className={"ml-1.5 " + chip}>nested too deep to show</span>}

@@ -9,11 +9,6 @@ export function writeFailure(error: unknown) {
   return refusedText(describe(error));
 }
 
-/** Why a revert could not be stored, which it is until it is tried again. */
-export const revertFailure = (error: unknown) =>
-  "The revert could not be stored. " +
-  (unanswered(error) ? "The server did not answer." : refusedText(describe(error)));
-
 /** While a change is on its way to the server. */
 export const savingText = "Saving to the draft…";
 

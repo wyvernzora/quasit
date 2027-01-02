@@ -1,7 +1,10 @@
 import type { ConversationMessage, TokenUsage } from "@quasit/api";
 import type { SavedTarget } from "@quasit/api/internal";
 
-import type { Payload } from "./payload.js";
+/** A recorded input or output. It is wrapped, so that a recorded `null` is not taken for none. */
+export interface Payload {
+  readonly value: unknown;
+}
 
 /** One call of a run with the calls it made, in the order they started, and what its start and its finish recorded. */
 export interface Call {

@@ -104,6 +104,3 @@ export function useStored<T>(key: string, initial: T, accepts: Accepts<T>) {
   }, [key, value]);
   return [value, setValue] as const;
 }
-
-/** A value as indented JSON, for showing it as text. */
-export const pretty = (value: unknown) => JSON.stringify(value, null, 2);

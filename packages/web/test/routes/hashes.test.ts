@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { codeHash, commitHash, route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
+import { route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
 
 test.each(["tasks", "workflows"] as const)("the %s can be narrowed to a set or the default set", view => {
   for (const narrowed of [{}, { set: "" }, { set: "a b" }]) {
@@ -44,25 +44,11 @@ test("a hash names a task's page on one of its tabs, the name escaped as one seg
   expect(route("#tasks/t/workflows")).toEqual({ view: "tasks", task: "t", tab: "workflows" });
   expect(route("#tasks/t/history")).toEqual({ view: "tasks", task: "t", tab: "history" });
   expect(route("#tasks/t/history/")).toEqual({ view: "tasks", task: "t", tab: "history" });
-  expect(route(commitHash("a/b", "c1"))).toEqual({ view: "tasks", task: "a/b", tab: "history", commit: "c1" });
-  expect(commitHash("t", "c/1")).toBe("#tasks/t/history/c%2F1");
-  // Only the History tab names a commit.
+  // What follows a tab names nothing.
   expect(route("#tasks/t/runs/c1")).toEqual({ view: "tasks", task: "t", tab: "runs" });
   // A tab the page does not have is none, as without one.
   expect(route("#tasks/t/tests")).toEqual({ view: "tasks", task: "t" });
   expect(route("#tasks/t/")).toEqual({ view: "tasks", task: "t" });
   expect(taskHash("support/route-ticket")).toBe("#tasks/support%2Froute-ticket");
   expect(route(taskHash("a b/c"))).toEqual({ view: "tasks", task: "a b/c" });
-});
-
-test("a task's address names a file of its Code tab by its path in the task, each segment escaped", () => {
-  const code = { view: "tasks", task: "ops/a", tab: "code" };
-  expect(codeHash("ops/a")).toBe("#tasks/ops%2Fa/code");
-  expect(route(codeHash("ops/a"))).toEqual(code);
-  expect(codeHash("ops/a", "cases/late one?.json")).toBe("#tasks/ops%2Fa/code/cases/late%20one%3F.json");
-  expect(route(codeHash("ops/a", "cases/late one?.json"))).toEqual({ ...code, file: "cases/late one?.json" });
-  expect(route("#tasks/ops%2Fa/code/cases%2Fa.json")).toEqual({ ...code, file: "cases/a.json" });
-  expect(route("#tasks/ops%2Fa/code/")).toEqual(code);
-  // Only the Code tab names a file.
-  expect(route("#tasks/ops%2Fa/runs/task.yaml")).toEqual({ ...code, tab: "runs" });
 });

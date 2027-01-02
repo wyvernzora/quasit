@@ -2,22 +2,20 @@ import { expect, test } from "vitest";
 
 import { jsonLines, maxDepth } from "../../src/format/json-lines.js";
 
-test("a value the capture policy hid is marked in its place, while a recorded null stays null", () => {
-  const value = { message: null, order: { ref: null, id: 7 }, nothing: null, tags: ["a", null] };
-  const lines = jsonLines(value, [["message"], ["order", "ref"], ["tags", "1"]]);
-  expect(lines.map(line => [line.key + line.value + line.comma, line.redacted])).toEqual([
-    ["{", false],
-    ['"message": ,', true],
-    ['"order": {', false],
-    ['"ref": ,', true],
-    ['"id": 7', false],
-    ["},", false],
-    ['"nothing": null,', false],
-    ['"tags": [', false],
-    ['"a",', false],
-    ["", true],
-    ["]", false],
-    ["}", false],
+test("each entry has a line with its key, and a comma unless it is the last", () => {
+  const value = { message: null, order: { ref: null, id: 7 }, tags: ["a", null] };
+  expect(jsonLines(value).map(line => line.key + line.value + line.comma)).toEqual([
+    "{",
+    '"message": null,',
+    '"order": {',
+    '"ref": null,',
+    '"id": 7',
+    "},",
+    '"tags": [',
+    '"a",',
+    "null",
+    "]",
+    "}",
   ]);
 });
 
@@ -30,7 +28,7 @@ test("a value nested thousands deep prints down to the fixed depth and marks whe
   expect(maxDepth).toBe(100);
   expect(lines).toHaveLength(2 * maxDepth + 1);
   expect(lines.filter(line => line.deep)).toEqual([
-    { depth: 100, key: '"next": ', value: "{…}", comma: "", empty: false, redacted: false, deep: true },
+    { depth: 100, key: '"next": ', value: "{…}", comma: "", empty: false, deep: true },
   ]);
   expect(jsonLines([[[]]]).some(line => line.deep)).toBe(false);
 });

@@ -63,9 +63,11 @@ export type { SettingsChangeRequest } from "./generated/types/settingsChangeRequ
 export type { SettingsChangeResult } from "./generated/types/settingsChangeResult.js";
 export type { ListSavedRunsParams } from "./generated/types/listSavedRunsParams.js";
 export type { ReadSavedRunStatsParams } from "./generated/types/readSavedRunStatsParams.js";
+export type { ReadSavedRunStatsWindow } from "./generated/types/readSavedRunStatsWindow.js";
 export type { SavedRun } from "./generated/types/savedRun.js";
 export type { SavedRunPage } from "./generated/types/savedRunPage.js";
 export type { SavedRunStats } from "./generated/types/savedRunStats.js";
+export type { SavedRunStatsSlicesItem } from "./generated/types/savedRunStatsSlicesItem.js";
 export type { RunCall } from "./generated/types/runCall.js";
 export type { RunSelection } from "./generated/types/runSelection.js";
 export type { RunTurn } from "./generated/types/runTurn.js";

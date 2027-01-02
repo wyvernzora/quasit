@@ -1,7 +1,4 @@
-import type { ReadWorkspaceFiles200Files, Sender } from "@quasit/api";
-
-/** Task files by their paths from the workspace root, as `GET /files` answers them. */
-export type Files = ReadWorkspaceFiles200Files;
+import type { Sender } from "@quasit/api";
 
 /**
  * A refusal, with the code the API answered, the catalog's message when it gave one, and what else its body held, such

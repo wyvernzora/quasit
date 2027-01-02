@@ -7,9 +7,6 @@ import { isOngoing } from "./status.js";
 /** A run's ID as the console shows it: the first eight characters of the UUID. */
 export const shortRun = (runId: string) => runId.slice(0, 8);
 
-/** A commit as the console shows it: its first seven characters. */
-export const shortCommit = (commit: string) => commit.slice(0, 7);
-
 /** Words, and where they lead when they name something that has a page. */
 export interface Words {
   readonly text: string;

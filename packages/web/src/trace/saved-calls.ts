@@ -1,7 +1,6 @@
 import type { RunCall, RunTurn, SavedTask, ToldRun } from "@quasit/api/internal";
 
-import type { Call } from "./call-tree.js";
-import type { Payload } from "./payload.js";
+import type { Call, Payload } from "./call-tree.js";
 
 /** What carries out tasks. Anything else carries out a tool. */
 const taskDrivers: readonly string[] = ["typescript", "inference"] satisfies SavedTask["driver"][];

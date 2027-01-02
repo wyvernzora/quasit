@@ -1,4 +1,4 @@
-import type { RunStatsSlicesItem } from "@quasit/api";
+import type { SavedRunStatsSlicesItem } from "@quasit/api";
 
 import { count, periodWords } from "./metrics.js";
 import type { Period } from "./query.js";
@@ -54,7 +54,7 @@ export function axisLabel(from: string, period: Period, index: number) {
  * One bar per slice, as tall as its runs against the busiest slice in a chart `height` pixels tall: the runs that did
  * not fail below and the failed part stacked on top, at least `leastFailed` pixels when there is any failure.
  */
-export function bars(slices: readonly RunStatsSlicesItem[], period: Period, height = chartHeight): Bar[] {
+export function bars(slices: readonly SavedRunStatsSlicesItem[], period: Period, height = chartHeight): Bar[] {
   const most = Math.max(1, ...slices.map(slice => slice.runs));
   return slices.map(({ from, runs, failed }, index) => ({
     rest: Math.round(((runs - failed) / most) * height),
@@ -64,14 +64,14 @@ export function bars(slices: readonly RunStatsSlicesItem[], period: Period, heig
   }));
 }
 
-const sum = (slices: readonly RunStatsSlicesItem[], key: "runs" | "failed") =>
+const sum = (slices: readonly SavedRunStatsSlicesItem[], key: "runs" | "failed") =>
   slices.reduce((total, slice) => total + slice[key], 0);
 
 /**
  * Whether every run of the chart that did not fail succeeded, as the period's counts by status tell, so its bars can
  * say succeeded. Without the counts that is unknown.
  */
-export function allSucceeded(slices: readonly RunStatsSlicesItem[], byStatus?: Readonly<Record<string, number>>) {
+export function allSucceeded(slices: readonly SavedRunStatsSlicesItem[], byStatus?: Readonly<Record<string, number>>) {
   return byStatus !== undefined && (byStatus.succeeded ?? 0) === sum(slices, "runs") - sum(slices, "failed");
 }
 
@@ -80,7 +80,7 @@ export function allSucceeded(slices: readonly RunStatsSlicesItem[], byStatus?: R
  * status show runs that neither failed nor succeeded, how many succeeded and how many are other.
  */
 export function chartSummary(
-  slices: readonly RunStatsSlicesItem[],
+  slices: readonly SavedRunStatsSlicesItem[],
   period: Period,
   byStatus?: Readonly<Record<string, number>>,
 ) {

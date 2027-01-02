@@ -8,8 +8,6 @@ export interface CallNode {
   readonly icon: IconName;
   /** What its page is found by when the target is a task. */
   readonly task?: string;
-  /** A task that does not load, so what running it does is not known. */
-  readonly unloaded?: true;
   /** For a server's own tool, which has no page. */
   readonly builtIn?: true;
   /** A tool that may change something, whose line the design draws in amber. */

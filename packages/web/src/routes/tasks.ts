@@ -9,25 +9,21 @@ export type TaskTab = (typeof taskTabs)[number];
 interface Segments {
   readonly first: string | undefined;
   readonly second: string | undefined;
-  readonly rest: readonly string[];
 }
 
 /**
- * The tasks: the list, with `?set=` narrowing it, or a task's page on one of its tabs, Code on the file whose path in the
- * task the further segments are, and History on a commit; without a tab when the address names none the page has.
+ * The tasks: the list, with `?set=` narrowing it, or a task's page on one of its tabs, without a tab when the address
+ * names none the page has.
  */
-export function tasksRoute({ first, second, rest }: Segments, query: string | undefined): Route {
+export function tasksRoute({ first, second }: Segments, query: string | undefined): Route {
   const set = new URLSearchParams(query).get("set");
   if (!first) {
     return { view: "tasks", ...(set !== null && { set }) };
   }
   const tab = taskTabs.find(each => each === second);
-  const file = rest.join("/");
   return {
     view: "tasks",
     task: first,
     ...(tab !== undefined && { tab }),
-    ...(tab === "history" && rest[0] && { commit: rest[0] }),
-    ...(tab === "code" && file && { file }),
   };
 }

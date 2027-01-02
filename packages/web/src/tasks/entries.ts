@@ -1,4 +1,4 @@
-import type { WorkspaceTasks } from "@quasit/api";
+import type { SavedTask } from "@quasit/api/internal";
 
 import { callersOf } from "../saved/links.js";
 import type { Members, NamedTask } from "../saved/members.js";
@@ -7,33 +7,13 @@ import type { LiveWorkflow } from "../workflows/live/entries.js";
 
 import { byName } from "./sets.js";
 
-/** A task as the list and its page show it. One without a driver does not load and is described by why. */
-export interface TaskEntry {
-  readonly name: string;
-  readonly driver?: string;
-  readonly description: string;
-  readonly path?: string;
-  readonly tools: readonly { readonly alias: string; readonly target: string; readonly pinned?: readonly string[] }[];
-}
+const kinds: Readonly<Record<SavedTask["driver"], string>> = { typescript: "TypeScript", inference: "Prompt" };
 
-/** What `GET /tasks` answers: the tasks that load, and the directories whose task does not, each with why. */
-export type TasksAnswer = WorkspaceTasks;
+/** A task's kind in words. */
+export const kindText = (driver: SavedTask["driver"]) => kinds[driver];
 
-const kinds: Readonly<Record<string, string>> = { typescript: "TypeScript", inference: "Prompt" };
-
-/** A task's kind in words: its driver's, the driver's own name for one the page does not know, or a dash without one. */
-export const kindText = (driver = "—") => kinds[driver] ?? driver;
-
-/** Whether an entry is of a task that does not load, of which only the files are known. */
-export const isUnloaded = ({ driver }: Pick<TaskEntry, "driver">) => driver === undefined;
-
-/** What a task that another may call is, by its driver, or that it does not load, when its kind is not known. */
-export function calledText(task: Pick<TaskEntry, "driver">) {
-  if (isUnloaded(task)) {
-    return "Does not load";
-  }
-  return task.driver === "inference" ? "Prompt task" : "Task";
-}
+/** What a task that another may call is, by its driver. */
+export const calledText = ({ driver }: Pick<SavedTask, "driver">) => (driver === "inference" ? "Prompt task" : "Task");
 
 /** Which tasks the list shows: all, those a workflow starts, those another task calls, or those neither does. */
 export type Usage = "all" | "started" | "called" | "unused";

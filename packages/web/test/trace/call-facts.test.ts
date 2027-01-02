@@ -18,12 +18,8 @@ test("the line under a call stops at a fixed depth, however deep its output nest
   expect(brief({ list: [{ a: 1 }, [2], []] })).toBe("list: [{…}, […], …]");
 });
 
-test("the line under a call marks what the capture policy hid, and says nothing only for no output", () => {
-  const hidden = { value: { rows: [null, 2], count: 1 }, redactedPaths: [["rows", "0"]] };
-  expect(outcomeLine(call("t", { output: hidden }))).toBe("rows: [redacted, 2], count: 1");
-  expect(brief([null], [["0"]])).toBe("[redacted]");
-  expect(outcomeLine(call("t", { output: { redacted: true } }))).toBe("redacted");
-  expect(brief(null)).toBe("null");
+test("the line under a call says nothing only for no output", () => {
+  expect(outcomeLine(call("t", { output: { value: null } }))).toBe("null");
   expect(outcomeLine(call("t"))).toBe("");
 });
 

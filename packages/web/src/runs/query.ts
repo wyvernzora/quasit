@@ -1,5 +1,4 @@
-import type { ReadRunStatsWindow } from "@quasit/api";
-import type { ListSavedRunsParams, SavedRun } from "@quasit/api/internal";
+import type { ListSavedRunsParams, ReadSavedRunStatsWindow, SavedRun } from "@quasit/api/internal";
 
 /** Who started the runs a list shows: anything, anything but tests, only tests, or a person by hand. */
 export type StartedBy = "all" | "notest" | "test" | "hand";
@@ -15,7 +14,7 @@ export interface RunFilters {
 export const anyRun: RunFilters = { workflow: "", task: "", status: "", startedBy: "all" };
 
 /** A period that a chart of runs covers. */
-export type Period = ReadRunStatsWindow;
+export type Period = ReadSavedRunStatsWindow;
 
 /** The query of a run list. "By hand" is a request that is not a test, which the server tells by both. */
 export const listQuery = ({ task, workflow, status, startedBy }: RunFilters): ListSavedRunsParams => ({
