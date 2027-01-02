@@ -20,6 +20,10 @@ function conversationOf(turns: readonly RunTurn[]) {
   );
 }
 
+/** The server tells whoever calls its API what a refused call needs. The test panel has other words for the same. */
+const inPanelWords = (errorText: string) =>
+  errorText.replace("Name it in live or give it an answer", "Choose Live or Mocked for it");
+
 function endingOf({ status, startedAt, finishedAt, incomplete, output, error, errorText }: RunCall) {
   const isGoingOn = status === "unfinished" && !incomplete;
   return {
@@ -27,7 +31,7 @@ function endingOf({ status, startedAt, finishedAt, incomplete, output, error, er
     ...(finishedAt !== undefined && { durationMs: finishedAt - startedAt }),
     ...(output && { output: payloadOf(output) }),
     ...(error !== undefined && { error }),
-    ...(errorText !== undefined && { errorText }),
+    ...(errorText !== undefined && { errorText: inPanelWords(errorText) }),
   };
 }
 

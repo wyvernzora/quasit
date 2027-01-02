@@ -48,3 +48,9 @@ test("a turn that was made again is once in the conversation: what it was told, 
   const [hidden] = callsOf({ calls: [calledAs("0", { driver: "inference", children: [turn(0, 0)] })] });
   expect(hidden).toMatchObject({ messages: [], hidesConversation: true });
 });
+
+test("a call that a test refused tells in the words of the test panel what would answer it", () => {
+  const errorText = "Refused in a test run. Name it in live or give it an answer: mail/send";
+  const [refused] = callsOf({ calls: [calledAs("0", { status: "failed", error: "tool", errorText })] });
+  expect(refused?.errorText).toBe("Refused in a test run. Choose Live or Mocked for it: mail/send");
+});

@@ -24,7 +24,7 @@ export const offerLabel = (count: number) => "Pin " + counted(count, "recorded a
 
 /** The sentence under the offer's button. */
 export const offerHelp = (from: string) =>
-  "The model’s answer and the reads from " + from + ". Writes stay refused until you choose.";
+  "The answers recorded in " + from + ". Writes stay refused until you choose.";
 
 /** What of the run has no answer to pin here. */
 export const leftText = (left: readonly string[]) =>
