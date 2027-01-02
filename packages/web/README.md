@@ -401,7 +401,7 @@ the address (`/runs`, `/config` or `/code`).
 
 ### A workflow's form
 
-**New workflow** opens an empty form at `#workflows/new`, or one for the task of `?task=<name>`; a task that
+**New workflow** opens an empty form at `#workflows/new`, or one for the task of `?task=<ID>`; a task that
 is not published is named and none is chosen. The form has the name, the set, the published task to start, a schedule
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
 field for each property where the task's schema can be drawn so, and are one JSON text otherwise.

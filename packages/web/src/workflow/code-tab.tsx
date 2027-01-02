@@ -26,7 +26,7 @@ export function WorkflowCode({ workflow, workflows, task }: Props) {
   const others = workflows.filter(one => one.taskId === task.taskId && one.workflowId !== workflow.workflowId);
   return (
     <Panel aria-label="Code" className="gap-0 overflow-hidden p-0">
-      {codeBar(shortName(task.name) + "/" + file, task.name)}
+      {codeBar(shortName(task.name) + "/" + file, task.taskId)}
       <div className={cn("flex items-center gap-2 px-3.5 py-2", others.length > 0 ? "bg-warn-fill" : "bg-secondary")}>
         <Icon name="info" />
         {othersText(others, task.name)}
@@ -44,19 +44,17 @@ function othersText(others: readonly LiveWorkflow[], task: string) {
   return `Also started by ${names}. A change to ${task} reaches ${others.length > 1 ? "them" : "it"} too.`;
 }
 
-/** The bar over the code: the file, and a button that opens the task to edit it. */
-const codeBar = (label: string, task: string) => (
+/** The bar over the code: the file, and what opens the task to edit it. */
+const codeBar = (label: string, taskId: string) => (
   <div className="flex flex-wrap items-center gap-2.5 border-b border-hairline px-3.5 py-2.5">
     <span className="font-mono text-[12.5px] font-semibold">{label}</span>
     <Chip>Published, read-only</Chip>
     <span className="flex-1" />
-    <ConsoleButton
-      onClick={() => {
-        location.hash = taskHash(task);
-      }}
-    >
-      <Icon name="task" />
-      Open task to edit
+    <ConsoleButton asChild>
+      <a href={taskHash(taskId)}>
+        <Icon name="task" />
+        Open task to edit
+      </a>
     </ConsoleButton>
   </div>
 );

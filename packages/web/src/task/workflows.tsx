@@ -34,7 +34,7 @@ export function TaskWorkflows({ view: { session, row }, active }: Props) {
     return <p className="text-muted-foreground">The workflows are not read yet.</p>;
   }
   if (workflows.length === 0) {
-    return newWorkflowNote(row);
+    return newWorkflowNote(session.task.taskId, row);
   }
   return (
     <>
@@ -45,11 +45,10 @@ export function TaskWorkflows({ view: { session, row }, active }: Props) {
 }
 
 /** With no workflow starting the task, what else uses it and a button that opens a new workflow starting it. */
-function newWorkflowNote(row: TaskRow) {
-  const { task } = row;
-  const note = noWorkflowNote(task.name, row);
+function newWorkflowNote(taskId: string, row: TaskRow) {
+  const note = noWorkflowNote(row.task.name, row);
   return (
-    <Note title={note.title} action={<NewWorkflow task={task.name} icon="plus" />}>
+    <Note title={note.title} action={<NewWorkflow taskId={taskId} icon="plus" />}>
       {note.text}
     </Note>
   );

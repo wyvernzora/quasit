@@ -3,7 +3,7 @@ import { Chip } from "../controls/chip.js";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { PageTab, PageTabs } from "../controls/page-tabs.js";
 import { ReadFailure, Reading } from "../controls/read-failure.js";
-import { live, taskAt } from "../saved/members.js";
+import { draft, live, taskAt } from "../saved/members.js";
 
 import { newForm } from "./config/drafts.js";
 import { WorkflowConfig } from "./config/tab.js";
@@ -56,10 +56,15 @@ export function NewWorkflowPage({ task }: { readonly task: string | undefined })
 const failedRead = ({ value, error }: ReturnType<typeof live.useSnapshot>, onRetry: () => void) =>
   value && error !== undefined && <ReadFailure what="The tasks" error={error} onRetry={onRetry} />;
 
-const unpublished = ({ value, error }: ReturnType<typeof live.useSnapshot>, task: string | undefined) =>
-  value &&
-  error === undefined && (
+const unpublished = ({ value, error }: ReturnType<typeof live.useSnapshot>, address = "") =>
+  value && error === undefined && <Unpublished address={address} />;
+
+/** That the task of an address is not published, by the name that it has in the draft. */
+export function Unpublished({ address }: { readonly address: string }) {
+  const name = taskAt(address, draft.useSnapshot().value)?.name ?? address;
+  return (
     <p role="alert" className="text-bad">
-      There is no published task {task}, so publish it first or choose another one.
+      There is no published task {name}, so publish it first or choose another one.
     </p>
   );
+}

@@ -43,7 +43,7 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
         <Arrow />
         <MayCallColumn view={view} />
         <div className="col-start-1 row-start-3">
-          <NewWorkflow task={row.task.name} icon="now" small />
+          <NewWorkflow taskId={view.session.task.taskId} icon="now" small />
         </div>
         <GrantTool view={view} open={picks} onOpen={setPicks} />
       </div>

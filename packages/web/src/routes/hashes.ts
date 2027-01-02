@@ -79,9 +79,9 @@ export function route(hash: string): Route {
 export const workflowHash = (id: string, tab?: WorkflowTab) =>
   "#workflows/" + encodeURIComponent(id) + (tab === undefined ? "" : "/" + tab);
 
-/** The hash of a new workflow, starting a task when one is given. */
-export const newWorkflowHash = (task?: string) =>
-  "#workflows/new" + (task === undefined ? "" : "?" + new URLSearchParams({ task }).toString());
+/** The hash of a new workflow, starting a task when the ID of one is given. */
+export const newWorkflowHash = (taskId?: string) =>
+  "#workflows/new" + (taskId === undefined ? "" : "?" + new URLSearchParams({ task: taskId }).toString());
 
 /** The hash of a connection's page by its name or its ID, or of the connections without either. */
 export const connectionHash = (address?: string) =>
