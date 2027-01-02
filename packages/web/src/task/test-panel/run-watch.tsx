@@ -4,8 +4,7 @@ import type { ToldRun } from "@quasit/api/internal";
 
 import { usePoll } from "../../reads/hooks.js";
 import { runRefreshMs } from "../../run/page.js";
-import { readRun } from "../../run/read.js";
-import { isOngoing } from "../../runs/status.js";
+import { canChange, readRun } from "../../run/read.js";
 
 /** Why a test's run could not be read, and how to read it again. */
 export interface WatchFailure {
@@ -25,13 +24,13 @@ interface Props {
 
 const goneText = "There is no run with this ID, or not any more.";
 
-/** A test's run, read as the run page reads a run: again every two seconds until it has ended, while the tab is shown. */
+/** A test's run, read as the run page reads a run: again every two seconds for as long as it can change, while the tab is shown. */
 export function RunWatch({ runId, shown, onAnswer, onFailure }: Props) {
   const [isFollowed, setFollowed] = useState(true);
   const { data: told, error: unread, reload } = usePoll(() => readRun(runId), runRefreshMs, isFollowed && shown, runId);
-  const canChange = told === undefined || (told !== "gone" && isOngoing(told.run.status));
-  if (canChange !== isFollowed) {
-    setFollowed(canChange);
+  const isAwaited = told === undefined || canChange(told);
+  if (isAwaited !== isFollowed) {
+    setFollowed(isAwaited);
   }
   const isGone = told === "gone";
   const error = isGone ? goneText : unread;

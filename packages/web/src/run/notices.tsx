@@ -29,7 +29,7 @@ export function standingText({ status, cause, skipReason, rawStatus }: SavedRun)
 }
 
 /** Every run that ended without a call misses an end. That tells nothing of one that failed or was stopped by then. */
-function endingWithoutCall({ run: { status }, tree, incomplete }: ToldRun) {
+export function endingWithoutCall({ run: { status }, tree, incomplete }: ToldRun) {
   const hasOtherGap = incomplete.some(why => why !== "missing_end");
   if (tree.calls.length > 0 || hasOtherGap) {
     return undefined;

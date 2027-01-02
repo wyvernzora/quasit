@@ -5,7 +5,6 @@ import type { ToldRun } from "@quasit/api/internal";
 import { Page, PageHeader } from "../controls/page-header.js";
 import { usePoll } from "../reads/hooks.js";
 import { runHash } from "../routes/hashes.js";
-import { isOngoing } from "../runs/status.js";
 import { shortRun } from "../runs/words.js";
 import { findCall } from "../trace/failure.js";
 import { callsOf } from "../trace/saved-calls.js";
@@ -15,8 +14,7 @@ import { CallPanel } from "./call-panel.js";
 import { CallsPanel } from "./calls-panel.js";
 import { RunPageHeader } from "./header.js";
 import { gapTexts, Standing } from "./notices.js";
-import { readRun } from "./read.js";
-import { isUnread } from "./selection.js";
+import { canChange, readRun } from "./read.js";
 
 interface Props {
   readonly runId: string;
@@ -26,9 +24,6 @@ interface Props {
 
 /** Interval of a running run's refresh, as a run's page has always refreshed. */
 export const runRefreshMs = 2000;
-
-const canChange = (told: ToldRun | "gone") =>
-  told !== "gone" && (isOngoing(told.run.status) || isUnread(told.selection));
 
 /**
  * One run's page, read again every two seconds while the run is there and not over. The selection is part of the

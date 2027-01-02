@@ -590,6 +590,22 @@ was renamed after the test. In place of the button it says why no case can be ma
 does not tell, a tool that failed, two answers to one input, or a task that was answered for one input and ran for
 another. A save that would answer for something that the task cannot call any more is refused.
 
+Once two tests have started, **Compare** sets two of them side by side, the newest two at first and again after each
+new one. It says which input value changed, or how many calls differ with the same input, and whether the result
+changed. The table has each input value that differs, by its path of keys, with a key that has a dot or a space in
+quotes, and each call that either test made, by the targets down to it and its position among the calls of the same
+one. What is called is known by its ID, so that a rename between the tests changes nothing. A row is marked
+"differs" if the values or the ends of the two calls are not the same as exact JSON, where `-0` is not `0`. Two outputs
+that read alike in brief are shown by the first value that differs. The row of a test's own call also has how the run
+ended, which can have been stopped once that call had its end. A call that one test did not make is "Not called".
+
+What a run does not tell is marked "not told" and counts neither as the same nor as another, such as a call that the
+rest of a cut run may have. Two failures with the same code are so unless both have the text that a tool reported,
+since the server tells no message of an error that a task throws. Two tests that failed before any call are compared by
+what stopped the run, and are not told to be the same either. A test is not compared while it goes on, if its run
+cannot be read, if it is not known with which tasks it ran, or if what was kept of it does not agree with itself. Its
+run is read again while it goes on, and while those tasks could not be read in time. At most 300 rows are listed.
+
 ### Saved cases
 
 The tab **Test** lists the cases of the task in the draft by name, each with its mark as new or changed there, what

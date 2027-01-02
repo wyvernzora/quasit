@@ -7,6 +7,7 @@ import { useSay } from "../../controls/toast.js";
 import { isOngoing } from "../../runs/status.js";
 import { SaveTest } from "../cases/save-test.js";
 
+import { TestCompare } from "./compare/view.js";
 import { endText } from "./outcome.js";
 import { resultButtons } from "./result-buttons.js";
 import { TestResultView } from "./result-view.js";
@@ -31,7 +32,8 @@ interface Props {
 
 /**
  * The tests run since the page was loaded, a button each with its status, the newest selected, and the calls of the
- * selected one, or why its run could not be read. A toast tells when each ends, with the run it was recorded as.
+ * selected one, or why its run could not be read, then two of them compared. A toast tells when each ends, with the run
+ * it was recorded as.
  */
 export function TestResults({ taskId, tests, versionId, shown }: Props) {
   const say = useSay();
@@ -63,6 +65,7 @@ export function TestResults({ taskId, tests, versionId, shown }: Props) {
         />
       )}
       <SaveTest {...{ taskId }} test={selected} told={selected && answers.get(selected.runId)} />
+      <TestCompare {...{ tests, answers, failures }} />
     </section>
   );
 }

@@ -96,5 +96,19 @@ test("a task is tested with its write refused, then mocked, and then from that r
   const pinned = new Map([reading[0], writing].map(id => [id, "pinned"] as const));
   const again = await shown({ ...nothing, input: JSON.stringify(from.input), modes: pinned, source: from });
   expect(again.text).toMatch(/Test 3, succeeded, .* "ok": "as typed"/);
+
+  const { TestCompare } = await import("../../packages/web/src/task/test-panel/compare/view.js");
+  const { TestResults } = await import("../../packages/web/src/task/test-panel/results.js");
+  const { testsOf } = await import("../../packages/web/src/task/test-panel/store.js");
+  const { taskId, versionId } = session.task;
+  const { tests } = testsOf(taskId);
+  const answers = new Map([refused, mocked, again].map(({ answer }) => [answer.run.runId, answer]));
+  const compared = (of: typeof tests) => textOf(markup(TestCompare, { tests: of, answers, failures: new Map() }));
+  expect(compared(tests)).toMatch(/Same input\. Nothing changed\. .* Test 2 Test 3 greet sent: {…} sent: {…} kv\/get /);
+  expect(compared(tests.slice(1))).toMatch(
+    /Same input\. 1 call differs\. The result changed: Failed: .* mail\/send differs Failed: .* ok: "as typed" /,
+  );
+  const results = textOf(markup(TestResults, { taskId, tests, versionId, shown: true }));
+  expect(results).toContain("Compare Test 1 Test 2 Test 3 with Test 1 Test 2 Test 3 Reading the run of test 2…");
   expect(mail.calls).toEqual([]);
 });
