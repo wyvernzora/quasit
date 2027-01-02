@@ -2450,6 +2450,11 @@ concerned.
   first time and 100 recoveries. At 100, this launch could be the last that executes the run, so it is
   the run's 99th recovery that is the last one made without an operator.
 
+A run of this epoch with a [request to cancel](#requests-to-cancel) that is not decided yet is no reason
+to hold. `no_headroom` leaves it out, and if the run is pending, the failed launches that began before the
+request are cleared, as by a cancellation. The launch then decides the request, and until that the run does
+nothing of its own. `requested` holds the runs whatever was asked.
+
 While they are held, no run is taken off the queue, recovered or executed, so none loses an attempt
 however often the process restarts. `list`, `listOtherEpochs`, `cancel` and `close` work. `close` waits
 for the calls it has accepted, up to its grace, which a later `close` can shorten here too: the library
@@ -2458,20 +2463,22 @@ which waits, without a limit, for a query under way, even if the database no lon
 while running does the same. The answer counts the calls that were cut off, and the process can open
 durable runs again once these have ended. A call that a close cuts off rejects unless its query is under
 way, held or running, and whether a cancellation took effect is then not known. `start` and `result` are
-refused with an error that says why the runs are held, and `ready` does nothing. No [request to
-cancel](#requests-to-cancel) is decided until the next launch. The library does not look
+refused with an error that says why the runs are held, and `ready` does nothing. A [request to
+cancel](#requests-to-cancel) is stored, and not decided until the next launch. The library does not look
 for passed timeouts either, but they go on counting: a run whose timeout passed meanwhile is cancelled
 after the next launch.
 
-Held runs do not start to run in the same process. To get out, cancel the run that is the cause and
-restart without `hold`:
+Held runs do not start to run in the same process. To get out, cancel the run that is the cause, or ask for
+that through the API, and restart without `hold`:
 
 - After failed launches, a cancellation lets the next launch go ahead if the run is cancelled after
-  it, not if it had succeeded or failed. If it was not the cause, two more launches fail and the runs
-  are held again, which costs each run an attempt every time they take it off the queue. If no run is
+  it, not if it had succeeded or failed. So does the first request for one of the runs named. If it was not the
+  cause, two more launches fail and the runs are held again, which costs each run an attempt every time
+  they take it off the queue. To ask again for the same run changes nothing then. If no run is
   to blame, start once with `hold` and then without: that too lets the next launch go ahead.
   Restarting alone does not, nor does time.
-- Without headroom, each run named has to be cancelled. There is no way to give one its last attempt.
+- Without headroom, each run named has to be cancelled or asked to be. There is no way to give one its last
+  attempt.
 
 This does not notice a run that uses up memory or blocks the process without ending it, nor one that
 ends it only after the launch has been up for 5 minutes, which goes on until a run is at 100 attempts.

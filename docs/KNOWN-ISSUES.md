@@ -2011,6 +2011,18 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   carries out no run until somebody steps in, as the README says, though no run was to blame. `/healthz`
   answers `200` meanwhile. The log, its `ready` line and the API tell it. A fix would not count a start
   that the loss of the database ended.
+- **A request to cancel a run counts from the clock of the database, and a launch from that of the server.**
+  If the two differ by more than the time between a failed launch and the request, a launch of before the
+  request still holds the runs, or one of after it is forgotten
+  (`packages/server/src/durable/start-up/decision.ts`), which can cost the runs more attempts. A start with
+  `--hold` and one without it let them go on. A fix would take the time of a launch from the database.
+- **A run at its last attempt that was asked to be cancelled can end as failed.** That takes two things at
+  once: the database refuses to store what comes of the request, and the process ends before it does. The
+  run does nothing of its own meanwhile. Its request is then told as lost.
+- **A run that waits in the queue again does not end a hold when somebody asks to cancel it.** It takes two
+  launches that fail after the library put the run back on the queue and before they decided the request. The
+  runs stay held for failed launches, and asking again changes nothing. One start with `--hold` and one
+  without it let them go on.
 - **The last lines of a server that was ended by force can contradict each other.** If whoever reads the
   output is slow, the process waits for it after the forced end
   (`packages/server/src/serve/forced-end.ts`), and the opening or the close that lost can still write

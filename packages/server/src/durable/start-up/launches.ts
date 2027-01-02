@@ -51,8 +51,9 @@ export async function lastTwoFailed({ pool }: RunsDatabase) {
   return last !== undefined && previous !== undefined && last.began_at - previous.began_at <= probationWindowMs;
 }
 
-export async function forgetLaunches({ pool }: RunsDatabase) {
-  await pool.query("DELETE FROM quasit_durable_launches");
+/** Forget the launches so far, or only those that began before a time. */
+export async function forgetLaunches({ pool }: RunsDatabase, before = Infinity) {
+  await pool.query("DELETE FROM quasit_durable_launches WHERE began_at < $1", [before]);
 }
 
 /** Commit the mark of a launch about to be made, and return its number. */

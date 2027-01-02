@@ -2,6 +2,8 @@ import { expect, it } from "vitest";
 
 import { randomName } from "../../support/store/database.js";
 import { probationMs, probationWindowMs } from "../../../dist/durable/start-up/launches.js";
+import { asking } from "../../support/durable/asking.ts";
+import { facts } from "../../support/durable/cancelling.ts";
 import { durableProcess } from "../../support/durable/child.ts";
 import { fatal, hold, marks, release, storedRun } from "../../support/durable/recorded.ts";
 
@@ -73,6 +75,42 @@ it("cancelling the bad run while held lets the next launch run the healthy one t
   expect(await next.ask("result", "waiting")).toBe("waiting 1 2");
   // The library calls the bodies of what it took at once in any order.
   expect(((await next.ask("begun")) as string[]).sort()).toEqual(["healthy", "waiting"]);
+});
+
+it("a request to cancel the bad run lets the next launch run the healthy one, one for a run that waited does not", async () => {
+  const database = randomName("quasit_test");
+  await killTwice(database);
+  const { ask, resolution } = asking(database);
+  for (const id of ["waiting", "bad"]) {
+    const held = durableProcess();
+    await held.ask("reopen", database);
+    expect(await held.ask("state")).toMatchObject({ reason: "failed_launches", runs: ["healthy", "bad"] });
+    await ask(id);
+    await held.kill();
+  }
+  expect(await facts(database, "bad")).toMatchObject({ status: "PENDING", resolution: null });
+  await release(database, "healthy");
+  const next = durableProcess();
+  await next.ask("reopen", database);
+  expect(await next.ask("state")).toEqual({ status: "running" });
+  // The body of these runs, unlike that of the server, does not look for the request itself.
+  expect(await resolution("bad")).toBe("confirmed");
+  await next.ask("ready");
+  expect(await next.ask("result", "healthy")).toBe("healthy 1 2");
+  expect(await next.ask("begun")).toEqual(["healthy"]);
+  expect(await storedRun(database, "bad")).toMatchObject({ status: "CANCELLED" });
+});
+
+it("launches that fail after the request to cancel a run hold the runs again", async () => {
+  const database = randomName("quasit_test");
+  await killTwice(database);
+  const { ask, pool } = asking(database);
+  await ask("bad");
+  await pool.query(`INSERT INTO quasit_durable_launches (began_at)
+    SELECT requested_at + later FROM quasit_run_cancellation, generate_series(1, 2) AS later`);
+  const held = durableProcess();
+  await held.ask("reopen", database);
+  expect(await held.ask("state")).toMatchObject({ reason: "failed_launches", runs: ["healthy", "bad"] });
 });
 
 type End = "killed" | "closed" | "healthy" | "nearly healthy";

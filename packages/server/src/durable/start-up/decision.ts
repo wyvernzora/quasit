@@ -1,3 +1,4 @@
+import { readCancellations } from "../../store/cancellation/store.js";
 import type { LibrarySettings } from "../library.js";
 import { type RunRecord, unfinishedRuns } from "../records.js";
 import { maxRecoveryAttempts } from "../workflow.js";
@@ -32,7 +33,10 @@ export const holdReasons = {
   no_headroom: "a launch could spend the last attempt of a run",
 } as const;
 
-/** Decide from the database alone whether to hold the runs instead of launching the library. */
+/**
+ * Decide from the database alone whether to hold the runs instead of launching the library. A run that somebody asked to
+ * cancel is no reason to, since only a launch decides the request and the run does nothing of its own before that.
+ */
 export async function reasonToHold(
   database: RunsDatabase,
   { epoch, hold }: LibrarySettings & StartUpSettings,
@@ -43,11 +47,18 @@ export async function reasonToHold(
     return { reason: "requested", runs: [] };
   }
   const own = (await unfinishedRuns(database.client)).filter(run => run.epoch === epoch);
+  const requests = await readCancellations(database.pool, idsOf(own));
+  const isAsked = ({ id }: RunRecord) => requests.get(id)?.resolution === null;
+  const asked = own.filter(run => run.status === "PENDING" && isAsked(run));
+  if (asked.length > 0) {
+    // What may have made those before the request fail will not act again. Later ones failed for another reason.
+    await forgetLaunches(database, Math.max(...asked.map(({ id }) => requests.get(id)?.requestedAt ?? 0)));
+  }
   if (await lastTwoFailed(database)) {
     return { reason: "failed_launches", runs: idsOf(own.filter(run => run.status === "PENDING")) };
   }
   // A launch takes a run off the queue once more, and the library gives up one taken more than the maximum and once.
-  const spent = own.filter(run => run.attempts >= maxRecoveryAttempts);
+  const spent = own.filter(run => run.attempts >= maxRecoveryAttempts && !isAsked(run));
   return spent.length > 0 ? { reason: "no_headroom", runs: idsOf(spent) } : undefined;
 }
 
