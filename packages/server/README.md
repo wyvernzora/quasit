@@ -1403,11 +1403,13 @@ request.
 4. **The poll is decided**, and its run queued in the same transaction by [`slotOf`](#starts-of-runs-of-saved-tasks) with
    the items and the leases that the source holds. A failure is decided as soon as it is known. The workflow is then free
    once nothing of the source goes on. Until a target that is being installed is ready, the decision is asked for twice
-   a second for 30 seconds, and so is one that fails. The run has the same ID each time. The source is not asked again.
+   a second for 30 seconds. One that fails is tried for as long as the server has its lock, with pauses that grow to 30
+   seconds, or twice a second once the poll is to stop. The run has the same ID each time. The source is not asked again.
 
-If the decision still fails after that, the workflow stays occupied until `reconcilePolls`, and the log says `poll not
-decided`. It also says so if nobody knows whether the decision was committed, since the lock of the database is lost
-with it, or if the lock was lost before, after which nothing is tried again. Each poll that is known to be decided has the one line `poll ended`, with the workflow, the outcome, the code
+The workflow stays occupied while its decision fails, and after 30 seconds of that the log says `poll not decided`, once
+for each poll. It also says so if nobody knows whether the decision was committed, since the lock of the database is
+lost with it, or if the lock was lost before. Nothing is tried again then, and the next `reconcilePolls` frees the
+workflow. Each poll that is known to be decided has the one line `poll ended`, with the workflow, the outcome, the code
 of a failure and the ID of the run. `stop` records that a poll is to stop and ends its source. `close` does so for all
 of them, and resolves once nothing of them goes on, however long a tool takes to let go. Whoever asks for a `stop` waits
 for it, since `close` does not.

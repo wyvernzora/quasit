@@ -36,8 +36,19 @@ function lineOf(workflow: string, answer: Decided): LogEntry {
   };
 }
 
-/** Ask the source, and tell what was decided as soon as it is. */
-async function carryOut(poll: Poll, tell: (decided: Decided) => void) {
+/** Logs once that a poll is not decided, whether it is tried again or was given up. */
+function undecidedLog({ log }: PollHost, workflow: string) {
+  let isTold = false;
+  return (error: unknown) => {
+    if (!isTold) {
+      isTold = true;
+      log({ level: "error", msg: "poll not decided", workflow, error: safeFailure(error).code });
+    }
+  };
+}
+
+/** Ask the source, and tell what was decided as soon as it is, or that it still cannot be. */
+async function carryOut(poll: Poll, tell: (decided: Decided) => void, tellUndecided: (error: unknown) => void) {
   const failed = Promise.withResolvers<SourceEnd>();
   const ended = sourceEnd(poll, failed.resolve);
   const first = await Promise.race([failed.promise, ended]);
@@ -46,7 +57,7 @@ async function carryOut(poll: Poll, tell: (decided: Decided) => void) {
     tell(early);
   }
   await ended;
-  const decided = await decideSettled(poll, first);
+  const decided = await decideSettled(poll, first, tellUndecided);
   if (!early) {
     tell(decided);
   }
@@ -63,6 +74,7 @@ export function carryOutPoll(host: PollHost, request: AskedPoll, stopping: Abort
   begun.promise.catch(() => undefined);
   answer.catch(() => undefined);
   const { workflowId } = request;
+  const tellUndecided = undecidedLog(host, workflowId);
   const carry = async () => {
     const workflow = polledWorkflow(host, workflowId);
     const reserved = await reserve(host, request, workflow, stopping);
@@ -72,16 +84,17 @@ export function carryOutPoll(host: PollHost, request: AskedPoll, stopping: Abort
       return;
     }
     begun.resolve(undefined);
-    await carryOut({ ...reserved, host, request, workflow, stopping, runId: randomUUID() }, decided => {
+    const tell = (decided: Decided) => {
       host.log(lineOf(workflowId, decided));
       if (decided.state === "decided" && decided.poll.reason !== undefined) {
         host.onFailure?.();
       }
       resolve(decided);
-    });
+    };
+    await carryOut({ ...reserved, host, request, workflow, stopping, runId: randomUUID() }, tell, tellUndecided);
   };
   const settled = carry().catch((error: unknown) => {
-    host.log({ level: "error", msg: "poll not decided", workflow: workflowId, error: safeFailure(error).code });
+    tellUndecided(error);
     begun.reject(error);
     reject(error);
   });

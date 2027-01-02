@@ -1804,13 +1804,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   KB. Such a change is answered `settings_too_large`. To remove the workflow or the connection, or to
   leave it no tool, always makes them shorter. A fix would let a restriction go past the limit, and
   later changes start from there.
-- **A poll whose decision keeps failing holds its workflow until a server takes the lock again.**
-  `decideSettled` in `packages/server/src/saved/polls/decide.ts` tries for 30 seconds and then gives up
-  with the line `poll not decided`. The workflow stays busy until `reconcilePolls`, which a server calls
-  once it has the lock, and each time at which it was to be polled leaves the line `poll skipped`. A
-  database that is away for so long costs the server its lock as well, so what is left is a fault that
-  only this decision meets. The items are not lost, since the cursor stays. A fix would try for as long
-  as the server has its lock.
 - **A source whose request lost its answer fails as `internal`.** `failedWith` in
   `packages/server/src/saved/polls/source.ts` gives a poll only the code of an error, and a request that
   may have been received without an answer has none of its own. So neither the log nor the poll says
@@ -2046,10 +2039,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   by itself, in the one session that decides, and the close waits ten seconds
   (`packages/server/src/server/saved/polling.ts`). The next server lets go of the rest, and what their
   sources found comes again. A fix would store them together.
-- **A poll can be logged as not decided though its failure was stored.** If the close gives up or the
-  lock is lost between the two, `poll ended` with the failure is followed by `poll not decided` in the
+- **A poll can be logged as not decided though its failure was stored.** If what frees the workflow
+  fails for 30 seconds after that, the close gives up or the lock is lost, `poll ended` with the failure is followed by `poll not decided` in the
   log, since the workflow was not freed (`packages/server/src/saved/polls/carry-out.ts`). The failure
-  stays, and the next server frees the workflow. A fix would say in the second line what is left to do.
+  stays, and this server or the next one frees the workflow. A fix would say in the second line what is
+  left to do.
 - **Requests to stop polls can hold up a close while the database is blocked.** While no poll is carried
   out, as with held runs or after a takeover that failed, each request waits for the session that
   decides, and the close waits up to five seconds for each of them, one after another

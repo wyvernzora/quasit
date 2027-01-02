@@ -13,9 +13,12 @@ import { slotOf } from "../start/slot.js";
 
 import { originOf, type Poll, type SourceEnd } from "./poll.js";
 
-/** How long a target that is being installed is waited for, and a decision that fails is tried again. */
+/** How long a target that is being installed is waited for. */
 const patienceMs = 30_000;
-const pauseMs = 500;
+/** How long a decision fails before that is told. */
+const toldAfterMs = 30_000;
+const shortestPauseMs = 500;
+const longestPauseMs = 30_000;
 
 /** A target that gets nothing. The stores end a poll as superseded whose target does not open in time. */
 const withoutRun = (availability: Availability) => ({
@@ -67,14 +70,27 @@ export async function decideFailure({ stopping, ...poll }: Poll, end: SourceEnd)
 }
 
 /**
+ * Wait before the next try, for a twentieth of the time since which they fail. A stop ends that, and has every later
+ * pause be the shortest, since a close waits for the poll. Rejects once the host is over.
+ */
+async function pause({ host: { over }, stopping }: Poll, failsForMs: number) {
+  const { aborted: isStopped } = stopping;
+  const pauseMs = isStopped ? shortestPauseMs : Math.min(Math.max(failsForMs / 20, shortestPauseMs), longestPauseMs);
+  const signal = isStopped ? over : AbortSignal.any([over, stopping]);
+  await setTimeout(pauseMs, undefined, { signal }).catch(() => undefined);
+  over.throwIfAborted();
+}
+
+/**
  * Decide a poll whose source has settled. A target that is being installed is asked for again, and so is anything that
- * fails: the workflow is not free before its poll is decided. Nothing is tried again once the host is over, nor after an
+ * fails, for as long as it does: the workflow is not free before its poll is decided. `tell` gets what it fails with at
+ * each try after the first half minute. Nothing is tried again once the host is over, nor after an
  * `UnknownCommitError`, since the lock is lost with it.
  */
-export async function decideSettled(poll: Poll, end: SourceEnd) {
+export async function decideSettled(poll: Poll, end: SourceEnd, tell: (error: unknown) => void) {
   const { over, reads } = poll.host;
-  const givenUpAt = performance.now() + patienceMs;
   let waitUntil: number | undefined;
+  let failsSince: number | undefined;
   for (;;) {
     try {
       waitUntil ??= (await databaseNow(reads)) + patienceMs;
@@ -82,13 +98,16 @@ export async function decideSettled(poll: Poll, end: SourceEnd) {
       if (deciding.state !== "pending") {
         return deciding;
       }
+      failsSince = undefined;
     } catch (error) {
-      if (error instanceof UnknownCommitError || over.aborted || performance.now() >= givenUpAt) {
+      if (error instanceof UnknownCommitError || over.aborted) {
         throw error;
       }
+      failsSince ??= performance.now();
+      if (performance.now() - failsSince >= toldAfterMs) {
+        tell(error);
+      }
     }
-    await setTimeout(pauseMs, undefined, { signal: over }).catch(() => {
-      over.throwIfAborted();
-    });
+    await pause(poll, failsSince === undefined ? 0 : performance.now() - failsSince);
   }
 }
