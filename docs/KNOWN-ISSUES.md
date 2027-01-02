@@ -2121,32 +2121,45 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A description of several lines is edited as one line.** The field in a task's header shows its line
   breaks as spaces, and saving a change writes it so. It bites a description that came with line breaks,
   by the API. A fix would give such a description a field of several lines.
-- **A cancelled replay goes on running on the server.** The API that is served cannot stop a run, so
-  cancelling the replay of a saved case in the page only stops watching it. Cancelling and starting
-  again several times leaves several runs going at once, and the server has no cap on them. Each keeps
-  using the server, and an inference session when its task opens one, until it ends or its own time
-  limit ends it. A fix would have the page stop the run by `POST /v2/runs/{runId}/cancel`, which only
-  the runs of saved tasks have.
-- **Results of cases that are gone are kept for the life of the page.** The page keeps the last
-  result of each saved case it ran by the case's path, with the draft's files it was computed on
-  (`packages/web/src/cases/results.ts`), also once the case is deleted. What it holds grows with the
-  number of different case files run, and a reload empties it. A fix would drop the results whose
-  case no listing shows.
-- **A test saved as a case keeps a mock as the answers it gave.** A case of a run holds an answer on
-  its recorded input for each call (`packages/catalog/src/case/recording.ts`), so a mock that
-  answered any input is saved for the inputs the test saw. After the task changed what it
-  asks, where the mock would have answered, a replay refuses a tool and runs a task, a prompt task on
-  its model. A fix would save the fixed answer, which a case file can hold.
+- **The last result of a case is gone once the page is loaded again.** The page holds it by the ID of
+  the case (`packages/web/src/cases/tests.ts`), since the API does not tell which run was the last test
+  of a case. The result of a case that was deleted is kept until then. The run itself is in the list of
+  runs. A fix would have the API tell it with the case.
+- **A test saved as a case keeps a mock as the answers it gave.** The case holds an answer on its input
+  for each call (`packages/web/src/cases/made.ts`), so a mock that answered any input is saved for the
+  inputs the test saw. After the task changed what it asks, where the mock would have answered, a test
+  of the case refuses a tool, runs a task and is not judged for a prompt task, as it may ask no model. A
+  fix would save the fixed answer, which a case can hold.
 - **A test can appear in a test panel that was cleared after it was started.** A panel that is opened
-  from a run clears the listed tests, but one whose start was sent and not answered yet is listed once
-  it is (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with. It bites
-  when the server is slow to answer. A fix would drop an answer for a list cleared since.
-- **A case made of a run with a hidden value expects `null` in its place.** A capture that hides part
-  of a value records `null` there and the path in `redactedPaths`, which `recordedCase`
-  (`packages/catalog/src/case/recording.ts`) does not read, for the console and for
-  `quasit run --save-case` alike. The replay is then given the `null` or fails on it. The server
-  captures everything (`packages/server/src/engine/settled.ts`), so it bites only once capture can be
-  narrowed. A fix would refuse to make a case of a run with a hidden value.
+  from a run or a case clears the listed tests, but one whose start was sent and not answered yet is
+  listed once it is (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with.
+  It bites when the server is slow to answer. A fix would drop an answer for a list cleared since.
+- **A case made of a run with a hidden value expects `null` in its place.** A capture that hides part of
+  a value records `null` there and the path in `redactedPaths`, which `recordedCase`
+  (`packages/catalog/src/case/recording.ts`) does not read for `quasit run --save-case`. The replay is
+  then given the `null` or fails on it. The server captures everything
+  (`packages/server/src/engine/settled.ts`), so it bites only once capture can be narrowed. A fix would
+  refuse to make a case of a run with a hidden value.
+- **The choice for a changed source can be refused though nothing of that source changed.** It rests on
+  a state that can be a minute old, and the server refuses it once anything else is live. The states are
+  read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
+  read them before the question, and have the server compare the source alone.
+- **A test cannot be saved as a case once a connection that it called is renamed.** The answers of tools
+  are found by the name that the call had (`packages/web/src/cases/edits.ts`). Somebody who may not read
+  the settings can be refused also after an earlier rename. The page says that the task cannot call the
+  tool any more. A fix would have a run tell the ID of the connection.
+- **No case is made of a test in which a call was refused for its input.** A caller can catch that and
+  go on, and the server could judge such a case. The panel takes the call for one that failed, or says
+  of a task that was answered for another input that it both ran and was answered
+  (`packages/web/src/cases/made.ts`), which is untrue. A fix would have the run tell such a call from
+  one that failed.
+- **Two different outputs of a case can look the same in its row.** The row shows what was expected and
+  what came in brief (`packages/web/src/cases/texts.ts`), which has the first two entries and nothing of
+  what is deeper. The whole output is on the page of the run. A fix would show where the two differ.
+- **A case with the same recorded answer twice cannot be started from the test panel.** The server takes
+  such a case by the API, and its test passes, but it refuses a test that is given the two answers
+  (`packages/web/src/cases/source.ts`). The console does not save one. A fix would pass on each answer
+  once.
 - **The controls that remove grants are out of view in a narrow window.** The overview's columns have
   fixed least widths, so at 1,024 pixels the last one is cut off at its right edge, where the controls
   are, until the page is scrolled sideways. A fix would let the columns shrink or stack.
@@ -2298,13 +2311,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   tells that, by asking the services, which the page does not do on a timer
   (`packages/web/src/notifications/problems.ts`). A run or a source that fails for it is listed. A fix
   would have the server tell what it found last with the live settings.
-- **The console has no way to choose where a changed source goes on.** The notifications tell that the
-  source of a workflow waits for that choice and open the workflow, whose page does not offer it. Until
-  somebody sends the choice to the API, the source is not asked. A fix would offer it on that page.
 - **A problem that was repaired can stay among the notifications for a minute.** The state of the
   workflows and the failures that wait are read once a minute
-  (`packages/web/src/notifications/each-minute.ts`). Opening the screen reads them at once. A fix would
-  read them again when other settings are live.
+  (`packages/web/src/notifications/each-minute.ts`). Opening the screen reads them at once. A choice of
+  where a changed source goes on reads the state of the workflows. A fix would read them again when
+  other settings are live.
 - **The notification of failures that cannot be told does not say which connection is at fault.** The
   answer of `GET /v2/notices` has only codes, so the row opens the list of the connections
   (`packages/web/src/notifications/problems.ts`). A fix would have it name what each code is about.
@@ -2327,12 +2338,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **Two sets can differ in the case of their letters alone.** `ops/plan` and `Ops/plan` are two tasks in
   two sets, as names are compared exactly, so a slip makes a second set without a word. The list shows
   both. A rule against it would have to rename what is stored by then.
-- **The test panel can turn `-0` into `0`.** The input that is taken from a run, and an answer that is
-  mocked from it, are written by `JSON.stringify`, which drops the sign
-  (`packages/web/src/task/test-panel/recorded.ts`). An answer recorded for the input `-0` then does not
-  match, and of two answers that differ in this alone the second is dropped. An arithmetic such as
-  `Math.round(-0.2)` can make one. One that is typed is sent as it is. A fix would write these as
-  `packages/api/src/send.ts` does.
 - **The test panel can name a task that is not saved by the name it had before.** It takes the name from
   when the task was opened (`unsavedTask` in `packages/web/src/draft/session.ts`), and another window
   can rename it meanwhile. Nothing is sent by that name. A fix would take the name from the Draft first.
