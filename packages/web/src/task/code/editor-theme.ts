@@ -4,6 +4,19 @@ import { EditorView } from "codemirror";
 
 const tint = (name: string, percent: number) => `color-mix(in srgb, var(--${name}) ${String(percent)}%, transparent)`;
 
+/** The library draws both marks of a problem with `data:` images, which the page's security policy blocks. */
+const marks = (severity: string, color: string) => ({
+  [".cm-lintRange-" + severity]: {
+    backgroundImage: "none",
+    textDecoration: `underline wavy var(--${color})`,
+    textDecorationSkipInk: "none",
+  },
+  [".cm-lint-marker-" + severity]: {
+    content: "normal",
+    background: `radial-gradient(circle closest-side, var(--${color}) 65%, transparent 70%)`,
+  },
+});
+
 /**
  * The editor in the console's colours, which follow the system's scheme by themselves. It fills the Code tab's column
  * and scrolls on its own, in the code view's type. A selector here is as long as the one of basicSetup that it beats.
@@ -49,16 +62,9 @@ export const editorTheme = EditorView.theme({
   ".cm-tooltip-autocomplete ul li[aria-selected]": { background: "var(--run)", color: "var(--page)" },
   ".cm-panel.cm-panel-lint ul [aria-selected]": { backgroundColor: "var(--accent)" },
   ".cm-diagnostic-error": { borderLeftColor: "var(--bad)" },
-  // The library draws these two marks with `data:` images, which the page's security policy blocks.
-  ".cm-lintRange-error": {
-    backgroundImage: "none",
-    textDecoration: "underline wavy var(--bad)",
-    textDecorationSkipInk: "none",
-  },
-  ".cm-lint-marker-error": {
-    content: "normal",
-    background: "radial-gradient(circle closest-side, var(--bad) 65%, transparent 70%)",
-  },
+  ".cm-diagnostic-warning": { borderLeftColor: "var(--warn)" },
+  ...marks("warning", "warn"),
+  ...marks("error", "bad"),
   ".cm-lintRange-active": { backgroundColor: "var(--bad-fill)" },
   ".cm-lintPoint:after": { borderBottomColor: "var(--bad)" },
 });

@@ -89,6 +89,16 @@ built on them: the breadcrumb and title row, tabs, panels, chips, buttons, statu
 tables. The tasks and runs screens use these and the theme's colours only, but for a model's
 conversation on a run's page, which has its own rules in `src/page.css`.
 
+### Fields of JSON
+
+A field that takes JSON is an editor (`src/json/field.tsx`) that helps with what the schema of its value tells: the
+names and values that can come next, their descriptions, and a mark at what does not fit. It hands on the text as it
+was typed. Only a text that is no JSON is marked as an error. What breaks the schema is marked as a warning, since the
+server decides. Not marked, though the server can refuse it, is what breaks a `pattern` or `patternProperties`, as a
+slow one would hold up the page, or a `$ref` to another address, as the page follows none, and what a pinned value
+lacks. The editor is loaded when a field is first shown. Until then, and if it cannot be loaded, the field is a plain
+one. Tab goes to the next control, and Escape leaves the text.
+
 ## Saved tasks
 
 `src/saved/` is what screens build on that go by the

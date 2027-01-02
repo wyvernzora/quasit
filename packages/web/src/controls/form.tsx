@@ -36,7 +36,12 @@ interface FieldProps {
 export function FormField({ name, label, mono = false, help, error, children }: FieldProps) {
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={fieldId(name)} className={cn("font-semibold", mono && "font-mono text-[12.5px]")}>
+      <label
+        htmlFor={fieldId(name)}
+        className={cn("font-semibold", mono && "font-mono text-[12.5px]")}
+        // Of itself a label focuses only a form control, which an editor is not.
+        onClick={() => document.getElementById(fieldId(name))?.focus()}
+      >
         {label}
       </label>
       {children}
