@@ -2,7 +2,9 @@ import type { SavedWorkflowState } from "@quasit/api/internal";
 
 import { ReadFailure } from "../../controls/read-failure.js";
 import { workflowStates } from "../../notifications/workflow-states.js";
+import { useHeldText } from "../../saved/held.js";
 import { settings } from "../../saved/settings.js";
+import { workspace } from "../../saved/workspace.js";
 import { liveName } from "../change/faults.js";
 
 import { type Reason, reasonsFor } from "./blockers.js";
@@ -21,14 +23,17 @@ export const nextAtOf = ({ enabled, isReady, schedule }: SavedWorkflowState, now
     ? schedule?.next.find(({ at, suppressedBy }) => at > now && suppressedBy === undefined)?.at
     : undefined;
 
-/** How a live workflow stands, as the server told last. */
+/** How a live workflow stands, as the server told last, or nothing if it could not be asked since another is live. */
 export function useStanding({ workflowId, enabled }: LiveWorkflow): Standing {
-  const { value } = workflowStates.useSnapshot();
+  const { value, error } = workflowStates.useSnapshot();
+  const isOld = value?.activationId !== workspace.useSnapshot().value?.heads.liveId;
+  const isHeld = useHeldText() !== undefined;
   const state = value?.workflows.find(one => one.workflowId === workflowId);
-  if (!state) {
+  if (!state || (isOld && error !== undefined)) {
     return { reasons: [] };
   }
-  return { reasons: reasonsFor(state, liveName), nextAt: enabled ? nextAtOf(state, Date.now()) : undefined };
+  const nextAt = enabled && !isHeld ? nextAtOf(state, Date.now()) : undefined;
+  return { reasons: reasonsFor(state, liveName), nextAt };
 }
 
 /** That it is not known how workflows stand, unless the page says already that the server could not be asked. */

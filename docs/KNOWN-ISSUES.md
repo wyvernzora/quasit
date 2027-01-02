@@ -2239,6 +2239,9 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   tool, if the settings are read only at a second try, or if the check finds a fault before the first
   key, the row goes to another group and the box loses the focus. What was typed so far stays. A fix
   would hold the group of each row from the first focus on, in place of waiting for the list.
+- **A reason of "Cannot run" that is repaired elsewhere takes the focus with it.** If somebody stands on
+  its link while another publishes the repair, the note goes and the focus is at the top of the page
+  (`packages/web/src/workflows/live/cannot-run.tsx`). A fix would give it to the heading.
 - **The editor marks the place of an error without its code.** The strip under the editor has the code
   and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
   text.

@@ -5,6 +5,7 @@ import { connectionState } from "../connections/state.js";
 import { brokenLines } from "../connections/words.js";
 import { connectionHash, taskHash, workflowHash } from "../routes/hashes.js";
 import { dayStart, startedText } from "../runs/words.js";
+import { heldText, type RunsState } from "../saved/held.js";
 import type { LiveSettings } from "../saved/settings.js";
 import { sentence } from "../workflows/change/faults.js";
 import { isLasting, type NameOf, pageOf, type Reason, reasonsFor, unnamedText } from "../workflows/live/blockers.js";
@@ -18,6 +19,7 @@ interface Told {
   readonly settings?: LiveSettings | undefined;
   readonly states?: readonly SavedWorkflowState[] | undefined;
   readonly notices?: PendingNoticePage | undefined;
+  readonly runs?: RunsState | undefined;
 }
 
 /** One thing that is wrong, where it is repaired if that is not with what has the row, and when it was if it is over. */
@@ -113,11 +115,23 @@ function ofNotices({ notices, next }: PendingNoticePage, taskId: string | null, 
   return rows.map(row => ({ ...row, detail: count + " to be told. " + row.detail }));
 }
 
-/** What keeps connections, workflows and the failure task from working, by what the server told. */
-export function problemsOf({ settings, states = [], notices }: Told, nameOf: NameOf, now = Date.now()): AttentionRow[] {
+/** That the server holds all runs, which stays until it is started again. */
+function ofServer(runs: RunsState | undefined) {
+  const text = heldText(runs);
+  const subject = { kind: "server", id: "", subject: "Runs are held", open: undefined };
+  return problemRows(subject, text === undefined ? [] : [{ text }]);
+}
+
+/** What keeps the server, connections, workflows and the failure task from working, by what the server told. */
+export function problemsOf(
+  { settings, states = [], notices, runs }: Told,
+  nameOf: NameOf,
+  now = Date.now(),
+): AttentionRow[] {
   const stateOf = new Map(states.map(state => [state.workflowId, state]));
   const { connections = [], workflows = [], server } = settings ?? {};
   return [
+    ...ofServer(runs),
     ...(settings ? connections.flatMap(connection => ofConnection(connection, settings)) : []),
     ...workflows.flatMap(workflow => {
       const state = stateOf.get(workflow.workflowId);

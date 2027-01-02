@@ -3,6 +3,7 @@ import { listPendingNotices } from "@quasit/api/internal";
 import { via } from "../api/client.js";
 import { readRun } from "../run/read.js";
 import { settings } from "../saved/settings.js";
+import { workspace } from "../saved/workspace.js";
 import { dayStart } from "../runs/words.js";
 import { liveName } from "../workflows/change/faults.js";
 
@@ -31,7 +32,8 @@ export function useUnseenRuns() {
 export function useProblems() {
   const { value } = settings.useSnapshot();
   const states = workflowStates.useSnapshot().value?.workflows;
-  return problemsOf({ settings: value, states, notices: notices.useSnapshot().value }, liveName);
+  const runs = workspace.useSnapshot().value?.runs;
+  return problemsOf({ settings: value, states, notices: notices.useSnapshot().value, runs }, liveName);
 }
 
 /** How many things need attention: the failed runs and the problems. */

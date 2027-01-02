@@ -105,6 +105,15 @@ test.each<[string, Parameters<typeof shown>, ...(readonly [string, string])[]]>(
   expect(shown(...given)).toEqual(problems.map(problem => ["nightly", ...problem]));
 });
 
+test("runs that are held are the first problem, which no page repairs", () => {
+  const settings = settingsOf({ connections: [connectionOf()] });
+  const held = problemsOf({ settings, runs: { state: "held", reason: "requested" } }, nameOf);
+  const detail = "No run is carried out. The server was started with --hold. Start it without.";
+  expect(held).toMatchObject([{ kind: "Problem: server", detail, when: "Now" }, { subject: "mail" }]);
+  expect(held[0]?.open).toBeUndefined();
+  expect(problemsOf({ settings, runs: { state: "running" } }, nameOf)).toMatchObject([{ subject: "mail" }]);
+});
+
 test("a connection without its secret is a problem, and one whose service was not asked is none", () => {
   const silent = connectionOf({ connectionId: "chat", name: "chat", auth: null });
   const settings = settingsOf({ connections: [connectionOf(), silent] });

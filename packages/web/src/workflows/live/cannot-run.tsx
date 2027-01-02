@@ -15,7 +15,7 @@ export function CannotRun({ workflow }: Props) {
   return (
     first &&
     workflow.enabled && (
-      <span className="mt-0.5 block text-[12.5px] text-warn">
+      <span className="mt-0.5 block text-[12.5px] wrap-anywhere text-warn">
         <Icon name="broken" className="mr-1 inline size-3.5 align-[-2px]" />
         <strong>Cannot run.</strong> {first.text}
       </span>
@@ -32,7 +32,7 @@ export function CannotRunNote({ workflow }: Props) {
     reasons.length > 0 && (
       <section
         aria-labelledby="cannot-run"
-        className="flex flex-col gap-2 rounded-lg border-[1.5px] border-warn-border bg-warn-fill px-4 py-3"
+        className="flex flex-col gap-2 rounded-lg border-[1.5px] border-warn-border bg-warn-fill px-4 py-3 wrap-anywhere"
       >
         <h2 id="cannot-run" className="flex items-center gap-1.5 text-[16px] font-bold text-warn">
           <Icon name="broken" />

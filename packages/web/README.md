@@ -227,6 +227,7 @@ on a page that is read.
 
 | Problem      | Listed when                                                                                                                                                                                                                                                               | Opens                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Server       | It holds all runs. The row says why and what ends that, and stays until the server is started again.                                                                                                                                                                      | Nothing                                                                                 |
 | Connection   | The live settings tell that it cannot be used. Whether its service answers is not asked.                                                                                                                                                                                  | Its page                                                                                |
 | Workflow     | It is on, and something blocks it, its source failed the last time or waits for somebody to choose where it goes on, its source found what does not fit its task, or the last time of its schedule was refused today. What is `closed` opens by itself and is no problem. | The connection or the task at fault if the first reason names one, or its Configuration |
 | Failure task | It cannot be told of failures that wait. One row for all, with what to repair.                                                                                                                                                                                            | The connections, or the failure task if one is set                                      |
@@ -358,11 +359,16 @@ seconds while the screen is shown.
 Under the name of a workflow that is on and that something blocks stands **Cannot run** with the first
 reason. Its page has all reasons, each once and with a link to where it is repaired: the connection or the task
 at fault, or else its **Configuration**. The page of one that is switched off says **Cannot be switched on** in
-its place. What is `closed` opens by itself and is no reason. Under what starts a workflow on a schedule, and
-under its name on its page, stands when that is next, in the browser's time zone: "Next: 13:00" today, "Next:
-Mon 4 Jan 07:00" later. It is not there while the workflow cannot run or is switched off. This goes by the same read and has the same
-words as the [notifications](#notifications), and the [draft's review](#draft-review) has these words too. When
-that read fails, both screens say so with **Try again**.
+its place. What is `closed` opens by itself and is no reason.
+
+Under what starts a workflow on a schedule, and under its name on its page, stands when that is next, in the
+browser's time zone: "Next: 13:00" today, "Next: Mon 4 Jan 07:00" later. It is not there while the workflow
+cannot run or is switched off, or the server holds all runs. That it does, why, and what ends it stand over
+the list and on each page then, in the words of the notification.
+
+Both go by the same read as the [notifications](#notifications), and the reasons have the same words there and
+in the [draft's review](#draft-review). When that read fails, both screens say so with **Try again**,
+and the reasons and next times go if something else went live since.
 
 The switch sends one `switchWorkflow` for that workflow alone. Before it is switched on, the console
 says what it will do and asks. That names the published tasks, so until they are read the switch waits, and

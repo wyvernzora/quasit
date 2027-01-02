@@ -5,12 +5,12 @@ import type { SavedWorkflowState } from "@quasit/api/internal";
 import { markup, textOf } from "../../support/markup.js";
 import { connectionOf, openedSettings, workflowOf } from "../../support/settings-api.js";
 
-/** What the row and the page of a workflow say of why it cannot run, each as its markup. */
-async function shown(enabled: boolean, blockers: SavedWorkflowState["blockers"]) {
+/** What the row and the page of a workflow say of why it cannot run, as the server answers once. */
+async function shown(enabled: boolean, blockers: SavedWorkflowState["blockers"], activationId = "a1") {
   const workflow = workflowOf({ enabled });
+  const answers = [Response.json({ activationId, workflows: [{ workflowId: "w1", blockers, omitted: 0 }] })];
   await openedSettings({ workflows: [workflow], connections: [connectionOf()] }, undefined, {
-    "/v2/workflows/state": () =>
-      Response.json({ activationId: "a1", workflows: [{ workflowId: "w1", blockers, omitted: 0 }] }),
+    "/v2/workflows/state": () => answers.shift() ?? Response.json({ error: "internal" }, { status: 500 }),
   });
   const { workflowStates } = await import("../../../src/notifications/workflow-states.js");
   const { CannotRun, CannotRunNote } = await import("../../../src/workflows/live/cannot-run.js");
@@ -18,7 +18,11 @@ async function shown(enabled: boolean, blockers: SavedWorkflowState["blockers"])
   await vi.waitFor(() => {
     expect(workflowStates.snapshot().value).toBeDefined();
   });
-  return { row: textOf(markup(CannotRun, { workflow })).trim(), page: markup(CannotRunNote, { workflow }) };
+  const told = () => ({
+    row: textOf(markup(CannotRun, { workflow })).trim(),
+    page: markup(CannotRunNote, { workflow }),
+  });
+  return { ...told(), told, workflowStates };
 }
 
 const unset = { code: "missing_secret", kind: "connection", id: "mail" } as const;
@@ -51,4 +55,14 @@ test("each reason leads to where it is repaired", async () => {
     "#connections/mail",
     "#workflows/w1/config",
   ]);
+});
+
+test.each([
+  ["dropped since another is live", "a0", ""],
+  ["kept while the same is live", "a1", "Cannot run. The secret of mail is not set."],
+])("once the server cannot be asked, what it told is %s", async (_, readOf, row) => {
+  const { told, workflowStates } = await shown(true, [unset], readOf);
+  await workflowStates.readAnew();
+  expect(workflowStates.snapshot().error).toBeDefined();
+  expect(told().row).toBe(row);
 });

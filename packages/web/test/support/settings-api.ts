@@ -52,7 +52,6 @@ export async function openedSettings(
     refused: false,
   };
   savedApi({
-    ...others,
     "/v2/workspace": () => Response.json(workspaceOf(server.now.heads)),
     "/v2/settings": () => Response.json(server.now),
     "/v2/draft/saves": body => {
@@ -68,6 +67,7 @@ export async function openedSettings(
       }
       return (await answer?.()) ?? Response.json({ state: "completed", result: { created: ["new"] }, heads });
     },
+    ...others,
   });
   vi.stubGlobal("document", { visibilityState: "visible" });
   onTestFinished(() => {

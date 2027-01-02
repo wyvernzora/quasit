@@ -49,7 +49,7 @@ function Row({ row }: { readonly row: AttentionRow }) {
     <div
       className={
         line +
-        " grid grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] items-center gap-3.5 py-2.5 wrap-anywhere"
+        " grid grid-cols-[156px_minmax(0,0.9fr)_minmax(0,2.3fr)_72px_128px] items-center gap-3 py-2.5 wrap-anywhere xl:grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] xl:gap-3.5"
       }
     >
       <span className={"inline-flex items-center gap-1.5 font-semibold " + (row.problem ? "text-warn" : "text-bad")}>
