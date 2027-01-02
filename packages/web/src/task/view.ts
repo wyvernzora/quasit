@@ -22,5 +22,5 @@ export interface TaskView {
 }
 
 /** What is edited, in words: what the draft makes of the task, or what is live as it is. */
-export const editedText = ({ mark, isLiveRead }: TaskView) =>
+export const editedText = ({ mark, isLiveRead }: Pick<TaskView, "mark" | "isLiveRead">) =>
   mark ?? (isLiveRead ? "Published. Editing starts a draft." : "What is published is not read yet.");

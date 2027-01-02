@@ -21,6 +21,7 @@ let requests = 0;
 let isPolled = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const drops = new Set<() => void>();
+const returns = new Set<() => void>();
 
 const { store, set } = createStore<Read<SavedWorkspace>>({}, () => {
   isPolled = true;
@@ -39,6 +40,11 @@ export function onAnotherHistory(drop: () => void) {
   drops.add(drop);
 }
 
+/** Have `ask` called once the workspace could not be read for a time and now is, from the server that it was read from. */
+export function onServerBack(ask: () => void) {
+  returns.add(ask);
+}
+
 const isSameHistory = (one: WorkspaceHeads, other: WorkspaceHeads) =>
   one.installationId === other.installationId && one.restoreEpoch === other.restoreEpoch;
 
@@ -54,18 +60,27 @@ function isNewer(next: Answer, previous: Answer) {
   return BigInt(heads.visibleSeq) > BigInt(seen.visibleSeq);
 }
 
+function callAll(listeners: ReadonlySet<() => void>) {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
 function take(next: Answer) {
   const previous = held;
   if (previous && !isNewer(next, previous)) {
     return;
   }
+  const isOther = previous !== undefined && !isSameHistory(next.value.heads, previous.value.heads);
+  const isBack = store.snapshot().error !== undefined && !isOther;
   held = next;
-  if (previous && !isSameHistory(next.value.heads, previous.value.heads)) {
-    for (const drop of drops) {
-      drop();
-    }
+  if (isOther) {
+    callAll(drops);
   }
   set({ value: next.value });
+  if (isBack) {
+    callAll(returns);
+  }
 }
 
 function schedule() {

@@ -18,11 +18,13 @@ const json = (body: object, status = 200) => Response.json(body, { status });
 /** A server that carries each command out once, and answers with the next of `answers` as long as there is one. */
 function commandServer(...answers: (() => Response | Promise<Response>)[]) {
   const server = { answers, sent: [] as string[], carriedOut: new Map<string, string>(), isDown: false };
+  const workspace = { isRead: true, installationId: "here" };
   const idOf = (body: string) => (JSON.parse(body) as { requestId: string }).requestId;
   const completed = (requestId: string) =>
     json({ state: "completed", requestId, result: { runId: server.carriedOut.get(requestId) }, heads: headsOf() });
   savedApi({
-    "/v2/workspace": () => json(workspaceOf()),
+    "/v2/workspace": () =>
+      workspace.isRead ? json(workspaceOf({ installationId: workspace.installationId })) : refusal(503),
     "/v2/runs": body => {
       server.sent.push(body);
       const answer = server.answers.shift();
@@ -42,7 +44,7 @@ function commandServer(...answers: (() => Response | Promise<Response>)[]) {
       return server.carriedOut.has(requestId) ? completed(requestId) : json({ state: "unseen", requestId });
     },
   });
-  return server;
+  return Object.assign(server, { workspace });
 }
 
 const start = { kind: "task", taskId: "t1", input: {} } as const;
@@ -127,4 +129,79 @@ test("a command that nobody can tell of ends as not known, and asking again sett
   giveUp();
   expect(await abandoned).toBeUndefined();
   expect(state()).toBe("idle");
+});
+
+type Server = ReturnType<typeof commandServer>;
+
+async function loseWorkspace(server: Server) {
+  const { refreshWorkspace } = await import("../../src/saved/workspace.js");
+  server.workspace.isRead = false;
+  await refreshWorkspace();
+}
+
+async function findWorkspace(server: Server, installationId: string) {
+  const { refreshWorkspace } = await import("../../src/saved/workspace.js");
+  server.isDown = false;
+  Object.assign(server.workspace, { isRead: true, installationId });
+  await refreshWorkspace();
+  await vi.runAllTimersAsync();
+}
+
+test("a command that nobody can tell of is asked about by itself once the server answers again", async () => {
+  const server = commandServer(lost);
+  server.isDown = true;
+  const { commandOf, startRun } = await import("../../src/saved/command.js");
+  const started = startRun("run/t1", start);
+  await vi.runAllTimersAsync();
+  await loseWorkspace(server);
+  expect(commandOf("run/t1").state()).toBe("unknown");
+  await findWorkspace(server, "here");
+  expect(commandOf("run/t1").state()).toBe("idle");
+  expect(await started).toMatchObject(startedOnce);
+});
+
+test("a page that is hidden while the server is away asks too", async () => {
+  const server = commandServer(lost);
+  server.isDown = true;
+  server.workspace.isRead = true;
+  const { commandOf, startRun } = await import("../../src/saved/command.js");
+  const { freshWorkspace } = await import("../../src/saved/workspace.js");
+  await freshWorkspace();
+  server.workspace.isRead = false;
+  void startRun("run/t1", start);
+  await vi.runAllTimersAsync();
+  expect(commandOf("run/t1").state()).toBe("unknown");
+  // Seen again, the page reads the workspace for the first time since.
+  await findWorkspace(server, "here");
+  expect(commandOf("run/t1").state()).toBe("idle");
+});
+
+test("what answers again as another installation is never sent the command, which can hold a secret", async () => {
+  const server = commandServer(lost);
+  server.isDown = true;
+  const { commandOf, startRun } = await import("../../src/saved/command.js");
+  void startRun("run/t1", start);
+  await vi.runAllTimersAsync();
+  const sentBefore = server.sent.length;
+  // The other installation has no receipt of it.
+  server.carriedOut.clear();
+  await loseWorkspace(server);
+  await findWorkspace(server, "elsewhere");
+  await loseWorkspace(server);
+  await findWorkspace(server, "elsewhere");
+  expect([server.sent.length, commandOf("run/t1").state()]).toEqual([sentBefore, "unknown"]);
+});
+
+test.each([
+  ["another installation answers", { installationId: "elsewhere" }],
+  ["nobody can tell which installation answers", { isRead: false }],
+])("a command is not tried again while %s", async (_, workspace) => {
+  const server = commandServer(lost);
+  const { commandOf, startRun } = await import("../../src/saved/command.js");
+  void startRun("run/t1", start);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(server.sent).toHaveLength(1);
+  Object.assign(server.workspace, workspace);
+  await vi.runAllTimersAsync();
+  expect([server.sent.length, commandOf("run/t1").state()]).toEqual([1, "unknown"]);
 });

@@ -127,9 +127,11 @@ the `error` of a later read that failed. While the workspace was never read, eac
 A command is sent under the name of what the user does, such as `publish`. While one of that name is not
 settled, another is not sent, and its caller gets nothing. The request is made once and kept, and the same
 bytes are sent each time. After no answer, one that is not in the form of the API, `202`, `403`, `410` or
-a `5xx` the command is looked up by its receipt and sent again, three times. Its state is then `unknown`:
+a `5xx` the command is looked up by its receipt and sent again, three times, each time only after the
+workspace was read and is of the same installation and restore epoch. Its state is then `unknown`:
 the screen says that it is not known whether it was carried out, and offers `askAgain`, or `giveUp`,
-which forgets it. It is never told as failed. The promise of the command settles only once the outcome is
+which forgets it. Once the workspace could not be read for a time and is read again, `askAgain` is called
+by itself. It is never told as failed. The promise of the command settles only once the outcome is
 known or given up. `outcome` keeps what came of it until the next one begins, for a screen that was drawn
 anew meanwhile, and the error of the last try while it is unknown. A secret in the request is held
 nowhere else. It goes once the command is settled or given up and the workspace was read again, after a

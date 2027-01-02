@@ -253,6 +253,18 @@ test.each([
   expect([opened.shown(), opened.isSaved()]).toMatchObject([{ mine, isConflict: false }, true]);
 });
 
+test("the code's bar says that a save is on its way, and that it is not saved once nobody knows of it", async () => {
+  const { server, session } = await openedSession(savedTask());
+  const { useStatusText } = await import("../../src/task/code/status.js");
+  const Status = () => useStatusText({ session, mark: undefined, isLiveRead: true });
+  server.answers.push(...[1, 2, 3, 4].map(() => () => refusal(503)));
+  session.edit({ source: "B" });
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(markup(Status, {})).toBe("Saving to the draft…");
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(markup(Status, {})).toBe("Not saved");
+});
+
 /** Leave a save of B that got no answer, with the text typed back to A since. */
 async function leaveLostSave({ server, session }: Opened, apply: (request: SaveRequest) => unknown) {
   const { commandOf } = await import("../../src/saved/command.js");

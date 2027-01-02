@@ -4,7 +4,7 @@ import { ApiError, via } from "../api/client.js";
 
 import { settings } from "./settings.js";
 import { createStore, type Store } from "./store.js";
-import { freshWorkspace, refreshWorkspace } from "./workspace.js";
+import { freshWorkspace, isOfNow, onServerBack, refreshWorkspace, workspace } from "./workspace.js";
 
 /** What came of a command. One that the page could not even send is refused too. */
 export type Settled<Answer> =
@@ -13,7 +13,10 @@ export type Settled<Answer> =
 /** With the error of the last try, if that told one, while nobody knows what came of the command. */
 export type Outcome<Answer> = Settled<Answer> | { readonly state: "unknown"; readonly error: unknown };
 
-/** `unknown`: it may have been carried out, which nobody could tell. Show that, with a button for `askAgain`. */
+/**
+ * `unknown`: it may have been carried out, which nobody could tell. Show that, with a button for `askAgain`, which is
+ * called by itself once the server answers again.
+ */
 export type CommandState = "idle" | "sending" | "unknown";
 
 type Pending = Extract<Awaited<ReturnType<typeof api.lookupReceipt>>, { readonly state: "pending" }>;
@@ -26,6 +29,8 @@ type Operation<Request, Answer> = (
 type Given = Pick<api.SavedWorkspace, "heads"> & { readonly requestId: string };
 
 interface Sent<Answer> {
+  /** The workspace that it was made for. */
+  readonly heads: api.WorkspaceHeads;
   readonly requestId: string;
   readonly send: () => Promise<Answer | Pending>;
 }
@@ -93,11 +98,21 @@ async function recorded<Answer>(requestId: string): Promise<Settled<Answer> | un
   }
 }
 
-async function recover<Answer extends { readonly state: string }>({ requestId, send }: Sent<Answer>) {
+/**
+ * Sent again, but only to a server that just told that it is of the same installation: another one must not get what can
+ * hold a secret.
+ */
+async function toldAgain<Answer extends { readonly state: string }>({ heads, send }: Sent<Answer>) {
+  await refreshWorkspace();
+  const isSame = workspace.snapshot().error === undefined && isOfNow(heads);
+  return isSame ? told(send, true) : ({ state: "unknown", error: undefined } as const);
+}
+
+async function recover<Answer extends { readonly state: string }>(sent: Sent<Answer>) {
   let outcome: Outcome<Answer> = { state: "unknown", error: undefined };
   for (const ms of pausesMs) {
     await new Promise(resolve => setTimeout(resolve, ms));
-    outcome = (await recorded<Answer>(requestId)) ?? (await told(send, true));
+    outcome = (await recorded<Answer>(sent.requestId)) ?? (await toldAgain(sent));
     if (outcome.state !== "unknown") {
       break;
     }
@@ -113,7 +128,7 @@ async function prepare<Request, Answer>(
   const { heads, requestWindow } = await freshWorkspace();
   const requestId = `${requestWindow}.${crypto.randomUUID()}`;
   const request = structuredClone(requestOf({ heads, requestId }));
-  return { requestId, send: () => operation(request, { via }) };
+  return { heads, requestId, send: () => operation(request, { via }) };
 }
 
 /** The request, with the secret that it may have, is held here and by who began it alone, and goes once that is over. */
@@ -142,6 +157,11 @@ function createCommand(): Command {
   const { store, set } = createStore<CommandState>("idle");
   let decide: ((isAskedAgain: boolean) => void) | undefined;
   let latest: Outcome<unknown> | undefined;
+
+  // Not with each read: a server that answers all but this command would be sent it without end.
+  onServerBack(() => {
+    decide?.(true);
+  });
 
   async function isAskedAgain(soFar: Outcome<unknown>) {
     const decision = Promise.withResolvers<boolean>();

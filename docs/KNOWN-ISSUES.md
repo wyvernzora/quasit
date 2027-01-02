@@ -2219,6 +2219,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   over a page, in the tables of connections and tasks, and in what the test panel says a call writes
   (`packages/web/src/controls/page-header.tsx`). 88 letters are too many at 1280 pixels. All buttons
   stay within reach. A fix would let these places break a word anywhere.
+- **Two commands without an answer can wake each other while the server comes and goes.** Each reads the
+  workspace before it is sent again, and a read that succeeds after one that failed has all of them asked
+  about again (`packages/web/src/saved/command.ts`). That goes on only while reads fail and succeed in
+  turn, with seconds in between. Nothing is carried out twice. A fix would count such a read only when
+  the page's poll made it.
 - **A toast covers the header, and cannot be dismissed while a dialog is open.** In a narrow window it
   lies over what the header shows for its 8 seconds. An open dialog is above it and takes all clicks, so
   only the time ends it then (`packages/web/src/controls/toast.tsx`). A fix would show it as a popover

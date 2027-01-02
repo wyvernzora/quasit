@@ -12,5 +12,8 @@ export function writeFailure(error: unknown) {
 /** While a change is on its way to the server. */
 export const savingText = "Saving to the draft…";
 
+/** While nobody knows whether a change came to the server. */
+export const unansweredText = "Not saved";
+
 /** A count of things: "1 file", "3 files". */
 export const counted = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
