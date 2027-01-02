@@ -4,6 +4,7 @@ import { settings } from "../saved/settings.js";
 import type { TaskRow } from "../tasks/entries.js";
 import { WorkflowsTable } from "../workflows/list/table.js";
 import { useNewestRuns } from "../workflows/live/newest.js";
+import { StandingUnread } from "../workflows/live/standing.js";
 import { useSwitch } from "../workflows/live/switch.js";
 
 import { NewWorkflow } from "./new-workflow.js";
@@ -39,6 +40,7 @@ export function TaskWorkflows({ view: { session, row }, active }: Props) {
   return (
     <>
       {question}
+      <StandingUnread what="The state of the workflows" />
       <WorkflowsTable {...{ workflows, tasks, newest, askedId }} onSwitch={toggle} />
     </>
   );

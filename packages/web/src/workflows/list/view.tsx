@@ -11,6 +11,7 @@ import { byName, setAt, setRows, setTitle } from "../../tasks/sets.js";
 import { SetsPanel } from "../../tasks/sets-panel.js";
 import type { LiveWorkflow } from "../live/entries.js";
 import { useNewestRuns } from "../live/newest.js";
+import { StandingUnread } from "../live/standing.js";
 import { useSwitch } from "../live/switch.js";
 
 import { type TableProps, WorkflowsTable } from "./table.js";
@@ -85,6 +86,7 @@ export function WorkflowList({ active, set }: Props) {
       <PageHeader title="Workflows" actions={newButton("plain")} />
       {error !== undefined && <SettingsFailure error={error} />}
       {now && tasksFailure(tasks.error)}
+      <StandingUnread what="The state of the workflows" />
       {question}
       {workflows === undefined ? (
         error === undefined && <p className="text-muted-foreground">Reading the workflows…</p>

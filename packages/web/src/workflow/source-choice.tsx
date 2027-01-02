@@ -8,11 +8,9 @@ import {
 } from "@quasit/api/internal";
 
 import { Icon } from "../controls/icon.js";
-import { ReadFailure } from "../controls/read-failure.js";
 import { useSay } from "../controls/toast.js";
 import { workflowStates } from "../notifications/workflow-states.js";
 import { commandOf, type Settled } from "../saved/command.js";
-import { settings } from "../saved/settings.js";
 import { faultsOf, reasonsOf } from "../workflows/change/faults.js";
 import { NotKnown } from "../workflows/change/not-known.js";
 import { Question } from "../workflows/change/question.js";
@@ -209,15 +207,11 @@ interface Props {
 /** Where the source of a workflow that polls goes on, which its page asks once that source has changed. */
 export function SourceChoice({ workflow, heading }: Props) {
   const { workflowId, name } = workflow;
-  const { value, error } = workflowStates.useSnapshot();
-  const isToldWhy = settings.useSnapshot().error !== undefined;
+  const { value } = workflowStates.useSnapshot();
   const { question, ask } = useSourceQuestion(workflow, heading);
   const cursor = value?.workflows.find(one => one.workflowId === workflowId)?.source?.cursor;
   return (
     <>
-      {error !== undefined && !isToldWhy && (
-        <ReadFailure what="The state of its source" error={error} onRetry={workflowStates.refresh} />
-      )}
       {cursor?.state === "changed" && (
         // With a key, so that it is another note where a choice goes that could hold the focus.
         <ChangedNote key={cursor.requires} {...{ workflow, heading, cursor }} onAsk={ask} />

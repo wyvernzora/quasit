@@ -353,8 +353,14 @@ name linking to its page, its task's name linking to the task, the trigger in wo
 ("polls support/claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
 of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. A dash
 stands for what could not be read, or is not read yet. The newest runs are read again every three
-seconds while the screen is shown. What keeps a workflow from running, and when it next runs, are not
-shown.
+seconds while the screen is shown.
+
+Under the name of a workflow that is on and that something blocks stands **Cannot run** with the first
+reason. Its page has all reasons, each once and with a link to where it is repaired: the connection or the task
+at fault, or else its **Configuration**. The page of one that is switched off says **Cannot be switched on** in
+its place. What is `closed` opens by itself and is no reason. This goes by the same read and has the same
+words as the [notifications](#notifications), and the [draft's review](#draft-review) has these words too. When
+that read fails, both screens say so with **Try again**.
 
 The switch sends one `switchWorkflow` for that workflow alone. Before it is switched on, the console
 says what it will do and asks. That names the published tasks, so until they are read the switch waits, and

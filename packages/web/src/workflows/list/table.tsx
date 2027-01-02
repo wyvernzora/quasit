@@ -7,6 +7,7 @@ import { live } from "../../saved/members.js";
 import { LastRun, TriggerText } from "../cells.js";
 import { useIsChanging } from "../change/entry.js";
 import { NotKnown } from "../change/not-known.js";
+import { CannotRun } from "../live/cannot-run.js";
 import { type LiveTasks, type LiveWorkflow, producerWords, taskName } from "../live/entries.js";
 import type { NewestRun } from "../live/newest.js";
 import { runAction, RunOnceButton } from "../live/run-once.js";
@@ -62,6 +63,7 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<TableProps, "workflows"
       </Cell>
       <Cell>
         <TextLink href={workflowHash(workflowId)}>{name}</TextLink>
+        <CannotRun workflow={workflow} />
         <Unsettled workflow={workflow} isAsked={askedId === workflowId} />
       </Cell>
       <Cell>
