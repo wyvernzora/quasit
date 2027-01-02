@@ -1,8 +1,8 @@
 import { expect, test, vi } from "vitest";
 
-import { changed } from "../../packages/server/test/support/saved/commands.js";
+import { changed, published } from "../../packages/server/test/support/saved/commands.js";
 import { mailServer } from "../../packages/server/test/support/saved/run-host.js";
-import { markup } from "../../packages/web/test/support/markup.js";
+import { markup, textOf } from "../../packages/web/test/support/markup.js";
 
 import { openedConsole } from "./opened-console.js";
 
@@ -21,7 +21,7 @@ async function openedTasks() {
     expect([draft.snapshot().value?.tasks.size, settings.snapshot().value?.connections.length]).toEqual([0, 1]);
   }, 10_000);
   const { linkedNow } = await import("../../packages/web/src/tasks/linked.js");
-  return { linked: linkedNow, findings, draft };
+  return { linked: linkedNow, findings, draft, live, via };
 }
 
 /** Create a task as the dialog does, and open it once the draft has it. */
@@ -115,4 +115,43 @@ test("a task, a grant of it and a new case of it, typed together, are all saved 
   await vi.waitFor(() => {
     expect(draft.snapshot().value?.cases).toMatchObject([{ name: "one" }]);
   }, 10_000);
+}, 60_000);
+
+test("a published task is renamed into a new set, which is renamed too, and there is nothing to publish", async () => {
+  vi.stubGlobal("location", { hash: "#tasks" });
+  const { live, via } = await openedTasks();
+  // The editor on the page of a task asks what the browser can do as it is loaded.
+  vi.stubGlobal("document", { visibilityState: "visible", documentElement: { style: {} } });
+  vi.stubGlobal("localStorage", { getItem: () => null });
+  const { TasksView } = await import("../../packages/web/src/tasks/view.js");
+  const { labelAction, placeEdits, saveLabels } = await import("../../packages/web/src/tasks/rename/save.js");
+  const { DraftReview } = await import("../../packages/web/src/review/view.js");
+  const { showReview } = await import("../../packages/web/src/review/opened/follow.js");
+  const { task } = await createdTask("greet");
+  const { taskId } = task;
+  await published(via);
+  const now = () => live.snapshot().value?.tasks.get(taskId);
+  const shown = (at: { readonly task?: string; readonly set?: string }) =>
+    textOf(markup(TasksView, { active: true, at: { view: "tasks", ...at } }));
+  await vi.waitFor(() => {
+    expect(now()?.name).toBe("greet");
+  }, 10_000);
+
+  const edits = placeEdits(task, { name: "welcome", set: { newName: "letters" } });
+  await expect(saveLabels(labelAction(taskId), edits)).resolves.toBe("saved");
+  await vi.waitFor(() => {
+    expect(shown({ task: taskId })).toContain("Tasks / letters / welcome welcome TypeScript Published Rename");
+    expect(now()?.name).toBe("letters/welcome");
+  }, 10_000);
+  await showReview();
+  expect(textOf(markup(DraftReview, {}))).toContain("Nothing to publish");
+
+  const setId = now()?.setId ?? expect.fail("The task is in no set");
+  const renamed = [{ op: "renameSet" as const, setId, name: "mail" }];
+  await expect(saveLabels(labelAction(setId), renamed)).resolves.toBe("saved");
+  await vi.waitFor(() => {
+    expect(shown({ set: setId })).toMatch(/All tasks 1 .*mail 1 .*Set mail Rename set .*welcome .*mail TypeScript/);
+  }, 10_000);
+  const deleted = await saveLabels(labelAction(setId), [{ op: "deleteSet", setId }]);
+  expect(deleted).toEqual({ refusal: "Something is in the set by now, so it was not deleted." });
 }, 60_000);
