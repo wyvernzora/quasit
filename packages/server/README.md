@@ -2805,6 +2805,10 @@ says nothing of the run's content. The key is derived from `QUASIT_ENCRYPTION_KE
 - **Envelopes.** `sealEnvelope` and `openEnvelope` name the ceiling themselves, since a run's own limits
   are known only once its envelope is open. It is 134,217,728 bytes for every run: 64 MiB for the largest
   input and as much again for all else, which is above all the test plan, the revisions and the terms.
+- **Answers to waits.** `sealAnswer` and `openAnswer` in `src/durable/waits/` bind what a person answered to the run, the
+  path of the call that waits, and the position and name of its saved `open`, which has the digest of the question.
+  Without a key nobody can make up an answer or use one for another question. But whoever can write to the database, takes
+  the steps of a run away and queues it anew can have a kept answer serve for the very same question.
 - **Step names.** A step is stored under two versions, its path, a tag and a keyed digest of its
   subject, which reveals nothing of it. The tag is the step's kind, `enter`, `result`, `close`, `ask` or `answer`, and
   for an open it is `call` when a result belongs right after it, stored or not, and `open` when the call

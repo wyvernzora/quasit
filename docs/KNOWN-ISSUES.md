@@ -279,9 +279,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   status, its owner, its deadline and the list of its saved steps. A record's seal says which run,
   path, kind, version, position and name it is of, not that the saved steps are all there. So a writer
   can end a run, can have it marked as interrupted by taking some of its steps away, and can take away
-  all of them, after which the run starts afresh and its calls are made again. It bites only once
-  someone else has write access to the database. A fix would seal a count or a chain of the steps with
-  them, and keep the rest where that writer cannot reach it.
+  all of them, after which the run starts afresh and its calls are made again. If it then asks the very
+  same question at the same step, the kept answer of a person opens for it, an approval too. It bites
+  only once someone else has write access to the database. A fix would seal a count or a chain of the
+  steps with them, and keep the rest where that writer cannot reach it.
 - **A durable run is refused for names that a manifest's own depth limit would never let it record.**
   Admission counts the deepest path that a call can have under the host's `maxDepth`
   (`packages/server/src/durable/admission/names.ts`) and ignores a lower one in a manifest. It bites a
