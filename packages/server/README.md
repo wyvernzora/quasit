@@ -552,6 +552,7 @@ A test is `refused` as an `unknown member` where the snapshot does not have the 
 `malformed` where no request to start it could say the same.
 
 The message of a finding has all that the compiler says. One of more than 2,048 characters is cut, and ends with `…`.
+Of a tool whose schemas cannot be used it has the keyword that is at fault and its place.
 It can quote the code, what the schemas of the tools name or list, and where a library of TypeScript is on the server.
 So it is for whoever may edit the task. The log and the operator get the code of a finding alone.
 

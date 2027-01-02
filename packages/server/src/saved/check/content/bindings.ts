@@ -1,8 +1,10 @@
 import {
   type BindingCheck,
   checkBindings,
+  compileContract,
   type Contract,
   type HostTool,
+  QuasitError,
   type SchemaTier,
   type TaskRevision,
 } from "@quasit/core";
@@ -41,6 +43,8 @@ export interface CheckedBindings {
 
 const unsupported = ["unsupported_interface", "The schemas of this tool cannot be used"] as const;
 
+const schemaRefusal = "Expected a supported object-root JSON Schema";
+
 /** By how what core says begins. What follows can be the author's. */
 const faults: readonly (readonly [start: string, fault: readonly [code: string, message: string]])[] = [
   ["Invalid pinned input", ["invalid_pins", "The fixed arguments do not fit what the target takes"]],
@@ -48,13 +52,24 @@ const faults: readonly (readonly [start: string, fault: readonly [code: string, 
   ["Cyclic tool binding", ["cyclic", "What this binding leads to calls this task again"]],
   ["Tool not granted", ["not_granted", "The policy does not allow this binding"]],
   ["Missing or ambiguous tool", ["missing_tool", "The connection has no such tool"]],
-  ["Expected a supported object-root JSON Schema", unsupported],
+  [schemaRefusal, unsupported],
   ["Tool source unavailable", unsupported],
 ];
 const otherFault = ["refused_binding", "This binding cannot be used"] as const;
 
-function noteFault({ findings }: TaskNotes, alias: string, said: string) {
-  const [, [code, message]] = faults.find(([start]) => said.startsWith(start)) ?? ["", otherFault];
+/** What is wrong with the schemas of a tool, and where. What core says of a listed tool leaves it out. */
+function schemaFault(tool: HostTool) {
+  try {
+    compileContract(tool);
+    return "";
+  } catch (error) {
+    return error instanceof QuasitError ? ". " + error.message.replace(schemaRefusal + ". ", "") : "";
+  }
+}
+
+function noteFault({ findings }: TaskNotes, alias: string, said: string, tool: HostTool | undefined) {
+  const [, [code, told]] = faults.find(([start]) => said.startsWith(start)) ?? ["", otherFault];
+  const message = code === unsupported[0] && tool ? told + schemaFault(tool) : told;
   findings.push({ code, message, field: "tools", alias });
 }
 
@@ -86,7 +101,7 @@ function typesOfAssumed(known: Known, { notes, revision }: BoundTask, named: Pro
   }
   const check = checkAssumed(revision, named, found);
   if (check?.status === "failed") {
-    noteFault(notes, binding.alias, check.message);
+    noteFault(notes, binding.alias, check.message, found.tool);
   }
   if (check?.status !== "bound") {
     return undefined;
@@ -111,7 +126,7 @@ function typesOf(known: Known, task: BoundTask, named: ProjectedBinding, check: 
     return typesOfAssumed(known, task, named);
   }
   if (check.status === "failed") {
-    noteFault(task.notes, binding.alias, check.message);
+    noteFault(task.notes, binding.alias, check.message, known.tools.get(name));
     return undefined;
   }
   if (contract) {

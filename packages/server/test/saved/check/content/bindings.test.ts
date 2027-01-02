@@ -88,10 +88,6 @@ it("an assumed interface is held to as strictly as a listed one", async () => {
   expect(verdicts(await check({ tasks: { a: pins }, connections: offline }))).toEqual({ a: "invalid invalid_pins" });
   const other = sends({ expected: { ...mail, output: objectOf({ sent: "string" }) } });
   expect(verdicts(await check({ tasks: { a: other }, connections: seen }))).toEqual({ a: "invalid incompatible" });
-  const broken = sends({ expected: { input: { type: "object", secret: 1 }, output: mail.output } });
-  const report = await check({ tasks: { a: broken }, connections: offline });
-  expect(verdicts(report)).toEqual({ a: "invalid unsupported_interface" });
-  expect(JSON.stringify(report)).not.toContain("secret");
 });
 
 /** The interface of a tool whose argument `to` has this keyword. */
@@ -105,6 +101,17 @@ it("a keyword of a vendor is a part of the interface and nothing against it", as
   const as = (expected: Interface) => check({ tasks: { a: sends({ expected }) }, connections: [listed] });
   expect(verdicts(await as(marked({ "x-mcp-header": "to" })))).toEqual({ a: "valid" });
   expect(verdicts(await as(mail))).toEqual({ a: "invalid incompatible" });
+});
+
+it("a refused schema is told with its keyword and its place, whether a server listed it or the binding expects it", async () => {
+  const { description, ...expected } = marked({ nullable: true });
+  const tool = { tool: "send", description, ...expected, schemaTier: "foreign" as const };
+  const message = "The schemas of this tool cannot be used. Unsupported keyword at /input/properties/to/nullable";
+  const finding = { code: "unsupported_interface", message, field: "tools", alias: "callee" };
+  const listed = await check({ tasks: { a: sends() }, connections: [connection("listed", [tool])] });
+  expect(listed.tasks[0]?.findings).toEqual([finding]);
+  const assumed = await check({ tasks: { a: sends({ expected }) }, connections: [connection(null, [])] });
+  expect(assumed.tasks[0]?.findings).toEqual([finding]);
 });
 
 it("a tool that the server does not have, a connection that is gone and a lost link are findings", async () => {

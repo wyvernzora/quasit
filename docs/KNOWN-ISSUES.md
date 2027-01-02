@@ -827,10 +827,10 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   somebody looks after its server is back. Nothing is published wrongly, and the next review passes. A
   fix would name only the connections that the reviewed tasks use.
 - **A tool whose schema cannot be compiled is offered like any other.** `GET /v2/tools` tells what a
-  server lists (`packages/server/src/server/saved/offered.ts`) and compiles nothing. A task that is
-  granted such a tool is then refused by its check, which does not tell what is wrong with the schema.
-  It takes a schema that the server does not support, which can be valid: another keyword, or more than
-  32 KiB. A fix would compile what is listed and tell it beside the tool.
+  server lists (`packages/server/src/server/saved/offered.ts`) and compiles nothing. The check of a
+  task tells what is wrong with the schema only once the tool is granted. It takes a schema that the
+  server does not support, which can be valid: another keyword that does not begin with `x-`, or more
+  than 32 KiB. A fix would compile what is listed and tell it beside the tool.
 - **A scheduled slot can be refused for something that was just put right.** `slotOf`
   (`packages/server/src/saved/start/slot.ts`) trusts a refusal for as long as the same activation is
   live. A secret that is set, or an accepted new check of live code, lifts a refusal without a new

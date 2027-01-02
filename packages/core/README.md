@@ -190,7 +190,7 @@ own it, or `undefined` when the name has no slash or nothing on either side of t
 `compileContract(tool)` compiles a tool's input and output schemas by its tier, as a run that binds
 the tool does, and throws a `QuasitError` with `invalid` when either does not compile. The engine
 calls both itself, so a host that uses them cannot disagree with a run. A thrown message can quote a
-tool name or schema detail from the source, so do not show it to a caller.
+tool name or schema detail from the source, so show it only to who may see what the source lists.
 
 `checkBindings({ tasks, drivers, tools?, listed?, policy? })` checks every binding of every task in
 `tasks` without running anything, for a host that reports all problems at once
