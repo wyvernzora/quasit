@@ -7,7 +7,7 @@ in another form and does not use this package.
 - `isCaseFile(file)` tells whether a file is named as a case: `.json` after lowercase ASCII letters,
   digits, `-` and `_`, the first of them a letter or a digit.
 - `parseCase(text)` returns `{ case }` when the text is one JSON object with only `name`,
-  `input`, `live`, `answers` and `expect`, and to `{ fault }`,
+  `input`, `live`, `answers` and `expect`, and `{ fault }`,
   a sentence such as `Unknown member "inputs"`, otherwise. A case nests at most 128 levels below
   its root, so that no walk of it exhausts the stack, well clear of the 64 levels below its own
   root that the TypeScript driver bounds each value to; a deeper one is
