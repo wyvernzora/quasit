@@ -7,7 +7,7 @@ import { setHash, taskHash } from "../routes/hashes.js";
 import { TextLink } from "../controls/text-link.js";
 
 import type { DraftMark } from "./saved.js";
-import { setOf, shortName } from "./sets.js";
+import { setOf, setText, shortName } from "./sets.js";
 import { kindText, startedText, type TaskRow } from "./entries.js";
 
 function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">) {
@@ -22,13 +22,9 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
         <span className="block break-words text-[12.5px] text-muted-foreground">{row.task.description}</span>
       </Cell>
       <Cell className="break-words">
-        {set ? (
-          <TextLink href={setHash(set)} className="font-mono text-[12.5px]">
-            {set}
-          </TextLink>
-        ) : (
-          "—"
-        )}
+        <TextLink href={setHash("tasks", set)} className="font-mono text-[12.5px]">
+          {setText(set)}
+        </TextLink>
       </Cell>
       <Cell>{kindText(row.task.driver)}</Cell>
       <Cell className="break-words">{areWorkflowsRead ? startedText(row) : "Not read yet"}</Cell>

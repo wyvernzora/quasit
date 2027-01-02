@@ -2,7 +2,7 @@ import type { LiveSettings } from "@quasit/api/internal";
 
 import { usersOf } from "../saved/links.js";
 import type { Members } from "../saved/members.js";
-import { pathOrder, shortName } from "../tasks/sets.js";
+import { byName, shortName } from "../tasks/sets.js";
 
 import { connectionState, toolsText } from "./state.js";
 import type { ConnectionRow } from "./table.js";
@@ -19,7 +19,7 @@ export const connectionRows = (
   tasks: Members["tasks"] | undefined,
 ): ConnectionRow[] =>
   now.connections
-    .toSorted((a, b) => pathOrder(a.name, b.name))
+    .toSorted((a, b) => byName(a.name, b.name))
     .map(connection => {
       const { connectionId } = connection;
       const state = connectionState(connection, now, told);

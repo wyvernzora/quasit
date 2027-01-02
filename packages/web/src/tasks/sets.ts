@@ -1,6 +1,6 @@
 import type { Usage } from "./entries.js";
 
-/** A task's short name: the last segment of its name, which is the whole name when it has one segment. */
+/** A task's name without its set. */
 export const shortName = (name: string) => name.slice(name.lastIndexOf("/") + 1);
 
 /** The name of each of `items`: its `short` one, or its `full` one where another of them has the same short one. */
@@ -12,47 +12,17 @@ export function namesApart<T>(items: readonly T[], short: (item: T) => string, f
   });
 }
 
-/** A task's set: its name without the last segment, or "" for a name with one segment, which is in no set. */
+/** The set that a task's name has, or "" for the default set. */
 export const setOf = (name: string) => name.slice(0, Math.max(name.lastIndexOf("/"), 0));
 
-/** Whether a task is in a set or one of its sub-sets; every task is in "", all tasks. */
-export const inSet = (name: string, set: string) =>
-  set === "" || setOf(name) === set || setOf(name).startsWith(set + "/");
+export const setText = (set: string) => set || "Default";
 
-/**
- * The order of two `/`-separated paths in a tree: segment by segment, so a path's children follow it before a sibling
- * whose name only starts with it, `a`, `a/b`, `a-b`.
- */
-export function pathOrder(a: string, b: string) {
-  const left = a.split("/");
-  const right = b.split("/");
-  for (let index = 0; index < Math.min(left.length, right.length); index++) {
-    const order = (left[index] ?? "").localeCompare(right[index] ?? "", "en");
-    if (order !== 0) {
-      return order;
-    }
-  }
-  return left.length - right.length;
-}
+export const byName = (a: string, b: string) => a.localeCompare(b, "en");
 
-/** A set of the tree: its path, its last segment, how deep it sits, and how many tasks it and its sub-sets hold. */
-export interface TaskSet {
-  readonly set: string;
-  readonly leaf: string;
-  readonly depth: number;
-  readonly count: number;
-}
-
-/** The sets the tasks' names make, every prefix of each task's set, in order, each with its count. */
-export function taskSets(names: readonly string[]): TaskSet[] {
-  const sets = names.map(setOf).filter(set => set !== "");
-  const prefixes = sets.flatMap(set => set.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/")));
-  return [...new Set(prefixes)].sort(pathOrder).map(set => ({
-    set,
-    leaf: shortName(set),
-    depth: set.split("/").length,
-    count: names.filter(name => inSet(name, set)).length,
-  }));
+/** The sets that something is in, by name and the default set last, from the set of each thing. */
+export function setCounts(sets: readonly string[]) {
+  const names = [...new Set(sets)].sort((a, b) => Number(a === "") - Number(b === "") || byName(a, b));
+  return names.map(set => ({ set, count: sets.filter(each => each === set).length }));
 }
 
 /** The design's four tile colours. */
@@ -67,25 +37,19 @@ function hash(name: string) {
   return value >>> 0;
 }
 
-/**
- * A set's tile: the first two letters of its last segment, the first in capitals, on a colour chosen by its top set's
- * name, so every set under one top set shares it and top sets beside each other mostly differ.
- */
-export function setTile(set: string) {
-  const leaf = shortName(set);
-  return {
-    monogram: leaf.charAt(0).toUpperCase() + leaf.slice(1, 2),
-    colour: tileColours[hash(set.split("/")[0] ?? "") % tileColours.length] ?? tileColours[0],
-  };
-}
+/** A set's tile: the first two letters of its name, the first in capitals, on a colour chosen by the name. */
+export const setTile = (name: string) => ({
+  monogram: name.charAt(0).toUpperCase() + name.slice(1, 2),
+  colour: tileColours[hash(name) % tileColours.length] ?? tileColours[0],
+});
 
 /**
  * Why the list is empty under the set and the filter: in a set, nothing in it matches; across all tasks only the unused
  * can be none, when every task is in use. Undefined when there is nothing more to say.
  */
-export function emptyText(set: string, usage: Usage) {
-  if (set !== "") {
-    return "Nothing in " + set + " matches this filter.";
+export function emptyText(set: string | undefined, usage: Usage) {
+  if (set !== undefined) {
+    return "Nothing in " + setText(set) + " matches this filter.";
   }
   return usage === "unused" ? "Every task is in use by a workflow or another task." : undefined;
 }

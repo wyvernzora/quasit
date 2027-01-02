@@ -1,23 +1,16 @@
 import type { ReactNode } from "react";
 
-import { cn } from "../components/ui/utils.js";
 import { Icon } from "../controls/icon.js";
 import type { IconName } from "../controls/icons.js";
 import { setHash } from "../routes/hashes.js";
 
-import { setTile, taskSets } from "./sets.js";
+import { setCounts, setText, setTile } from "./sets.js";
 
-interface RowContent {
+interface RowProps {
   readonly tile: ReactNode;
   readonly text: string;
   readonly count: number;
-}
-
-interface RowProps extends RowContent {
-  readonly href: string;
   readonly current: boolean;
-  readonly depth: number;
-  readonly label: string;
 }
 
 const tileClass =
@@ -30,9 +23,9 @@ export const IconTile = ({ icon }: { readonly icon: IconName }) => (
   </span>
 );
 
-/** The tile of a set, or of a folder of workflows. */
-export function SetTile({ set }: { readonly set: string }) {
-  const { monogram, colour } = setTile(set);
+/** The tile of a set by what it is called. */
+export function SetTile({ name }: { readonly name: string }) {
+  const { monogram, colour } = setTile(name);
   return (
     <span aria-hidden="true" className={tileClass + " text-white"} style={{ background: colour }}>
       {monogram}
@@ -51,78 +44,64 @@ export const Count = ({ count }: { readonly count: number }) => (
   <span className="rounded-[9px] bg-hairline px-[7px] text-[12px] text-ink-2">{count}</span>
 );
 
-const rowClass =
-  "flex min-h-8 w-full items-center gap-2 rounded-[5px] py-1 pr-2 hover:bg-accent aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_0_0_0_1.5px_var(--ring)]";
+const rowProps = ({ text, count, current }: RowProps) => ({
+  "aria-current": current ? ("true" as const) : undefined,
+  "aria-label": text + ", " + String(count),
+  className:
+    "flex min-h-8 w-full items-center gap-2 rounded-[5px] px-2 py-1 text-left hover:bg-accent aria-[current=true]:bg-selected aria-[current=true]:shadow-[inset_0_0_0_1.5px_var(--ring)]",
+});
 
-const rowContent = ({ tile, text, count }: RowContent, textClass = "") => (
+const rowContent = ({ tile, text, count }: RowProps) => (
   <>
     {tile}
-    <span className={cn("min-w-0 flex-1", textClass)}>{text}</span>
+    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{text}</span>
     <Count count={count} />
   </>
 );
 
-/** One row of a tree: a link to the list narrowed to it, indented by its depth, with its tile and count. */
-function TreeRow({ href, current, depth, label, ...content }: RowProps) {
-  return (
-    <a
-      href={href}
-      aria-current={current ? "true" : undefined}
-      aria-label={label}
-      className={rowClass}
-      style={{ paddingLeft: 8 + depth * 16 }}
-    >
-      {rowContent(content)}
-    </a>
-  );
+/** One set of a list that narrows what is beside it in place. */
+export const SetButton = ({ onClick, ...row }: RowProps & { readonly onClick: () => void }) => (
+  <button type="button" {...rowProps(row)} onClick={onClick}>
+    {rowContent(row)}
+  </button>
+);
+
+/** One set of a list, a link to the address that narrows what is beside it. */
+const SetLink = ({ href, ...row }: RowProps & { readonly href: string }) => (
+  <a href={href} {...rowProps(row)}>
+    {rowContent(row)}
+  </a>
+);
+
+interface PanelProps {
+  /** The list that the sets are of. */
+  readonly view: "tasks" | "workflows";
+  /** The set of each thing in the list, "" for the default set. */
+  readonly sets: readonly string[];
+  /** The set that the list is narrowed to, none for all. */
+  readonly current: string | undefined;
 }
 
-interface ButtonProps extends Omit<RowProps, "href"> {
-  readonly onClick: () => void;
-}
-
-/** One row of a tree that narrows what is beside it in place, cut to one line. */
-export function TreeButton({ current, depth, label, onClick, ...content }: ButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-current={current ? "true" : undefined}
-      aria-label={label}
-      className={rowClass + " text-left"}
-      style={{ paddingLeft: 8 + depth * 18 }}
-      onClick={onClick}
-    >
-      {rowContent(content, "truncate")}
-    </button>
-  );
-}
-
-/** The task sets the names make, as a tree under all tasks, each a link that narrows the list to it. */
-export function TaskSetsPanel({ names, current }: { readonly names: readonly string[]; readonly current: string }) {
-  return (
-    <nav aria-label="Task sets" className="flex min-w-0 flex-col gap-0.5 rounded-lg border bg-card px-2 py-2.5">
-      <h2 className="px-2 pb-1 text-[14px] font-bold">Task sets</h2>
-      <TreeRow
-        href={setHash("")}
-        current={current === ""}
-        depth={0}
-        label={"All tasks, " + String(names.length)}
-        tile={<IconTile icon="task" />}
-        text="All tasks"
-        count={names.length}
+/** All of a list, then each set that something in it is in, each a link that narrows the list to it. */
+export const SetsPanel = ({ view, sets, current }: PanelProps) => (
+  <nav aria-label="Sets" className="flex min-w-0 flex-col gap-0.5 rounded-lg border bg-card px-2 py-2.5">
+    <h2 className="px-2 pb-1 text-[14px] font-bold">Sets</h2>
+    <SetLink
+      href={setHash(view)}
+      current={current === undefined}
+      tile={<IconTile icon={view === "tasks" ? "task" : "wf"} />}
+      text={"All " + view}
+      count={sets.length}
+    />
+    {setCounts(sets).map(({ set, count }) => (
+      <SetLink
+        key={set}
+        href={setHash(view, set)}
+        current={current === set}
+        tile={<SetTile name={setText(set)} />}
+        text={setText(set)}
+        count={count}
       />
-      {taskSets(names).map(({ set, leaf, depth, count }) => (
-        <TreeRow
-          key={set}
-          href={setHash(set)}
-          current={current === set}
-          depth={depth}
-          label={"Task set " + set + ", " + String(count) + " tasks"}
-          tile={<SetTile set={set} />}
-          text={leaf}
-          count={count}
-        />
-      ))}
-    </nav>
-  );
-}
+    ))}
+  </nav>
+);

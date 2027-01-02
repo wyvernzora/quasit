@@ -16,7 +16,7 @@ import { taskRows } from "./entries.js";
 import { TaskList } from "./list.js";
 import { MissingTask } from "./missing.js";
 import { draftMarks, entryOf, settingsOf, usedName } from "./saved.js";
-import { pathOrder } from "./sets.js";
+import { byName } from "./sets.js";
 
 interface Props {
   /** Whether the view is shown, which is when the lists on a task's page refresh. */
@@ -40,7 +40,7 @@ export function TasksView({ active, at }: Props) {
   const linked = { tasks: drafted?.tasks ?? new Map<string, never>(), connections: running?.connections };
   const entries = [...linked.tasks.values()]
     .map(task => entryOf(task, linked))
-    .sort((one, other) => pathOrder(one.name, other.name));
+    .sort((one, other) => byName(one.name, other.name));
   const listed = {
     entries,
     linked,
@@ -52,7 +52,7 @@ export function TasksView({ active, at }: Props) {
         <TaskList
           rows={drafted && taskRows(entries, listed.document, [])}
           marks={drafted && draftMarks(drafted.tasks, published?.tasks)}
-          set={at.set ?? ""}
+          set={at.set}
           areWorkflowsRead={running !== undefined}
         />
       </div>

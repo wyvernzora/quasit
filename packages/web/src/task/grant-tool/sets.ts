@@ -1,15 +1,13 @@
-import { pathOrder, shortName } from "../../tasks/sets.js";
+import { byName, setCounts, setText } from "../../tasks/sets.js";
 
 import type { Offered, Origin } from "./offered.js";
 
-/** One row of the picker's sets, which holds what is listed under its origin and, for a task set, its sub-sets'. */
+/** One row of the picker's sets, which holds what is listed under its origin. */
 export interface PickerSet {
   readonly origin: Origin;
   readonly key: string;
-  /** Its name in full, which the filter matches. */
+  /** What it is called, which the filter matches. */
   readonly name: string;
-  readonly leaf: string;
-  readonly depth: number;
   /** A connection that did not answer, whose tools are not known. */
   readonly silent?: true;
 }
@@ -22,46 +20,30 @@ function keyOf(origin: Origin) {
   return "connection" in origin ? "connection:" + origin.connection : "builtIn";
 }
 
-function taskSet(set: string): PickerSet {
-  const name = set || "unsorted";
-  const origin = { set };
-  return { origin, key: keyOf(origin), name, leaf: shortName(name), depth: set.split("/").length - 1 };
-}
+const taskSet = (set: string): PickerSet => ({ origin: { set }, key: keyOf({ set }), name: setText(set) });
 
 function connectionSet(connection: string, silent: boolean): PickerSet {
-  const name = connection + "/";
   const origin = { connection };
-  return { origin, key: keyOf(origin), name, leaf: name, depth: 0, ...(silent && { silent }) };
+  return { origin, key: keyOf(origin), name: connection + "/", ...(silent && { silent }) };
 }
 
-const builtInSet: PickerSet = {
-  origin: { builtIn: true },
-  key: keyOf({ builtIn: true }),
-  name: "Built in",
-  leaf: "Built in",
-  depth: 0,
-};
-
-const prefixes = (set: string) => set.split("/").map((_, index, parts) => parts.slice(0, index + 1).join("/"));
+const builtInSet: PickerSet = { origin: { builtIn: true }, key: keyOf({ builtIn: true }), name: "Built in" };
 
 /**
- * The sets of what is offered: each task's with every set above it, as a tree, then the tasks in none, then the
- * connections, those in `unreachable` too, then the server's own tools.
+ * The sets of what is offered: those of its tasks, then the connections, those in `unreachable` too, then the server's
+ * own tools.
  */
 export function pickerSets(offered: readonly Offered[], unreachable: readonly string[]): PickerSet[] {
   const origins = offered.map(({ origin }) => origin);
-  const sets = [...new Set(origins.flatMap(origin => ("set" in origin ? prefixes(origin.set) : [])))];
+  const sets = setCounts(origins.flatMap(origin => ("set" in origin ? [origin.set] : [])));
   const answering = origins.flatMap(origin => ("connection" in origin ? [origin.connection] : []));
-  const connections = [...new Set([...answering, ...unreachable])].sort(pathOrder);
+  const connections = [...new Set([...answering, ...unreachable])].sort(byName);
   return [
-    ...sets.filter(Boolean).sort(pathOrder).map(taskSet),
-    ...(sets.includes("") ? [taskSet("")] : []),
+    ...sets.map(({ set }) => taskSet(set)),
     ...connections.map(name => connectionSet(name, unreachable.includes(name))),
     ...(origins.some(origin => "builtIn" in origin) ? [builtInSet] : []),
   ];
 }
-
-const holds = (set: PickerSet, key: string) => key === set.key || key.startsWith(set.key + "/");
 
 /** What the picker shows: the set chosen by its key, none for everything, and what is typed into the filter. */
 export interface View {
@@ -81,16 +63,16 @@ const filtered = (offered: readonly Offered[], sets: readonly PickerSet[], query
 /** The sets with how many each holds that the filter leaves, and how many it leaves of everything. */
 export function countedSets(offered: readonly Offered[], sets: readonly PickerSet[], query: string) {
   const left = filtered(offered, sets, query);
-  const count = (set: PickerSet) => left.filter(({ origin }) => holds(set, keyOf(origin))).length;
+  const count = (set: PickerSet) => left.filter(({ origin }) => keyOf(origin) === set.key).length;
   return { all: left.length, counts: sets.map(set => ({ set, count: count(set) })) };
 }
 
-/** The sets in view with what the filter leaves directly in each; one that is left nothing only when it is silent. */
+/** The sets in view with what the filter leaves in each; one that is left nothing only when it is silent. */
 export function shownGroups(offered: readonly Offered[], sets: readonly PickerSet[], { set: chosen, query }: View) {
   const left = filtered(offered, sets, query);
-  const within = sets.find(({ key }) => key === chosen);
+  const isThere = sets.some(({ key }) => key === chosen);
   return sets
-    .filter(({ key }) => within === undefined || holds(within, key))
+    .filter(({ key }) => !isThere || key === chosen)
     .map(set => ({ set, items: left.filter(({ origin }) => keyOf(origin) === set.key) }))
     .filter(({ set, items }) => items.length > 0 || (set.silent && matches(set.name, query)));
 }

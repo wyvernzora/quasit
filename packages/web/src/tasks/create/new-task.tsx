@@ -9,7 +9,7 @@ import { inTurn, saveToDraft } from "../../draft/save.js";
 import { tabHash } from "../../routes/hashes.js";
 import { commandOf } from "../../saved/command.js";
 import { createStore } from "../../saved/store.js";
-import { inSet } from "../sets.js";
+import { setOf } from "../sets.js";
 
 import { created, createdText, refusedCreation } from "./created.js";
 import { NewTaskDialog } from "./dialog.js";
@@ -26,7 +26,7 @@ export function NewTask({ set, tasks }: { readonly set: string; readonly tasks: 
   return (
     <>
       <NotKnown command={commandOf(action)} what="the task was created" />
-      {tasks.some(({ name }) => inSet(name, set)) || set === "" ? <NewTaskAction set={set} taken={tasks} /> : null}
+      {tasks.some(({ name }) => setOf(name) === set) || set === "" ? <NewTaskAction set={set} taken={tasks} /> : null}
     </>
   );
 }

@@ -1,10 +1,10 @@
-import { pathOrder, shortName } from "../tasks/sets.js";
+import { byName, shortName } from "../tasks/sets.js";
 import type { TaskRow } from "../tasks/entries.js";
 import type { LiveWorkflow } from "../workflows/live/entries.js";
 
 /** The workflows that start a task, by their names. One whose trigger only polls it does not start it. */
 export const workflowsOf = (taskId: string, workflows: readonly LiveWorkflow[]): readonly LiveWorkflow[] =>
-  workflows.filter(workflow => workflow.taskId === taskId).toSorted((a, b) => pathOrder(a.name, b.name));
+  workflows.filter(workflow => workflow.taskId === taskId).toSorted((a, b) => byName(a.name, b.name));
 
 /**
  * What the tab says when no workflow starts the task: every other use of it, as its overview counts them, the tasks

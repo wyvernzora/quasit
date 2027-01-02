@@ -21,7 +21,7 @@ export interface Route {
   readonly view: "runs" | "tasks" | "draft" | "workflows" | "notifications" | "connections" | Unbuilt;
   /** The task whose page is open, by its name, or by its ID once it is a saved one: `taskAt` finds either. */
   readonly task?: string;
-  /** The set the task list is narrowed to. */
+  /** The set that the list is narrowed to, "" for the default set. */
   readonly set?: string;
   /** The tab of a task's page, none when the address names none; the page then opens on its first. */
   readonly tab?: TaskTab;
@@ -106,5 +106,6 @@ export const codeHash = (name: string, file?: string) =>
 /** The hash of a task's History tab with one of its commits, or an activation, selected. */
 export const commitHash = (name: string, commit: string) => taskHash(name) + "/history/" + encodeURIComponent(commit);
 
-/** The hash of the task list narrowed to a set, or of all tasks for "". */
-export const setHash = (set: string) => (set === "" ? "#tasks" : "#tasks?" + new URLSearchParams({ set }).toString());
+/** The hash of a list narrowed to a set, "" for the default set, or of all that is in the list. */
+export const setHash = (view: "tasks" | "workflows", set?: string) =>
+  "#" + view + (set === undefined ? "" : "?" + new URLSearchParams({ set }).toString());

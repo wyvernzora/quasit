@@ -6,7 +6,7 @@ import { ReadFailure, SettingsFailure } from "../../controls/read-failure.js";
 import { newWorkflowHash } from "../../routes/hashes.js";
 import { live } from "../../saved/members.js";
 import { settings } from "../../saved/settings.js";
-import { pathOrder } from "../../tasks/sets.js";
+import { byName } from "../../tasks/sets.js";
 import { useNewestRuns } from "../live/newest.js";
 import { useSwitch } from "../live/switch.js";
 
@@ -40,7 +40,7 @@ const tasksFailure = (error: string | undefined) =>
 export function WorkflowList({ active }: { readonly active: boolean }) {
   const { value: now, error } = settings.useSnapshot();
   const tasks = live.useSnapshot();
-  const workflows = now?.workflows.toSorted((a, b) => pathOrder(a.name, b.name));
+  const workflows = now?.workflows.toSorted((a, b) => byName(a.name, b.name));
   const newest = useNewestRuns(now?.workflows.map(({ workflowId }) => workflowId) ?? [], active);
   const { question, toggle, askedId } = useSwitch();
   return (

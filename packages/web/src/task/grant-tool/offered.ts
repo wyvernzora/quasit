@@ -5,7 +5,7 @@ import { callersOf } from "../../saved/links.js";
 import type { Members } from "../../saved/members.js";
 import { kindText } from "../../tasks/entries.js";
 import type { Linked } from "../../tasks/saved.js";
-import { pathOrder, setOf, shortName } from "../../tasks/sets.js";
+import { byName, setOf, shortName } from "../../tasks/sets.js";
 
 import type { NamedTool } from "./tools.js";
 
@@ -71,7 +71,7 @@ function reaching(tasks: Tasks, taskId: string): ReadonlySet<string | undefined>
 
 /** Every task but this one, by its name. */
 export const othersThan = (taskId: string, tasks: Tasks) =>
-  [...tasks.values()].filter(each => each.taskId !== taskId).sort((one, other) => pathOrder(one.name, other.name));
+  [...tasks.values()].filter(each => each.taskId !== taskId).sort((one, other) => byName(one.name, other.name));
 
 /**
  * What a task that is granted `granted` can be granted: every other task and each of `tools`. What it is granted is off,

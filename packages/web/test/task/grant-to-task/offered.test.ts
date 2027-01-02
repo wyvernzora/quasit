@@ -30,7 +30,7 @@ test("every other task is offered under its set, prompt tasks too", () => {
     ["rules/caller", "caller", "TypeScript task", false],
     ["rules/far", "far", "TypeScript task", false],
   ]);
-  expect(pickerSets(offered(), []).map(({ name }) => name)).toEqual(["ops", "rules", "unsorted"]);
+  expect(pickerSets(offered(), []).map(({ name }) => name)).toEqual(["ops", "rules", "Default"]);
 });
 
 test("a task that is granted this one calls it, one that only reaches it can, one it reaches cannot", () => {

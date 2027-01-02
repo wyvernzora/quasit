@@ -19,7 +19,7 @@ interface Segments {
 export function tasksRoute({ first, second, rest }: Segments, query: string | undefined): Route {
   const set = new URLSearchParams(query).get("set");
   if (!first) {
-    return set ? { view: "tasks", set } : { view: "tasks" };
+    return { view: "tasks", ...(set !== null && { set }) };
   }
   const tab = taskTabs.find(each => each === second);
   const file = rest.join("/");

@@ -5,9 +5,9 @@ import { Note, PanelTitle } from "../controls/panel.js";
 
 import { NewTask } from "./create/new-task.js";
 import { TaskReads } from "./reads.js";
-import { emptyText, inSet } from "./sets.js";
+import { emptyText, setOf, setText } from "./sets.js";
 import type { DraftMark } from "./saved.js";
-import { TaskSetsPanel } from "./sets-panel.js";
+import { SetsPanel } from "./sets-panel.js";
 import { shows, type TaskRow, type Usage } from "./entries.js";
 import { TaskTable } from "./table.js";
 
@@ -23,7 +23,7 @@ const field =
 
 interface Listed {
   readonly rows: readonly TaskRow[];
-  readonly set: string;
+  readonly set: string | undefined;
   readonly usage: Usage;
   readonly setUsage: (usage: Usage) => void;
   readonly shown: readonly TaskRow[];
@@ -35,14 +35,14 @@ function listed({ rows, set, usage, setUsage, shown, ...table }: Listed) {
   if (rows.length === 0) {
     return <Note title="The workspace has no tasks." />;
   }
-  const title = set ? "Task set " + set : "Tasks";
+  const title = set === undefined ? "Tasks" : "Set " + setText(set);
   return (
     <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
-      <TaskSetsPanel names={rows.map(row => row.task.name)} current={set} />
+      <SetsPanel view="tasks" sets={rows.map(row => setOf(row.task.name))} current={set} />
       <div className="flex min-w-0 flex-col gap-3.5">
         {usageSelect(usage, setUsage)}
         <section aria-label={title} className="flex flex-col gap-2">
-          {set && <PanelTitle>{title}</PanelTitle>}
+          {set !== undefined && <PanelTitle>{title}</PanelTitle>}
           {isKnown(usage, table.areWorkflowsRead) ? (
             tasksShown(shown, emptyText(set, usage), table)
           ) : (
@@ -90,8 +90,8 @@ interface Props {
   readonly rows: readonly TaskRow[] | undefined;
   /** What the draft makes of the tasks it changes, by name; none while it changes nothing. */
   readonly marks: ReadonlyMap<string, DraftMark> | undefined;
-  /** The set the list is narrowed to, "" for all tasks. */
-  readonly set: string;
+  /** The set the list is narrowed to, none for all tasks. */
+  readonly set: string | undefined;
   /** Whether the workflows that start each were read. */
   readonly areWorkflowsRead: boolean;
 }
@@ -99,10 +99,10 @@ interface Props {
 /** The workspace's tasks beside the sets their names make, narrowed to a set and by how each is used. */
 export function TaskList({ rows, marks, set, areWorkflowsRead }: Props) {
   const [usage, setUsage] = useState<Usage>("all");
-  const shown = rows?.filter(row => inSet(row.task.name, set) && shows(row, usage)) ?? [];
+  const shown = rows?.filter(row => (set === undefined || setOf(row.task.name) === set) && shows(row, usage)) ?? [];
   return (
     <Page label="Tasks">
-      <PageHeader title="Tasks" actions={rows && <NewTask set={set} tasks={rows.map(({ task }) => task)} />} />
+      <PageHeader title="Tasks" actions={rows && <NewTask set={set ?? ""} tasks={rows.map(({ task }) => task)} />} />
       <TaskReads />
       {rows && listed({ rows, set, usage, setUsage, shown, marks, areWorkflowsRead })}
     </Page>

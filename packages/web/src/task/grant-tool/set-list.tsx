@@ -1,4 +1,4 @@
-import { ConnectionTile, IconTile, SetTile, TreeButton } from "../../tasks/sets-panel.js";
+import { ConnectionTile, IconTile, SetTile, SetButton } from "../../tasks/sets-panel.js";
 
 import type { Offered } from "./offered.js";
 import { countedSets, type PickerSet } from "./sets.js";
@@ -6,7 +6,7 @@ import { countedSets, type PickerSet } from "./sets.js";
 /** The tile of a set of the picker. */
 export function PickerTile({ set: { origin, name } }: { readonly set: PickerSet }) {
   if ("set" in origin) {
-    return <SetTile set={name} />;
+    return <SetTile name={name} />;
   }
   return "connection" in origin ? <ConnectionTile name={origin.connection} /> : <IconTile icon="cube" />;
 }
@@ -25,25 +25,21 @@ export function SetList({ offered, sets, query, chosen, onChoose }: Props) {
   const { all, counts } = countedSets(offered, sets, query);
   return (
     <nav aria-label="Sets" className="flex flex-col gap-0.5 overflow-y-auto border-r border-hairline pr-2">
-      <TreeButton
+      <SetButton
         current={chosen === undefined}
-        depth={0}
-        label={"Everything, " + String(all)}
         tile={<IconTile icon="task" />}
-        text="Everything"
+        text="All tools"
         count={all}
         onClick={() => {
           onChoose(undefined);
         }}
       />
       {counts.map(({ set, count }) => (
-        <TreeButton
+        <SetButton
           key={set.key}
           current={chosen === set.key}
-          depth={set.depth}
-          label={set.name + ", " + String(count)}
           tile={<PickerTile set={set} />}
-          text={set.leaf}
+          text={set.name}
           count={count}
           onClick={() => {
             onChoose(set.key);
