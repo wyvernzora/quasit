@@ -1,6 +1,7 @@
-import { type EdgeDecorator, type HostTool, type JsonObject, namespace } from "@quasit/core";
+import { type EdgeDecorator, type HostTool, type JsonObject, namespace, ToolError } from "@quasit/core";
 
 import { type LocalTools, localTools } from "../../engine/tools/local.js";
+import { privateTools } from "../../engine/tools/private/state.js";
 import { type DescribedTool, storedTool } from "../admission/terms.js";
 import { unlessRequested } from "../cancellation/undecided.js";
 import { type LocalChanges, PermissionLostError } from "../changes/make.js";
@@ -77,6 +78,11 @@ async function callOwn(dispatching: Dispatching, call: Call) {
   }
   await stayOwner(dispatching, call);
   refuseRevoked(dispatching, call);
+  if (effect === "wait") {
+    const tool = privateTools.get(target);
+    const refuse = () => Promise.reject(new ToolError("Only a run can wait, and this is none."));
+    return execute(dispatching, call, tool && { ...tool, execute: refuse });
+  }
   const named = ({ contract }: DescribedTool) => contract.name === target;
   return effect === "change"
     ? change(dispatching, call, dispatching.changes?.tools.find(named))

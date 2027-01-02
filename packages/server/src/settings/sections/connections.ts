@@ -4,7 +4,7 @@ import type { Json, JsonObject } from "@quasit/core";
 import { connectionDrivers } from "../../server/drivers.js";
 
 /** The namespaces of the server's own tools. A connection of the same name would publish its tools inside them. */
-export const reserved = ["kv", "lease"];
+export const reserved = ["kv", "lease", "wait", "approval"];
 
 const isObject = (value: Json): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);

@@ -18,6 +18,7 @@ import { CancellationRequestedError } from "../../../dist/durable/cancellation/r
 import { type Dispatching, liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { keyValueTools } from "../../../dist/engine/tools/key-value.js";
 import { localTools } from "../../../dist/engine/tools/local.js";
+import { testedWaits } from "../../../dist/engine/tools/wait.js";
 import { runsTime, timeLeft } from "../../support/durable/clock.ts";
 import { fenced } from "../../support/durable/fence.ts";
 import { graphOf, readingOnly, taskOf, toolOf } from "../../support/durable/graph.ts";
@@ -71,7 +72,7 @@ function calling(
     const recorded = reread(binding.target === "a/one" ? remote : own);
     return decorate(root, binding, recorded).execute({ n: 1 }, signal, refuseStopped);
   };
-  return { ...world, call, stop };
+  return { ...world, call, decorate, stop };
 }
 
 const released = ({ leases }: Pick<Scripted, "leases">, times: number) => {
@@ -384,6 +385,35 @@ it("a tool of the host's own that is not registered is not called, though it was
 
 const { signal } = new AbortController();
 
+const waits = testedWaits(
+  () => 0,
+  () => false,
+);
+
+it.each(waits.map(tool => [tool.contract.name, tool] as const))(
+  "a call of %s is refused and runs nothing, though the server has it and grants it",
+  async (name, tool) => {
+    const ran = vi.fn(() => Promise.resolve({}));
+    const caller = taskOf("root", [name]);
+    const { connections } = scripted({});
+    const terms = currentTerms(graphOf(caller), { tools: [tool], policy: () => true, connections });
+    const given = {
+      terms,
+      tools: [{ ...tool, execute: ran }],
+      changes: { tools: [{ ...tool, change: ran }], held: () => [] },
+      registered: localTools,
+      reach: reachOver(connections),
+    };
+    const callBy = (policy: ToolPolicy) => {
+      const world = calling(toolOf("a/one"), { ...given, policy });
+      return world.decorate(caller, { alias: "wait", target: name }, reread(tool)).execute({}, signal, goesOn);
+    };
+    await expect(callBy(() => true)).rejects.toStrictEqual(new ToolError("Only a run can wait, and this is none."));
+    await expect(callBy(() => false)).rejects.toStrictEqual(refusal);
+    expect(ran).not.toHaveBeenCalled();
+  },
+);
+
 it("a run whose terms are for a private state reaches nothing of the server, whatever is granted", async () => {
   const tools = keyValueTools(inMemoryKeyValueStore());
   const reads = tools.map(tool => ({ ...tool, execute: vi.fn<HostTool["execute"]>() }));
@@ -394,7 +424,8 @@ it("a run whose terms are for a private state reaches nothing of the server, wha
   };
   const { connections, requests, leases } = scripted({ a: [toolOf("a/one")] });
   const checkOwner = vi.fn(() => Promise.resolve());
-  const own = [...tools, ...changingTools.filter(({ contract }) => contract.name.startsWith("lease/"))];
+  const leasing = changingTools.filter(({ contract }) => contract.name.startsWith("lease/"));
+  const own = [...tools, ...leasing, ...waits];
   const caller = taskOf("root", [...own.map(({ contract }) => contract.name), "a/one"]);
   const granting = { tools: own as HostTool[], policy: () => true, connections };
   const terms = currentTerms(graphOf(caller), granting, "private");

@@ -34,6 +34,7 @@ it.each<[SettingsFault["code"], Parameters<typeof settingsOf>[0]]>([
     },
   ],
   ["connection_refused", { connections: [httpConnection("x", { name: "kv" })] }],
+  ["connection_refused", { connections: [httpConnection("x", { name: "approval" })] }],
   ["connection_refused", { connections: [httpConnection("x", { address: "https://me:word@mail.example.test" })] }],
   ["connection_refused", { connections: [httpConnection("x", { auth: { ...auth, header: "Host" } })] }],
   [

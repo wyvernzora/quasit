@@ -1,22 +1,22 @@
 import { expect, it } from "vitest";
 
-import { inMemoryKeyValueStore, inMemoryLeaseStore } from "@quasit/core";
-
-import { keyValueTools } from "../../../src/engine/tools/key-value.js";
-import { leaseTools } from "../../../src/engine/tools/lease.js";
 import { localTools } from "../../../src/engine/tools/local.js";
+import { privateTools } from "../../../src/engine/tools/private/state.js";
 
-const own = [...keyValueTools(inMemoryKeyValueStore()), ...leaseTools(inMemoryLeaseStore())];
+const own = [
+  ["kv/get", true, "read"],
+  ["kv/list", true, "read"],
+  ["kv/set", false, "change"],
+  ["kv/delete", false, "change"],
+  ["lease/claim", false, "change"],
+  ["lease/release", false, "change"],
+  ["wait/until", true, "wait"],
+  ["wait/for", true, "wait"],
+  ["approval/request", false, "wait"],
+] as const;
 
-it.each([
-  ["kv/get", true],
-  ["kv/list", true],
-  ["kv/set", false],
-  ["kv/delete", false],
-  ["lease/claim", false],
-  ["lease/release", false],
-])("%s declares readOnly: %s", (name, readOnly) => {
-  const tool = own.find(({ contract }) => contract.name === name);
+it.each(own)("%s declares readOnly: %s", (name, readOnly) => {
+  const tool = privateTools.get(name);
   expect(tool).toBeDefined();
   expect(tool && Object.hasOwn(tool, "readOnly")).toBe(readOnly);
   if (readOnly) {
@@ -24,7 +24,7 @@ it.each([
   }
 });
 
-it("each is registered for durable runs by what it declares, and no other is", () => {
-  const declared = own.map(({ contract, readOnly }) => [contract.name, readOnly ? "read" : "change"]);
-  expect(Object.fromEntries(localTools)).toEqual(Object.fromEntries(declared));
+it("each is registered for durable runs by what it does, and no other is", () => {
+  const effects = own.map(([name, , effect]) => [name, effect]);
+  expect(Object.fromEntries(localTools)).toEqual(Object.fromEntries(effects));
 });

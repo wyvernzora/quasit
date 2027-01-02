@@ -29,11 +29,17 @@ export interface Turn {
   record: LeaseRecord;
 }
 
+interface NamedLeaseStore extends LeaseStore {
+  /** Whether a key was won and not given back, also if its lease has expired. */
+  readonly holdsAny: () => boolean;
+}
+
 /** A lease store that tells the wins of a key apart. It must be called for one turn at a time. */
-export function namedLeaseStore(turn: () => Turn): LeaseStore {
+export function namedLeaseStore(turn: () => Turn): NamedLeaseStore {
   const store = inMemoryLeaseStore(() => turn().at);
   const held = new Map<string, string>();
   return {
+    holdsAny: () => held.size > 0,
     async claim(keys, ttlSeconds, limit) {
       const won = await store.claim(keys, ttlSeconds, limit);
       const expiresAt = turn().at + ttlSeconds * 1000;

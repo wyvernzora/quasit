@@ -2,10 +2,11 @@ import { codes, type HostTool, inMemoryKeyValueStore, type JsonObject, QuasitErr
 
 import { keyValueTools } from "../key-value.js";
 import { leaseTools } from "../lease.js";
+import { testedWaits } from "../wait.js";
 
 import { type LeaseRecord, namedLeaseStore, type Turn } from "./leases.js";
 
-/** One call of a lease or key-value tool. */
+/** One call of a tool of the server's own. */
 export interface PrivateOperation {
   /** The name of the tool's contract, such as `lease/claim`. */
   readonly tool: string;
@@ -25,10 +26,11 @@ export interface PrivateToolState {
   apply(operation: PrivateOperation): Promise<PrivateOutcome>;
 }
 
-const toolsOver = (turn: () => Turn) => [
-  ...leaseTools(namedLeaseStore(turn)),
-  ...keyValueTools(inMemoryKeyValueStore(() => turn().at)),
-];
+function toolsOver(turn: () => Turn) {
+  const leases = namedLeaseStore(turn);
+  const now = () => turn().at;
+  return [...leaseTools(leases), ...keyValueTools(inMemoryKeyValueStore(now)), ...testedWaits(now, leases.holdsAny)];
+}
 
 /** What the tools are that can act on such a state, by their names. */
 export const privateTools: ReadonlyMap<string, Omit<HostTool, "execute">> = new Map(
