@@ -88,10 +88,10 @@ interface FieldProps {
   readonly onType: (text: string) => void;
 }
 
-const PinnedField = ({ item: { target, name }, text, onType }: FieldProps) => (
+const PinnedField = ({ item: { target }, text, onType }: FieldProps) => (
   <TextField
     name={"picked/" + target}
-    label={"Pinned for " + name}
+    label={"Pinned for " + target}
     original=""
     text={text}
     error={pinnedIn(text) ? undefined : "This is not a JSON object."}

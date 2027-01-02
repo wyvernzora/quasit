@@ -1,5 +1,3 @@
-import { Fragment } from "react";
-
 import { TableHeader } from "../components/ui/table.js";
 import { DraftMarkText } from "../draft/mark.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
@@ -28,21 +26,10 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
       </Cell>
       <Cell>{kindText(row.task.driver)}</Cell>
       <Cell className="break-words">{areWorkflowsRead ? startedText(row) : "Not read yet"}</Cell>
-      <Cell className="break-words">{callersText(row.callers)}</Cell>
+      <Cell className="break-words">{row.callers.join(", ") || "—"}</Cell>
       {marks && <Cell>{mark === undefined ? "—" : <DraftMarkText>{mark}</DraftMarkText>}</Cell>}
     </DataRow>
   );
-}
-
-function callersText(callers: readonly string[]) {
-  return callers.length === 0
-    ? "—"
-    : callers.map((name, index) => (
-        <Fragment key={name}>
-          {index > 0 && ", "}
-          <span title={name}>{shortName(name)}</span>
-        </Fragment>
-      ));
 }
 
 interface Props {
@@ -55,7 +42,7 @@ interface Props {
 
 /**
  * One row per task: its short name as a link to its page with its description beneath, its set as a link to the list
- * narrowed to it, its kind, who starts it, and the tasks that call it, each by its short name;
+ * narrowed to it, its kind, who starts it, and the tasks that call it;
  * and while the draft changes anything, what it makes of the task.
  */
 export function TaskTable({ rows, ...read }: Props) {

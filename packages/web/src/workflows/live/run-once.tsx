@@ -4,7 +4,6 @@ import { shortRun } from "../../runs/words.js";
 import { commandOf, startRun } from "../../saved/command.js";
 import { live } from "../../saved/members.js";
 import { settings } from "../../saved/settings.js";
-import { shortName } from "../../tasks/sets.js";
 import { sameJson } from "../../workflow/config/conflict.js";
 import { reasonsOf } from "../change/faults.js";
 import { WaitingButton } from "../change/waiting-button.js";
@@ -36,7 +35,7 @@ export async function runOnce(shown: LiveWorkflow) {
   // The server starts a workflow as it is by then, which nothing in the request can hold it to.
   const text =
     task && (await isStill(shown))
-      ? shortName(task.name) + " by hand, with " + name + "’s input. The schedule is unchanged."
+      ? task.name + " by hand, with " + name + "’s input. The schedule is unchanged."
       : name + " by hand. Its run tells which task and input it had.";
   return { kind: "now" as const, text: started + text };
 }

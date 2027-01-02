@@ -15,7 +15,6 @@ export type ContractsAnswer = ListContracts200;
 /** One box of what a task may call: a target once however many aliases bind it. */
 export interface CallNode {
   readonly target: string;
-  /** A task by its short name, a tool by its full name. */
   readonly title: string;
   readonly sub: string;
   readonly icon: IconName;

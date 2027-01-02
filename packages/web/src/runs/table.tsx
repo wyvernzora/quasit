@@ -4,7 +4,6 @@ import { TableHeader } from "../components/ui/table.js";
 import { cn } from "../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
 import { runHash, taskHash } from "../routes/hashes.js";
-import { shortName } from "../tasks/sets.js";
 import { TextLink } from "../controls/text-link.js";
 
 import { notKnown, shortRun, startedBy, startText, tookText, type Words } from "./words.js";
@@ -23,11 +22,7 @@ const columns = [
 const wordsText = ({ text, href }: Words) => (href === undefined ? text : <TextLink href={href}>{text}</TextLink>);
 
 /** By the ID of the task, which it keeps when it is renamed. */
-const taskLink = (task: string, taskId = task) => (
-  <TextLink href={taskHash(taskId)} title={task}>
-    {shortName(task)}
-  </TextLink>
-);
+const taskLink = (task: string, taskId = task) => <TextLink href={taskHash(taskId)}>{task}</TextLink>;
 
 function runRow(run: SavedRun, now: number) {
   return (

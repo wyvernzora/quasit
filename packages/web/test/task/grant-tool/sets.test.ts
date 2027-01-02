@@ -9,7 +9,6 @@ const item = (target: string, origin: Origin): Offered => ({
   target,
   origin,
   title: target,
-  name: target,
   line: "",
   writes: false,
 });

@@ -1,4 +1,4 @@
-import { namesApart, shortName } from "../../tasks/sets.js";
+import { shortName } from "../../tasks/sets.js";
 
 import type { Offered } from "./offered.js";
 
@@ -14,13 +14,13 @@ function freeAlias(base: string, taken: ReadonlySet<string>) {
   return alias;
 }
 
-type Named = Pick<Offered, "name" | "target">;
+type Named = Pick<Offered, "target">;
 
 /**
  * An alias for each target that was picked, for a task that has the aliases `held`: its last segment in the characters
  * that an alias may have. One that is taken, or reserved for a prompt task's answer, gets a number.
  */
-export function newAliases(picked: readonly Pick<Offered, "target">[], held: readonly string[]) {
+export function newAliases(picked: readonly Named[], held: readonly string[]) {
   const taken = new Set(["submit_response", ...held]);
   return picked.map(({ target }) => {
     const alias = freeAlias(shortName(target).replace(/[^a-zA-Z0-9_-]/gu, "-"), taken);
@@ -31,13 +31,7 @@ export function newAliases(picked: readonly Pick<Offered, "target">[], held: rea
 
 export const grantLabel = (count: number) => (count > 1 ? "Grant " + String(count) + " in draft" : "Grant in draft");
 
-/** What was picked by the names on the cards, in the order picked, in full where two are alike. */
-export const namesText = (picked: readonly Named[]) =>
-  namesApart(
-    picked,
-    ({ name }) => name,
-    ({ target }) => target,
-  ).join(", ");
+const namesText = (picked: readonly Named[]) => picked.map(({ target }) => target).join(", ");
 
 /** The footer's line: how many were picked and which, in the order picked. */
 export const pickedText = (picked: readonly Named[]) =>

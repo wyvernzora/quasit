@@ -9,7 +9,6 @@ import { errorsOf } from "../../draft/findings.js";
 import { pinnedIn, pinnedText } from "../../draft/task-values.js";
 import { BoxColumn } from "../../overview/column.js";
 import { workspace } from "../../saved/workspace.js";
-import { shortName } from "../../tasks/sets.js";
 import { CallBox } from "../../workflow/nodes.js";
 import { rowsFor, TextField } from "../fields/text-field.js";
 import { toolList } from "../grant-tool/tools.js";
@@ -29,7 +28,7 @@ export function MayCallColumn({ view }: { readonly view: TaskView }) {
     session.edit({ tools: values.tools.filter(each => each.alias !== tool.alias) });
     void session.save().then(isSaved => {
       if (isSaved) {
-        say(removedText(name, shortName(row.task.name)), "draft");
+        say(removedText(name, row.task.name), "draft");
       }
     });
     // The control is gone, and the focus with it.

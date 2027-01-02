@@ -34,7 +34,7 @@ test("a grant says what it leads to, and whether it writes once the tools were r
   ];
   expect(lines(known)).toEqual([
     ...[
-      ["find", "Prompt task"],
+      ["a/find", "Prompt task"],
       ["kv/get", "Built in, Pinned: namespace"],
       ["crm/find", "crm, as look"],
     ],
@@ -50,5 +50,5 @@ test("a grant says what it leads to, and whether it writes once the tools were r
 
 test("a grant is named by its target, with its alias where another grant has the same name", () => {
   const twice = [tool("one", "kv/get", { kind: "builtin", id: "b1" }), ...granted.slice(0, 2)];
-  expect(grantsOf(twice, known).map(({ name }) => name)).toEqual(["kv/get as one", "find", "kv/get as get"]);
+  expect(grantsOf(twice, known).map(({ name }) => name)).toEqual(["kv/get as one", "a/find", "kv/get as get"]);
 });

@@ -16,7 +16,7 @@ export function callKind(call: Call): IconName {
   return call.driver === "host" ? "cube" : "conn";
 }
 
-/** A call's target as the run page names it: a task by its last segment, a tool by its whole name. */
+/** A call's target in short: a task without its set, a tool by its whole name. */
 export const callName = (call: Call) => (call.task ? shortName(call.name) : call.name);
 
 /** The connection a tool call went to: its name's first segment. */

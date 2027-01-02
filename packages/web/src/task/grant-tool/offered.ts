@@ -24,8 +24,6 @@ export interface Offered {
   readonly origin: Origin;
   /** Its name under its set. */
   readonly title: string;
-  /** Its name beside those of other sets, as the box of its grant has it. */
-  readonly name: string;
   readonly line: string;
   readonly writes: boolean;
   readonly off?: "Already granted" | "Already calls it" | "Would call itself";
@@ -38,7 +36,7 @@ export function taskOffered(task: SavedTask): Offered {
   const link = linkToTask(task);
   return {
     ...{ id: targetKey(link), link, target: name, origin: { set: setOf(name) } },
-    ...{ title: shortName(name), name: shortName(name), line: kindText(driver) + " task", writes: false },
+    ...{ title: shortName(name), line: kindText(driver) + " task", writes: false },
   };
 }
 
@@ -51,7 +49,7 @@ function toolOffered(named: NamedTool): Offered {
   const link = { spelling: name, target };
   const writes = !tool.readOnly;
   const verb = writes ? "Writes" : "Reads";
-  const common = { id: targetKey(link), link, target: name, name, writes };
+  const common = { id: targetKey(link), link, target: name, writes };
   if (target.kind === "builtin") {
     const namespaced = isNamespaced(named) && { namespaced: true as const };
     return { ...common, origin: { builtIn: true }, title: name, line: verb + ", built in", ...namespaced };

@@ -1,10 +1,9 @@
 import { cut } from "../../overview/bindings.js";
-import { shortName } from "../../tasks/sets.js";
 
 /** The callers by name, past as many as the overview shows cut to those and how many more there are. */
 function callersText(callers: readonly string[]) {
   const { shown, hidden } = cut(callers, false);
-  return shown.map(shortName).join(", ") + (hidden > 0 ? " and " + String(hidden) + " more" : "");
+  return shown.join(", ") + (hidden > 0 ? " and " + String(hidden) + " more" : "");
 }
 
 /** Who passes the task its input: the tasks that call it, or, when none does, where else it comes from. */

@@ -22,7 +22,11 @@ async function runBy(answer: () => Response, stored = nightly) {
 }
 
 test.each([
-  ["as it was shown", nightly, "Started 01234567 of report by hand, with nightly’s input. The schedule is unchanged."],
+  [
+    "as it was shown",
+    nightly,
+    "Started 01234567 of billing/report by hand, with nightly’s input. The schedule is unchanged.",
+  ],
   [
     "changed since",
     workflowOf({ taskId: "other" }),

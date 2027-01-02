@@ -3,15 +3,6 @@ import type { Usage } from "./entries.js";
 /** A task's name without its set. */
 export const shortName = (name: string) => name.slice(name.lastIndexOf("/") + 1);
 
-/** The name of each of `items`: its `short` one, or its `full` one where another of them has the same short one. */
-export function namesApart<T>(items: readonly T[], short: (item: T) => string, full: (item: T) => string) {
-  const names = items.map(short);
-  return items.map((item, index) => {
-    const name = short(item);
-    return names.indexOf(name) === index && names.lastIndexOf(name) === index ? name : full(item);
-  });
-}
-
 /** The set that a task's name has, or "" for the default set. */
 export const setOf = (name: string) => name.slice(0, Math.max(name.lastIndexOf("/"), 0));
 

@@ -48,14 +48,14 @@ const offered = (...granted: EditedTool["link"][]) =>
   offeredTo("a", granted.map(grantOf), linked, namedTools(list, linked));
 
 test("every other task is offered, then every tool", () => {
-  expect(offered().map(({ target, title, name, line, writes }) => [target, title, name, line, writes])).toEqual([
-    ["ops/b", "b", "b", "Prompt task", false],
-    ["ops/caller", "caller", "caller", "TypeScript task", false],
-    ["top", "top", "top", "TypeScript task", false],
-    ["kv/get", "kv/get", "kv/get", "Reads, built in", false],
-    ["lease/claim", "lease/claim", "lease/claim", "Writes, built in", true],
-    ["crm/find", "find", "crm/find", "Reads", false],
-    ["crm/set.one", "set.one", "crm/set.one", "Writes", true],
+  expect(offered().map(({ target, title, line, writes }) => [target, title, line, writes])).toEqual([
+    ["ops/b", "b", "Prompt task", false],
+    ["ops/caller", "caller", "TypeScript task", false],
+    ["top", "top", "TypeScript task", false],
+    ["kv/get", "kv/get", "Reads, built in", false],
+    ["lease/claim", "lease/claim", "Writes, built in", true],
+    ["crm/find", "find", "Reads", false],
+    ["crm/set.one", "set.one", "Writes", true],
   ]);
   expect(offered().map(({ origin }) => origin)).toEqual([
     ...[{ set: "ops" }, { set: "ops" }, { set: "" }, { builtIn: true }, { builtIn: true }],

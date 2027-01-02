@@ -1,6 +1,6 @@
 import type { RunSelection } from "@quasit/api/internal";
 
-import { callName, failureText } from "../trace/call-facts.js";
+import { failureText } from "../trace/call-facts.js";
 import { JsonBlock, Part } from "../code/blocks.js";
 import { Icon } from "../controls/icon.js";
 import { Panel } from "../controls/panel.js";
@@ -60,8 +60,8 @@ export function CallPanel({ runId, selection, call, root }: Props) {
   return (
     <Panel role="region" aria-labelledby="call-title" className="gap-3">
       <div className="flex flex-wrap items-center gap-2.5">
-        <h2 id="call-title" className="font-mono text-[12.5px] font-bold" title={call.name}>
-          {callName(call)}
+        <h2 id="call-title" className="font-mono text-[12.5px] font-bold">
+          {call.name}
         </h2>
         <RunStatus status={call.status} />
       </div>

@@ -35,8 +35,8 @@ export const savedText = (name: string) => "Saved " + name + ". Applied at once.
 export const deletedText = (name: string) => "Deleted connection " + name + ". Applied at once.";
 
 /**
- * Why a connection cannot be deleted: the published tasks that call its tools, by their short names in alphabetical
- * order joined by commas.
+ * Why a connection cannot be deleted: the published tasks that call its tools, by name in alphabetical order joined by
+ * commas.
  */
 export function boundText(name: string, tasks: readonly string[]) {
   const sorted = [...tasks].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));

@@ -2,7 +2,6 @@ import type { Trigger } from "@quasit/api";
 
 import { count } from "../runs/metrics.js";
 import { startedText } from "../runs/words.js";
-import { shortName } from "../tasks/sets.js";
 
 /** The units the design writes an interval in, largest first: its id, its name in the unit select, and its seconds. */
 export const units = [
@@ -37,7 +36,7 @@ export const lastRunText = (at: number, now: number) => startedText(at, now).rep
 /** A trigger in words: what a poll does in a sentence, or a schedule's expression and its zone, UTC when it names none. */
 export type TriggerWords = { readonly text: string } | { readonly cron: string; readonly zone: string };
 
-/** How the workflows list says a trigger: "polls claim-tickets every 60 s", or a schedule's expression and zone. */
+/** How the workflows list says a trigger: "polls support/claim-tickets every 60 s", or a schedule's expression and zone. */
 export function triggerWords({ source, every, with: settings }: Trigger): TriggerWords {
   if (source === "schedule") {
     const { cron, timezone } = settings ?? {};
@@ -46,7 +45,7 @@ export function triggerWords({ source, every, with: settings }: Trigger): Trigge
       zone: typeof timezone === "string" && timezone !== "" ? timezone : "UTC",
     };
   }
-  return { text: "polls " + shortName(source) + (every === undefined ? "" : " every " + everyText(every)) };
+  return { text: "polls " + source + (every === undefined ? "" : " every " + everyText(every)) };
 }
 
 /** The same words as one line of plain text, for a sentence such as a toast. */

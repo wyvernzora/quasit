@@ -29,7 +29,7 @@ export function WorkflowCode({ workflow, workflows, task }: Props) {
       {codeBar(shortName(task.name) + "/" + file, task.name)}
       <div className={cn("flex items-center gap-2 px-3.5 py-2", others.length > 0 ? "bg-warn-fill" : "bg-secondary")}>
         <Icon name="info" />
-        {othersText(others, shortName(task.name))}
+        {othersText(others, task.name)}
       </div>
       <CodeLines lines={task.source.split("\n")} path={file} />
     </Panel>

@@ -8,10 +8,10 @@ import { SaveTold } from "../../workflows/change/save-told.js";
 import {
   doesText,
   type EditedWorkflow,
-  fullTaskName,
   type LiveTasks,
   type LiveWorkflow,
   producerWords,
+  taskName,
 } from "../../workflows/live/entries.js";
 import { wordsText } from "../../workflows/words.js";
 
@@ -118,8 +118,8 @@ export const wordsOf = ({ name, set, taskId, producer, input }: EditedWorkflow, 
   [
     ["Name", name],
     ["Set", setText(set ?? "")],
-    ["Task it starts", fullTaskName(taskId, tasks)],
-    ["Trigger", wordsText(producerWords(producer, tasks, fullTaskName))],
+    ["Task it starts", taskName(taskId, tasks)],
+    ["Trigger", wordsText(producerWords(producer, tasks))],
     ["Poll settings", producer.kind === "poll" ? JSON.stringify(producer.settings ?? {}) : ""],
     ["Fixed input", JSON.stringify(input)],
   ] as const;

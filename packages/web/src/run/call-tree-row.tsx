@@ -1,4 +1,4 @@
-import { callKind, callName, outcomeLine } from "../trace/call-facts.js";
+import { callKind, outcomeLine } from "../trace/call-facts.js";
 import { callTime, timingBar } from "../trace/timing.js";
 import { cn } from "../components/ui/utils.js";
 import { Icon } from "../controls/icon.js";
@@ -33,9 +33,7 @@ function headLine(call: Call, look: ReturnType<typeof statusLook>, now: number) 
     <span className="flex items-center gap-2">
       <Icon name={look.icon} className={look.tone} />
       <Icon name={callKind(call)} className="text-muted-foreground" />
-      <span className="font-mono text-[12.5px] font-semibold" title={call.name}>
-        {callName(call)}
-      </span>
+      <span className="font-mono text-[12.5px] font-semibold">{call.name}</span>
       {call.uncertainEffect && <UncertainChip />}
       <span className={cn("text-[12.5px] font-semibold", look.tone)}>{look.word}</span>
       <span className="flex-1" />

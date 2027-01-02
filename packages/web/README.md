@@ -300,7 +300,7 @@ address. A name or an ID that is not live any more stays among the choices while
 chosen.
 
 **Recent runs, newest first** is a table of each run's status as an icon and a word, its ID as the
-first eight characters linking to its page with the full ID as the tooltip, the task's last segment
+first eight characters linking to its page with the full ID as the tooltip, the task's name
 linking to its page, who started it, when it got its turn ("Today 09:13:58", "Yesterday …",
 "24 Dec 07:00:00", or "Queued today …" for one that has not, or never did, or was cancelled, of which
 it is not kept), and how long it took from then ("… so far" while it goes on, a dash for a run of
@@ -342,8 +342,8 @@ can tell whether it was carried out the page says that, with **Ask again** and *
 stop of which the answer was lost, that the run is not there tells nothing of the stop.
 
 **Calls, in the order they ran** is a tree of the calls nested by caller: each row shows the status,
-what the call targets (a model, a task, a built-in tool or a connection's tool), the name (a task by
-its last segment, a tool by its full name), a chip if it is not known whether the call changed
+what the call targets (a model, a task, a built-in tool or a connection's tool), the full name
+of the task or the tool, a chip if it is not known whether the call changed
 something, the status word, how long it took, the output in brief or how it failed, and a bar of when
 it ran in the run. When a tool answered is not recorded, so its row has no duration. The tree is one
 tab stop: Up, Down, Home and End move and select. Under it a line says why the calls are not all that
@@ -367,9 +367,8 @@ conversation once, with its last answer.
 The workflows screen, `#workflows`, lists the workflows of the live settings by their names, from
 `GET /v2/settings` with the published tasks, beside the same **Sets** panel as that of the [tasks](#tasks).
 `#workflows?set=<set>` narrows it to one set. With none a note says so. Each has a row: its switch, its
-name linking to its page, the last segment of its task's name linking to the task, with the whole name as
-its tooltip, the trigger in words
-("polls claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
+name linking to its page, its task's name linking to the task, the trigger in words
+("polls support/claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time
 of its newest run ("Not yet" without one), and **Run once now** where a schedule starts it. A dash
 stands for what could not be read, or is not read yet. The newest runs are read again every three
 seconds while the screen is shown. What keeps a workflow from running, and when it next runs, are not
@@ -431,7 +430,8 @@ so under it the screen says that the tasks could not be read.
 one named `<task>` is in the default set, which the console calls **Default**. A set holds no other set. The
 panel lists **All tasks**, then the sets by name, then **Default**, each with how many tasks are in it, and none
 that is empty. Choosing one narrows the table, and is part of the address as `#tasks?set=<set>`, without a
-name for the default set. **Show** narrows further: to the tasks that a workflow starts or
+name for the default set. In the list, on its own page and with its files a task is called by its name
+without the set. The other screens call it by the whole name, except the test panel. **Show** narrows further: to the tasks that a workflow starts or
 polls, those that another task calls, or the unused ones. The task that is told about failures is never
 unused. Until the workflows are read, neither those that one starts nor the unused ones can be told, and
 the screen says so.
@@ -507,7 +507,7 @@ then **Start a test from this run** opens the Code tab without a test panel.
 The connections screen, `#connections`, lists the connections of the live settings by name: the kind (MCP,
 HTTP, or the driver's own name), the URL, the secret it sends by name with "Set" or, in amber, "Not set
 on the server" or "Cannot be read", its state, how many tools it lists, and the live tasks that call one
-of them by their last segment ("Nothing yet" for none).
+of them by name ("Nothing yet" for none).
 
 The tools come from `GET /v2/tools`, which asks each connection as it is called. They are asked for when
 the screen or a page of it is opened and once other settings are live or other connections installed, again

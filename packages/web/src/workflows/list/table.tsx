@@ -7,11 +7,10 @@ import { live } from "../../saved/members.js";
 import { LastRun, TriggerText } from "../cells.js";
 import { useIsChanging } from "../change/entry.js";
 import { NotKnown } from "../change/not-known.js";
-import { fullTaskName, type LiveTasks, type LiveWorkflow, producerWords, taskName } from "../live/entries.js";
+import { type LiveTasks, type LiveWorkflow, producerWords, taskName } from "../live/entries.js";
 import type { NewestRun } from "../live/newest.js";
 import { runAction, RunOnceButton } from "../live/run-once.js";
 import { switchAction } from "../live/switch.js";
-import { wordsText } from "../words.js";
 
 export interface TableProps {
   readonly workflows: readonly LiveWorkflow[];
@@ -66,11 +65,9 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<TableProps, "workflows"
         <Unsettled workflow={workflow} isAsked={askedId === workflowId} />
       </Cell>
       <Cell>
-        <TextLink href={taskHash(taskId)} title={fullTaskName(taskId, tasks)}>
-          {taskName(taskId, tasks)}
-        </TextLink>
+        <TextLink href={taskHash(taskId)}>{taskName(taskId, tasks)}</TextLink>
       </Cell>
-      <Cell title={wordsText(producerWords(producer, tasks, fullTaskName))}>
+      <Cell>
         <TriggerText words={producerWords(producer, tasks)} />
       </Cell>
       <Cell>

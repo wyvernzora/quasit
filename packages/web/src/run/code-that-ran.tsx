@@ -2,7 +2,6 @@ import type { RunSelection, SavedTask } from "@quasit/api/internal";
 
 import { CodeBlock, Part } from "../code/blocks.js";
 import { ReadFailure } from "../controls/read-failure.js";
-import { callName } from "../trace/call-facts.js";
 import type { Call } from "../trace/call-tree.js";
 
 import { toolLabel, toolSignature } from "./call-code.js";
@@ -33,7 +32,7 @@ export function CodeThatRan({ runId, selection, call }: Props) {
   }
   const taskId = taskIdOf(selection, call);
   return (
-    <Part title={<Title text={callName(call)} />}>
+    <Part title={<Title text={call.name} />}>
       {taskId === undefined ? (
         <p className="text-muted-foreground">{untoldCode(selection)}</p>
       ) : (

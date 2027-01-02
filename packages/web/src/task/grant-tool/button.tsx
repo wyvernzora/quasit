@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 
 import { useSay } from "../../controls/toast.js";
-import { shortName } from "../../tasks/sets.js";
 import type { TaskView } from "../view.js";
 
 import { grantedText } from "./grant.js";
@@ -36,7 +35,7 @@ export function GrantTool({ view, open, onOpen }: Props) {
             session.edit({ tools: [...values.tools, ...tools] });
             void session.save().then(isSaved => {
               if (isSaved) {
-                say(grantedText(picked, shortName(row.task.name)), "draft");
+                say(grantedText(picked, row.task.name), "draft");
               }
             });
           }}

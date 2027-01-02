@@ -7,7 +7,6 @@ import { ReadFailure } from "../controls/read-failure.js";
 import { useSay } from "../controls/toast.js";
 import { settings } from "../saved/settings.js";
 import { workspace } from "../saved/workspace.js";
-import { shortName } from "../tasks/sets.js";
 
 import type { ChangedRow } from "./changed-tasks.js";
 import { publish } from "./flight/publish.js";
@@ -28,7 +27,7 @@ interface Props {
 
 /** The message that a publication starts with: the task that it updates, or how many. */
 const messagePrefill = ([first, ...others]: readonly ChangedRow[]) =>
-  "Update " + (first && others.length === 0 ? shortName(first.name) : String(others.length + 1) + " tasks");
+  "Update " + (first && others.length === 0 ? first.name : String(others.length + 1) + " tasks");
 
 /**
  * The Publish panel, in a draft's dashed violet: which workflows a publish reaches, that the draft was saved again since,

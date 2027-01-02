@@ -22,7 +22,6 @@ export function CallBox({ node, line }: CallProps) {
     <Box
       icon={node.icon}
       title={node.title}
-      hint={node.target + ", " + line}
       sub={line}
       warns={node.writes === true}
       bad={node.broken === true}

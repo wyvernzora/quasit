@@ -8,14 +8,14 @@ export const workflowsOf = (taskId: string, workflows: readonly LiveWorkflow[]):
 
 /**
  * What the tab says when no workflow starts the task: every other use of it, as its overview counts them, the tasks
- * that call it by short name, the workflows that poll it and the failure settings that tell it, or that nothing does.
+ * that call it, the workflows that poll it and the failure settings that tell it, or that nothing does.
  */
 export function noWorkflowNote(
   name: string,
   { callers, pollers, told }: Pick<TaskRow, "callers" | "pollers" | "told">,
 ) {
   const uses = [
-    callers.length > 0 && "It is called by " + callers.map(shortName).join(", ") + ".",
+    callers.length > 0 && "It is called by " + callers.join(", ") + ".",
     pollers.length > 0 && "It is polled by " + pollers.map(({ workflow }) => workflow.name).join(", ") + ".",
     told && "It is told about failures.",
   ].filter(use => use !== false);

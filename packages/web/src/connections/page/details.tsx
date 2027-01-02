@@ -19,7 +19,7 @@ function Detail({ term, children }: { readonly term: string; readonly children: 
 interface Props {
   readonly connection: LiveConnection;
   readonly now: LiveSettings;
-  /** The tasks that bind its tools by their short names, once read. */
+  /** The tasks that bind its tools by name, once read. */
   readonly bound: readonly string[] | undefined;
 }
 

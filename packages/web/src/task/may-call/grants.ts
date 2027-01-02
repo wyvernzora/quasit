@@ -4,13 +4,13 @@ import type { EditedTool } from "../../draft/task-values.js";
 import { calledText, type TaskEntry } from "../../tasks/entries.js";
 import type { CallNode } from "../../tasks/may-call.js";
 import { type Linked, targetName } from "../../tasks/saved.js";
-import { namesApart, shortName } from "../../tasks/sets.js";
+import { shortName } from "../../tasks/sets.js";
 
 /** One grant of a task: what it calls, and the line under its name. */
 export interface Grant {
   readonly tool: EditedTool;
   readonly node: CallNode;
-  /** The title of its box, with the alias where another box has the same title. */
+  /** What it leads to, with the alias where another grant leads there too. */
   readonly name: string;
   readonly line: string;
 }
@@ -60,9 +60,7 @@ function nodeOf(tool: EditedTool, known: Known): CallNode {
     return { ...node, ...connectionNode(tool, verb, known) };
   }
   const task = known.linked.tasks.has(id) && known.entries.find(({ name }) => name === target);
-  return task
-    ? { target, title: shortName(target), sub: calledText(task), icon: "task", task: target }
-    : { ...node, ...missing };
+  return task ? { target, title: target, sub: calledText(task), icon: "task", task: target } : { ...node, ...missing };
 }
 
 /**
@@ -80,10 +78,9 @@ export function grantsOf(tools: readonly EditedTool[], known: Known): Grant[] {
     ];
     return { tool, node, line: line.filter(Boolean).join(", ") };
   });
-  const names = namesApart(
-    grants,
-    ({ node }) => node.title,
-    ({ node, tool }) => node.title + " as " + tool.alias,
-  );
-  return grants.map((grant, index) => ({ ...grant, name: names[index] ?? grant.node.title }));
+  return grants.map(grant => {
+    const { title } = grant.node;
+    const isAlone = grants.filter(({ node }) => node.title === title).length === 1;
+    return { ...grant, name: isAlone ? title : title + " as " + grant.tool.alias };
+  });
 }
