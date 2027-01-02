@@ -3,11 +3,9 @@ import { type Dispatch, type SetStateAction, useState } from "react";
 import type { RunAnswer } from "../../api/client.js";
 import { ReadFailure } from "../../controls/read-failure.js";
 import { useSay } from "../../controls/toast.js";
-import type { TaskEntry } from "../../tasks/entries.js";
 
 import { RunWatch, type WatchFailure } from "./run-watch.js";
 import { TestCompare } from "./compare/view.js";
-import { SaveTests } from "./save/view.js";
 import { endText } from "./outcome.js";
 import { resultButtons } from "./result-buttons.js";
 import { TestResultView } from "./result-view.js";
@@ -21,7 +19,6 @@ const listed = <T,>(held: ReadonlyMap<string, T>, tests: readonly TestResult[]) 
 const told = new Set<string>();
 
 interface Props {
-  readonly task: TaskEntry;
   /** The tests of the task, newest first. */
   readonly tests: readonly TestResult[];
   readonly shown: boolean;
@@ -29,11 +26,10 @@ interface Props {
 
 /**
  * The tests run since the page was loaded, a button each with its status, the newest selected, and the calls of the
- * selected one, or why its run could not be read, with a button that reads it again, two of them compared, and a
- * button that saves those as cases. A toast tells when each ends, with the run it was recorded as and the calls it
+ * selected one, or why its run could not be read, with a button that reads it again, and two of them compared. A toast tells when each ends, with the run it was recorded as and the calls it
  * made for real. Only the runs of the tests listed are held.
  */
-export function TestResults({ task, tests, shown }: Props) {
+export function TestResults({ tests, shown }: Props) {
   const say = useSay();
   const [answers, setAnswers] = useState<ReadonlyMap<string, RunAnswer>>(new Map());
   const [failures, setFailures] = useState<ReadonlyMap<string, WatchFailure>>(new Map());
@@ -58,7 +54,6 @@ export function TestResults({ task, tests, shown }: Props) {
         <TestResultView key={selected.runId} test={selected} answer={answers.get(selected.runId)} />
       )}
       {tests.length > 1 && <TestCompare {...{ tests, answers, failures, pair, setPair }} />}
-      <SaveTests key={tests[0]?.n} {...{ task, tests, answers }} compared={pair} />
     </section>
   );
 }
