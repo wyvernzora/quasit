@@ -26,6 +26,7 @@ import { builtins, contextsOf } from "./context.js";
 import { InstalledContracts } from "./contracts.js";
 import { openSessions, storedInstallation } from "./database.js";
 import { keepPolling } from "./polling.js";
+import { keepProviding } from "./providers.js";
 import { allowed, sealedSessions } from "./services.js";
 import { ownTools } from "./tools.js";
 import { safeCode } from "./upkeep.js";
@@ -103,6 +104,10 @@ export async function openStored(opening: Opening) {
   );
   const inference = await part(opening, "inference", "The inference driver could not be opened", () =>
     given.inference(inferenceOptions(live.openedWith.server.maxSessions ?? undefined)),
+  );
+  // Before any run is taken up, which would fail without its model.
+  await part(opening, "providers", "The model providers could not be read", () =>
+    keepProviding({ reads: { decide, secretsOf }, inference, log: config.log }),
   );
   return { stores, sessions, sealed, installationId, live, inference };
 }

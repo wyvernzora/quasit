@@ -4,7 +4,7 @@ import type { InferenceDriver, InferenceDriverOptions } from "@quasit/driver-inf
 import type { Signal } from "./signals.js";
 
 /** What the server reads from, and changes on, an inference driver that has them. */
-type InferenceControls = Pick<InferenceDriver, "stats" | "setMaxSessions">;
+type InferenceControls = Pick<InferenceDriver, "stats" | "setMaxSessions" | "setProviders">;
 
 /** What the `serve` command takes from the process that it runs in. */
 export interface ServeHost {
@@ -21,7 +21,8 @@ export interface ServeHost {
   /**
    * Opens the inference driver once, for every model a task may name, with the cap on sessions of the live settings.
    * The server closes it. When the driver has `stats`, as the inference driver does, `/metrics` reads it at each scrape,
-   * and when it has `setMaxSessions` each cap the settings apply later is given to it.
+   * and when it has `setMaxSessions` each cap the settings apply later is given to it, as the providers of the settings
+   * are with their keys when it has `setProviders`.
    */
   readonly inference: (options: InferenceDriverOptions) => Promise<TaskDriver & Partial<InferenceControls>>;
   /** `process` in production. The first signal drains, a second cancels what is still running. */

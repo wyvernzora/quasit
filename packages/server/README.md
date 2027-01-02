@@ -41,8 +41,8 @@ quasit serve --health-port 8080 --api-port 8081
 Three keys are derived from the one in the variable, by HKDF (RFC 5869) with SHA-256, no salt and a name for each use:
 `quasit secrets 1` seals the values of secrets, `quasit receipts 1` authenticates commands and `quasit runs 1` seals what
 runs are given, do and answer. The server does not notice at its start that a database was written with another key. It
-says `ready`, and then `connection not built` with `secret_unreadable` for each connection with a secret. A run of the
-other key that had not ended **fails for good** with `record_unreadable`, and one that had ended is answered
+says `ready`, and `connection not built` or `provider not given` with `secret_unreadable` for each connection or model
+provider with a secret. A run of the other key that had not ended **fails for good** with `record_unreadable`, and one that had ended is answered
 `500` with `damaged_run`. Start with `--hold` after a change of the variable: no run is taken up then, and those
 lines and answers tell whether the key is the right one.
 
@@ -189,7 +189,8 @@ docker exec quasit node -e 'fetch("http://127.0.0.1:8081/v2/runs").then(r => r.t
 ```
 
 Set the [secrets](#secrets) that the connections name through the page or the API once the server runs. Pass a
-provider's API key, such as `OPENAI_API_KEY`, with `--env` or `--env-file`. `QUASIT_AUTH_PATH`
+provider's API key, such as `OPENAI_API_KEY`, with `--env` or `--env-file`, or [give it by the
+settings](#model-providers-with-a-key). `QUASIT_AUTH_PATH`
 is set to `/credentials/auth.json`. For OpenAI Codex one can [sign in on the web page](#sign-in-to-a-provider).
 The other way is to sign in on a host as the [driver describes](../driver-inference/README.md#openai-codex-oauth)
 and to copy the file into the volume, where it belongs to `node` with mode `0600`:
@@ -705,6 +706,7 @@ itself. Whoever calls it serves `api`, and stops to do so before `close`.
 3. The tables that are missing are created. An installation is made only in an empty database: records without a head
    fail the opening. `owner_generation` is raised, which tells what an earlier server left from what this one does.
 4. What is live is read, and the connections are opened, and the inference driver with the saved limit of its sessions.
+   It is given the [providers with their keys](#model-providers-with-a-key).
 5. The one checker, and the checks of drafts and of selections. Who needs the checker waits for the one before.
 6. The [runs](#how-a-run-of-saved-tasks-is-carried-out), since a run that is taken up needs all of the above. None
    begins before the opening has succeeded.
@@ -731,6 +733,9 @@ Once it has told them, the live code is checked again. So neither a tool server 
 nor the claims of a server that died keep anything refused. A check with any other answer is not made again before the
 next change, and a connection that could not be built or whose secret has no value is not asked.
 
+The model providers are given apart from that look, so that no slow tool server holds a key back. If what is live cannot
+be read or the driver fails, that is tried again after the same pauses.
+
 Whoever is let in may see each run that was admitted and that is not about to be deleted. An ID without a run is
 answered as such a one is. A conversation is told if the run was admitted with it and the live settings still allow it.
 
@@ -739,6 +744,8 @@ Besides the lines that the sections of its parts name, the log has these:
 | Line in the log            | When                                                                                           |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `connection not built`     | The connection named by `connectionId` cannot be used. Its `code` is that of the settings API. |
+| `provider not given`       | The model provider named by `providerId` cannot be used. `provider_refused` is for its ID.     |
+| `providers not given`      | What is live could not be read, or the driver failed. It is told once, and tried again.        |
 | `tools not listed`         | That connection did not tell its tools, for its `reason` in `GET /v2/tools`, here the `code`.  |
 | `live task refused`        | The live code was checked again and may not run. `taskId` names the task if one is at fault.   |
 | `live tasks not checked`   | What is live could not be read or checked, four times in a row.                                |
@@ -1089,19 +1096,20 @@ what occupies the automation. A run that waits for a gate that [may never open](
 
 ## Changes of the settings of saved tasks
 
-The settings of saved tasks are the automations, the connections and the rules for every run. They are stored as one
+The settings of saved tasks are the automations, the connections, the model providers with a key and the rules for every run. They are stored as one
 version that never changes, and an activation makes one version live together with a snapshot of the tasks.
 `src/saved/activate/` changes them: `acceptOperation` reads a request, and `operate` carries it out. Only the
 [operations on saved tasks](#api-of-saved-tasks-and-cases) call them.
 
 A request has up to 200 changes, each of another thing, and names the activation that its sender saw:
 
-| Change                                                  | What it does                                                          |
-| ------------------------------------------------------- | --------------------------------------------------------------------- |
-| `setAutomation`, `switchAutomation`, `removeAutomation` | Writes all of an automation, switches it on or off, or takes it out.  |
-| `setConnection`, `removeConnection`                     | Writes all of a connection with its account and tools, or removes it. |
-| `setSecret`, `deleteSecret`                             | Gives a secret a new value and says whose it is, or deletes it.       |
-| `setServer`                                             | Writes the limits, what is kept, the sessions and the failure task.   |
+| Change                                                  | What it does                                                                  |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `setAutomation`, `switchAutomation`, `removeAutomation` | Writes all of an automation, switches it on or off, or takes it out.          |
+| `setConnection`, `removeConnection`                     | Writes all of a connection with its account and tools, or removes it.         |
+| `setProvider`, `removeProvider`                         | Writes all of a [model provider](#model-providers-with-a-key), or removes it. |
+| `setSecret`, `deleteSecret`                             | Gives a secret a new value and says whose it is, or deletes it.               |
+| `setServer`                                             | Writes the limits, what is kept, the sessions and the failure task.           |
 
 The `setId` of an automation is that of one of the [sets](#saved-tasks-and-cases), which tasks are in too, and it is in
 the default set without one. One that is not there is rejected as `automation_set`. Nothing that an automation does goes
@@ -1122,10 +1130,40 @@ values of its secrets by a keyed digest.
   else is in the request.
 
 An account is the operator's own name for whose credential a secret is. It can only be given with the value. So can
-another scheme, host or port that the value is sent to. A connection whose account is `null` may not be used. Another
+another scheme, host or port that the value is sent to, be it by a connection or a provider. One whose account is `null`
+may not be used. Another
 account is another access, and a new value of the same account is none. A connection is not asked for its tools while
 only a proposal leads it where it does. So to move one that an enabled automation uses, switch the automation off, move
 the connection, and switch the automation on again.
+
+### Model providers with a key
+
+`setProvider` gives the server a provider of models with a key. Tasks name its models by its `providerId`, as in
+`litellm/team/gpt-x`, so a provider of another ID is another provider.
+
+- **One that the server knows** has `address: null` and no `models`. It is `openai`, `anthropic`, `google`,
+  `openrouter`, `mistral`, `groq`, `deepseek` or `xai`. Its key wins over one in the environment, which is used again
+  once the provider is removed.
+- **One of your own** has an `address` at which the chat completions of OpenAI are spoken, and lists its `models` with
+  their sizes. Its ID can be none that the inference driver uses. It is sent its own key alone. With `http:` the key
+  crosses the network in the clear.
+
+The key comes by `setSecret` in the same request and is kept as [any secret](#secrets). A stored one is used only for the
+same account at the same scheme, host and port, or by the same provider that the server knows. For anything else the
+change is rejected as `secret_required`, also where a connection takes up the secret of a provider or the other way round.
+
+There can be 50 providers with 200 models each. A server of a release before there were providers cannot read settings
+that have one, so remove them before you go back, and let the runs end that were admitted until then. Such a server
+refuses one that still waits, whatever it asks, and does not show the conversations of those that ended.
+
+The [inference driver](../driver-inference/README.md#providers-with-a-key) gets the providers before any run is taken up
+and again after each change, which the answer to the change does not wait for. Nothing is sent for one without a known
+account or without a value of its secret, nor for one whose secret does not open or whose ID the driver refuses. The log
+tells the last two as `provider not given`. As long as one is in the settings, no key of the environment is used in its
+place, also if a later release knows a provider of its ID itself. The others are given all the same. A change that takes
+away a provider that live tasks name is made. Runs of one of your own then fail with `unavailable`. Those of one that
+the server knows go on with a key that is stored at `QUASIT_AUTH_PATH` or in the environment, and fail with `provider`
+without one. A request that was being sent by then is completed.
 
 ### Order of a change
 
@@ -2753,7 +2791,8 @@ it was looked at, and `kv/get` finds it only within that day.
 
 The server keeps secret values by name, set and deleted by a [change of the
 settings](#changes-of-the-settings-of-saved-tasks) and never read back. A connection names a secret in its credential and
-sends its value as the header. A value is text that can be sent as a header value: visible ASCII characters and spaces
+sends its value as the header, and a [model provider](#model-providers-with-a-key) names the one that holds its key. A
+value is text that can be sent as a header value: visible ASCII characters and spaces
 between them, at least one character. The server reads no secret from its environment.
 
 The values are kept in the database, each sealed by `src/sealing/` as a Flattened JWE
@@ -2774,12 +2813,12 @@ key is a secret like `DATABASE_URL`: no log line, message or answer quotes it.
 - The variable holds standard base64 of exactly 32 bytes, such as the output of `openssl rand -base64 32`. Not set, or set
   to anything else, including the empty string, a line break or the URL-safe alphabet, it fails start-up.
 - A stored value that does not open with the key, because it was written under another key or what it holds was changed,
-  is `secret_unreadable` and fails nothing but its connections. Setting it again repairs it. There is no key rotation:
+  is `secret_unreadable` and fails nothing but its connections and providers. Setting it again repairs it. There is no key rotation:
   changing the key means setting every value again.
 
 The encryption protects the values in the database, its dumps and its backups. It does not protect
 them from anyone who can reach the API: such a client cannot read a value back, but it can use it
-through the connections that send it. To another scheme, host or port the value goes only with a
+through the connections and providers that send it. To another scheme, host or port the value goes only with a
 change that gives it, as [Trust](#trust) says.
 
 ## Durable journal records

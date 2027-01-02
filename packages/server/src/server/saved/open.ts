@@ -7,7 +7,7 @@ import type { CloseResult } from "../../durable/closing.js";
 import type { GuardedInstallation } from "../../durable/discovery/sending/drivers.js";
 import type { RunsState } from "../../durable/runs.js";
 
-import { closeOf } from "./close.js";
+import { closeOf, type Opened } from "./close.js";
 import { checkedConfig, type SavedServerConfig } from "./config.js";
 import { openChecks, type Opening, openRuns, openStored, openUnattended, part, Standing } from "./parts.js";
 import { askedPolls } from "./polling.js";
@@ -45,6 +45,15 @@ function followed(live: GuardedInstallation, onCommitted: () => void) {
   };
 }
 
+/** Have all that goes by what is live look at it again. */
+function lookAgain({ providers, upkeep, schedules, telling, polls }: Partial<Opened>) {
+  providers?.look();
+  upkeep?.wake();
+  schedules?.look();
+  telling?.look();
+  polls?.look();
+}
+
 async function openParts(opening: Opening) {
   const { config, standing, opened } = opening;
   const stored = await openStored(opening);
@@ -64,10 +73,7 @@ async function openParts(opening: Opening) {
   };
   const admitting = admittingOf(config, reads, live, { rules, contracts });
   const followedLive = followed(live, () => {
-    opened.upkeep?.wake();
-    opened.schedules?.look();
-    opened.telling?.look();
-    opened.polls?.look();
+    lookAgain(opened);
   });
   const services = servicesOf({
     ...{ config, installationId, decide, sessions, sealed, rules, operating, checks, contracts, admitting, inference },

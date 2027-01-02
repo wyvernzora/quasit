@@ -2069,6 +2069,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   (`packages/server/src/request/values.ts`) takes the parameters that an operation has and looks at no
   other, so a filter with a name that is misspelt or old answers everything. It bites whoever calls the API by
   hand. A fix would refuse such a request as malformed.
+- **A run that begins in the instant after a change of a model provider can still go by what was
+  before.** The inference driver is given the providers right after the change is committed, and the
+  answer to the change does not wait for that (`packages/server/src/server/saved/providers.ts`). Most
+  often it takes milliseconds. If the database does not answer, it is done within a minute of its
+  coming back. Until then a run of a new provider fails as `unavailable`, and one of a provider that was removed or got
+  another key is sent the old key, to the old address. A fix would have the answer wait for it.
 
 ## Console
 

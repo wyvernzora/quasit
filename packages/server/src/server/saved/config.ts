@@ -20,7 +20,7 @@ export interface OpeningEvents {
 }
 
 type OpenedInference = TaskDriver &
-  Partial<Pick<InferenceDriver, "setMaxSessions"> & { readonly providers: readonly ModelProvider[] }>;
+  Partial<Pick<InferenceDriver, "setMaxSessions" | "setProviders"> & { readonly providers: readonly ModelProvider[] }>;
 
 /** What a server of saved tasks is opened with. The URL and the keys are secrets, which nothing here quotes. */
 export interface SavedServerConfig extends OpeningEvents {
