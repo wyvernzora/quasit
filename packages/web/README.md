@@ -525,7 +525,8 @@ nothing that is typed.
   what does not exist, a broken connection, a pinned text that is no JSON, or what the check found. A
   connection or a task that is gone has a box of its own.
 - A box opens a **drawer** at the window's edge, and **Add** under the boxes opens it at the sets that have
-  none. The connections are asked for their tools each time it opens, and never on a timer. It has a tick
+  none. The connections are asked for their tools each time it opens, by the overview itself while it is not
+  known of a grant whether it writes, and never on a timer. It has a tick
   for each tool or task and for each group, **Reads**, **Writes** or **Tasks**; a group's tick is for the
   rows that the filter leaves. A tick goes into the Draft at once. What keeps it from being saved is
   told over the list, as on the page. A task that reaches this one cannot be ticked. What is granted unfolds to its name in the code, its pinned

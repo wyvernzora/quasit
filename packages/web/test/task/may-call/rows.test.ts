@@ -8,7 +8,7 @@ import { offeredTo } from "../../../src/task/grant-tool/offered.js";
 import { connectionSet } from "../../../src/task/grant-tool/sets.js";
 import { namedTools } from "../../../src/task/grant-tool/tools.js";
 import { setBoxes } from "../../../src/task/may-call/boxes.js";
-import { faultMarks, groupTick, rowGroups, toolRows } from "../../../src/task/may-call/rows.js";
+import { areWritesKnown, faultMarks, groupTick, rowGroups, toolRows } from "../../../src/task/may-call/rows.js";
 import { savedTask } from "../../support/saved-draft.js";
 
 const tasks = new Map(
@@ -68,6 +68,13 @@ test("grants become a box for each set, which counts what reads and writes, and 
 test("a box counts tools alone until it is known of each whether it writes", () => {
   const unread = setBoxes(rowsOf([crm("set"), crm("find")], foundOf(), null), { unbuilt: [], silent: [] });
   expect(told(unread.boxes)).toEqual([["crm", "2 tools", false]]);
+});
+
+test("the tools are to be asked for while a granted one is not known to read or to write", () => {
+  const isKnown = (tool: EditedTool, read: ToolList | null = list) =>
+    areWritesKnown(rowsOf([tool], foundOf(), read).filter(row => row.tool));
+  expect([isKnown(crm("set"), null), isKnown(crm("set")), isKnown(crm("find"))]).toEqual([false, true, true]);
+  expect(isKnown(other("task", "helper"), null)).toBe(true);
 });
 
 test("a box tells each fault in it, and what leads to no connection or task is in a box of its own", () => {

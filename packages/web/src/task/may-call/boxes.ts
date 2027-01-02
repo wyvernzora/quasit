@@ -1,7 +1,7 @@
 import { counted } from "../../draft/words.js";
 import { inOrder, type ToolSet } from "../grant-tool/sets.js";
 
-import type { ToolRow } from "./rows.js";
+import { areWritesKnown, type ToolRow } from "./rows.js";
 
 /** A piece of the line of a box. */
 interface Part {
@@ -29,7 +29,7 @@ function countParts(rows: readonly ToolRow[]): Part[] {
   const tasks = rows.length - tools.length;
   const reads = tools.filter(({ writes }) => writes === false).length;
   const writes = tools.filter(each => each.writes).length;
-  const isKnown = reads + writes === tools.length;
+  const isKnown = areWritesKnown(rows);
   return [
     ...(tasks > 0 ? [{ text: counted(tasks, "task") }] : []),
     ...(isKnown ? [] : [{ text: counted(tools.length, "tool") }]),

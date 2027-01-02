@@ -129,6 +129,10 @@ export function toolRows(tools: readonly EditedTool[], offered: readonly Offered
   return [...granted, ...others].sort((one, other) => byName(one.title, other.title));
 }
 
+/** Whether it is known of each tool in the rows if it writes. A task is no tool. */
+export const areWritesKnown = (rows: readonly ToolRow[]) =>
+  rows.every(({ leadsTo, writes }) => leadsTo.kind === "task" || writes !== undefined);
+
 /** What tells the rows with a fault, also once they have none. */
 export const faultMarks = (rows: readonly ToolRow[]) =>
   rows.flatMap(({ key, tool, fault }) => (tool && fault ? [key, tool.alias] : []));
