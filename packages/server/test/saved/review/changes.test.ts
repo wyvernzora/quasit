@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { expect, it } from "vitest";
 
 import { comparedMembers, reviewedChanges, reviewReads } from "../../../src/saved/review/changes.js";
@@ -78,6 +80,26 @@ withPostgres("what a review shows", (url, databaseName) => {
     const compared = await comparedMembers(workspace.reviewing, { snapshotId, liveId, contextId: "", actor: "ann" });
     const shown = compared && (await reviewedChanges(workspace.reviewing.reads, compared, []));
     expect(shown?.tasks).toMatchObject([{ taskId: callerId, fields: ["tools"] }]);
+  });
+
+  it("tells what a task that a changed one calls was called when the live code became live", async () => {
+    const { workspace, idOf, callerId } = await published();
+    const setId = randomUUID();
+    await workspace.edit(
+      { op: "createSet", setId, name: "desk" },
+      { op: "moveTask", taskId: idOf("owner"), setId },
+      { op: "renameTask", taskId: idOf("owner"), name: "harmless" },
+    );
+    await workspace.edit({ op: "editTask", taskId: callerId, tools: [{ alias: "callee", select: "owner" }] });
+    const { snapshotId, liveId } = opened(await workspace.open());
+    const compared = await comparedMembers(workspace.reviewing, { snapshotId, liveId, contextId: "", actor: "ann" });
+    const shown = compared && (await reviewedChanges(workspace.reviewing.reads, compared, []));
+    expect(new Map(shown?.names.map(({ taskId, ...names }) => [taskId, names]))).toEqual(
+      new Map([
+        [callerId, { name: "caller" }],
+        [idOf("owner"), { name: "desk/harmless", earlierName: "owner" }],
+      ]),
+    );
   });
 
   it("is nothing to an actor who may not have it checked", async () => {

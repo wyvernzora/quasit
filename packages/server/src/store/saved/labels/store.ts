@@ -26,12 +26,16 @@ async function labelsOf(db: Queryable, codeSeq: bigint | null, tasks: readonly s
 /** What everything is called now. */
 export const readLabels = (db: Queryable) => labelsOf(db, null, null);
 
-/** What everything was called when the code became live that the workspace counts as `codeSeq`. */
-export const labelsBefore = (db: Queryable, codeSeq: bigint) => labelsOf(db, codeSeq, null);
-
-/** What people are shown of these tasks now, by their IDs. */
-export async function taskNames(db: Queryable, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
-  const labels = await labelsOf(db, null, ids);
+/**
+ * What people are shown of these tasks, by their IDs: now, or as the code became live that the workspace counts as
+ * `codeSeq`. One that had no name by then is left out.
+ */
+export async function taskNames(
+  db: Queryable,
+  ids: readonly string[],
+  codeSeq: bigint | null = null,
+): Promise<ReadonlyMap<string, string>> {
+  const labels = await labelsOf(db, codeSeq, ids);
   return new Map(Array.from(labels.tasks, ([id, label]) => [id, shownName(labels, label)]));
 }
 

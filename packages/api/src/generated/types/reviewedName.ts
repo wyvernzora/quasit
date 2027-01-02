@@ -12,4 +12,6 @@ export interface ReviewedName {
   taskId: SavedId;
   /** Its name after the name of its set and a slash, if it is in one. */
   name: string;
+  /** What it was called, its set included, when the live code became live. Only where that is another name or set than now, since no review is asked for a rename. */
+  earlierName?: string;
 }

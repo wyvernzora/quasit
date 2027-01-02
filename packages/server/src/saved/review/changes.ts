@@ -4,6 +4,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { signedZero } from "../../durable/encode-json.js";
 import { versionSizes } from "../../store/saved/check/records.js";
 import { MissingRecords, readContents } from "../../store/saved/draft/contents.js";
+import { readHeads } from "../../store/saved/draft/heads.js";
 import { readMembers } from "../../store/saved/draft/members.js";
 import { taskNames } from "../../store/saved/labels/store.js";
 import { memberRows } from "../../store/saved/validation/membership.js";
@@ -45,6 +46,8 @@ export interface ChangedCase extends Changed<CaseSide> {
 export interface ReviewedName {
   readonly taskId: string;
   readonly name: string;
+  /** What it was called when the live code became live, where that is another name or set. */
+  readonly earlierName?: string;
 }
 
 /** What becomes live with a candidate, in the order of the IDs. The texts are those of the versions that it names. */
@@ -55,7 +58,7 @@ export interface ReviewedChanges {
   readonly callers: readonly ObjectId[];
   /** The cases of changed tasks that the review does not ask for. Nothing is known of how they end. */
   readonly unselected: readonly string[];
-  /** What the changed tasks are called now. */
+  /** What the changed tasks are called now, and the tasks that these call. */
   readonly names: readonly ReviewedName[];
 }
 
@@ -142,6 +145,17 @@ const fieldDigests = (fields: object) =>
 const caseSide = (one: SavedCase | undefined): CaseSide | null =>
   one ? { name: one.name, versionId: one.version, taskId: one.taskId } : null;
 
+/** No version has a name, so a task that somebody has just renamed would else look as if it had always been that one. */
+async function reviewedNames(db: Queryable, ids: readonly string[]): Promise<ReviewedName[]> {
+  const { codeSeq } = await readHeads(db);
+  const names = await taskNames(db, ids);
+  const earlier = await taskNames(db, ids, codeSeq);
+  return Array.from(names, ([taskId, name]) => {
+    const earlierName = earlier.get(taskId);
+    return { taskId, name, ...(earlierName !== undefined && earlierName !== name && { earlierName }) };
+  });
+}
+
 /** What the candidate would change of what is live. */
 export async function reviewedChanges(
   db: Queryable,
@@ -154,6 +168,7 @@ export async function reviewedChanges(
   const caseFields = await changedFields(db, "quasit_case_version", cases, decodeCase);
   const changed = new Set(tasks.map(({ id }) => id));
   const selected = new Set(selectedCases);
+  const called = tasks.flatMap(({ id }) => calls.get(id as ObjectId) ?? []);
   return {
     tasks: tasks.map(({ id, before, after }) => ({
       ...{ taskId: id as ObjectId, before: before?.version ?? null, after: after?.version ?? null },
@@ -171,7 +186,7 @@ export async function reviewedChanges(
       .filter(({ id, taskId }) => changed.has(taskId) && !selected.has(id))
       .map(({ id }) => id)
       .sort(),
-    names: Array.from(await taskNames(db, [...changed]), ([taskId, name]) => ({ taskId, name })),
+    names: await reviewedNames(db, [...changed, ...called]),
   };
 }
 

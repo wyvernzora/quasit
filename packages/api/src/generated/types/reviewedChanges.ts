@@ -21,6 +21,6 @@ export interface ReviewedChanges {
   callers: SavedId[];
   /** The cases of changed tasks that the review does not ask for. Nothing is known of how they end. */
   unselected: SavedId[];
-  /** What the changed tasks are called now. */
+  /** What the changed tasks are called now, and the tasks that these call. */
   names: ReviewedName[];
 }

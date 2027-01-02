@@ -9430,7 +9430,7 @@
           },
           "names": {
             "type": "array",
-            "description": "What the changed tasks are called now.",
+            "description": "What the changed tasks are called now, and the tasks that these call.",
             "items": {
               "$ref": "#/components/schemas/ReviewedName"
             }
@@ -9451,6 +9451,10 @@
           "name": {
             "type": "string",
             "description": "Its name after the name of its set and a slash, if it is in one."
+          },
+          "earlierName": {
+            "type": "string",
+            "description": "What it was called, its set included, when the live code became live. Only where that is another name or set than now, since no review is asked for a rename.\n"
           }
         }
       },
