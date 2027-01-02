@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Page, PageHeader } from "../controls/page-header.js";
 import { Note, PanelTitle } from "../controls/panel.js";
@@ -6,6 +6,7 @@ import { useSets } from "../saved/sets.js";
 
 import { NewTask } from "./create/new-task.js";
 import { TaskReads } from "./reads.js";
+import { SetActions } from "./rename/set.js";
 import { emptyText, type SetLabel, setAt, setRows, setTitle } from "./sets.js";
 import type { DraftMark } from "./saved.js";
 import { SetsPanel } from "./sets-panel.js";
@@ -22,22 +23,30 @@ const usages: readonly { readonly value: Usage; readonly label: string }[] = [
 const field =
   "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid";
 
-interface Listed extends Pick<Props, "marks" | "areWorkflowsRead"> {
+interface Listed extends Pick<Props, "marks" | "areWorkflowsRead" | "isUsed"> {
   readonly rows: readonly TaskRow[];
   /** The address of the set that they are narrowed to. */
   readonly address: string | undefined;
+  readonly onDeleted: () => void;
+}
+
+/** The set of an address with the tasks in it, and what both are called. Without an address these are all tasks. */
+function narrowedTo(address: string | undefined, rows: readonly TaskRow[], sets: ReturnType<typeof useSets>) {
+  if (address === undefined) {
+    return { set: undefined, title: "Tasks", narrowed: rows };
+  }
+  const set = setAt(address, sets);
+  return { set, title: setTitle(set), narrowed: rows.filter(({ task }) => task.setId === set?.setId) };
 }
 
 /** The tasks beside their sets, narrowed to a set and by how each is used. */
-function Listed({ rows, address, ...table }: Listed) {
+function Listed({ rows, address, isUsed, onDeleted, ...table }: Listed) {
   const [usage, setUsage] = useState<Usage>("all");
   const sets = useSets();
-  if (rows.length === 0 && sets.length === 0) {
+  const { set, title, narrowed } = narrowedTo(address, rows, sets);
+  if (rows.length === 0 && sets.length === 0 && (set || address === undefined)) {
     return <Note title={noTasks} />;
   }
-  const set = setAt(address, sets);
-  const narrowed = address === undefined ? rows : rows.filter(({ task }) => task.setId === set?.setId);
-  const title = address === undefined ? "Tasks" : setTitle(set);
   const inSets = setRows(
     rows.map(({ task }) => task.setId),
     sets,
@@ -48,7 +57,12 @@ function Listed({ rows, address, ...table }: Listed) {
       <div className="flex min-w-0 flex-col gap-3.5">
         {usageSelect(usage, setUsage)}
         <section aria-label={title} className="flex flex-col gap-2">
-          {address !== undefined && <PanelTitle>{title}</PanelTitle>}
+          {address !== undefined && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <PanelTitle className="[overflow-wrap:anywhere]">{title}</PanelTitle>
+              {set && setActions(set, { isUsed: narrowed.length > 0 || isUsed(set), onDeleted })}
+            </div>
+          )}
           {narrowed.length === 0 ? (
             <Note title={address === undefined ? noTasks : "No tasks in this set"} />
           ) : (
@@ -59,6 +73,10 @@ function Listed({ rows, address, ...table }: Listed) {
     </div>
   );
 }
+
+/** What can be done with a set, which is nothing with the default one. */
+const setActions = ({ setId, name }: SetLabel, given: Pick<Parameters<typeof SetActions>[0], "isUsed" | "onDeleted">) =>
+  setId !== null && <SetActions key={setId} set={{ setId, name }} {...given} />;
 
 /** Whether it can be told which tasks are used so. What another task calls is known without the workflows. */
 const isKnown = (usage: Usage, areWorkflowsRead: boolean) => areWorkflowsRead || usage === "all" || usage === "called";
@@ -113,16 +131,23 @@ interface Props {
   readonly set: string | undefined;
   /** Whether the workflows that start each were read. */
   readonly areWorkflowsRead: boolean;
+  /** Whether a published task or a workflow is in a set, or can be as long as either is not read. */
+  readonly isUsed: (set: SetLabel) => boolean;
 }
 
-/** The workspace's tasks beside the sets their names make, narrowed to a set and by how each is used. */
-export function TaskList({ rows, marks, set, areWorkflowsRead }: Props) {
+/** The workspace's tasks beside all its sets, narrowed to a set and by how each is used. */
+export function TaskList({ rows, set, ...read }: Props) {
+  const title = useRef<HTMLHeadingElement>(null);
   const startSet = setAt(set, useSets())?.setId ?? null;
   return (
     <Page label="Tasks">
-      <PageHeader title="Tasks" actions={rows && <NewTask setId={startSet} taken={rows.map(({ task }) => task)} />} />
+      <PageHeader
+        title="Tasks"
+        titleRef={title}
+        actions={rows && <NewTask setId={startSet} taken={rows.map(({ task }) => task)} />}
+      />
       <TaskReads />
-      {rows && <Listed address={set} {...{ rows, marks, areWorkflowsRead }} />}
+      {rows && <Listed address={set} rows={rows} onDeleted={() => title.current?.focus()} {...read} />}
     </Page>
   );
 }

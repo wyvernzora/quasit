@@ -5,7 +5,7 @@ import { unsavedTask } from "../draft/session.js";
 import type { Route } from "../routes/hashes.js";
 import { draft, live, type Members, type NamedTask, taskAt } from "../saved/members.js";
 import { useIsPending } from "../saved/pending.js";
-import { settings } from "../saved/settings.js";
+import { type LiveSettings, settings } from "../saved/settings.js";
 import { workspace } from "../saved/workspace.js";
 import { guardLeave } from "../shell/leave-guard.js";
 import { TaskPage } from "../task/page.js";
@@ -47,12 +47,17 @@ export function TasksView({ active, at }: Props) {
           marks={drafted && draftMarks(drafted.tasks, published?.tasks)}
           set={at.set}
           areWorkflowsRead={running !== undefined}
+          isUsed={({ setId }) => canBeUsed(setId, published, running)}
         />
       </div>
       {at.task !== undefined && <OpenTask address={at.task} {...{ at, active, linked, published }} />}
     </>
   );
 }
+
+/** Whether a published task or a workflow is in a set, which it can be as long as either is not read. */
+const canBeUsed = (setId: string | null, published: Members | undefined, running: LiveSettings | undefined) =>
+  !published || !running || [...published.tasks.values(), ...running.workflows].some(user => user.setId === setId);
 
 interface Open extends Props, Pick<Parameters<typeof TaskPage>[0], "linked"> {
   readonly address: string;

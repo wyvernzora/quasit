@@ -30,6 +30,13 @@ export function partError(text: string, what: string) {
   return text.length > maxLength ? what + " is too long. Use at most " + String(maxLength) + " characters." : undefined;
 }
 
+/** Why the set with this ID cannot have a name, which only another one can keep from it. */
+export function setNameError(name: string, ownId: string, sets: SavedWorkspace["sets"]) {
+  const others = sets.filter(({ setId }) => setId !== ownId).map(set => set.name.toLowerCase());
+  const isTaken = [...others, "default"].includes(name.toLowerCase());
+  return partError(name, "The name of the set") ?? (isTaken ? "There is a set with that name already." : undefined);
+}
+
 export const byName = (a: string, b: string) => a.localeCompare(b, "en");
 
 /** The sets that something is in, by name and the default set last, from the set of each thing. */
