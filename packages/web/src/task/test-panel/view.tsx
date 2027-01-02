@@ -14,6 +14,7 @@ import { TestFooter } from "./footer.js";
 import { TestInput } from "./input.js";
 import { TestModels } from "./models.js";
 import { TestOffer } from "./offer.js";
+import { useOutcomeInView } from "./outcome-in-view.js";
 import { offerable } from "./pins.js";
 import { TestResults } from "./results.js";
 import { testPlan, type Typed } from "./run.js";
@@ -37,13 +38,15 @@ export function TaskTestPanel({ view, shown }: Props) {
   const { taskId } = view.session.task;
   const planned = usePlanned(view);
   const { paths, panel, source, typed, plan } = planned;
-  const { tests } = useTests(taskId);
+  const started = useTests(taskId);
+  const { tests } = started;
   useOpened(taskId, planned, shown);
   const run = useRun(taskId, planned);
   const targets = offerable(paths.rows, plan.recorded, panel.pins);
   const from = source?.run.name;
   return (
     <aside
+      ref={useOutcomeInView(started)}
       aria-label="Test panel"
       className="min-h-0 scroll-pb-36 border-border bg-muted @max-2xl:border-t @2xl:overflow-auto @2xl:border-l"
       onKeyDown={runOnKey(run)}

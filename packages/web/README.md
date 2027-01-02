@@ -657,7 +657,7 @@ run](#runs) reads it, and **Stop run** is the same command as there. It shows th
 and output of the one selected and whether its effect is not known, a link to the run, if the test failed the
 call that failed first or else the code of the run, and which version of the task ran once the draft has
 another. How each call was answered is not told, as the API tells it only for a test of a saved case. A toast
-tells when a test ends.
+tells when a test ends. The results come into view as the test is started.
 
 Opened from a run, the panel removes the tests listed and takes the run's input, with every mode as it
 begins. A box over the rows offers to pin at once what the run's prompt tasks and the tools that only read

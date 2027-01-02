@@ -49,7 +49,8 @@ export function TestResults({ tests, versionId, shown }: Props) {
     say(endText(test.n, answer), "info");
   };
   return (
-    <section aria-label="Results" className="flex flex-col gap-2">
+    // As high as most results, so that it is in view from its top on before the calls of the run are there.
+    <section aria-label="Results" className="flex min-h-[60vh] scroll-mt-3 flex-col gap-2">
       {runWatches({ tests, shown, answered, setFailures })}
       <h3 className="text-[13px] font-bold text-ink-2">Results</h3>
       {resultButtons({ tests, answers, failures, selected, setPicked })}
