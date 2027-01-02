@@ -1,17 +1,21 @@
 /**
  * The fields of a form made from a JSON schema, for the fixed input and the poll settings of an automation.
  */
+import { isSchema, type Schema } from "../json/served-schema.js";
+
 import { helpOf, kindOf } from "./field-kind.js";
-
-type Schema = Readonly<Record<string, unknown>>;
-
-export const isSchema = (value: unknown): value is Schema =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+import { own } from "./values.js";
 
 export const propertiesOf = (schema: unknown): Schema => {
   const properties = isSchema(schema) ? schema.properties : undefined;
   return isSchema(properties) ? properties : {};
 };
+
+/** The schema of one property. A task's schema has no reference that would need the rest of it. */
+export function propertySchema(schema: Schema | undefined, name: string): Schema | undefined {
+  const property = own(propertiesOf(schema), name);
+  return isSchema(property) ? property : undefined;
+}
 
 /** The top-level keywords the server's check of a fixed input does not take, so a schema with one takes none. */
 const refusing = [

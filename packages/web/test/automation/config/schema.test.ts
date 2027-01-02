@@ -3,7 +3,14 @@ import { expect, test } from "vitest";
 import type { SavedTask } from "@quasit/api/internal";
 
 import { fieldsOf } from "../../../src/schema-form/fields.js";
-import { inputFields, isPollable, isStartable, settingsFields } from "../../../src/automation/config/schema.js";
+import {
+  inputFields,
+  inputSchema,
+  isPollable,
+  isStartable,
+  settingsFields,
+  settingsSchema,
+} from "../../../src/automation/config/schema.js";
 
 const task = (input: object, output: object = {}) =>
   ({ inputSchemaText: JSON.stringify(input), outputSchemaText: JSON.stringify(output) }) as SavedTask;
@@ -17,6 +24,18 @@ test("an automation starts a task whose input declares items, and polls one whos
   expect([triage, claim].map(isStartable)).toEqual([true, false]);
   expect([claim, listish, triage].map(isPollable)).toEqual([true, false, false]);
   expect(settingsFields(claim, undefined)?.map(({ name }) => name)).toEqual(["queue"]);
+});
+
+test("the schema of a fixed input is its task's but for items, and that of settings is what the source declares", () => {
+  const required = ["items", "mode"];
+  const strict = task({ ...items, properties: { ...items.properties, mode: {} }, required });
+  expect(inputSchema(strict)).toEqual({ type: "object", properties: { mode: {} }, required: ["mode"] });
+  expect(settingsSchema(claim)).toEqual(queue);
+  expect([settingsSchema(triage), settingsSchema(undefined), inputSchema(undefined)]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+  ]);
 });
 
 test("a field is drawn only when its control gives back every value its schema allows, else it is JSON", () => {

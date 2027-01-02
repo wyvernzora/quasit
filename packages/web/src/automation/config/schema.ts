@@ -1,21 +1,16 @@
 import type { SavedTask } from "@quasit/api/internal";
 
-import { fieldsOf, isSchema, propertiesOf } from "../../schema-form/fields.js";
-import { parsed, type Stored } from "../../schema-form/values.js";
+import { fieldsOf, propertiesOf, propertySchema } from "../../schema-form/fields.js";
+import { isSchema, type Schema, schemaIn } from "../../json/served-schema.js";
+import type { Stored } from "../../schema-form/values.js";
 import { taskName, type LiveTasks } from "../../automations/live/entries.js";
 
-/** The schema that a text holds, or nothing if it is no JSON. */
-function schemaOf(text: string) {
-  const read = parsed(text);
-  return typeof read === "string" ? undefined : read.value;
-}
-
 /** Whether an automation can start a task: its input schema declares `items`. */
-export const isStartable = ({ inputSchemaText }: SavedTask) => "items" in propertiesOf(schemaOf(inputSchemaText));
+export const isStartable = ({ inputSchemaText }: SavedTask) => "items" in propertiesOf(schemaIn(inputSchemaText));
 
 /** Whether an automation can poll a task: its output schema declares `items` as an array. */
 export function isPollable({ outputSchemaText }: SavedTask) {
-  const { items } = propertiesOf(schemaOf(outputSchemaText));
+  const { items } = propertiesOf(schemaIn(outputSchemaText));
   return isSchema(items) && items.type === "array";
 }
 
@@ -27,13 +22,25 @@ export function taskOptions(tasks: LiveTasks, fits: (task: SavedTask) => boolean
   return offered.toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The schema of an automation's fixed input: its task's input but `items`, which the automation gives itself. */
+export function inputSchema(task: SavedTask | undefined): Schema | undefined {
+  const schema = task && schemaIn(task.inputSchemaText);
+  const properties = Object.fromEntries(Object.entries(propertiesOf(schema)).filter(([name]) => name !== "items"));
+  const required: readonly unknown[] = Array.isArray(schema?.required) ? schema.required : [];
+  return schema && { ...schema, properties, required: required.filter(name => name !== "items") };
+}
+
+/** The schema of a poll's settings: what its source declares under `settings`. */
+export const settingsSchema = (source: SavedTask | undefined) =>
+  propertySchema(source && schemaIn(source.inputSchemaText), "settings");
+
 /** The fields of an automation's fixed input: its task's input but `items`, or `undefined` for one JSON text. */
 export function inputFields(task: SavedTask | undefined, stored: Stored) {
-  return task && fieldsOf(schemaOf(task.inputSchemaText), stored, ["items"]);
+  return task && fieldsOf(schemaIn(task.inputSchemaText), stored, ["items"]);
 }
 
 /** The fields of a poll's settings: what its source declares under `settings`, or `undefined` for one JSON text. */
 export function settingsFields(source: SavedTask | undefined, stored: Stored) {
-  const declared = source && propertiesOf(schemaOf(source.inputSchemaText)).settings;
+  const declared = source && propertiesOf(schemaIn(source.inputSchemaText)).settings;
   return source && fieldsOf(declared ?? { additionalProperties: false }, stored);
 }

@@ -2,6 +2,7 @@ import { SchemaFieldset } from "../../schema-form/fieldset.js";
 import { type LiveTasks, taskName } from "../../automations/live/entries.js";
 
 import { sameJson } from "./conflict.js";
+import { inputSchema, settingsSchema } from "./schema.js";
 import { type FormFields, storedInput, storedSettings, type AutomationForm } from "./form.js";
 
 interface Props {
@@ -36,7 +37,7 @@ export function ConfigInputs({ form, fields, newest, tasks, errors, onChange }: 
           lead={source + "’s own settings. Every poll gets these values."}
           whole={why(tasks?.has(form.source), source + "’s settings")}
           name="with"
-          fields={fields.settings}
+          {...{ fields: fields.settings, schema: settingsSchema(tasks?.get(form.source)) }}
           stored={storedSettings(form)}
           edits={form.settings.get(form.source)}
           isOld={tasks !== undefined && !sameJson(fields.settings, newest.settings)}
@@ -53,7 +54,7 @@ export function ConfigInputs({ form, fields, newest, tasks, errors, onChange }: 
           none="This task takes no fixed input."
           whole={why(tasks?.has(form.task), "the fixed input every run gets,")}
           name="input"
-          fields={fields.input}
+          {...{ fields: fields.input, schema: inputSchema(tasks?.get(form.task)) }}
           stored={storedInput(form)}
           edits={form.inputs.get(form.task)}
           isOld={tasks !== undefined && !sameJson(fields.input, newest.input)}

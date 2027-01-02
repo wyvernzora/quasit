@@ -1,37 +1,19 @@
 import { Chip } from "../controls/chip.js";
 import { control, invalid } from "../controls/form.js";
+import { JsonField } from "../json/field.js";
+import type { Schema } from "../json/served-schema.js";
 
 import type { FieldValue } from "./values.js";
 import { optionLabel } from "./field-kind.js";
 import type { Field } from "./fields.js";
-
-/** A JSON text, mono, as tall as what it holds up to twelve lines. */
-export function JsonText(props: {
-  readonly name: string;
-  readonly value: string;
-  readonly error: string | undefined;
-  readonly onChange: (value: string) => void;
-}) {
-  const lines = props.value.split("\n").length;
-  return (
-    <textarea
-      {...invalid(props.name, props.error)}
-      className={control + " max-w-[560px] py-1.5 font-mono text-[12.5px]"}
-      rows={Math.min(Math.max(lines, 2), 12)}
-      spellCheck={false}
-      value={props.value}
-      onChange={event => {
-        props.onChange(event.target.value);
-      }}
-    />
-  );
-}
 
 interface Props {
   readonly field: Field;
   /** The field's key: the fieldset's key and the field's name. */
   readonly name: string;
   readonly value: FieldValue;
+  /** Of the values that it takes, for one that is a JSON text. */
+  readonly schema: Schema | undefined;
   readonly error: string | undefined;
   readonly onChange: (value: FieldValue) => void;
 }
@@ -67,13 +49,13 @@ function TextInput({ field, aria, value, onChange }: TextProps) {
 }
 
 /** A field's control: a select of its enum's members by their index, a number, a checkbox, a text, or a JSON text. */
-export function SchemaControl({ field, name, value, error, onChange }: Props) {
+export function SchemaControl({ field, name, value, schema, error, onChange }: Props) {
   const aria = invalid(name, error);
   if (typeof value === "boolean") {
     return checkbox(aria, value, onChange);
   }
   if (field.kind === "raw") {
-    return <JsonText name={name} value={value} error={error} onChange={onChange} />;
+    return <JsonField {...{ name, schema, error, onChange }} label={field.name} text={value} />;
   }
   const change = (event: { target: { value: string } }) => {
     onChange(event.target.value);
