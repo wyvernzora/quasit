@@ -15,6 +15,7 @@ import type { ToolEdit } from './toolEdit.js';
  */
 export interface CreateTaskEdit {
   op: 'createTask';
+  /** `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters. */
   name: SavedId;
   driver?: TaskDriver;
   source: string;

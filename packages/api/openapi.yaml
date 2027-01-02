@@ -4301,7 +4301,12 @@ components:
       required: [op, name, source]
       properties:
         op: { type: string, const: createTask }
-        name: { $ref: '#/components/schemas/SavedId' }
+        name:
+          $ref: '#/components/schemas/SavedId'
+          description: >
+            `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an
+            ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called
+            `default`, in any case of letters.
         driver: { $ref: '#/components/schemas/TaskDriver' }
         source: { type: string }
         options: { type: string }
@@ -4349,7 +4354,12 @@ components:
       properties:
         op: { type: string, const: renameTask }
         taskId: { $ref: '#/components/schemas/SavedId' }
-        name: { $ref: '#/components/schemas/SavedId' }
+        name:
+          $ref: '#/components/schemas/SavedId'
+          description: >
+            `<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an
+            ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called
+            `default`, in any case of letters.
     # `confirm` is not required in an edit, so that its absence has a reason of its own.
     DeleteTaskEdit:
       type: object

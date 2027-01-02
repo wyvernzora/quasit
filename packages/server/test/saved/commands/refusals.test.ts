@@ -62,6 +62,23 @@ it.each<[string, Sent, string, string]>([
   expect(await refusalOf(requestText(sent))).toMatchObject({ name: "SaveRefusal", code: "invalid", reason, pointer });
 });
 
+it.each([
+  ["b", "taken"],
+  ["a/b", "taken"],
+  ["default", "taken"],
+  ["a/b/c", "refused"],
+  ["default/b", "refused"],
+])("a task called %s is %s", async (name, outcome) => {
+  for (const edit of [
+    { ...create, name },
+    { op: "renameTask", taskId: "a", name },
+  ]) {
+    const answer = await refusalOf(requestText({ versions: [a], edits: [edit] }));
+    const refusal = { reason: "malformed", pointer: "/edits/0/name" };
+    expect(answer).toMatchObject(outcome === "refused" ? refusal : { request: { edits: [{ name }] } });
+  }
+});
+
 const pinned = (member: string, json: string) =>
   requestText(withTool({ [member]: "PIN" })).replace('"PIN"', () => json);
 

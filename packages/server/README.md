@@ -599,6 +599,12 @@ never `source`. The preparation tells the rest, such as a `source` that does not
   `maxModelRequests`, `maxTokens` and `maxBytes`, each a whole number from 0. A limit that it leaves out is for
   the host that runs the task to set.
 
+A task is in exactly one set, which its name says: `<set>/<task>`, or `<task>` in the default set. A set holds no
+other set, only puts tasks in order and is there as long as a task is in it. Each part starts with a letter, a digit,
+`_` or `-` and goes on with these and `.`, and no set is called `default`, in any case of letters. `createTask` and
+`renameTask` refuse any other name as `malformed`. Two tasks are one only if their whole names are the same, so
+`mail/send` and `chat/send` are two.
+
 A case has `inputText`, `expectedOutputText` and up to 1,000 `fixtures`, whose texts come to at most 1 MiB together.
 Without `expectedOutputText` the output is not compared, and an edit clears it with `null`. A fixture is the answer
 of one tool or task: `recorded` for exactly the input that it has, or `mock` for every other call. It allows no

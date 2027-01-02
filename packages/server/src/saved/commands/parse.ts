@@ -1,7 +1,7 @@
-import { taskName } from "@quasit/catalog";
 import type { Json } from "@quasit/core";
 
 import { compileWire, wireSchema } from "../../request/wire.js";
+import { isSavedTaskName } from "../identity/names.js";
 
 import type { Edit, EditCase, EditTask, Original, SaveRequest, ToolEdit } from "./request.js";
 import { SaveRefusal } from "./refusal.js";
@@ -90,12 +90,7 @@ function refuseUnlisted(edit: Edit, { versions, reads }: SaveRequest, pointer: s
 }
 
 function refuseTaskName(edit: Edit, pointer: string) {
-  if (edit.op !== "createTask" && edit.op !== "renameTask") {
-    return;
-  }
-  try {
-    taskName(edit.name, "/name");
-  } catch {
+  if ((edit.op === "createTask" || edit.op === "renameTask") && !isSavedTaskName(edit.name)) {
     throw new SaveRefusal("malformed", pointer + "/name");
   }
 }

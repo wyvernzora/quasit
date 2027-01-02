@@ -7270,7 +7270,8 @@
             "const": "createTask"
           },
           "name": {
-            "$ref": "#/components/schemas/SavedId"
+            "$ref": "#/components/schemas/SavedId",
+            "description": "`<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters.\n"
           },
           "driver": {
             "$ref": "#/components/schemas/TaskDriver"
@@ -7392,7 +7393,8 @@
             "$ref": "#/components/schemas/SavedId"
           },
           "name": {
-            "$ref": "#/components/schemas/SavedId"
+            "$ref": "#/components/schemas/SavedId",
+            "description": "`<set>/<task>`, or `<task>` for the default set, with no other `/`. Each part starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters.\n"
           }
         }
       },
