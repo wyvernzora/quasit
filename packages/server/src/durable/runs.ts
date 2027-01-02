@@ -1,4 +1,4 @@
-import type { LogEntry } from "../triggers/run.js";
+import type { LogEntry } from "../server/log-sink.js";
 
 import type { CloseResult } from "./closing.js";
 import { heldRuns } from "./held.js";

@@ -1,5 +1,5 @@
 import { UnknownCommitError } from "../../store/lock/decision.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 /** Do the work and answer what it comes to, or nothing if it failed. */
 export type Trying = <Result>(what: LogEntry, work: () => Promise<Result>) => Promise<Result | undefined>;

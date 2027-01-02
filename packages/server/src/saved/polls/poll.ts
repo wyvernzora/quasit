@@ -7,7 +7,7 @@ import type { Present } from "../../store/polls/live.js";
 import type { PollRequest } from "../../store/polls/reserve.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { PollResult } from "../../triggers/progress/outcome.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 import type { CarryingHost } from "../host/carried.js";
 import type { Requesting } from "../start/request.js";
 import type { Admitting } from "../start/start.js";

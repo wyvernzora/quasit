@@ -11,7 +11,7 @@ import { interfaceDigest } from "../../saved/check/interface.js";
 import type { ToolInterface } from "../../saved/check/job.js";
 import type { AskedConnection, ConnectionAnswer, ContractSource } from "../../saved/check/read/contracts.js";
 import type { ObjectId } from "../../saved/identity/ids.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../log-sink.js";
 
 import { ownTools, ownToolsGeneration } from "./tools.js";
 

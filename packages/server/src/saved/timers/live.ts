@@ -1,7 +1,7 @@
 import { keepLooking } from "../../server/keep-looking.js";
 import type { Queryable } from "../../store/queryable.js";
 import { activatedPair, settingsRow } from "../../store/saved/operations/live.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 import { decodeSettings, type SavedWorkflow } from "../activate/settings/form.js";
 
 /** How soon what could not be decided or read is looked at again. */

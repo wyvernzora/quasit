@@ -6,7 +6,7 @@ import { maxUnfinished } from "../../../dist/durable/admission/capacity.js";
 import { openSavedRun } from "../../../dist/durable/frames/saved-run/argument.js";
 import { admitStart } from "../../../dist/saved/start/admit.js";
 import { prepareStart } from "../../../dist/saved/start/prepare.js";
-import type { Notice } from "../../../src/runs/failure-notifier.js";
+import type { Notice } from "../../../src/runs/notices/notice.js";
 import type { PreparedStart, Start } from "../../../src/saved/start/start.js";
 import type { LeaseAcquisition } from "../../../src/store/leases/acquisition.js";
 import { builtRing } from "../../support/durable/built-ring.js";

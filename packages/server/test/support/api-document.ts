@@ -1,10 +1,10 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
-import { type ApiDocument, apiDocument, type ApiOperation } from "@quasit/api";
+import { type ApiDocument, type ApiOperation } from "@quasit/api";
 import { wholeDocument } from "@quasit/api/internal";
 
 /** One documented operation: its method in upper case, its path as the document writes it and the operation. */
-export interface Documented {
+interface Documented {
   readonly method: string;
   readonly path: string;
   readonly operation: ApiOperation;
@@ -15,16 +15,8 @@ const operationsOf = ({ paths }: ApiDocument): Documented[] =>
     Object.entries(item).map(([method, operation]) => ({ method: method.toUpperCase(), path, operation })),
   );
 
-/** Every operation the API document describes. */
-export const documented = operationsOf(apiDocument);
-
-/** Those and the ones that no server serves yet, whose answers are held to the document too. */
+/** Every operation that the API document describes. */
 const known = operationsOf(wholeDocument);
-
-/** A Hono route path as the document writes it: `:name` and `:name{pattern}` both become `{name}`. */
-export function documentPath(path: string) {
-  return path.replace(/:(\w+)(\{[^}]*\})?/g, "{$1}");
-}
 
 const ajv = new Ajv2020({ strict: true, discriminator: true });
 ajv.addVocabulary(["openapi", "info", "security", "tags", "paths", "components", "webhooks"]);

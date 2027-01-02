@@ -2,29 +2,28 @@ import { once } from "node:events";
 import { Agent, request } from "node:http";
 import { connect, type Socket } from "node:net";
 
-import { expect, onTestFinished, test } from "vitest";
+import { Registry } from "@prometheus-io/client";
+import { expect, onTestFinished, test, vi } from "vitest";
 
-import { openServer, type Server } from "@quasit/server";
+import type { InferenceDriver } from "@quasit/driver-inference";
 
+import { inferenceMetrics } from "../../src/engine/inference-metrics.js";
+import { healthCheck } from "../../src/server/health-check.js";
 import { outside } from "../support/outside.js";
-import { echo, fakeInference, inference, serverWorkspace } from "../support/server-workspace.js";
 
-/** Open a server with a health check on a free port. It is closed when the test finishes. */
-async function healthServer(files: Record<string, string> = echo) {
-  const workspace = await serverWorkspace(files);
-  const fake = fakeInference();
-  const server = await openServer({
-    workspace,
-    memory: true,
-    env: {},
-    healthPort: 0,
-    inference: () => Promise.resolve(fake.driver),
-  });
-  onTestFinished(() => server.close({ graceMs: 0 }));
-  if (server.healthPort === undefined) {
-    throw new Error("No health port");
+type MeasuredDriver = Parameters<typeof inferenceMetrics>[1];
+
+/** A health check on a free port, which answers from now on unless told otherwise. It is closed when the test finishes. */
+async function healthServer({ isOpen = true, driver = {} }: { isOpen?: boolean; driver?: MeasuredDriver } = {}) {
+  const registry = new Registry();
+  inferenceMetrics(registry, driver);
+  const server = healthCheck(0, registry);
+  await server.listen();
+  onTestFinished(() => server.close());
+  if (isOpen) {
+    server.open();
   }
-  return { server, fake, port: server.healthPort };
+  return { server, port: server.port ?? 0 };
 }
 
 interface Answer {
@@ -139,32 +138,42 @@ test("a request that declares a chunked body is answered without reading it and 
   expect(await text).toMatch(/^HTTP\/1\.1 405 Method Not Allowed\r\n[^]*\r\nConnection: close\r\n/);
 });
 
-test("without a health port nothing listens", async () => {
-  const listening = () => process.getActiveResourcesInfo().filter(name => name === "TCPServerWrap").length;
-  const before = listening();
-  const workspace = await serverWorkspace(echo);
-  const fake = fakeInference();
-  const server: Server = await openServer({
-    workspace,
-    memory: true,
-    env: {},
-    inference: () => Promise.resolve(fake.driver),
-  });
-  onTestFinished(() => server.close({ graceMs: 0 }));
-  expect(server.healthPort).toBeUndefined();
-  expect(listening()).toBe(before);
+test("/healthz and /metrics answer 503 until start-up has completed, then 200", async () => {
+  const { server, port } = await healthServer({ isOpen: false });
+  const asked = async () => {
+    const answers = [await ask(port, "GET", "/healthz"), await ask(port, "HEAD", "/metrics")];
+    return answers.map(({ status }) => status);
+  };
+  expect(await asked()).toEqual([503, 503]);
+  // Paths and methods are answered as after start-up, so only the readiness differs.
+  expect((await ask(port, "GET", "/")).status).toBe(404);
+  expect((await ask(port, "POST", "/metrics")).status).toBe(405);
+  server.open();
+  expect(await asked()).toEqual([200, 200]);
 });
 
-test("once close begins the port refuses connections, while an admitted run still drains", async () => {
-  const hold = { "tasks/hold/task.yaml": inference("fake/hold"), "tasks/hold/task.md": "Wait.\n" };
-  const { server, fake, port } = await healthServer(hold);
-  const run = await server.engine.start("hold", {});
-  await fake.holding(1);
-  const closing = server.close({ graceMs: 60000 });
-  await expect(ask(port, "GET", "/healthz")).rejects.toMatchObject({ code: "ECONNREFUSED" });
-  fake.release();
-  await expect(run.result).resolves.toMatchObject({ output: {} });
-  await closing;
+test("a scrape has the inference driver's figures of then, and 500 once it has none", async () => {
+  const figures = { active: 2, waiting: 5, opened: 7, completed: 4, failed: 3, cancelled: 1, elapsedMs: 1500 };
+  const stats = vi.fn(() => figures as ReturnType<InferenceDriver["stats"]>);
+  const { port } = await healthServer({ driver: { stats } });
+  const samples = async () =>
+    (await ask(port, "GET", "/metrics")).body.split("\n").filter(line => line.startsWith("quasit_inference_"));
+  expect(await samples()).toEqual([
+    "quasit_inference_sessions_active 2",
+    "quasit_inference_sessions_waiting 5",
+    "quasit_inference_sessions_opened_total 7",
+    "quasit_inference_prompts_completed_total 4",
+    "quasit_inference_prompts_failed_total 3",
+    "quasit_inference_prompts_cancelled_total 1",
+    "quasit_inference_prompt_seconds_total 1.5",
+  ]);
+  figures.active = 0;
+  expect(await samples()).toContain("quasit_inference_sessions_active 0");
+  stats.mockImplementationOnce(() => {
+    throw new Error("fake secret");
+  });
+  expect(await ask(port, "GET", "/metrics")).toMatchObject({ status: 500, body: "" });
+  expect((await ask(port, "GET", "/metrics")).status).toBe(200);
 });
 
 test("an idle keep-alive connection, a silent one and a half-sent request do not delay close", async () => {
@@ -183,7 +192,7 @@ test("an idle keep-alive connection, a silent one and a half-sent request do not
   partial.write("GET /healthz HTTP/1.1\r\nHost: pro");
   const closes = [kept, silent, partial].map(ended);
   let closed = false;
-  const closing = server.close({ graceMs: 0 }).then(() => (closed = true));
+  const closing = server.close().then(() => (closed = true));
   await Promise.all(closes);
   const late = new Promise((_, reject) => setTimeout(reject, 1000, new Error("close took over a second")));
   await Promise.race([closing, late]);

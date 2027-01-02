@@ -3,7 +3,7 @@ import { codes, QuasitError } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
 import type { SavedServices } from "../../api/saved/services.js";
-import { unbounded } from "../../engine/open.js";
+import { unbounded } from "../../engine/inference-options.js";
 import type { PollHost } from "../../saved/polls/poll.js";
 import { openPolls, type Polls } from "../../saved/polls/timed.js";
 import { requestStop } from "../../store/polls/stop.js";

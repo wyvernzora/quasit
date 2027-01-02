@@ -1,7 +1,7 @@
 import type { Refusal } from "../../saved/admit/refusal.js";
 import type { FailureKey } from "../../store/notices/events.js";
 import { type PendingFailure, pendingFailures } from "../../store/notices/pending.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 import { type Decided, decideNotice, type Deciding } from "./decide.js";
 import { pageSize, throughPages } from "./pages.js";

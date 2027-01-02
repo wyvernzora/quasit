@@ -2,8 +2,8 @@ import { afterAll, beforeAll, beforeEach } from "vitest";
 
 import { gitCatalog, gitRepository } from "@quasit/catalog";
 import { inMemoryKeyValueStore, inMemoryLeaseStore, type TaskRevision, type TaskSnapshot } from "@quasit/core";
-import { taskFormats } from "@quasit/server";
 
+import { taskFormats } from "../../src/server/drivers.js";
 import { type AdmissionHost, admitRun } from "../../src/durable/admission/admit.js";
 import { digestOf } from "../../src/durable/admission/catalog.js";
 import type { TaskPin } from "../../src/durable/frames/kinds.js";

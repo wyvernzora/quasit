@@ -1,7 +1,7 @@
 import { codes, QuasitError, type TaskDriver } from "@quasit/core";
 import type { InferenceDriver } from "@quasit/driver-inference";
 
-import { unbounded } from "../../engine/open.js";
+import { unbounded } from "../../engine/inference-options.js";
 import { gateIds } from "../../saved/activate/decide/gates.js";
 import type { LiveInstallation } from "../../saved/install/live.js";
 import { isTransient } from "../../saved/prepare/attempt/coordinator.js";
@@ -9,7 +9,7 @@ import { unavailableReasons } from "../../saved/prepare/outcome.js";
 import { type Rechecking, recheckLive, type RecheckOutcome } from "../../saved/recheck/accept.js";
 import type { Queryable } from "../../store/queryable.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../log-sink.js";
 import { keepLooking } from "../keep-looking.js";
 
 import { liveSettings } from "./context.js";

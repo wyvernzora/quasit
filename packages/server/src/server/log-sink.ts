@@ -1,4 +1,5 @@
-import type { LogEntry } from "../triggers/run.js";
+/** One log line. It names the workflow and never holds a payload, an item, a cursor or a setting. */
+export type LogEntry = Readonly<Record<string, string | number | boolean>>;
 
 /** Hand each entry to the host's sink. A sink that throws or rejects must not stop the server. */
 export function logSink(sink: (entry: LogEntry) => unknown) {

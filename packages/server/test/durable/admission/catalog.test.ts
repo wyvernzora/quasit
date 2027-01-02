@@ -4,8 +4,8 @@ import { expect, it } from "vitest";
 
 import { overlayDigest, parseOverlay } from "@quasit/catalog";
 import { codes } from "@quasit/core";
-import { taskFormats } from "@quasit/server";
 
+import { taskFormats } from "../../../src/server/drivers.js";
 import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
 import { admittedCatalog, digestOf } from "../../../src/durable/admission/catalog.js";

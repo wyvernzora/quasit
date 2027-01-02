@@ -1,7 +1,7 @@
 import { evaluateRun, type EvaluationHost, type JsonObject, type TaskCatalog, type TestPlan } from "@quasit/core";
 
 import type { Queryable } from "../store/queryable.js";
-import type { LogEntry } from "../triggers/run.js";
+import type { LogEntry } from "../server/log-sink.js";
 
 import type { Called } from "./admission/called.js";
 import { refuseAsked } from "./cancellation/before-attempt.js";

@@ -3,7 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { wholeDocument } from "@quasit/api/internal";
 
 import { historyMs, keepCollecting } from "../../../src/saved/collection/keep.js";
-import type { LogEntry } from "../../../src/triggers/run.js";
+import type { LogEntry } from "../../../src/server/log-sink.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { polledInstallation } from "../../support/saved/polling.js";
 import { withPostgres } from "../../support/store/database.js";

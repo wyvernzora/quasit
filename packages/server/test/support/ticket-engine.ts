@@ -3,7 +3,8 @@ import { createEngine, type HostTool, type RunStore, type ToolPolicy } from "@qu
 import { SUBMIT } from "@quasit/driver-inference";
 import { createScriptedDriver } from "@quasit/driver-inference/scripted";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
-import { taskFormats } from "@quasit/server";
+
+import { taskFormats } from "../../src/server/drivers.js";
 
 const grants = [
   ["support/route-ticket", "get", "support/get-ticket"],

@@ -4,7 +4,7 @@ import { keepCollecting } from "../../../src/saved/collection/keep.js";
 import { openReview } from "../../../src/saved/review/open.js";
 import { keepLooking } from "../../../src/server/keep-looking.js";
 import { occupancySchema } from "../../../src/store/occupancy/schema.js";
-import type { LogEntry } from "../../../src/triggers/run.js";
+import type { LogEntry } from "../../../src/server/log-sink.js";
 import { decisions, processOf } from "../../support/durable/decisions.js";
 import { createTask } from "../../support/durable/saves.js";
 import { type ReviewWorkspace, reviewWorkspace } from "../../support/saved/reviewing.js";

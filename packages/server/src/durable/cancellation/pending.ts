@@ -2,7 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import { type CancellationIntent, type PendingPage, readPendingCancellations } from "../../store/cancellation/store.js";
 import type { Queryable } from "../../store/queryable.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 import { limited } from "./limit.js";
 import { type DecidingHost, reconcileCancellation } from "./reconcile.js";

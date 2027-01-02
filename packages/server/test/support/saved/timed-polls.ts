@@ -3,7 +3,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import { openPolls } from "../../../dist/saved/polls/timed.js";
 import { takeInstallation } from "../../../dist/store/saved/bootstrap.js";
 import type { PollHost } from "../../../src/saved/polls/poll.js";
-import type { LogEntry } from "../../../src/triggers/run.js";
+import type { LogEntry } from "../../../src/server/log-sink.js";
 
 import type { PolledInstallation } from "./polling.js";
 

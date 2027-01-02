@@ -2,7 +2,7 @@ import { DBOS, type EnqueueWorkflowOptions, Error as LibraryError } from "@dbos-
 
 import type { CancellationIntent } from "../store/cancellation/store.js";
 import type { Queryable } from "../store/queryable.js";
-import type { LogEntry } from "../triggers/run.js";
+import type { LogEntry } from "../server/log-sink.js";
 
 import type { RunAttempts } from "./cancellation/attempts.js";
 import { keepReconciling } from "./cancellation/pending.js";

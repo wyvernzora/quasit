@@ -1,7 +1,6 @@
 import type { JsonObject } from "@quasit/core";
 
 import { settingsConnections } from "../../../settings/sections/connections.js";
-import { validName } from "../../../settings/sections/workflows.js";
 
 import type { SavedConnection, SavedSettings, SavedWorkflow } from "./form.js";
 
@@ -21,6 +20,15 @@ export interface SettingsFault {
     | "account_contradicted";
   readonly kind: "workflow" | "connection";
   readonly id: string;
+}
+
+/** A name that reads the same in a list and in a log line: no control character and no white space at either end. */
+function validName(name: string) {
+  if (name.trim() !== name || /\p{Cc}/u.test(name)) {
+    return false;
+  }
+  const length = Array.from(name).length;
+  return length >= 1 && length <= 100;
 }
 
 /** The member in which each driver takes the address. */

@@ -2,8 +2,8 @@ import { expect, it, onTestFinished, vi } from "vitest";
 
 import { parseOverlay } from "@quasit/catalog";
 import { inMemoryKeyValueStore, type JsonObject, type KeyValueStore, type ToolPolicy } from "@quasit/core";
-import { taskFormats } from "@quasit/server";
 
+import { taskFormats } from "../../../src/server/drivers.js";
 import { toolPolicy } from "../../../dist/engine/tools/policy.js";
 import { runsTime } from "../../support/durable/clock.ts";
 import { outputOfRun } from "../../support/durable/sourced.ts";

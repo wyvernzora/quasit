@@ -1,108 +1,86 @@
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import { withPostgres } from "../../support/store/database.js";
-import { triggerServer } from "../../support/trigger-workspace.js";
+import { compileSchema, inMemoryKeyValueStore, type JsonObject, reportedError } from "@quasit/core";
 
-import { callTool, keyValueFiles } from "./key-value-workspace.js";
-import { invocation } from "./lease-workspace.js";
+import { keyValueTools } from "../../../src/engine/tools/key-value.js";
 
-// Every call starts a task worker, which can take seconds on a loaded machine.
-vi.setConfig({ testTimeout: 60_000 });
+const long = (length: number) => "k".repeat(length);
+const kv = { namespace: "notes" };
 
-describe("key-value tools with entries in memory", () => {
-  const open = async () => (await triggerServer(keyValueFiles)).server;
-
-  it("reads back what it saved, tells a saved null from nothing, overwrites and deletes", async () => {
-    const server = await open();
-    expect((await callTool(server, "get", { key: "missing" })).output).toEqual({ found: false });
-    const value = { seen: [1, "two", { three: true }] };
-    expect((await callTool(server, "set", { key: "item", value })).output).toEqual({});
-    expect((await callTool(server, "get", { key: "item" })).output).toEqual({ found: true, value });
-    await callTool(server, "set", { key: "nothing", value: null });
-    expect((await callTool(server, "get", { key: "nothing" })).output).toEqual({ found: true, value: null });
-    await callTool(server, "set", { key: "item", value: "replaced" });
-    expect((await callTool(server, "get", { key: "item" })).output).toEqual({ found: true, value: "replaced" });
-    expect((await callTool(server, "delete", { key: "item" })).output).toEqual({});
-    expect((await callTool(server, "get", { key: "item" })).output).toEqual({ found: false });
-    expect((await callTool(server, "delete", { key: "item" })).output).toEqual({});
-    const { runId } = await callTool(server, "get", { key: "nothing" });
-    expect(await invocation(server, runId, "kv/get")).toMatchObject({
-      started: { driver: "host", input: { value: { namespace: "notes", key: "nothing" } } },
-      finished: { status: "succeeded", output: { value: { found: true, value: null } } },
-    });
-  });
-
-  it("forgets an entry once its time-to-live has passed, and keeps one set again without a time-to-live", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const server = await open();
-    await callTool(server, "set", { key: "brief", value: 1, ttlSeconds: 60 });
-    await callTool(server, "set", { key: "kept", value: 2, ttlSeconds: 60 });
-    await callTool(server, "set", { key: "kept", value: 3 });
-    vi.setSystemTime(Date.now() + 59_999);
-    expect((await callTool(server, "get", { key: "brief" })).output).toEqual({ found: true, value: 1 });
-    vi.setSystemTime(Date.now() + 1);
-    expect((await callTool(server, "get", { key: "brief" })).output).toEqual({ found: false });
-    expect((await callTool(server, "list", {})).output).toEqual({ entries: [{ key: "kept", value: 3 }] });
-    vi.setSystemTime(Date.now() + 365 * 86_400_000);
-    expect((await callTool(server, "get", { key: "kept" })).output).toEqual({ found: true, value: 3 });
-  });
-
-  it("lists by prefix in code point order, a hundred at a time unless a limit is given", async () => {
-    const server = await open();
-    // In JavaScript's default order the astral key would come before the one at U+FF5E.
-    const keys = ["n/b", "n/\u{10000}", "n/a", "m/a", "n/～", "n", "n/a/1"];
-    await server.engine.invoke("seed", { keys });
-    const ordered = ["n/a", "n/a/1", "n/b", "n/～", "n/\u{10000}"].map(key => ({ key, value: keys.indexOf(key) }));
-    expect((await callTool(server, "list", { prefix: "n/" })).output).toEqual({ entries: ordered });
-    expect((await callTool(server, "list", { prefix: "n/", limit: 2 })).output).toEqual({
-      entries: [
-        { key: "n/a", value: 2 },
-        { key: "n/a/1", value: 6 },
-      ],
-      next: "n/a/1",
-    });
-    // Exactly as many entries as the limit remain after `after`, so no next.
-    const rest = await callTool(server, "list", { prefix: "n/", after: "n/a/1", limit: 3 });
-    expect(rest.output).toEqual({ entries: ordered.slice(2) });
-    const many = Array.from({ length: 101 }, (_, i) => "many/" + String(i).padStart(3, "0"));
-    await server.engine.invoke("seed", { keys: many });
-    const first = (await callTool(server, "list", { prefix: "many/" })).output as { entries: unknown[]; next?: string };
-    expect(first.entries).toHaveLength(100);
-    expect(first.next).toBe("many/099");
-  });
-
-  it("pages through every key exactly once by passing next as after", async () => {
-    const server = await open();
-    const keys = Array.from({ length: 23 }, (_, i) => "page/" + String(i).padStart(2, "0"));
-    await server.engine.invoke("seed", { keys: [...keys].reverse() });
-    const { pages } = (await server.engine.invoke("pages", { prefix: "page/", limit: 5 })).output as {
-      pages: { entries: { key: string }[]; next?: string }[];
-    };
-    expect(pages.map(page => page.entries.length)).toEqual([5, 5, 5, 5, 3]);
-    expect(pages.flatMap(page => page.entries.map(entry => entry.key))).toEqual(keys);
-    expect(pages.map(page => page.next)).toEqual(["page/04", "page/09", "page/14", "page/19", undefined]);
-  });
-
-  it("loses its entries when the server closes", async () => {
-    expect(await getAcrossRestart()).toEqual({ found: false });
-  });
-});
-
-/** Set a key, close the server, and return what reading it gives on a new server opened the same way. */
-async function getAcrossRestart(url?: string) {
-  const options = url ? { url } : {};
-  const first = await triggerServer(keyValueFiles, options);
-  await callTool(first.server, "set", { key: "restart", value: "kept" });
-  await first.server.close({ graceMs: 0 });
-  const second = await triggerServer(keyValueFiles, { ...options, workspace: first.workspace });
-  return (await callTool(second.server, "get", { key: "restart" })).output;
+/** The tools over a store of their own, each called as the engine does: once its contract takes the input. */
+function called() {
+  const tools = new Map(keyValueTools(inMemoryKeyValueStore()).map(tool => [tool.contract.name, tool]));
+  return async (name: string, given: JsonObject): Promise<unknown> => {
+    const tool = tools.get("kv/" + name);
+    if (!tool) {
+      throw new Error("No tool " + name);
+    }
+    const input = { ...kv, ...given };
+    return compileSchema(tool.contract.input)(input)
+      ? tool.execute(input, { signal: new AbortController().signal } as never)
+      : "refused";
+  };
 }
 
-withPostgres("key-value tools with entries in Postgres", url => {
-  it("keeps its entries in the database across a restart", async () => {
-    expect(await getAcrossRestart(url())).toEqual({ found: true, value: "kept" });
-  });
+test.each<[string, JsonObject, JsonObject]>([
+  ["set", { key: long(512), value: 1 }, { key: long(513), value: 1 }],
+  ["set", { key: "\u{1f600}".repeat(512), value: 1 }, { key: "\u{1f600}".repeat(513), value: 1 }],
+  ["set", { key: "k", value: 1, ttlSeconds: 1 }, { key: "k", value: 1, ttlSeconds: 0 }],
+  ["set", { key: "k", value: 1, ttlSeconds: 31536000 }, { key: "k", value: 1, ttlSeconds: 31536001 }],
+  ["set", { key: "k", value: null }, { key: "k" }],
+  ["get", { key: "k" }, { key: "" }],
+  ["get", { key: long(512) }, { key: long(513) }],
+  ["delete", { key: long(512) }, { key: long(513) }],
+  ["list", { prefix: long(512), after: long(512) }, { prefix: long(513) }],
+  ["list", { prefix: "", after: "" }, { after: long(513) }],
+  ["list", { limit: 1 }, { limit: 0 }],
+  ["list", { limit: 1000 }, { limit: 1001 }],
+  ["get", { key: "k", namespace: "0-a" }, { key: "k", namespace: "-notes" }],
+  ["get", { key: "k", namespace: "a".repeat(64) }, { key: "k", namespace: "a".repeat(65) }],
+  ["get", { key: "k", namespace: "a" }, { key: "k", namespace: "quasit/keys" }],
+])("kv/%s takes what is within its bounds and refuses what is just past them", async (name, within, past) => {
+  const call = called();
+  expect(await call(name, within)).not.toBe("refused");
+  expect(await call(name, past)).toBe("refused");
+});
+
+test("kv/set counts the bytes of a value in UTF-8, and does not quote one that is too large", async () => {
+  const call = called();
+  // Two bytes of quotes, and each "é" takes two bytes in UTF-8.
+  for (const value of ["a".repeat(262142), "é".repeat(131071)]) {
+    expect(await call("set", { key: "fits", value })).toEqual({});
+  }
+  for (const value of ["a".repeat(262143), "é".repeat(131072)]) {
+    const error: unknown = await call("set", { key: "large", value }).catch((thrown: unknown) => thrown);
+    expect(reportedError(error)).toBe("The value is too large: its JSON text may hold at most 262,144 bytes in UTF-8.");
+  }
+  expect(await call("get", { key: "large" })).toEqual({ found: false });
+});
+
+test.each<[string, JsonObject]>([
+  ["get", { key: "a\u0000b" }],
+  ["set", { key: "a\u0000b", value: 1 }],
+  ["delete", { key: "a\u0000b" }],
+  ["list", { prefix: "a\u0000" }],
+  ["list", { after: "a\u0000" }],
+])("kv/%s tells its caller of text that is not valid, and quotes none of it: %j", async (name, input) => {
+  const error: unknown = await called()(name, input).catch((thrown: unknown) => thrown);
+  expect(reportedError(error)).toBe(
+    "A key, prefix or after is not valid text: it holds a NUL or an unpaired surrogate.",
+  );
+});
+
+test("kv/get tells a saved null from nothing, and kv/list has a hundred entries on a page unless told otherwise", async () => {
+  const call = called();
+  await call("set", { key: "null", value: null });
+  expect(await call("get", { key: "null" })).toEqual({ found: true, value: null });
+  await call("delete", { key: "null" });
+  expect(await call("get", { key: "null" })).toEqual({ found: false });
+  const keys = Array.from({ length: 101 }, (_, index) => "k" + String(index).padStart(3, "0"));
+  for (const key of keys) {
+    await call("set", { key, value: key });
+  }
+  const first = (await call("list", {})) as { entries: unknown[]; next: string };
+  expect([first.entries.length, first.next]).toEqual([100, "k099"]);
+  expect(await call("list", { after: first.next })).toEqual({ entries: [{ key: "k100", value: "k100" }] });
 });

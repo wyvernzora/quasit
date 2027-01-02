@@ -1,7 +1,7 @@
 import { codes, QuasitError, ReplayError } from "@quasit/core";
 
 import { RunRefusal } from "../saved/read/refusal.js";
-import type { LogEntry } from "../triggers/run.js";
+import type { LogEntry } from "../server/log-sink.js";
 
 import { MarkFailed, RunInterrupted } from "./interruption/veto.js";
 import { OutsideRunError } from "./library.js";

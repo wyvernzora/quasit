@@ -2,7 +2,7 @@ import { Ajv, type ErrorObject } from "ajv";
 
 import type { JsonObject } from "@quasit/core";
 
-import type { Notice } from "../../../runs/failure-notifier.js";
+import type { Notice } from "../../../runs/notices/notice.js";
 
 import { type Blocker, reachOf } from "./reach.js";
 import type { Situation } from "./situation.js";
@@ -27,10 +27,6 @@ const notices: { readonly [Event in Notice["event"]]: readonly Omit<Extract<Noti
   "run interrupted": [run, { ...run, ...workflow }],
   "workflow broken": [{ ...workflow, ...coded }],
   "connection broken": [{ name: any, ...coded }],
-  "pull refused": [
-    { ...coded, from: any },
-    { ...coded, from: any, to: any },
-  ],
 };
 
 /** Whether only the text of a member is refused, which another notice of its kind can have otherwise. */

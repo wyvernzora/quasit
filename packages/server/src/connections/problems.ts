@@ -1,11 +1,11 @@
-import type { WorkspaceSnapshot } from "@quasit/catalog";
 import { type ConnectionDriver, type Connections, connectionsOf, SecretError, type Secrets } from "@quasit/connections";
-import { type JsonObject, namespace } from "@quasit/core";
+import { type JsonObject, namespace, type TaskRevision } from "@quasit/core";
 
-import type { WorkspaceProblem } from "../workspace/problem.js";
-
-/** What the server runs now, which the connections are checked against, and why it is nothing if its files do not load. */
-export type Deployed = Pick<WorkspaceSnapshot, "tasks" | "mounts"> & { readonly problem?: WorkspaceProblem };
+/** What the server runs now, which the connections are checked against. */
+export interface Deployed {
+  readonly tasks: ReadonlyMap<string, TaskRevision>;
+  readonly mounts: readonly string[];
+}
 
 /** Where the settings document keeps the connections. */
 export const connectionsPath = "/settings/connections";
@@ -71,16 +71,4 @@ export function takenName(name: string, { mounts, tasks }: Deployed) {
     }
   }
   return undefined;
-}
-
-/** Whether a deployed task binds a tool of the connection `name`: a target in its namespace that is no task. */
-export function bound(name: string, tasks: Deployed["tasks"]) {
-  for (const task of tasks.values()) {
-    for (const { target } of task.manifest.tools ?? []) {
-      if (namespace(target) === name && !tasks.has(target)) {
-        return true;
-      }
-    }
-  }
-  return false;
 }

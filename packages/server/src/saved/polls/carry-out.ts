@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { safeFailure } from "../../durable/safe-failure.js";
 import type { Deciding } from "../../store/polls/decide.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 import { decideFailure, decideSettled } from "./decide.js";
 import type { AskedPoll, Poll, PollHost, SourceEnd } from "./poll.js";

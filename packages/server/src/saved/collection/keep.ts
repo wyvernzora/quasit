@@ -9,7 +9,7 @@ import { collectEvidence, collectSnapshots, keptMs } from "../../store/saved/col
 import { lockHeads } from "../../store/saved/draft/heads.js";
 import { databaseNow } from "../../store/saved/operations/live.js";
 import { removeEarlierReceipts, retireReceipts } from "../../store/saved/receipts/store.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 const minuteMs = 60_000;
 const hourMs = 60 * minuteMs;

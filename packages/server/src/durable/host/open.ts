@@ -1,7 +1,7 @@
 import { requestSender } from "@quasit/connections";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { unbounded } from "../../engine/open.js";
+import { unbounded } from "../../engine/inference-options.js";
 import { preparingSaved, type SavedPreparingHost } from "../../saved/host/prepare.js";
 import { holdForCancel } from "../../saved/occupancy/cancel.js";
 import { keepReleasing } from "../../saved/occupancy/release.js";

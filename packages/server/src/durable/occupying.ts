@@ -1,5 +1,5 @@
 import type { Queryable } from "../store/queryable.js";
-import type { LogEntry } from "../triggers/run.js";
+import type { LogEntry } from "../server/log-sink.js";
 
 export interface Releasing {
   /** Whether anything of the run still goes on in this process. */

@@ -2,8 +2,8 @@ import { expect, it, vi } from "vitest";
 
 import { type OverlayCatalog, overlayDigest, parseOverlay } from "@quasit/catalog";
 import { codes, type Json, type TaskLimits, type TestPlan } from "@quasit/core";
-import { taskFormats } from "@quasit/server";
 
+import { taskFormats } from "../../../src/server/drivers.js";
 import { commit } from "../../../../../test/git-fixture.js";
 import { admitRun } from "../../../src/durable/admission/admit.js";
 import {

@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { failure, isPassing } from "../store/failure.js";
-import type { LogEntry } from "../triggers/run.js";
+import type { LogEntry } from "../server/log-sink.js";
 
 import { refuseCancelled, refuseLost } from "./library.js";
 

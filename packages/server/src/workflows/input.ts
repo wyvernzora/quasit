@@ -2,7 +2,16 @@ import { type JsonObject, pinSchema, type TaskManifest } from "@quasit/core";
 
 import { property } from "../triggers/source.js";
 
-import type { WorkflowProblem } from "./check.js";
+/** A rule an enabled workflow breaks: its error code, the JSON Pointer of what breaks it, and the rule at that path. */
+export class WorkflowProblem extends Error {
+  constructor(
+    readonly code: string,
+    readonly path: string,
+    rule: string,
+  ) {
+    super(rule + " at " + path);
+  }
+}
 
 /**
  * The fixed input of a workflow, once its task declares `items` in its input, the fixed input holds no `items`, and the

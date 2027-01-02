@@ -6,7 +6,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { serveCommand } from "../../src/serve/command.js";
 import type { OpeningEvents } from "../../src/server/saved/config.js";
 import type { SavedServer } from "../../src/server/saved/open.js";
-import { call } from "../support/api-workspace.js";
+import { call } from "../support/call.js";
 import { fakeKey } from "../support/fake-key.js";
 import { outside } from "../support/outside.js";
 import { proxy, withToken } from "../support/proxy.js";

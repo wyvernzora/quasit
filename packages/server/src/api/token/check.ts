@@ -3,7 +3,7 @@ import type { Context } from "hono";
 import { createRemoteJWKSet, errors, type JWTPayload, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 import { requirePrincipal } from "../../store/saved/receipts/request-id.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 import { type Admission, localPrincipal } from "../guard.js";
 
 import { tokenLog } from "./log.js";

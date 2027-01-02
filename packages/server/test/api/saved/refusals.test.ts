@@ -6,7 +6,6 @@ import { type SavedFailure, type StartRequest, wholeDocument } from "@quasit/api
 import { failures } from "../../../src/api/saved/failures.js";
 import { refuse } from "../../../src/api/saved/answer.js";
 import type { SavedServices } from "../../../src/api/saved/services.js";
-import { apiServer } from "../../support/api-workspace.js";
 import { answered, apiWorkspace, posted, watchedLogs } from "../../support/saved/api.js";
 import { operationText } from "../../support/saved/operating.js";
 import { token } from "../../support/saved/operations.js";
@@ -15,9 +14,9 @@ import { requestText } from "../../support/saved/saving.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
 
-const unserved = Object.entries(wholeDocument.paths).filter(([path]) => path.startsWith("/v2/"));
-const posts = unserved.flatMap(([path, item]) => ("post" in item ? [path] : []));
-const gets = unserved.flatMap(([path, item]) => ("get" in item ? [path] : []));
+const operations = Object.entries(wholeDocument.paths).filter(([path]) => path.startsWith("/v2/"));
+const posts = operations.flatMap(([path, item]) => ("post" in item ? [path] : []));
+const gets = operations.flatMap(([path, item]) => ("get" in item ? [path] : []));
 
 const save = JSON.parse(requestText({ edits: byIds([{ op: "createTask", name: "one", source: "" }]) })) as StartRequest;
 const { installationId, restoreEpoch, requestId } = save;
@@ -202,20 +201,6 @@ test("each reason of a service has its status and its body", async () => {
   }
 });
 
-test("the server of today has none of the operations", async () => {
-  const { port } = await apiServer();
-  const origin = `http://127.0.0.1:${String(port)}`;
-  const headers = { "Content-Type": "application/json" };
-  const asked = [
-    ...gets.map(path => fetch(origin + path)),
-    ...posts.map(path => fetch(origin + path, { method: "POST", headers, body: JSON.stringify(bodies[path]) })),
-  ];
-  expect(asked.length).toBeGreaterThan(0);
-  for (const response of await Promise.all(asked)) {
-    expect([response.status, await response.json()]).toEqual([404, { code: "not_found" }]);
-  }
-});
-
 withPostgres("the operations on the saved workspace", (url, databaseName) => {
   const opening = decisions(url, databaseName);
 
@@ -241,6 +226,21 @@ withPostgres("the operations on the saved workspace", (url, databaseName) => {
         { status: 403, pulls: 0 },
       ]);
     }
+  });
+
+  it("caches nothing, and names the methods of a path that is asked for with another one", async () => {
+    const { appWith } = await apiWorkspace(url(), opening);
+    const app = appWith();
+    const told = await Promise.all([
+      answered(app, "/v2/workspace"),
+      answered(app, "/v2/workspace", { method: "DELETE" }),
+      answered(app, "/v2/nothing"),
+    ]);
+    expect(told.map(({ status, headers }) => [status, headers.get("cache-control"), headers.get("allow")])).toEqual([
+      [200, "no-store", null],
+      [405, "no-store", "GET, HEAD"],
+      [404, "no-store", null],
+    ]);
   });
 
   it("refuses a caller who loses the right while the request is carried out", async () => {

@@ -82,12 +82,3 @@ export function parametersSchema(found: Found) {
   const properties = { path: parametersIn(found, "path"), query: parametersIn(found, "query") };
   return { type: "object", properties, required: Object.keys(properties) };
 }
-
-/** The schema of a request's JSON body under `body`, which may be left out unless it is required, if it has one. */
-export function bodySchema({ operation, at }: Found) {
-  if (!operation.requestBody?.content["application/json"]) {
-    return undefined;
-  }
-  const body = reference([...at, "requestBody", "content", "application/json", "schema"]);
-  return { type: "object", properties: { body }, required: operation.requestBody.required === true ? ["body"] : [] };
-}

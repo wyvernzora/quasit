@@ -6,10 +6,6 @@ import { Hono } from "hono";
 
 import { codes } from "@quasit/core";
 
-import { pendingWork } from "../server/pending-work.js";
-import type { Pull } from "../pull/answer.js";
-
-import { apiApp, type ApiRoutes, type CommitSource } from "./app.js";
 import { type Admission, apiGuard, type Asking } from "./guard.js";
 import { pageDirectory, pageRoute } from "./page-route.js";
 import type { SavedApi } from "./saved/app.js";
@@ -26,25 +22,6 @@ export interface ApiListener {
   readonly port: number | undefined;
   /** Refuse new connections and drop every open one, including a request that is still being answered. */
   close(): Promise<void>;
-  /** Resolves once the outcome of every run it started has been logged. */
-  drain(): Promise<void>;
-}
-
-/**
- * Serve the HTTP API on `port` of the loopback interface, with `POST /pull` when `pull` is given and the source of a
- * run's tasks when `source` is. Without a port nothing listens.
- */
-export function apiListener(
-  port: number | undefined,
-  routes: Omit<ApiRoutes, "track" | "page">,
-  pull?: Pull,
-  source?: CommitSource,
-): ApiListener {
-  const { track, drain } = pendingWork();
-  const listener = portListener({ port, host: loopback }, ready =>
-    apiApp({ ...routes, track, page: pageDirectory() }, ready, pull, source),
-  );
-  return Object.assign(listener, { drain });
 }
 
 /**
@@ -64,7 +41,7 @@ export function savedListener(port: number | undefined, api: Promise<SavedApi>, 
 function portListener(
   { port, host }: { readonly port: number | undefined; readonly host: string | undefined },
   appOf: (ready: () => boolean) => Pick<Hono, "fetch">,
-): Omit<ApiListener, "drain"> {
+): ApiListener {
   let ready = false;
   const server = nodeServer(appOf(() => ready));
   return {

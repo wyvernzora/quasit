@@ -4,7 +4,7 @@ import { readHeads } from "../../store/saved/draft/heads.js";
 import { databaseNow } from "../../store/saved/operations/live.js";
 import { decideSlot, type SlotDeciding } from "../../store/schedules/decide.js";
 import { type ScheduledSlot, scheduledRunId } from "../../store/schedules/slot.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 import { isTimely } from "../../triggers/occurrences.js";
 import { areOpen } from "../start/admit.js";
 import { prepareStart } from "../start/prepare.js";

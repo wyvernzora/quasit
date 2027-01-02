@@ -1,7 +1,7 @@
 import { errors } from "jose";
 
 import { describe } from "../../server/stages.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 /** What a log is told of tokens: each thing once until it changes, and nothing of a token but why it is refused. */
 export function tokenLog(log: (entry: LogEntry) => unknown) {

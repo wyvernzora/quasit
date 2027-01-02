@@ -4,7 +4,7 @@ import { expect, onTestFinished, vi } from "vitest";
 import { openSchedules } from "../../../dist/saved/schedules/open.js";
 import type { Scheduling } from "../../../src/saved/schedules/slot.js";
 import type { Queryable } from "../../../src/store/queryable.js";
-import type { LogEntry } from "../../../src/triggers/run.js";
+import type { LogEntry } from "../../../src/server/log-sink.js";
 
 import type { StartingWorkspace } from "./starting.js";
 

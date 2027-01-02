@@ -20,7 +20,7 @@ import type { testResultReader } from "../../saved/tested/result.js";
 import type { Requesting } from "../../saved/start/request.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { spentHours } from "../../store/spend/hours.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 /** Whether the principal may do one kind of thing, by what `session` reads. */
 export type Right = (session: Queryable, principal: string) => Promise<boolean>;

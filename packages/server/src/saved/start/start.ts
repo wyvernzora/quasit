@@ -4,7 +4,7 @@ import type { DescribedTool } from "../../durable/admission/terms.js";
 import type { Transaction } from "../../durable/admission/transaction.js";
 import type { HeldAuthority } from "../../durable/frames/saved-run/body.js";
 import type { KeyRing } from "../../durable/key-ring.js";
-import type { Notice } from "../../runs/failure-notifier.js";
+import type { Notice } from "../../runs/notices/notice.js";
 import type { Queryable } from "../../store/queryable.js";
 import type { LeaseAcquisition } from "../../store/leases/acquisition.js";
 import type { NewAdmission } from "../../store/saved/admitted/runs.js";

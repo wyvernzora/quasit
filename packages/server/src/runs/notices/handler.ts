@@ -9,7 +9,8 @@ import type { Named } from "../../saved/link/members.js";
 import type { Queryable } from "../../store/queryable.js";
 import { readHeads } from "../../store/saved/draft/heads.js";
 import { type ActivatedPair, activatedPair, heldSecrets, settingsRow } from "../../store/saved/operations/live.js";
-import type { Notice } from "../failure-notifier.js";
+
+import type { Notice } from "./notice.js";
 
 export interface LiveReads {
   readonly reads: Queryable;

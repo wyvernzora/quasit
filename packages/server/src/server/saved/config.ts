@@ -2,12 +2,12 @@ import { codes, QuasitError, type TaskDriver } from "@quasit/core";
 import type { InferenceDriver, InferenceDriverOptions, ModelProvider } from "@quasit/driver-inference";
 
 import { KeyRing } from "../../durable/key-ring.js";
-import { unbounded } from "../../engine/open.js";
+import { unbounded } from "../../engine/inference-options.js";
 import { requireReceiptKey } from "../../saved/commands/accept.js";
 import { sealedSecretStore, secretSealer } from "../../sealing/secret-store.js";
 import type { Queryable } from "../../store/queryable.js";
 import { postgresSecretStore } from "../../store/secrets/store.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../log-sink.js";
 import { logSink } from "../log-sink.js";
 import { stage } from "../stages.js";
 

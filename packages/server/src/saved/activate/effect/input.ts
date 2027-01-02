@@ -3,8 +3,7 @@ import { setImmediate } from "node:timers/promises";
 
 import type { JsonObject, TaskManifest } from "@quasit/core";
 
-import { WorkflowProblem } from "../../../workflows/check.js";
-import { fixedInput } from "../../../workflows/input.js";
+import { fixedInput, WorkflowProblem } from "../../../workflows/input.js";
 import type { SavedWorkflow } from "../settings/form.js";
 
 import type { LiveTasks } from "./live-tasks.js";

@@ -5,8 +5,8 @@ import type { FailureKey } from "../../store/notices/events.js";
 import type { Suppression } from "../../store/notices/schema.js";
 import { lockHeads } from "../../store/saved/draft/heads.js";
 import type { ActivatedPair } from "../../store/saved/operations/live.js";
-import type { Notice } from "../failure-notifier.js";
 
+import type { Notice } from "./notice.js";
 import { handlerBlockers, type Live, type LiveReads, readLive } from "./handler.js";
 import { noticeOf, notificationIdOf } from "./notice.js";
 

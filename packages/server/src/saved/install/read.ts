@@ -1,7 +1,7 @@
 import type { Secrets } from "@quasit/connections";
 import type { SecretStore } from "@quasit/core";
 
-import { secretKeeper } from "../../secrets/keeper.js";
+import { secretLookup } from "../../secrets/lookup.js";
 import type { PostgresStores } from "../../store/open/postgres.js";
 import type { Queryable } from "../../store/queryable.js";
 import { lockHeads } from "../../store/saved/draft/heads.js";
@@ -31,7 +31,7 @@ export async function readLive({ decide, secretsOf }: LiveReads): Promise<LiveSe
   const { stored, ...live } = await decide(async ({ db }) => {
     const { liveId } = await lockHeads(db);
     const { settingsId } = await activatedPair(db, liveId);
-    const { lookup: secrets } = await secretKeeper(secretsOf(db));
+    const secrets = await secretLookup(secretsOf(db));
     return { stored: await settingsRow(db, settingsId), held: new Set(await heldSecrets(db)), secrets };
   });
   return { ...live, settings: decodeSettings(stored) };

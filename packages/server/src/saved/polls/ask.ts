@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { PollRequest } from "../../store/polls/reserve.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 
 import type { CarriedPoll } from "./carry-out.js";
 import type { TimedWorkflow } from "./due.js";

@@ -10,7 +10,7 @@ import type { SavedApi } from "../../src/api/saved/app.js";
 import { tokenAdmission } from "../../src/api/token/check.js";
 import { tokenSettings } from "../../src/api/token/settings.js";
 
-import { call } from "./api-workspace.js";
+import { call } from "./call.js";
 
 const kid = "k1";
 /** As the claims of a token tell the time. */

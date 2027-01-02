@@ -2,7 +2,7 @@ import type { Cron } from "croner";
 
 import type { Queryable } from "../../store/queryable.js";
 import type { LiveSchedule } from "../../store/schedules/decide.js";
-import type { LogEntry } from "../../triggers/run.js";
+import type { LogEntry } from "../../server/log-sink.js";
 import { scheduleOf } from "../../triggers/schedule-settings.js";
 import { problem } from "../activate/effect/input.js";
 import type { ScheduleProducer } from "../changes/workflow.js";
