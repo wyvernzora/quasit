@@ -17,6 +17,26 @@ export const setOf = (name: string) => name.slice(0, Math.max(name.lastIndexOf("
 
 export const setText = (set: string) => set || "Default";
 
+/** The set that somebody typed, which no set but the default one can be called `default`. */
+export const typedSet = (text: string) => (text.toLowerCase() === "default" ? "" : text);
+
+/** The server's rule for the name of a set, and for that of a task in it. */
+export const namePart = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
+
+export const partRule = "Use letters, digits, hyphens, underscores and dots, not starting with a dot.";
+
+/** The most characters that the server takes for a set, and for the name of a task with its set. */
+export const maxLength = 200;
+
+export const tooLong = (what: string) => what + " is too long. Use at most " + String(maxLength) + " characters.";
+
+export function setError(text: string) {
+  if (text !== "" && !namePart.test(text)) {
+    return partRule;
+  }
+  return text.length > maxLength ? tooLong("The name of the set") : undefined;
+}
+
 export const byName = (a: string, b: string) => a.localeCompare(b, "en");
 
 /** The sets that something is in, by name and the default set last, from the set of each thing. */

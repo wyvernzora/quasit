@@ -403,12 +403,14 @@ the address (`/runs`, `/config` or `/code`).
 ### A workflow's form
 
 **New workflow** opens an empty form at `#workflows/new`, or one for the task of `?task=<name>`; a task that
-is not published is named and none is chosen. The form has the name, the published task to start, a schedule
+is not published is named and none is chosen. The form has the name, the set, the published task to start, a schedule
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
 field for each property where the task's schema can be drawn so, and are one JSON text otherwise.
 
-- Whether a workflow is on, its set and its overlap the form does not show, and a save keeps them as
-  they are by then. A new workflow is on. Before a save of one that is on, the form says what it will do and
+- The set is one that a workflow is in, **Default** or the name of a new one. A new workflow starts in the
+  set of the task it is opened for, and in the default set otherwise.
+- Whether a workflow is on and its overlap the form does not show, and a save keeps them as they are by
+  then. A new workflow is on. Before a save of one that is on, the form says what it will do and
   asks.
 - What was typed for a saved workflow stays when its tab or page is left, until it is saved, the server's
   version is loaded, or another workflow is typed in. A new one's is dropped with its page. Of a workflow

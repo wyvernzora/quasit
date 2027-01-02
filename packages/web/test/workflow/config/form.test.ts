@@ -49,12 +49,12 @@ function typing(workflow: WorkflowDraft, typed: string | Values, { input } = fie
 
 const claim = { kind: "poll" as const, taskId: "claim", everyMs: 7_200_000 };
 const poll = {
-  ...{ workflowId: "w1", name: "nudge", taskId: "nudge" },
+  ...{ workflowId: "w1", name: "nudge", set: "ops", taskId: "nudge" },
   producer: { ...claim, settings: { leaseSeconds: 600, queue: "support" } },
   input: { mode: "quick", retries: 5, filters: { tag: "vip" } },
 };
 const schedule: WorkflowDraft = {
-  ...{ workflowId: "w2", name: "digest", taskId: "digest", input: {} },
+  ...{ workflowId: "w2", name: "digest", set: null, taskId: "digest", input: {} },
   producer: { kind: "schedule", cron: "0 7 * * *", timezone: "Europe/Stockholm" },
 };
 const scalars: WorkflowDraft = {
@@ -123,7 +123,7 @@ test("a touched checkbox writes what it shows, an untouched one keeps what was s
 
 test("a required checkbox or text is written with what it shows once the input is edited or new, not untouched", () => {
   const required = { ...inputSchema, required: ["items", "mode", "dryRun"] };
-  const fresh = { name: "n", taskId: poll.taskId, producer: schedule.producer, input: {} };
+  const fresh = { name: "n", set: null, taskId: poll.taskId, producer: schedule.producer, input: {} };
   const fields = { input: fieldsOf(required, undefined, ["items"]), settings: [] };
   expect(workflowOf(formOf(fresh), fields).workflow.input).toEqual({ mode: "", dryRun: false });
   const drawn = fieldsFor(poll, required);
@@ -173,7 +173,7 @@ test("a changed task or source starts its part from empty, and its required sett
   const required = { ...settingsSchema, properties: { queue: { type: "string" } }, required: ["queue"] };
   const fields = { input: fieldsFor(poll).input, settings: fieldsOf(required, undefined) };
   expect(workflowOf(moved, fields).workflow).toEqual({
-    ...{ name: "nudge", taskId: "other", input: { mode: "" } },
+    ...{ name: "nudge", set: "ops", taskId: "other", input: { mode: "" } },
     producer: { ...claim, taskId: "elsewhere", settings: { queue: "" } },
   });
 });

@@ -1,4 +1,5 @@
 import type { TaskEntry } from "../entries.js";
+import { namePart, partRule } from "../sets.js";
 
 /** What a new task's name must not collide with. */
 export type Taken = readonly Pick<TaskEntry, "name">[];
@@ -6,9 +7,6 @@ export type Taken = readonly Pick<TaskEntry, "name">[];
 export const newTaskLabel = (set: string) => (set === "" ? "New task" : "New task in " + set);
 
 export const fullName = (set: string, name: string) => (set === "" ? name : set + "/" + name);
-
-/** The server's rule for a segment of a task's name. */
-const segment = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/;
 
 /** The longest name that the server takes. */
 const maxLength = 200;
@@ -18,8 +16,8 @@ export function nameError(name: string, set: string, taken: Taken) {
   if (name === "") {
     return "Enter a name.";
   }
-  if (!segment.test(name)) {
-    return "Use letters, digits, hyphens, underscores and dots, not starting with a dot.";
+  if (!namePart.test(name)) {
+    return partRule;
   }
   const room = maxLength - fullName(set, "").length;
   if (name.length > room) {

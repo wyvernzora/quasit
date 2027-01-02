@@ -13,13 +13,13 @@ const tasks = new Map([
 ]) as unknown as LiveTasks;
 const none = { input: undefined, settings: undefined };
 
-test("a new workflow starts the task it was opened with daily, and as a poll it polls every 60 seconds", () => {
+test("a new workflow is in the set of the task it was opened with and starts it daily, and as a poll it polls every 60 seconds", () => {
   const form = newForm("t2", tasks);
-  const shared = { name: "post-digest-schedule", taskId: "t2", input: {} };
+  const shared = { name: "post-digest-schedule", set: "reporting", taskId: "t2", input: {} };
   const producer = { kind: "schedule", cron: "@daily", timezone: "UTC" };
   expect(workflowOf(form, none).workflow).toEqual({ ...shared, producer });
   const polled = { kind: "poll", taskId: "t1", everyMs: 60_000, settings: {} };
   expect(workflowOf({ ...form, kind: "poll" }, none).workflow).toEqual({ ...shared, producer: polled });
-  expect(newForm(undefined, tasks)).toMatchObject({ name: "", task: "t2" });
+  expect(newForm(undefined, tasks)).toMatchObject({ name: "", set: "", task: "t2" });
   expect(newForm("", tasks)).toMatchObject({ name: "", task: "" });
 });

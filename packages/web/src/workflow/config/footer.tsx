@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
+import { setText } from "../../tasks/sets.js";
 import { Question } from "../../workflows/change/question.js";
 import { SaveTold } from "../../workflows/change/save-told.js";
 import {
@@ -113,9 +114,10 @@ const savedLine = (saved: string) => (
 );
 
 /** What of a workflow its form edits, in words. */
-const wordsOf = ({ name, taskId, producer, input }: EditedWorkflow, tasks: LiveTasks) =>
+export const wordsOf = ({ name, set, taskId, producer, input }: EditedWorkflow, tasks: LiveTasks) =>
   [
     ["Name", name],
+    ["Set", setText(set ?? "")],
     ["Task it starts", fullTaskName(taskId, tasks)],
     ["Trigger", wordsText(producerWords(producer, tasks, fullTaskName))],
     ["Poll settings", producer.kind === "poll" ? JSON.stringify(producer.settings ?? {}) : ""],

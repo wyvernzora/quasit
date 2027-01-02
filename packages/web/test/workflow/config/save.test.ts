@@ -20,14 +20,18 @@ async function opened(workflows: LiveSettings["workflows"], answer?: () => Respo
 
 test("a save sends the whole workflow with what the form does not show as it is by now, a new one as on", async () => {
   const { server, settings, form, save } = await opened([nightly]);
-  server.now = { ...server.now, workflows: [{ ...nightly, set: "new", overlap: true }] };
+  server.now = { ...server.now, workflows: [{ ...nightly, overlap: true }] };
   await settings.refresh();
   expect(await save(form)).toMatchObject({ isSaved: true });
   const { workflowId, ...typed } = { ...nightly, name: "weekly" };
-  expect(server.sent[0]?.changes).toEqual([{ op: "setWorkflow", workflowId, ...typed, set: "new", overlap: true }]);
+  expect(server.sent[0]?.changes).toEqual([{ op: "setWorkflow", workflowId, ...typed, overlap: true }]);
   const { name, taskId, producer, input } = typed;
-  expect(await save({ ...form, base: { name, taskId, producer, input } }, true)).toMatchObject({ createdId: "new" });
-  expect(server.sent[1]?.changes).toEqual([{ op: "setWorkflow", enabled: true, name, taskId, producer, input }]);
+  const fresh = { ...form, base: { name, set: null, taskId, producer, input } };
+  expect(await save({ ...fresh, set: "reports" }, true)).toMatchObject({ createdId: "new" });
+  const created = { op: "setWorkflow", enabled: true, name, taskId, producer, input };
+  expect(server.sent[1]?.changes).toEqual([{ ...created, set: "reports" }]);
+  await save({ ...fresh, set: "Default" }, true);
+  expect(server.sent[2]?.changes).toEqual([created]);
 });
 
 test("a workflow that changed, is gone or was switched on meanwhile is not saved over unasked", async () => {
@@ -41,6 +45,11 @@ test("a workflow that changed, is gone or was switched on meanwhile is not saved
   expect(await save(form)).toEqual({ errors: {}, conflict: { stored: theirs } });
   await become([{ ...nightly, name: "hourly" }]);
   expect(await save(form)).toMatchObject({ conflict: { stored: { name: "hourly" } } });
+  await become([{ ...nightly, set: null }]);
+  expect(await save(form)).toMatchObject({ conflict: { stored: { set: null } } });
+  const { wordsOf } = await import("../../../src/workflow/config/footer.js");
+  const sets = [nightly, { ...nightly, set: null }].map(each => new Map(wordsOf(each, undefined)).get("Set"));
+  expect(sets).toEqual(["ops", "Default"]);
   await become([]);
   expect(await save(form)).toEqual({ errors: {}, conflict: { stored: undefined } });
   await become([{ ...nightly, enabled: true }]);
@@ -53,6 +62,7 @@ test("a workflow that changed, is gone or was switched on meanwhile is not saved
 
 test.each([
   ["name", { rejections: [{ code: "workflow_name_taken", kind: "workflow", id: "w2" }] }],
+  ["set", { reason: "malformed", pointer: "/changes/0/set" }],
   ["source", { rejections: [{ code: "unprepared_task", kind: "task", id: "claim", workflowId: "w1" }] }],
   ["task", { rejections: [{ code: "unprepared_task", kind: "task", id: "report", workflowId: "made", change: 0 }] }],
   ["with", { reason: "malformed", pointer: "/changes/0/producer/settings/queue" }],
@@ -66,11 +76,19 @@ test.each([
   expect(end.refused === undefined).toBe(field !== undefined);
 });
 
-test("a form without a name, a task or valid JSON is not sent", async () => {
+test("a form without a name, one set, a task or valid JSON is not sent", async () => {
   const { server, form, save } = await opened([nightly]);
-  const end = await save({ ...form, name: " weekly", task: "", inputs: new Map([["", { text: "{" }]]) });
-  expect(Object.keys(end.errors)).toEqual(["name", "task", "input"]);
+  const end = await save({ ...form, name: " weekly", set: "a/b", task: "", inputs: new Map([["", { text: "{" }]]) });
+  expect(Object.keys(end.errors)).toEqual(["name", "set", "task", "input"]);
   expect(server.sent).toEqual([]);
+});
+
+test("a set with a longer name than the server takes is not sent", async () => {
+  const { server, form, save } = await opened([nightly]);
+  const end = await save({ ...form, set: "a".repeat(201) });
+  expect(end.errors).toEqual({ set: "The name of the set is too long. Use at most 200 characters." });
+  await save({ ...form, set: "a".repeat(200) });
+  expect(server.sent).toHaveLength(1);
 });
 
 test("a workflow is deleted only as it was shown", async () => {

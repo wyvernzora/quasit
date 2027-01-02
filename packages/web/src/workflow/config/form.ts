@@ -1,6 +1,7 @@
 import { edited } from "../../schema-form/edited.js";
 import type { Edits, Stored } from "../../schema-form/values.js";
 import type { Field } from "../../schema-form/fields.js";
+import { typedSet } from "../../tasks/sets.js";
 import type { EditedWorkflow, LiveWorkflow } from "../../workflows/live/entries.js";
 import { interval, type Unit, unitSeconds } from "../../workflows/words.js";
 
@@ -18,6 +19,8 @@ export interface WorkflowForm {
   /** The workflow as it was when its form was opened, or a new one's defaults. */
   readonly base: WorkflowDraft;
   readonly name: string;
+  /** Its set as it is typed, which `typedSet` reads. */
+  readonly set: string;
   /** The ID of the task it starts. */
   readonly task: string;
   readonly kind: "poll" | "schedule";
@@ -43,8 +46,8 @@ const none = { cron: "", zone: "", source: "", every: "", unit: "s" as const };
 
 /** A workflow as the form shows it, not edited yet. */
 export function formOf(base: WorkflowDraft): WorkflowForm {
-  const { name, taskId, producer } = base;
-  const shown = { base, name, task: taskId, ...none, settings: new Map(), inputs: new Map() };
+  const { name, set, taskId, producer } = base;
+  const shown = { base, name, set: set ?? "", task: taskId, ...none, settings: new Map(), inputs: new Map() };
   if (producer.kind === "schedule") {
     return { ...shown, kind: "schedule", cron: producer.cron, zone: producer.timezone ?? "" };
   }
@@ -69,6 +72,7 @@ export const storedSettings = ({ base: { producer }, kind, source }: WorkflowFor
  */
 export function workflowOf(form: WorkflowForm, fields: FormFields) {
   const { base, name, task, kind, source, cron, zone } = form;
+  const set = typedSet(form.set) || null;
   const isNew = base.workflowId === undefined;
   const written = {
     edits: form.inputs.get(task),
@@ -80,7 +84,7 @@ export function workflowOf(form: WorkflowForm, fields: FormFields) {
   if (kind === "schedule") {
     // As the server tells it, so that what is stored can be compared with it.
     const producer = { kind, cron, timezone: zone || "UTC" };
-    return { workflow: { name, taskId: task, producer, input: input.value ?? {} }, errors: input.errors };
+    return { workflow: { name, set, taskId: task, producer, input: input.value ?? {} }, errors: input.errors };
   }
   const isOther = base.producer.kind !== "poll" || source !== base.producer.taskId;
   const polled = { edits: form.settings.get(source), fields: fields.settings, key: "with", fresh: isNew || isOther };
@@ -88,7 +92,7 @@ export function workflowOf(form: WorkflowForm, fields: FormFields) {
   const everyMs = Number(form.every) * unitSeconds(form.unit) * 1000;
   const producer = { kind, taskId: source, everyMs, settings: settings.value ?? {} };
   return {
-    workflow: { name, taskId: task, producer, input: input.value ?? {} },
+    workflow: { name, set, taskId: task, producer, input: input.value ?? {} },
     errors: { ...input.errors, ...settings.errors },
   };
 }

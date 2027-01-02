@@ -32,7 +32,7 @@ const newestFields = (form: WorkflowForm, tasks: LiveTasks): FormFields => ({
 
 /** The keys of the fields in the order they are drawn. */
 const keysOf = ({ input = [], settings }: FormFields) =>
-  ["name", "task", "source", "every", "cron", "zone"]
+  ["name", "set", "task", "source", "every", "cron", "zone"]
     .concat(settings?.length === 0 ? [] : ["with", ...(settings ?? []).map(field => "with/" + field.name)])
     .concat(["input", ...input.map(field => "input/" + field.name)]);
 

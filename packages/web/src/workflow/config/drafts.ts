@@ -1,24 +1,27 @@
-import { shortName } from "../../tasks/sets.js";
+import { setOf, shortName } from "../../tasks/sets.js";
 import { doesText, type EditedWorkflow, type LiveTasks, taskName } from "../../workflows/live/entries.js";
 import { everyText, unitSeconds } from "../../workflows/words.js";
 
 import { formOf, type WorkflowForm } from "./form.js";
 import { isPollable, isStartable, taskOptions } from "./schema.js";
 
+const firstId = (...offered: Parameters<typeof taskOptions>) => taskOptions(...offered)[0]?.id ?? "";
+
 /**
- * A workflow not saved yet: starting the task with this ID, named after it, else the first task a workflow can start,
+ * A workflow not saved yet: starting the task with this ID, named after it and in its set, else the first task a workflow can start,
  * on a daily schedule. An ID of "" chooses none. Switched to a poll, it polls the first task a workflow can poll every
  * 60 seconds.
  */
 export function newForm(taskId: string | undefined, tasks: LiveTasks): WorkflowForm {
-  const named = tasks?.get(taskId ?? "")?.name;
+  const named = tasks?.get(taskId ?? "")?.name ?? "";
   const base = {
-    name: named === undefined ? "" : shortName(named) + "-schedule",
-    taskId: taskId ?? taskOptions(tasks, isStartable)[0]?.id ?? "",
+    name: named && shortName(named) + "-schedule",
+    set: setOf(named) || null,
+    taskId: taskId ?? firstId(tasks, isStartable),
     producer: { kind: "schedule" as const, cron: "@daily" },
     input: {},
   };
-  return { ...formOf(base), source: taskOptions(tasks, isPollable)[0]?.id ?? "", every: "60" };
+  return { ...formOf(base), source: firstId(tasks, isPollable), every: "60" };
 }
 
 /** The toast after a save: what the workflow now does, if it is on. */

@@ -1,6 +1,7 @@
 import type { LiveSettings, SettingsChangeRequest } from "@quasit/api/internal";
 
 import { settings } from "../../saved/settings.js";
+import { setError } from "../../tasks/sets.js";
 import { changeEntry } from "../../workflows/change/entry.js";
 import { type Fault, liveName } from "../../workflows/change/faults.js";
 import { endOf, type SaveEnd } from "../../workflows/change/save-end.js";
@@ -13,6 +14,7 @@ import { type FormFields, type WorkflowDraft, type WorkflowForm, workflowOf } fr
 const fieldOfCode = new Map([
   ["workflow_name", "name"],
   ["workflow_name_taken", "name"],
+  ["workflow_set", "set"],
   ["schedule_invalid", "cron"],
   ["source_without_items", "source"],
   ["input_without_items", "task"],
@@ -23,6 +25,7 @@ const fieldOfCode = new Map([
 
 const fieldOfPart = new Map([
   ["name", "name"],
+  ["set", "set"],
   ["taskId", "task"],
   ["producer/cron", "cron"],
   ["producer/timezone", "zone"],
@@ -50,15 +53,19 @@ const storedAt = (now: LiveSettings | undefined, id: string | undefined) =>
   now?.workflows.find(({ workflowId }) => workflowId === id);
 
 /** What the form edits of a workflow. Whether it is on, its page's switch changes, and not the form. */
-const editedOf = ({ name, taskId, producer, input }: EditedWorkflow) => ({ name, taskId, producer, input });
+const editedOf = ({ name, set, taskId, producer, input }: EditedWorkflow) => ({ name, set, taskId, producer, input });
 
 /** The request for the whole workflow, which keeps what the form does not show as it is by now. */
-function settingOf(workflow: EditedWorkflow, stored?: LiveWorkflow): SettingsChangeRequest["changes"][number] {
+function settingOf(
+  { set, ...workflow }: EditedWorkflow,
+  stored?: LiveWorkflow,
+): SettingsChangeRequest["changes"][number] {
+  const edited = { ...workflow, ...(set !== null && { set }) };
   if (!stored) {
-    return { op: "setWorkflow", enabled: true, ...workflow };
+    return { op: "setWorkflow", enabled: true, ...edited };
   }
-  const { workflowId, enabled, overlap, set } = stored;
-  return { op: "setWorkflow", workflowId, enabled, overlap, ...(set !== null && { set }), ...workflow };
+  const { workflowId, enabled, overlap } = stored;
+  return { op: "setWorkflow", workflowId, enabled, overlap, ...edited };
 }
 
 /** Whether a browser knows a time zone, which the server's one refusal of a schedule does not tell. None is UTC. */
@@ -73,8 +80,10 @@ function isZone(timeZone: string) {
 /** What the page refuses of a form before anything is sent. */
 export function formErrors(form: WorkflowForm, fields: FormFields) {
   const name = nameError(form.name);
+  const set = setError(form.set);
   return {
     ...(name !== undefined && { name }),
+    ...(set !== undefined && { set }),
     ...(form.task === "" && { task: "Choose a task." }),
     ...(form.kind === "poll" && form.source === "" && { source: "Choose a task." }),
     ...(form.kind === "schedule" && !isZone(form.zone) && { zone: "There is no time zone of this name." }),
