@@ -26,7 +26,7 @@ export function ProblemsStrip({ view, onGo }: Props) {
   return (
     <section
       aria-label="Problems"
-      className="flex max-h-[132px] flex-none flex-col gap-0.5 overflow-auto border-t border-rule bg-muted px-3 pt-[7px] pb-2"
+      className="flex max-h-[132px] flex-none flex-col gap-0.5 overflow-auto border-t border-rule bg-muted px-3 pt-[7px] pb-2 *:flex-none"
     >
       {failures.map(failure => (
         <ReadFailure key={failure.error} what="The check" {...failure} />
@@ -89,11 +89,11 @@ interface RowProps extends Pick<Props, "onGo"> {
 function ProblemRow({ finding, taskId, onGo }: RowProps) {
   const { field, line = 1 } = finding;
   return (
-    <div className="flex min-h-[30px] flex-wrap items-center gap-2">
-      <Icon name="failed" className="text-bad" />
+    <div className="flex min-h-[30px] items-start gap-2">
+      <Icon name="failed" className="mt-[7px] text-bad" />
       <TextLink
         href={tabHash(taskId, field === "source" ? "code" : "overview")}
-        className="font-medium no-underline"
+        className="min-w-0 py-[5px] font-medium [overflow-wrap:anywhere] no-underline"
         onClick={() => {
           if (field === "source") {
             onGo(line);

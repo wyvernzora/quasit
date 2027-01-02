@@ -2085,12 +2085,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
   memory.
-- **A long problem runs into the next one in the Problems strip.** The strip has a height of its own
-  and its rows may shrink to one line, so once they do not all fit, a problem of two lines is drawn
-  over the row below it and neither can be read. It bites a task with one long error and a note or
-  two. A fix would keep the rows from shrinking, as the strip scrolls
-  (`packages/web/src/task/code/problems-strip.tsx`); the rows of the console's design shrink the same
-  way, so that fix departs from it.
 - **A description of several lines is edited as one line.** The field in a task's header shows its line
   breaks as spaces, and saving a change writes it so. It bites a description that came with line breaks,
   by the API. A fix would give such a description a field of several lines.
