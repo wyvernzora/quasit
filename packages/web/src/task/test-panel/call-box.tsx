@@ -4,7 +4,7 @@ import type { Call } from "../../trace/call-tree.js";
 /** The selected call of a test: its name, whether its effect is not known, its input and its output. */
 export const TestCallBox = ({ call }: { readonly call: Call }) => (
   <div className="flex flex-col gap-1.5 rounded-md border border-border bg-card px-2.5 py-2">
-    <strong className="font-mono text-[12.5px]">{call.name}</strong>
+    <strong className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{call.name}</strong>
     {call.uncertainEffect && uncertainLine}
     <CallContent call={call} />
   </div>
