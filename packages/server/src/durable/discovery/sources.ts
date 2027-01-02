@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { type EvaluationHost, type HostTool, ToolError, type ToolSource } from "@quasit/core";
 
 import type { LocalTools } from "../../engine/tools/local.js";
+import { approvalContract } from "../../engine/tools/wait.js";
 import { edgesInto, type Graph } from "../admission/graph.js";
 import { edgeKey, edgesUnder, grantKey, ownNamespaces, refuseOtherTerms } from "../admission/terms.js";
 import type { Listing, StoredTool, Terms } from "../frames/kinds.js";
@@ -32,13 +33,19 @@ export function recordedTools(
   const grants = [...terms.grants, ...listed.flatMap(source => source.grants)];
   const hosts = terms.hosts.map(({ contract }) => contract.name);
   return {
-    tools: terms.hosts.map(recordedTool),
+    tools: terms.hosts.map(ownTool),
     sources: bound.map(recordedSource),
     policy: recordedPolicy({ grants, hosts, lost }, registered),
   };
 }
 
 const recordedTool = (tool: StoredTool): HostTool => ({ ...tool, execute: () => Promise.reject(unavailable()) });
+
+/** Only the server's own tool asks a person, and not one of a connection that has its name. */
+const ownTool = (tool: StoredTool): HostTool => ({
+  ...recordedTool(tool),
+  ...(tool.contract.name === approvalContract.name && { asksPerson: true as const }),
+});
 
 const recordedSource = (source: Listing): ToolSource => ({
   name: source.name,

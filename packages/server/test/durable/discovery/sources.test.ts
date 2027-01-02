@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { ToolError } from "@quasit/core";
 
-import { storedTool } from "../../../dist/durable/admission/terms.js";
+import { currentTerms, storedTool } from "../../../dist/durable/admission/terms.js";
 import { recordedTools } from "../../../dist/durable/discovery/sources.js";
 import type { Listed, Listing, Terms } from "../../../dist/durable/frames/kinds.js";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.ts";
@@ -53,6 +53,38 @@ it("takes a list that lacks a tool as it is, and grants nothing of the missing o
   const { policy } = recordedTools(graph, terms, [{ ...one, tools: [], grants: [] }, lost]);
   const target = { kind: "host", contract: toolOf("a/one").contract } as const;
   expect(policy(root, { alias: "a_one", target: "a/one" }, target)).toBe(false);
+});
+
+it("says of the host's own approval alone that it asks a person, and not in what is stored", async () => {
+  const approval = "approval/request";
+  const marksOf = async (hosts: string[], name: string) => {
+    const reached = graphOf(taskOf("root", [...hosts, name]));
+    const pinned = currentTerms(reached, {
+      tools: hosts.map(host => toolOf(host)),
+      policy: () => true,
+      connections: { identity: () => identity },
+    });
+    const listing = pinned.sources.map<Listed>(source => ({
+      name: source.name,
+      status: "listed",
+      tools: [storedTool(toolOf(name))],
+      grants: [decided(name.replaceAll("/", "_"), name)],
+    }));
+    const { tools, sources } = recordedTools(reached, pinned, listing);
+    expect(tools.map(storedTool)).toStrictEqual(pinned.hosts);
+    const ofSource = (await sources[0]?.list(new AbortController().signal)) ?? [];
+    return [...tools, ...ofSource].map(tool => [tool.contract.name, tool.asksPerson]);
+  };
+  await expect(marksOf(["kv/get", approval], "a/approval/request")).resolves.toEqual([
+    ["kv/get", undefined],
+    [approval, true],
+    ["a/approval/request", undefined],
+  ]);
+  // A connection can have the very name in a run that lacks the host's own.
+  await expect(marksOf(["kv/get"], approval)).resolves.toEqual([
+    ["kv/get", undefined],
+    [approval, undefined],
+  ]);
 });
 
 it.each<[string, readonly Listing[]]>([
