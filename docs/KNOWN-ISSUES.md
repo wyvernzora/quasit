@@ -500,16 +500,6 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   throws `record_invalid` for the whole set and names no task. Of these pins core's `snapshotJson`
   accepts only `{ a: null }` and `{}`; the expected schemas core clones and does not check either. A fix
   would check both by the rule of `snapshotJson` before a task is saved.
-- **The links between saved tasks accept connection names that a run refuses, and refuse a kept link
-  that carries more than its target.** A set with the connections `a` and `a/b`, or with a connection
-  whose name is empty and that no link uses, is linked and projected
-  (`packages/server/src/saved/link/names.ts`). A selection of `a/b/c` is then the tool `b/c` of `a`,
-  which is how core reads that name, so nothing reaches another target than its own; but core's tool
-  registry refuses such a connection once a run lists its tools. And a kept link whose target has a
-  member beyond its kind, ID and tool refuses the whole set, since a projected name is compared with all
-  of the target (`packages/server/src/saved/link/project.ts`). The check of a saved selection reports
-  such a name. A fix would hold a connection's name to the registry's rule where it is saved, and
-  compare the three members only.
 - **The members of a saved snapshot can change after it was checked.** The tables of saved tasks
   (`packages/server/src/store/saved/schema.ts`) let a task or a case of a snapshot be added, replaced or
   removed later, also of one that is validated and live. The validation then vouches for a set that
@@ -1202,22 +1192,35 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   encoded again, whatever the edit (`decodeTool` and `encodeTool` in
   `packages/server/src/saved/save/link-text.ts`, `taskDigest` and `encodeTask` in
   `packages/server/src/saved/save/authored.ts`): with 200 stored tasks that each pin 48,000 numbers,
-  about 613 kB, one request of 200 renames took 10 to 11.5 seconds on a loaded machine, and 200
-  replacements beside them 14 to 20. With a description, both schemas and the limits at their bounds as
-  well, a rename takes about twice as long as with the source and the options alone: 40 renames took 168
-  ms against 87, and 698 against 336 with a wide character in every text. Other requests wait meanwhile.
-  A transaction that is open meanwhile would be idle for longer than the five seconds the database gives
-  it (`idle_in_transaction_session_timeout` in `packages/server/src/store/open/postgres.ts`), so a save
+  about 613 kB, one request with 200 edits of them took 10 to 11.5 seconds on a loaded machine, and 200
+  replacements beside them 14 to 20. Other requests wait meanwhile. A transaction that is open meanwhile
+  would be idle for longer than the five seconds the database gives it
+  (`idle_in_transaction_session_timeout` in `packages/server/src/store/open/postgres.ts`), so a save
   must not be prepared inside one while this stands. It takes stored tasks and a request written for it.
   A fix would hold what a task pins to a bound as its other texts are, keep the stored text of pins that
   no edit gives, or give the event loop a turn between edits.
-- **A new connection can stop every save until a task is renamed.** A connection can be added with a
-  name under which a task of the draft already lies, as `desk` beside a task `desk/report`.
-  `refuseReservedNames` in `packages/server/src/saved/save/collisions.ts` then refuses each save as
-  `reserved_name`, also one that changes something else, and names neither the task nor a pointer, since
-  no edit gave the name. Renaming or removing the task ends it, and a request can do that together with
-  its other edits. With several such tasks one request has to do it for all of them, and nothing says
-  that there are more. A fix would name the task, or refuse the connection.
+- **Renaming a connection or a workflow ends every open review.** Their names are in the settings
+  (`packages/server/src/saved/activate/settings/form.ts`), as is the set of a workflow, so each such
+  change makes another activation live, and the checks of a draft are made anew. A review has to be
+  opened again. The rename of a task or a set does neither. A fix would keep these names as labels too.
+- **A rename can overwrite another one unnoticed.** The last one counts, and a request does not tell
+  what its author saw (`packages/server/src/saved/save/label-edits.ts`). The history of names is stored
+  and no answer has it. A fix would take the name that was seen with the edit.
+- **The names of deleted tasks are kept for ever.** `quasit_label` keeps a row for each name that a task
+  or a set ever had, by which no ID is given out twice. They are small. A fix would keep one row for
+  each ID once its task is gone everywhere.
+- **A set can be deleted while a workflow is put into it.** Both are checked against what was stored
+  before, and a workflow whose set is gone shows in the default set. A fix would have the change of the
+  settings lock the labels.
+- **A reader can get half of a rename.** The heads and the labels, and the pages of a list, are read one
+  after the other (`packages/server/src/saved/selection/read.ts`), so a name can be newer than the
+  counters beside it, or one page older than the next. The next read, at most a minute later, is whole.
+  A fix would read both in one statement and compare `labelSeq` between the pages.
+- **An ID in the text of an error is told as a name whatever it stood for.** `calledIn` in
+  `packages/server/src/durable/admission/called.ts` puts the name of each task and connection of a run
+  in the place of its ID, also where a tool wrote an equal ID of its own into its message. A client that
+  gives a new task the ID of a connection has one told as the other. A fix would put the names in where
+  a message is made.
 - **The codes of what is wrong with a review or a change of the settings are an open string.**
   `Rejection.code` in `packages/api/openapi.yaml` lists them in its description, kept by hand from what
   `packages/server/src/saved/` answers. A code that is added there and not here is not noticed, and a
@@ -1264,13 +1267,13 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
 - **A save of many large tasks ends at the limit of a decision.** A save writes a new version of every
   member that it changes, each with its source, its options, its description, its two schemas, its
   limits and what its tools pin, so a small request can write hundreds of megabytes in one transaction
-  (`insertDraft` in `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that renames
-  200 tasks of about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has, on a loaded
-  machine. With large pins beside the sources it ended with `timeout`, and again when it was sent again.
-  A version with every text at its bound is about 4.1 MiB before its pins, and 40 renames of such tasks
-  write 173 MB; at the rate above about 50 of them reach the limit, which is an estimate and was not
-  timed. Nothing is stored then, and the session stays usable. Other decisions wait meanwhile. A fix
-  would bound the bytes that one save may write, counted by what is written and not by what is sent.
+  (`insertDraft` in `packages/server/src/store/saved/draft/write.ts`). One request of 42 kB that changed
+  a little of 200 tasks of about a megabyte each took 3.6 to 4.0 of the 4 seconds that a decision has,
+  on a loaded machine. With large pins beside the sources it ended with `timeout`, and again when it was
+  sent again. A version with every text at its bound is about 4.1 MiB before its pins, and 40 edits of
+  such tasks write 173 MB; at the rate above about 50 of them reach the limit, which is an estimate and
+  was not timed. Nothing is stored then, and the session stays usable. Other decisions wait meanwhile. A
+  fix would bound the bytes that one save may write, counted by what is written and not by what is sent.
 - **A failure of the host inside the schema compiler is stored as a mistake of the author.**
   `compileSchema` in `packages/core/src/schema/compile.ts` counts whatever its compiler throws as
   `invalid`, so the preparation of a task stores `schema_unsupported` for that version and ABI
@@ -1290,18 +1293,16 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   writes these texts, and a save refuses such values, so it takes a row that was changed outside the
   server. A fix would refuse what the encoder cannot have written.
 - **The reader of a stored case takes more than a save allows.** `decodeCase` in
-  `packages/server/src/saved/save/authored.ts` reads a case with 1,001 fixtures, and a fixture with an
-  empty spelling or an empty task ID, all of which a request to save is refused for. Stored cases come
-  from such requests alone, so it takes a row that was changed outside the server. A fix would hold
-  the reader to the bounds of a save.
-- **A number of a save is checked after it became a double.** The body of a request and the limits of a
-  task are parsed before their numbers are checked (`SaveRequest` in `packages/api/openapi.yaml`, which
-  `packages/server/src/saved/commands/parse.ts` holds it to, and `limitsProblem` in
-  `packages/server/src/saved/prepare/contract.ts`). `retain: -1e-500` keeps the fixture at index zero, a
+  `packages/server/src/saved/save/authored.ts` reads a case with 1,001 fixtures, and one with an empty
+  task ID, both of which a request to save is refused for. Stored cases come from such requests alone,
+  so it takes a row that was changed outside the server. A fix would hold the reader to the bounds of a
+  save.
+- **A number of a save is checked after it became a double.** The limits of a task are parsed before
+  their numbers are checked (`limitsProblem` in `packages/server/src/saved/prepare/contract.ts`). A
   limit of `-1e-500` is taken as 0, `1.00000000000000001` as 1 and `9007199254740990.6` as
   9007199254740991, where each is no whole number as written. It takes a client that writes such a
-  number. A kept fixture is stored as its link and the limits as their text, so nothing wrong is stored.
-  A fix would check the number as it was written.
+  number. The limits are stored as their text, so nothing wrong is stored. A fix would check the number
+  as it was written.
 - **Every save reads the content of every case.** The name of a case is only in its content, so
   `readMembers` in `packages/server/src/store/saved/draft/members.ts` reads all cases of the draft and
   of Live, and again each time the save is prepared anew. Finding callers reads up to 32 MB of tasks as
@@ -1543,10 +1544,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   caller no longer fits (`packages/server/src/saved/check/content/types.ts`). Its default export is
   still held to its contract. The check that is served today does the same, and the README says so. A
   fix would report the directive as a finding, under a new version of the checkers.
-- **A test of a saved task passes beside a built-in tool that has the task's name.** A test looks for
-  ambiguity among the names that it uses, and a built-in tool that nothing calls is not among them
-  (`packages/server/src/saved/check/content/names.ts`). A save refuses the name, so the built-in tool
-  has to come later, with a new release. A review reports it. A fix would count the root's own name.
 - **A finding can quote a name that is also a word of the language.** What an author wrote is taken out
   of the compiler's messages but for the words of TypeScript's own syntax
   (`packages/driver-typescript/src/excerpts.ts`), so `Cannot find name 'override'` keeps a variable of
@@ -2125,6 +2122,9 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   the case (`packages/web/src/cases/tests.ts`), since the API does not tell which run was the last test
   of a case. The result of a case that was deleted is kept until then. The run itself is in the list of
   runs. A fix would have the API tell it with the case.
+- **A set can stay behind when a new workflow is not saved.** The form of a workflow makes a new set
+  first and then changes the settings (`packages/web/src/workflow/config/save.ts`), and the second can
+  be refused. The set is empty and can be used. A fix would take both in one request.
 - **A test saved as a case keeps a mock as the answers it gave.** The case holds an answer on its input
   for each call (`packages/web/src/cases/made.ts`), so a mock that answered any input is saved for the
   inputs the test saw. After the task changed what it asks, where the mock would have answered, a test
@@ -2144,10 +2144,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
   read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
   read them before the question, and have the server compare the source alone.
-- **A test cannot be saved as a case once a connection that it called is renamed.** The answers of tools
-  are found by the name that the call had (`packages/web/src/cases/edits.ts`). Somebody who may not read
-  the settings can be refused also after an earlier rename. The page says that the task cannot call the
-  tool any more. A fix would have a run tell the ID of the connection.
 - **No case is made of a test in which a call was refused for its input.** A caller can catch that and
   go on, and the server could judge such a case. The panel takes the call for one that failed, or says
   of a task that was answered for another input that it both ran and was answered
@@ -2185,11 +2181,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **Saving all that is typed can have to be asked for twice.** `flush` in
   `packages/web/src/saved/pending.ts` stops where the last read of the workspace failed, without trying
   it again. What is typed stays typed. A fix would call `refreshWorkspace` in `isDraftShown`.
-- **A tool that is chosen from a connection can be linked to another one.** An edit chooses it by the
-  name of the connection, and the save tells the server what each task was called and not what each
-  connection was (`saveEdits` in `packages/web/src/saved/command.ts`). It takes a connection that is
-  renamed or deleted and another that is given its name, between the choice and the save. The review
-  shows the connection. A fix would have the request list the connections by ID too.
 - **The edit of a case is stored although its task was changed meanwhile.** `saveEdits` lists the
   version of a task only for a case that is new or moved. The run of the case shows that it does not
   fit. A fix would list it for each case that is edited.
@@ -2292,10 +2283,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   another task is under way, a grant that is added and removed again ends with nothing to save, and both
   toasts are shown (`packages/web/src/draft/saver.ts`). The boxes show what is granted. A fix would tell
   a save that had nothing to send from one that was made.
-- **The saved check of a draft can count as current though a name became ambiguous.** The server holds
-  it to the draft and the settings that it was made for (`GET /v2/checks/draft`), and a connection that
-  is added later can give a grant two meanings. The review checks it anew. A fix would hold the check to
-  the names that it used.
 - **The editor marks the place of an error without its code.** The strip under the editor has the code
   and the words (`packages/web/src/task/code/problems-strip.tsx`). A fix would give the mark the same
   text.
@@ -2325,19 +2312,9 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   say that their run could not be read yet, and still open it. It takes a run that the server fails on
   each time. Marking it as seen lets the others go on. A fix would begin the next round with another
   run.
-- **A new task with the name of a built-in tool is refused only after its dialog is closed.** The server
-  keeps names such as `kv/get` (`packages/server/src/saved/save/collisions.ts`), and the dialog compares
-  with the connections alone, once the settings are read. What was typed is lost. A fix would compare
-  with the built-in tools too, or keep the dialog open until the answer.
-- **An address kept from before a rename can open another task.** The list of tasks, the callers and the
-  grants link by name. Once another task has the old name, a bookmark or the way back opens that one,
-  whose page shows its set. A fix would link them by ID.
 - **The field for a set offers the other sets only once it is emptied.** A browser narrows the choices
   of a `datalist` to what is in the field (`packages/web/src/tasks/set-field.tsx`). A set can be typed
   at any time. A fix would use a menu of its own.
-- **Two sets can differ in the case of their letters alone.** `ops/plan` and `Ops/plan` are two tasks in
-  two sets, as names are compared exactly, so a slip makes a second set without a word. The list shows
-  both. A rule against it would have to rename what is stored by then.
 - **The test panel can name a task that is not saved by the name it had before.** It takes the name from
   when the task was opened (`unsavedTask` in `packages/web/src/draft/session.ts`), and another window
   can rename it meanwhile. Nothing is sent by that name. A fix would take the name from the Draft first.
@@ -2347,6 +2324,17 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   when a button goes.
 - **The code editor stays light in dark mode.** The colours of its text are made for a light page
   (`packages/web/src/task/code/draft-editor.tsx`). A fix would give it a second set of colours.
+- **Two things with one name look alike in the console.** What is picked is used by its ID, but its text
+  is its name alone. Two tasks have one name once a version is live again that has an earlier task of
+  that name; the task that a workflow starts, the filter of the runs, the tools to grant and the rows of
+  a test then show two equal entries. A task `mail/send` beside the tool `send` of a connection `mail`
+  has the same text in a sentence such as "The case has no answer for mail/send". An address with the
+  name of a task, which somebody typed, also finds a task that is named as the ID of another one. A fix
+  would add what tells two equal names apart, such as the kind and a part of the ID.
+- **A case can take a task for a tool with the same ID.** When a case is made of a test, `isAnswered` in
+  `packages/web/src/cases/made.ts` compares IDs without their kinds. It takes a task that was made on
+  purpose with the ID of a connection or of one of the server's own tools. The case then has an answer
+  for the task instead of the tool, or is refused. A fix would compare the whole target.
 
 ## Build
 
@@ -2672,15 +2660,17 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   would make an acquisition wait for any update of the snapshot's row. The code is right in both. A
   fix would add the rollback and an update of another column beside an acquisition to
   `packages/server/test/store/saved/validation/pins.test.ts`.
-- **Some tests fail by their time bound alone on a loaded machine.** Each of these passes alone and
-  has failed in a whole run beside other work: the cases of the journal in core, whose helper gives a
-  pending step one second (`packages/core/test/support/journal.ts`); the case that reserves before
-  each retry in `packages/driver-inference/test/task/usage.test.ts`, with five seconds; three cases
-  that run git in `packages/catalog/test` (`catalog/git.test.ts`, `git/repository.test.ts`,
+- **Some tests fail by their time bound alone on a loaded machine.** Each of these passes alone and has
+  failed in a whole run beside other work: the cases of the journal in core, whose helper gives a
+  pending step one second (`packages/core/test/support/journal.ts`); the case that reserves before each
+  retry in `packages/driver-inference/test/task/usage.test.ts`, with five seconds; three cases that run
+  git in `packages/catalog/test` (`catalog/git.test.ts`, `git/repository.test.ts`,
   `workspace/mounts.test.ts`), with five seconds; and the case that cancels a held run in
-  `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. A failure of one of
-  them says nothing of the code until the case fails alone. A fix would wait on an event where one
-  exists and widen the bound where none does.
+  `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. The case that leaves a
+  run of which something is owed, in `packages/server/test/saved/expiry/expiring.test.ts`, fails when
+  the pass over pending cancellations, one each second, settles what it set up before it does so itself.
+  A failure of one of them says nothing of the code until the case fails alone. A fix would wait on an
+  event where one exists and widen the bound where none does.
 - **Two properties of the pool for sealed arguments have no test that fails for them.** In
   `packages/server/test/durable/history/read-pool.test.ts` the first case opens the pool with its
   defaults and reaches none of them, and every other case gives its own limits, so with 50 sessions
