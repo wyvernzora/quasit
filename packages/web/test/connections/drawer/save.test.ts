@@ -119,9 +119,15 @@ test("a connection that changed on the server is shown in both versions, without
   expect(JSON.stringify(end) + told).not.toContain("hunter2");
 });
 
+const notPlain = "Enter an http or https URL without a user, a query or a fragment.";
+
 test.each([
   [{ name: "" }, { name: "Enter a name." }],
   [{ name: "new", url: "mail.invalid" }, { url: "Enter a URL." }],
+  [{ name: "new", url: "https://mail.invalid/mcp?key=1" }, { url: notPlain }],
+  [{ name: "new", url: "https://mail.invalid/mcp#key" }, { url: notPlain }],
+  [{ name: "new", url: "https://me:key@mail.invalid/mcp" }, { url: notPlain }],
+  [{ name: "new", url: "ftp://mail.invalid/mcp" }, { url: notPlain }],
   [{ name: "two words" }, { name: "Use letters, digits, hyphens and underscores." }],
   [{ name: "mail" }, { name: "Connection post already uses a secret named mail." }],
   [

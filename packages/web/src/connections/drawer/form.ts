@@ -65,6 +65,16 @@ function nameError(name: string) {
   return /^[A-Za-z0-9_-]+$/.test(name) ? undefined : "Use letters, digits, hyphens and underscores.";
 }
 
+/** Why a connection's URL is refused. The server tells of one that is not plain only that the connection is not valid. */
+function urlError(text: string) {
+  const url = URL.parse(text);
+  if (!url) {
+    return "Enter a URL.";
+  }
+  const isPlain = /^https?:$/.test(url.protocol) && !url.username && !url.password && !/[?#]/.test(text);
+  return isPlain ? undefined : "Enter an http or https URL without a user, a query or a fragment.";
+}
+
 /** Why its secret cannot be kept under the connection's own name, as another one sends a secret of that name. */
 function takenError({ name, secret }: ConnectionForm, { connections }: LiveSettings, opened?: LiveConnection) {
   const [other] = secret === "" || opened?.auth ? [] : secretSharers(connections, name, opened?.connectionId);
@@ -103,10 +113,11 @@ export function movedError(
 export function formErrors(form: ConnectionForm, now: LiveSettings, opened?: LiveConnection): FormErrors {
   const isHeaderLeftOut = sendsSecret(form, opened) && form.header === "";
   const name = nameError(form.name) ?? takenError(form, now, opened);
+  const url = urlError(form.url);
   const secret = movedError(form, now.connections, opened);
   return {
     ...(name !== undefined && { name }),
-    ...(!URL.canParse(form.url) && { url: "Enter a URL." }),
+    ...(url !== undefined && { url }),
     ...(secret !== undefined && { secret }),
     ...(isHeaderLeftOut && { header: "Enter the header’s name." }),
     ...(isAccountLeftOut(form, opened) && { account: "Enter whose account the secret is of." }),
