@@ -52,6 +52,38 @@ async function readied(links: SessionLinks, link: SharedLink, isWaiting: boolean
   }
 }
 
+interface FailedUse {
+  readonly link: SharedLink;
+  /** Whether it waited for a handshake that another call began. */
+  readonly isWaiting: boolean;
+  readonly isRepeatable: boolean;
+}
+
+/** Whether a use that failed goes on over another session. An error that may have broken its own retires that. */
+function connectsAgain(links: SessionLinks, { link, isWaiting, isRepeatable }: FailedUse, error: unknown) {
+  // The host refused the handshake to the call that began it, and was not asked about this one.
+  if (isWaiting && link.isRefused) {
+    return true;
+  }
+  if (!breaksSession(error)) {
+    return false;
+  }
+  retireLink(links, link);
+  return isRepeatable;
+}
+
+const openLink = ({ current }: SessionLinks) => (current?.isOpen ? current : undefined);
+
+type Action<T> = (client: Client, signal: AbortSignal) => Promise<T>;
+
+export interface UseOptions {
+  /**
+   * The action changes nothing at the server. It is done once more, over a new session, if it breaks one that was open
+   * before this use began, as the first use does after the server has forgotten its sessions. Never set it for a call.
+   */
+  readonly isRepeatable: true;
+}
+
 /**
  * One SDK client per connection, connected on first use and shared by every run. A failed or timed-out
  * handshake, a closed transport or an error that may mean a broken session, such as an oversized
@@ -70,7 +102,9 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined, guardMes
     isGuarded: guardMessage !== undefined,
   };
 
-  async function use<T>(signal: AbortSignal, action: (client: Client, signal: AbortSignal) => Promise<T>) {
+  async function use<T>(signal: AbortSignal, action: Action<T>, options?: UseOptions) {
+    // A link that broke is never the current one again, so no action is repeated twice.
+    const repeatable = options && openLink(links);
     for (;;) {
       if (links.closed) {
         throw new Error("Connection closed");
@@ -86,17 +120,10 @@ export function mcpSession(endpoint: URL, auth: Credential | undefined, guardMes
         }
         return await action(client, signal);
       } catch (error) {
-        if (signal.aborted) {
+        const failed = { link, isWaiting, isRepeatable: link === repeatable };
+        if (signal.aborted || !connectsAgain(links, failed, error)) {
           throw error;
         }
-        // The host refused the handshake to the call that began it, and was not asked about this one.
-        if (isWaiting && link.isRefused) {
-          continue;
-        }
-        if (breaksSession(error)) {
-          retireLink(links, link);
-        }
-        throw error;
       } finally {
         releaseLink(links, link);
       }

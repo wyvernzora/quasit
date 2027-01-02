@@ -1,4 +1,4 @@
-import type { Tool } from "@modelcontextprotocol/client";
+import type { Client, Tool } from "@modelcontextprotocol/client";
 
 import type { HostTool, JsonObject } from "@quasit/core";
 import { type Credential, ListingError } from "@quasit/connections";
@@ -76,14 +76,18 @@ export async function listMcpTools(
 }
 
 async function everyTool(session: Session, signal: AbortSignal) {
-  let isShaken = false;
-  try {
-    const { tools } = await session.use(signal, (client, signal) => {
-      isShaken = true;
-      return client.listTools(undefined, { signal, timeout: unbounded, cacheMode: "bypass" });
+  let unlisted: unknown;
+  const list = (client: Client, signal: AbortSignal) =>
+    client.listTools(undefined, { signal, timeout: unbounded, cacheMode: "bypass" }).catch((error: unknown) => {
+      unlisted = error;
+      throw error;
     });
+  try {
+    const { tools } = await session.use(signal, list, { isRepeatable: true });
     return tools;
   } catch (error) {
+    // Any other error is one of the handshake, also of the second one if the first session broke.
+    const isShaken = error === unlisted;
     const problem = signal.aborted ? undefined : problemOf(error, isShaken);
     throw problem ? new ListingError(problem) : error;
   }

@@ -2083,8 +2083,8 @@ takes no other connections than those that `installGuarded` makes with these dri
 - **A check that fails for a reason that can pass**, such as a lost connection, is made again after 1, 2 and 4 seconds
   and then every 1.5 to 4.5, and one whose commit took a second or more to be confirmed is made again at once. That goes
   on until the call is stopped or its time is over, or until the sources had their time, after which the source is
-  `unavailable`. A server that closes the idle connection meanwhile ends it too: the call or the listing fails, and
-  nothing was sent.
+  `unavailable`. A server that closes the idle connection meanwhile ends it too. Nothing was sent: the call
+  fails, and a listing goes on over a new session if its own was open before.
 - **A check that fails for any other reason** ends the run as `internal`, also while the sources are asked and also if
   the connection was replaced. That the source, the binding or a lease is lost is an answer and no failure.
 - **A request that is refused** ends its call or its listing at once, by that error, with all checks that are still under

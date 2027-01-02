@@ -2,6 +2,8 @@ import type { McpLink } from "./link.js";
 
 export interface SharedLink extends McpLink {
   calls: number;
+  /** Whether its handshake is done, be it that whoever began it left meanwhile. */
+  isOpen: boolean;
   retired: boolean;
   /** Whether the host refused its handshake, or the call that began it gave it up. */
   isRefused: boolean;
@@ -70,12 +72,18 @@ export function connectLink(links: SessionLinks, connect: Connect) {
       },
     ),
     calls: 0,
+    isOpen: false,
     retired: false,
     isRefused: false,
   };
-  link.ready.catch(() => {
-    retireLink(links, link);
-  });
+  link.ready.then(
+    () => {
+      link.isOpen = true;
+    },
+    () => {
+      retireLink(links, link);
+    },
+  );
   links.live.add(link);
   links.current = link;
   return link;

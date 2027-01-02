@@ -137,8 +137,8 @@ it("reconnects after the server forgets the session", async () => {
   const source = connectMcp(url);
   await source.list(signal());
   sessions.clear();
-  await expect(source.list(signal())).rejects.toThrow();
   const [tool] = await source.list(signal());
+  expect(sessions.size).toBe(1);
   await expect(tool?.execute({}, signal())).resolves.toMatchObject({ content: [{ text: "pong" }] });
 });
 

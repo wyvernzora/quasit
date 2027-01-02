@@ -61,7 +61,8 @@ those 5 seconds.
 Each message is sent once, over the [sender](../connections/README.md#sending-a-request) of its
 session. A call whose reply is lost, or that is answered with a `421 Misdirected Request`, a
 redirect, a 401 or any other status that carries no result, fails, and nothing sends it again: not
-the client, the SDK or the session that replaces the retired one.
+the client, the SDK or the session that replaces the retired one. Only a [listing](#discovery) is
+asked again, as new messages.
 
 A call takes the result for its own ID and nothing less: a whole JSON body, or a whole event with the
 blank line that ends it. JSON or an event that breaks off fails the call. An event stream may end in
@@ -71,8 +72,17 @@ taken when it parses, since no part of a JSON object does.
 ## Discovery
 
 Each run that names the connection asks the server for its tools, following every page up to the
-SDK's limit of 64. More pages fail the listing. Nothing is cached
-between runs. Each tool keeps its input schema as the SDK parsed it, which drops every own
+SDK's limit of 64. More pages fail the listing. Nothing is cached between runs.
+
+A listing changes nothing at the server, so it is the one thing that is asked again. If it breaks a
+session that was open before it began, as one that a server started anew has forgotten, it is asked
+once more, from the first page and over a new session. A page that the host refuses breaks the
+session too. The host is asked about each message of the second try as of any other. An error answer
+that leaves the session usable fails the listing at once. So does any failure on a session that the
+listing opened itself or whose handshake it waited for, and any after its signal aborts or the
+connection closes.
+
+Each tool keeps its input schema as the SDK parsed it, which drops every own
 `__proto__` key, and uses the foreign schema tier. It keeps the
 server's description, or an empty one, cut to 4,096 characters, the most an inference task
 accepts for a tool. A description is advisory text, so the cut never fails a run.
