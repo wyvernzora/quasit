@@ -214,7 +214,8 @@ export default async function route(input: Input, { tools }: Context): Promise<O
 schemas, all of one task's in one document so that every type name is unique. Schemas are a third
 party's text, so nothing in one is resolved outside it: references to a file or a URL are not
 followed, the converter's output is discarded, and before conversion every `title`, `$id`, default
-and example is dropped, so names come only from aliases and definitions. Text can appear only as a
+and example and every keyword that begins with `x-` is dropped, so names come only from aliases and
+definitions. Text can appear only as a
 property name or a literal, both quoted, or in a comment, where `*/` is written `*\/`. The result
 must parse as exported interfaces and type aliases of data alone, with no import, `typeof` or
 computed name. A tool whose schemas cannot be converted, or whose types would take more than

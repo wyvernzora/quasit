@@ -32,6 +32,7 @@ const definitions = { x: { type: "string" } };
 test.each([
   ["description", { description: "Any value" }],
   ["$defs and a description", { $defs: definitions, description: "Any value" }],
+  ["a remark of a vendor and a description", { "x-note": { $ref: "./none.json" }, description: "Any value" }],
 ])("a schema with only %s admits any JSON value and is unknown", async (_, v) => {
   const checked = await check(`(): Output => ({ v: "s" })`, holding(v));
   expect(checked.problems).toEqual([]);

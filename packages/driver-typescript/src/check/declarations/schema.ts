@@ -64,7 +64,8 @@ function keptValue(key: string, value: Json, elements: Listing, base: string): J
 }
 
 function keptEntry(given: string, value: Json, elements: Listing, base: string): [string, Json][] {
-  if (droppedKeywords.has(given) || isDroppedBound(given, elements.listed)) {
+  // One that begins with `x-` is a vendor's own, which the engine reads past too.
+  if (droppedKeywords.has(given) || given.startsWith("x-") || isDroppedBound(given, elements.listed)) {
     return [];
   }
   if (elements.tupled && given === "additionalItems") {
