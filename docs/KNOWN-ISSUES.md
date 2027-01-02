@@ -2278,6 +2278,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **The test panel can name a task that is not saved by the name it had before.** It takes the name from
   when the task was opened (`unsavedTask` in `packages/web/src/draft/session.ts`), and another window
   can rename it meanwhile. Nothing is sent by that name. A fix would take the name from the Draft first.
+- **A grant that is removed and added again makes a changed task, though nothing else is another.** It is
+  put after the others (`withGrants` in `packages/web/src/task/grant-tool/grant.ts`), and the order counts:
+  a prompt task gives its tools to the model in it (`packages/driver-inference/src/turn/tools/loadout.ts`),
+  and the version's digest has it (`packages/server/src/saved/identity/digest.ts`), so the review shows the
+  grants as changed. A fix would put a grant that the live version has back in its place there.
 - **The focus is lost after Ask again or Leave it.** The two buttons go with the line that says that it
   is not known whether something was carried out (`packages/web/src/run/commands-view.tsx`), and the
   next key press begins at the top of the page. The same happens in the review when saved test cases are
