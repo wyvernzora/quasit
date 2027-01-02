@@ -43,6 +43,6 @@ test("names the tools that could not be asked for beside the findings of another
 test("lists the changed tasks by their names", () => {
   const added = (taskId: string) => ({ taskId, before: null, after: "1", fields: [] });
   const byId = { ...names, task: (id: string) => ({ t1: "route", t2: "digest" })[id] ?? id };
-  const rows = changedRows({ tasks: [added("t1"), added("t2")], cases: [] }, byId);
+  const rows = changedRows({ tasks: [added("t1"), added("t2")], cases: [], names: [] }, byId);
   expect(rows.map(({ name }) => name)).toEqual(["digest", "route"]);
 });

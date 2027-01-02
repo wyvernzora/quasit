@@ -2,6 +2,8 @@ import { vi } from "vitest";
 
 import type { Examination, ReviewView } from "@quasit/api/internal";
 
+import type { NamedTask } from "../../src/saved/members.js";
+
 import { headsOf, savedApi, workspaceOf } from "./saved-api.js";
 
 const json = (body: object) => Response.json(body);
@@ -34,13 +36,18 @@ type Answer = () => Response | Promise<Response>;
  * is `published`, the first review made what is live.
  */
 export function reviewServer({ openings = [], looks = [], view = viewOf(), publish }: Partial<Given> = {}) {
-  const server = { asked: [] as string[], draftId: "d1", opened: 0, published: false, codeSeq: "2" };
+  const server = {
+    ...{ asked: [] as string[], draftId: "d1", opened: 0, published: false, codeSeq: "2", labelSeq: "1" },
+    tasks: [] as NamedTask[],
+  };
   const made = () => server.published && { liveId: "a2", codeSeq: server.codeSeq };
-  const heads = () => headsOf({ draftId: server.draftId, ...made() });
+  const heads = () => headsOf({ draftId: server.draftId, labelSeq: server.labelSeq, ...made() });
   const answers: Record<string, (body: string) => Response | Promise<Response>> = {
     "/v2/workspace": () => json(workspaceOf(heads())),
-    "/v2/workspace/read": () =>
-      json({ heads: heads(), snapshotId: server.draftId, tasks: [], cases: [], list: { tasks: [], cases: [] } }),
+    "/v2/workspace/read": () => {
+      const { draftId: snapshotId, tasks } = server;
+      return json({ heads: heads(), snapshotId, tasks, cases: [], list: { tasks, cases: [] } });
+    },
     "/v2/reviews": async () => {
       await openings.shift()?.();
       server.opened += 1;

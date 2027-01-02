@@ -21,6 +21,7 @@ test("a review has the cases of the tasks that change or of which a case does, a
       { caseId: "added", before: null, after: added, fields: [] },
       { caseId: "gone", before: gone, after: null, fields: [] },
     ],
+    names: [],
   };
   const candidate = { cases: [caseOf("unchanged", "aside"), late, added, early] };
   const listed = reviewedCases(changedRows(changes, names), candidate);

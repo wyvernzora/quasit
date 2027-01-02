@@ -13,7 +13,10 @@ export interface Names {
   readonly connection: (connectionId: string) => string;
 }
 
-/** The names by what the review says, which has the first say, and by what the page has read. */
+/**
+ * The names by what the page has read, which it reads again after a rename, and by what came with the review for a task
+ * that the page does not have.
+ */
 export function useNames(changes: Pick<ReviewView["changes"], "cases" | "names"> | undefined): Names {
   const sets = [draft.useSnapshot().value, live.useSnapshot().value];
   const { workflows = [], connections = [] } = settings.useSnapshot().value ?? {};
@@ -23,7 +26,7 @@ export function useNames(changes: Pick<ReviewView["changes"], "cases" | "names">
   ];
   const told = new Map(changes?.names.map(({ taskId, name }) => [taskId, name]));
   const task = (id: string) =>
-    told.get(id) ?? sets.map(set => set?.tasks.get(id)?.name).find(name => name !== undefined) ?? id;
+    sets.map(set => set?.tasks.get(id)?.name).find(name => name !== undefined) ?? told.get(id) ?? id;
   return {
     task,
     case: id => {

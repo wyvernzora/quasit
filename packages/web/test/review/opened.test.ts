@@ -3,6 +3,20 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { buttonTag, markup, textOf } from "../support/markup.js";
 import { itemOf, reviewServer, viewOf } from "../support/review-server.js";
 import { refusal } from "../support/saved-api.js";
+import { savedTask } from "../support/saved-draft.js";
+
+interface Effect {
+  readonly run: () => unknown;
+  readonly rests: readonly unknown[] | undefined;
+}
+
+const { effects } = vi.hoisted(() => ({ effects: [] as Effect[] }));
+vi.mock("react", async original => ({
+  ...(await original<typeof import("react")>()),
+  useEffect: (run: () => unknown, rests?: readonly unknown[]) => {
+    effects.push({ run, rests });
+  },
+}));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -113,6 +127,41 @@ test("has each thing that nobody could find out accepted before Publish is on", 
   expect(buttonTag(html(), "Publish")).toContain(off);
   await accept("two");
   expect(buttonTag(html(), "Publish")).not.toContain(off);
+});
+
+test("has an open review tell another name of a task without a request for it", async () => {
+  const changes = { ...viewOf().changes, tasks: [{ taskId: "t1", before: "0", after: "1", fields: [] }] };
+  const server = reviewServer({ view: viewOf({ changes }) });
+  server.tasks = [savedTask({ name: "route" })];
+  const { html, refreshWorkspace, reviewDraft, text } = await page();
+  const { draft } = await import("../../src/saved/members.js");
+  const readAgain = async () => {
+    await refreshWorkspace();
+    await draft.refresh();
+  };
+  /** The effects of the screen as it is now, of which React runs again those that rest on something else. */
+  const drawn = () => {
+    effects.length = 0;
+    html();
+    return [...effects];
+  };
+  await ended(reviewDraft());
+  await readAgain();
+  expect(text()).toContain("Changed tasks route Check");
+  const asked = () => server.asked.filter(path => path.startsWith("/v2/reviews"));
+  const askedBefore = asked();
+  const before = drawn();
+  server.tasks = [savedTask({ name: "triage", setId: "ops" })];
+  server.labelSeq = "2";
+  await readAgain();
+  for (const [index, { run, rests }] of drawn().entries()) {
+    if (rests?.some((each, at) => each !== before[index]?.rests?.[at])) {
+      run();
+    }
+  }
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(text()).toContain("Changed tasks ops/triage Called route when the live version was published. Check");
+  expect(asked()).toEqual(askedBefore);
 });
 
 test("says which workflow the changes break and why, and has Publish off", async () => {
