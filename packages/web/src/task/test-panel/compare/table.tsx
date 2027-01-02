@@ -16,7 +16,7 @@ interface Props {
 /** What each row names, with its mark, and what either test has of it. */
 export function CompareTable({ rows, one, other }: Props) {
   return (
-    <DataTable className="table-fixed text-[12px]">
+    <DataTable isComparison className="table-fixed text-[12px]">
       <TableHeader>
         <DataRow>
           <HeadCell className="w-[34%] bg-muted px-2">Call or input</HeadCell>

@@ -36,6 +36,8 @@ interface Props {
 /** The look of the line under the title. */
 export const subLine = "max-w-[90ch] text-muted-foreground";
 
+const titleLook = "text-[24px] font-bold tracking-[-0.01em] [overflow-wrap:anywhere]";
+
 /** The top of a screen as the design draws it: the breadcrumb, the title row with its chips and actions, the sub-line. */
 export function PageHeader({ crumbs, title, titleHint, titleRef, chips, actions, sub, children }: Props) {
   return (
@@ -66,7 +68,7 @@ export function PageHeader({ crumbs, title, titleHint, titleRef, chips, actions,
         </Breadcrumb>
       )}
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 ref={titleRef} tabIndex={-1} title={titleHint} className="text-[24px] font-bold tracking-[-0.01em]">
+        <h1 ref={titleRef} tabIndex={-1} title={titleHint} className={titleLook}>
           {title}
         </h1>
         {chips}
@@ -89,7 +91,10 @@ export function Page({
   readonly children: ReactNode;
 }) {
   return (
-    <section aria-label={label} className={cn("flex min-h-full flex-col gap-3.5 px-6 pt-[18px] pb-7", className)}>
+    <section
+      aria-label={label}
+      className={cn("flex min-h-full flex-col gap-3.5 px-6 pt-[18px] pb-7 @max-2xl:px-3", className)}
+    >
       {children}
     </section>
   );

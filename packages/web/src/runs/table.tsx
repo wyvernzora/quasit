@@ -1,7 +1,6 @@
 import type { SavedRun } from "@quasit/api/internal";
 
 import { TableHeader } from "../components/ui/table.js";
-import { cn } from "../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
 import { runHash, taskHash } from "../routes/hashes.js";
 import { TextLink } from "../controls/text-link.js";
@@ -27,7 +26,7 @@ const taskOf = ({ task, taskId }: SavedRun): Words =>
 
 function runRow(run: SavedRun, now: number) {
   return (
-    <DataRow key={run.runId} className={cn(run.status === "failed" && "[&>td]:bg-row-bad")}>
+    <DataRow key={run.runId} isBad={run.status === "failed"}>
       <Cell>
         <RunStatus status={run.status} />
       </Cell>

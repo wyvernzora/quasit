@@ -29,7 +29,7 @@ export function ConnectionDetails({ connection, now, bound }: Props) {
   return (
     <Panel aria-label="Details">
       <PanelTitle>Details</PanelTitle>
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
         <Detail term="Kind">{connectionKind(driver)}</Detail>
         <Detail term="URL">
           <span className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{address}</span>

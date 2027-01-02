@@ -10,8 +10,8 @@ import { ProblemsButton } from "./problems-button.js";
  */
 export function ConsoleHeader() {
   return (
-    <header className="surround flex h-[58px] flex-none items-center gap-4">
-      <div className="flex flex-none items-center gap-2.5">
+    <header className="surround flex min-h-[58px] flex-none items-center gap-4 max-md:flex-wrap max-md:gap-2 max-md:py-2">
+      <div className="flex flex-none items-center gap-2.5 max-md:flex-initial max-md:flex-wrap">
         <VersionMenu />
         <ReviewButton />
       </div>

@@ -25,9 +25,13 @@ function taskRow(row: TaskRow, { marks, areWorkflowsRead }: Omit<Props, "rows">)
         </TextLink>
       </Cell>
       <Cell>{kindText(row.task.driver)}</Cell>
-      <Cell className="break-words">{areWorkflowsRead ? startedText(row) : "Not read yet"}</Cell>
-      <Cell className="break-words">{row.callers.map(({ name }) => name).join(", ") || "—"}</Cell>
-      {marks && <Cell>{mark === undefined ? "—" : <DraftMarkText>{mark}</DraftMarkText>}</Cell>}
+      <Cell label="Started by" className="break-words">
+        {areWorkflowsRead ? startedText(row) : "Not read yet"}
+      </Cell>
+      <Cell label="Called by" className="break-words">
+        {row.callers.map(({ name }) => name).join(", ") || "—"}
+      </Cell>
+      {marks && <Cell label="Last changed">{mark === undefined ? "—" : <DraftMarkText>{mark}</DraftMarkText>}</Cell>}
     </DataRow>
   );
 }
@@ -47,15 +51,15 @@ interface Props {
  */
 export function TaskTable({ rows, ...read }: Props) {
   return (
-    <DataTable className="min-w-[640px] table-fixed">
+    <DataTable className="min-w-[35rem] table-fixed">
       <TableHeader>
         <DataRow>
-          <HeadCell className="w-[27%]">Task</HeadCell>
-          <HeadCell className="w-[15%]">Set</HeadCell>
-          <HeadCell className="w-[10%]">Kind</HeadCell>
-          <HeadCell className="w-[19%]">Started by</HeadCell>
+          <HeadCell className="w-[24%]">Task</HeadCell>
+          <HeadCell className="w-[16%]">Set</HeadCell>
+          <HeadCell className="w-[15%]">Kind</HeadCell>
+          <HeadCell className="w-[16%]">Started by</HeadCell>
           <HeadCell>Called by</HeadCell>
-          {read.marks && <HeadCell className="w-[13%]">Last changed</HeadCell>}
+          {read.marks && <HeadCell className="w-[15%]">Last changed</HeadCell>}
         </DataRow>
       </TableHeader>
       <DataBody>{rows.map(row => taskRow(row, read))}</DataBody>

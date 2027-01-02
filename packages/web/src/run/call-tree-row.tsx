@@ -30,14 +30,13 @@ export function UncertainChip() {
 
 function headLine(call: Call, look: ReturnType<typeof statusLook>, now: number) {
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-x-2">
       <Icon name={look.icon} className={look.tone} />
       <Icon name={callKind(call)} className="text-muted-foreground" />
-      <span className="font-mono text-[12.5px] font-semibold">{call.name}</span>
+      <span className="min-w-0 font-mono text-[12.5px] font-semibold [overflow-wrap:anywhere]">{call.name}</span>
       {call.uncertainEffect && <UncertainChip />}
       <span className={cn("text-[12.5px] font-semibold", look.tone)}>{look.word}</span>
-      <span className="flex-1" />
-      <span className="text-[12.5px] text-muted-foreground">{callTime(call, now)}</span>
+      <span className="ml-auto text-[12.5px] whitespace-nowrap text-muted-foreground">{callTime(call, now)}</span>
     </span>
   );
 }

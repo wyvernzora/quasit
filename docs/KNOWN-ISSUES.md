@@ -2069,10 +2069,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   a run ID of `..` requests `/v2/` instead of `/v2/runs/..`. It bites an address typed or linked with
   such a name. Escaping cannot fix it; the console would have to refuse those two names before it builds
   a path.
-- **The Code tab is too wide for a small window.** Its editor and test panel need about 840 px
-  (`packages/web/src/task/code/view.tsx`), and a window of 1,024 px leaves about 816 px beside the open
-  sidebar, so the page scrolls sideways below about 1,080 px. Folding the sidebar avoids it. A fix would
-  let the panel shrink or move below the editor.
 - **A browser that refuses local storage breaks the console.** `packages/web/src/reads/hooks.ts` and
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
@@ -2110,10 +2106,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
   read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
   read them before the question, and have the server compare the source alone.
-- **The overview of a task is cut off in a window narrower than 1,024 pixels.** Its columns have least
-  widths (`packages/web/src/task/overview.tsx`), so on a phone the boxes of what the task may call are out
-  of view until the page is scrolled sideways. The drawer that they open fits. A fix would stack the
-  columns.
 - **The token table of a call gives part sums as if a count that was not reported were zero.**
   `tokenRows` in `packages/web/src/run/call-code.ts` adds the tokens read from and written to the cache,
   and takes the reasoning from the output, with zero for a count that the report left out. A report of
@@ -2223,6 +2215,14 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   nothing, so the draft keeps its version (`packages/server/src/saved/save/commit.ts`), and if the first
   request is carried out after that, its version still fits. The page shows its text with the next read
   and asks nothing. A fix would let a save name the request that it takes the place of.
+- **A very long name without a hyphen makes its screen scroll sideways.** It does not wrap in the path
+  over a page, in the tables of connections and tasks, and in what the test panel says a call writes
+  (`packages/web/src/controls/page-header.tsx`). 88 letters are too many at 1280 pixels. All buttons
+  stay within reach. A fix would let these places break a word anywhere.
+- **A toast covers the header, and cannot be dismissed while a dialog is open.** In a narrow window it
+  lies over what the header shows for its 8 seconds. An open dialog is above it and takes all clicks, so
+  only the time ends it then (`packages/web/src/controls/toast.tsx`). A fix would show it as a popover
+  that each dialog lets through.
 - **A toast can say that a grant was made that was removed before it was saved.** While the save of
   another task is under way, a grant that is added and removed again ends with nothing to save, and both
   toasts are shown (`packages/web/src/draft/saver.ts`). The boxes show what is granted. A fix would tell
@@ -2304,9 +2304,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **The dialog that renames a set goes when the set is deleted elsewhere.** The list then shows no such
   set, and the dialog closes with what was typed and without a word (`packages/web/src/tasks/list.tsx`).
   Nothing is saved. A fix would keep the dialog and say in it that the set is gone.
-- **The list of workflows is cut off in a narrow window.** Its sets take 240 pixels beside the table at
-  any width (`packages/web/src/workflows/list/view.tsx`), so on a phone most of the table is out of
-  reach. A fix would put the sets above the table, as the list of tasks does.
 - **A review can leave out what a task was called before.** The server tells earlier names only for the
   tasks that change and those that they call, so one of which only a case changes is shown by its new
   name alone (`packages/web/src/review/changed-tasks.tsx`). If the page cannot read the draft for a

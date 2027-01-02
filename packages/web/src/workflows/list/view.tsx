@@ -52,7 +52,7 @@ function Listed({ all, set, ...table }: ListedProps) {
     sets,
   );
   return (
-    <div className="grid grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
+    <div className="grid grid-cols-1 @2xl:grid-cols-[190px_minmax(0,1fr)] @4xl:grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
       <SetsPanel view="workflows" sets={rows.filter(({ count }) => count > 0)} total={all.length} current={set} />
       <div className="flex min-w-0 flex-col gap-2">
         {set !== undefined && <PanelTitle>{setTitle(setAt(set, sets))}</PanelTitle>}

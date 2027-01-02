@@ -4,7 +4,7 @@ import { SwitchButton } from "../../controls/switch-button.js";
 import { TextLink } from "../../controls/text-link.js";
 import { taskHash, workflowHash } from "../../routes/hashes.js";
 import { live } from "../../saved/members.js";
-import { LastRun, TriggerText } from "../cells.js";
+import { BreakingText, LastRun, TriggerText } from "../cells.js";
 import { useIsChanging } from "../change/entry.js";
 import { NotKnown } from "../change/not-known.js";
 import { CannotRun } from "../live/cannot-run.js";
@@ -25,8 +25,8 @@ export interface TableProps {
 
 const columns = [
   ["On", "w-[10%]"],
-  ["Workflow", "w-[25%]"],
-  ["Task", "w-[17%]"],
+  ["Workflow", "w-[22%]"],
+  ["Task", "w-[20%]"],
   ["Trigger", "w-[23%]"],
   ["Last run", "w-[13%]"],
   ["", "w-[12%]"],
@@ -62,22 +62,24 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<TableProps, "workflows"
       <Cell>
         <WorkflowSwitch workflow={workflow} onSwitch={onSwitch} />
       </Cell>
-      <Cell>
+      <Cell className="[overflow-wrap:anywhere]">
         <TextLink href={workflowHash(workflowId)}>{name}</TextLink>
         <CannotRun workflow={workflow} />
         <Unsettled workflow={workflow} isAsked={askedId === workflowId} />
       </Cell>
-      <Cell>
-        <TextLink href={taskHash(taskId)}>{taskName(taskId, tasks)}</TextLink>
+      <Cell className="[overflow-wrap:anywhere]">
+        <TextLink href={taskHash(taskId)}>
+          <BreakingText>{taskName(taskId, tasks)}</BreakingText>
+        </TextLink>
       </Cell>
-      <Cell>
+      <Cell className="[overflow-wrap:anywhere]">
         <TriggerText words={producerWords(producer, tasks)} />
         <NextRun workflow={workflow} />
       </Cell>
       <Cell>
         <LastRun run={newest(workflowId)} now={Date.now()} />
       </Cell>
-      <Cell>
+      <Cell className="@max-3xl/rows:[&_button]:min-w-[102px] @max-3xl/rows:[&_button]:py-1 @max-3xl/rows:[&_button]:whitespace-normal">
         <RunOnceButton workflow={workflow} small />
       </Cell>
     </DataRow>

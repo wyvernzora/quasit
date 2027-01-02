@@ -27,7 +27,7 @@ const selectedRow = (rows: readonly { readonly call: Call }[], selected: string 
 
 function panelHeading() {
   return (
-    <div className="flex items-baseline gap-2.5">
+    <div className="flex flex-wrap items-baseline gap-x-2.5">
       <PanelTitle id="calls-title">Calls, in the order they ran</PanelTitle>
       <Help>Nested by caller. Bars show when each ran.</Help>
     </div>

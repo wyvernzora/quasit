@@ -24,7 +24,7 @@ export function ReviewBody({ open, rows, names }: Props) {
   // One that ended before anything was found out is told by the Publish panel alone.
   const isChecked = examined !== undefined || look !== "done";
   return (
-    <div className="grid md:grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
+    <div className="grid grid-cols-1 @2xl:grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
       <div role="complementary" aria-label="Draft" className="flex min-w-0 flex-col gap-3.5">
         <PublishPanel {...{ open, rows, names }} />
         {view && <ChangedTasks rows={rows} />}

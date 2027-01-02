@@ -9,7 +9,7 @@ export { fieldId };
 
 /** A field's look as the design draws it, a refused one with a red border twice as thick. */
 export const control =
-  "min-h-[34px] rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid " +
+  "min-h-[34px] max-w-full rounded-md border border-input bg-card px-[9px] py-1 font-normal focus-visible:outline-solid " +
   "aria-[invalid=true]:border-2 aria-[invalid=true]:border-bad";
 
 /** Why a field was refused, under it in red with its icon. */
@@ -56,7 +56,10 @@ export const invalid = (name: string, error: string | undefined) => ({
 /** A fieldset with its legend, as the design boxes the trigger and the fixed input. */
 export function Fieldset({ legend, children, ...props }: ComponentProps<"fieldset"> & { readonly legend: string }) {
   return (
-    <fieldset className="m-0 flex flex-col gap-2.5 rounded-lg border border-border px-3.5 pt-3 pb-3.5" {...props}>
+    <fieldset
+      className="m-0 flex min-w-0 flex-col gap-2.5 rounded-lg border border-border px-3.5 pt-3 pb-3.5"
+      {...props}
+    >
       <legend className="px-1.5 font-semibold">{legend}</legend>
       {children}
     </fieldset>

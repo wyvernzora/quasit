@@ -45,7 +45,7 @@ export function TaskPage({ task, linked, published, at, active }: Props) {
     location.hash = tabHash(task.taskId, next as TaskTab);
   };
   return (
-    <Page label={"Task " + task.name} className={tab === "code" ? "h-full pb-0" : undefined}>
+    <Page label={"Task " + task.name} className={tab === "code" ? "pb-0 @2xl:h-full" : undefined}>
       <TaskHeader view={view} />
       <TaskReads />
       <SaveState session={view.session} />

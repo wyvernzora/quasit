@@ -79,7 +79,7 @@ export function CallPanel({ runId, selection, call, root }: Props) {
       </div>
       {failure && failureLine(failure)}
       {call.uncertainEffect && uncertainLine}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 gap-3 @2xl:grid-cols-2">
         <CallContent call={call} />
       </div>
       {timingPart(call, root)}

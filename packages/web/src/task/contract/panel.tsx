@@ -16,7 +16,7 @@ export function TaskContract({ view }: { readonly view: TaskView }) {
         <PanelTitle id="contract-title">Contract</PanelTitle>
         <Help>What it takes and returns, as JSON Schemas. Edits go into the draft and apply when you publish.</Help>
         <span className="flex-1" />
-        <Chip tone={view.mark ? "draft" : "mute"} icon="draft">
+        <Chip tone={view.mark ? "draft" : "mute"} icon="draft" className="shrink whitespace-normal">
           {editedText(view)}
         </Chip>
       </div>
@@ -52,7 +52,7 @@ interface BoxesProps {
 /** Texts side by side, each in a box that keeps whatever is typed, with what the check found of it. */
 function TextBoxes({ view: { session, values, original, faults }, keys }: BoxesProps) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-3.5">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(320px,100%),1fr))] gap-3.5">
       {keys.map(key => (
         <TextField
           key={key}

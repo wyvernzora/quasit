@@ -1,7 +1,6 @@
 import type { LiveSettings } from "@quasit/api/internal";
 
 import { TableHeader } from "../components/ui/table.js";
-import { cn } from "../components/ui/utils.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../controls/data-table.js";
 import { connectionHash } from "../routes/hashes.js";
 import { TextLink } from "../controls/text-link.js";
@@ -53,20 +52,20 @@ export function ConnectionsTable({
       </TableHeader>
       <DataBody>
         {rows.map(({ connection, state, tools, bound }) => (
-          <DataRow key={connection.connectionId} className={cn(state.state === "broken" && "[&>td]:bg-row-bad")}>
+          <DataRow key={connection.connectionId} isBad={state.state === "broken"}>
             <Cell>
               <TextLink href={connectionHash(connection.connectionId)}>{connection.name}</TextLink>
             </Cell>
             <Cell>{connectionKind(connection.driver)}</Cell>
             <Cell className="font-mono text-[12.5px] [overflow-wrap:anywhere]">{connection.address}</Cell>
-            <Cell>
+            <Cell label="Secret">
               <SecretName connection={connection} now={now} none="—" />
             </Cell>
             <Cell>
               <StateMark state={state} />
             </Cell>
-            <Cell>{tools}</Cell>
-            <Cell>{bound === undefined ? "—" : bound.join(", ") || "Nothing yet"}</Cell>
+            <Cell label="Tools">{tools}</Cell>
+            <Cell label="Bound by">{bound === undefined ? "—" : bound.join(", ") || "Nothing yet"}</Cell>
           </DataRow>
         ))}
       </DataBody>

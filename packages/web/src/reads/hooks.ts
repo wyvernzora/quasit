@@ -1,4 +1,13 @@
-import { type Dispatch, type RefObject, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type RefObject,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import { describe } from "../api/client.js";
 
@@ -104,3 +113,22 @@ export function useStored<T>(key: string, initial: T, accepts: Accepts<T>) {
   }, [key, value]);
   return [value, setValue] as const;
 }
+
+/** Narrower than Tailwind's `md`, as its `max-md` variant is. */
+const phone = "(width < 48rem)";
+
+function onPhoneChange(told: () => void) {
+  const query = matchMedia(phone);
+  query.addEventListener("change", told);
+  return () => {
+    query.removeEventListener("change", told);
+  };
+}
+
+/** Whether the window is as narrow as a phone's now. A page that is rendered to text, as tests do, has no window. */
+export const useIsPhone = () =>
+  useSyncExternalStore(
+    onPhoneChange,
+    () => matchMedia(phone).matches,
+    () => false,
+  );

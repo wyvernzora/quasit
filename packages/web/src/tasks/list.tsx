@@ -52,7 +52,7 @@ function Listed({ rows, address, isUsed, onDeleted, ...table }: Listed) {
     sets,
   );
   return (
-    <div className="grid grid-cols-1 md:grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
+    <div className="grid grid-cols-1 @2xl:grid-cols-[190px_minmax(0,1fr)] @4xl:grid-cols-[240px_minmax(0,1fr)] items-start gap-3.5">
       <SetsPanel view="tasks" sets={inSets} total={rows.length} current={address} />
       <div className="flex min-w-0 flex-col gap-3.5">
         {usageSelect(usage, setUsage)}

@@ -31,7 +31,14 @@ as the current page; being links, they also open in a new tab. Notifications car
 needs attention, the [notifications](#notifications) screen's failed runs and problems, and none when
 nothing does. Dashboard is not built yet: it shows its title and says so. **Fold
 sidebar**, at the sidebar's foot, folds it to its icons, without the count, and back; the browser's
-`localStorage` keeps the choice across a reload.
+`localStorage` keeps the choice across a reload. In a window below 768 pixels it is folded whenever the
+page is loaded and once a screen was chosen.
+
+No screen scrolls sideways, also not on a phone, unless a name without a hyphen is too long for it. Each is laid out by the width that the sidebar leaves
+it: with too little for its columns they stand below each other, and where a table has too little for
+its own, the cells of a row follow one another and those that need it name their column. Code scrolls in
+its box.
+
 What the page kept there and cannot read back as what it keeps counts as nothing kept.
 The [draft's review](#draft-review), at `#draft`, has no entry of its own: the header opens it. Any
 other address opens the runs. The runs, the tasks, the workflows and the connections stay mounted when another screen is shown, so each keeps what it holds; the notifications, the draft's review and the settings are drawn only while
@@ -179,8 +186,7 @@ open. What is compared are the versions that the examination names and no others
 them once and keeps them with the review, so a later save changes nothing of what is shown. Where
 the draft had another version before one was read, the panel says so and compares nothing.
 **Called by** lists the tasks that stay as they are and call one that changes, and the workflows that
-could not start before either, which keep nobody from publishing. In a window below 768 pixels the
-columns stand below each other.
+could not start before either, which keep nobody from publishing.
 
 A review ends: with its time, which the server counts, with a change of the settings, of a secret, of
 a connection or its tools, once something else is live, and with a save of something that it rests
@@ -380,15 +386,16 @@ says what it will do and asks. That names the published tasks, so until they are
 says why in a toast when it is pressed. A workflow that changed on the server since it was asked about is not
 switched on, and where only something else of the settings changed the switch is sent again.
 **Run once now** starts the workflow's task with its input, switched on or not. What applies at once
-says what came of it in a toast at the foot of the screen, with the server's reasons where it refuses.
+says what came of it in a toast, with the server's reasons where it refuses.
 Where the workflow is no more as it was shown, the toast of a run names no task and no input. When nobody
 can tell what came of a switch or of a run, the question or else the row says so until the user asks again
 or leaves it.
 
-A toast closes by itself 8 seconds after it is shown, on **Dismiss**, or when the next one replaces it
-and starts the 8 seconds again. It does not close while the pointer is over it or the keyboard focus
-is inside it, and gets a fresh 8 seconds once both have left. A screen
-reader is told each toast once, and the text stays for it after the toast closes.
+A toast stands in the header, so it covers no button of the screen. It closes by itself 8 seconds
+after it is shown, on **Dismiss**, or when the next one replaces it and starts the 8 seconds again. It
+does not close while the pointer is over it or the keyboard focus is inside it, and gets a fresh 8
+seconds once both have left. A screen reader is told each toast once, and the text stays for it after
+the toast closes.
 
 A workflow's page, `#workflows/<id>`, has its name, its switch and **Run once now**. Its tab is part of
 the address (`/runs`, `/config` or `/code`).
@@ -457,8 +464,7 @@ The table has a row for each task: its name, a link to its page, over its descri
 kind, **TypeScript** or **Prompt**; the live workflows that start it, and those that poll it, marked
 "(polls)", or **Told about failures**; and the tasks that are granted it. While the Draft differs from
 what is live, **Last changed** marks a task that is not live "In draft" and one that is another version
-there "Changed in draft". In a window below 768 pixels the sets stand above the table, which scrolls
-sideways.
+there "Changed in draft".
 
 While the table is narrowed to a set other than **Default**, **Rename set** and, if nothing is in the
 set, **Delete set** stand beside its name. **Rename set** opens a [dialog](#renaming) with the name. **Delete

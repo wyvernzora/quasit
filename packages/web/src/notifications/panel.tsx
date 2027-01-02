@@ -49,7 +49,7 @@ function Row({ row }: { readonly row: AttentionRow }) {
     <div
       className={
         line +
-        " grid grid-cols-[156px_minmax(0,0.9fr)_minmax(0,2.3fr)_72px_128px] items-center gap-3 py-2.5 wrap-anywhere xl:grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] xl:gap-3.5"
+        " grid grid-cols-[156px_minmax(0,0.9fr)_minmax(0,2.3fr)_72px_128px] items-center gap-3 py-2.5 wrap-anywhere xl:grid-cols-[170px_minmax(160px,0.9fr)_minmax(0,2fr)_110px_150px] xl:gap-3.5 @max-3xl:flex @max-3xl:flex-wrap @max-3xl:gap-y-1.5"
       }
     >
       <span className={"inline-flex items-center gap-1.5 font-semibold " + (row.problem ? "text-warn" : "text-bad")}>
@@ -57,12 +57,12 @@ function Row({ row }: { readonly row: AttentionRow }) {
         {row.kind}
       </span>
       <strong>{row.subject}</strong>
-      <span className="text-[#2a3038] dark:text-ink-2">{row.detail}</span>
+      <span className="text-[#2a3038] @max-3xl:basis-full dark:text-ink-2">{row.detail}</span>
       <span className="text-[12.5px] text-muted-foreground">{row.when}</span>
       {open && (
         <ConsoleButton
           small
-          className="shrink justify-self-end py-1 whitespace-normal"
+          className="ml-auto shrink justify-self-end py-1 whitespace-normal"
           onClick={() => {
             location.hash = open.href;
           }}

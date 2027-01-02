@@ -11,6 +11,12 @@ import { MayCall } from "./may-call/column.js";
 import { NewWorkflow } from "./new-workflow.js";
 import type { TaskView } from "./view.js";
 
+/** Three columns and the arrows between them, or all of it below each other where the page is too narrow for that. */
+const grid =
+  "grid grid-cols-1 gap-y-2 @2xl:grid-rows-[auto_auto_auto] " +
+  "@2xl:grid-cols-[minmax(170px,1fr)_minmax(56px,120px)_minmax(170px,1fr)_minmax(40px,56px)_minmax(150px,1.15fr)]";
+/** A heading, the boxes and a button, each beside that of the other columns. */
+const column = "flex min-w-0 flex-col gap-2 @2xl:row-span-3 @2xl:row-start-1 @2xl:grid @2xl:grid-rows-subgrid";
 const heading = "text-[13px] font-bold text-ink-2";
 
 /**
@@ -23,23 +29,27 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
   const input = starters.length === 1 ? inputText(starters[0]?.input) : "";
   return (
     <Panel role="region" aria-labelledby="overview-title" className="gap-3 border-node px-[18px] py-4">
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center gap-x-2.5">
         <PanelTitle id="overview-title">Overview</PanelTitle>
         <Help>What starts it, and what it may call</Help>
       </div>
-      <div className="grid grid-cols-[minmax(200px,1fr)_120px_minmax(200px,1fr)_56px_minmax(150px,1.15fr)] gap-y-2">
-        <h3 className={heading}>Started by</h3>
-        <span />
-        <h3 className={heading}>Task</h3>
-        <span />
-        <h3 className={heading}>May call</h3>
-        {startsColumn(view)}
+      <div className={grid}>
+        <div className={column}>
+          <h3 className={heading}>Started by</h3>
+          {startsColumn(view)}
+          <div>
+            <NewWorkflow taskId={view.session.task.taskId} icon="now" small />
+          </div>
+        </div>
         <Arrow {...(input && { above: input, below: "fixed input" })} />
-        {taskBox(row.task, mark)}
+        <div className={column}>
+          <h3 className={heading}>Task</h3>
+          {taskBox(row.task, mark)}
+        </div>
         <Arrow />
-        <MayCall view={view} />
-        <div className="col-start-1 row-start-3">
-          <NewWorkflow taskId={view.session.task.taskId} icon="now" small />
+        <div className={column}>
+          <h3 className={heading}>May call</h3>
+          <MayCall view={view} />
         </div>
       </div>
     </Panel>
@@ -49,7 +59,7 @@ export function TaskOverview({ view }: { readonly view: TaskView }) {
 function startsColumn({ row, areWorkflowsRead }: TaskView) {
   const nothing = areWorkflowsRead && <Box icon="off" title="Nothing starts it" sub="Unused" muted />;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 self-center">
+    <div className="flex min-w-0 flex-col gap-1.5 @2xl:self-center">
       {starts(row).length === 0 ? (
         nothing
       ) : (
@@ -63,7 +73,7 @@ function startsColumn({ row, areWorkflowsRead }: TaskView) {
 function taskBox(task: TaskView["row"]["task"], mark: TaskView["mark"]) {
   const prompt = task.driver === "inference";
   return (
-    <div className="min-w-0 self-center">
+    <div className="min-w-0 @2xl:self-center">
       <Box
         icon={prompt ? "model" : "task"}
         title={shortName(task.name)}

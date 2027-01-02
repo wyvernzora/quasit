@@ -80,7 +80,7 @@ export function ConnectionPage({ connection, now, onEdit }: Props) {
           onCheck={() => void check(connection, say)}
         />
       )}
-      <div className="grid grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
+      <div className="grid grid-cols-1 @3xl:grid-cols-[300px_minmax(0,1fr)] items-start gap-3.5">
         <ConnectionDetails {...{ connection, now }} bound={tasks && boundBy(tasks, connectionId)} />
         <ConnectionTools {...{ connection, state, tasks }} tools={toldOf(told, connectionId)?.tools ?? []} />
       </div>

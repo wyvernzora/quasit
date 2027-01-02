@@ -30,8 +30,8 @@ export function TaskCode({ view, shown }: Props) {
   const findings = found.state === "found" ? found.report.findings : [];
   const status = isSaving ? savingText : editedText(view);
   return (
-    <div className="-mx-6 grid min-h-0 flex-1 grid-flow-col auto-cols-[minmax(330px,410px)] grid-cols-[minmax(50vw,1fr)] grid-rows-[minmax(0,1fr)] border-t border-rule">
-      <section aria-label="Code" className="flex min-h-0 min-w-0 flex-col">
+    <div className="-mx-3 grid min-h-0 flex-1 grid-cols-1 border-t border-rule @2xl:-mx-6 @2xl:grid-cols-[minmax(0,1fr)_clamp(330px,40%,410px)] @2xl:grid-rows-[minmax(0,1fr)]">
+      <section aria-label="Code" className="flex h-[70svh] min-h-0 @2xl:h-auto min-w-0 flex-col">
         {codeBar(shortName(row.task.name) + "/" + file, status, mark !== undefined)}
         <div className="min-h-0 flex-1 overflow-hidden">
           <DraftEditor

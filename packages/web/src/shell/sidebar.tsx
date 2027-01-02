@@ -1,5 +1,7 @@
+import { useState } from "react";
+
 import { cn } from "../components/ui/utils.js";
-import { useStored } from "../reads/hooks.js";
+import { useIsPhone, useStored } from "../reads/hooks.js";
 import { Icon } from "../controls/icon.js";
 import type { IconName } from "../controls/icons.js";
 import type { Route } from "../routes/hashes.js";
@@ -36,16 +38,19 @@ const mark = (
 
 /**
  * The console's sections, dark in either colour scheme. Each is a link to its address, so it can also open in a new
- * tab, and the one in view is marked as the current page. It folds to its icons, and stays folded across a reload.
+ * tab, and the one in view is marked as the current page. It folds to its icons, and stays folded across a reload. On a
+ * phone it is folded at first each time, and again once a section was chosen.
  */
 export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
-  const [folded, setFolded] = useStored("quasit.sidebar.folded", false, isBoolean);
+  const kept = useStored("quasit.sidebar.folded", false, isBoolean);
+  const onPhone = useState(true);
+  const [folded, setFolded] = useIsPhone() ? onPhone : kept;
   const attention = useAttentionCount();
   return (
     <nav
       aria-label="Console"
       className={cn(
-        "surround flex flex-none flex-col gap-0.5 px-2.5 py-3.5 text-sidebar-foreground",
+        "surround flex flex-none flex-col gap-0.5 overflow-y-auto px-2.5 py-3.5 text-sidebar-foreground",
         folded ? "w-[60px]" : "w-[196px]",
       )}
     >
@@ -54,7 +59,12 @@ export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
         {!folded && <span className="text-[18px] font-bold tracking-[-0.01em]">Quasit</span>}
       </div>
       {sections.map(section =>
-        sectionLink(section, { view, folded, count: section.view === "notifications" ? attention : 0 }),
+        sectionLink(section, {
+          ...{ view, folded, count: section.view === "notifications" ? attention : 0 },
+          onPick: () => {
+            onPhone[1](true);
+          },
+        }),
       )}
       <div className="flex-1" />
       {foldToggle(folded, setFolded)}
@@ -62,15 +72,20 @@ export function ConsoleSidebar({ view }: { readonly view: Route["view"] }) {
   );
 }
 
+interface LinkProps {
+  readonly view: Route["view"];
+  readonly folded: boolean;
+  readonly count: number;
+  readonly onPick: () => void;
+}
+
 /** A section's link, marked while in view, folded to its icon, with the count of what needs attention there if there is any. */
-function sectionLink(
-  { view: section, label, icon }: Section,
-  { view, folded, count }: { readonly view: Route["view"]; readonly folded: boolean; readonly count: number },
-) {
+function sectionLink({ view: section, label, icon }: Section, { view, folded, count, onPick }: LinkProps) {
   return (
     <a
       key={section}
       href={"#" + section}
+      onClick={onPick}
       aria-label={label + (count > 0 ? " " + String(count) : "")}
       aria-current={section === view ? "page" : undefined}
       className={cn(

@@ -39,7 +39,7 @@ function toolsNote(state: ConnectionState, count: number) {
 export function ConnectionTools({ connection: { connectionId, name }, state, tools, tasks }: Props) {
   return (
     <Panel aria-labelledby="connection-tools">
-      <div className="flex items-baseline gap-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-2.5">
         <PanelTitle id="connection-tools">Tools</PanelTitle>
         <Help>{toolsNote(state, tools.length)}</Help>
       </div>
@@ -54,7 +54,7 @@ export function ConnectionTools({ connection: { connectionId, name }, state, too
               {tasks && (boundBy(tasks, connectionId, tool.name).join(", ") || "Not granted to any task")}
             </Help>
           </div>
-          <div className="font-mono text-[12px] text-ink-2">
+          <div className="font-mono text-[12px] text-ink-2 [overflow-wrap:anywhere]">
             input {signature(tool.input)}
             <br />
             output {signature(tool.output)}

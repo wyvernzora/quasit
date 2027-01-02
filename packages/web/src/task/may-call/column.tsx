@@ -63,11 +63,11 @@ export function MayCall({ view }: { readonly view: TaskView }) {
   const error = errorsOf(view.faults.found, "tools");
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-1.5 self-center">
+      <div className="flex min-w-0 flex-col gap-1.5 @2xl:self-center">
         {reads.boxes.length > 0 ? boxList(reads.boxes, open) : <Help>Nothing: it is granted no tools.</Help>}
         {error !== undefined && <FieldError>{error}</FieldError>}
       </div>
-      <div className="col-start-5 row-start-3">
+      <div>
         <ConsoleButton
           ref={add}
           small

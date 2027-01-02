@@ -83,7 +83,7 @@ function ToldRunPage({ told, invocationId, error }: ShownProps) {
       {error && <p className="text-bad">{error}</p>}
       <Standing told={told} />
       <Written run={run} calls={calls} />
-      <div className="grid grid-cols-[minmax(400px,1fr)_minmax(0,1.2fr)] items-start gap-3.5">
+      <div className="grid grid-cols-1 @3xl:grid-cols-[minmax(400px,1fr)_minmax(0,1.2fr)] items-start gap-3.5">
         <CallsPanel
           calls={calls}
           selected={call?.id}

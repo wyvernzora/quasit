@@ -21,7 +21,7 @@ const help = "text-[12.5px] text-ink-2";
 export function TriggerFieldset({ form, sources, tasks, errors, onChange }: Props) {
   return (
     <Fieldset legend="Trigger">
-      <div className="flex gap-[18px]">
+      <div className="flex flex-wrap gap-x-[18px] gap-y-1.5">
         <Kind
           checked={form.kind === "schedule"}
           label="On a schedule"

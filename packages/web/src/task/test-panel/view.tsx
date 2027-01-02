@@ -43,7 +43,7 @@ export function TaskTestPanel({ view, shown }: Props) {
   return (
     <aside
       aria-label="Test panel"
-      className="min-h-0 scroll-pb-36 overflow-auto border-l border-border bg-muted"
+      className="min-h-0 scroll-pb-36 border-border bg-muted @max-2xl:border-t @2xl:overflow-auto @2xl:border-l"
       onKeyDown={runOnKey(run)}
     >
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4">

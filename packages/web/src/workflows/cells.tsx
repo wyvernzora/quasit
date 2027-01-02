@@ -1,17 +1,32 @@
+import { Fragment } from "react";
+
 import { statusLook } from "../runs/status.js";
 import { RunStatus } from "../runs/status-mark.js";
 
 import type { NewestRun } from "./live/newest.js";
 import { lastRunText, type TriggerWords } from "./words.js";
 
+/** A text that can go on in the next line after each slash in it, as a name of a task or of a time zone can have one. */
+export const BreakingText = ({ children }: { readonly children: string }) =>
+  children.split("/").map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          /<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
+
 /** A trigger in words, a schedule's expression in the code face. */
 export function TriggerText({ words }: { readonly words: TriggerWords }) {
   if ("text" in words) {
-    return words.text;
+    return <BreakingText>{words.text}</BreakingText>;
   }
   return (
     <>
-      <code className="font-mono text-[12.5px]">{words.cron}</code>, {words.zone}
+      <code className="font-mono text-[12.5px]">{words.cron}</code>, <BreakingText>{words.zone}</BreakingText>
     </>
   );
 }
