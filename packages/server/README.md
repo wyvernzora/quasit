@@ -304,6 +304,8 @@ call to be made.
   the case is saved with the diagnostic `contradictory_answer`, and its check does not pass. Here, as in a run, the
   order of the keys counts, and so does the sign of a zero.
 - An edit replaces only the fields that it has. `fixtures` is the whole list.
+- An edit of a task or a case to the text that it has counts as a change too: it makes no version, but a new draft. So an
+  earlier save whose answer was lost is refused if it comes after that, and does not bring back its text.
 - The result has at most 20 diagnostics of one task or case, and `omittedDiagnostics` counts the others. None of
   them quotes what was written.
 

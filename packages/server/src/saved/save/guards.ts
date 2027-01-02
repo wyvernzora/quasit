@@ -1,5 +1,6 @@
 import type { Identity } from "../changes/protected.js";
-import { type Discard, isDiscard, type Original, type SaveRequest } from "../commands/request.js";
+import { isDiscard, type SaveRequest } from "../commands/request.js";
+import type { ObjectId } from "../identity/ids.js";
 
 import type { SavedCase, SavedMembers, SavedTask } from "./membership.js";
 
@@ -22,12 +23,16 @@ const caseSides = ({ id, taskId, name }: SavedCase): Identity[] => [
   ["task", taskId],
 ];
 
-const memberIdentity = (one: Original | Discard): Identity =>
+const memberIdentity = (one: { readonly caseId: string } | { readonly taskId: ObjectId }): Identity =>
   "caseId" in one ? ["case", one.caseId] : ["task", one.taskId];
 
 /** A discard too, since what it names may be in neither set and so not among what changes. */
 const namedIdentities = ({ versions, edits }: SaveRequest): Identity[] =>
   [...versions, ...edits.filter(isDiscard)].map(memberIdentity);
+
+/** The tasks and cases whose text a request gives. */
+export const editedIdentities = ({ edits }: SaveRequest): Identity[] =>
+  edits.filter(edit => edit.op === "editTask" || edit.op === "replace" || edit.op === "editCase").map(memberIdentity);
 
 /** The owner of each case that is named, as it was seen, also where the case stays as it is. */
 function namedOwners({ versions, edits }: SaveRequest, { cases }: SavedMembers): Identity[] {

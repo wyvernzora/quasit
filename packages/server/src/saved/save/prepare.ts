@@ -6,7 +6,7 @@ import type { LabelChange } from "../labels/labels.js";
 import { takenCaseName } from "./collisions.js";
 import { snapshotIdOf } from "./derived-id.js";
 import { applyEdits } from "./edits.js";
-import { guardedIdentities } from "./guards.js";
+import { editedIdentities, guardedIdentities } from "./guards.js";
 import { membershipDigest } from "./membership.js";
 import type { Heads, Observed } from "./observed.js";
 import { failedPrecondition, type FailedPrecondition } from "./preconditions.js";
@@ -24,8 +24,13 @@ export interface PreparedSave extends Versions {
   readonly membershipDigest: Digest;
   /** What the command calls things, whether or not it makes another draft. */
   readonly labels: readonly LabelChange[];
-  /** Whether the draft has other members than before. */
+  /** Whether this makes another draft: of other members than before, or of the same ones if their text was edited. */
   readonly isChanged: boolean;
+  /**
+   * What was edited, also to what it is. That counts as a change, so that an earlier save with other text that comes
+   * late is not taken any more.
+   */
+  readonly edited: readonly Identity[];
   /** What no save after the `draftSeq` of the request may have touched, nor put back as it was. */
   readonly guarded: readonly Identity[];
 }
@@ -55,6 +60,7 @@ export function prepareSave(command: SaveCommand, observed: Observed): SavePrepa
   const versions = versionsOf(proposed, observed, command.idSeed);
   const { members } = versions;
   const digest = membershipDigest(members);
+  const edited = editedIdentities(request);
   return {
     ...versions,
     state: "prepared",
@@ -63,7 +69,8 @@ export function prepareSave(command: SaveCommand, observed: Observed): SavePrepa
     draftId: snapshotIdOf(command.idSeed, digest),
     membershipDigest: digest,
     labels: labelChanges(relabelled),
-    isChanged: digest !== membershipDigest(before),
+    isChanged: edited.length > 0 || digest !== membershipDigest(before),
+    edited,
     guarded: guardedIdentities({ request, before, after: members }),
   };
 }

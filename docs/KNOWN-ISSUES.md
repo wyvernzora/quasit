@@ -2241,11 +2241,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A time zone that the browser does not know cannot be saved.** The form of an automation asks the
   browser first (`packages/web/src/automation/config/save.ts`), whose list can be older than the
   server's. A fix would leave it to the server, whose refusal would have to name the field.
-- **A lost save that is carried out late can replace the text typed back over it.** The request of a
-  save hangs, its lookups fail, the text is typed back and the save is left. What is sent then changes
-  nothing, so the draft keeps its version (`packages/server/src/saved/save/commit.ts`), and if the first
-  request is carried out after that, its version still fits. The page shows its text with the next read
-  and asks nothing. A fix would let a save name the request that it takes the place of.
+- **A lost save can bring back a text that was dropped where the drop did not change its task.** A save of
+  a task hangs, and the changes of that task are dropped while the draft has it as it is live, with a test
+  case that differs. Only the case is marked as changed then
+  (`packages/server/src/saved/save/guards.ts`), so the save is still taken if it arrives after that. Test
+  cases can be changed over the API alone, and a rename or a move of a case to what it is has the same gap.
+  A fix would count these as changes too, as an edit of a text is.
 - **A very long name without a hyphen makes its screen scroll sideways.** It does not wrap in the path
   over a page, in the tables of connections and tasks, and in what the test panel says a call writes
   (`packages/web/src/controls/page-header.tsx`). 88 letters are too many at 1280 pixels. All buttons

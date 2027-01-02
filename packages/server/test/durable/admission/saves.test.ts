@@ -106,6 +106,39 @@ withPostgres("a save of the draft", (url, databaseName) => {
     expect(await savedRows(workspace.pool)).toEqual(before);
   });
 
+  it.each([
+    ["saved again", { op: "editTask", source: "export default () => 1;\n" }],
+    ["replaced by itself", { op: "replace", oldText: "1", newText: "1" }],
+  ])("refuses a save that comes late, once the text before it was %s", async (_, back) => {
+    const workspace = await workspaceOf();
+    const { a } = await createTasks(workspace, ["a"]);
+    const late = await workspace.command({ versions: [a], edits: [edit(a, "// late\n")] });
+    const { check } = completed(await workspace.save({ versions: [a], edits: [{ ...back, taskId: a?.taskId }] }));
+    expect(check?.scope).toMatchObject({ coverage: { changed: [a?.taskId] } });
+    expect(await saveDraft(workspace.saving, late)).toMatchObject({
+      state: "conflict",
+      failed: { precondition: "unchanged", guard: ["task", a?.taskId], expected: "1", actual: "2" },
+    });
+    expect((await workspace.members()).versions).toEqual([a?.versionId]);
+  });
+
+  it("refuses a late save of a case in the same way", async () => {
+    const workspace = await workspaceOf();
+    const { a } = await createTasks(workspace, ["a"]);
+    const adding = { edits: [{ op: "createCase", taskId: a?.taskId, name: "one", inputText: "{}" }] };
+    const [one] = completed(await workspace.save(adding)).result.cases;
+    const editing = (inputText: string) => ({
+      versions: [{ caseId: one?.caseId, versionId: one?.versionId }],
+      edits: [{ op: "editCase", caseId: one?.caseId, inputText }],
+    });
+    const late = await workspace.command(editing("[]"));
+    completed(await workspace.save(editing("{}")));
+    expect(await saveDraft(workspace.saving, late)).toMatchObject({
+      state: "conflict",
+      failed: { precondition: "unchanged", guard: ["case", one?.caseId] },
+    });
+  });
+
   it("refuses edits from before the whole draft was replaced, and from before a publication", async () => {
     const workspace = await workspaceOf();
     const { a } = await createTasks(workspace, ["a"]);

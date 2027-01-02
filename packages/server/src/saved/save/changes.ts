@@ -6,7 +6,7 @@ import type { SavedCase, SavedMembers, SavedTask } from "./membership.js";
 interface Difference<Member> {
   /** The members that are new or have another version, as they are now. */
   readonly saved: readonly Member[];
-  /** The members that have another version now or none, as they were. */
+  /** The members that have another version now or none, as they were, and those that were edited to what they are. */
   readonly replaced: readonly Member[];
   readonly removed: readonly Member[];
 }
@@ -20,20 +20,28 @@ export interface DraftDifference {
 function difference<Member extends { readonly id: string; readonly version: VersionId }>(
   before: readonly Member[],
   after: readonly Member[],
+  edited: ReadonlySet<string>,
 ): Difference<Member> {
   const earlier = new Map(before.map(({ id, version }) => [id, version]));
   const later = new Map(after.map(({ id, version }) => [id, version]));
   return {
     saved: after.filter(({ id, version }) => earlier.get(id) !== version),
-    replaced: before.filter(({ id, version }) => later.get(id) !== version),
+    replaced: before.filter(({ id, version }) => later.get(id) !== version || edited.has(id)),
     removed: before.filter(({ id }) => !later.has(id)),
   };
 }
 
-export const draftDifference = (before: SavedMembers, after: SavedMembers): DraftDifference => ({
-  tasks: difference(before.tasks, after.tasks),
-  cases: difference(before.cases, after.cases),
-});
+export function draftDifference(
+  before: SavedMembers,
+  after: SavedMembers,
+  edited: readonly Identity[] = [],
+): DraftDifference {
+  const idsOf = (kind: Identity[0]) => new Set(edited.flatMap(([of, id]) => (of === kind ? [id] : [])));
+  return {
+    tasks: difference(before.tasks, after.tasks, idsOf("task")),
+    cases: difference(before.cases, after.cases, idsOf("case")),
+  };
+}
 
 type Holder = readonly [name: Identity, id: string];
 
