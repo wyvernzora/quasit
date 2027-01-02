@@ -43,7 +43,6 @@ An inference task also needs the credentials of a model provider, such as `OPENA
 | Package                                                             | What it is                                                                   |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | [`@quasit/core`](packages/core/README.md)                           | The engine: contracts, tool grants, run budgets and run history              |
-| [`@quasit/catalog`](packages/catalog/README.md)                     | The form of a test case as a file, for the web page                          |
 | [`@quasit/connections`](packages/connections/README.md)             | Builds connections into tool sources                                         |
 | [`@quasit/driver-typescript`](packages/driver-typescript/README.md) | Task driver that runs TypeScript in a QuickJS sandbox                        |
 | [`@quasit/driver-inference`](packages/driver-inference/README.md)   | Task driver that runs a prompt through Pi                                    |

@@ -63,8 +63,6 @@ importers:
         specifier: 2.9.0
         version: 2.9.0
 
-  packages/catalog: {}
-
   packages/connections:
     dependencies:
       '@quasit/core':
