@@ -53,11 +53,11 @@ test("a save whose answer was lost is saved by the next one, which changes nothi
   const nothing = { code: "rejected", rejections: [{ code: "nothing_changed" }] };
   const answers = [() => refusal(503), () => Response.json(nothing, { status: 422 })];
   const { server, saveConnection } = await opened({ connections: [mail] }, () => {
-    const connections = [connectionOf({ address: "https://new.invalid" })];
+    const connections = [connectionOf({ address: "https://mail.invalid/v2" })];
     server.now = { ...server.now, heads: headsOf({ liveId: "a2" }), connections };
     return answers.shift()?.() ?? expect.fail("Nothing more is sent");
   });
-  expect(await saveConnection({ ...form, secret: "", url: "https://new.invalid" }, mail)).toEqual({
+  expect(await saveConnection({ ...form, secret: "", url: "https://mail.invalid/v2" }, mail)).toEqual({
     errors: {},
     isSaved: true,
   });
@@ -121,6 +121,7 @@ test("a connection that changed on the server is shown in both versions, without
 
 test.each([
   [{ name: "" }, { name: "Enter a name." }],
+  [{ name: "new", url: "mail.invalid" }, { url: "Enter a URL." }],
   [{ name: "two words" }, { name: "Use letters, digits, hyphens and underscores." }],
   [{ name: "mail" }, { name: "Connection post already uses a secret named mail." }],
   [
@@ -131,4 +132,30 @@ test.each([
   const { server, saveConnection } = await opened({ connections: [connectionOf({ name: "post" })] });
   expect(await saveConnection({ ...form, ...typed })).toEqual({ errors });
   expect(server.sent).toEqual([]);
+});
+
+const again = "Type the secret again: it was given for another scheme, host or port.";
+
+test.each([
+  ["another host", "https://other.invalid/mcp", again],
+  ["another port", "https://mail.invalid:8443/mcp", again],
+  ["http for https", "http://mail.invalid/mcp", again],
+  ["another path", "https://mail.invalid/v2", undefined],
+  ["a host that another connection sends it to", "https://post.invalid/v2", undefined],
+])("the drawer asks for the secret of a connection that gets %s only if it is new", async (_name, url, error) => {
+  const post = connectionOf({ connectionId: "post", name: "post", address: "https://post.invalid" });
+  const { server, saveConnection } = await opened({ connections: [mail, post] });
+  const { ConnectionFields } = await import("../../../src/connections/drawer/fields.js");
+  const shown = (secret: string, errors = {}) =>
+    textOf(markup(ConnectionFields, { form: { ...form, url, secret }, onForm: () => undefined, errors, opened: mail }));
+  expect(shown("").includes(again)).toBe(error !== undefined);
+  // A save that was refused for it says so no longer than it is so.
+  expect(shown("", { secret: again }).includes(again)).toBe(error !== undefined);
+  expect(shown("hunter2", { secret: again })).not.toContain(again);
+
+  expect(await saveConnection({ ...form, url, secret: "" }, mail)).toMatchObject(
+    error === undefined ? { isSaved: true } : { errors: { secret: error } },
+  );
+  expect(server.sent).toHaveLength(error === undefined ? 1 : 0);
+  expect(await saveConnection({ ...form, url }, mail)).toMatchObject({ isSaved: true });
 });

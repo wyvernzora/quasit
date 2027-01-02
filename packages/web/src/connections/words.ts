@@ -1,3 +1,4 @@
+import type { LiveConnection } from "./entries.js";
 import type { ConnectionState } from "./state.js";
 
 /** The toast once a connection is added, before its tools are listed. */
@@ -24,9 +25,11 @@ export function listedText(name: string, state: ConnectionState, tools: number) 
   );
 }
 
-/** Under the Secret field of a connection whose secret other connections name too, by their names. */
-export const sharedText = (names: readonly string[]) =>
-  "Shared with " + names.join(", ") + ": a new value applies to each.";
+/** Under the Secret field of a connection whose secret others send too, with where each of them sends it. */
+export const sharedText = (sharers: readonly LiveConnection[]) =>
+  "Shared with " +
+  sharers.map(({ name, address }) => name + " (" + (URL.parse(address)?.host ?? address) + ")").join(", ") +
+  ": a new value is sent there too.";
 
 /** The toast once a connection is edited. */
 export const savedText = (name: string) => "Saved " + name + ". Applied at once.";

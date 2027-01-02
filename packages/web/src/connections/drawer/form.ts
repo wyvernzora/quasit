@@ -68,20 +68,46 @@ function nameError(name: string) {
 /** Why its secret cannot be kept under the connection's own name, as another one sends a secret of that name. */
 function takenError({ name, secret }: ConnectionForm, { connections }: LiveSettings, opened?: LiveConnection) {
   const [other] = secret === "" || opened?.auth ? [] : secretSharers(connections, name, opened?.connectionId);
-  return other === undefined ? undefined : "Connection " + other + " already uses a secret named " + name + ".";
+  return other === undefined ? undefined : "Connection " + other.name + " already uses a secret named " + name + ".";
 }
 
 /** That of a connection whose account was never known is left out too, as it can only be told with its secret. */
 const isAccountLeftOut = ({ account, secret }: ConnectionForm, opened?: LiveConnection) =>
   account === "" && (secret !== "" || Boolean(opened?.auth?.account));
 
+/** What the field of the secret says for as long as `movedError` does. */
+export const movedText = "Type the secret again: it was given for another scheme, host or port.";
+
+const originOf = (address: string) => URL.parse(address)?.origin;
+
+/**
+ * Why the secret that `opened` has cannot be kept: for its account it was never sent to where the URL leads, and the
+ * server takes that only with the secret. Of a text that is no URL yet nothing is said.
+ */
+export function movedError(
+  { url, secret }: ConnectionForm,
+  connections: readonly LiveConnection[],
+  opened?: LiveConnection,
+) {
+  const origin = originOf(url);
+  const auth = opened?.auth;
+  if (!auth || secret !== "" || origin === undefined) {
+    return undefined;
+  }
+  const isSentThere = ({ address, auth: other }: LiveConnection) =>
+    other?.secret === auth.secret && other.account === auth.account && originOf(address) === origin;
+  return isSentThere(opened) || connections.some(isSentThere) ? undefined : movedText;
+}
+
 /** What is refused before anything is sent: what is left out, and what the server could not tell of. */
 export function formErrors(form: ConnectionForm, now: LiveSettings, opened?: LiveConnection): FormErrors {
   const isHeaderLeftOut = sendsSecret(form, opened) && form.header === "";
   const name = nameError(form.name) ?? takenError(form, now, opened);
+  const secret = movedError(form, now.connections, opened);
   return {
     ...(name !== undefined && { name }),
-    ...(form.url === "" && { url: "Enter a URL." }),
+    ...(!URL.canParse(form.url) && { url: "Enter a URL." }),
+    ...(secret !== undefined && { secret }),
     ...(isHeaderLeftOut && { header: "Enter the header’s name." }),
     ...(isAccountLeftOut(form, opened) && { account: "Enter whose account the secret is of." }),
   };

@@ -1,9 +1,10 @@
 import { cn } from "../../components/ui/utils.js";
 import { control, invalid } from "../../controls/form.js";
+import { settings } from "../../saved/settings.js";
 import type { LiveConnection } from "../entries.js";
 
 import { DrawerField } from "./field.js";
-import type { ConnectionForm, FormErrors, FormField } from "./form.js";
+import { type ConnectionForm, type FormErrors, type FormField, movedError, movedText } from "./form.js";
 import { kindChoice } from "./kind-choice.js";
 import { SecretField } from "./secret-field.js";
 
@@ -19,8 +20,15 @@ const disabledLook = "read-only:border-disabled-border read-only:bg-disabled rea
 
 const secretLook = "disabled:border-disabled-border disabled:bg-disabled disabled:text-disabled-foreground";
 
-/** The drawer's fields: the kind, the name, the URL, the secret, never shown again, its header and whose it is. */
-export function ConnectionFields({ form, onForm, errors, opened }: Props) {
+/**
+ * The drawer's fields: the kind, the name, the URL, the secret, never shown again, its header and whose it is. The
+ * secret is asked for as soon as the URL leads where it was not sent before.
+ */
+export function ConnectionFields({ form, onForm, errors: refused, opened }: Props) {
+  const moved = movedError(form, settings.useSnapshot().value?.connections ?? [], opened);
+  const { secret: refusedSecret, ...others } = refused;
+  const secret = moved ?? (refusedSecret === movedText ? undefined : refusedSecret);
+  const errors: FormErrors = secret === undefined ? others : { ...others, secret };
   const typed = (name: FormField, look = "") => ({
     ...{ ...invalid(name, errors[name]), className: cn(control, look), autoComplete: "off", value: form[name] },
     onChange: (event: { target: { value: string } }) => {
@@ -42,7 +50,7 @@ export function ConnectionFields({ form, onForm, errors, opened }: Props) {
         <input
           {...typed("secret", secretLook)}
           type="password"
-          placeholder={opened?.auth ? "Leave empty to keep the secret" : undefined}
+          placeholder={opened?.auth && moved === undefined ? "Leave empty to keep the secret" : undefined}
         />
       </SecretField>
       <DrawerField name="header" label="Header" help="The request header that carries the secret." errors={errors}>
