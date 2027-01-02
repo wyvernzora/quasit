@@ -11,6 +11,23 @@ interface OpenedConsole extends OpenedServer, Awaited<ReturnType<typeof ownDatab
   readonly restart: () => Promise<OpenedServer>;
 }
 
+/** Stop the one poll of the page at the end of the test: whatever it reads follows its store of the workspace. */
+async function stoppedAtTheEnd() {
+  const { workspace } = await import("../../packages/web/src/saved/workspace.js");
+  const { subscribe } = workspace;
+  const stops: (() => void)[] = [];
+  vi.spyOn(workspace, "subscribe").mockImplementation(listener => {
+    const stop = subscribe(listener);
+    stops.push(stop);
+    return stop;
+  });
+  onTestFinished(() => {
+    for (const stop of stops) {
+      stop();
+    }
+  });
+}
+
 /**
  * Open the server of saved tasks on a database of its own, and have the console's requests go to it in the process, each
  * answer held to the API document. Call it once, first in a test, and import the console's modules after it: they are
@@ -33,9 +50,8 @@ export async function openedConsole(given?: Partial<SavedServerConfig>): Promise
   vi.stubGlobal("document", { visibilityState: "visible" });
   onTestFinished(() => {
     vi.unstubAllGlobals();
-    // The page is never closed, and its timers go on until the process of the test ends.
-    vi.stubGlobal("document", { visibilityState: "hidden" });
   });
+  await stoppedAtTheEnd();
   const restart = async () => {
     await server.close();
     const next = await openedServer(own.url, given);
