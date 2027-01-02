@@ -6,12 +6,12 @@ import { kindText } from "../tasks/entries.js";
 import { RenameTask } from "../tasks/rename/task.js";
 
 import { TaskDescription } from "./description/line.js";
-import { DropTask } from "./drop.js";
+import { DeleteTask, DropTask } from "./drop.js";
 import type { TaskView } from "./view.js";
 
 /**
  * The task's place under the tasks, with its set as a link to the list narrowed to it, its name, its kind, whether the
- * draft changes it, the buttons that rename it and drop its changes, and its description.
+ * draft changes it, the buttons that rename it, drop its changes and delete it, and its description.
  */
 export function TaskHeader({ view }: { readonly view: TaskView }) {
   const { task } = view.row;
@@ -30,6 +30,7 @@ export function TaskHeader({ view }: { readonly view: TaskView }) {
         <>
           <RenameTask task={task} tasks={view.linked.tasks} />
           <DropTask taskId={task.taskId} />
+          <DeleteTask taskId={task.taskId} />
         </>
       }
       chips={

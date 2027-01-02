@@ -7,7 +7,7 @@ import { NotKnown } from "../not-known.js";
 import { RevertParts } from "../revert-confirm.js";
 
 import { Lost } from "./lost.js";
-import { type Asked, dropAction, type Question } from "./question.js";
+import { type Asked, dropAction, type Question, takesTask } from "./question.js";
 import { useQuestion } from "./use-question.js";
 import { wordsOf } from "./words.js";
 
@@ -41,7 +41,7 @@ function DropDialog({ asked, onDone, onClose }: Props & { readonly onClose: () =
         </p>
       )}
       {typeof question === "string" ? (
-        <NoQuestion {...{ id, onClose }} state={question} onRetry={retry} />
+        <NoQuestion {...{ id, asked, onClose }} state={question} onRetry={retry} />
       ) : (
         <RevertParts
           id={id}
@@ -97,17 +97,19 @@ const noQuestion = {
 
 interface NoQuestionProps {
   readonly id: string;
+  readonly asked: Asked;
   readonly state: keyof typeof noQuestion;
   readonly onRetry: () => void;
   readonly onClose: () => void;
 }
 
 /** What stands in the question's place while there is none to ask. */
-function NoQuestion({ id, state, onRetry, onClose }: NoQuestionProps) {
+function NoQuestion({ id, asked, state, onRetry, onClose }: NoQuestionProps) {
+  const isGone = state === "nothing" && asked.isDeletion;
   return (
     <>
       <strong id={id} role="status">
-        {noQuestion[state]}
+        {isGone ? "The draft does not have the task any more." : noQuestion[state]}
       </strong>
       <div className="flex gap-2">
         {state === "unread" && <ConsoleButton onClick={onRetry}>Try again</ConsoleButton>}
@@ -120,16 +122,24 @@ function NoQuestion({ id, state, onRetry, onClose }: NoQuestionProps) {
 }
 
 /** What is lost, as far as the words before it do not say so. */
-export function QuestionDetails({ question: { asked, changes, typed } }: { readonly question: Question }) {
+export function QuestionDetails({ question: { asked, changes, uses, typed } }: { readonly question: Question }) {
   const isAll = asked.taskId === undefined;
+  const isWhole = takesTask(asked, changes[0]);
+  const title = isWhole ? "What is lost" : "What is lost:";
   return (
     <>
-      {typed.length > 0 && <span>What was typed and could not be saved is lost too.</span>}
+      {uses.length > 0 && <span className="text-warn">{uses.join(" ")}</span>}
+      {typed.length > 0 && (
+        <span>
+          What was typed{isAll && " in " + typed.map(({ session }) => session.task.name).join(", ")} and could not be
+          saved is lost too.
+        </span>
+      )}
       <div className="flex max-h-[55vh] flex-col gap-2 overflow-auto">
         {changes.map(
           change =>
             (isAll || change.after) && (
-              <Lost key={change.taskId} title={isAll ? change.name : "What is lost:"} change={change} />
+              <Lost key={change.taskId} title={isAll ? change.name : title} {...{ change, isWhole }} />
             ),
         )}
       </div>

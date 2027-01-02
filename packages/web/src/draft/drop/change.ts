@@ -62,23 +62,33 @@ export function taskChange(taskId: string, draft: Members, live: Members): TaskC
 export const isDrafted = ({ before, after, fields, changedCases: cases }: TaskChange) =>
   !before || !after || fields.length > 0 || cases.length > 0;
 
+const casesSeen = ({ draftCases }: TaskChange) => draftCases.map(({ caseId, versionId }) => ({ caseId, versionId }));
+
+const taskSeen = ({ taskId, after }: TaskChange) => (after ? [{ taskId, versionId: after.versionId }] : []);
+
+/** What has a task go from the draft with its cases, by the versions that were seen. */
+export const deleteEdits = (change: TaskChange): Pick<SaveRequest, "edits" | "versions"> => ({
+  versions: taskSeen(change),
+  edits: [{ op: "deleteTask", taskId: change.taskId, cases: casesSeen(change), confirm: true }],
+});
+
 /**
  * What puts a task and its cases back as they are live, by the versions that were seen. One that is not live goes, which
  * takes its cases along.
  */
 export function dropEdits(change: TaskChange): Pick<SaveRequest, "edits" | "versions"> {
-  const { taskId, before, after, draftCases } = change;
-  const cases = draftCases.map(({ caseId, versionId }) => ({ caseId, versionId }));
+  const { taskId, before } = change;
+  const liveVersionId = before?.versionId ?? null;
   const putBack = before ? change.changedCases : [];
   return {
     versions: [
-      ...(after ? [{ taskId, versionId: after.versionId }] : []),
+      ...taskSeen(change),
       ...putBack.flatMap(({ caseId, after: versionId }) => (versionId === null ? [] : [{ caseId, versionId }])),
     ],
     edits: [
-      { op: "discardTask", taskId, liveVersionId: before?.versionId ?? null, cases, confirm: true },
-      ...putBack.map(({ caseId, before: liveVersionId }) => ({
-        ...{ op: "discardCase" as const, caseId, liveVersionId, confirm: true },
+      { op: "discardTask", taskId, liveVersionId, cases: casesSeen(change), confirm: true },
+      ...putBack.map(one => ({
+        ...{ op: "discardCase" as const, caseId: one.caseId, liveVersionId: one.before, confirm: true },
       })),
     ],
   };

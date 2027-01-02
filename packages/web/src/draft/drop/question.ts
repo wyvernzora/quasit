@@ -1,24 +1,29 @@
 import type { SaveRequest } from "@quasit/api/internal";
 
-import { draft, live, type Members } from "../../saved/members.js";
+import { draft, live, type Members, type NamedTask } from "../../saved/members.js";
 import { isDraftShown, isLiveShown } from "../../saved/pending.js";
+import { settings } from "../../saved/settings.js";
 import { refreshWorkspace, workspace } from "../../saved/workspace.js";
 import { byName } from "../../tasks/sets.js";
 import { endSave, failedPrecondition, inTurn, saveToDraft } from "../save.js";
 import { type Session, unsavedSessions } from "../session.js";
 import { writeFailure } from "../words.js";
 
-import { dropEdits, isDrafted, type TaskChange, taskChange } from "./change.js";
+import { deleteEdits, dropEdits, isDrafted, type TaskChange, taskChange } from "./change.js";
+import { usesOf } from "./uses.js";
 
-/** What somebody wants to drop: the changes of one task, or the whole draft without one. */
+/** What somebody wants to go: the changes of one task, the task itself, or the whole draft without one. */
 export interface Asked {
   readonly taskId?: string;
+  readonly isDeletion?: boolean;
 }
 
 /** What is asked before something is dropped, and what its yes sends: the versions that it shows and no others. */
 export interface Question {
   readonly asked: Asked;
   readonly changes: readonly [TaskChange, ...TaskChange[]];
+  /** What uses the task that goes, in sentences. */
+  readonly uses: readonly string[];
   readonly request: Pick<SaveRequest, "edits" | "versions">;
   /** Where something is typed that could not be saved, with the edit that was the last one then. */
   readonly typed: readonly { readonly session: Session; readonly generation: number }[];
@@ -26,12 +31,16 @@ export interface Question {
 
 export const dropAction = ({ taskId }: Asked) => "drop/" + (taskId ?? "");
 
+/** Whether one task goes with all that it has, and not only what the draft changes of it. */
+export const takesTask = ({ taskId, isDeletion = false }: Asked, { before }: TaskChange) =>
+  isDeletion || (taskId !== undefined && before === null);
+
 /** The changes that the question is about, by name. */
-function changesOf({ taskId }: Asked, drafted: Members, published: Members) {
+function changesOf({ taskId, isDeletion = false }: Asked, drafted: Members, published: Members) {
   const ids = taskId === undefined ? new Set([...drafted.tasks.keys(), ...published.tasks.keys()]) : [taskId];
   return [...ids]
     .flatMap(id => taskChange(id, drafted, published) ?? [])
-    .filter(isDrafted)
+    .filter(change => (isDeletion ? change.after !== null : isDrafted(change)))
     .sort((one, other) => byName(one.name, other.name));
 }
 
@@ -41,8 +50,21 @@ const dropAllEdits = (draftId: string, liveId: string): Question["request"] => (
   edits: [{ op: "discardDraft", draftId, liveId, confirm: true }],
 });
 
+function requestOf({ taskId, isDeletion }: Asked, first: TaskChange, { drafted, liveId }: Sets) {
+  if (taskId === undefined) {
+    return dropAllEdits(drafted.snapshotId, liveId);
+  }
+  return isDeletion ? deleteEdits(first) : dropEdits(first);
+}
+
+interface Sets {
+  readonly drafted: Members;
+  readonly published: Members;
+  readonly liveId: string;
+}
+
 /** The draft and what is live as they are selected by now, or nothing if either could not be read. */
-async function setsNow() {
+async function setsNow(): Promise<Sets | undefined> {
   await refreshWorkspace();
   const areRead = (await isDraftShown()) && (await isLiveShown());
   const now = workspace.snapshot().value;
@@ -55,6 +77,12 @@ async function setsNow() {
   const areOfNow = drafted.snapshotId === draftId && published.snapshotId === now.liveSnapshotId;
   return areOfNow ? { drafted, published, liveId } : undefined;
 }
+
+/**
+ * What uses a task by now. The settings are read for it, as an automation may have been added since the page read them.
+ */
+const usesNow = async (task: NamedTask, sets: Sets) =>
+  usesOf(task, { ...sets, settings: (await settings.refresh()) ? settings.snapshot().value : undefined });
 
 /**
  * Save what is typed of it, and make the question of what the draft then has. Answers `nothing` if it has no change of
@@ -71,9 +99,10 @@ export async function questionOf(asked: Asked): Promise<Question | "nothing" | "
   if (!first) {
     return "nothing";
   }
-  const request = asked.taskId === undefined ? dropAllEdits(now.drafted.snapshotId, now.liveId) : dropEdits(first);
+  const going = takesTask(asked, first) ? first.after : null;
+  const uses = going ? await usesNow(going, now) : [];
   const typed = unsaved.map(session => ({ session, generation: session.snapshot().edits.mine.generation }));
-  return { asked, changes: [first, ...others], request, typed };
+  return { asked, changes: [first, ...others], uses, request: requestOf(asked, first, now), typed };
 }
 
 const changedText = "It was changed meanwhile, so nothing was done. This is how it is now.";

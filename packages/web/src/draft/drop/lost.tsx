@@ -10,19 +10,22 @@ import type { TaskChange } from "./change.js";
 interface Props {
   readonly change: TaskChange;
   readonly title: string;
+  /** Whether the task goes, so that all of it is lost and not what the draft changes. */
+  readonly isWhole: boolean;
 }
 
 /**
  * What is lost of a task, folded: its lines beside those that are published, and the names of its cases. Nothing is of
  * one that comes back.
  */
-export function Lost({ change, title }: Props) {
+export function Lost({ change, title, isWhole }: Props) {
   const [isOpen, setIsOpen] = useState(false);
-  const { before, after, fields, changedCases } = change;
-  const line = after ? changeLine(change, changedCases.length) : "Comes back";
+  const { before, after, fields } = change;
+  const cases = isWhole ? change.draftCases : change.changedCases;
+  const line = after ? changeLine(change, cases.length) : "Comes back";
   const summary = (
     <>
-      {title} <span className="text-[12.5px] text-muted-foreground">{line}</span>
+      {title} {!isWhole && <span className="text-[12.5px] text-muted-foreground">{line}</span>}
     </>
   );
   if (!after) {
@@ -37,10 +40,10 @@ export function Lost({ change, title }: Props) {
       <summary className="cursor-pointer">{summary}</summary>
       {isOpen && (
         <div className="mt-2.5 flex min-w-0 flex-col gap-3">
-          <TaskChanges {...{ before, after, fields }} nameOf={namesInEither()} />
-          {changedCases.length > 0 && (
+          <TaskChanges {...{ after, fields }} before={isWhole ? null : before} nameOf={namesInEither()} />
+          {cases.length > 0 && (
             <Help className="[overflow-wrap:anywhere]">
-              Saved test cases: {changedCases.map(({ name }) => name).join(", ")}
+              Saved test cases: {cases.map(({ name }) => name).join(", ")}
             </Help>
           )}
         </div>

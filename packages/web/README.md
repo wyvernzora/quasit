@@ -220,17 +220,22 @@ pressed, such as **Review again**, gives it to the title too.
 ### Dropping changes
 
 **Drop changes** stands at each changed task of the review and on the page of a task that the draft
-changes. It puts back what is published of the task and of its saved test cases, in one request with
-`discardTask` and a `discardCase` for each case that differs. A task that was never published is removed.
-It is built in `src/draft/drop/`.
+changes. It puts back what is published of the task and of its saved test cases. A task that was never
+published is removed.
 
-**Drop the whole draft…** under the changed tasks does that for all of them, with `discardDraft`, and lists
-them with their test cases. The names and the sets stay as they are, since these are live already.
+**Drop the whole draft…** under the changed tasks does that for all of them, and lists them with their
+test cases. The names and the sets stay as they are, since these are live already.
+
+**Delete task…** on the page of a task takes it from the draft with its test cases, and opens the list of
+tasks. It goes from what runs with the next publication, and runs that are over stay. What uses a task
+that goes is named first: the automations that start or poll it, with "(off)" at one that is switched off,
+the tasks that call it in the draft or live, and whether it is told about failures. It can go all the same,
+and the review then says what stands against publishing. **Bring back** there undoes it.
 
 What is typed of it is saved first. Then a dialog over the page says what goes, with the lines that
 are lost folded under it, and its button how much that is. It goes by the versions that it shows: if one
 of them is another by then, nothing is dropped, and it says so and asks again with what there is. What was
-typed and cannot be saved is shown as lost too, and goes only once the server has dropped the rest. The
+typed and cannot be saved is lost too, as it says, and goes only once the server has dropped the rest. The
 focus goes to the title of the page, or of the list of tasks if the task is gone.
 
 ## Notifications
@@ -528,7 +533,7 @@ beside the button.
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
 **Runs** or **Automations**. Any other opens Overview. An open page stays with its task when that is
 [renamed](#renaming). The header has **Rename**, **Drop changes** while the draft
-[has any](#dropping-changes), the kind, whether the Draft changes the task, and the
+[has any](#dropping-changes), **Delete task…**, the kind, whether the Draft changes the task, and the
 description with a pencil
 to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
 

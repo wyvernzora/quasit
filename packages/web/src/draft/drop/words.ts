@@ -11,18 +11,22 @@ interface Words {
   readonly done: string;
 }
 
-const withCases = ({ name, changedCases }: TaskChange) =>
-  name + (changedCases.length > 0 ? " and its saved test cases" : "");
+const withCases = (name: string, { length }: readonly unknown[]) =>
+  name + (length > 0 ? " and its saved test cases" : "");
+
+/** The label of a button that takes a task away with its cases. */
+const goes = (what: string, { length }: readonly unknown[]) =>
+  what + (length > 0 ? " and " + counted(length, "case") : "");
 
 /** What is asked before the changes of one task are dropped: to put it back, to bring it back, or to have it go. */
 function dropWords(change: TaskChange): Words {
-  const { before, after, fields, changedCases } = change;
-  const what = withCases(change);
+  const { name, before, after, fields, changedCases } = change;
+  const what = withCases(name, changedCases);
   if (!before) {
     return {
       title: `Remove ${what}?`,
       body: "It was never published, so it is lost.",
-      label: "Remove task" + (changedCases.length > 0 ? " and " + counted(changedCases.length, "case") : ""),
+      label: goes("Remove task", changedCases),
       done: `Removed ${what} from the draft.`,
     };
   }
@@ -42,6 +46,19 @@ function dropWords(change: TaskChange): Words {
   };
 }
 
+function deleteWords({ name, before, draftCases }: TaskChange): Words {
+  const what = withCases(name, draftCases);
+  const fate = before
+    ? "It goes from the draft now, and from what runs with the next publication."
+    : "It was never published, so it is lost.";
+  return {
+    title: `Delete ${what}?`,
+    body: fate + " Runs that are over stay to be read.",
+    label: goes("Delete task", draftCases),
+    done: `Deleted ${what} from the draft.`,
+  };
+}
+
 const dropAllWords = (changes: Question["changes"]): Words => ({
   title: "Drop the whole draft?",
   body:
@@ -51,5 +68,9 @@ const dropAllWords = (changes: Question["changes"]): Words => ({
   done: "Dropped the whole draft.",
 });
 
-export const wordsOf = ({ asked, changes }: Question): Words =>
-  asked.taskId === undefined ? dropAllWords(changes) : dropWords(changes[0]);
+export function wordsOf({ asked, changes }: Question): Words {
+  if (asked.taskId === undefined) {
+    return dropAllWords(changes);
+  }
+  return asked.isDeletion ? deleteWords(changes[0]) : dropWords(changes[0]);
+}

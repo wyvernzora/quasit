@@ -1,10 +1,11 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 
-import { published, saved } from "../../packages/server/test/support/saved/commands.js";
+import { changed, published, saved } from "../../packages/server/test/support/saved/commands.js";
 import { taskIdOf } from "../../packages/server/test/support/saved/by-name.js";
+import { takingItems } from "../../packages/server/test/support/saved/starting.js";
 // Imported before the console's modules, since the editor's library looks at `document` as it loads.
 import { withoutEditor } from "../../packages/web/test/support/comparison.js";
-import { markup, textOf } from "../../packages/web/test/support/markup.js";
+import { buttonTag, markup, textOf } from "../../packages/web/test/support/markup.js";
 
 import { openedConsole } from "./opened-console.js";
 
@@ -64,17 +65,24 @@ async function openedOver(...edits: readonly object[]) {
       await reviewDraft();
       return textOf(markup(DraftReview, {}));
     },
+    publishButton: () => buttonTag(markup(DraftReview, {}), "Publish"),
   };
 }
 
 const ids = (listed: readonly { readonly caseId: string; readonly versionId: string }[]) =>
   listed.map(({ caseId, versionId }) => ({ caseId, versionId }));
 
-test("the changes of one task are dropped with those of its cases, and then the whole draft", { timeout }, async () => {
+test("the changes of one task are dropped, then the whole draft, and then a task is deleted", { timeout }, async () => {
   const page = await openedOver(
-    ...[task("route"), task("digest"), ofCase("route", "kept"), ofCase("route", "gone"), ofCase("digest", "own")],
+    ...[
+      task("route", takingItems),
+      task("digest"),
+      ofCase("route", "kept"),
+      ofCase("route", "gone"),
+      ofCase("digest", "own"),
+    ],
   );
-  const { via, cases, ask, carryOut, drafted, live, review, wordsOf } = page;
+  const { via, cases, ask, carryOut, drafted, live, publishButton, review, wordsOf } = page;
   const [kept, gone, own] = ids(cases);
   const draftedNow = await drafted();
   const [route, digest] = ["route", "digest"].map(name => ({ taskId: taskIdOf(name), versionId: draftedNow[name] }));
@@ -146,6 +154,28 @@ test("the changes of one task are dropped with those of its cases, and then the 
   await expect(drafted()).resolves.toEqual(live());
   expect(Object.keys(live())).toContain("router");
   expect(await review()).toContain("Nothing to publish");
+
+  const taskId = taskIdOf("route");
+  await saved(via, [task("caller", { tools: [{ alias: "send", select: "route" }] })]);
+  await drafted();
+  const nightly = { op: "setAutomation", name: "nightly", enabled: true, taskId, input: {} };
+  await changed(via, [{ ...nightly, producer: { kind: "schedule", cron: "@yearly" } }]);
+  const deletion = await ask({ taskId, isDeletion: true });
+  expect(wordsOf(deletion)).toEqual({
+    title: "Delete router and its saved test cases?",
+    body: "It goes from the draft now, and from what runs with the next publication. Runs that are over stay to be read.",
+    label: "Delete task and 2 cases",
+    done: "Deleted router and its saved test cases from the draft.",
+    details:
+      "It is started by nightly. It is called by caller (in the draft). " +
+      "The review then says what stands against publishing. What is lost",
+  });
+  await expect(carryOut(deletion)).resolves.toBeUndefined();
+  const { router, kept: keptCase, gone: goneCase, ...others } = live();
+  expect([router, keptCase, goneCase]).not.toContain(undefined);
+  await expect(drafted()).resolves.toEqual({ ...others, caller: expect.any(String) as string });
+  expect(await review()).toContain("nightly could not start any more");
+  expect(publishButton()).toContain('disabled=""');
 });
 
 /** The editor of a task, which stays open behind whatever asks. */
