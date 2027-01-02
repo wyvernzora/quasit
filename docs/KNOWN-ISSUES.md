@@ -1753,6 +1753,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   table between the two, and its deletion has left them, the workflow is answered as `gone`. The release
   that is pinned moves none. A fix would compare the tables again after the rows and answer `undecided`
   if they differ.
+- **An old table that somebody altered by hand can hide rows from the same proof.** `undecidedPlaces` in
+  `packages/server/src/durable/maintenance/look.ts` allows every column of
+  `dbos_transaction_completion_migrations` and `transaction_completion` to be missing, since a newer
+  database has neither table. So if `workflow_id` was dropped from a table that is there, its rows are
+  not looked at and the workflow is answered as `gone`. Nothing of the server alters or fills these
+  tables. A fix would require the columns of each table that there is.
 - **Nothing removes old versions of the settings.** Each change of them, but for a secret that is set or
   deleted alone, stores all of them anew, up to 1 MiB, in `quasit_settings_version`, with its evidence
   and its activation. Every one of them is named by an activation, which the history of what was live
@@ -2352,6 +2358,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 
 ## Tests
 
+- **Two tests of the deletion of old runs keep a lock when they fail.** In
+  `packages/server/test/saved/expiry/expiring.test.ts` the lock of `holdDecision` is let go after the
+  assertions. If one of these fails, the clients are still open when the database is dropped, and errors
+  of the connection are told beside the failure. Nothing is hidden by it. A fix would let the lock go
+  in a hook that is set where it is taken.
 - **Two tests of the pass that decides cancellations cannot see what they are about.** In
   `packages/server/test/durable/cancellation/pending.test.ts`, "a stop waits for nothing, leaves
   what was not decided pending and nothing under way" counts open transactions only after the lock
