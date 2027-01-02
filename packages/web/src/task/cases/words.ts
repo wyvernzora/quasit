@@ -1,30 +1,18 @@
-import type { SavedCase } from "../../cases/list.js";
-import { canRun } from "../../cases/words.js";
+import type { CaseVersion } from "@quasit/api/internal";
+
+import { type CaseTest, resultWords } from "../../cases/verdict.js";
 import { counted } from "../../draft/words.js";
-import type { DraftState } from "../../draft/store.js";
-import { shortCommit } from "../../runs/words.js";
-
-type Draft = Pick<DraftState, "status" | "files">;
-
-/** What cases run against: the draft once it holds any file, else the version the server runs. */
-const against = ({ files }: Pick<Draft, "files">, published: string, commit: string | undefined) =>
-  files.size > 0 ? "the draft" : commit === undefined ? "the working tree" : published;
-
-/** The line over a task's tabs while its cases are in view; it names no draft on a server that keeps none. */
-export const casesNote = (draft: Draft, commit: string | undefined) =>
-  "Cases are files in the task. " +
-  (draft.status === "off" ? "" : "Saving or changing one goes into a draft. ") +
-  ("Results below are for " + against(draft, "Published " + shortCommit(commit ?? ""), commit) + ".");
+import type { Members } from "../../saved/members.js";
 
 /** The label of the button that runs every case that can run. */
-export function runAllLabel(cases: readonly SavedCase[]) {
-  const count = cases.filter(canRun).length;
-  return count === 1 ? "Run 1 case" : "Run all " + counted(count, "case");
-}
+export const runAllLabel = (count: number) => (count === 1 ? "Run 1 case" : "Run all " + counted(count, "case"));
 
-/** The toast once every case has run. */
-export const ranText = (
-  { passed, ran }: { readonly passed: number; readonly ran: number },
-  draft: Pick<Draft, "files">,
-  commit: string | undefined,
-) => String(passed) + " of " + counted(ran, "case") + " passed against " + against(draft, "Published", commit) + ".";
+/** The toast once cases have run: what came of the only one, or how many passed, each as its row tells it. */
+export function ranText(cases: readonly CaseVersion[], tests: readonly CaseTest[], now: Members | undefined) {
+  const [one, ...others] = cases;
+  if (one && others.length === 0) {
+    return "Case " + one.name + ": " + resultWords(tests[0], now).text.toLowerCase() + ".";
+  }
+  const passed = tests.filter(test => resultWords(test, now).status === "succeeded");
+  return String(passed.length) + " of " + counted(tests.length, "case") + " passed.";
+}

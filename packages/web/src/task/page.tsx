@@ -17,6 +17,7 @@ import { type TaskEntry, taskRow } from "../tasks/entries.js";
 import { TaskReads } from "../tasks/reads.js";
 import { entryOf, type Linked, markOf } from "../tasks/saved.js";
 
+import { TaskCases, useTaskCases } from "./cases/tab.js";
 import { TaskCode } from "./code/view.js";
 import { TaskContract, TaskLimits } from "./contract/panel.js";
 import { TaskHeader } from "./header.js";
@@ -47,6 +48,7 @@ export function TaskPage({ task, listed, published, at, active }: Props) {
   const tab = shownTab(at);
   const view = useTaskView({ task, listed, published });
   const runs = usePageRuns(task.taskId, active, tab === "runs");
+  const cases = useTaskCases(task.taskId);
   const started = settings.useSnapshot().value;
   const workflows = started && workflowsOf(task.taskId, started.workflows).length;
   const goTo = (next: string) => {
@@ -58,7 +60,7 @@ export function TaskPage({ task, listed, published, at, active }: Props) {
       <TaskReads />
       <SaveState session={view.session} />
       <Tabs value={tab} onValueChange={goTo} className={tab === "code" ? "min-h-0 flex-1 gap-3.5" : "gap-3.5"}>
-        {taskTabs({ runs: runs.count, workflows })}
+        {taskTabs({ cases: cases.length, runs: runs.count, workflows })}
         <TabsContent value="overview" className="flex flex-col gap-3.5">
           <TaskOverview view={view} />
           <TaskLimits view={view} />
@@ -67,6 +69,9 @@ export function TaskPage({ task, listed, published, at, active }: Props) {
         {/* It stays mounted while another tab is in view, so that the editor keeps its place. */}
         <TabsContent value="code" forceMount className="flex min-h-0 flex-col data-[state=inactive]:hidden">
           <TaskCode view={view} shown={active && tab === "code"} />
+        </TabsContent>
+        <TabsContent value="test" className="flex flex-col gap-3.5">
+          <TaskCases taskId={task.taskId} cases={cases} />
         </TabsContent>
         <TabsContent value="runs" className="flex flex-col gap-3.5">
           <TaskRuns {...runs} />
@@ -81,7 +86,7 @@ export function TaskPage({ task, listed, published, at, active }: Props) {
 
 /** The tab in view: the address's, or the first for one that names none the page has. */
 const shownTab = ({ tab = "overview" }: Route): TaskTab =>
-  (["code", "runs", "workflows"] as const).find(each => each === tab) ?? "overview";
+  (["code", "test", "runs", "workflows"] as const).find(each => each === tab) ?? "overview";
 
 /** The task as it is typed here, over the tasks as the draft has them. */
 function useTaskView({ task, listed, published }: Pick<Props, "task" | "listed" | "published">): TaskView {

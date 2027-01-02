@@ -1,10 +1,15 @@
-import type { SavedTask, SaveRequest, WorkspaceHeads } from "@quasit/api/internal";
+import type { SavedCase, SavedTask, SaveRequest, WorkspaceHeads } from "@quasit/api/internal";
 
 import { headsOf, refusal, savedApi, workspaceOf } from "./saved-api.js";
 
 export const savedTask = ({ taskId = "t1", ...given }: Partial<SavedTask> = {}): SavedTask => ({
   ...{ taskId, versionId: taskId + "-1", name: "ops/route", driver: "typescript", source: "A", options: "{}" },
   ...{ description: "Routes", inputSchemaText: "{}", outputSchemaText: "{}", limitsText: "{}", tools: [], ...given },
+});
+
+export const savedCase = (given: Partial<SavedCase> = {}): SavedCase => ({
+  ...{ caseId: "c1", versionId: "c1-1", taskId: "t1", name: "late", inputText: "{}", expectedOutputText: "{}" },
+  ...{ fixtures: [], ...given },
 });
 
 interface DraftServer {

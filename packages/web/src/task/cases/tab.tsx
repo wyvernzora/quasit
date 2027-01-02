@@ -1,137 +1,91 @@
-import type { SavedCase } from "../../cases/list.js";
-import { useCaseRuns } from "../../cases/use-runs.js";
-import { canRun } from "../../cases/words.js";
+import type { CaseVersion } from "@quasit/api/internal";
+
+import { runCases, startAction, useIsRunning } from "../../cases/tests.js";
+import { brokenText } from "../../cases/texts.js";
 import { ConsoleButton } from "../../controls/button.js";
 import { Icon } from "../../controls/icon.js";
 import { Help, Note } from "../../controls/panel.js";
-import { Reading } from "../../controls/read-failure.js";
+import { ReadFailure } from "../../controls/read-failure.js";
 import { useSay } from "../../controls/toast.js";
-import { useDraftState } from "../../draft/store.js";
-import { codeHash } from "../../routes/hashes.js";
-import type { TaskEntry } from "../../tasks/entries.js";
-import { unlistedText } from "../../tasks/unlisted.js";
+import { useRead } from "../../reads/use-read.js";
+import { tabHash } from "../../routes/hashes.js";
+import { CommandButton } from "../../run/header.js";
+import { NotKnown } from "../../run/commands-view.js";
+import { commandOf } from "../../saved/command.js";
+import { draft, readCases } from "../../saved/members.js";
 
-import { CasesTable, type OpenedCase } from "./table.js";
-import type { useTaskCases } from "./use-cases.js";
-import { casesNote, ranText, runAllLabel } from "./words.js";
+import { canRun } from "./listed.js";
+import { CasesTable } from "./table.js";
+import { ranText, runAllLabel } from "./words.js";
 
-/** Show the task's Code tab, which holds its test panel. */
-const showPanel = (task: string) => {
-  location.hash = codeHash(task);
-};
-
-/** What cases are and what their results are for, over the tabs. */
-export function CasesNote({ commit }: { readonly commit: string | undefined }) {
-  const draft = useDraftState();
-  return (
-    <div className="flex items-center gap-2 text-ink-2">
-      <Icon name="draft" />
-      <span>{casesNote(draft, commit)}</span>
-    </div>
-  );
+/** The cases of a task in the Draft, by name. */
+export function useTaskCases(taskId: string): readonly CaseVersion[] {
+  const cases = draft.useSnapshot().value?.cases ?? [];
+  return cases.filter(one => one.taskId === taskId).sort((one, other) => one.name.localeCompare(other.name));
 }
 
+const showPanel = (taskId: string) => {
+  location.hash = tabHash(taskId, "code");
+};
+
 interface Props {
-  readonly task: TaskEntry;
-  readonly commit: string | undefined;
-  readonly cases: ReturnType<typeof useTaskCases>;
-  /** Have the test panel take a case, or begin anew. */
-  readonly onOpen: (opened: OpenedCase) => void;
-  readonly onNew: () => void;
+  readonly taskId: string;
+  readonly cases: readonly CaseVersion[];
 }
 
 /** A task's Test tab: its saved cases with their last results, run one at a time, alone or all of them. */
-export function TaskCases({ task, commit, cases: { list, error, reload, markOf }, ...panel }: Props) {
-  if (task.path === undefined) {
-    return <p className="text-muted-foreground">{unlistedText(task.unlisted)}</p>;
+export function TaskCases({ taskId, cases }: Props) {
+  const key = cases.map(({ versionId }) => versionId).join();
+  const { data, error, reload } = useRead(() => readCases(cases), cases.length > 0 ? key : undefined);
+  const run = useRun(taskId);
+  if (cases.length === 0) {
+    return noCases(taskId);
   }
-  if (list === undefined) {
-    return <Reading what="The files" error={error} onRetry={reload} />;
-  }
-  return <CasesRead task={task.name} cases={list} markOf={markOf} commit={commit} {...panel} />;
-}
-
-interface ReadProps extends Pick<Props, "commit" | "onOpen" | "onNew"> {
-  readonly task: string;
-  readonly cases: readonly SavedCase[];
-  readonly markOf: Props["cases"]["markOf"];
-}
-
-function CasesRead({ task, cases, markOf, commit, onOpen, onNew }: ReadProps) {
-  const say = useSay();
-  const draft = useDraftState();
-  const { run, waiting, off } = useCaseRuns();
-  const onRunAll = () => {
-    run(cases, count => {
-      say(ranText(count, draft, commit), "info");
-    });
-  };
+  const listed = cases.map(version => {
+    const whole = data?.find(({ versionId }) => versionId === version.versionId);
+    return { version, whole, fault: whole && brokenText(whole) };
+  });
+  const runnable = listed.filter(canRun).map(({ version }) => version);
   return (
     <>
-      {tabButtons({ task, cases, off, waiting, onRunAll, onNew })}
-      {cases.length === 0 ? (
-        noCases(task, draft.status === "off")
-      ) : (
-        <CasesTable
-          cases={cases}
-          markOf={markOf}
-          off={off}
-          onRun={saved => {
-            run([saved]);
-          }}
-          onOpen={opened => {
-            onOpen(opened);
-            showPanel(task);
-          }}
-        />
-      )}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <CommandButton isInert={run.isRunning || runnable.length === 0} onPress={() => void run.start(runnable)}>
+          <Icon name="play" />
+          {runAllLabel(runnable.length)}
+        </CommandButton>
+        <Help>Each runs as the draft has it, with nothing live. A result is kept while this page is loaded.</Help>
+      </div>
+      <NotKnown what="the test was started. Look for it in Runs" command={commandOf(startAction(taskId))} />
+      {error !== undefined && <ReadFailure what="The cases" error={error} onRetry={reload} />}
+      <CasesTable cases={listed} isRunning={run.isRunning} onRun={version => void run.start([version])} />
     </>
   );
 }
 
-interface TabButtons extends Pick<ReadProps, "task" | "cases" | "onNew"> {
-  readonly off: boolean;
-  /** Why no case may start now, when the draft keeps one from it. */
-  readonly waiting: string | undefined;
-  readonly onRunAll: () => void;
+function useRun(taskId: string) {
+  const say = useSay();
+  const start = async (cases: readonly CaseVersion[]) => {
+    const tests = await runCases(taskId, cases);
+    if (tests) {
+      say(ranText(cases, tests, draft.snapshot().value), "info");
+    }
+  };
+  return { isRunning: useIsRunning(taskId), start };
 }
 
-/** The buttons over the table: run every case, and a new test in the test panel. */
-const tabButtons = ({ task, cases, off, waiting, onRunAll, onNew }: TabButtons) => (
-  <div className="flex flex-wrap items-center gap-2">
-    <ConsoleButton disabled={off || !cases.some(canRun)} onClick={onRunAll}>
-      <Icon name="play" />
-      {runAllLabel(cases)}
-    </ConsoleButton>
-    <ConsoleButton
-      onClick={() => {
-        onNew();
-        showPanel(task);
-      }}
-    >
-      New test in the test panel
-    </ConsoleButton>
-    {waiting !== undefined && <Help>{waiting}</Help>}
-  </div>
+const noCases = (taskId: string) => (
+  <Note
+    title="No saved cases"
+    action={
+      <ConsoleButton
+        onClick={() => {
+          showPanel(taskId);
+        }}
+      >
+        Open the test panel
+      </ConsoleButton>
+    }
+  >
+    Run a test in the test panel, then save it as a case.
+  </Note>
 );
-
-/** What stands in for the table without a case: how to make one, which only a server that keeps drafts can store. */
-const noCases = (task: string, draftsOff: boolean) =>
-  draftsOff ? (
-    <Note title="No saved cases">Save one with quasit run --save-case on the command line.</Note>
-  ) : (
-    <Note
-      title="No saved cases"
-      action={
-        <ConsoleButton
-          onClick={() => {
-            showPanel(task);
-          }}
-        >
-          Open the test panel
-        </ConsoleButton>
-      }
-    >
-      Run a test in the test panel, then save it as a case.
-    </Note>
-  );

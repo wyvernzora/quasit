@@ -1,46 +1,40 @@
-import { type ReactNode, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
-import type { Case } from "@quasit/catalog/case";
+import type { CaseVersion } from "@quasit/api/internal";
 
-import type { SavedCase } from "../../cases/list.js";
-import { resultOf, subscribe } from "../../cases/results.js";
-import { canRun, type DraftMark } from "../../cases/words.js";
+import { useCaseTests } from "../../cases/tests.js";
+import { expectsText } from "../../cases/texts.js";
+import { resultWords } from "../../cases/verdict.js";
 import { TableHeader } from "../../components/ui/table.js";
 import { cn } from "../../components/ui/utils.js";
-import { ConsoleButton } from "../../controls/button.js";
 import { Cell, DataBody, DataRow, DataTable, HeadCell } from "../../controls/data-table.js";
 import { Icon } from "../../controls/icon.js";
+import { TextLink } from "../../controls/text-link.js";
+import { runHash } from "../../routes/hashes.js";
+import { CommandButton } from "../../run/header.js";
 import { RunStatus } from "../../runs/status-mark.js";
+import { shortRun } from "../../runs/words.js";
+import { draft, live } from "../../saved/members.js";
+import { versionMark } from "../../tasks/saved.js";
 
-import { caseRow } from "./row.js";
+import { canRun, type ListedCase } from "./listed.js";
 
 const columns = [
-  ["Case", "w-[34%]"],
+  ["Case", "w-[24%]"],
   ["Expects", "w-[26%]"],
-  ["Last result", "w-[20%]"],
-  ["", "w-[20%]"],
+  ["Last result", "w-[26%]"],
+  ["", "w-[24%]"],
 ] as const;
 
-/** A saved case as it was when it was opened, by its file's name in the task's `cases/`. */
-export interface OpenedCase {
-  readonly file: string;
-  readonly saved: Case;
-}
-
 interface Props {
-  readonly cases: readonly SavedCase[];
-  readonly markOf: (path: string) => DraftMark;
-  /** Whether no case may start now. */
-  readonly off: boolean;
-  readonly onRun: (saved: SavedCase) => void;
-  readonly onOpen: (opened: OpenedCase) => void;
+  readonly cases: readonly ListedCase[];
+  /** Whether cases of the task are being run, one after the other. */
+  readonly isRunning: boolean;
+  readonly onRun: (version: CaseVersion) => void;
 }
 
-/**
- * A task's saved cases, one row each: its name and file, what it expects, its last result and buttons that run it and
- * open it in the test panel.
- */
-export function CasesTable({ cases, markOf, ...actions }: Props) {
+/** A task's saved cases, one row each: its name, what it expects, its last result and what can be done with it. */
+export function CasesTable({ cases, ...actions }: Props) {
   return (
     <DataTable>
       <TableHeader>
@@ -53,80 +47,82 @@ export function CasesTable({ cases, markOf, ...actions }: Props) {
         </DataRow>
       </TableHeader>
       <DataBody>
-        {cases.map(saved => (
-          <CaseRow key={saved.path} saved={saved} mark={markOf(saved.path)} {...actions} />
+        {cases.map(listed => (
+          <CaseRow key={listed.version.caseId} listed={listed} {...actions} />
         ))}
       </DataBody>
     </DataTable>
   );
 }
 
-interface RowProps extends Pick<Props, "off" | "onRun" | "onOpen"> {
-  readonly saved: SavedCase;
-  readonly mark: DraftMark;
+interface RowProps extends Omit<Props, "cases"> {
+  readonly listed: ListedCase;
 }
 
-function CaseRow({ saved, mark, ...actions }: RowProps) {
-  const result = useSyncExternalStore(subscribe, () => resultOf(saved));
-  const { title, sub, expects, status, last, got } = caseRow(saved, result, mark);
+function CaseRow({ listed, isRunning, onRun }: RowProps) {
+  const { version } = listed;
   return (
-    <DataRow className={cn(status === "failed" && "[&>td]:bg-row-bad")}>
+    <DataRow>
+      <Cell className="[overflow-wrap:anywhere]">
+        {version.name}
+        <CaseMark version={version} />
+      </Cell>
+      <Cell className="[overflow-wrap:anywhere]">{expectation(listed)}</Cell>
+      <CaseResult version={version} />
       <Cell>
-        {title}
-        <SubLine>{sub}</SubLine>
+        <CommandButton
+          small
+          aria-label={"Run case " + version.name}
+          isInert={isRunning || !canRun(listed)}
+          onPress={() => {
+            onRun(version);
+          }}
+        >
+          <Icon name="play" />
+          Run
+        </CommandButton>
       </Cell>
-      <Cell className="font-mono text-[12.5px] [overflow-wrap:anywhere]">
-        <span className="line-clamp-3" title={expects}>
-          {expects}
-        </span>
-      </Cell>
-      <Cell>
-        <RunStatus status={status} text={last} />
-        {got !== undefined && (
-          <SubLine>
-            <span className="line-clamp-3" title={got}>
-              {got}
-            </span>
-          </SubLine>
-        )}
-      </Cell>
-      <Cell>{rowButtons({ saved, ...actions })}</Cell>
     </DataRow>
   );
 }
 
-function rowButtons({ saved, off, onRun, onOpen }: Omit<RowProps, "mark">) {
-  const { file, parsed } = saved;
+/** What the draft makes of a case, which nothing tells while what is live is not read. */
+function CaseMark({ version: { caseId, versionId } }: { readonly version: CaseVersion }) {
+  const published = live.useSnapshot().value?.cases;
   return (
-    <span className="flex flex-wrap gap-1.5">
-      <ConsoleButton
-        small
-        aria-label={"Run case " + file}
-        disabled={off || !canRun(saved)}
-        onClick={() => {
-          onRun(saved);
-        }}
-      >
-        <Icon name="play" />
-        Run
-      </ConsoleButton>
-      <ConsoleButton
-        small
-        aria-label={"Open in test panel: case " + file}
-        disabled={!canRun(saved)}
-        onClick={() => {
-          if ("case" in parsed) {
-            onOpen({ file, saved: parsed.case });
-          }
-        }}
-      >
-        Open in test panel
-      </ConsoleButton>
-    </span>
+    published && <SubLine>{versionMark(versionId, published.find(one => one.caseId === caseId)?.versionId)}</SubLine>
   );
 }
 
-/** The small line under a cell's words. */
+/** What a case expects in brief, or why it cannot be run here. */
+function expectation({ whole, fault }: ListedCase) {
+  return (
+    <>
+      <span className="line-clamp-3 font-mono text-[12.5px]">{whole && fault === undefined && expectsText(whole)}</span>
+      {fault !== undefined && <span className="font-semibold text-bad">{fault}</span>}
+    </>
+  );
+}
+
+/** The last result of a case, as the server told it, and only while the draft is still what it is of. */
+function CaseResult({ version }: { readonly version: CaseVersion }) {
+  const test = useCaseTests().get(version.caseId);
+  const { status, text, detail } = resultWords(test, draft.useSnapshot().value);
+  const runId = test && "runId" in test ? test.runId : undefined;
+  return (
+    <Cell className={cn(status === "failed" && "bg-row-bad")}>
+      <RunStatus status={status} text={text} />
+      <SubLine>{detail}</SubLine>
+      {runId !== undefined && (
+        <TextLink href={runHash(runId)} className="text-[12.5px]">
+          Open run {shortRun(runId)}
+        </TextLink>
+      )}
+    </Cell>
+  );
+}
+
+/** The small line under a cell's words, if there is something in it. */
 const SubLine = ({ children }: { readonly children: ReactNode }) => (
-  <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{children}</span>
+  <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere] empty:hidden">{children}</span>
 );
