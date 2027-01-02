@@ -1,7 +1,7 @@
 import type { ContractLimits } from "./contracts.js";
 
 export interface SelectionLimits extends ContractLimits {
-  /** Tasks and cases of the whole snapshot, which all go to the process by their names. */
+  /** Tasks and cases of the whole snapshot, which all go to the process by their IDs. */
   readonly members: number;
   /** Of all versions, products and diagnostics that one check reads, together. */
   readonly recordBytes: number;

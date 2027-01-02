@@ -605,19 +605,32 @@ never `source`. The preparation tells the rest, such as a `source` that does not
   `maxModelRequests`, `maxTokens` and `maxBytes`, each a whole number from 0. A limit that it leaves out is for
   the host that runs the task to set.
 
-A task is in exactly one set, which its name says: `<set>/<task>`, or `<task>` in the default set. A set holds no
-other set, only puts tasks in order and is there as long as a task is in it. Each part starts with a letter, a digit,
-`_` or `-` and goes on with these and `.`, and no set is called `default`, in any case of letters. `createTask` and
-`renameTask` refuse any other name as `malformed`. Two tasks are one only if their whole names are the same, so
-`mail/send` and `chat/send` are two.
+Tasks, sets, connections and built-in tools are referred to by their IDs alone. The name of a task and the set that it
+is in are labels: no version, digest, check or review has them. `renameTask`, `moveTask`, `createSet`, `renameSet` and
+`deleteSet` are edits of a save like any other, but hold at once for Draft and Live, and a save of these alone makes no
+new draft. So a rename is neither reviewed nor published, and no rollback takes it back.
+
+- A task and a [workflow](#changes-of-the-settings-of-saved-tasks) are in one set each, or in the default set without
+  one. A set holds no other set, only puts them in order and can be empty. It is deleted only while no task of Draft or
+  Live and no workflow is in it, and is else refused as `set_not_empty`. What names a set that is gone is in the
+  default set.
+- A name starts with a letter, a digit, `_` or `-` and goes on with these and `.`, and no set is called `default`.
+  Any other is `malformed`. People are shown `<set>/<task>`, or `<task>` in the default set.
+- A new task, a rename and a move are refused where another task of Draft or Live in the same set has the name, and a
+  set where another one has it. Letter case does not count. Nothing else goes by that: after a rollback two tasks of
+  one name can be live, and both run.
+- Who creates a task or a set gives its ID, which none ever had here. So one request can create tasks that call each
+  other.
+- `quasit_label` has who gave which label and when. Rows are only added, and the newest of a thing counts. They are
+  never deleted, so the tasks of old runs and versions still have names.
 
 A case has `inputText`, `expectedOutputText` and up to 1,000 `fixtures`, whose texts come to at most 1 MiB together.
 Without `expectedOutputText` the output is not compared, and an edit clears it with `null`. A fixture is the answer
 of one tool or task: `recorded` for exactly the input that it has, or `mock` for every other call. It allows no
 call to be made.
 
-- `select` chooses by name what a fixture stands in for, and the version keeps the ID. `retain` keeps what the
-  fixture at that index of the version that was seen stands in for, also where another task has the name by now.
+- `target` says by its ID what a fixture stands in for, as that of a tool says what the tool leads to. One that is not
+  there is saved, and the check finds it.
 - Two `recorded` fixtures for one input of one target may be there if their outputs are the same. If these differ,
   the case is saved with the diagnostic `contradictory_answer`, and its check does not pass. Here, as in a run, the
   order of the keys counts, and so does the sign of a zero.
@@ -633,7 +646,7 @@ call to be made.
 
 | Operation                                      | Answers                                                                                 |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `GET /v2/workspace`                            | The heads of Draft and Live and whether the last check was of the present draft         |
+| `GET /v2/workspace`                            | The heads of Draft and Live, the sets, and whether the last check was of this draft     |
 | `POST /v2/workspace/read`                      | The members of Draft, of Live or of one activation in pages, or named ones in full      |
 | `GET /v2/activations`                          | What was live, the latest first, in pages                                               |
 | `POST /v2/activations`                         | The activation that a reviewed publication or rollback made live                        |
@@ -650,7 +663,7 @@ call to be made.
 | `POST /v2/runs`                                | `200` with the ID of the run once it is queued, `422` with why it may not be started    |
 | `GET /v2/runs`                                 | The runs, live and test, the latest first, in pages, with filters and finer statuses    |
 | `GET /v2/runs/stats`                           | How many runs of a window there are by status and slice, and how many have not ended    |
-| `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, as far as is known  |
+| `GET /v2/runs/tokens`                          | The tokens that each task used in each hour of the last eight days, by its ID           |
 | `GET /v2/runs/{runId}`                         | One run with its calls, its turns, its models' use and its saved versions               |
 | `GET /v2/runs/{runId}/source/{taskId}`         | One task that the run reaches, as it was written when the run was admitted              |
 | `GET /v2/runs/{runId}/test-result`             | The verdict on a test of a saved case, and what answered each of its calls              |
@@ -683,8 +696,13 @@ call to be made.
   changed, the next examination and the publication answer `409`, and the `reason` says what. To accept an item does
   not look at that and can still answer `200`. To examine a review can take as long as a check of all tasks, and goes on
   when the caller leaves. It executes nothing.
+- The `names` of a review's changes tell what each changed task, and each task that one of these calls, is called now.
+  Nobody is asked about a rename, so `earlierName` tells what it was called when the live code became live, where that
+  is another name or set.
 - A publication goes by one finished review, in which all that is required was accepted, and opens none by itself.
-- What changed a task is told by its ID from what was live before each publication and rollback. A new name is a change,
+- The `labelSeq` of the heads goes up with each change of a label, and so does `visibleSeq`. The lists of members have
+  the names and sets of now, also those of an earlier activation.
+- What changed a task is told by its ID from what was live before each publication and rollback. A rename is no change,
   a removal is told without a version, and a task that was never live has no history.
 - The settings are for whoever may change them. A secret is told by its name, and its value is in no answer, no
   refusal and no log. One with another value is another request, so to learn what came of a change, send the very same
@@ -814,11 +832,11 @@ turn is `busy`, and a save stays pending.
 
 The scope says what is looked at:
 
-| Scope    | Tasks                                                                   | Cases           |
-| -------- | ----------------------------------------------------------------------- | --------------- |
-| `save`   | Those that changed, their callers, and all that these reach.            | None            |
-| `test`   | The root and all that it reaches.                                       | The one, if any |
-| `review` | All, with the names of all connections and built-in tools, used or not. | All             |
+| Scope    | Tasks                                                        | Cases           |
+| -------- | ------------------------------------------------------------ | --------------- |
+| `save`   | Those that changed, their callers, and all that these reach. | None            |
+| `test`   | The root and all that it reaches.                            | The one, if any |
+| `review` | All, used or not.                                            | All             |
 
 ### Order of a check
 
@@ -1108,8 +1126,8 @@ sealed in the argument and kept beside the run in the clear, with the SHA-256 of
    activation, or one that was accepted for it since. What became live later is not looked at, and neither is the ABI
    that this server prepares tasks for. The version and the product of each task that the run reaches,
    and its case, are read and have to have their digests. No other version is read. The tasks that are reached and
-   their bindings are made again from those versions. A test has to call the connections and the built-in tools by the
-   names in its evidence. Those of a live run can have been renamed since the check, and are taken as admitted.
+   their bindings are made again from those versions. A test has to call the built-in tools by the names in its
+   evidence. What else the run calls is compared by its ID, and its name is taken as admitted.
 5. The admission is read again, whatever was found. A run that is gone by then, or is to go, is `deleted`. Of any other
    `mayRead` is asked again, and one that the caller may no longer see is `refused`.
 
@@ -1198,15 +1216,17 @@ kind of [damage](#what-a-run-of-saved-versions-was-made-from) in `damage`, unles
 | `run_unsupported`                         | `unknown_driver`, `unknown_abi` and `other_tool`.                                                    |
 | `run_damaged`                             | Any other, and `not_admitted`, `deletion_planned`, `workflow_mismatch` and `no_place` of the second. |
 
-A run has each connection by the name that it was admitted with. The connections are those of
-[the live settings](#installation-of-what-is-live), by their IDs. `runConnections` is the one place that knows both, so
-a run goes on when a connection is renamed. They are given by `installGuarded`, whose drivers
-[ask before each request](#a-check-before-each-request), and the host takes no others. A call waits while its
+The engine calls a task by its ID, a tool of a connection by `<connection ID>/<tool>` and only the server's own tools by
+a name, so a run goes on when anything is renamed, and no two things have one name there. People and models are told the
+names that the run was admitted with: `calledIn` in `src/durable/admission/called.ts` puts them in the place of the IDs,
+for the journal in the steps that it saves, and for `runConnections` in what a driver says of its tools and their
+errors. The connections are those of [the live settings](#installation-of-what-is-live), given by `installGuarded`,
+whose drivers [ask before each request](#a-check-before-each-request), and the host takes no others. A call waits while its
 connection is installed anew. One whose connection was removed, lost its secret or cannot be built fails at once, as an
 access that was withdrawn does, and the task can go on.
 
 Its inference tasks [ask models](#requests-to-models) by the code that `openDurableHost` has for that, with the inference
-driver that the host is given, which whoever opened it closes last. A charge names the task as the run does, and its
+driver that the host is given, which whoever opened it closes last. A charge has the ID of the task, and its
 version as the revision. A live run may spend what its limits leave it. A test spends the grant of exactly the task, the
 version, the provider and the model. Without one the task fails with `unavailable`, and nothing is stored, charged or
 sent for the request.
@@ -1379,9 +1399,9 @@ A request has up to 200 changes, each of another thing, and names the activation
 | `setSecret`, `deleteSecret`                       | Gives a secret a new value and says whose it is, or deletes it.       |
 | `setServer`                                       | Writes the limits, what is kept, the sessions and the failure task.   |
 
-A workflow is in exactly one `set`, or in the default set without one. A set is one name by the rule for the
-[set of a task](#saved-tasks-and-cases), and any other is rejected as `workflow_set`. Nothing that a workflow does goes
-by its set, and the name of a workflow is unique among all of them. The settings of a server with a workspace have a
+The `setId` of a workflow is that of one of the [sets](#saved-tasks-and-cases), which tasks are in too, and it is in the
+default set without one. One that is not there is rejected as `workflow_set`. Nothing that a workflow does goes by its
+set, and no two workflows of a set have one name, letter case ignored. The settings of a server with a workspace have a
 [`folder`](#settings) instead.
 
 The value of a secret has at most 8,192 characters, settings have at most 1 MiB, and `maxBytes` is at most the
@@ -1548,7 +1568,7 @@ candidate has. The last one is that with the latest `admitted_at`, and of severa
 did not pass, has not ended or goes, no earlier one stands in for it. A test without a verdict is one without a result.
 
 The test may have been of another snapshot. It counts if the case, and every task that the run reached, has the same
-version, digest, name, driver and product in the candidate. The context of its check is in the evidence whose checksum
+version, digest, driver and product in the candidate. The context of its check is in the evidence whose checksum
 is sealed in the run. Without the digests of what the test may do and is given, its `contextId` is that of a review in
 the same context, and has to be the one of this review. So a change of the settings, of a connection or of a grant
 asks for a new test. A finished review keeps the ID of the run, also once the run is deleted.
@@ -1572,8 +1592,8 @@ review and the clock, the context, the snapshot of the activation to go back to,
 | `refused`   | `not_found`: the review never was, is over or is another actor's, without a word of which.           |
 | `refused`   | `unfinished`: nothing was read that this review was finished with, and mostly it is not finished.    |
 
-A review rests on every member that it changes, under the old and the new name and with all cases of the task, on the
-owners of the cases that it shows or that ran, and on the callers that it shows. An edit that is undone is a
+A review rests on every member that it changes, a case under the old and the new name and a task with all its cases, on
+the owners of the cases that it shows or that ran, and on the callers that it shows. An edit that is undone is a
 conflict all the same. Any other save is none, a broken one included. A rollback looks at no draft.
 
 ### What a review stores

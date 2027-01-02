@@ -122,29 +122,30 @@ there has `snapshot`, `subscribe` and, for a component, `useSnapshot`, and holds
 the `error` of a later read that
 failed. While the workspace was never read, each has the error of that.
 
-| Module         | Gives                                                                               |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `workspace.ts` | `workspace`, the one poll of the page, and `onAnotherHistory`                       |
-| `members.ts`   | `draft` and `live` with their tasks whole, `readCases`, and `taskAt` for an address |
-| `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                        |
-| `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                 |
-| `command.ts`   | `saveEdits`, `changeSettings`, `startRun`, and `commandOf` for any other command    |
-| `pending.ts`   | `setPending` for what is typed and not saved, `isPending`, `useIsPending`, `flush`  |
+| Module         | Gives                                                                                 |
+| -------------- | ------------------------------------------------------------------------------------- |
+| `workspace.ts` | `workspace`, the one poll of the page, and `onAnotherHistory`                         |
+| `members.ts`   | `draft` and `live` with their tasks whole, `readCases`, and `taskAt` for an address   |
+| `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                          |
+| `sets.ts`      | `setNameOf`, and `setFor` for a name, with the edit that creates the set if it is new |
+| `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                   |
+| `command.ts`   | `saveEdits`, `changeSettings`, `startRun`, and `commandOf` for any other command      |
+| `pending.ts`   | `setPending` for what is typed and not saved, `isPending`, `useIsPending`, `flush`    |
 
 - The workspace is read every 5 seconds while the page is visible, every second while the Draft is
   checked, and after each command. An answer replaces another by its `visibleSeq`. One of another
   installation or restore epoch drops all that is shown, but not the versions of tasks and cases that
   were read, which are the same there.
-- The Draft is read again with another `draftId`, what is live with another `liveSnapshotId`, and the
-  settings with another `liveId` or other connections that could not be built, after each change of them
+- The Draft is read again with another `draftId`, what is live with another `liveSnapshotId`, and all that
+  has names with another `labelSeq`, since everything is shown by the name and the set that it has now. The
+  settings are read again with another `liveId` or other connections that could not be built, after each change of them
   by `changeEntry`, and after a refused `changeSettings`, since nothing tells the page that the server was
   started again. What failed, or came too late, is read again with the next poll. A version of a task or a
   case is read once.
 - `changeSettings` takes the settings that its author saw. `saveEdits` takes the version that the author
-  began from of each member that is edited, and the names that no task had. Of another task that an edit
-  chooses or gives a case to, a screen keeps the ID, and takes its name and its version from `draft` at
-  the moment of the save. If one of these is another by then, the change is refused. After a save its
-  answer has the new versions.
+  began from of each member that is edited. If one of these is another by then, the change is refused.
+  Whatever an edit leads to or gives a case to, it names by its ID. After a save its answer has the new
+  versions.
 - `flush` saves one place after the other, and before each one `draft` shows what was saved until then. If
   the Draft cannot be read, the rest stays typed. A `flush` begun meanwhile waits for the one before. All
   settings that are typed on a page are one place, since one save of them refuses another.
@@ -421,8 +422,9 @@ is not published is named and none is chosen. The form has the name, the set, th
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
 field for each property where the task's schema can be drawn so, and are one JSON text otherwise.
 
-- The set is one that a workflow is in, **Default** or the name of a new one. A new workflow starts in the
-  set of the task it is opened for, and in the default set otherwise.
+- The set is one that a workflow is in, **Default** or the name of another one. One that is not there yet is
+  created first, and stays if the workflow is then refused. A new workflow starts in the set of the task it
+  is opened for, and in the default set otherwise.
 - Whether a workflow is on and its overlap the form does not show, and a save keeps them as they are by
   then. A new workflow is on. Before a save of one that is on, the form says what it will do and
   asks.
@@ -440,12 +442,12 @@ field for each property where the task's schema can be drawn so, and are one JSO
 
 The tasks screen goes by the [saved tasks](#saved-tasks).
 
-`#tasks` lists the tasks of the Draft beside a **Sets** panel. A task named `<set>/<task>` is in that
-set, and one named `<task>` is in the default set, which the console calls **Default**. A set holds no
-other set. The panel lists **All tasks**, then the sets by name, then **Default**, each with how many
+`#tasks` lists the tasks of the Draft beside a **Sets** panel. Each is in one set, or in the default set,
+which the console calls **Default**. A set holds no other set. The panel lists **All tasks**, then the
+sets by name, then **Default**, each with how many
 tasks are in it, and none that is empty. Choosing one narrows the table, and is part of the address as
 `#tasks?set=<set>`, without a name for the default set. In the list, on its own page and with its files
-a task is called by its name without the set. The other screens call it by the whole name. **Show**
+a task is called by its name alone. The other screens call it `<set>/<name>`. **Show**
 narrows further: to the tasks that a workflow starts or polls, those that another task calls, or the
 unused ones. The task that is told about failures is never unused. Until the workflows are read, neither
 those that one starts nor the unused ones can be told, and the screen says so.
@@ -459,11 +461,12 @@ there "Changed in draft".
 ### New task
 
 **New task** asks for a **Name**, a **Set** and a **Kind**. The set starts as the one that the list is
-narrowed to, can be a new one, and is **Default** if it is empty. The dialog saves a task with a
+narrowed to, can be a new one, which is created with the task, and is **Default** if it is empty. The
+dialog saves a task with a
 placeholder description, two schemas of an empty object and code that returns one; a prompt names
 `openai/gpt-4.1`, since it must name a model. The dialog refuses a name or a set that the server would not
-take, such as one with a `/` or a set that has the name of a connection, and the whole name of another
-task; any other refusal of the server is told in a toast. Then the page goes to the new task's Code tab. While that is not
+take, such as one with a `/`, and the name of another task of the set, whatever the case of letters; any
+other refusal of the server is told in a toast. Then the page goes to the new task's Code tab. While that is not
 known, the dialog of a second new task stays open and says so.
 
 ### A task's page
@@ -497,9 +500,8 @@ nothing that is typed.
   which are asked for theirs each time it opens, and never on a timer. A target that is granted already, or a
   task that reaches this one, is off. Each one picked gets a box of JSON for what it pins; that of a
   key-value tool starts with the task's ID as its namespace, which no other task has and a rename leaves.
-  A grant goes along with a task that is renamed before it is saved, and is refused if another task has the
-  name of one that is gone. A saved grant leads to its task by ID, so one of a task that is gone is a grant
-  of no other.
+  A grant leads to its task by ID, so a rename leaves it, and one of a task that is gone is a grant of no
+  other.
 - **Options and limits** and **Contract** have a box of JSON for the driver's options, the limits and the
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip and beside the
@@ -511,8 +513,7 @@ nothing that is typed.
 What the check of the Draft finds stands at its field, and for the code at its line too, only while it
 is of the text that is shown. The code of a type error is shown where the server left out what its
 message quotes. The check that follows a save is of the tasks concerned alone, so the strip of another
-one can say that the last check was not of it, and **Check** then checks the whole Draft. What is wrong
-with the names of the workspace, which keeps every save from the Draft, is on the strip of each task.
+one can say that the last check was not of it, and **Check** then checks the whole Draft.
 
 Not on the page for now, and to come back with a later change: the tab **History**; a control for each limit;
 **Grant to a task**, which grants this one to others; the revert of a task; that the code never calls a grant; and
@@ -568,10 +569,9 @@ tells when a test ends.
 
 Opened from a run, the panel removes the tests listed and takes the run's input, with every mode as it
 begins. A box over the rows offers to pin at once what the run's prompt tasks and the tools that only read
-answered, and each other row offers its own answer. A call of a run has a name and no ID. That of a task is
-looked up among the tasks of that very run, so its answers are found after a rename too. That of a tool has to
-be the name that it has now. What is found for no target, or for more than one, is named in the box as left out,
-and what the run withholds is not offered. A target answers any input alike if the run gave it only one, and else
+answered, and each other row offers its own answer. The run tells the target of each call, so its answers are
+found after a rename too. What is for no target that the task can call now is named in the box as left out, and
+what the run withholds is not offered. A target answers any input alike if the run gave it only one, and else
 each input with the first answer to it. A call that failed counts as an input without an answer, which the row
 tells. The run is held only while the page is loaded.
 

@@ -640,10 +640,11 @@ tree.
 Loading a task never executes its code. A task's name is its directory
 below `tasks/`, or for a mounted task the mount's namespace and its
 directory in the mount. A target is matched against names and never read
-as a path. A task that a server keeps in its database is in exactly one
-set instead: its name is `<set>/<task>`, or `<task>` in the default set.
-A set holds no other set, has no settings and no rights, and only puts
-tasks in order. None can be called `default`.
+as a path. A task that a server keeps in its database has an ID instead,
+by which all else refers to it. Its name is only a label, and so is the
+one set that it is in, or the default set. A set holds no other set, has
+no settings and no rights, and only puts tasks and workflows in order.
+None can be called `default`.
 
 - **Working tree.** For development, the server reads the files on disk.
   Runs record no commit.

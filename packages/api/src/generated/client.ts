@@ -1173,7 +1173,7 @@ export const getListTaskChangesUrl = (taskId: SavedId,
 }
 
 /**
- * The publications and the rollbacks by which the task became live, changed, was renamed, was removed or came back. Any other activation is left out, and so is what was only saved. `POST /v2/workspace/read` reads the task as it was then, by the `activationId`. An answer has at most 50, and none for a task that was never live.
+ * The publications and the rollbacks by which the task became live, changed, was removed or came back. Any other activation is left out, and so are renames and what was only saved. `POST /v2/workspace/read` reads the task as it was then, by the `activationId`. An answer has at most 50, and none for a task that was never live.
  * @summary List what changed one task, the newest first
  */
 export const listTaskChanges = async (taskId: SavedId,
