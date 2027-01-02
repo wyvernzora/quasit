@@ -365,7 +365,8 @@ conversation once, with its last answer.
 ## Workflows
 
 The workflows screen, `#workflows`, lists the workflows of the live settings by their names, from
-`GET /v2/settings` with the published tasks. With none a note says so. Each has a row: its switch, its
+`GET /v2/settings` with the published tasks, beside the same **Sets** panel as that of the [tasks](#tasks).
+`#workflows?set=<set>` narrows it to one set. With none a note says so. Each has a row: its switch, its
 name linking to its page, the last segment of its task's name linking to the task, with the whole name as
 its tooltip, the trigger in words
 ("polls claim-tickets every 60 s", or a schedule's cron expression and time zone), the status and time

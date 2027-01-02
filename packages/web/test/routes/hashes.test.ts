@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 
-import { codeHash, commitHash, route, runHash, taskHash } from "../../src/routes/hashes.js";
+import { codeHash, commitHash, route, runHash, setHash, taskHash } from "../../src/routes/hashes.js";
+
+test.each(["tasks", "workflows"] as const)("the %s can be narrowed to a set or the default set", view => {
+  for (const narrowed of [{}, { set: "" }, { set: "a b" }]) {
+    expect(route(setHash(view, narrowed.set))).toEqual({ view, ...narrowed });
+  }
+});
 
 test("a hash names the tasks, the workflows, or the runs with a run and one of its calls", () => {
   expect(route("#tasks")).toEqual({ view: "tasks" });

@@ -13,7 +13,7 @@ import { runAction, RunOnceButton } from "../live/run-once.js";
 import { switchAction } from "../live/switch.js";
 import { wordsText } from "../words.js";
 
-interface Props {
+export interface TableProps {
   readonly workflows: readonly LiveWorkflow[];
   readonly tasks: LiveTasks;
   readonly newest: (workflowId: string) => NewestRun | undefined;
@@ -31,7 +31,7 @@ const columns = [
   ["", "w-[12%]"],
 ] as const;
 
-export function WorkflowsTable({ workflows, ...cells }: Props) {
+export function WorkflowsTable({ workflows, ...cells }: TableProps) {
   return (
     <DataTable>
       <TableHeader>
@@ -53,7 +53,7 @@ export function WorkflowsTable({ workflows, ...cells }: Props) {
 }
 
 /** A workflow's row. Its state goes under its name. */
-function WorkflowRow({ workflow, tasks, ...given }: Omit<Props, "workflows"> & { workflow: LiveWorkflow }) {
+function WorkflowRow({ workflow, tasks, ...given }: Omit<TableProps, "workflows"> & { workflow: LiveWorkflow }) {
   const { newest, onSwitch, askedId } = given;
   const { workflowId, name, taskId, producer } = workflow;
   return (
@@ -84,7 +84,7 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<Props, "workflows"> & {
 }
 
 /** The switch of a workflow. To go on, it waits until the tasks are read, which the question before that names. */
-export function WorkflowSwitch({ workflow, onSwitch }: { workflow: LiveWorkflow; onSwitch: Props["onSwitch"] }) {
+export function WorkflowSwitch({ workflow, onSwitch }: { workflow: LiveWorkflow; onSwitch: TableProps["onSwitch"] }) {
   const { workflowId, name, enabled } = workflow;
   const isUnread = live.useSnapshot().value === undefined;
   const isWaiting = useIsChanging(switchAction(workflowId)) || (isUnread && !enabled);

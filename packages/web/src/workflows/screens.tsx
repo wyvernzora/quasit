@@ -16,11 +16,11 @@ interface Props {
 
 /** The workflows: the list, which keeps its place under a workflow's page, and the page that the route names. */
 export function WorkflowScreens({ active, at }: Props) {
-  const { id, task } = at;
+  const { id, task, set } = at;
   return (
     <>
       <div hidden={id !== undefined}>
-        <WorkflowList active={active && id === undefined} />
+        <WorkflowList active={active && id === undefined} set={set} />
       </div>
       {id === "new" ? <NewWorkflowPage task={task} /> : id !== undefined && <OpenedWorkflow {...{ active, at }} />}
     </>
