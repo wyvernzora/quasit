@@ -1,5 +1,6 @@
 import { once } from "node:events";
 import { connect } from "node:net";
+import { setTimeout } from "node:timers/promises";
 
 import { expect, onTestFinished, test, vi } from "vitest";
 
@@ -11,7 +12,7 @@ const pristine = vi.hoisted(() => ({ Request: globalThis.Request, Response: glob
 
 /** Listen on a free port for an API that answers each request with its method, and open it unless told otherwise. */
 async function listening({ isOpen = true } = {}) {
-  const fetch = vi.fn((request: Request) => Response.json({ method: request.method }));
+  const fetch = vi.fn((request: Request): Response | Promise<Response> => Response.json({ method: request.method }));
   const listener = savedListener(0, Promise.resolve({ fetch }));
   await listener.listen();
   onTestFinished(() => listener.close());
@@ -85,6 +86,18 @@ test("listening leaves the global Request and Response as they were", async () =
   const { port } = await listening();
   expect((await call(port, "GET", "/asked")).status).toBe(200);
   expect({ Request: globalThis.Request, Response: globalThis.Response }).toEqual(pristine);
+});
+
+test("a close drops a request that is still being answered, and does not wait for it", async () => {
+  const { listener, fetch, port } = await listening();
+  fetch.mockReturnValue(new Promise(() => undefined));
+  const asked = call(port, "GET", "/asked").catch((error: unknown) => error);
+  await vi.waitFor(() => {
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+  const closed = listener.close().then(() => "closed");
+  expect(await Promise.race([closed, setTimeout(2_000, "still open")])).toBe("closed");
+  expect(await asked).toMatchObject({ code: "ECONNRESET" });
 });
 
 test("serves the built page at /ui/ with its headers, and redirects / to it", async () => {
