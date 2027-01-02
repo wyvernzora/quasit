@@ -70,14 +70,17 @@ export function settingsOf({ workflows, server }: LiveSettings, nameOf: (taskId:
   };
 }
 
-/** What the draft makes of a task, which nothing tells while what is live is not read. */
-export function markOf(task: SavedTask, live: Tasks | undefined): DraftMark | undefined {
-  const versionId = live?.get(task.taskId)?.versionId;
-  if (live === undefined || versionId === task.versionId) {
+/** What the draft makes of something of which it has one version, and live another one or none. */
+export function versionMark(versionId: string, live: string | undefined): DraftMark | undefined {
+  if (versionId === live) {
     return undefined;
   }
-  return versionId === undefined ? "In draft" : "Changed in draft";
+  return live === undefined ? "In draft" : "Changed in draft";
 }
+
+/** What the draft makes of a task, which nothing tells while what is live is not read. */
+export const markOf = (task: SavedTask, live: Tasks | undefined) =>
+  live && versionMark(task.versionId, live.get(task.taskId)?.versionId);
 
 /** The marks of the tasks that are not as they are live, by name; none at all while every task is. */
 export function draftMarks(draft: Tasks, live: Tasks | undefined) {
