@@ -419,7 +419,8 @@ goes by the same read as the [notifications](#notifications).
 **New workflow** opens an empty form at `#workflows/new`, or one for the task of `?task=<ID>`; a task that
 is not published is named and none is chosen. The form has the name, the set, the published task to start, a schedule
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
-field for each property where the task's schema can be drawn so, and are one JSON text otherwise.
+field for each property where the task's schema can be drawn so, and are one JSON text otherwise. A text that
+the task requires is marked **Empty** while it is, and can be saved so, as the schema allows it.
 
 - The set is chosen [as for a task](#new-task). A new one is created first, and stays if the workflow is then
   refused. A new workflow starts in the set of the task it

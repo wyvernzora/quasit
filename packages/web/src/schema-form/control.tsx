@@ -1,3 +1,4 @@
+import { Chip } from "../controls/chip.js";
 import { control, invalid } from "../controls/form.js";
 
 import type { FieldValue } from "./values.js";
@@ -35,6 +36,36 @@ interface Props {
   readonly onChange: (value: FieldValue) => void;
 }
 
+interface TextProps extends Pick<Props, "field"> {
+  readonly aria: ReturnType<typeof invalid>;
+  readonly value: string;
+  readonly onChange: (event: { target: { value: string } }) => void;
+}
+
+/** A number or a text. One that the schema requires may be empty, which is marked, as nobody may have meant it. */
+function TextInput({ field, aria, value, onChange }: TextProps) {
+  const isEmpty = field.kind === "text" && !field.optional && value === "";
+  const emptyId = "empty-" + aria.id;
+  return (
+    <span className="flex items-center gap-2">
+      <input
+        {...(isEmpty && { "aria-describedby": emptyId })}
+        {...aria}
+        // One of the type "number" shows what is no number and tells that it is empty.
+        type="text"
+        className={control + " w-full " + (field.kind === "number" ? "max-w-[160px]" : "max-w-[360px]")}
+        value={value}
+        onChange={onChange}
+      />
+      {isEmpty && (
+        <span id={emptyId}>
+          <Chip tone="warn">Empty</Chip>
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** A field's control: a select of its enum's members by their index, a number, a checkbox, a text, or a JSON text. */
 export function SchemaControl({ field, name, value, error, onChange }: Props) {
   const aria = invalid(name, error);
@@ -59,16 +90,7 @@ export function SchemaControl({ field, name, value, error, onChange }: Props) {
       </select>
     );
   }
-  return (
-    <input
-      {...aria}
-      // One of the type "number" shows what is no number and tells that it is empty.
-      type="text"
-      className={control + " " + (field.kind === "number" ? "max-w-[160px]" : "max-w-[360px]")}
-      value={value}
-      onChange={change}
-    />
-  );
+  return <TextInput field={field} aria={aria} value={value} onChange={change} />;
 }
 
 const checkbox = (aria: ReturnType<typeof invalid>, value: boolean, onChange: (value: FieldValue) => void) => (
