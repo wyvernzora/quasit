@@ -17,28 +17,13 @@ RUN corepack pnpm --filter @quasit/web exec vite build
 RUN corepack pnpm --config.inject-workspace-packages=true --filter @quasit/server \
       deploy --prod --frozen-lockfile --ignore-scripts /app
 
-FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS git
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends git \
-  && rm -rf /var/lib/apt/lists/*
-
 FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202
 # Nothing installs packages at run time, so the package managers that the base image ships go.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg \
-  && mkdir /workspace /credentials \
+  && mkdir /credentials \
   && chown node:node /credentials \
   && chmod 700 /credentials
-# With --ref the server reads its workspace repository through git, which needs only the executable: rev-parse,
-# ls-tree, cat-file, merge-base and rev-list are built into it, and so are what --publish writes with: config,
-# hash-object, read-tree, update-index, write-tree, commit-tree, check-ref-format, symbolic-ref, update-ref and
-# for-each-ref.
-# The package is not installed, because it adds about 33 MB
-# compressed against about 2 MB for the binary and brings the helpers that fetch from a remote, which the server must
-# never contact. The binary's shared libraries, libpcre2-8, libz and libc, are in the base image already, and the
-# version check fails the build if one goes missing.
-COPY --from=git /usr/bin/git /usr/bin/git
-RUN git --version
 COPY --from=build /app /app
 ENV NODE_ENV=production
 ENV QUASIT_AUTH_PATH=/credentials/auth.json
@@ -49,4 +34,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=1s \
   CMD ["node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 ENTRYPOINT ["node", "/app/dist/main.js"]
-CMD ["serve", "--workspace", "/workspace", "--health-port", "8080", "--api-port", "8081"]
+CMD ["serve", "--health-port", "8080", "--api-port", "8081"]
