@@ -18,10 +18,10 @@ test("the offer pins the prompt tasks and the reads that a run recorded, once, a
 
 test("choosing a run takes its input, every default mode, and its answers over those typed for the same targets", () => {
   const typed = byTarget({ "kv/get": "{}", "loops/ping": '{"a":1}' });
-  const found = { answers: [{ output: { found: true } }], unanswered: 0 };
-  const taken = takeSource({ input: { ticket: 1 } }, byTarget({ "kv/get": found }), typed);
-  expect([taken.input, taken.modes.size]).toEqual(['{\n  "ticket": 1\n}', 0]);
-  expect(taken.mocks).toEqual(byTarget({ "kv/get": '{"found":true}', "loops/ping": '{"a":1}' }));
+  const found = { answers: [{ output: { change: -0 } }], unanswered: 0 };
+  const taken = takeSource({ input: { ticket: -0 } }, byTarget({ "kv/get": found }), typed);
+  expect([taken.input, taken.modes.size]).toEqual(['{\n  "ticket": -0\n}', 0]);
+  expect(taken.mocks).toEqual(byTarget({ "kv/get": '{"change":-0}', "loops/ping": '{"a":1}' }));
 });
 
 test("a pinned row names the calls of the run that it leaves out, which an answer to any input leaves none of", () => {

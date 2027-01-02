@@ -1,5 +1,6 @@
 import type { ToldRun } from "@quasit/api/internal";
 
+import { exactJson } from "../../format/exact-json.js";
 import type { Call } from "../../trace/call-tree.js";
 import { callsOf } from "../../trace/saved-calls.js";
 import { flatCalls } from "../../trace/tree-rows.js";
@@ -53,11 +54,11 @@ function exchangeOf({ status, input, output }: Call) {
 function recordedOf(calls: readonly Call[]): Recorded {
   const byInput = new Map<string, Required<RecordedAnswer>>();
   for (const exchange of calls.flatMap(call => exchangeOf(call) ?? [])) {
-    const key = JSON.stringify(exchange.input);
+    const key = exactJson(exchange.input);
     byInput.set(key, byInput.get(key) ?? exchange);
   }
   const answers = [...byInput.values()];
-  const unanswered = calls.filter(({ input }) => !byInput.has(JSON.stringify(input?.value))).length;
+  const unanswered = calls.filter(({ input }) => !byInput.has(exactJson(input?.value))).length;
   const isForAny = answers.length === 1 && unanswered === 0;
   return { answers: isForAny ? answers.map(({ output }) => ({ output })) : answers, unanswered };
 }
@@ -116,6 +117,6 @@ export const recordedMocks = (recorded: RecordedAnswers): ReadonlyMap<string, st
         {
           answers: [first],
         },
-      ]) => (first ? [[id, JSON.stringify(first.output)]] : []),
+      ]) => (first ? [[id, exactJson(first.output)]] : []),
     ),
   );

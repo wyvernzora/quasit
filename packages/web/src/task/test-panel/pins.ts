@@ -1,3 +1,4 @@
+import { exactJson } from "../../format/exact-json.js";
 import { shortRun } from "../../runs/words.js";
 import { brief } from "../../trace/call-facts.js";
 
@@ -61,7 +62,7 @@ export const takeSource = (
   recorded: RecordedAnswers,
   typed: ReadonlyMap<string, string>,
 ) => ({
-  input: JSON.stringify(input, null, 2),
+  input: exactJson(input, 2),
   modes: new Map() as Modes,
   mocks: new Map([...typed, ...recordedMocks(recorded)]) as ReadonlyMap<string, string>,
 });
