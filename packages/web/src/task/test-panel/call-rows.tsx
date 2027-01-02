@@ -16,6 +16,8 @@ interface Props {
   readonly paths: { readonly rows: readonly CallPath[]; readonly cut: boolean };
   readonly panel: Panel;
   readonly plan: Plan;
+  /** What the server had against an answer as it stands, by its target. */
+  readonly faults: ReadonlyMap<string, string>;
   /** What the paths lead to. */
   readonly linked: Linked;
   /** What the panel was opened from, such as `run 7f3a9c2e`, if it was. */
@@ -29,7 +31,7 @@ interface Props {
  * at the ceiling, what the server does with a target no row names. Which tools only read is not known while the tools
  * are not read, and then each counts as one that writes.
  */
-export function TestCallRows({ paths: { rows, cut }, panel, plan, linked, from, children }: Props) {
+export function TestCallRows({ paths: { rows, cut }, panel, plan, faults, linked, from, children }: Props) {
   const index = rowIndex(rows);
   const { value: tools, error } = toolList.useSnapshot();
   return (
@@ -49,7 +51,7 @@ export function TestCallRows({ paths: { rows, cut }, panel, plan, linked, from, 
             panel.pin([row.id]);
           }}
           mock={panel.mocks.get(row.id) ?? "{}"}
-          error={plan.mockErrors.get(row.id)}
+          error={plan.mockErrors.get(row.id) ?? faults.get(row.id)}
         />
       ))}
       {cut && (

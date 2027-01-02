@@ -2,6 +2,8 @@ import type { ToolList } from "@quasit/api/internal";
 
 import { modes as looks } from "../../run/call-extras.js";
 import { cn } from "../../components/ui/utils.js";
+import { errorId } from "../../controls/field-id.js";
+import { FieldError } from "../../controls/form.js";
 import { Icon } from "../../controls/icon.js";
 import type { Linked } from "../../tasks/saved.js";
 import { interfaceOf } from "../may-call/grants.js";
@@ -51,7 +53,7 @@ function lookOf({ row, index, modes, pins, from }: Props) {
  * mode does; the button that pins the answer the source run recorded; and for a mocked target the answer it gets.
  */
 export function TestCallRow(props: Props) {
-  const { row, linked, tools, mock, error, setMode, setMock, onPin } = props;
+  const { row, setMode } = props;
   const { isReached, mode, isRecorded, icon, tone, text, warn } = lookOf(props);
   return (
     <div className="flex flex-col gap-1 border-t border-hairline py-[7px]" style={{ paddingLeft: row.depth * 16 }}>
@@ -72,10 +74,20 @@ export function TestCallRow(props: Props) {
       <span className={cn("text-[12.5px] text-muted-foreground empty:hidden", warn && "font-semibold text-warn")}>
         {text}
       </span>
-      {isReached && isRecorded && mode !== "pinned" && pinButton(row, onPin)}
-      {isReached &&
-        mode === "mocked" &&
-        mockField({ row, mock, error, setMock, schema: interfaceOf(row, linked, tools)?.output })}
+      {isReached && <RowAnswer {...props} {...{ mode, isRecorded }} />}
     </div>
+  );
+}
+
+type AnswerProps = Props & Pick<ReturnType<typeof lookOf>, "mode" | "isRecorded">;
+
+/** Of a row that the run reaches, the button that pins, or the answer that it gets and why that is refused. */
+function RowAnswer({ row, linked, tools, mock, error, setMock, onPin, mode, isRecorded }: AnswerProps) {
+  return (
+    <>
+      {isRecorded && mode !== "pinned" && pinButton(row, onPin)}
+      {mode === "pinned" && error !== undefined && <FieldError id={errorId("pin " + row.key)}>{error}</FieldError>}
+      {mode === "mocked" && mockField({ row, mock, error, setMock, schema: interfaceOf(row, linked, tools)?.output })}
+    </>
   );
 }

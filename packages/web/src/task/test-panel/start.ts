@@ -13,6 +13,7 @@ import { toolList } from "../grant-tool/tools.js";
 
 import { type Asked, callPaths } from "./call-paths.js";
 import { foundText, isOutdated, refusalText } from "./obstacles.js";
+import { type Refused, valueFaults } from "./refused.js";
 import { testPlan, type Typed } from "./run.js";
 import { addTest, testsOf, updateTests } from "./store.js";
 
@@ -79,6 +80,8 @@ interface Started {
   readonly run?: { readonly runId: string; readonly test: Test };
   /** Why nothing was started. */
   readonly refusal?: string;
+  /** What the server had against the values of the test, if it refused it. */
+  readonly faults?: Refused["faults"];
 }
 
 /** Throws where what is typed now is no test that the button was pressed for. */
@@ -192,7 +195,9 @@ export async function startWanted(wanted: Wanted): Promise<Started> {
       }
     } catch (error) {
       if (!(error instanceof Changed) && !isOutdated(error)) {
-        return { refusal: error instanceof NotStarted ? error.message : refusalText(error, linkedNow()) };
+        return error instanceof NotStarted
+          ? { refusal: error.message }
+          : { refusal: refusalText(error, linkedNow()), faults: valueFaults(error) };
       }
     }
   }
@@ -210,13 +215,18 @@ export async function startTest(pressed: Pressed) {
     return;
   }
   const starting = new AbortController();
-  updateTests(taskId, { starting, refusal: undefined });
-  const testNow = () => panelTest(pressed);
+  updateTests(taskId, { starting, refusal: undefined, refused: undefined });
+  let sent = pressed.typed();
+  const testNow = () => {
+    sent = pressed.typed();
+    return panelTest({ ...pressed, typed: () => sent });
+  };
   const action = startAction(taskId);
-  const { run, refusal } = await startWanted({ taskId, action, testNow, panel: starting.signal });
+  const { run, refusal, faults } = await startWanted({ taskId, action, testNow, panel: starting.signal });
   const isCleared = testsOf(taskId).cleared !== cleared;
   if (run && !isCleared) {
     addTest(taskId, { runId: run.runId, versionId: run.test.versionId });
   }
-  updateTests(taskId, { refusal: isCleared ? undefined : refusal, starting: undefined });
+  const refused = faults && { typed: sent, faults };
+  updateTests(taskId, { starting: undefined, ...(!isCleared && { refusal, refused }) });
 }

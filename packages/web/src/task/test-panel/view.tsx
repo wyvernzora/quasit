@@ -16,6 +16,7 @@ import { TestModels } from "./models.js";
 import { TestOffer } from "./offer.js";
 import { useOutcomeInView } from "./outcome-in-view.js";
 import { offerable } from "./pins.js";
+import { standingFaults } from "./refused.js";
 import { TestResults } from "./results.js";
 import { testPlan, type Typed } from "./run.js";
 import { settleSource, useSource } from "./source.js";
@@ -40,6 +41,7 @@ export function TaskTestPanel({ view, shown }: Props) {
   const { paths, panel, source, typed, plan } = planned;
   const started = useTests(taskId);
   const { tests } = started;
+  const faults = standingFaults(started.refused, typed);
   useOpened(taskId, planned, shown);
   const run = useRun(taskId, planned);
   const targets = offerable(paths.rows, plan.recorded, panel.pins);
@@ -48,7 +50,8 @@ export function TaskTestPanel({ view, shown }: Props) {
     <aside
       ref={useOutcomeInView(started)}
       aria-label="Test panel"
-      className="min-h-0 scroll-pb-36 border-border bg-muted @max-2xl:border-t @2xl:overflow-auto @2xl:border-l"
+      // What is placed in it for a screen reader alone would make the page as high as all that scrolls in it.
+      className="relative min-h-0 scroll-pb-36 border-border bg-muted @max-2xl:border-t @2xl:overflow-auto @2xl:border-l"
       onKeyDown={runOnKey(run)}
     >
       <div className="flex flex-col gap-3 px-3.5 pt-3 pb-4">
@@ -58,9 +61,9 @@ export function TaskTestPanel({ view, shown }: Props) {
           schema={schemaIn(view.values.inputSchemaText)}
           input={typed.input}
           setInput={panel.setInput}
-          error={plan.inputError}
+          error={plan.inputError ?? faults.input}
         />
-        <TestCallRows {...{ paths, panel, plan, from }} linked={view.linked}>
+        <TestCallRows {...{ paths, panel, plan, from }} faults={faults.answers} linked={view.linked}>
           {from !== undefined && <TestOffer {...{ from, targets }} left={plan.left} onPin={panel.pin} />}
         </TestCallRows>
         <TestModels offers={plan.offers} isSaving={isBeingSaved(view.session.useSnapshot())} allow={panel.allow} />

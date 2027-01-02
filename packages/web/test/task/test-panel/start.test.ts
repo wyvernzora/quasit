@@ -50,7 +50,10 @@ function testServer(server: ReturnType<typeof draftServer>) {
   const answers: Record<string, (body: string) => Response | Promise<Response>> = {
     "/v2/settings": () =>
       Response.json(
-        settingsOf({ heads: server.heads, connections: [connectionOf({ connectionId: "crm-id", name: "crm" })] }),
+        settingsOf({
+          ...{ heads: server.heads, builtins: [{ id: "own kv/get", name: "kv/get" }] },
+          connections: [connectionOf({ connectionId: "crm-id", name: "crm" })],
+        }),
       ),
     "/v2/tools": () => Response.json(next.tools),
     "/v2/checks/test": async body => {
@@ -100,6 +103,7 @@ async function openedPanel(task: NamedTask, ...others: NamedTask[]) {
   const { sessionOf } = await import("../../../src/draft/session.js");
   const { startTest } = await import("../../../src/task/test-panel/start.js");
   const { leavePanel, testsOf } = await import("../../../src/task/test-panel/store.js");
+  const { standingFaults } = await import("../../../src/task/test-panel/refused.js");
   const { openFrom } = await import("../../../src/task/test-panel/source.js");
   const { readTools } = await import("../../../src/task/grant-tool/tools.js");
   const { settings } = await import("../../../src/saved/settings.js");
@@ -121,7 +125,11 @@ async function openedPanel(task: NamedTask, ...others: NamedTask[]) {
   const refill = () => {
     openFrom(taskId, { name: "run a", input: {}, recorded: [] });
   };
-  return { ...{ ...told, server, next, typed, press, leave, refill, readTools }, session: sessionOf(task), sessionOf };
+  const faults = () => standingFaults(testsOf(taskId).refused, typed.now);
+  return {
+    ...{ ...told, server, next, typed, press, leave, refill, readTools, faults },
+    ...{ session: sessionOf(task), sessionOf },
+  };
 }
 
 const reader = entry("reader", "typescript", ["kv/get", "crm/update_contact"]);
@@ -210,6 +218,40 @@ test("a check that is refused says why, and one that does not hold any more is m
   expect(checks).toHaveLength(2);
   next.starts.push(() => refusal(400, "inexact_number"));
   expect((await press()).refusal).toMatch(/whole number further from 0 than 9007199254740991 .* Write it as text/);
+});
+
+test("what the server has against a value is told where it was typed until that is another one", async () => {
+  const { next, typed, press, faults } = await openedPanel(reader);
+  const update = idOf("crm/update_contact");
+  const get = idOf("kv/get");
+  const modes = new Map([update, get].map(id => [id, "mocked" as const]));
+  typed.now = { ...typed.now, modes, mocks: new Map([[update, "{}"]]) };
+  const misfit = { code: "schema_mismatch", message: "is missing" };
+  const refusals = [
+    { code: "input_refused", kind: "task", id: reader.taskId, pointer: "/a~1b/0/n", message: "must be integer" },
+    { ...misfit, kind: "connection", id: "crm-id", tool: "update_contact", pointer: "/output/ok" },
+    { ...misfit, kind: "builtin", id: "own kv/get", pointer: "/input/key" },
+    { code: "unknown_task", kind: "task", id: "gone" },
+  ];
+  next.starts.push(() => Response.json({ code: "rejected", refusals }, { status: 422 }));
+  expect((await press()).refusal).toBe(
+    "Nothing was started: some of what was typed does not fit, as is said above; there is no such task.",
+  );
+  const ofGet = [
+    get,
+    "This is not an answer that it gives: key is missing, in the input it was recorded for.",
+  ] as const;
+  expect(faults()).toEqual({
+    input: "The task does not take this: a/b.0.n must be integer.",
+    answers: new Map([[update, "This is not an answer that it gives: ok is missing."], ofGet]),
+  });
+  typed.now = { ...typed.now, input: '{"n":1}', mocks: new Map([[update, '{"ok":1}']]) };
+  expect(faults()).toEqual({ input: undefined, answers: new Map([ofGet]) });
+  typed.now = { ...typed.now, modes: new Map() };
+  expect(faults().answers).toEqual(new Map());
+  typed.now = { ...typed.now, input: "{}" };
+  await press();
+  expect(faults().input).toBeUndefined();
 });
 
 type Opened = Awaited<ReturnType<typeof openedPanel>>;

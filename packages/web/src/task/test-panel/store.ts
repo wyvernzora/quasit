@@ -1,5 +1,7 @@
 import { createStore } from "../../saved/store.js";
 
+import type { Refused } from "./refused.js";
+
 /** A test that a task's panel started: its number, the run that it is, and the version of the task that it is of. */
 export interface TestResult {
   readonly n: number;
@@ -21,6 +23,8 @@ interface TaskTests {
   readonly starting?: AbortController | undefined;
   /** Why the last one was not started. */
   readonly refusal?: string | undefined;
+  /** What the server had against the values that it was sent, if that is why. */
+  readonly refused?: Refused | undefined;
 }
 
 // shortcut: the last five tests of a task are kept; older ones are in the Runs screens.
@@ -52,5 +56,5 @@ export const clearTests = (taskId: string) => {
 /** What a panel says of its last start goes with it, and so does one that was not sent yet. */
 export function leavePanel(taskId: string) {
   testsOf(taskId).starting?.abort();
-  updateTests(taskId, { refusal: undefined });
+  updateTests(taskId, { refusal: undefined, refused: undefined });
 }

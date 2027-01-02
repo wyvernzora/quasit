@@ -92,6 +92,15 @@ test("a task is tested with its write refused, then mocked, and then from that r
   const mocked = await shown({ ...typed, modes: new Map([reading, [writing, "mocked"]]), mocks });
   expect(mocked.text).toMatch(/Test 2, succeeded, .* "ok": "as typed"/);
 
+  const { startTest } = await import("../../packages/web/src/task/test-panel/start.js");
+  const { testsOf } = await import("../../packages/web/src/task/test-panel/store.js");
+  const { taskId, versionId } = session.task;
+  const wrong: Typed = { ...typed, modes: new Map([[reading[0], "mocked"]]) };
+  await startTest({ taskId, typed: () => wrong, writes: new Set() });
+  const told = testsOf(taskId);
+  expect(told.refusal).toBe("Nothing was started: some of what was typed does not fit, as is said above.");
+  expect(told.refused?.faults.answers.get(reading[0])).toBe("This is not an answer that it gives: found is missing.");
+
   const from = runSource(mocked.answer) ?? expect.fail("The run tells nothing to test with");
   const pinned = new Map([reading[0], writing].map(id => [id, "pinned"] as const));
   const again = await shown({ ...nothing, input: JSON.stringify(from.input), modes: pinned, source: from });
@@ -99,8 +108,6 @@ test("a task is tested with its write refused, then mocked, and then from that r
 
   const { TestCompare } = await import("../../packages/web/src/task/test-panel/compare/view.js");
   const { TestResults } = await import("../../packages/web/src/task/test-panel/results.js");
-  const { testsOf } = await import("../../packages/web/src/task/test-panel/store.js");
-  const { taskId, versionId } = session.task;
   const { tests } = testsOf(taskId);
   const answers = new Map([refused, mocked, again].map(({ answer }) => [answer.run.runId, answer]));
   const compared = (of: typeof tests) => textOf(markup(TestCompare, { tests: of, answers, failures: new Map() }));

@@ -625,9 +625,12 @@ or while the draft cannot be read after the save. A start that was not sent yet 
 the task is left or the panel is opened from a run. It goes on while another tab of the task is shown.
 
 What is wrong with the test is told under the button for as long as the panel is open, and what the check
-finds in the task at **Problems**. A start is a [command](#saved-tasks), so one of which the answer was lost
-is looked up. If nobody can tell whether it was carried out, the panel says that, with **Ask again** and
-**Leave it**.
+finds in the task at **Problems**. Whether the task takes the input, and whether each call can give the
+answer it is to get, the server tells as the test is started. What it refuses is told at that field alone, with
+the member that is wrong, until the field is edited, and the first one comes into view. The marks that the
+editor puts in a text keep nobody from starting. A start is a [command](#saved-tasks), so one of which the
+answer was lost is looked up. If nobody can tell whether it was carried out, the panel says that, with **Ask
+again** and **Leave it**.
 
 **Input** is a JSON object, `{}` at first. **Calls this run can make** has a row for each target on each path
 through what the task may call. The targets of a called task are nested under it, and a task already above
