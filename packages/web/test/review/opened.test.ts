@@ -171,9 +171,7 @@ test("says which workflow the changes break and why, and has Publish off", async
   reviewServer({ looks: [() => Response.json({ state: "unfinished", view })] });
   const { html, reviewDraft, text } = await page();
   await ended(reviewDraft());
-  expect(text()).toContain(
-    "nightly could not start any more: the task does not take the input that the workflow sets (route).",
-  );
+  expect(text()).toContain("nightly could not start any more: The task does not take this input (route).");
   expect(buttonTag(html(), "Publish")).toContain(off);
   expect(boxTag(html())).toContain(off);
   expect(text()).toContain("They can be accepted once nothing else stands against the changes.");

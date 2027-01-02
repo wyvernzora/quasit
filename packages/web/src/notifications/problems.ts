@@ -7,6 +7,7 @@ import { connectionHash, taskHash, workflowHash } from "../routes/hashes.js";
 import { dayStart, startedText } from "../runs/words.js";
 import type { LiveSettings } from "../saved/settings.js";
 import { sentence } from "../workflows/change/faults.js";
+import { isLasting, type NameOf, pageOf, type Reason, reasonsFor, unnamedText } from "../workflows/live/blockers.js";
 import type { LiveWorkflow } from "../workflows/live/entries.js";
 
 import { type AttentionRow, type Open, openAt } from "./rows.js";
@@ -19,22 +20,10 @@ interface Told {
   readonly notices?: PendingNoticePage | undefined;
 }
 
-/** What a live task, a workflow or a connection is called, by its ID. */
-type NameOf = (id: string) => string | undefined;
-
-type Blocker = SavedWorkflowState["blockers"][number];
-
 /** One thing that is wrong, where it is repaired if that is not with what has the row, and when it was if it is over. */
-interface Trouble {
-  readonly text: string;
+interface Trouble extends Reason {
   readonly when?: string;
-  readonly open?: Open | undefined;
 }
-
-const passing: readonly string[] = ["closed", "changed"];
-
-/** Whether somebody has to do something about it. The rest passes by itself. */
-const isLasting = (code: string) => !passing.includes(code);
 
 /** What has a row: its name or what stands for it, and its page. */
 interface Subject {
@@ -62,24 +51,6 @@ function ofConnection(connection: LiveConnection, settings: LiveSettings) {
   const open = openAt(name, connectionHash(connectionId));
   return problemRows({ kind: "connection", id: connectionId, subject: name, open }, troubles);
 }
-
-/** Whether it is wrong in the workflow: what it gives its task, or that it names something that is gone. */
-const isOfWorkflow = (code: string) =>
-  code.startsWith("input_") || ["unrecordable", "unknown_task", "unknown_connection"].includes(code);
-
-/** The page of the connection or the task at fault, unless the fault is in the workflow. */
-function pageOf({ kind, id, code }: Pick<Blocker, "kind" | "id" | "code">, nameOf: NameOf): Open | undefined {
-  const text = nameOf(id) ?? kind;
-  const pages = { connection: openAt(text, connectionHash(id)), task: openAt(text, taskHash(id)) };
-  return isOfWorkflow(code) ? undefined : pages[kind as keyof typeof pages];
-}
-
-/** A reason about something of this kind that has no name here. */
-const unnamedText = (code: string, kind: string, tool?: string) =>
-  sentence(code, "a " + kind, tool).replace(/^a /, "A ");
-
-const blockerText = ({ code, kind, tool }: Blocker, name: string | undefined) =>
-  name === undefined ? unnamedText(code, kind, tool) : sentence(code, name, tool);
 
 const misfitText = "What the run would be given does not fit the task, or is too large to be kept.";
 
@@ -111,16 +82,10 @@ function ofSchedule({ schedule, isReady }: SavedWorkflowState, now: number): Tro
 
 function ofWorkflow(workflow: LiveWorkflow, state: SavedWorkflowState, nameOf: NameOf, now: number) {
   const { workflowId, name, producer } = workflow;
-  const troubles: Trouble[] = state.blockers
-    .filter(({ code }) => isLasting(code))
-    .map(one => ({
-      text: blockerText(one, one.id === workflowId ? "It" : nameOf(one.id)),
-      open: pageOf(one, nameOf),
-    }));
-  if (troubles.length > 0 && state.omitted > 0) {
-    troubles.push({ text: counted(state.omitted, "more thing blocks it.", "more things block it.") });
-  }
-  troubles.push(...(producer.kind === "poll" ? ofSource(state, producer.taskId, nameOf) : ofSchedule(state, now)));
+  const troubles: Trouble[] = [
+    ...reasonsFor(state, nameOf),
+    ...(producer.kind === "poll" ? ofSource(state, producer.taskId, nameOf) : ofSchedule(state, now)),
+  ];
   const open = openAt(name, workflowHash(workflowId, "config"));
   return problemRows({ kind: "workflow", id: workflowId, subject: name, open }, troubles);
 }
