@@ -8,18 +8,12 @@ shape of n8n, with code in place of the canvas. A workflow is a setting
 that starts a task. A node is anything with a name, a description and input
 and output schemas.
 
-The [engine](#1-engine), both [drivers](#2-drivers), a filesystem catalog,
-HTTP and MCP [connections](#3-connections), the server with its HTTP API and
-Prometheus metrics, task-backed and scheduled [triggers](#5-triggers), and
-Postgres and in-memory
-[run, trigger, lease and key-value stores](#6-operational-state) exist
-today, and so do running and deploying a
-[git commit](#4-workspace-and-versioning),
-[publishing](#publishing) the draft and the
-[deployment settings](#deployment-settings) the server keeps. OpenAPI
-connections and the [web IDE](#7-web-ide) are proposals.
-The [roadmap](ROADMAP.md) orders them. Verify implementation status in
-the source.
+The [engine](#1-engine), both [drivers](#2-drivers), HTTP and MCP
+[connections](#3-connections), the server with its HTTP API and web page,
+[saved tasks](#4-saved-tasks-and-versions) with a draft, reviews and
+rollbacks, [triggers](#5-triggers), and Postgres
+[stores](#6-operational-state) exist today. OpenAPI connections are a
+proposal. Verify implementation status in the source.
 
 The previous [wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1)
 includes the standalone worker, client SDK, protocol and n8n integration.
@@ -51,11 +45,11 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Credential, MCP Client Tool | [Connection](#3-connections) owned by the host | Built |
 | Trigger nodes | [Trigger sources](#5-triggers) that a workflow names | Built |
 | Active switch | A workflow's `enabled` setting | Built |
-| Error workflow | [On-failure hook](#failures) that invokes a task | Built |
+| Error workflow | [Failure task](#failures) that the settings name | Built |
 | Data tables | [Key-value store](#key-value-store) first | Key-value store built |
 | Pin data | [Pinned and mocked calls](#trying-a-workflow) in a test run | Built |
-| Canvas editor | [Web IDE](#7-web-ide) over the server's authoring operations | Proposed |
-| Draft and published versions | The one draft the server keeps, published as one commit, and a [deployed commit](#deploying) | Built, moved forward by a pull or a publish |
+| Canvas editor | [Web page](#7-web-page) over the server's operations | Built |
+| Draft and published versions | The one draft the server keeps and what is [live](#4-saved-tasks-and-versions) | Built |
 
 ## Concepts
 
@@ -71,17 +65,17 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
 | Invocation | One call of a particular revision of a tool |
 | Run | One root invocation and the tree of calls it makes, including attempts, outcomes and usage |
 | Session | Disposable driver state for an invocation, such as a conversation |
-| Workspace | The git repository that holds tasks |
-| Deployment setting | A workflow, a connection or a server setting. The server keeps it, and no commit holds it |
+| Workspace | The saved tasks of one installation: its draft, what is live and all earlier versions |
+| Setting | A workflow, a connection or a rule for every run. It is no part of a task |
 
 ## Architecture
 
 ```text
-  git workspace ---> catalog ------+
-  tasks                            |
+  saved tasks ---------------------+
+                                   |
                                    v
   trigger sources ------------> engine ------> run trace, key-value store
-  web IDE                          |
+  web page                         |
                   +----------------+----------------+
                   |                |                |
            TypeScript driver   inference driver   connections
@@ -90,32 +84,24 @@ Giving up the graph also gives up drag and drop. The editing surface is code.
                   +--------- engine call -----------+
 ```
 
-One host constructs the engine: the Quasit server. It supplies the catalog,
+One host holds the engine: the Quasit server. It supplies the tasks,
 connections, trigger sources, database stores and the web API. It admits
 concurrent runs and drains on shutdown. A program that needs Quasit calls
 the server.
 
 The server starts a run from outside its process through an HTTP API on
-loopback and reads its trace back.
+loopback, or behind a proxy that lets people in, and reads its trace back.
 
 **The server stays up.** The server is a web tool, and its API
 and page are where a mistake is repaired, so a mistake must not take
 them away. Start-up fails only for what they could not repair: a wrong
-option, a `--settings` file included, since it is an option's value, a
-workspace directory, repository or database that cannot be opened, a
-ref that names no commit, a deployed commit the repository does not
-hold, or a port that cannot be opened.
-Everything the server reads as content can be wrong without stopping it:
-a workflow, a connection, a server setting or a task file. What cannot
+option or variable, a database or a port that cannot be opened, or live
+settings that are damaged.
+Everything else that is stored can be wrong without stopping it. What cannot
 be used is left out and reported where it is edited and in the log, the
 rest runs, and the part left out is used again once it is right. A
 change that would break something that works is refused when it is made,
-which costs no availability. A workflow that
-does not fit the tasks, a connection that cannot be used and a failure
-task that names no task are left out and reported, and the server
-starts with the rest. A workspace whose files do not load, or cannot
-be read, is one with no tasks: the server starts with none and reports
-why.
+which costs no availability.
 
 The **host** supplies artifacts, bindings and policy and decides where
 events go. The **engine** admits the run, enforces bindings, dispatches
@@ -140,13 +126,13 @@ interface Contract {
 ```
 
 A target name identifies exactly one tool in a flat namespace. The caller
-never learns whether the target is a catalog task or a host operation.
+never learns whether the target is a task or a host operation.
 Three sources fill the namespace.
 
-- The catalog supplies tasks.
-- Each [connection](#3-connections) supplies the tools it publishes, under
-  the connection's name.
-- The host supplies builtins such as the [lease tools](#leases) and the
+- The saved tasks.
+- The tools that each [connection](#3-connections) publishes, under the
+  connection's own namespace.
+- The host's builtins, such as the [lease tools](#leases) and the
   [key-value tools](#key-value-store).
 
 A task requests each tool by a local alias and a target name. The host's
@@ -165,17 +151,9 @@ whose meaning removing a property could change, such as `anyOf` or `$ref`,
 fails the run before the root starts. Pinned input works for tasks,
 connection tools and host tools alike. A workflow pins a namespace, a
 table or a destination this way and leaves the key to the run. Pinned
-input is distinct from the commit a [run pins](#runs-pin-a-commit) and from
+input is distinct from the versions that a run pins and from
 the [pinned calls](#trying-a-workflow) of a test run, which answer with a
 recorded result.
-
-```yaml
-# In a task's manifest
-tools:
-  - alias: save_note
-    target: kv/set
-    with: { namespace: notes } # the caller sends key and value
-```
 
 The engine stays independent of Pi, the TypeScript compiler, any particular
 sandbox and the transport. Each driver implements the same small interface
@@ -342,11 +320,11 @@ parent's credentials or tool list.
 
 Bound elapsed time, call depth, tool calls, model requests, tokens and
 bytes. A deployment states its ceilings, higher than the defaults if needed,
-in its [server settings](#deployment-settings), which bind each run that
+in its [settings](#settings), which bind each run that
 starts once they are stored. A manifest can lower
 the limits for its entire subtree, apart from `maxConcurrency`, which counts
 one invocation's own calls in flight, to tasks and host tools alike. A
-manifest sets it for its own calls, up to the workspace ceiling.
+manifest sets it for its own calls, up to the ceiling of the settings.
 Reservations debit every ancestor, so concurrent children cannot each spend
 the parent's remaining budget. A task's timeout runs until its driver has
 opened it and then starts again, so opening, such as waiting for an
@@ -396,8 +374,8 @@ two kinds. They differ in where a tool's definition comes from.
 | | Task driver | Connection driver |
 | --- | --- | --- |
 | Builtin | `typescript`, `inference` | `http`, `mcp` |
-| The tool is defined by | The workspace, in a task directory | The external system, or the driver itself |
-| The driver is given | The manifest and one implementation file | One connection entry of the settings |
+| The tool is defined by | A saved task | The external system, or the driver itself |
+| The driver is given | The manifest and the source of the task | One connection of the settings |
 | Tools per instance | One | Many |
 | Can be granted other tools | Yes, through the manifest | No. It is a leaf |
 
@@ -406,21 +384,19 @@ a connection entry and a trace all name a driver with the same key,
 `driver`, and the names share one namespace.
 
 The host registers drivers. A task driver supplies a `TaskFormat` and a
-`TaskDriver`. The format tells the catalog the implementation file's name,
-the manifest keys the driver adds and how the file becomes an artifact. The
+`TaskDriver`. The format says which options the driver adds and how the
+source becomes an artifact. The
 driver opens an execution for the engine. A connection driver is a function
-from an entry to a connection. The engine, the catalog and the connection
+from an entry to a connection. The engine and the connection
 loader name no driver, so adding one means writing a package named
-`driver-<name>` and listing it where the host builds the engine. A workspace
+`driver-<name>` and listing it where the host builds the engine. A task
 cannot register a driver, because a driver runs outside the sandbox.
 
 ### TypeScript source contract
 
-Today each `tasks/<name>/` contains `task.yaml` and exactly one
-implementation. The [catalog](../packages/catalog/README.md) reads the
-manifest and hands a self-contained `task.ts` to the TypeScript driver's
-task format, which strips types. Neither executes it. The manifest
-declares the driver, description, schemas, tool requests and limits.
+The source of a TypeScript task is one self-contained module. The
+driver's task format strips its types and never executes it. Beside the
+source a task has its driver, description, schemas, tool grants and limits.
 Handwritten interfaces guide the author. The engine validates against
 the manifest's schemas even when the interfaces disagree.
 
@@ -477,10 +453,9 @@ it is charged against, such as `maxBytes`. A caught failure of a call that write
 effect. The [driver documentation](../packages/driver-typescript/README.md#failed-calls)
 gives the rules.
 
-This format states every type twice. The manifest is the source of the
-types. The [editor](#7-web-ide) will manage its data, or a model will
-generate it, so the two files stay the only format. The [check](../packages/driver-typescript/README.md#generated-types)
-generates each task's input, output and tool types from the manifests,
+This states every type twice. The schemas are the source of the
+types. The [check](../packages/driver-typescript/README.md#generated-types)
+generates each task's input, output and tool types from them,
 and a task can import them in place of the handwritten interfaces.
 The check also reads, from a TypeScript task's types, every place its
 code names one of its tools, and reports each grant the code never
@@ -531,7 +506,7 @@ end still ends the task, and the driver's turn limit stops a model that
 keeps calling a failing tool.
 
 An inference task publishes the same contract as a TypeScript task. Its
-`task.md` contains the reviewed prompt. For example,
+source is the reviewed prompt. For example,
 `support/classify-message` takes a message and returns a `category` of
 `order`, `general` or `uncertain`. It can consult a read-only
 `support/look-up-policy` task and has no binding to route a ticket.
@@ -552,18 +527,6 @@ MCP tools. OpenAPI connections are proposed. A connection is a host-owned link t
 system. It publishes tools into the [flat namespace](#tools-and-contracts)
 under its own name. To the engine a connection is a function that returns host
 operations, so dispatch, grants and tracing need no change.
-
-```yaml
-# The connections of the settings (sketch)
-connections:
-  tickets-api:
-    driver: http
-    baseUrl: https://tickets.internal.example
-    auth: { header: Authorization, secret: tickets-token }
-  policy:
-    driver: mcp
-    url: https://policy.internal.example/mcp
-```
 
 | Driver | Tools it publishes | Notes |
 | --- | --- | --- |
@@ -588,218 +551,53 @@ connections:
 - **Secrets.** A connection names a static secret that the server keeps,
   set through its API and never read back, and never one from the host's
   environment. In the database each value is sealed as a JWE under
-  a key the host gives at start-up, without which the store is off. The
+  a key the host gives at start-up. The
   encryption protects the database, its dumps and its backups. It does not
   protect a secret from whoever can reach the API: that client chooses
   where a connection sends its secret. Setting or removing a secret builds
   the connections that name it again, with no restart. Refreshing
   third-party OAuth credentials is out of scope.
-- **Definition.** A connection is a
-  [deployment setting](#deployment-settings), changed through the server
-  with no commit and no restart.
+- **Definition.** A connection is a [setting](#settings), changed through
+  the server with no restart.
 - **Discovery.** Ask the server for its tools when a run starts. A tool
   description is effectively part of an agent's prompt, so a server change
-  can alter behaviour with no workspace change. The workspace
-  check reads each connection's contracts live as well. A server it
-  cannot reach is reported, and the grants to it are left unverified.
+  can alter behaviour with no change of a task. The check of saved tasks
+  reads each connection's contracts as well. A review says which tools could
+  not be asked for, and somebody has to accept that.
 
-## 4. Workspace and versioning
+## 4. Saved tasks and versions
 
-Implemented, except where a paragraph says otherwise. The server's
-sections [Run a commit](../packages/server/README.md#run-a-commit) and
-[Deploying](../packages/server/README.md#deploying), and the catalog's
-[Mounts](../packages/catalog/README.md#mounts), carry the detail.
+The server keeps tasks and their test cases in its
+[database](#6-operational-state). Its
+[documentation](../packages/server/README.md#saved-tasks-and-cases) has the
+detail.
 
-### Layout
-
-The workspace is a git repository. Git holds authored content. A
-[database](#6-operational-state) holds operational state.
-
-```text
-<workspace>/
-├── mounts.yaml
-├── tasks/
-│   └── support/
-│       ├── route-ticket/
-│       │   ├── task.yaml
-│       │   ├── task.ts
-│       │   └── cases/          saved test cases, never loaded
-│       └── classify-message/
-│           ├── task.yaml
-│           └── task.md
-└── vendor/
-    └── tickets-service/        submodule of the service's repository
-```
-
-What starts a task on its own is a [workflow](#workflows) in the
-settings, never a file.
-
-The server reads a workspace in one of two modes. It writes a repository
-only by a publish when `--publish` is set, and never writes a working
-tree.
-Loading a task never executes its code. A task's name is its directory
-below `tasks/`, or for a mounted task the mount's namespace and its
-directory in the mount. A target is matched against names and never read
-as a path. A task that a server keeps in its database has an ID instead,
-by which all else refers to it. Its name is only a label, and so is the
-one set that it is in, or the default set. A set holds no other set, has
-no settings and no rights, and only puts tasks and workflows in order.
-None can be called `default`.
-
-- **Working tree.** For development, the server reads the files on disk.
-  Runs record no commit.
-- **Commit.** With `--ref`, the server reads every file from one commit's
-  object store and never reads the working tree, so a bare clone works.
-
-### What the repository is for
-
-Implemented. The repository
-holds only what needs versions: the tasks. What a deployment runs and
-what it reaches is operations. It changes on its own schedule, and it
-leaves the repository for the server's
-[deployment settings](#deployment-settings).
-
-| Has left the repository | Stays |
-| --- | --- |
-| The triggers in a manifest | Every task's `task.yaml` and implementation, trigger source tasks included |
-| `connections.yaml` | Saved cases |
-| `quasit.yaml` | `mounts.yaml` and the bundles it mounts |
-
-With no trigger in a manifest the `workflows/` root marked nothing, so
-it went too and left one `tasks/` root. Nothing in the repository can
-start a run on its own. A deployed commit still identifies all the
-code a run executed, and a run records the [workflow](#workflows) that
-started it.
-
-### Runs pin a commit
-
-With `--ref`, every run records the full object name of the commit it
-executed. The commit identifies the code of the whole dependency closure,
-mounted tasks included, so the source a run without an overlay executed stays readable at
-that commit through the
-[run-source endpoint](../packages/server/README.md#http-api) for as long as
-the repository holds it and, for a mounted task, the submodule's store
-holds the commit it records. The per-task revision ID remains the content
-hash of both files, the resolved manifest and the prepared artifact.
-
-### Deploying
-
-The server contacts no remote and holds no deploy key, and it writes the
-repository only to [publish](#publishing) a draft, with `--publish`.
-Something else keeps a full clone fetched: an operator, a
-scheduled job or a
-[sidecar](../packages/server/README.md#run-a-commit-from-a-sidecar). The
-server then needs no credential and no SSH client, and the gate is the
-same whoever fetched.
-
-The deployed commit is the server's own record of what it runs, kept in
-its database. The first start deploys the commit the ref names, and
-records it only if its files load, so until then each start resolves
-the ref again. Later
-starts run the stored commit even when the ref has moved, so a restart
-never deploys by accident. A dry run in memory starts with no record and
-deploys the ref's commit every time.
-
-A [pull](../packages/server/README.md#pull-a-newer-commit) is the gate
-that moves the deployed commit.
-
-- **Forward only.** A commit that does not descend from the recorded one
-  is refused and reported, because recorded runs point at its history.
-- **Checked.** The candidate's files must load and break nothing that
-  works. A refusal changes nothing.
-- **Live.** Tasks and triggers switch while the server runs, and runs in
-  flight finish on their commit. A pull never restarts the server.
-
-The pull is the gate where a later check, such as an automated audit
-before deployment, would sit.
-
-A commit reaches the gate in one of two ways: a pull of one that reached
-the repository from outside, or a [publish](#publishing) of a draft,
-which the server writes itself and deploys through the same steps.
+- **IDs.** A task, a set, a connection and a workflow have an ID by which
+  all else refers to them. A name is only a label, and so is the one set
+  that a task or a workflow is in, or the default set. A set holds no other
+  set, has no settings and no rights, and only puts them in order. None can
+  be called `default`. A rename applies at once and is no change to review.
+- **Versions.** Each save of a task or a case is a version that never
+  changes. A run pins the versions of all tasks that it reaches, so the
+  source that it executed stays readable and a later change does not touch
+  it.
+- **Draft.** There is one, which differs from what is live by the tasks
+  that were edited. A text in it may be wrong, so that a later edit can
+  repair it. Saving executes nothing.
+- **Publishing.** A review compares the draft with what is live, checks it,
+  types included, and says what has to be accepted. A publication makes
+  exactly what was reviewed live, and is refused on any error, if it would
+  break an enabled [workflow](#workflows) that works, or if something that
+  the review rests on has changed.
+- **Rollback.** An earlier state can be made live again, by a review too.
+- **Live.** A publication takes no restart. Runs in flight finish on the
+  versions that they pinned.
 
 Changing a task changes it for every workflow that calls it, as with any
 shared function.
 
-### Publishing
-
-Implemented, as the server's
-[Publish a draft](../packages/server/README.md#publish-a-draft) describes,
-and ordered in the [roadmap](ROADMAP.md#9-publish-from-the-server).
-A change to the tasks goes live through an action of the server. Git
-stays the store of history, and every run still pins a commit.
-
-- **Draft.** The server keeps one draft, which always exists: the
-  deployed commit it was made on and a set of changed task files, in the
-  shape an overlay has. A draft with no file is clean. The server keeps
-  it in its database. The draft is implemented, as the
-  [server](../packages/server/README.md#drafts) describes.
-- **One at a time.** A publish and a pull hold a lock in the server's
-  process while they run, and a draft write, a revert, a publish or a
-  pull asked for meanwhile is refused at once as busy, never queued. A
-  lock in the process suffices because the server runs as one process on
-  one host; more than one would need a lease in the database.
-- **Publish.** Implemented. The server checks the draft as a workspace check does,
-  types included, and refuses it on any error. It then writes the draft
-  as one commit on top of the deployed commit and deploys that commit as
-  a pull does, so runs in flight finish on their own commit. The draft
-  is then clean on the new commit and records the commit and the version
-  it published. The commit
-  carries the author the server is configured with and the message the
-  publisher gives, and it is not signed.
-- **A draft made on an older commit.** Implemented, as the server's
-  [Publish a draft](../packages/server/README.md#publish-a-draft) describes.
-  A pull leaves the draft behind. Such a draft moves forward by itself when no file it
-  changes has changed since its commit. Otherwise the publish is refused
-  and names those files, and each is resolved by taking one side whole.
-  The server merges nothing.
-- **Workflows.** Implemented. A publish that would leave an enabled
-  [workflow](#workflows) that works without its task or its source, or with fixed
-  input the task no longer accepts, is refused.
-- **Saved cases.** Implemented. The client replays them before it
-  publishes, as
-  [`quasit publish`](../packages/client/README.md#publish-a-checkouts-changes)
-  describes, and a draft carries a task's case files with its other
-  files, so a publish writes them into its commit. The server checks
-  that each case written is a case beside a task of the draft, and
-  each deleted lies beside a task of the commit the server runs when
-  the draft is published,
-  and never runs one.
-
-Publishing covers task files, which is all the repository is to hold
-apart from mounts. A commit made elsewhere, such as the bump of a
-mounted bundle's submodule, still arrives through the pull, which stays.
-The commits the server writes exist only in its own repository until
-something pushes them to another.
-
-### External tasks
-
-A service can own the tasks that wrap it. A bundle uses the same source
-layout as `tasks/`. The service keeps it in its own repository, where the
-tasks change together with the API they call. `mounts.yaml` mounts a
-bundle under a namespace, as the
-[catalog](../packages/catalog/README.md#mounts) describes.
-
-```yaml
-# mounts.yaml
-tickets:
-  path: vendor/tickets-service/integrations/quasit/tasks
-  grants:
-    - tickets-api/*
-```
-
-- A `path` normally passes through a submodule entry. From a commit, the
-  rest of the path is read inside the submodule at exactly the commit the
-  workspace records.
-- The load confines a bundle. Its tasks bind only tools in their own
-  namespace or covered by the mount's `grants`, and declare no trigger.
-  One task that breaks a rule fails the whole load.
-- A version bump is an ordinary commit that passes through the same pull
-  gate. One deployed commit still identifies everything a run executed.
-
 ## 5. Triggers
 
-Task-backed sources, the builtin `schedule` source and failure
-notification are implemented in the server. The rest is proposed.
 A task-backed trigger source is a tool with one fixed shape. A schedule is
 not polled and has no cursor.
 
@@ -822,18 +620,15 @@ not polled and has no cursor.
 
 ### Workflows
 
-Implemented in the server, which runs the workflows of its settings
-document. The web page lists them and switches each on or off; it
-creates and edits none. A workflow
-is what starts a task on its own. It is a
-[deployment setting](#deployment-settings) and not a file, so pausing
-one or changing its interval takes no commit.
+A workflow is what starts a task on its own. It is a
+[setting](#settings) and no part of a task, so pausing
+one or changing its interval publishes nothing.
 
 | Part | Content |
 | --- | --- |
-| ID | Assigned by the server when the workflow is created and never changed. Keys the trigger's cursor and identifies the workflow in history |
+| ID | Given when the workflow is created and never changed. Keys the trigger's cursor and identifies the workflow in history |
 | Name | A label for people, shown in logs and failure notices. Renaming a workflow disturbs neither its cursor nor its history |
-| Set | The one set that people file the workflow under, the default set if it names none, with names as a [task's set](#layout) has them. Nothing the workflow does reads it. The settings of a server with a workspace have a folder instead, which is a path of names |
+| Set | The one set that people file the workflow under, the default set if it names none. Nothing the workflow does reads it |
 | Task | The task each run starts |
 | Trigger | Exactly one: a source, its interval or schedule, whether runs may overlap and the source's settings |
 | Input | Fixed values for some of the task's input properties |
@@ -852,47 +647,23 @@ one or changing its interval takes no commit.
   supply it like any other value, and renaming a workflow changes no
   behaviour. History records the workflow of each run it started.
 - **Checked against the code.** The server checks an enabled workflow when it is
-  set and again whenever the deployed commit moves: the task and the
+  set and again for each publication: the task and the
   source exist, a source task declares an `items` array in its output, the fixed
   values fit the task's input schema, and that schema requires nothing
-  beyond them and `items`. A change that fails is refused: a workflow
-  when it is set, and a commit that would break an enabled workflow that
-  works. The check does not compare the item schema with the task's
+  beyond them and `items`. A change that would break an enabled workflow
+  that works is refused. The check does not compare the item schema with the task's
   input. The engine validates the input when each run starts, and a
   mismatch fails that run. A manual run needs no workflow, because any
   task can be invoked by hand.
-- **Cursor by ID and source.** The host stores a workflow's cursor and
-  last poll under its ID and its source, so a changed source starts
-  without a cursor, while a changed interval or changed settings keep
-  it. Where that state outlives a restart, state stored under the old
-  source is kept, so changing back resumes the cursor stored under it.
-- **Broken is not disabled.** An enabled workflow that fails the check
-  when the server starts is not started, and the server starts without
-  it. It stays enabled, the server reports why beside it, and it starts
+- **Cursor by ID and source.** The host stores a workflow's cursor under
+  its ID and its source. Once the code, the settings or a connection of a
+  source is another, its next poll waits until an operator chooses whether
+  to keep the cursor.
+- **Broken is not disabled.** An enabled workflow that cannot be started
+  stays enabled, the server reports why beside it, and it starts
   once the code or the workflow is fixed. It blocks no other change.
 - **Two steps.** A new task runs on its own only once a workflow names
   it, as n8n separates saving a workflow from activating it.
-
-```yaml
-# Two workflows on one task (sketch of an exported settings file)
-workflows:
-  - id: 0d9c1f0e-6f0b-4c53-9a54-2f0c8b7e1a11
-    name: tickets-quick
-    task: support/sweep-tickets
-    trigger:
-      source: schedule
-      with: { cron: "0 * * * *" }
-    input: { mode: quick }
-    enabled: true
-  - id: 7a3e52c4-1b8d-4e0a-b6f1-93d2c5a0e4f7
-    name: tickets-deep
-    task: support/sweep-tickets
-    trigger:
-      source: schedule
-      with: { cron: "0 3 * * *" }
-    input: { mode: deep }
-    enabled: true
-```
 
 ### What the host does
 
@@ -910,7 +681,7 @@ Acknowledgement belongs to the workflow. With a lease-based source, the
 workflow's own writes complete the item and it calls `lease/release` when
 it has finished. After a failed or killed run, the lease expires and the
 next poll delivers the item again. The platform adds no acknowledgement
-protocol and no durable resume.
+protocol.
 
 ### Fanning out
 
@@ -925,83 +696,59 @@ protocol and no durable resume.
 
 ### Failures
 
-The host runs the task that the server settings name as `onFailure`
-when a run that a trigger or the API started fails, when a triggered run is refused,
-when a source starts failing, when a workflow or a connection breaks, when a pull is refused by a server that is not shutting down,
-and at start-up for each run that a previous process left
-unfinished. Its input names the event, what it concerns, such as a workflow, a run or
-a failing source, and the error code of
-every event but an interrupted run, and holds no message or payload. Every failed
-poll is recorded, but only a change of state notifies: a source that stays
-down notifies once, and so does a trigger whose batch is refused on every
-tick. A failure of the failure task itself is only logged. A failure
-task that names no deployed task is listed as a problem and logged
-once, and nothing is notified until a task of that name is deployed.
+The host runs the task that the settings name as failure task
+when a run that a trigger or the API started fails, when a triggered run is
+refused, when a source starts failing, when a workflow or a connection
+breaks, and for a run that was interrupted. Its input names the event, what
+it concerns, such as a workflow, a run or a failing source, and the error
+code, and holds no message or payload. Only a change of state notifies: a
+source that stays down notifies once. Each failure is stored and decided
+once. One that the failure task cannot be told of, such as while the task is
+broken, waits until that is repaired or an operator dismisses it. A failure
+of the failure task itself is told to nobody.
 
 ## 6. Operational state
 
-Proposed, apart from the run, trigger, lease and key-value stores and
-the [deployment settings](#deployment-settings).
-
 ### Stores
 
-Keep stores behind domain interfaces. [`RunStore`](../packages/core/src/store/run.ts),
-[`TriggerStore`](../packages/core/src/store/trigger.ts),
-[`LeaseStore`](../packages/core/src/store/lease.ts) and
-[`KeyValueStore`](../packages/core/src/store/key-value.ts) have in-memory
-and Postgres adapters today. The server uses the Postgres stores when
-`DATABASE_URL` is set and the in-memory stores with `--memory`, which loses
-everything when the process ends, and refuses to start with neither or both.
+All of it is in Postgres. The server refuses to start without a database.
 
-Write one SQL adapter per store, for Postgres. The store contract tests also
+Write one SQL adapter per store, for Postgres. Some store tests
 run on PGlite, an embedded Postgres that runs in process, which is a
 development dependency only. The other database tests run against a real
 Postgres server. Two SQL dialects would let differences in listing,
 retention and JSON columns surface only in production.
 
-Only the engine writes history. Inspection needs just a `RunReader`.
-The engine assigns run and invocation IDs, orders events, redacts
-payloads and applies retention policy. The store owns serialization,
-atomic creation and ordered persistence.
+A run is [durable](../packages/server/README.md#durable-runs): each step
+that it takes is stored, sealed, before the next one, and a run that the
+process left before its first step is taken up again. History is read from
+these steps.
 
-### Deployment settings
+### Settings
 
-Implemented. The server keeps what a deployment
-runs and reaches, apart from the code, and no commit holds any of it.
+The server keeps what a deployment runs and reaches, apart from the code.
 
 | Setting | Content |
 | --- | --- |
 | [Workflow](#workflows) | A task, one trigger, fixed input and whether it is enabled |
-| [Connection](#3-connections) | A name, a driver, an address and the name of the secret it sends |
-| Server | Run limits, the number of inference sessions, conversation capture, the [failure task](#failures) and the author of published commits |
+| [Connection](#3-connections) | A name, a driver, an address, the name of the secret it sends and the tools that may be called |
+| Server | Run limits, the number of inference sessions, conversation capture and the [failure task](#failures) |
 
-- **Where.** In the server's key-value store, in the database or in
-  memory, under a namespace no task can reach, and not behind a store
-  interface of their own. The API
-  reads and changes them. The client exports them to a file and applies
-  a file, for backup and to seed a server, and a server started with
-  `--memory` can read such a file at start-up. An exported workflow
-  carries its ID, so a server that applies the file keeps it.
-- **Secrets.** A setting never holds a secret, only the name of one the
-  server keeps apart from the settings, as a connection does now.
+- **Secrets.** A setting never holds a secret, only the name of one.
 - **Applied while running.** A change takes no restart. A run in flight
-  keeps the connections and limits it started with, as it keeps its
-  commit.
-- **Checked.** A setting that names a task, other than a disabled workflow, is checked against the
-  deployed tasks when it is set and whenever the deployed commit moves.
-  A connection that deployed tasks bind cannot be deleted.
+  keeps the limits it started with. What a change takes away can no longer
+  be used by a request that has not left yet.
+- **Checked.** A change that would break an enabled workflow or the failure
+  task is refused.
 - **Reported, never fatal.** A setting the server cannot use when it
-  starts, such as a connection whose secret is not set, is
-  left out and listed with the settings as a problem, with its place in
-  them and the reason. [The server starts](#architecture) with the rest.
-- **No history.** A setting has a current value only. The repository
-  alone then no longer says what a deployment runs. The exported file
-  does.
+  starts, such as a connection whose secret cannot be read, is
+  left out and reported. [The server starts](#architecture) with the rest.
+- **Versions.** Settings are stored as versions that never change, and what
+  was live at any time can be told.
 
 ### Leases
 
-The server registers two host tools for every workspace over its
-`LeaseStore`. `lease/claim` takes entries of `{ key, value? }`, a
+The server has two host tools for leases. `lease/claim` takes entries of `{ key, value? }`, a
 time-to-live and an optional limit, tries the entries in order and returns
 the value, or else the key, of each entry whose key no unexpired lease
 holds, up to the limit.
@@ -1012,14 +759,12 @@ win a key.
 A lease has no owner. Only `lease/release` or its expiry ends it, so a run
 that fails or is interrupted keeps the leases it took. The time-to-live
 must cover the whole interval from the claim to the end of the work, and it
-is also the delay before a failed item is tried again. Leases are kept in
-Postgres when the server has a database and are lost on restart under
-`--memory`. The [server documentation](../packages/server/README.md#leases)
+is also the delay before a failed item is tried again. The [server documentation](../packages/server/README.md#leases)
 gives the bounds.
 
 ### Key-value store
 
-The server registers four host tools for every workspace over its
+The server has four host tools over its
 `KeyValueStore`, for runtime metadata such as cooldowns, dedupe markers
 and notes keyed by an identifier. `kv/get` returns `{ found: true, value }`
 for a key, or `{ found: false }` when it holds nothing. `kv/set` stores any
@@ -1036,9 +781,7 @@ server refuses it and the run fails before the root starts. The caller, a
 model included, never sees or sends a namespace, so no caller chooses
 one, a binding reaches only the namespace it pins, and two namespaces
 never see each other's keys. Granting a task that binds the store grants
-what that task does with its own bindings. Entries are kept in Postgres
-when the server has a database and are lost on restart under `--memory`.
-Nothing in the store can serve as a lock: there is no set-if-absent or
+what that task does with its own bindings. Nothing in the store can serve as a lock: there is no set-if-absent or
 compare-and-set, and the last set wins. Exclusion is the
 [lease tools'](#leases) job. The
 [server documentation](../packages/server/README.md#key-value-store) gives
@@ -1051,17 +794,13 @@ child invocations. Tasks and drivers cannot edit history or opt out of it.
 Redact sensitive fields before storage and mark omitted data explicitly.
 Keep credentials, live Pi sessions and sandbox memory out of history.
 
-After a crash, the server's next start marks unfinished runs as
-interrupted and leaves their effects for reconciliation. When `onFailure`
-is set, it reports each one at most once to the [failure task](#failures),
-apart from runs of the failure task itself.
-A redacted trace may omit values needed to reconstruct execution and must
-never serve as an automatic replay cache.
+After a crash, a run that had saved a step but not its end is
+marked as interrupted and never evaluated again, and its effects are left
+for reconciliation. Each one is reported to the [failure task](#failures).
 
-| Stage | Retention policy |
-| --- | --- |
-| Now | With Postgres, retain all runs across restarts. With `--memory`, keep runs only until the process ends. No cap or automatic rotation |
-| Deployment | Default to retaining failed runs. Allow operators to retain all runs instead. Both modes support configurable caps and automatic rotation |
+The server deletes ended runs by their age and never a run that has not
+ended. Its [documentation](../packages/server/README.md#deletion) says when.
+Retention by capacity, as follows, is a proposal.
 
 Decide retention after the root finishes. A failed run must still show
 successful children, especially writes that completed before the failure.
@@ -1069,25 +808,16 @@ Rotate the oldest eligible completed runs as units. Protect active runs.
 If protected records alone fill the configured capacity, report the
 condition and stop admitting new work until space is available.
 
-## 7. Web IDE
+## 7. Web page
 
-Proposed, apart from [test runs and cases](#trying-a-workflow), and ordered in the [roadmap](ROADMAP.md#10-edit-in-the-browser).
-The editor in the browser is to be the main way to change workflows, and
-a model is to do most of the authoring. Every authoring operation is an
-operation of the server over a set of files, so the editor and a
-command-line client call the same endpoints and hold no logic of their
-own. The draft is the one set of changed files that the server keeps over
-the deployed commit, and publishing writes it as one commit on top of
-that commit. The IDE edits tasks in the draft. Nothing authored in a
-browser runs with host privileges. The page also lists the
-[workflows](#workflows) and switches each on and off.
+The [page](../packages/web/README.md) in the browser is the main way to
+change workflows. Every operation of it is an operation of the server, so
+that it holds no logic of its own. It edits tasks in the draft, shows what
+the check finds, reviews and publishes the draft, changes the settings and
+reads runs. Nothing authored in a browser runs with host privileges.
 
 The loop to support is the one n8n offers on its canvas: run one step, see
-its output, pin data and write the next step against real values. Show
-source diagnostics, a schema-driven form for sample input and the
-engine's [execution trace](#execution-trace). On publish, list the
-files in the workflow's dependency closure that differ from the deployed
-commit.
+its output, pin data and write the next step against real values.
 
 ### Trying a workflow
 
@@ -1112,22 +842,12 @@ Substitute outputs are validated against the target's output schema. A
 pin that does not match never makes a call live: a host or connection
 call the request does not name is refused. A test run sends no failure
 notification, and its lease and key-value state is its own and lasts only
-for that run. On a server started with `--overlays`, a test run can carry
-an overlay of changed task files, and its whole tree runs against the
-workspace as the overlay changes it, which no other run sees.
+for that run. It can run the tasks of the draft.
 
-A case keeps a test run as a regression test: a file in the task's
-`cases/` directory holding the input, the live targets, the answers,
-the expected output and an optional name to show. The client saves one from the trace of a run that
-succeeded, with an answer for every call a replay answers, so it replays
-with every service away and asks no model, except when the root task is
-itself an inference task, which always runs, or when the case holds no answer
-for a call of an inference task that failed in the run, so that task runs. It replays every case of a
-workspace with nothing live, failing a case whose run fails or whose
-output differs. Cases are committed with the workspace. The server never
-runs one: it lists them beside the task files, takes them in an
-overlay, where a load ignores them, and writes them into a draft's
-commit.
+A case keeps a test run as a regression test: its input, its answers and the
+expected output are saved with the task. One that is saved from a run has an
+answer for every call, so it can be run with every service away and nothing
+live. It fails if its run fails or its output differs.
 
 ## Trust boundary
 
@@ -1236,13 +956,12 @@ ambient tools or persistent session files appear during recovery.
 
 ## Acceptance
 
-The [roadmap](ROADMAP.md) carries an exit test for each proposed phase.
 These observations cover the engine that exists.
 
 | Test | Required observation |
 | --- | --- |
-| Workspace | Load both task kinds from a temporary working directory. Reject missing or conflicting files. Editing a dependency affects only subsequent runs |
-| Storage adapters | Run the same contract tests against every store implementation. Swap the catalog and history independently. Inspect a run after removing its source, with no driver or provider installed |
+| Saved tasks | Save and publish both task kinds. Publishing a changed dependency affects only subsequent runs |
+| Storage adapters | Run the same contract tests against every store implementation. Inspect a run after removing its task |
 | Replaceability | Swap a driver or tool behind its contract without recompiling callers. Reject an incompatible schema or unsupported artifact before execution |
 | Task registration | Register separate metadata, schemas and compiled code without executing it. Reject invalid schemas and missing required bindings. Reject a result that violates the supplied schema even if it satisfies the TypeScript interface |
 | Composition | Exercise all four driver pairings. A TypeScript → inference → TypeScript run validates every hop and reports child usage once |
@@ -1256,7 +975,7 @@ These observations cover the engine that exists.
 | Capacity | `Promise.all()` over more children than `maxConcurrency` completes with at most that many in flight. A call still waiting at its caller's deadline fails with `timeout` and never runs |
 | Leases | A poll of a lease-claiming source never delivers an item whose lease an earlier run still holds. A released or expired lease delivers it again |
 | Pinned input | A pinned property is absent from the tool its caller is shown. A call that sends it fails as `invalid`, or as `tool` when a test run refuses the call. A binding that pins a value the target's schema rejects fails the run before the root starts |
-| Key-value store | A key with a time-to-live is gone once it expires. A binding of a key-value tool that pins no namespace is refused. Two namespaces do not see each other's keys. With a database, entries survive a restart |
+| Key-value store | A key with a time-to-live is gone once it expires. A binding of a key-value tool that pins no namespace is refused. Two namespaces do not see each other's keys. Entries survive a restart |
 
 Deployment requires all three retention checks. Unbounded retention is
 acceptable only during development and evaluation.
@@ -1270,7 +989,7 @@ acceptable only during development and evaluation.
 ## Open questions
 
 - **Embedded Postgres.** PGlite needs a review before anything depends on it.
-- **Server API access.** A server of saved tasks can ask for the token that a
+- **Server API access.** The server can ask for the token that a
   proxy signs for each request, and everybody whom the proxy lets in may do
   everything. Without one, nothing authenticates the API that starts runs and
   reads traces, and it stays on loopback. Who may do what is not decided.
@@ -1290,10 +1009,6 @@ acceptable only during development and evaluation.
 
 - Remote execution, worker pools, gateways and a separate control plane.
 - Embedding the engine in another program.
-- More than one operator: tenants, per-user access to traces and review
-  workflows beyond git.
-- A revision database beside git.
-- Durable execution: waiting, resuming, replaying and approval gates.
-  Recovery is redelivery by the trigger source.
+- More than one operator: tenants and per-user access to traces.
 - Refreshing third-party OAuth credentials.
 - Files and shell commands inside a task. Inputs and results are JSON.

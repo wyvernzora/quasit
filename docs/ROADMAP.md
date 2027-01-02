@@ -10,14 +10,14 @@ that the next phase has to respect.
 
 ## Starting point
 
-The engine, both drivers, the filesystem catalog, HTTP and MCP connections and the
-server exist. `quasit serve` holds one engine for a workspace, starts runs from triggers
-and a loopback HTTP API, and keeps run history and trigger state in Postgres, or in
-memory for a dry run. Calls and inference sessions wait for capacity, a task can handle a
-failed call, workflows can claim work under leases and keep metadata in a key-value store, and a
-binding can pin part of a tool's input. The [ticket example](../examples/tickets)
-runs a TypeScript parent and an inference child from `tasks/` through the server's API in its
-tests. The earlier approach of keeping n8n and replacing only its agent node was set aside. Its
+The engine, both drivers, HTTP and MCP connections and the server exist. The server keeps tasks,
+settings and runs in Postgres, as the [design](DESIGN.md#4-saved-tasks-and-versions) says.
+
+Phases 1 to 9 were carried out with a server of a git workspace, which is gone with its commands,
+its files and its commits. They stay here for the evidence that they gave. Where they name a file, a
+commit, a pull, an overlay, `--memory` or a command of the client, the design holds instead.
+
+The earlier approach of keeping n8n and replacing only its agent node was set aside. Its
 [wire implementation](https://github.com/wyvernzora/quasit/tree/archive/wire-v1) is kept on the
 archive branch for a later revisit.
 
@@ -175,7 +175,7 @@ test suite and not on the live run.
   full object name on every run.
 - Give the server a deployed commit of its own. Move it forward only through a manual pull
   that refuses anything but a fast-forward. The server never fetches.
-- Mount [external tasks](DESIGN.md#external-tasks) from a submodule subdirectory under a
+- Mount external tasks from a submodule subdirectory under a
   namespace. Confine a bundle's tasks to that namespace plus the tools the workspace
   grants.
 
@@ -273,7 +273,7 @@ from a database, was not part of the test.
 
 The repository keeps what needs versions, the tasks. What a deployment runs and reaches is
 operations: it changes on its own schedule, and pausing a trigger should not take a commit.
-The server keeps it as [deployment settings](DESIGN.md#deployment-settings).
+The server keeps it as [settings](DESIGN.md#settings).
 
 - Add a settings store, in memory and in Postgres, and an API that reads and changes
   workflows, connections and server settings. A setting holds the name of a secret the
@@ -340,7 +340,7 @@ for any change, so the restart that the status of phase 5 records no longer happ
 
 A change to the tasks goes live through an action on the server, not through a merge
 elsewhere followed by a pull. Git stays the store of history, and every run still pins a
-commit. [Publishing](DESIGN.md#publishing) carries the design.
+commit. [Saved tasks](DESIGN.md#4-saved-tasks-and-versions) have replaced this.
 
 - Keep one draft on the server: the deployed commit it was made on and a set of changed
   task files.
