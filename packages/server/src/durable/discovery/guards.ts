@@ -1,10 +1,8 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { HostTool, JsonObject, ToolPolicy } from "@quasit/core";
 
 import { UnknownCommitError } from "../../store/lock/decision.js";
 import type { Edge } from "../admission/graph.js";
-import { decide, type DescribedTool, storedTool } from "../admission/terms.js";
+import { decide, type DescribedTool, makesSameCalls } from "../admission/terms.js";
 import type { Fence } from "../cancellation/attempts.js";
 import { CancellationRequestedError } from "../cancellation/requested.js";
 import { OwnerLostError } from "../changes/owner.js";
@@ -74,9 +72,9 @@ export function refuseEnded({ clock, fence }: Guards, { signal, refuseStopped }:
 
 type Owned = Pick<Guards, "checkOwner" | "stop">;
 
-/** Refuse a tool that is not in all what was recorded. */
+/** Refuse a tool that does not make the same calls as the recorded one. */
 export function refuseOther(tool: DescribedTool, recorded: StoredTool) {
-  if (!isDeepStrictEqual(storedTool(tool), recorded)) {
+  if (!makesSameCalls(tool, recorded)) {
     throw unavailable();
   }
 }

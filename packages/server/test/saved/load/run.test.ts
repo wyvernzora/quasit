@@ -120,8 +120,9 @@ withPostgres("what an admitted run is carried out with", (url, databaseName) => 
       const tasks = selectors.tasks.map((task, index) => (index === 0 ? { ...task, ...changed } : task));
       return { ...body, selectors: { ...selectors, tasks } };
     };
-    const [, store] = host.tools;
-    const described = store && { ...store, tool: { contract: { ...store.tool.contract, description: "Another" } } };
+    const toolsWith = (changed: object) =>
+      host.tools.map(({ id, tool }) => ({ id, tool: { ...tool, contract: { ...tool.contract, ...changed } } }));
+    await expect(loadRun({ ...host, tools: toolsWith({ description: "Another" }) }, body)).resolves.toBeDefined();
     const rows: Record<string, { sql?: string; body?: SavedRunBody; host?: Partial<LoadingHost>; damage: string }> = {
       "a missing product": { sql: product("DELETE FROM quasit_task_outcome"), damage: "damaged_record" },
       "a changed byte": {
@@ -130,10 +131,7 @@ withPostgres("what an admitted run is carried out with", (url, databaseName) => 
       },
       "another ABI": { body: withRoot({ abi: "typescript-0" }), damage: "unknown_abi" },
       "another driver": { body: withRoot({ driver: "other" }), damage: "unknown_driver" },
-      "a tool of the server in another form": {
-        host: { tools: described ? [described] : [] },
-        damage: "other_tool",
-      },
+      "a tool of the server in another form": { host: { tools: toolsWith({ input: plain }) }, damage: "other_tool" },
       "a tool of the server that is gone": { host: { tools: [] }, damage: "other_tool" },
     };
     for (const [name, row] of Object.entries(rows)) {

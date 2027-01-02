@@ -1,8 +1,14 @@
 import { expect, it, vi } from "vitest";
 
-import type { ToolPolicy } from "@quasit/core";
+import type { JsonObject, ToolPolicy } from "@quasit/core";
 
-import { currentTerms, refuseOtherTerms } from "../../../src/durable/admission/terms.js";
+import {
+  currentTerms,
+  type DescribedTool,
+  makesSameCalls,
+  refuseOtherTerms,
+  storedTool,
+} from "../../../src/durable/admission/terms.js";
 import type { Terms } from "../../../src/durable/frames/kinds.js";
 import { graphOf, taskOf, toolOf } from "../../support/durable/graph.js";
 import { refused } from "../../support/durable/refused.js";
@@ -136,4 +142,55 @@ it.each<[string, Partial<Terms>]>([
     refuseOtherTerms(graph, { ...own, ...changed });
   });
   expect(refusal.message).toBe("record_invalid: the terms are of other tasks");
+});
+
+/** A tool with a `description` that is a text, one that is a property and one in a value. */
+const described = (given: JsonObject = {}): DescribedTool => ({
+  contract: {
+    name: "desk/send",
+    description: "Sends",
+    input: {
+      type: "object",
+      required: ["to"],
+      properties: {
+        to: { type: "string", description: "Whom" },
+        description: { type: "string" },
+        default: { type: "string", description: "Else" },
+        kind: { const: { description: "a" } },
+        inner: { properties: {}, dependentRequired: {} },
+        ...given,
+      },
+    },
+    output: { type: "object" },
+  },
+  readOnly: true,
+});
+const recorded = described();
+const { contract } = recorded;
+
+it.each<[string, DescribedTool]>([
+  ["another description", { ...recorded, contract: { ...contract, description: "Posts" } }],
+  ["another description of a property", described({ to: { type: "string", description: "To whom" } })],
+  ["another description of a property with the name of a keyword", described({ default: { type: "string" } })],
+])("a tool with %s makes the same calls", (_, tool) => {
+  expect(makesSameCalls(tool, storedTool(recorded))).toBe(true);
+});
+
+it.each<[string, DescribedTool]>([
+  ["another type of a property named description", described({ description: { type: "number" } })],
+  ["another description in a value", described({ kind: { const: { description: "b" } } })],
+  [
+    "a text in place of a property",
+    described({ inner: { properties: { description: "oops" }, dependentRequired: {} } }),
+  ],
+  ["a text in place of names", described({ inner: { properties: {}, dependentRequired: { description: "oops" } } })],
+  [
+    "one more required member",
+    { ...recorded, contract: { ...contract, input: { ...contract.input, required: ["to", "kind"] } } },
+  ],
+  ["another driver", { ...recorded, driver: "mcp" }],
+  ["another kind of schema", { ...recorded, schemaTier: "foreign" }],
+  ["no mark of only reading", { contract }],
+])("a tool with %s makes other calls", (_, tool) => {
+  expect(makesSameCalls(tool, storedTool(recorded))).toBe(false);
 });

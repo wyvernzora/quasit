@@ -28,6 +28,37 @@ export function storedTool({ contract, driver = "host", schemaTier = "strict", r
   };
 }
 
+/** Whether a tool makes the same calls as the recorded one. Only the texts that describe it may differ. */
+export const makesSameCalls = (tool: DescribedTool, recorded: StoredTool) =>
+  isDeepStrictEqual(withoutDescriptions(storedTool(tool)), withoutDescriptions(recorded));
+
+/** Keywords that hold values, in which a `description` is data. */
+const valued = new Set(["const", "enum", "default", "examples"]);
+
+/** Keywords that hold schemas, or lists, by names that their author chose, which can be those of keywords. */
+const naming = new Set(
+  "properties patternProperties $defs definitions dependencies dependentSchemas dependentRequired".split(" "),
+);
+
+/** A tool, or a schema of it, without each `description` that is a text. Nothing that is there by a name is left out. */
+function withoutDescriptions(part: unknown, isNaming = false): unknown {
+  if (Array.isArray(part)) {
+    return part.map(item => withoutDescriptions(item));
+  }
+  if (typeof part !== "object" || part === null) {
+    return part;
+  }
+  const kept = Object.entries(part).filter(
+    ([key, value]) => isNaming || key !== "description" || typeof value !== "string",
+  );
+  return Object.fromEntries(
+    kept.map(([key, value]) => {
+      const isValue = !isNaming && valued.has(key);
+      return [key, isValue ? value : withoutDescriptions(value, !isNaming && naming.has(key))];
+    }),
+  );
+}
+
 /** What the policy answers now for one binding of what it was found to lead to. */
 export function decide(policy: ToolPolicy, { caller, binding }: Edge, target: ToolTarget): Grant {
   const { alias } = binding;

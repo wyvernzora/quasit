@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
-
 import { codes, QuasitError, ToolError } from "@quasit/core";
 
 import { clock as databaseClock } from "../../../store/database-clock.js";
@@ -7,7 +5,7 @@ import { guarded } from "../../../store/failure.js";
 import { type LeaseAcquisition, LeaseLostError, lockLeases, requireLeases } from "../../../store/leases/acquisition.js";
 import type { Queryable } from "../../../store/queryable.js";
 import type { Edge } from "../../admission/graph.js";
-import { type DescribedTool, storedTool } from "../../admission/terms.js";
+import { type DescribedTool, makesSameCalls } from "../../admission/terms.js";
 import { CancellationRequestedError } from "../../cancellation/requested.js";
 import type { ChangeHost } from "../../changes/make.js";
 import { type ChangeOwner, holdOwner, OwnerLostError } from "../../changes/owner.js";
@@ -68,9 +66,9 @@ export const isOfRun = (refusal: unknown) => endsRun(refusal) || refusal instanc
 
 export const leaseLost = () => new QuasitError(codes.lease_lost, "Leases were lost");
 
-/** Refuse a call unless the tool that was found is the recorded one and `checkSource` finds nothing amiss. */
+/** Refuse a call unless the tool that was found makes the same calls as the recorded one and `checkSource` passes. */
 export async function recheckCall(checking: Checking, found: DescribedTool | undefined): Promise<Checked> {
-  if (!found || !isDeepStrictEqual(storedTool(found), checking.recorded)) {
+  if (!found || !makesSameCalls(found, checking.recorded)) {
     throw unavailable();
   }
   return checkSource({ ...checking, edges: [checking.edge] });

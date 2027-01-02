@@ -107,6 +107,11 @@ it.each(["ended", "went to another"])("a call is refused once any lease of its r
   await expect(recheckCall(checking, tool)).rejects.toMatchObject(lost);
 });
 
+it("a call of a tool whose description alone is another passes", async () => {
+  const reworded = { ...tool, contract: { ...tool.contract, description: "new" } };
+  await expect(recheckCall(checkingOf(await ownedRun()).checking, reworded)).resolves.toBeDefined();
+});
+
 it("a check says that the leases are held for no longer than the first of them is", async () => {
   onTestFinished(runsTime.reset);
   const world = await ownedRun();
@@ -206,7 +211,10 @@ it("a check locks nothing else while it waits for a lease, as a change does", as
 
 it.each([
   { what: "is gone", found: undefined },
-  { what: "has another contract", found: toolOf("desk/send", { contract: { ...tool.contract, description: "new" } }) },
+  {
+    what: "has another contract",
+    found: toolOf("desk/send", { contract: { ...tool.contract, input: { type: "object", required: ["to"] } } }),
+  },
   { what: "has another driver", found: toolOf("desk/send", { driver: "mcp" }) },
 ])("a call of a tool that $what is refused without a question to the database", async ({ found }) => {
   const world = await ownedRun();

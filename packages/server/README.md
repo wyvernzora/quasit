@@ -866,8 +866,8 @@ setting or grant of today, and nothing is compiled. An error that is not a `RunR
 2. `loadRun` proves the saved versions as the reader does and opens their products. It gives the tasks, each with its
    version as the revision, the terms, and the policy that decides on each call. It also refuses a run that reaches a
    task of a driver (`unknown_driver`) or an ABI (`unknown_abi`) that this server does not have, or that may call a tool
-   of the server's own which it does not have as it was (`other_tool`). The terms of a test grant every binding, as core
-   takes no run otherwise: its `live` targets and the policy keep it from the other calls.
+   of the server's own which it does not have [as it was](#what-a-run-may-use) (`other_tool`). The terms of a test grant
+   every binding, as core takes no run otherwise: its `live` targets and the policy keep it from the other calls.
 3. `savedPermission` is the `holdPermission` of the changes that the run makes. It locks the counts of
    [the access that the run was given](#what-a-run-may-use) and compares them.
 
@@ -972,6 +972,12 @@ run could use what the test left out.
 
 Of the server's own tools a test may ask only for those with [a private state](src/engine/tools/private/state.ts). Any
 other is refused as `no_private_state`, unless the test is given an answer for it instead.
+
+What is recorded of the server's own tools is how they were at the admission, and of a connection's how they were as the
+run began. If only the `description` of a tool or one in its schemas changed since, the run goes on with it, and its
+model still sees the recorded text. If anything else of it changed, the run cannot use it any more, and one that may
+call such a tool of the server's own ends when it is next loaded. So if a tool now does something else and only its
+text says so, an unfinished run still calls it.
 
 The settings say which grant of a tool counts: that of all tools where they say `all`, else that of the tool. The other
 one never stands in for it. An access that was taken away and given again has another count, though the settings read
@@ -1966,7 +1972,8 @@ was granted and bound. The [host](#evaluated-runs) puts these parts together.
   refuses. A stand-in has the contract that a binding expects, or else takes and gives any object.
 - **`liveCalls`** decides on each new call, which a saved result, an answer of a test plan or a refusal is
   not. The policy must grant that one binding now, and one that throws grants nothing. The tool must be what
-  was recorded: the same description, schemas, driver, schema tier and mark of only reading. A source is
+  was recorded, but for [the texts that describe it](#what-a-run-may-use): the same schemas, driver, schema
+  tier and mark of only reading. A source is
   listed again for each call, over the connection that then executes it, which must be the one of the terms.
   If a new value of its secret replaces that connection before the request of the call was sent, the call is
   [carried out again](#one-request-for-each-call-to-a-connection) on the new one. A call

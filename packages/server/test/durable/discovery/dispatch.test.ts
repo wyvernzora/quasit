@@ -123,9 +123,12 @@ it.each<[string, readonly HostTool[]]>([
   released(world, 1);
 });
 
-it("a tool whose schema has its keys in another order is the same", async () => {
+it.each<[string, Partial<HostTool["contract"]>]>([
+  ["whose schema has its keys in another order", { input: { default: 0, required: ["a", "b"], type: "object" } }],
+  ["whose description alone is another", { input: listing, description: "new" }],
+])("a tool %s is the same", async (_, given) => {
   const world = calling(typed({ input: listing }));
-  world.answer("a", [typed({ input: { default: 0, required: ["a", "b"], type: "object" } })]);
+  world.answer("a", [typed(given)]);
   await expect(world.call("a_one")).resolves.toMatchObject({ from: "a/one" });
 });
 

@@ -1,10 +1,8 @@
-import { isDeepStrictEqual } from "node:util";
-
 import type { ToolPolicy } from "@quasit/core";
 
 import type { Graph } from "../../durable/admission/graph.js";
 import type { RunSelectors, SelectedBinding } from "../../durable/admission/selectors.js";
-import { currentTerms, storedTool } from "../../durable/admission/terms.js";
+import { currentTerms, makesSameCalls } from "../../durable/admission/terms.js";
 import type { Terms } from "../../durable/frames/kinds.js";
 import type { SavedRunBody } from "../../durable/frames/saved-run/body.js";
 import type { SavedConnection, SavedSettings } from "../activate/settings/form.js";
@@ -17,13 +15,13 @@ type SelectedTasks = RunSelectors["tasks"];
 const allowedBindings = (tasks: SelectedTasks): readonly SelectedBinding[] =>
   tasks.flatMap(({ bindings }) => bindings.filter(({ allowed }) => allowed));
 
-/** Refuse a run that may call a tool of the server's own which `tools` do not have as it was. It reads nothing. */
+/** Refuse a run that may call a tool of the server's own that `tools` lacks or that makes other calls. It reads nothing. */
 export function refuseOtherTools({ selectors, tools: admitted }: SavedRunBody, tools: readonly ServerTool[]) {
   const own = allowedBindings(selectors.tasks).filter(({ target }) => target.kind === "builtin");
   for (const { target, name } of own) {
     const present = tools.find(({ id }) => id === target.id);
     const stored = admitted.find(({ contract }) => contract.name === name);
-    if (!present || !isDeepStrictEqual(storedTool(present.tool), stored)) {
+    if (!present || !stored || !makesSameCalls(present.tool, stored)) {
       throw new RunRefusal("other_tool");
     }
   }
