@@ -1,5 +1,6 @@
 import type { CaseVersion, SavedCase } from "@quasit/api/internal";
 
+import { changeText, saveAction } from "../../cases/edits.js";
 import { caseSource } from "../../cases/source.js";
 import { runCases, startAction, useIsRunning } from "../../cases/tests.js";
 import { brokenText } from "../../cases/texts.js";
@@ -64,7 +65,7 @@ export function TaskCases({ taskId, cases }: Props) {
         </CommandButton>
         <Help>Each runs as the draft has it, with nothing live. A result is kept while this page is loaded.</Help>
       </div>
-      <NotKnown what="the test was started. Look for it in Runs" command={commandOf(startAction(taskId))} />
+      {lostAnswers(taskId)}
       {error !== undefined && <ReadFailure what="The cases" error={error} onRetry={reload} />}
       <CasesTable cases={listed} isRunning={run.isRunning} onRun={version => void run.start([version])} onOpen={open} />
     </>
@@ -82,19 +83,30 @@ function useRun(taskId: string) {
   return { isRunning: useIsRunning(taskId), start };
 }
 
+/** What nobody knows whether it was done, which can be the deletion of the last case. */
+const lostAnswers = (taskId: string) => (
+  <>
+    <NotKnown what="the test was started. Look for it in Runs" command={commandOf(startAction(taskId))} />
+    <NotKnown what={changeText} command={commandOf(saveAction(taskId))} />
+  </>
+);
+
 const noCases = (taskId: string) => (
-  <Note
-    title="No saved cases"
-    action={
-      <ConsoleButton
-        onClick={() => {
-          showPanel(taskId);
-        }}
-      >
-        Open the test panel
-      </ConsoleButton>
-    }
-  >
-    Run a test in the test panel, then save it as a case.
-  </Note>
+  <>
+    {lostAnswers(taskId)}
+    <Note
+      title="No saved cases"
+      action={
+        <ConsoleButton
+          onClick={() => {
+            showPanel(taskId);
+          }}
+        >
+          Open the test panel
+        </ConsoleButton>
+      }
+    >
+      Run a test in the test panel, then save it as a case.
+    </Note>
+  </>
 );

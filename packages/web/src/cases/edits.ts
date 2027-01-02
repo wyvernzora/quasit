@@ -1,4 +1,4 @@
-import type { SaveRequest } from "@quasit/api/internal";
+import type { CaseVersion, SaveRequest } from "@quasit/api/internal";
 
 import { failedPrecondition, inTurn, isOutrun, saveToDraft } from "../draft/save.js";
 import { writeFailure } from "../draft/words.js";
@@ -82,3 +82,13 @@ export const createCase = (taskId: string, name: string, { answers, ...texts }: 
       .map(task => ({ taskId: task.taskId, versionId: task.versionId }));
     return { edits: [{ op: "createCase", taskId, name, ...texts, fixtures }], versions: [], reads };
   });
+
+/** Edit one case, as long as it is still the version that the user saw. */
+const editCase = ({ taskId, caseId, versionId }: CaseVersion, edit: Edits["edits"][number]) =>
+  save(taskId, () => ({ edits: [edit], versions: [{ caseId, versionId }], reads: [] }));
+
+export const renameCase = (seen: CaseVersion, name: string) =>
+  editCase(seen, { op: "renameCase", caseId: seen.caseId, name });
+
+export const deleteCase = (seen: CaseVersion) =>
+  editCase(seen, { op: "deleteCase", caseId: seen.caseId, confirm: true });

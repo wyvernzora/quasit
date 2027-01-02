@@ -44,7 +44,7 @@ export function NameForm(props: Props) {
   return (
     <form
       aria-label={title}
-      className="flex flex-col gap-2 rounded-md border bg-card p-2.5"
+      className="flex w-full flex-col gap-2 rounded-md border bg-card p-2.5"
       onSubmit={event => {
         event.preventDefault();
         if (!isSending) {

@@ -17,13 +17,14 @@ import { shortRun } from "../../runs/words.js";
 import { draft, live } from "../../saved/members.js";
 import { versionMark } from "../../tasks/saved.js";
 
+import { CaseEdits } from "./case-edits.js";
 import { canRun, type ListedCase } from "./listed.js";
 
 const columns = [
-  ["Case", "w-[24%]"],
-  ["Expects", "w-[26%]"],
-  ["Last result", "w-[26%]"],
-  ["", "w-[24%]"],
+  ["Case", "w-[23%]"],
+  ["Expects", "w-[23%]"],
+  ["Last result", "w-[23%]"],
+  ["", "w-[31%]"],
 ] as const;
 
 interface Props {
@@ -104,6 +105,7 @@ function rowButtons({ listed, isRunning, onRun, onOpen }: RowProps) {
       >
         Open in test panel
       </CommandButton>
+      <CaseEdits version={version} />
     </span>
   );
 }
@@ -136,7 +138,7 @@ function CaseResult({ version }: { readonly version: CaseVersion }) {
       <RunStatus status={status} text={text} />
       <SubLine>{detail}</SubLine>
       {runId !== undefined && (
-        <TextLink href={runHash(runId)} className="text-[12.5px]">
+        <TextLink href={runHash(runId)} className="block w-fit text-[12.5px]">
           Open run {shortRun(runId)}
         </TextLink>
       )}

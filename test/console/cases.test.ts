@@ -3,6 +3,8 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { createTask } from "../../packages/server/test/support/durable/saves.js";
 import { changed, saved } from "../../packages/server/test/support/saved/commands.js";
 import { mailServer } from "../../packages/server/test/support/saved/run-host.js";
+import type { CaseTest } from "../../packages/web/src/cases/verdict.js";
+import type { Typed } from "../../packages/web/src/task/test-panel/run.js";
 
 import { openedConsole } from "./opened-console.js";
 
@@ -70,34 +72,50 @@ async function openedTask() {
   return { via, mail, taskId, rank, draft, caseNamed, seenOf };
 }
 
-/** Runs a case by its name in the way of the tab, and answers what its row says then. */
-async function caseTab({ taskId, draft, caseNamed }: Awaited<ReturnType<typeof openedTask>>) {
+type Opened = Awaited<ReturnType<typeof openedTask>>;
+
+/** Runs a case by its name in the way of the tab, and tells what its row says of a result. */
+async function caseTab({ taskId, draft, caseNamed }: Opened) {
   const { runCases } = await import("../../packages/web/src/cases/tests.js");
   const { resultWords } = await import("../../packages/web/src/cases/verdict.js");
-  return async (name: string) => {
-    const [result] = (await runCases(taskId, [await caseNamed(name)])) ?? [];
+  const wordsOf = (result?: CaseTest) => {
     const { text, detail } = resultWords(result, draft.snapshot().value);
-    return { result, words: [text, detail] };
+    return [text, detail];
   };
+  const run = async (name: string) => {
+    const [result] = (await runCases(taskId, [await caseNamed(name)])) ?? [];
+    return { result, words: wordsOf(result) };
+  };
+  return { run, wordsOf };
 }
 
-/** Runs a test in the panel of the task, in which what it calls is mocked, and answers its run. */
-async function testedOnce({ taskId, draft }: Awaited<ReturnType<typeof openedTask>>) {
+const nothing = { mocks: new Map<never, never>(), allowances: new Map<never, never>(), source: undefined };
+
+/** What is typed in the panel of the task where both things that it calls are mocked. */
+async function mockedTest({ taskId, draft }: Opened): Promise<Typed> {
   const { targetKey } = await import("../../packages/web/src/draft/task-values.js");
+  const { tools = [] } = draft.snapshot().value?.tasks.get(taskId) ?? {};
+  const [send = "", rank = ""] = tools.map(tool => targetKey(tool.link));
+  const answers = [[send, '{"ok":"yes"}'] as const, [rank, '{"level":"high"}'] as const];
+  const modes = new Map(answers.map(([id]) => [id, "mocked"] as const));
+  return { ...nothing, input: '{"to":"Ada"}', modes, mocks: new Map(answers) };
+}
+
+/** What the panel holds once it has taken a case of which every answer has a target. */
+async function openedCase(version: Awaited<ReturnType<Opened["caseNamed"]>>): Promise<Typed> {
+  const { readCases } = await import("../../packages/web/src/saved/members.js");
+  const { caseSource } = await import("../../packages/web/src/cases/source.js");
+  const [whole = expect.fail("The case is not read")] = await readCases([version]);
+  const source = caseSource(whole);
+  const modes = new Map(source.recorded.map(({ id = "" }) => [id, "pinned"] as const));
+  return { ...nothing, input: JSON.stringify(source.input), modes, source };
+}
+
+/** Runs a test in the panel of the task, which succeeds, and answers its run. */
+async function tested({ taskId }: Opened, typed: Typed) {
   const { startTest } = await import("../../packages/web/src/task/test-panel/start.js");
   const { testsOf } = await import("../../packages/web/src/task/test-panel/store.js");
   const { readRun } = await import("../../packages/web/src/run/read.js");
-  const [send = "", rank = ""] =
-    draft
-      .snapshot()
-      .value?.tasks.get(taskId)
-      ?.tools.map(tool => targetKey(tool.link)) ?? [];
-  const mocks = new Map([
-    [send, '{"ok":"yes"}'],
-    [rank, '{"level":"high"}'],
-  ]);
-  const modes = new Map([send, rank].map(id => [id, "mocked"] as const));
-  const typed = { input: '{"to":"Ada"}', modes, mocks, allowances: new Map<never, never>(), source: undefined };
   await startTest({ taskId, typed: () => typed, writes: new Set() });
   const { tests, refusal } = testsOf(taskId);
   const { runId, answers } = tests[0] ?? expect.fail(refusal);
@@ -111,14 +129,14 @@ async function testedOnce({ taskId, draft }: Awaited<ReturnType<typeof openedTas
   return { told, answers };
 }
 
-test("a test is saved as a case, which is run", { timeout: 90_000 }, async () => {
+test("a test is saved as a case, which is run, renamed, opened and deleted", { timeout: 90_000 }, async () => {
   const opened = await openedTask();
   const { mail, taskId, rank, draft, via } = opened;
   const { bodiesOf, lose } = lostAnswers();
-  const { told, answers } = await testedOnce(opened);
+  const { told, answers } = await tested(opened, await mockedTest(opened));
 
   const { madeCase } = await import("../../packages/web/src/cases/made.js");
-  const { createCase } = await import("../../packages/web/src/cases/edits.js");
+  const { createCase, deleteCase, renameCase } = await import("../../packages/web/src/cases/edits.js");
   const made = madeCase(told, answers);
   const late = "fault" in made ? expect.fail(made.fault) : made;
   await saved(via, [{ op: "renameTask", taskId: rank.taskId, name: "ops/rank" }], [rank]);
@@ -133,11 +151,12 @@ test("a test is saved as a case, which is run", { timeout: 90_000 }, async () =>
       .sort(),
   ).toEqual(["bare", "late"]);
 
-  const run = await caseTab(opened);
+  const { run, wordsOf } = await caseTab(opened);
   const started = bodiesOf("/v2/runs").length;
   const checked = bodiesOf("/v2/checks/test").length;
   lose("/v2/runs");
-  expect((await run("late")).words).toEqual(["Passed", undefined]);
+  const passed = await run("late");
+  expect(passed.words).toEqual(["Passed", undefined]);
   const { snapshotId } = draft.snapshot().value ?? {};
   const asked = { root: taskId, may: { live: [], modelGrants: [] }, given: { caseId }, snapshotId };
   expect(bodiesOf("/v2/checks/test").slice(checked)).toEqual([asked]);
@@ -149,6 +168,29 @@ test("a test is saved as a case, which is run", { timeout: 90_000 }, async () =>
 
   expect((await run("bare")).words).toEqual(["Not judged", "The case has no answer for mail/send."]);
   expect(mail.calls).toEqual([]);
+
+  await saved(via, [{ op: "editTask", taskId, source: sourceOf("moved") }], [opened.seenOf(taskId)]);
+  await vi.waitFor(() => {
+    expect(draft.snapshot().value?.tasks.get(taskId)?.source).toContain("moved");
+  }, 10_000);
+  expect(wordsOf(passed.result)).toEqual(["Not run as it is now", "An earlier version passed."]);
+  expect((await run("late")).words).toEqual(["Failed", 'Got moved: "yes", level: "high"']);
+
+  const seen = await opened.caseNamed("late");
+  expect(await renameCase(seen, "bare")).toEqual({ refusal: "The task has a case with that name already." });
+  expect(await renameCase(seen, "at night")).toBe("saved");
+  const renamed = await opened.caseNamed("at night");
+  expect(renamed.caseId).toBe(caseId);
+
+  const again = await tested(opened, await openedCase(renamed));
+  expect(again.told.tree.calls[0]?.output).toEqual({ moved: "yes", level: "high" });
+  expect(bodiesOf("/v2/runs").at(-1)?.start).toMatchObject({ may: asked.may });
+  expect(mail.calls).toEqual([]);
+
+  expect(await deleteCase(renamed)).toBe("saved");
+  await vi.waitFor(() => {
+    expect(draft.snapshot().value?.cases.map(({ name }) => name)).toEqual(["bare"]);
+  });
 
   await saved(via, [{ op: "editTask", taskId, tools: [] }], [opened.seenOf(taskId)]);
   const sent = bodiesOf("/v2/draft/saves").length;
