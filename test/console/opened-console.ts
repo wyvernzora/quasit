@@ -33,6 +33,8 @@ export async function openedConsole(given?: Partial<SavedServerConfig>): Promise
   vi.stubGlobal("document", { visibilityState: "visible" });
   onTestFinished(() => {
     vi.unstubAllGlobals();
+    // The page is never closed, and its timers go on until the process of the test ends.
+    vi.stubGlobal("document", { visibilityState: "hidden" });
   });
   const restart = async () => {
     await server.close();
