@@ -128,12 +128,15 @@ export function toolEdits(original: readonly SavedTool[], tools: readonly Edited
   });
 }
 
-/** What changes the task from `original` to `values`, and nothing else of it. */
-export function taskEdit(taskId: string, original: TaskValues, values: TaskValues): SaveEdit {
-  const { tools, ...texts } = Object.fromEntries(
-    changedKeys(original, values).map(key => [key, values[key]]),
-  ) as Partial<TaskValues>;
-  return { op: "editTask", taskId, ...texts, ...(tools && { tools: toolEdits(original.tools, tools) }) };
+interface Change {
+  readonly base: { readonly values: TaskValues };
+  readonly values: TaskValues;
+}
+
+/** What gives the `changed` fields of the task the values that they have in `values`, and nothing else of it. */
+export function taskEdit(taskId: string, { base, values }: Change, changed: readonly (keyof TaskValues)[]): SaveEdit {
+  const { tools, ...texts } = Object.fromEntries(changed.map(key => [key, values[key]])) as Partial<TaskValues>;
+  return { op: "editTask", taskId, ...texts, ...(tools && { tools: toolEdits(base.values.tools, tools) }) };
 }
 
 /** Why values cannot be sent at all: the server takes every text, but what a tool pins only as an object. */

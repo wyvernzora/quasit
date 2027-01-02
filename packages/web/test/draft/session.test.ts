@@ -223,19 +223,6 @@ async function readNow() {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-async function leaveIt({ server, session }: Opened) {
-  const { commandOf } = await import("../../src/saved/command.js");
-  server.answers.push(request => {
-    server.save(request);
-    return refusal(503);
-  });
-  server.answers.push(...[1, 2, 3].map(() => () => refusal(503)));
-  await vi.advanceTimersByTimeAsync(1_000);
-  session.edit({ source: "A" });
-  await vi.advanceTimersByTimeAsync(15_000);
-  commandOf("task/t1").giveUp();
-}
-
 async function sendUnderRestore({ server, session }: Opened) {
   const draftRead = Promise.withResolvers<undefined>();
   server.reading = draftRead.promise.then(() => undefined);
@@ -279,7 +266,6 @@ async function dropBeforeAnswer({ server, session }: Opened) {
 }
 
 test.each([
-  ["nobody knows of, and another text since", leaveIt, ["B", "A"], "A"],
   ["is sent under a restore that the draft was not read after", sendUnderRestore, ["B", "BC"], "BC"],
   ["somebody discards before its answer", discardBeforeAnswer, ["B"], "A"],
   ["is refused after its text was cancelled", cancelBeforeRefusal, ["B"], "A"],
@@ -292,6 +278,55 @@ test.each([
   const requests = new Map(opened.server.saves.map(({ requestId, edits: [edit] }) => [requestId, edit]));
   expect([...requests.values()]).toMatchObject(sent.map(source => ({ source })));
   expect([opened.shown(), opened.isSaved()]).toMatchObject([{ mine, isConflict: false }, true]);
+});
+
+/** Leave a save of B that got no answer, with the text typed back to A since. */
+async function leaveLostSave({ server, session }: Opened, apply: (request: SaveRequest) => unknown) {
+  const { commandOf } = await import("../../src/saved/command.js");
+  server.answers.push(request => {
+    apply(request);
+    return refusal(503);
+  });
+  server.answers.push(...[1, 2, 3].map(() => () => refusal(503)));
+  session.edit({ source: "B" });
+  await vi.advanceTimersByTimeAsync(1_000);
+  session.edit({ source: "A" });
+  await vi.advanceTimersByTimeAsync(15_000);
+  commandOf("task/t1").giveUp();
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+test.each([
+  ["before", false],
+  ["after", true],
+])("a text typed back over a lost save is not dropped when the draft is read %s that is left", async (_, isLate) => {
+  const opened = await openedSession(savedTask());
+  const { server, session, shown, isSaved } = opened;
+  const late = Promise.withResolvers<undefined>();
+  await leaveLostSave(opened, request => {
+    server.save(request);
+    server.put(savedTask({ source: "B", description: "Theirs", versionId: "t1-3" }));
+    server.reading = isLate ? late.promise.then(() => undefined) : Promise.resolve();
+  });
+  expect(isSaved()).toBe(false);
+  late.resolve(undefined);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(shown()).toMatchObject({ mine: "A", theirs: "B", isConflict: true });
+
+  const { SaveState } = await import("../../src/draft/save-state.js");
+  expect(markup(SaveState, { session })).toContain("Versions of Code");
+  session.keep("mine");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(server.tasks.get("t1")).toMatchObject({ source: "A" });
+  expect([shown(), isSaved()]).toMatchObject([{ mine: "A", isConflict: false }, true]);
+});
+
+test("a text typed back over a save that never came to the draft is saved without a question", async () => {
+  const opened = await openedSession(savedTask());
+  await leaveLostSave(opened, () => undefined);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(opened.sources().at(-1)).toBe("A");
+  expect([opened.shown(), opened.isSaved()]).toMatchObject([{ mine: "A", isConflict: false }, true]);
 });
 
 test("a field taken back is as somebody saved it meanwhile, and nothing is sent", async () => {

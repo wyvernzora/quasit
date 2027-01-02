@@ -24,7 +24,10 @@ function saveTo(server: DraftServer, request: SaveRequest) {
   const changed = request.edits.flatMap(edit => {
     const task = edit.op === "editTask" ? server.tasks.get(edit.taskId) : undefined;
     const source = "source" in edit ? edit.source : undefined;
-    return task ? [{ ...task, ...(source !== undefined && { source }), versionId: task.versionId + "+" }] : [];
+    if (!task || source === task.source) {
+      return task ? [task] : [];
+    }
+    return [{ ...task, ...(source !== undefined && { source }), versionId: task.versionId + "+" }];
   });
   server.put(...changed);
   const result = { draftId: server.heads.draftId, tasks: changed };

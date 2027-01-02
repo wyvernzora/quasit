@@ -54,7 +54,7 @@ function submit<Values>(edits: Edits<Values>): Edits<Values> {
   return { ...edits, sent: { generation, base: edits.original, values: structuredClone(values) } };
 }
 
-/** A save of `generation` is known to be applied: by its answer, or as the draft was read with what it sent. */
+/** A save of `generation` is known to be applied. */
 function settle<Values>(edits: Edits<Values>, generation: number, accepted: SavedDraft<Values>): Edits<Values> {
   const { sent, lost, current } = edits;
   if (![sent, ...lost].some(each => each?.generation === generation)) {

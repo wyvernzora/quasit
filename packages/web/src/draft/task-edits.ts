@@ -43,33 +43,30 @@ function isGoneNow(taskId: string, before: boolean) {
 export const isBeingSaved = ({ edits, isGone }: SessionState) =>
   edits.sent !== undefined || (!isGone && canAutosave(edits) && unsendable(edits.mine.values) === undefined);
 
-/** A draft that holds exactly what was sent is that save, and one with anything else ends the wait for it. */
-function withoutLost(edits: Edits<TaskValues>): Edits<TaskValues> {
-  const { lost, sent, original, current } = edits;
-  if (sent || lost.length === 0 || current.versionId === original.versionId) {
-    return edits;
-  }
-  const applied = lost.find(({ values }) => changedKeys(values, current.values).length === 0);
-  return applied
-    ? reduceEdits(edits, { type: "saved", generation: applied.generation, accepted: current })
-    : { ...edits, lost: [] };
-}
+/** The fields that were typed, and those that a save changed of which nobody knows what came. */
+export const typedKeys = ({ original, mine, lost }: Edits<TaskValues>) => [
+  ...new Set([
+    ...changedKeys(original.values, mine.values),
+    ...lost.flatMap(({ base, values }) => changedKeys(base.values, values)),
+  ]),
+];
 
 /**
- * The same with nothing to send or to choose where there is nothing: what was typed is as it was saved, or as it was
- * saved elsewhere meanwhile, or none of the fields was changed elsewhere, as by another name of the task.
+ * The same with nothing to send or to choose where there is nothing: each field that was typed is as the draft has it,
+ * or the draft has all fields as they were, as under another name of the task. While nobody knows what came of a save,
+ * the draft tells nothing until it changes, and whose change it then has is not guessed.
  */
 function withoutSame(edits: Edits<TaskValues>): Edits<TaskValues> {
-  const { original, mine, current, sent } = edits;
-  if (sent || !isDirty(edits)) {
+  const { original, mine, current, sent, lost } = edits;
+  const isMoved = original.versionId !== current.versionId;
+  if (sent || !isDirty(edits) || (lost.length > 0 && !isMoved)) {
     return edits;
   }
   const isOther = new Set(changedKeys(mine.values, current.values));
-  if (!changedKeys(original.values, mine.values).some(key => isOther.has(key))) {
-    return { ...resolveConflict(edits, current.values), lost: edits.lost };
+  if (!typedKeys(edits).some(key => isOther.has(key))) {
+    return resolveConflict(edits, current.values);
   }
-  const isMoved = original.versionId !== current.versionId;
-  return isMoved && changedKeys(original.values, current.values).length === 0
+  return isMoved && lost.length === 0 && changedKeys(original.values, current.values).length === 0
     ? { ...edits, original: current, refused: undefined }
     : edits;
 }
@@ -111,7 +108,7 @@ export function createEdits(task: SavedTask, heads: Heads, { save, notice }: Sav
   });
 
   function show(edits: Edits<TaskValues>, refusal?: string) {
-    const next = withoutSame(withoutLost(edits));
+    const next = withoutSame(edits);
     const isGone = isGoneNow(task.taskId, store.snapshot().isGone);
     const isRefused = isDirty(next) && next.refused === edits.refused;
     set({ edits: next, isGone, refusal: isRefused ? refusal : undefined });

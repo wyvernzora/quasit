@@ -6,7 +6,7 @@ import { draft } from "../saved/members.js";
 import { reduceEdits, sameHistory } from "./edits/reduce.js";
 import { canSubmit, type Edits, type Submission } from "./edits/state.js";
 import { endedOrUnknown, inTurn, isOutrun, saveToDraft } from "./save.js";
-import { isBeingSaved, savedOf, type TaskEdits } from "./task-edits.js";
+import { isBeingSaved, savedOf, type TaskEdits, typedKeys } from "./task-edits.js";
 import { chosenBy, linkedAnew, taskEdit, type TaskValues, unsendable } from "./task-values.js";
 import { writeFailure } from "./words.js";
 
@@ -50,10 +50,12 @@ async function send(taskId: string, edits: TaskEdits) {
   if (!sent || store.snapshot().isGone || unsendable(sent.values) !== undefined) {
     return;
   }
+  // A field typed back is sent too while a lost save may have changed it, so that the server tells which it was.
+  const changed = typedKeys(submitted);
   show(submitted);
   const { base, values } = sent;
   const settled = await saveToDraft("task/" + taskId, {
-    edits: [taskEdit(taskId, base.values, values)],
+    edits: [taskEdit(taskId, sent, changed)],
     versions: [{ taskId, versionId: base.versionId }],
     ...chosenBy(base.values.tools, values.tools, tasksNow()),
   });

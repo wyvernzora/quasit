@@ -4,6 +4,7 @@ import { FieldVersions } from "../task/fields/versions.js";
 import { type Edits, inConflict } from "./edits/state.js";
 import { NotKnown } from "./not-known.js";
 import { saveCommandOf, type Session } from "./session.js";
+import { typedKeys } from "./task-edits.js";
 import { changedKeys, fieldLabels, type TaskValues, toolJson } from "./task-values.js";
 
 const shownText = (values: TaskValues, key: keyof TaskValues) =>
@@ -53,10 +54,14 @@ const Gone = ({ session }: { readonly session: Session }) => (
 
 /** The versions of each field that was changed here and is another in the draft, and the choice between them. */
 function Conflict({ session }: { readonly session: Session }) {
+  const { edits } = session.snapshot();
   return (
     <section role="alert" aria-label="Changed elsewhere" className="flex flex-col gap-2.5">
       <p className="flex flex-wrap items-center gap-2.5 text-bad">
-        The task was changed elsewhere while it was edited here. Nothing is saved until you choose.
+        {edits.lost.length > 0
+          ? "The draft was changed since, by a save from here of which no answer came or by somebody else."
+          : "The task was changed elsewhere while it was edited here."}{" "}
+        Nothing is saved until you choose.
         <ConsoleButton
           small
           look="draft"
@@ -75,13 +80,14 @@ function Conflict({ session }: { readonly session: Session }) {
           Take the current one
         </ConsoleButton>
       </p>
-      {versionsOf(session.snapshot().edits)}
+      {versionsOf(edits)}
     </section>
   );
 }
 
-function versionsOf({ original, mine, current }: Edits<TaskValues>) {
-  const typed = changedKeys(original.values, mine.values);
+function versionsOf(edits: Edits<TaskValues>) {
+  const { original, mine, current } = edits;
+  const typed = typedKeys(edits);
   const moved = changedKeys(original.values, current.values).filter(key => !typed.includes(key));
   const inBoth = changedKeys(mine.values, current.values).filter(key => typed.includes(key));
   return (

@@ -32,7 +32,7 @@ export interface Edits<Values> {
   readonly settled: number;
   readonly mine: Typed<Values>;
   readonly sent: Submission<Values> | undefined;
-  /** What was sent and given up without a known end, until the draft is read with another version. */
+  /** What was sent and given up without a known end, until a later save or a choice ends it. */
   readonly lost: readonly Submission<Values>[];
   readonly current: SavedDraft<Values>;
   /** The generation that the server refused last. */

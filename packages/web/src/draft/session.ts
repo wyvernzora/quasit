@@ -7,8 +7,8 @@ import { workspace } from "../saved/workspace.js";
 import { resolveConflict } from "./edits/reduce.js";
 import { isDirty } from "./edits/state.js";
 import { createSaver } from "./saver.js";
-import { createEdits, type Heads, type SessionState, type TaskEdits } from "./task-edits.js";
-import { changedKeys, type TaskValues, withKeys } from "./task-values.js";
+import { createEdits, type Heads, type SessionState, type TaskEdits, typedKeys } from "./task-edits.js";
+import { type TaskValues, withKeys } from "./task-values.js";
 
 /** Another history than any, for a page drawn before the workspace was read. */
 const noHeads: Heads = {
@@ -47,9 +47,10 @@ function createSession(task: SavedTask, heads: Heads): Session {
       receive({ type: "edited", changes: { [key]: store.snapshot().edits.original.values[key] } });
     },
     keep: whose => {
-      const { original, mine, current } = store.snapshot().edits;
-      const merged = withKeys(current.values, mine.values, changedKeys(original.values, mine.values));
-      show(resolveConflict(store.snapshot().edits, whose === "mine" ? merged : current.values));
+      const { edits: typed } = store.snapshot();
+      const { mine, current } = typed;
+      const merged = withKeys(current.values, mine.values, typedKeys(typed));
+      show(resolveConflict(typed, whose === "mine" ? merged : current.values));
       saver.start();
     },
   };

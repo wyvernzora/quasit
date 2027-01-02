@@ -450,13 +450,14 @@ and of the page, with **Try again**, and what rests on it says that it is not re
 Whatever is typed on the page belongs to one session of edits of the task, `src/draft/session.ts`. It is
 saved a second after the typing pauses, one save at a time, and outlives the page until it is saved;
 closing the browser's page asks first. What the server refused stays, with why and **Try again**, and is
-sent again only then or after another edit. What is typed back to what is saved is not sent. If fields of
-the same task were changed elsewhere meanwhile, the page shows the versions of each field that was typed
-and is another there, and saves nothing until **Keep mine**, which keeps the fields changed here over the
-task as it is now, or **Take the current one**. If the task was deleted, the page says so and offers
-**Drop what was typed**. Where nobody knows what came of a save, or the server was restored meanwhile, a
-Draft that has exactly what was sent counts as that save. Another task saved elsewhere, another name of
-this one, or a publication, changes nothing that is typed.
+sent again only then or after another edit. What is typed back to what is saved is not sent, unless
+nobody knows what came of a save since. If fields of the same task were changed elsewhere meanwhile, the
+page shows the versions of each field that was typed and is another there, and saves nothing until
+**Keep mine**, which keeps the fields changed here over the task as it is now, or **Take the current
+one**. If the task was deleted, the page says so and offers **Drop what was typed**. After a save of
+which nobody knows what came, the page does not guess whose change the Draft then has: it asks, unless
+nothing differs. Another task saved elsewhere, another name of this one, or a publication, changes
+nothing that is typed.
 
 - **Overview** has three columns. **Started by** lists the workflows, the failure settings and the
   tasks that start the task, with **New workflow** under them. **May call** has a box for each grant,
