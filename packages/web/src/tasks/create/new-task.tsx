@@ -1,6 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-
-import { ConsoleButton } from "../../controls/button.js";
+import { DialogButton } from "../../controls/dialog.js";
 import { Icon } from "../../controls/icon.js";
 import { Help } from "../../controls/panel.js";
 import { useSay } from "../../controls/toast.js";
@@ -20,55 +18,28 @@ const action = "create-task";
 /** Whether a task is being created, until it is known or given up what came of that. */
 const { store: creating, set: setCreating } = createStore(false);
 
-/** Whether the dialog is open, which it is no more once the address is another. */
-function useOpen() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    // The list stays mounted under a task's page, where an open dialog would be unseen and still take every click.
-    const close = () => {
-      setOpen(false);
-    };
-    addEventListener("hashchange", close);
-    return () => {
-      removeEventListener("hashchange", close);
-    };
-  }, []);
-  return [open, setOpen] as const;
-}
-
 /** The list's action that creates a task, at first in the set that the list is narrowed to, with its dialog. */
 export function NewTask({ setId, taken }: { readonly setId: string | null; readonly taken: Taken }) {
-  const [open, setOpen] = useOpen();
-  const button = useRef<HTMLButtonElement>(null);
   const onCreate = useCreate();
   const isCreating = creating.useSnapshot();
+  const dialog = (close: () => void) => (
+    <NewTaskDialog
+      {...{ setId, taken }}
+      waiting={isCreating && <Waiting />}
+      onCreate={(place, kind) => {
+        close();
+        void onCreate(place, kind);
+      }}
+      onClose={close}
+    />
+  );
   return (
     <>
       <NotKnown command={commandOf(action)} what="the task was created" />
-      <ConsoleButton
-        ref={button}
-        look="draft"
-        aria-haspopup="dialog"
-        onClick={() => {
-          setOpen(true);
-        }}
-      >
+      <DialogButton look="draft" dialog={dialog}>
         <Icon name="draft" />
         New task
-      </ConsoleButton>
-      {open && (
-        <NewTaskDialog
-          setId={setId}
-          taken={taken}
-          waiting={isCreating && <Waiting />}
-          onCreate={(place, kind) => void onCreate(place, kind)}
-          onClose={() => {
-            setOpen(false);
-            // Not every browser gave the button the focus when it was clicked, for the dialog to give back.
-            button.current?.focus();
-          }}
-        />
-      )}
+      </DialogButton>
     </>
   );
 }
