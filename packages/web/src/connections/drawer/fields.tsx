@@ -19,7 +19,7 @@ const secretLook = "disabled:border-disabled-border disabled:bg-disabled disable
 
 /**
  * The drawer's fields: the kind, the name, the URL, the secret, never shown again, its header and whose it is. The
- * secret is asked for as soon as the URL leads where it was not sent before.
+ * secret is asked for as soon as the URL leads where it was not sent before, or the account is another.
  */
 export function ConnectionFields({ form, onForm, errors: refused, opened }: Props) {
   const now = settings.useSnapshot().value;

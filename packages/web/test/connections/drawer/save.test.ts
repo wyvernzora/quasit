@@ -165,3 +165,13 @@ test.each([
   expect(server.sent).toHaveLength(error === undefined ? 1 : 0);
   expect(await saveConnection({ ...form, url }, mail)).toMatchObject({ isSaved: true });
 });
+
+test("the secret is asked for again for another account, and not while the account is left out", async () => {
+  const { server, saveConnection } = await opened({ connections: [mail] });
+  const save = (account: string) => saveConnection({ ...form, account, secret: "" }, mail);
+  expect(await save("you")).toEqual({
+    errors: { secret: "Type the secret again: it was given for another account." },
+  });
+  expect(await save("")).toEqual({ errors: { account: "Enter whose account the secret is of." } });
+  expect(server.sent).toEqual([]);
+});

@@ -41,7 +41,7 @@ export function addressError(text: string) {
 /** Nothing for a text that is no URL yet. */
 const placeOf = ({ address }: SecretUse) => URL.parse(address)?.origin;
 
-const movedText = "Type the secret again: it was given for another scheme, host or port.";
+const again = "Type the secret again: it was given for another ";
 
 interface Kept {
   /** What sends it, as it was opened and as the form makes it. */
@@ -57,19 +57,23 @@ const isSameUse = (one: SecretUse, other: SecretUse) =>
   placeOf(one) === placeOf(other);
 
 /**
- * Why the secret that `was` has cannot be kept: for its account it was never sent to where the form leads, and the
- * server takes that only with the secret.
+ * Why the secret that `was` has cannot be kept: it was never sent for that account to where the form leads, and the
+ * server takes that only with the secret. An account that is left out is a fault of its own.
  */
 export function movedError({ was, made, users }: Kept) {
-  if (!was.auth || placeOf(made) === undefined) {
+  if (!was.auth || !made.auth || placeOf(made) === undefined) {
     return undefined;
   }
-  const use = { ...made, auth: was.auth };
-  return [was, ...users].some(one => isSameUse(one, use)) ? undefined : movedText;
+  const { account } = made.auth;
+  const isSameAccount = account === was.auth.account;
+  if ((account === null && !isSameAccount) || [was, ...users].some(one => isSameUse(one, made))) {
+    return undefined;
+  }
+  return again + (isSameAccount ? "scheme, host or port." : "account.");
 }
 
 /** The errors with why the secret has to be typed again at its field, for as long as that is so and no longer. */
 export function withMoved({ secret: refused, ...others }: FieldErrors, moved: string | undefined): FieldErrors {
-  const secret = moved ?? (refused === movedText ? undefined : refused);
+  const secret = moved ?? (refused?.startsWith(again) ? undefined : refused);
   return secret === undefined ? others : { ...others, secret };
 }
