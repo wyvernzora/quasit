@@ -10,6 +10,7 @@ import { NotKnown } from "../change/not-known.js";
 import { CannotRun } from "../live/cannot-run.js";
 import { type LiveTasks, type LiveWorkflow, producerWords, taskName } from "../live/entries.js";
 import type { NewestRun } from "../live/newest.js";
+import { NextRun } from "../live/next-run.js";
 import { runAction, RunOnceButton } from "../live/run-once.js";
 import { switchAction } from "../live/switch.js";
 
@@ -71,6 +72,7 @@ function WorkflowRow({ workflow, tasks, ...given }: Omit<TableProps, "workflows"
       </Cell>
       <Cell>
         <TriggerText words={producerWords(producer, tasks)} />
+        <NextRun workflow={workflow} />
       </Cell>
       <Cell>
         <LastRun run={newest(workflowId)} now={Date.now()} />

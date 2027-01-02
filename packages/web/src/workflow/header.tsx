@@ -4,6 +4,7 @@ import { PageHeader } from "../controls/page-header.js";
 import { Unsettled, WorkflowSwitch } from "../workflows/list/table.js";
 import { CannotRunNote } from "../workflows/live/cannot-run.js";
 import type { LiveWorkflow } from "../workflows/live/entries.js";
+import { NextRun } from "../workflows/live/next-run.js";
 import { RunOnceButton } from "../workflows/live/run-once.js";
 import { StandingUnread } from "../workflows/live/standing.js";
 import { useSwitch } from "../workflows/live/switch.js";
@@ -14,7 +15,7 @@ import { SourceChoice } from "./source-choice.js";
 export const workflowCrumbs = (last: string) => [{ label: "Workflows", href: "#workflows" }, { label: last }];
 
 /**
- * The top of a workflow's page: its name, its switch and a button that runs it once now. Its state goes under it, with
+ * The top of a workflow's page: its name, its switch, a button that runs it once now and when it runs next. Its state goes under it, with
  * why it cannot run, and where its source goes on if that has changed.
  */
 export function WorkflowHeader({ workflow }: { readonly workflow: LiveWorkflow }) {
@@ -28,7 +29,9 @@ export function WorkflowHeader({ workflow }: { readonly workflow: LiveWorkflow }
         titleRef={heading}
         chips={<WorkflowSwitch workflow={workflow} onSwitch={toggle} />}
         actions={<RunOnceButton workflow={workflow} />}
-      />
+      >
+        <NextRun workflow={workflow} />
+      </PageHeader>
       <Unsettled workflow={workflow} isAsked={askedId !== undefined} />
       {question}
       <StandingUnread what="The state of the workflow" />

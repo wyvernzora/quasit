@@ -1,5 +1,5 @@
 import { count } from "../runs/metrics.js";
-import { startedText } from "../runs/words.js";
+import { dayStart, startedText } from "../runs/words.js";
 
 /** The units the design writes an interval in, largest first: its id, its name in the unit select, and its seconds. */
 export const units = [
@@ -30,6 +30,17 @@ export const everyText = (seconds: number) => {
 
 /** When a workflow's newest run started, as the list says it: the time alone for a run of today, else with its day. */
 export const lastRunText = (at: number, now: number) => startedText(at, now).replace(/^Today /, "");
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const date = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+/** When a schedule comes due, in the browser's time zone: "09:15" today, "tomorrow 07:00", "Mon 4 Jan 2027 07:00". */
+export function nextText(at: number, now: number) {
+  const days = Math.round((dayStart(at) - dayStart(now)) / 86_400_000);
+  const year = new Date(at).getFullYear();
+  const day = date.format(at) + (year === new Date(now).getFullYear() ? "" : " " + String(year));
+  return ((["", "tomorrow"][days] ?? day) + " " + clock.format(at)).trimStart();
+}
 
 /** A trigger in words: what a poll does in a sentence, or a schedule's expression and its zone, UTC when it names none. */
 export type TriggerWords = { readonly text: string } | { readonly cron: string; readonly zone: string };

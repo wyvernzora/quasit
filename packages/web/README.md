@@ -358,7 +358,9 @@ seconds while the screen is shown.
 Under the name of a workflow that is on and that something blocks stands **Cannot run** with the first
 reason. Its page has all reasons, each once and with a link to where it is repaired: the connection or the task
 at fault, or else its **Configuration**. The page of one that is switched off says **Cannot be switched on** in
-its place. What is `closed` opens by itself and is no reason. This goes by the same read and has the same
+its place. What is `closed` opens by itself and is no reason. Under what starts a workflow on a schedule, and
+under its name on its page, stands when that is next, in the browser's time zone: "Next: 13:00" today, "Next:
+Mon 4 Jan 07:00" later. It is not there while the workflow cannot run or is switched off. This goes by the same read and has the same
 words as the [notifications](#notifications), and the [draft's review](#draft-review) has these words too. When
 that read fails, both screens say so with **Try again**.
 

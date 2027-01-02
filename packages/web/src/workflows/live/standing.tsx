@@ -11,15 +11,24 @@ import type { LiveWorkflow } from "./entries.js";
 interface Standing {
   /** Why it cannot be started or polled, or none of that as far as is known. */
   readonly reasons: readonly Reason[];
+  /** When its schedule starts it next, if it does. */
+  readonly nextAt?: number | undefined;
 }
 
-const standingOf = (state: SavedWorkflowState): Standing => ({ reasons: reasonsFor(state, liveName) });
+/** The next time that starts something. The states can be a minute old, so some of their times can be over. */
+export const nextAtOf = ({ enabled, isReady, schedule }: SavedWorkflowState, now: number) =>
+  enabled && isReady
+    ? schedule?.next.find(({ at, suppressedBy }) => at > now && suppressedBy === undefined)?.at
+    : undefined;
 
 /** How a live workflow stands, as the server told last. */
-export function useStanding({ workflowId }: LiveWorkflow): Standing {
+export function useStanding({ workflowId, enabled }: LiveWorkflow): Standing {
   const { value } = workflowStates.useSnapshot();
   const state = value?.workflows.find(one => one.workflowId === workflowId);
-  return state ? standingOf(state) : { reasons: [] };
+  if (!state) {
+    return { reasons: [] };
+  }
+  return { reasons: reasonsFor(state, liveName), nextAt: enabled ? nextAtOf(state, Date.now()) : undefined };
 }
 
 /** That it is not known how workflows stand, unless the page says already that the server could not be asked. */
