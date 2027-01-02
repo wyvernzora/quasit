@@ -104,7 +104,7 @@ export async function openDurableRuns(options: OpeningOptions): Promise<DurableR
 }
 
 async function holdOrLaunch(settings: RunsSettings, executing: Pick<OpeningOptions, "body" | "log" | "occupying">) {
-  const database = await openDatabase(settings);
+  const database = await openDatabase(settings, executing.log);
   const prepared = await prepareLaunch(database, settings, executing.occupying).catch(async (error: unknown) => {
     await database.close();
     throw error;

@@ -6,6 +6,7 @@ import { GlobalLogger } from "@dbos-inc/dbos-sdk/internal/telemetry/logs";
 
 import type { Queryable } from "../../store/queryable.js";
 import { applicationName, type LibrarySettings } from "../library.js";
+import { type LibraryLog, libraryLogger } from "../library-log.js";
 
 export interface RunsDatabase {
   readonly client: DBOSClient;
@@ -16,11 +17,11 @@ export interface RunsDatabase {
 }
 
 /** Reach the library's database without launching the library: nothing is recovered, taken off the queue or executed. */
-export async function openDatabase({
-  url,
-  sessions,
-}: Pick<LibrarySettings, "url" | "sessions">): Promise<RunsDatabase> {
-  const logger = new GlobalLogger(undefined, { logLevel: "warn" });
+export async function openDatabase(
+  { url, sessions }: Pick<LibrarySettings, "url" | "sessions">,
+  log?: LibraryLog,
+): Promise<RunsDatabase> {
+  const logger = new GlobalLogger(undefined, { logger: libraryLogger(log) });
   const database = createSystemDatabase({
     systemDatabaseUrl: url,
     sysDbPoolSize: sessions,

@@ -14,7 +14,7 @@ import { createTask } from "../support/durable/saves.js";
 import { fakeKey } from "../support/fake-key.js";
 import { senderTo, there } from "../support/saved/api.js";
 import { published, saved, started } from "../support/saved/commands.js";
-import { endLockSession, ownDatabase } from "../support/server/saved.js";
+import { endLockSession, endOtherSessions, ownDatabase } from "../support/server/saved.js";
 
 import { main, serveProcess } from "./process.js";
 
@@ -114,6 +114,20 @@ it("ends when the lock of its database is lost, without any signal", async () =>
     { level: "error", msg: "database lost" },
     { level: "error", msg: "shutdown failed", error: "The database was lost" },
   ]);
+});
+
+it("logs the loss of its other connections as lines without the text of the error", async () => {
+  const { url, db } = await ownDatabase();
+  const server = served(url);
+  await server.next("ready", startMs);
+  const warned = server.next("library warning", startMs);
+  expect((await db.query(endOtherSessions)).rowCount).toBeGreaterThan(0);
+  await warned.catch(() => undefined);
+  server.child.kill("SIGTERM");
+  expect(await server.exit(startMs)).toBe(0);
+  expect(server.output.stderr).toBe("");
+  const told = server.lines.filter(({ msg }) => msg === "library warning");
+  expect(new Set(told.flatMap(Object.keys))).toEqual(new Set(["level", "msg"]));
 });
 
 it("ends only once a reader that is behind has the last line", async () => {

@@ -28,7 +28,7 @@ interface Launching {
 export async function launchRuns(launching: Launching): Promise<DurableRuns> {
   const { body, log, occupying, settings } = launching;
   const hosting = hostRuns(body, () => releasing?.look());
-  await launchLibrary(settings);
+  await launchLibrary(settings, log);
   const releasing = occupying?.keepReleasing({ isUnderWay: hosting.attempts.isUnderWay, log });
   try {
     return hostedRuns(launching, hosting, releasing);
@@ -68,8 +68,8 @@ function hostedRuns(
   hosting: ReturnType<typeof hostRuns>,
   releasing: ReturnType<Occupying["keepReleasing"]> | undefined,
 ): DurableRuns {
-  const { settings, launch, release } = launching;
-  const clear = () => clearLaunch(settings, launch);
+  const { settings, launch, log, release } = launching;
+  const clear = () => clearLaunch(settings, launch, log);
   const endProbation = onProbation(settings.clock, clear);
   // Before any run may begin.
   const stopDeciding = decideRequests(hosting.attempts, launching, releasing?.look);

@@ -5,6 +5,7 @@ import { Client, type ClientConfig, Pool } from "pg";
 
 import { type TrackedSockets, trackedSockets } from "../../store/open/sockets.js";
 import type { Queryable } from "../../store/queryable.js";
+import { type LibraryLog, libraryLogger } from "../library-log.js";
 import { applicationName } from "../library.js";
 import type { RunLibrary } from "../records.js";
 
@@ -22,6 +23,7 @@ export interface SealedReadsOptions {
    * Keep it above the statement timeout, so that a server that still answers ends the statement itself.
    */
   readonly watchdogMs?: number;
+  readonly log?: LibraryLog;
 }
 
 export interface SealedReads extends Pick<RunLibrary, "listWorkflows"> {
@@ -73,6 +75,7 @@ export async function openSealedReads(options: SealedReadsOptions): Promise<Seal
       systemDatabaseUrl: options.url,
       systemDatabasePool: pool,
       applicationName,
+      logger: libraryLogger(options.log),
     });
     return {
       listWorkflows: input => runWithAbortableDbRetries(neverRepeat, () => client.listWorkflows(input)),

@@ -38,6 +38,12 @@ export const endLockSession = `SELECT pg_terminate_backend(pid) FROM pg_locks
   WHERE locktype = 'advisory' AND (classid::bigint << 32 | objid::bigint) = 124748960065908
     AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
 
+/** End every session of this database but that one and the one that asks. */
+export const endOtherSessions = `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+  WHERE datname = current_database() AND pid <> pg_backend_pid() AND pid NOT IN (
+    SELECT pid FROM pg_locks WHERE locktype = 'advisory'
+      AND (classid::bigint << 32 | objid::bigint) = 124748960065908)`;
+
 /** An inference driver that is asked for nothing but its limit and its close. */
 export const quietInference = () => ({
   versions: [1],
@@ -46,13 +52,15 @@ export const quietInference = () => ({
   setMaxSessions: vi.fn<(maxSessions?: number) => void>(),
 });
 
-/** What a server is opened with, and what its log has by now. */
+const ofLibrary = new Set<unknown>(["library warning", "library error"]);
+
+/** What a server is opened with, and what its log has by now, but for the lines of the library: when it warns is its own. */
 export function configured(url: string, given: Partial<SavedServerConfig> = {}) {
   const log: Line[] = [];
   const config: SavedServerConfig = {
     ...{ url, receiptKey: fakeKey(7), secretKey: fakeKey(9), graceMs: 20_000 },
     runKeys: { current: "fake", keys: { fake: fakeKey(1) } },
-    log: entry => log.push(entry),
+    log: entry => ofLibrary.has(entry.msg) || log.push(entry),
     inference: () => Promise.resolve(quietInference()),
     ...given,
   };

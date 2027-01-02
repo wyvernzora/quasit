@@ -89,9 +89,11 @@ export async function openStored(opening: Opening) {
     config.log({ level: "error", msg: "database lost" });
     given.onLost?.();
   });
-  const sessions = await part(opening, "sessions", "The sessions could not be opened", () => openSessions(given.url));
+  const sessions = await part(opening, "sessions", "The sessions could not be opened", () =>
+    openSessions(given.url, config.log),
+  );
   const sealed = await part(opening, "sealed", "The reads of sealed records could not be opened", () =>
-    openSealedReads({ url: given.url, sessions: sealedSessions }),
+    openSealedReads({ url: given.url, sessions: sealedSessions, log: config.log }),
   );
   const { installationId } = await stage("The installation could not be opened", () => storedInstallation(stores));
   const { decide } = stores;

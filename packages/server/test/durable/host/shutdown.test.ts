@@ -53,7 +53,8 @@ it("a close while the sources of a run are asked leaves the run to the next laun
   expect(await outline(database, run.id)).toEqual([]);
   expect(await server.ask("leases")).toEqual({ acquired: 1, released: 1 });
   expect(await server.ask("events")).toEqual([]);
-  expect(server.output()).not.toContain('"level"');
+  // But for the library, which warns that it closes while a run goes on.
+  expect(server.output()).not.toMatch(/"level"(?!:"warn","msg":"library warning")/);
   await server.kill();
   desk.release("list");
   const next = await hostedProcess(database, { connections });

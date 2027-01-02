@@ -6,6 +6,8 @@ import { DBOSExecutor } from "@dbos-inc/dbos-sdk/internal/dbos-executor";
 import { DBOSJSON, deserializeValue, reviveResError } from "@dbos-inc/dbos-sdk/internal/serialization";
 import { globalParams } from "@dbos-inc/dbos-sdk/internal/utils";
 
+import { type LibraryLog, libraryLogger } from "./library-log.js";
+
 /**
  * What an unfinished run can be replayed by. Only a process of the epoch a run was started in executes it, so change
  * this when a change to the engine would replay one differently.
@@ -56,7 +58,10 @@ export const defaults = {
 export type LibrarySettings = Required<LibraryOptions>;
 
 /** Local execution only: no Conductor key, enterprise feature or export is configured. */
-export function libraryConfig({ url, epoch, queues, sessions, queryTimeoutMs }: Omit<LibrarySettings, "concurrency">) {
+export function libraryConfig(
+  { url, epoch, queues, sessions, queryTimeoutMs }: Omit<LibrarySettings, "concurrency">,
+  log?: LibraryLog,
+) {
   return {
     name: applicationName,
     applicationVersion: epoch,
@@ -68,13 +73,13 @@ export function libraryConfig({ url, epoch, queues, sessions, queryTimeoutMs }: 
     listenQueues: [...queues],
     maxConcurrentQueueDispatches: 1,
     enableOTLP: false,
-    logLevel: "warn",
+    logger: libraryLogger(log),
   } satisfies DBOSConfig;
 }
 
 /** Launch the library, which begins recovery and dispatch before this returns. What a failed launch opened is closed. */
-export async function launchLibrary(settings: LibrarySettings) {
-  DBOS.setConfig(libraryConfig(settings));
+export async function launchLibrary(settings: LibrarySettings, log?: LibraryLog) {
+  DBOS.setConfig(libraryConfig(settings, log));
   runQueueSetup.settings = settings;
   try {
     await DBOS.launch();

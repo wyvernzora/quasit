@@ -1,4 +1,5 @@
 import type { LibrarySettings } from "../library.js";
+import type { LibraryLog } from "../library-log.js";
 
 import { openDatabase, type RunsDatabase } from "./database.js";
 
@@ -88,8 +89,8 @@ export async function markLaunch({ pool }: RunsDatabase, beganAt: number) {
 }
 
 /** Remove the marks of this launch and of those before it, over sessions of its own: the library may be shut down. */
-export async function clearLaunch(settings: LibrarySettings, launch: string) {
-  const database = await openDatabase(settings);
+export async function clearLaunch(settings: LibrarySettings, launch: string, log?: LibraryLog) {
+  const database = await openDatabase(settings, log);
   try {
     await database.pool.query("DELETE FROM quasit_durable_launches WHERE launch <= $1", [launch]);
   } finally {

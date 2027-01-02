@@ -1,5 +1,6 @@
 import { codes, QuasitError } from "@quasit/core";
 
+import type { LibraryLog } from "../../durable/library-log.js";
 import { openDatabase } from "../../durable/start-up/database.js";
 import { emptySettingsDigest } from "../../saved/activate/settings/form.js";
 import { membershipDigest } from "../../saved/save/membership.js";
@@ -12,8 +13,8 @@ import { applySavedTables } from "../../store/saved/tables.js";
 const librarySessions = 4;
 
 /** What reaches the database beside the stores. None of it holds the lock. */
-export async function openSessions(url: string) {
-  const library = await openDatabase({ url, sessions: librarySessions });
+export async function openSessions(url: string, log: LibraryLog) {
+  const library = await openDatabase({ url, sessions: librarySessions }, log);
   const reads = limitedPool(url);
   const changes = limitedPool(url);
   return {

@@ -250,10 +250,13 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   or an uncaught exception, so a stray one ends the process without a log line of the server's own
   form and cuts off the runs under way. A fix would log it and close in order, from
   `packages/server/src/serve/command.ts`.
-- **The durable run library leaves three gaps.** In `packages/server/src/durable/`, `start` and `result`
-  find a run by its ID alone, also one of another application in the same database; `close` waits
-  without limit for a query under way; and the library writes its warnings as plain text, not as JSON
-  lines.
+- **The durable run library leaves two gaps.** In `packages/server/src/durable/`, `start` and `result`
+  find a run by its ID alone, also one of another application in the same database; and `close` waits
+  without limit for a query under way.
+- **A run that fails before its tasks begin can have no error line.** If the database fails in an
+  unusual way while the run asks whether it was cancelled, as by its statement timeout
+  (`packages/server/src/durable/workflow.ts`), the run ends as `internal`. The log has only the line of
+  its end, as for a task that threw. A fix would write the line of a failed preparation there.
 - **A durable run whose discovery ran out of time can end as `internal`.** If the discovery of a run's
   sources fails by its timeout and the run's own end is not stored before a close cuts it off, the run
   stays pending, and the next launch finds a failed first step and ends the run as `internal`, not as
@@ -351,13 +354,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   may still commit as a success then, however late the source ends and also once the server closes. That
   is meant, since a run ends once it holds nothing any more, and bites only a source without a time of
   its own. A fix would end the connection of such a source by force.
-- **The library logs the text of a database error when it tries a query again.** The DBOS SDK writes
-  `Database connection failed:` with the message of the error to its own logger, at the level of a
-  warning, each time it repeats one of its queries (`retriablePostgresException` in its
-  `system_database.js`). The server's own lines keep that text out, since it can name the host, the
-  user, the database or a statement. It bites whenever the database is away or a deadlock is met while a
-  durable run is hosted. A fix would give the library a logger that drops the text, or keep its level
-  above warnings.
 - **A durable run can say more than once that it waits for the check of its owner.** A read that
   keeps failing checks the run after each pause, and each of those checks counts its own failures
   (`refuseStopped` in `packages/server/src/durable/patient-read.ts`). When the checks fail long

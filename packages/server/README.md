@@ -750,6 +750,8 @@ Besides the lines that the sections of its parts name, the log has these:
 | `signed out`               | The credential of the `provider` was removed, or there was none. Nobody is named.              |
 | `sign-in ended`            | A sign-in to the `provider` came to nothing, for one of its fixed words as the `reason`.       |
 | `database lost`            | The lock is gone.                                                                              |
+| `library warning`          | The library of the runs warns, most often of a lost connection. Its words are left out.        |
+| `library error`            | It tells an error, with its `code` if it has one. How a run ended is not among these.          |
 
 The tools that a connection last told are kept in memory. While its server cannot be asked, a check goes by them, and
 without them it finds the tools `unknown`.

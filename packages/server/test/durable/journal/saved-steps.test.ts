@@ -133,6 +133,5 @@ it("another failure of the read of the saved steps ends the run at once", async 
   await expect(server.ask("result", "one")).rejects.toThrow("internal");
   const cause = { code: "evaluation_failed", reason: "an unexpected error, such as one of the database" };
   const line = JSON.stringify({ level: "error", msg: "run not evaluated", runId: "one", ...cause });
-  // The library then writes the failure that it stored.
-  expect(server.output()).toMatch(new RegExp(`^${line}\\s+internal\\s+SafeFailure: internal\\s*$`));
+  expect(server.output().trim()).toBe(line);
 });

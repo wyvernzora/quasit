@@ -30,10 +30,17 @@ function socketsTo(url: string) {
   return () => connect.mock.contexts.filter((_, i) => (connect.mock.calls[i] as unknown[])[0] === port) as Socket[];
 }
 
-/** A peer that takes every connection, says `greeting` to whoever speaks first, and never closes. */
-async function openPeer(greeting = "") {
+/** A peer that takes every connection, says `greeting` to whoever speaks first, and does no more but `then`. */
+async function openPeer(greeting = "", then: (socket: Socket) => void = () => undefined) {
   const server = createServer({ allowHalfOpen: true }, socket => {
-    socket.on("error", () => undefined).once("data", () => socket.write(greeting));
+    socket
+      .on("error", () => undefined)
+      .once("data", () => {
+        socket.write(greeting);
+        socket.once("data", () => {
+          then(socket);
+        });
+      });
     onTestFinished(() => void socket.destroy());
   });
   server.listen(0, "127.0.0.1");
@@ -242,6 +249,14 @@ withPostgres("reads of sealed arguments on sessions of their own", (url, databas
     const reopened = await openRelay(url(), Number(new URL(relay.url).port));
     onTestFinished(() => reopened.close());
     expect(await read(run)).toEqual({ sealed });
+  });
+
+  it("has the library tell the log that it was given of a session that is lost as it opens", async () => {
+    const letsIn = message("R", "", "", "", "") + "Z\0\0\0\u0005I";
+    const losing = await openPeer(letsIn, socket => socket.destroy());
+    const log = vi.fn();
+    await expect(open({ url: losing, log }).opening).rejects.toThrow("Connection terminated unexpectedly");
+    expect(log.mock.calls).toEqual([[{ level: "warn", msg: "library warning" }]]);
   });
 
   it("gives up connecting to a peer that takes the connection and says nothing", async () => {

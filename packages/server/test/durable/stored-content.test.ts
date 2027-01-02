@@ -28,8 +28,8 @@ async function traces(workflow: typeof sealedRun, carrier: typeof sealed, databa
 durableTest("a run leaves what it handled in none of the library's tables and logs", async ({ durable }) => {
   const { id, text, log, columns } = await traces(sealedRun, sealed, durable.database);
   expect(columns).toEqual([]);
-  // The library did log the failure.
-  expect(log).toContain("internal");
+  // The failure here is of a second copy of our class, so that the library logs it. Of its own copy a server says nothing.
+  expect(log).toContain("library error");
   expect(log).not.toContain(text);
 
   const [stored] = (await DBOS.getWorkflowStatus(id))?.input ?? [];
@@ -70,13 +70,13 @@ durableTest("an evaluated run leaves neither its values nor its messages in any 
   // The messages of a failed call and of a failed task.
   expect(await columnsHolding("Tool failed", durable.database)).toEqual([]);
   expect(await columnsHolding("Task failed", durable.database)).toEqual([]);
-  for (const code of ["tool", "record_outside_run", '"code":"record_too_large"']) {
+  for (const code of ["record_outside_run", '"code":"record_too_large"']) {
     expect(log).toContain(code);
   }
   expect(log).not.toContain(text);
 });
 
-durableTest("the same run in the clear leaves it in each of them", async ({ durable }) => {
+durableTest("the same run in the clear leaves it in each of the tables, but not in the log", async ({ durable }) => {
   const { text, log, columns } = await traces(clearRun, inTheClear, durable.database);
   expect(columns).toEqual([
     "operation_outputs.error",
@@ -85,5 +85,6 @@ durableTest("the same run in the clear leaves it in each of them", async ({ dura
     "workflow_input.inputs",
     "workflow_output.error",
   ]);
-  expect(log).toContain(text);
+  expect(log).toContain("library error");
+  expect(log).not.toContain(text);
 });
