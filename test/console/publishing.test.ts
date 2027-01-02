@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 
 import { buttonTag, markup, textOf } from "../../packages/web/test/support/markup.js";
-import { changed } from "../../packages/server/test/support/saved/commands.js";
+import { changed, published, saved } from "../../packages/server/test/support/saved/commands.js";
 
 import { openedConsole } from "./opened-console.js";
 
@@ -105,5 +105,75 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
     "Publish refused Something that this review rests on was saved again since it was opened. Review again",
   );
   expect(workspace.snapshot().value?.heads.codeSeq).toBe("1");
+  close();
+}, 120_000);
+
+test("a stored case with a fault is removed in the review, and the draft can be published then", async () => {
+  vi.stubGlobal("location", { hash: "#draft" });
+  const { via } = await openedConsole();
+  const task = { ...routeOver(""), tools: [] };
+  const { taskId } = task;
+  const [created = expect.fail("No task")] = (await saved(via, [task])).tasks;
+  await published(via);
+  const { draft, header, openReviewNow, publish, review, showReview, close } = await page();
+  const { brokenCases, removeCases } = await import("../../packages/web/src/review/broken-cases/remove.js");
+  const { reviewDraft } = await import("../../packages/web/src/review/opened/follow.js");
+  const say = vi.fn<(text: string) => void>();
+  const shown = { message: "Cases", tasks: 1, workflows: [], say };
+  const caseNames = () => draft.snapshot().value?.cases.map(({ name }) => name);
+
+  await saved(via, [{ op: "createCase", taskId, name: "fine", inputText: "{}" }], [created]);
+  await showReview();
+  await waitFor(() => {
+    expect(header()).toContain("Draft 1 changed task");
+  });
+  expect(textOf(review())).toContain("route 1 case");
+  await publish(shown);
+  expect(say).toHaveBeenLastCalledWith("Published version 2: 1 task. It is the live version now.", "draft");
+
+  await saved(
+    via,
+    [
+      { op: "editTask", taskId, description: "Routes all" },
+      { op: "createCase", taskId, name: "broken", inputText: "[]" },
+    ],
+    [created],
+  );
+  await reviewDraft();
+  await waitFor(() => {
+    expect(caseNames()).toContain("broken");
+  });
+  const button = () => buttonTag(review(), "Remove these saved test cases…");
+  const broken = () => brokenCases(openReviewNow() ?? expect.fail("No review is open"), draft.snapshot().value);
+  expect(textOf(review())).toContain("Error: case broken of route, input This JSON is not an object");
+  expect(buttonTag(review(), "Publish")).toContain('disabled=""');
+  expect(button()).toBeDefined();
+  const seen = broken();
+  expect(seen.map(({ name }) => name)).toEqual(["broken"]);
+
+  // The server would take the removal, as neither the case nor its task is another one.
+  await saved(via, [{ ...routeOver(""), name: "other", tools: [] }]);
+  expect(await removeCases(seen)).toBe(
+    "Something was changed meanwhile or could not be read, so nothing was removed. Review the draft again.",
+  );
+  await waitFor(() => {
+    expect(button()).toBeUndefined();
+  });
+  expect(caseNames()).toContain("broken");
+
+  await reviewDraft();
+  await waitFor(() => {
+    expect(button()).toBeDefined();
+  });
+  expect(await removeCases(broken())).toBeUndefined();
+  await waitFor(() => {
+    expect(buttonTag(review(), "Publish")).not.toContain('disabled=""');
+  });
+  expect(textOf(review())).toContain("Check passed");
+  await publish(shown);
+  expect(say).toHaveBeenLastCalledWith("Published version 3: 1 task. It is the live version now.", "draft");
+  await waitFor(() => {
+    expect(caseNames()).toEqual(["fine"]);
+  });
   close();
 }, 120_000);

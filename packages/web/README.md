@@ -161,7 +161,10 @@ The left column has these panels:
   for each, for each task that cannot be used and for each workflow that could not start any more,
   with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
   5 and 10 seconds, and then the panel says so with **Check again**; it is never told as a check that
-  failed. The review is opened with no cases to run.
+  failed. The review is opened with no cases to run. Where the check finds a fault in saved test cases,
+  **Remove these saved test cases…** asks and then removes these from the draft, at most 200 in one request.
+  If the review does not hold any more or the draft is another one by then, it removes nothing and says
+  so. No other screen has cases. The draft is reviewed again after that.
 
 In the right column **To accept** has a box for each tool that the server could not ask for, with what
 its use was checked against instead. A box is ticked once the server has the acceptance, and stays so.

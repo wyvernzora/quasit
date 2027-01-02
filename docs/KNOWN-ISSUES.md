@@ -2249,8 +2249,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   can rename it meanwhile. Nothing is sent by that name. A fix would take the name from the Draft first.
 - **The focus is lost after Ask again or Leave it.** The two buttons go with the line that says that it
   is not known whether something was carried out (`packages/web/src/run/commands-view.tsx`), and the
-  next key press begins at the top of the page. A fix would put the focus where the other screens put it
-  when a button goes.
+  next key press begins at the top of the page. The same happens in the review when saved test cases are
+  not removed since something was changed meanwhile, or when the draft changes while the question stands
+  (`packages/web/src/review/broken-cases/button.tsx`). A fix would put the focus where the other screens
+  put it when a button goes.
 - **Two things with one name look alike in the console.** What is picked is used by its ID, but its text
   is its name alone. Two tasks have one name once a version is live again that has an earlier task of
   that name; the task that a workflow starts, the filter of the runs, the tools to grant and the rows of

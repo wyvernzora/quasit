@@ -3,6 +3,7 @@ import { Icon } from "../controls/icon.js";
 import { Help, Panel, PanelTitle } from "../controls/panel.js";
 import { Reading } from "../controls/read-failure.js";
 
+import { RemoveBrokenCases } from "./broken-cases/button.js";
 import { blockerLines, checkTitle } from "./check-words.js";
 import { fromTitle } from "./flight/use-focus.js";
 import type { Names } from "./names.js";
@@ -30,6 +31,7 @@ export function CheckPanel({ open, changed, names }: Props) {
     <Panel role="region" aria-label="Check">
       <PanelTitle>Check</PanelTitle>
       {examined && checkResult(examined, changed, names)}
+      <RemoveBrokenCases {...{ open, names }} />
       {stage === "asking" && <Help role="status">Checking the changes…</Help>}
       {stage === "failed" && <Reading what="The check" error={lookError} onRetry={fromTitle(look)} />}
       {stage === "late" && <span role="status">The server is busy, and has not ended the check yet.</span>}
