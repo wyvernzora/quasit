@@ -19,7 +19,7 @@ import { decisions } from "../../support/durable/decisions.js";
 import { fenced } from "../../support/durable/fence.js";
 import { completed, principal as actor } from "../../support/durable/saves.js";
 import { carriedOut, queuedArgument } from "../../support/saved/carried-out.js";
-import { mail } from "../../support/saved/operations.js";
+import { mail, token } from "../../support/saved/operations.js";
 import { id, version } from "../../support/saved/saving.js";
 import { startingWorkspace, type StartingWorkspace, storeId } from "../../support/saved/starting.js";
 import { provenTest } from "../../support/saved/test-starts.js";
@@ -57,7 +57,7 @@ async function changeAll(workspace: StartingWorkspace) {
   ];
   const moved = { name: "post", address: "https://other.example.test/", tools: "all" };
   const off = { op: "switchWorkflow", workflowId, enabled: false };
-  await installing(off, { ...mail, connectionId: mailId, ...moved });
+  await installing(off, { ...mail, connectionId: mailId, ...moved }, token);
   offer(mailId, "post");
   const { result } = completed(await save({ versions: [original("echo"), original("round"), cases.answered], edits }));
   await publish(await proven(undefined, result.draftId));

@@ -156,7 +156,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
     expect(await change([{ ...mail, connectionId: mailId, tools: [] }])).toMatchObject(broken("no_grant"));
     expect(await change([{ op: "deleteSecret", name: "token" }])).toMatchObject(broken("missing_secret"));
     // The new destination is asked nothing, since nobody has allowed it yet.
-    expect(await change([away])).toMatchObject(broken("unverified_task"));
+    expect(await change([away, token])).toMatchObject(broken("unverified_task"));
     expect((await pool.query("SELECT FROM quasit_activation WHERE cause = 'operation'")).rowCount).toBe(2);
     completed(await change([switched(n, false)]));
     asked.mockClear();
@@ -254,10 +254,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
     const elsewhere = { ...mail, connectionId: mailId, address: "https://elsewhere.example.test/" };
     for (const changes of [
       [elsewhere, { ...token, value: "second value" }],
-      [
-        { op: "removeConnection", connectionId: mailId },
-        { ...elsewhere, connectionId: undefined, tools: [] },
-      ],
+      [{ op: "removeConnection", connectionId: mailId }, { ...elsewhere, connectionId: undefined, tools: [] }, token],
     ]) {
       const outcome = await change(changes, "restrict");
       expect(outcome).toMatchObject({ state: "rejected" });

@@ -83,3 +83,30 @@ test.each<[string, readonly OperationChange[], string[]]>([
   const applied = apply(changes, { held: new Set(["token", "left"]) }) as AppliedChanges;
   expect(secretFaults(settings, applied).map(({ code }) => code)).toEqual(codes);
 });
+
+const moved = (address: string) => ({ ...setMail, connectionId: mailId, address });
+const elsewhere = "https://other.example.test/";
+
+test.each<[string, readonly OperationChange[], boolean]>([
+  ["another host", [moved(elsewhere)], true],
+  ["another port", [moved("https://mail.example.test:8443/")], true],
+  ["http for https", [moved("http://mail.example.test/")], true],
+  ["an address that is no URL", [moved("mail.example.test")], true],
+  ["a second connection to another host", [{ ...setMail, name: "second", address: elsewhere }], true],
+  [
+    "a connection to another host in the place of the first",
+    [
+      { op: "removeConnection", connectionId: mailId },
+      { ...setMail, address: elsewhere },
+    ],
+    true,
+  ],
+  ["another path", [moved("https://mail.example.test/v2")], false],
+  ["the same port spelled out", [moved("https://mail.example.test:443/")], false],
+  ["another name and other tools", [{ ...setMail, connectionId: mailId, name: "post", tools: [] }], false],
+])("%s is given the value again only if it was not sent there before", (_name, changes, isAsked) => {
+  const codesOf = (given: readonly OperationChange[]) =>
+    secretFaults(settings, apply(given) as AppliedChanges).map(({ code }) => code);
+  expect(codesOf(changes)).toEqual(isAsked ? ["secret_required"] : []);
+  expect(codesOf([...changes, value("team")])).toEqual([]);
+});

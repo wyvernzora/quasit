@@ -7,7 +7,7 @@ import type { ObjectId } from "../../../src/saved/identity/ids.js";
 import { type Rechecking, type RecheckOutcome, recheckLive } from "../../../src/saved/recheck/accept.js";
 import { decisions, type Query, replace, thrownBy } from "../../support/durable/decisions.js";
 import { checker, reportOn, staying } from "../../support/saved/checks.js";
-import { completed, mail, watching } from "../../support/saved/operations.js";
+import { completed, mail, token, watching } from "../../support/saved/operations.js";
 import { raiseAbis, type RecheckWorkspace, recheckWorkspace } from "../../support/saved/rechecking.js";
 import { unasked } from "../../support/saved/subjects.js";
 import { withPostgres } from "../../support/store/database.js";
@@ -30,11 +30,11 @@ const afterCheck = (rechecking: Rechecking, work: () => Promise<unknown>): Reche
   },
 });
 
-/** Change these parts of the connection in the settings that are live, or none to have it as it was. */
+/** Change these parts of the connection in the settings that are live, or none to have it as it was. Its secret comes along. */
 const setMail = async (
   { change, mailId }: RecheckWorkspace,
   parts: { readonly address?: string; readonly tools?: readonly string[] } = {},
-) => completed(await change([{ ...mail, connectionId: mailId, ...parts }]));
+) => completed(await change([{ ...mail, connectionId: mailId, ...parts }, token]));
 
 const unasking: Rechecking["checks"] = { check: () => Promise.reject(new Error("Nothing is to be checked")) };
 

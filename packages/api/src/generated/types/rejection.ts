@@ -43,7 +43,8 @@ export interface Rejection {
      * - `account_contradicted`: two connections name different accounts for one secret.
      * - `account_mismatch`: the value is said to be of another account than a connection names.
      * - `unused_secret`: no connection uses the secret that is given a value.
-     * - `secret_required`: a connection uses the secret for an account that it was not given for.
+     * - `secret_required`: a connection uses the secret for an account that it was not given for,
+     *   or sends it to a scheme, host or port that it was not sent to before.
      * - `settings_too_large`: the settings would have more than 1 MiB.
      * - `nothing_changed`: the settings are so already.
      * - `not_a_restriction`: it does more than take away, which `restrict` may not.

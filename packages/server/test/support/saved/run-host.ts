@@ -20,7 +20,7 @@ import { keyedInference, sendingTo } from "../durable/provider-client.js";
 import { completed as completedSave, createTask, principal as actor } from "../durable/saves.js";
 
 import { nameOfTask, taskIdOf } from "./by-name.js";
-import { mail, secretKey } from "./operations.js";
+import { mail, secretKey, token } from "./operations.js";
 import { id } from "./saving.js";
 import { epoch, startingWorkspace, type StartingWorkspace, takingItems } from "./starting.js";
 
@@ -163,7 +163,7 @@ export async function runningWorkspace(
   const connection: Mail = { ...mail, connectionId: mailId, driver: "mcp", address: server.url };
   const listed = { tool: "send", description: "", input: plain, output: plain };
   answers.set(mailId, { state: "listed", destination: server.url, contracts: "1", tools: [listed] });
-  await installing({ op: "switchWorkflow", workflowId, enabled: false }, connection);
+  await installing({ op: "switchWorkflow", workflowId, enabled: false }, connection, token);
   const { result } = completedSave(await save({ edits: [...edits, ...own] }));
   await publish(await proven(undefined, result.draftId));
   const taskIds = new Map(result.tasks.map(({ taskId }) => [nameOfTask(taskId), id(taskId)]));
