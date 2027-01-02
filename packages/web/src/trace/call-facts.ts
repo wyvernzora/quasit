@@ -1,7 +1,6 @@
 import type { IconName } from "../controls/icons.js";
 import { type JsonPath, payloadShown } from "../format/json-lines.js";
 import { inlineJson } from "../format/json-text.js";
-import { shortName } from "../tasks/sets.js";
 
 import type { Call } from "./call-tree.js";
 
@@ -15,9 +14,6 @@ export function callKind(call: Call): IconName {
   }
   return call.driver === "host" ? "cube" : "conn";
 }
-
-/** A call's target in short: a task without its set, a tool by its whole name. */
-export const callName = (call: Call) => (call.task ? shortName(call.name) : call.name);
 
 /** The connection a tool call went to: its name's first segment. */
 export const connectionOf = (call: Call) => call.name.split("/")[0] ?? call.name;

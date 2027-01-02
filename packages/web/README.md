@@ -428,15 +428,15 @@ field for each property where the task's schema can be drawn so, and are one JSO
 The tasks screen goes by the [saved tasks](#saved-tasks). `quasit serve` does not mount their API yet,
 so under it the screen says that the tasks could not be read.
 
-`#tasks` lists the tasks of the Draft beside a **Sets** panel. A task named `<set>/<task>` is in that set, and
-one named `<task>` is in the default set, which the console calls **Default**. A set holds no other set. The
-panel lists **All tasks**, then the sets by name, then **Default**, each with how many tasks are in it, and none
-that is empty. Choosing one narrows the table, and is part of the address as `#tasks?set=<set>`, without a
-name for the default set. In the list, on its own page and with its files a task is called by its name
-without the set. The other screens call it by the whole name, except the test panel. **Show** narrows further: to the tasks that a workflow starts or
-polls, those that another task calls, or the unused ones. The task that is told about failures is never
-unused. Until the workflows are read, neither those that one starts nor the unused ones can be told, and
-the screen says so.
+`#tasks` lists the tasks of the Draft beside a **Sets** panel. A task named `<set>/<task>` is in that
+set, and one named `<task>` is in the default set, which the console calls **Default**. A set holds no
+other set. The panel lists **All tasks**, then the sets by name, then **Default**, each with how many
+tasks are in it, and none that is empty. Choosing one narrows the table, and is part of the address as
+`#tasks?set=<set>`, without a name for the default set. In the list, on its own page and with its files
+a task is called by its name without the set. The other screens call it by the whole name. **Show**
+narrows further: to the tasks that a workflow starts or polls, those that another task calls, or the
+unused ones. The task that is told about failures is never unused. Until the workflows are read, neither
+those that one starts nor the unused ones can be told, and the screen says so.
 
 The table has a row for each task: its name, a link to its page, over its description; its set; its
 kind, **TypeScript** or **Prompt**; the live workflows that start it, and those that poll it, marked

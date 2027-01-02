@@ -29,9 +29,9 @@ test("one input value changed and the result changed: the summary says which, ea
     { key: "Input ticket.priority", a: '"urgent"', b: '"normal"', differs: true },
     { key: "triage", a: 'group: "escalations"', b: 'group: "billing"', differs: true },
     // The first test pinned classify, which the server answered as a fixed answer; the second mocked it.
-    { key: "classify", a: 'Pinned: category: "x"', b: 'Mocked: category: "x"', differs: false },
-    { key: "route", a: 'Live: group: "escalations"', b: 'Live: group: "billing"', differs: true },
-    { key: "route › kv/get", a: "Live: found: true", b: "Live: found: true", differs: false },
+    { key: "helpdesk/classify", a: 'Pinned: category: "x"', b: 'Mocked: category: "x"', differs: false },
+    { key: "helpdesk/route", a: 'Live: group: "escalations"', b: 'Live: group: "billing"', differs: true },
+    { key: "helpdesk/route › kv/get", a: "Live: found: true", b: "Live: found: true", differs: false },
   ]);
 });
 
@@ -52,12 +52,12 @@ test("with the same input, a call made by one test only is matched by path and p
   );
   expect(summary).toBe("Same input. 1 calls answered differently.");
   expect(rows.at(-1)).toEqual({
-    key: "route › kv/get",
+    key: "helpdesk/route › kv/get",
     a: "Not called",
     b: "Live: found: true",
     differs: true,
   });
-  expect(rows.filter(row => row.key === "route › kv/get").map(row => row.differs)).toEqual([false, true]);
+  expect(rows.filter(row => row.key === "helpdesk/route › kv/get").map(row => row.differs)).toEqual([false, true]);
 });
 
 test("a target called at two paths is matched by its path, whichever of its calls started first", () => {
@@ -85,9 +85,9 @@ test("a target called at two paths is matched by its path, whichever of its call
   expect(summary).toBe("Same input. Nothing changed.");
   expect(rows.map(({ key, a, b, differs }) => [key, a, b, differs])).toEqual([
     ["triage", "", "", false],
-    ["classify", 'Mocked: category: "x"', 'Mocked: category: "x"', false],
-    ["route", "Live", "Live", false],
-    ["route › classify", 'Mocked: category: "y"', 'Mocked: category: "y"', false],
+    ["helpdesk/classify", 'Mocked: category: "x"', 'Mocked: category: "x"', false],
+    ["helpdesk/route", "Live", "Live", false],
+    ["helpdesk/route › helpdesk/classify", 'Mocked: category: "y"', 'Mocked: category: "y"', false],
   ]);
 });
 
@@ -121,7 +121,7 @@ test("a test that failed before any call compares by its outcome, in the root ca
     b: "The run ended with a cycle of tasks before its first call.",
     differs: true,
   });
-  expect(ran.rows[1]).toMatchObject({ key: "classify", b: "Not called", differs: true });
+  expect(ran.rows[1]).toMatchObject({ key: "helpdesk/classify", b: "Not called", differs: true });
 });
 
 test("at most 300 rows are drawn, and the comparison says when there were more", () => {

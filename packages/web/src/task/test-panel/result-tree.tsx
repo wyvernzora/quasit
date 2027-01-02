@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 
-import { callName, outcomeLine } from "../../trace/call-facts.js";
+import { outcomeLine } from "../../trace/call-facts.js";
 import type { Call } from "../../trace/call-tree.js";
 import { treeMove } from "../../trace/tree-rows.js";
 import { cn } from "../../components/ui/utils.js";
@@ -78,9 +78,7 @@ function resultCall({ call, depth, selected, setPicked, ref }: ResultCall) {
     >
       <Icon name={look.icon} className={cn("mt-px", look.tone)} />
       <span className="min-w-0">
-        <span className="font-mono text-[12px] font-semibold" title={call.name}>
-          {callName(call)}
-        </span>{" "}
+        <span className="font-mono text-[12px] font-semibold [overflow-wrap:anywhere]">{call.name}</span>{" "}
         {call.uncertainEffect && <UncertainChip />}
         <span className="block text-[12.5px] text-muted-foreground [overflow-wrap:anywhere]">{outcomeLine(call)}</span>
       </span>

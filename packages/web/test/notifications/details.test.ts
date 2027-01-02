@@ -18,7 +18,7 @@ test("a failed run's detail is its first call to fail and the tool's text, or el
   const root = calledAs("0", { status: "failed", error: "tool", children: calls });
   const told = (...called: (typeof root)[]) => toldRun({ status: "failed" }, { tree: { calls: called } });
   expect(runDetail(told(root))).toBe("mail/send: 503 Service Unavailable");
-  expect(runDetail(told({ ...root, children: [] }))).toBe("route: tool");
+  expect(runDetail(told({ ...root, children: [] }))).toBe("support/route: tool");
   const later = failed("0/0", "mail/send", "503", 300);
   expect(runDetail(told(later, failed("0/1", "mail/list", "404", 299)))).toBe("mail/list: 404");
   expect(runDetail(told(later, failed("0/1", "mail/list", "404", 300)))).toBe("mail/send: 503");

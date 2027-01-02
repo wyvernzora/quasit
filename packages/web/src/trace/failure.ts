@@ -1,6 +1,5 @@
 import type { RunEvent } from "@quasit/api";
 
-import { callName } from "./call-facts.js";
 import { flatCalls } from "./tree-rows.js";
 import type { Call } from "./call-tree.js";
 
@@ -41,7 +40,7 @@ export function firstFailed(calls: readonly Call[]) {
 }
 
 /** How a call failed, by its name and the server's text, such as a refused call's. */
-export const failedCallText = (call: Call) => callName(call) + ": " + (call.errorText ?? call.error ?? "");
+export const failedCallText = (call: Call) => call.name + ": " + (call.errorText ?? call.error ?? "");
 
 /** How a run that failed before any call ended, as the run page words it. */
 export const endedText = (error: string) => "The run ended with " + error + " before its first call.";
