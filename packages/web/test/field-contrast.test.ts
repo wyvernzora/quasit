@@ -28,3 +28,9 @@ test("a field's border stands 3:1 off the panel it sits on, in both schemes", ()
   expect(contrast(token(dark, "input"), token(dark, "card"))).toBeGreaterThanOrEqual(3);
   expect(contrast(token(dark, "input"), token(dark, "page"))).toBeGreaterThanOrEqual(3);
 });
+
+test("the count beside Notifications stands 4.5:1 off its badge, in both schemes", () => {
+  const ink = token(css, "sidebar-primary-foreground");
+  expect(contrast(ink, token(css, "sidebar-primary"))).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(ink, token(dark, "sidebar-primary"))).toBeGreaterThanOrEqual(4.5);
+});
