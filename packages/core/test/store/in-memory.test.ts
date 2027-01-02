@@ -1,21 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  inMemoryCatalog,
-  inMemoryKeyValueStore,
-  inMemoryLeaseStore,
-  inMemoryRunStore,
-  inMemorySecretStore,
-  inMemoryTriggerStore,
-} from "@quasit/core";
+import { inMemoryCatalog, inMemoryKeyValueStore, inMemoryLeaseStore, inMemoryRunStore } from "@quasit/core";
 
 import { keyValueStoreContract } from "../../../../test/contracts/key-value-store.js";
 import { leaseStoreContract } from "../../../../test/contracts/lease-store.js";
 import { readOnlyCallsContract } from "../../../../test/contracts/read-only-calls.js";
 import { taskCatalogContract } from "../../../../test/contracts/task-catalog.js";
 import { runStoreContract } from "../../../../test/contracts/run-store.js";
-import { secretStoreContract } from "../../../../test/contracts/secret-store.js";
-import { triggerStoreContract } from "../../../../test/contracts/trigger-store.js";
 
 function task(revision: string) {
   return {
@@ -63,10 +54,6 @@ describe("inMemoryRunStore", () => {
   readOnlyCallsContract(() => inMemoryRunStore());
 });
 
-describe("inMemoryTriggerStore", () => {
-  triggerStoreContract(inMemoryTriggerStore);
-});
-
 describe("inMemoryLeaseStore", () => {
   leaseStoreContract(() => {
     let clock = 1_000_000;
@@ -75,19 +62,6 @@ describe("inMemoryLeaseStore", () => {
       advance(ms) {
         clock += ms;
       },
-    };
-  });
-});
-
-describe("inMemorySecretStore", () => {
-  secretStoreContract(() => {
-    let clock = 1_000_000;
-    return {
-      store: inMemorySecretStore(() => clock),
-      advance(ms) {
-        clock += ms;
-      },
-      now: () => clock,
     };
   });
 });

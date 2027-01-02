@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 import {
   codes,
   createEngine,
-  createRunInspector,
   inMemoryCatalog,
   inMemoryRunStore,
   reportedError,
@@ -119,8 +118,6 @@ it("keeps the text at the failed call: the trace has it, the failed task and the
     expect(child).not.toHaveProperty("errorText");
     expect(root).not.toHaveProperty("errorText");
     expect(JSON.stringify(events.filter(event => event !== write))).not.toContain(text);
-    const details = await createRunInspector(engine.runs).invocation(error.runId, write?.invocationId ?? "");
-    expect(details?.errorText).toBe(capture ? text : undefined);
     await engine.close();
   }
 });

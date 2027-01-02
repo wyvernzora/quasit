@@ -11,7 +11,7 @@ export interface CheckLimits {
   readonly memoryMb: number;
 }
 
-export const checkLimits: CheckLimits = { timeoutMs: 60_000, memoryMb: 512 };
+const checkLimits: CheckLimits = { timeoutMs: 60_000, memoryMb: 512 };
 
 /**
  * Generate the declarations of `tasks` and type-check them in a fresh worker thread, so the work never holds up the

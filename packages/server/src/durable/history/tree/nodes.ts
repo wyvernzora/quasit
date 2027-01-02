@@ -1,4 +1,4 @@
-import type { InvocationSummary, RecordedMessage, TokenUsage } from "@quasit/core";
+import type { RecordedMessage, RunOutcome, TokenUsage } from "@quasit/core";
 
 import type { CloseFact, InvocationFact, RetryFact, RootSummary, TurnFact } from "./facts.js";
 
@@ -22,7 +22,7 @@ export interface InvocationNode
     Pick<CloseFact, "error"> {
   readonly kind: "invocation";
   /** An invocation without a recorded end is `unfinished`. It is still under way unless it is also `incomplete`. */
-  readonly status: InvocationSummary["status"];
+  readonly status: RunOutcome | "unfinished";
   readonly startedAt: number;
   /** Absent also of an invocation that ended, if nothing recorded says when. */
   readonly finishedAt?: number;

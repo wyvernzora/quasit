@@ -11,10 +11,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    },
-    "./scripted": {
-      "types": "./dist/scripted.d.ts",
-      "default": "./dist/scripted.js"
     }
   },
   "scripts": {

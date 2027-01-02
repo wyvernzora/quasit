@@ -1,7 +1,7 @@
 import { expect, onTestFinished, test } from "vitest";
 import { fauxAssistantMessage as message, fauxText, fauxThinking, fauxToolCall as call } from "@earendil-works/pi-ai";
 
-import { createEngine, createRunInspector, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
+import { createEngine, inMemoryCatalog, inMemoryRunStore } from "@quasit/core";
 
 import type { InferenceDriverOptions } from "../../src/driver/contract.js";
 import { SUBMIT } from "../../src/index.js";
@@ -20,11 +20,11 @@ async function fixture(captureConversation: boolean, limits: InferenceDriverOpti
     policy: () => true,
   });
   onTestFinished(() => engine.close());
-  return { engine, provider, store, inspector: createRunInspector(engine.runs) };
+  return { engine, provider, store };
 }
 
 test("an opted-in conversation preserves visible blocks, repeated calls and the missing-answer reminder", async () => {
-  const { engine, provider, inspector, store } = await fixture(true);
+  const { engine, provider, store } = await fixture(true);
   provider.setResponses([
     message([
       fauxThinking("internal block"),
@@ -37,13 +37,8 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
   ]);
   const { runId, output } = await engine.invoke("classify", query);
   expect(output).toEqual(answer);
-  const tree = await inspector.tree(runId);
-  const root = tree?.calls[0];
-  if (!root) {
-    throw new Error("Missing root");
-  }
-  const chat = await inspector.conversation(runId, root.invocationId);
-  const messages = chat?.messages;
+  const trace = await store.read(runId);
+  const messages = trace?.events.flatMap(event => (event.type === "message" ? [event.message] : []));
   expect(messages?.map(m => m.role)).toEqual([
     "system",
     "user",
@@ -70,21 +65,7 @@ test("an opted-in conversation preserves visible blocks, repeated calls and the 
   expect(messages?.[6]).toMatchObject({ text: reminder });
   expect(messages?.[7]).toMatchObject({ content: [{ name: SUBMIT, arguments: answer }] });
   expect(messages?.[8]).toMatchObject({ name: SUBMIT, text: "Accepted", isError: false });
-  expect(JSON.stringify(await store.read(runId))).not.toMatch(/internal block|provider signature/);
-  expect(root.children.map(child => child.kind)).toEqual(["turn", "invocation", "invocation", "turn", "turn"]);
-  const turns = root.children.filter(child => child.kind === "turn");
-  expect(turns.map(turn => turn.messages.map(m => m.role))).toEqual([
-    ["system", "user", "assistant", "tool", "tool"],
-    ["assistant"],
-    ["user", "assistant", "tool"],
-  ]);
-  expect(turns.flatMap(turn => turn.messages)).toEqual(messages);
-  expect(JSON.stringify(await inspector.invocation(runId, root.invocationId))).not.toContain("Checking policy");
-  const lookup = root.children.find(child => child.kind === "invocation");
-  if (!lookup) {
-    throw new Error("Missing tool");
-  }
-  expect(await inspector.conversation(runId, lookup.invocationId)).toBeUndefined();
+  expect(JSON.stringify(trace)).not.toMatch(/internal block|provider signature/);
   expect(provider.state.callCount).toBe(3);
 });
 
