@@ -8,7 +8,6 @@ import { rowsFor, TextField } from "../fields/text-field.js";
 import type { TaskView } from "../view.js";
 
 import { grantLabel, newAliases } from "./grant.js";
-import { namespaceOf } from "./namespace.js";
 import { type Offered, offeredTo } from "./offered.js";
 import type { Closing } from "./opener.js";
 import { Picker } from "./picker.js";
@@ -47,7 +46,7 @@ function useTools(linked: Linked) {
   };
 }
 
-/** Picks what else a task may call, with the text of what each pins: for a key-value tool the task's own namespace. */
+/** Picks what else a task may call, with the text of what each pins: for a key-value tool the ID of the task as namespace. */
 export function ToolPicker({ view: { session, row, linked, values }, onGrant, closing }: Props) {
   const { task } = row;
   const { tools, ...reads } = useTools(linked);
@@ -55,7 +54,7 @@ export function ToolPicker({ view: { session, row, linked, values }, onGrant, cl
   const picks = usePicks(offered);
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const textOf = ({ id, namespaced }: Offered) =>
-    typed[id] ?? (namespaced ? JSON.stringify({ namespace: namespaceOf(task.name) }, null, 2) : "");
+    typed[id] ?? (namespaced ? JSON.stringify({ namespace: session.task.taskId }, null, 2) : "");
   const { picked } = picks;
   const isReady = picked.length > 0 && picked.every(each => pinnedIn(textOf(each)) !== undefined);
   const grant = () => {

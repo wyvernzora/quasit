@@ -482,9 +482,10 @@ nothing that is typed.
 - **Grant a tool** opens a picker of the other tasks, the server's tools and those of the connections,
   which are asked for theirs each time it opens, and never on a timer. A target that is granted already, or a
   task that reaches this one, is off. Each one picked gets a box of JSON for what it pins; that of a
-  key-value tool starts with a namespace made of the task's name. A grant goes along with a task
-  that is renamed before it is saved, and is refused if another task has the name of one that is gone. A
-  saved grant leads to its task by ID, so one of a task that is gone is a grant of no other.
+  key-value tool starts with the task's ID as its namespace, which no other task has and a rename leaves.
+  A grant goes along with a task that is renamed before it is saved, and is refused if another task has the
+  name of one that is gone. A saved grant leads to its task by ID, so one of a task that is gone is a grant
+  of no other.
 - **Options and limits** and **Contract** have a box of JSON for the driver's options, the limits and the
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip.
