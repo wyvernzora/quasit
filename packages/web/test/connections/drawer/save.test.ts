@@ -4,7 +4,7 @@ import type { ConnectionForm } from "../../../src/connections/drawer/form.js";
 import type { LiveSettings } from "../../../src/saved/settings.js";
 import { markup, textOf } from "../../support/markup.js";
 import { headsOf, refusal } from "../../support/saved-api.js";
-import { connectionOf, openedSettings, automationOf } from "../../support/settings-api.js";
+import { connectionOf, openedSettings, automationOf, providerOf } from "../../support/settings-api.js";
 
 const mail = connectionOf();
 const form: ConnectionForm = {
@@ -117,6 +117,13 @@ test("a connection that changed on the server is shown in both versions, without
   );
   expect(told).toMatch(/URL\s+https:\/\/mine\.invalid\s+https:\/\/other\.invalid/);
   expect(JSON.stringify(end) + told).not.toContain("hunter2");
+});
+
+test("a name that a model provider keeps its key under is refused", async () => {
+  const providers = [providerOf({ auth: { secret: "mail", account: "me" } })];
+  const { server, saveConnection } = await opened({ providers });
+  expect(await saveConnection(form)).toEqual({ errors: { name: "Provider own already uses a secret named mail." } });
+  expect(server.sent).toEqual([]);
 });
 
 const notPlain = "Enter an http or https URL without a user, a query or a fragment.";

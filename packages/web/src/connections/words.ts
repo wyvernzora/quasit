@@ -1,4 +1,4 @@
-import type { LiveConnection } from "./entries.js";
+import type { SecretUser } from "./drawer/shared/secret.js";
 import type { ConnectionState } from "./state.js";
 
 /** The toast once a connection is added, before its tools are listed. */
@@ -31,9 +31,11 @@ export function listedText(name: string, state: ConnectionState, tools: number, 
 }
 
 /** Under the Secret field of a connection whose secret others send too, with where each of them sends it. */
-export const sharedText = (sharers: readonly LiveConnection[]) =>
+export const sharedText = (sharers: readonly SecretUser[]) =>
   "Shared with " +
-  sharers.map(({ name, address }) => name + " (" + (URL.parse(address)?.host ?? address) + ")").join(", ") +
+  sharers
+    .map(({ title, address }) => title + (address === null ? "" : " (" + (URL.parse(address)?.host ?? address) + ")"))
+    .join(", ") +
   ": a new value is sent there too.";
 
 /** The toast once a connection is edited. */

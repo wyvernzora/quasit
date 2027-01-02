@@ -10,7 +10,8 @@ import { goFrom } from "../../automation/config/save.js";
 import { changeEntry, type EntryChanged, useIsChanging } from "../../automations/change/entry.js";
 import { faultsOf, placed } from "../../automations/change/faults.js";
 import { NotKnown } from "../../automations/change/not-known.js";
-import { type LiveConnection, secretSharers } from "../entries.js";
+import { connectionUser, sharersOf } from "../drawer/shared/secret.js";
+import type { LiveConnection } from "../entries.js";
 import { boundBy } from "../rows.js";
 import { boundText, deletedText, notDeletedText } from "../words.js";
 
@@ -18,16 +19,16 @@ import { DeleteQuestion, Refused, TasksUnread } from "./delete-banners.js";
 
 const deleteAction = (connectionId: string) => "delete/" + connectionId;
 
-/** Delete a connection as it was shown, and in the same request its secret, unless another connection sends that too. */
+/** Delete a connection as it was shown, and in the same request its secret, unless something else sends that too. */
 export const deleteConnection = (shown: LiveConnection) =>
-  changeEntry(deleteAction(shown.connectionId), ({ connections, secrets }) => {
+  changeEntry(deleteAction(shown.connectionId), now => {
     const { connectionId, auth } = shown;
-    const now = connections.find(one => one.connectionId === connectionId);
-    if (!sameJson(now, shown)) {
+    const stored = now.connections.find(one => one.connectionId === connectionId);
+    if (!sameJson(stored, shown)) {
       return undefined;
     }
-    const secret = auth && secrets.includes(auth.secret) ? auth.secret : undefined;
-    const isAlone = secret !== undefined && secretSharers(connections, secret, connectionId).length === 0;
+    const secret = auth && now.secrets.includes(auth.secret) ? auth.secret : undefined;
+    const isAlone = secret !== undefined && sharersOf(now, connectionUser(shown)).length === 0;
     const removal = { op: "removeConnection" as const, connectionId };
     return {
       intent: "configure",

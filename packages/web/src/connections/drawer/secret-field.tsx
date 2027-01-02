@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 
 import { settings } from "../../saved/settings.js";
 import { SecretStatus, Sub } from "../cells.js";
-import { type LiveConnection, secretSharers } from "../entries.js";
+import type { LiveConnection } from "../entries.js";
 import { sharedText } from "../words.js";
 
 import { DrawerField, type FieldErrors } from "./shared/field.js";
+import { connectionUser, sharersOf } from "./shared/secret.js";
 
 interface Props {
   readonly errors: FieldErrors;
@@ -17,11 +18,11 @@ interface Props {
 
 /**
  * The secret's field. For a connection that sends a secret, empty keeps it, and under the field is whether the server
- * holds it, and the other connections that a new value applies to.
+ * holds it, and what else a new value applies to.
  */
 export function SecretField({ errors, opened, children }: Props) {
   const now = settings.useSnapshot().value;
-  const shared = now && opened?.auth ? secretSharers(now.connections, opened.auth.secret, opened.connectionId) : [];
+  const shared = now && opened ? sharersOf(now, connectionUser(opened)) : [];
   return (
     <DrawerField
       name="secret"

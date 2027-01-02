@@ -7,11 +7,19 @@ import type { LiveSettings } from "../../src/saved/settings.js";
 import { headsOf, refusal, savedApi, workspaceOf } from "./saved-api.js";
 
 type LiveConnection = LiveSettings["connections"][number];
+type LiveProvider = LiveSettings["providers"][number];
 type LiveAutomation = LiveSettings["automations"][number];
 
 export const connectionOf = (given: Partial<LiveConnection> = {}): LiveConnection => ({
   ...{ connectionId: "mail", name: "mail", driver: "mcp", address: "https://mail.invalid/mcp", tools: "all" },
   ...{ auth: { header: "Authorization", secret: "mail", account: "me" }, ...given },
+});
+
+/** A model provider of the operator's own, with one model. */
+export const providerOf = (given: Partial<LiveProvider> = {}): LiveProvider => ({
+  ...{ providerId: "own", address: "https://models.invalid/v1", auth: { secret: "provider-own", account: "team" } },
+  models: [{ id: "team/gpt-x", contextTokens: 128_000, outputTokens: 16_000, reasoning: false }],
+  ...given,
 });
 
 /** An automation in the set of this name, which has the same ID. */
