@@ -17,7 +17,7 @@ const sendTaking = (input: JsonObject): HostTool => ({
 /** What holds the connection that is installed by then, which answers as `list` does. */
 const holding = (connection: () => SavedConnection, list: () => Promise<readonly HostTool[]>) => () => ({
   ...{ sources: [{ name: "c1", list }], identity: () => usedIdentity(connection()) },
-  ...{ using: {}, broken: new Set<string>(), isCurrent: () => true, isReady: () => true },
+  ...{ using: {}, isCurrent: () => true, isReady: () => true },
   ...{ start: () => undefined, release: () => undefined },
 });
 const installed = (prepare: ReturnType<typeof holding>) => ({ prepare, gates: { isAbsent: () => false } });

@@ -8,7 +8,7 @@ import type { Slot } from "../../dist/connections/slot.js";
 it("tells only the caller of a close that failed, also when what it closed is replaced later", async () => {
   const connections = { sources: [], close: () => Promise.reject(new Error("The driver cannot close")) };
   const slots = new Map<string, Slot>([
-    ["orders", { entry: {}, identity: null, built: { connections, users: 0, kept: true }, read: new Map() }],
+    ["orders", { entry: {}, identity: "one", built: { connections, users: 0, kept: true }, read: new Map() }],
   ]);
   const built = builtConnections();
   built.replace(new Map(), slots);

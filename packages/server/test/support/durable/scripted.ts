@@ -3,11 +3,11 @@ import { onTestFinished } from "vitest";
 import type { ConnectionDriver, Secrets } from "@quasit/connections";
 import type { HostTool, JsonObject } from "@quasit/core";
 
-import { guardedDrivers, guardedHolder, mcpGuard } from "../../../dist/durable/discovery/sending/drivers.js";
+import { guardedDrivers, mcpGuard } from "../../../dist/durable/discovery/sending/drivers.js";
+
+import { guardedHolder } from "./guarded-holder.ts";
 
 type List = (signal: AbortSignal) => Promise<readonly HostTool[]>;
-
-const deployed = { tasks: new Map(), mounts: [] };
 
 /**
  * Connections as the server holds them, over servers that answer as the test says. Each source is a connection of the
@@ -64,7 +64,9 @@ export function scripted(
   });
   const holder = guardedHolder(secrets);
   const entries: JsonObject = Object.fromEntries(Object.keys(sources).map(name => [name, entryOf(name)]));
-  const apply = (changed: JsonObject = {}) => holder.apply(Object.assign(entries, changed), deployed);
+  const apply = (changed: JsonObject = {}) => {
+    holder.apply(Object.assign(entries, changed));
+  };
   apply();
   return {
     requests,
@@ -73,14 +75,22 @@ export function scripted(
     answer: (name: string, list: List | readonly HostTool[]) =>
       lists.set(name, typeof list === "function" ? list : answering(list)),
     /** Give the source another URL. */
-    move: (name: string) => apply({ [name]: { ...entryOf(name), url: `http://${name}.moved.sentinel` } }),
+    move: (name: string) => {
+      apply({ [name]: { ...entryOf(name), url: `http://${name}.moved.sentinel` } });
+    },
     /** Put another value under the name of the secret, so that every connection is built again. */
     rotate: () => {
       credential = "sentinel-2";
       apply();
     },
-    /** Deploy these mounts, of which one takes its name from a connection for as long as it is deployed. */
-    mount: (...mounts: string[]) => holder.apply(entries, { ...deployed, mounts }),
+    /** Take every connection away. */
+    remove: () => {
+      holder.apply({});
+    },
+    /** Put back what was taken away. */
+    restore: () => {
+      apply();
+    },
     connections: {
       identity: holder.identity,
       acquire() {

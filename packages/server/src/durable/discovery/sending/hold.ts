@@ -2,8 +2,8 @@ import { setTimeout } from "node:timers/promises";
 
 import type { ToolPolicy, ToolSource } from "@quasit/core";
 
-import type { ConnectionHolder } from "../../../connections/holder.js";
 import type { Lease } from "../../../connections/lease.js";
+import type { IdentifiedLease } from "../../../connections/offer.js";
 import type { Preparation, ResourceGates } from "../../../saved/install/gates.js";
 import type { ChangeOwner } from "../../changes/owner.js";
 import type { SourcePin } from "../../frames/kinds.js";
@@ -20,7 +20,8 @@ export interface Holding extends Pick<SourceChecking, "owner" | "stops"> {
   readonly gates: Pick<ResourceGates, "prepare">;
   /** Every dependency of the resource that the call goes out on. */
   readonly closure: readonly [string, ...string[]];
-  readonly connections: Pick<ConnectionHolder, "acquire">;
+  /** Holds the connections offered now until the lease is released. */
+  readonly connections: { readonly acquire: () => IdentifiedLease };
   /** The connection that the run was admitted with. */
   readonly pin: SourcePin;
 }

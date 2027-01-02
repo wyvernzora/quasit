@@ -3,10 +3,10 @@ import { once } from "node:events";
 import { expect, onTestFinished } from "vitest";
 
 import type { ChangeHost } from "../../../dist/durable/changes/make.js";
-import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import { ok, servePeer } from "../../../../connections/test/support/peer.js";
 import { runsTime } from "../../support/durable/clock.ts";
 import { taskOf, toolOf } from "../../support/durable/graph.ts";
+import { guardedHolder } from "../../support/durable/guarded-holder.ts";
 import { patience, statusOf } from "../../support/durable/hosted.ts";
 import { reachOver } from "../../support/durable/reach.ts";
 import { scripted } from "../../support/durable/scripted.ts";
@@ -39,7 +39,7 @@ async function callingTwice(durable: DurableWorker, happen: () => void) {
   const peer = await servePeer("http", socket => socket.write(ok));
   const holder = guardedHolder(() => ({ value: "fake-credential" }));
   onTestFinished(() => holder.close());
-  holder.apply({ desk: { driver: "http", baseUrl: String(peer.url()) } }, { tasks: new Map(), mounts: [] });
+  holder.apply({ desk: { driver: "http", baseUrl: String(peer.url()) } });
   const server = { ...granting, connections: holder, reach: reachOver(holder, hostWith(happen)) };
   const post = { method: "POST", path: "/orders", body: {} };
   const id = await startSourced(durable, server, [taskOf("root", ["desk/request"])], {

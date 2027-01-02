@@ -3,10 +3,8 @@ import type { ToolSource } from "@quasit/core";
 
 /** The connections that one run, check or listing started with, which stay open until it releases them. */
 export interface Lease {
-  /** The working connections' sources, and for each broken one a source that cannot list its tools. */
+  /** The working connections' sources. */
   readonly sources: readonly ToolSource[];
-  /** The names of the broken connections. */
-  readonly broken: ReadonlySet<string>;
   /** Release the connections. Only the first call counts. */
   readonly release: () => void;
 }
@@ -29,7 +27,7 @@ export function settle(built: Built) {
 }
 
 /** A lease on `using`, which holds each of them until it is released. */
-export function lease(using: readonly Built[], sources: readonly ToolSource[], broken: ReadonlySet<string>): Lease {
+export function lease(using: readonly Built[], sources: readonly ToolSource[]): Lease {
   for (const built of using) {
     built.users++;
   }
@@ -44,5 +42,5 @@ export function lease(using: readonly Built[], sources: readonly ToolSource[], b
       settle(built);
     }
   };
-  return { sources, broken, release };
+  return { sources, release };
 }

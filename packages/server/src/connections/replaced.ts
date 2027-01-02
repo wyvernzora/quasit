@@ -7,15 +7,6 @@ function replaced(next: ReadonlyMap<string, Slot>, name: string, built: Slot["bu
   return next.get(name)?.built !== built && !(built instanceof ConnectionProblem);
 }
 
-/** Close what a check built that `next` does not take up, as nothing has used it. */
-export function closeUntaken(trial: ReadonlyMap<string, Slot>, next: ReadonlyMap<string, Slot>) {
-  for (const [name, { built }] of trial) {
-    if (replaced(next, name, built)) {
-      void built.connections.close().catch(() => undefined);
-    }
-  }
-}
-
 /** Let what `next` no longer holds close once no lease holds it. */
 function retireReplaced(slots: ReadonlyMap<string, Slot>, next: ReadonlyMap<string, Slot>) {
   for (const [name, { built }] of slots) {
@@ -47,9 +38,6 @@ function forgetWhenClosed(every: Set<Built>) {
 export function builtConnections() {
   const every = new Set<Built>();
   return {
-    track: (slots: ReadonlyMap<string, Slot>) => {
-      trackBuilt(slots, every);
-    },
     /** Hold `next` in the place of `slots`. What is not held any more closes once no lease holds it either. */
     replace(slots: ReadonlyMap<string, Slot>, next: ReadonlyMap<string, Slot>) {
       // A retired connection is forgotten once it has closed, at the latest by the next replacement.

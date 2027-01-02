@@ -5,11 +5,11 @@ import { onTestFinished } from "vitest";
 import type { JsonObject, TaskLimits, TestPlan } from "@quasit/core";
 
 import { serveMcp, text } from "../../../../driver-mcp/test/mcp-server.js";
-import { connectionIdentity } from "../../../dist/connections/identity.js";
 import { admitRun } from "../../../dist/durable/admission/admit.js";
 import { sealEnvelope } from "../../../dist/durable/frames/envelope.js";
 import { type FrameHead, openFrame } from "../../../dist/durable/frames/seal.js";
 import type { EnvelopeBody, FrameKind } from "../../../dist/durable/frames/kinds.js";
+import { usedIdentity } from "../../../dist/saved/admit/access.js";
 import { applySchema } from "../../../dist/store/schema.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
 import { postgresTaskRevisionStore, taskRevisionTable } from "../../../dist/store/task-revisions/store.js";
@@ -19,6 +19,7 @@ import { asAdmin, createDatabase, databaseUrl, openPool, randomName } from "../s
 
 import { builtRing } from "./built-ring.ts";
 import { durableProcess } from "./child.ts";
+import { connectionOf } from "./guarded-holder.ts";
 import { type HostedOptions, rotatedRing } from "./hosting.ts";
 import { storedRun, storedSteps } from "./recorded.ts";
 
@@ -111,7 +112,7 @@ interface Admission {
 
 const identityIn = (connections: JsonObject) => (name: string) => {
   const entry = connections[name];
-  return entry === undefined ? null : connectionIdentity(name, entry as JsonObject);
+  return entry === undefined ? null : usedIdentity(connectionOf(name, entry as JsonObject));
 };
 
 /** Admit a run of `jobs/root` as the files have it, and seal what it is started with. */

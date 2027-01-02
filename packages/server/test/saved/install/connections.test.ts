@@ -35,3 +35,16 @@ it("an installed connection is another one only if it leads elsewhere or is of a
   ];
   expect(new Set([first, ...others]).size).toBe(5);
 });
+
+it("a connection whose secret has a new value is built again, and leads to the same account", () => {
+  const connections = new LiveConnections();
+  onTestFinished(() => connections.close());
+  const install = (value: string) => connections.install(mail, () => ({ value }));
+  install("one");
+  const lease = connections.lease([mail.id]);
+  install("one");
+  expect(lease.isCurrent(mail.id)).toBe(true);
+  install("two");
+  expect(lease.isCurrent(mail.id)).toBe(false);
+  expect(connections.lease([mail.id]).identity(mail.id)).toBe(lease.identity(mail.id));
+});

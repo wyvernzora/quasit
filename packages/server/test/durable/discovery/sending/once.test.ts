@@ -411,10 +411,10 @@ it.each([
   const { result, released } = sendOnce(world.sending, carryOut);
   const ended = Promise.allSettled([result]);
   await expect.poll(checked.come, patience).toBe(1);
-  world.mount("desk");
+  world.remove();
   checked.open();
   await turn();
-  world.mount();
+  world.restore();
   late.open();
   await released;
   expect(begun).toHaveBeenCalledTimes(requests);

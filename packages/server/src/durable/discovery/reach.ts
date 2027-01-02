@@ -1,4 +1,3 @@
-import type { ConnectionHolder } from "../../connections/holder.js";
 import type { ResourceGates } from "../../saved/install/gates.js";
 import type { ChangeHost, LocalChanges } from "../changes/make.js";
 import type { ChangeOwner } from "../changes/owner.js";
@@ -10,7 +9,7 @@ import type { SourceChecking } from "./sending/recheck.js";
 
 /** The connections of a server's durable runs. */
 export interface RunConnections {
-  readonly holder: Pick<ConnectionHolder, "acquire"> & Guarded;
+  readonly holder: Holding["connections"] & Guarded;
   readonly gates: Pick<ResourceGates, "prepare">;
   /** Every dependency of the connection of this name. */
   readonly closureOf: (name: string) => Holding["closure"];

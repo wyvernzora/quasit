@@ -9,13 +9,13 @@ import { currentTerms } from "../../../dist/durable/admission/terms.js";
 import { liveCalls } from "../../../dist/durable/discovery/dispatch.js";
 import { discover } from "../../../dist/durable/discovery/list.js";
 import type { RunConnections } from "../../../dist/durable/discovery/reach.js";
-import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import type { Listing } from "../../../dist/durable/frames/kinds.js";
 import { refuseOver } from "../../../dist/durable/host/clock.js";
 
 import { runsTime, timeLeft } from "./clock.ts";
 import { fenced } from "./fence.ts";
 import { graphOf, taskOf } from "./graph.ts";
+import { guardedHolder } from "./guarded-holder.ts";
 import { gate } from "./library.ts";
 import type { OwnedRun } from "./local-changes.ts";
 import { changeHost, type Send } from "./local-writes.ts";
@@ -103,7 +103,7 @@ export function wiredRun(
   onTestFinished(runsTime.reset);
   const holder = guardedHolder(() => ({ value: "fake-credential" }));
   onTestFinished(() => holder.close());
-  holder.apply(connections, { tasks: new Map(), mounts: [] });
+  holder.apply(connections);
   const root = taskOf("root", targets);
   const graph = graphOf(root);
   const policy = () => true;

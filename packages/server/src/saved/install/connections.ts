@@ -30,7 +30,7 @@ function slotOf(connection: SavedConnection, drivers: ConnectionDrivers, secrets
     return { ...buildSlot(id, entry, { drivers, secrets }), identity };
   } catch {
     // Whatever a driver throws is dropped, since it can quote what it was given.
-    const built = new ConnectionProblem(id, "connection_refused", id, "The driver refuses the connection");
+    const built = new ConnectionProblem("connection_refused");
     return { entry, identity, built, read: new Map() };
   }
 }
@@ -80,7 +80,7 @@ export class LiveConnections {
 
   /** A lease on those of `ids` that are held now. */
   lease(ids: readonly string[]) {
-    return leaseOn(() => offerOf(new Map([...this.#slots].filter(([id]) => ids.includes(id))), []));
+    return leaseOn(() => offerOf(new Map([...this.#slots].filter(([id]) => ids.includes(id)))));
   }
 
   problems(): readonly UnbuiltConnection[] {

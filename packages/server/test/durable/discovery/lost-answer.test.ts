@@ -1,8 +1,8 @@
 import { expect, onTestFinished } from "vitest";
 
 import { servePeer } from "../../../../connections/test/support/peer.js";
-import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import { taskOf } from "../../support/durable/graph.ts";
+import { guardedHolder } from "../../support/durable/guarded-holder.ts";
 import { outline } from "../../support/durable/hosted.ts";
 import { reachOver } from "../../support/durable/reach.ts";
 import { interruptions } from "../../support/durable/recorded.ts";
@@ -15,7 +15,7 @@ durableTest("a run sends nothing more once an answer was lost, whatever its task
   const peer = await servePeer("http", socket => socket.destroy());
   const holder = guardedHolder(() => ({ value: "fake-credential" }));
   onTestFinished(() => holder.close());
-  holder.apply({ desk: { driver: "http", baseUrl: String(peer.url()) } }, { tasks: new Map(), mounts: [] });
+  holder.apply({ desk: { driver: "http", baseUrl: String(peer.url()) } });
   const server = {
     reach: reachOver(holder),
     connections: holder,

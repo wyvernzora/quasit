@@ -5,10 +5,10 @@ import { expect, onTestFinished } from "vitest";
 import { codes } from "@quasit/core";
 
 import { ok, servePeer } from "../../../../connections/test/support/peer.js";
-import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import { runsTime } from "../../support/durable/clock.ts";
 import { savedBody } from "../../support/durable/forged.ts";
 import { taskOf } from "../../support/durable/graph.ts";
+import { guardedHolder } from "../../support/durable/guarded-holder.ts";
 import { gate } from "../../support/durable/library.ts";
 import { reachOver } from "../../support/durable/reach.ts";
 import { contentHost } from "../../support/durable/sending.ts";
@@ -62,7 +62,7 @@ durableTest.for(endings)("a call $end as it $when is recorded with whether it wa
   const holder = guardedHolder(() => ({ value: "fake-credential" }));
   onTestFinished(() => holder.close());
   onTestFinished(() => held?.open());
-  holder.apply({ desk: { driver: "http", baseUrl: String(peer.url()) } }, { tasks: new Map(), mounts: [] });
+  holder.apply({ desk: { driver: "http", baseUrl: String(peer.url()) } });
   const check = gate();
   const holdPermission = () => check.pass().then(() => true);
   const server: Server = {

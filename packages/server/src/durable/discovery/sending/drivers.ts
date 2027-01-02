@@ -1,8 +1,7 @@
-import type { ConnectionDriver, Secrets } from "@quasit/connections";
+import type { ConnectionDriver } from "@quasit/connections";
 import { httpConnectionWith } from "@quasit/driver-http";
 import { mcpConnectionWith } from "@quasit/driver-mcp";
 
-import { type ConnectionHolder, connectionHolder } from "../../../connections/holder.js";
 import { installLive, type LiveInstallation } from "../../../saved/install/live.js";
 import type { LiveReads } from "../../../saved/install/read.js";
 
@@ -29,13 +28,10 @@ export const guardedDrivers: Readonly<Record<string, ConnectionDriver>> = {
 
 declare const isGuarded: unique symbol;
 
-/** Connections on which no request is sent unchecked. Only `guardedHolder` and `installGuarded` make them. */
+/** Connections on which no request is sent unchecked. Only `installGuarded` makes them. */
 export interface Guarded {
   readonly [isGuarded]: true;
 }
-
-export const guardedHolder = (secrets: Secrets) =>
-  connectionHolder(secrets, guardedDrivers) as ConnectionHolder & Guarded;
 
 export type GuardedInstallation = LiveInstallation & Guarded;
 

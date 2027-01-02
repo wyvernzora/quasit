@@ -3,7 +3,6 @@ import { Pool } from "pg";
 import type { JsonObject, ToolPolicy } from "@quasit/core";
 import { createTypeScriptDriver } from "@quasit/driver-typescript";
 
-import { guardedHolder } from "../../../dist/durable/discovery/sending/drivers.js";
 import { openDurableHost } from "../../../dist/durable/host/open.js";
 import { KeyRing } from "../../../dist/durable/key-ring.js";
 import type { ReadSchedule } from "../../../dist/durable/patient-read.js";
@@ -18,6 +17,7 @@ import { databaseUrl } from "../store/admin.ts";
 import { builtRing } from "./built-ring.ts";
 import { hinderingSandboxes, stopAtCuts } from "./cutting.ts";
 import { noting } from "./evaluated.ts";
+import { guardedHolder } from "./guarded-holder.ts";
 import { holdingBefore } from "./holding.ts";
 import { launchedLibrary } from "./library.ts";
 import { keyedInference, sendingTo } from "./provider-client.ts";
@@ -57,7 +57,7 @@ function countedHost(url: string, { connections = {}, isRotated = false, schedul
   const pool = new Pool({ connectionString: url, statement_timeout: statementTimeoutMs });
   pool.on("error", () => undefined);
   const holder = guardedHolder(() => ({ value: credential }));
-  holder.apply(connections, { tasks: new Map(), mounts: [] });
+  holder.apply(connections);
   const leases = { acquired: 0, released: 0 };
   /** The reads of stored tasks and of saved steps, and the steps that were begun, whether they were saved or not. */
   const asked = { tasks: 0, saved: 0, begun: 0 };

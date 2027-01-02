@@ -2027,8 +2027,8 @@ check of its owner`. A check that fails for any other reason ends the run as `in
 
 `guardedDrivers` in
 `src/durable/discovery/sending/drivers.ts` has each request wait, once its socket is ready and before its first byte,
-for a check of its own, and asks once more in the same turn in which the request is sent. `openDurableHost` takes no
-other connections than those that `guardedHolder` makes with these drivers.
+for a check of its own, and asks once more in the same turn in which the request is sent. The host of durable runs
+takes no other connections than those that `installGuarded` makes with these drivers.
 
 - **A scope** says what a driver may send while it lists the tools of a source or makes a call. The request finds it
   through the asynchronous context in which the driver was asked, never by its connection or method, so two calls that

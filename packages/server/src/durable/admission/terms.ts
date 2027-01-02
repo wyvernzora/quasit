@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { codes, type HostTool, namespace, QuasitError, type ToolPolicy, type ToolTarget } from "@quasit/core";
 
-import type { ConnectionHolder } from "../../connections/holder.js";
+import type { IdentifiedLease } from "../../connections/offer.js";
 import type { Grant, StoredTool, Terms } from "../frames/kinds.js";
 import { RecordRefusal, refusalCodes } from "../refusal.js";
 
@@ -12,7 +12,7 @@ import { type Edge, edgesOf, type Graph } from "./graph.js";
 export interface TermsHost {
   readonly tools: readonly DescribedTool[];
   readonly policy: ToolPolicy;
-  readonly connections: Pick<ConnectionHolder, "identity">;
+  readonly connections: Pick<IdentifiedLease, "identity">;
 }
 
 export type DescribedTool = Omit<HostTool, "execute">;
