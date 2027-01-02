@@ -56,6 +56,10 @@ const owed: Record<string, readonly [owe: string, settle: string]> = {
   ],
 };
 
+/** The host decides a pending request by itself, for which it locks the run first. It waits until this is released. */
+const holdDecision = ({ url }: RunningWorkspace, runId: string) =>
+  holdLock(url, `SELECT FROM dbos.workflow_status WHERE workflow_uuid = '${runId}' FOR UPDATE`);
+
 /** Begin to delete, and never go on once the library is to delete the runs, or has deleted them. */
 async function cutOff(workspace: RunningWorkspace, hasDeleted: boolean) {
   const { promise, reject } = Promise.withResolvers<never>();
@@ -80,6 +84,8 @@ withPostgres("the deletion of old runs", (url, databaseName) => {
     const names = Object.keys(owed);
     const [active = "", ...others] = await expired(workspace, names.length + 2);
     const free = others.pop() ?? "";
+    const asked = others[names.indexOf("an answer to who cancels it")] ?? "";
+    const decision = await holdDecision(workspace, asked);
     for (const [index, name] of names.entries()) {
       await workspace.pool.query(owed[name]?.[0] ?? "", [others[index]]);
     }
@@ -91,6 +97,7 @@ withPostgres("the deletion of old runs", (url, databaseName) => {
     expect(await states()).toEqual(left.map(() => whole));
     for (const [index, name] of names.entries()) {
       await workspace.pool.query(owed[name]?.[1] ?? "", [others[index]]);
+      await (others[index] === asked && decision.release());
       look();
       await isGone(workspace, others[index] ?? "", name);
       left.splice(1, 1);
@@ -141,10 +148,12 @@ withPostgres("the deletion of old runs", (url, databaseName) => {
     const holder = await holdLock(workspace.url, "SELECT FROM quasit_run_admission FOR UPDATE");
     const first = expiring(workspace);
     await holder.blocked();
+    const decision = await holdDecision(workspace, runId);
     await workspace.pool.query(owe, [runId]);
     await holder.release();
     await first.close();
     expect(await leftOf(workspace, runId)).toEqual(whole);
+    await decision.release();
     expect(await decide(workspace, runId)).toMatchObject(answer);
     expiring(workspace);
     await isGone(workspace, runId);

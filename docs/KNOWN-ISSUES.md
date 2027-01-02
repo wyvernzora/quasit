@@ -2706,11 +2706,9 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   retry in `packages/driver-inference/test/task/usage.test.ts`, with five seconds; three cases that run
   git in `packages/catalog/test` (`catalog/git.test.ts`, `git/repository.test.ts`,
   `workspace/mounts.test.ts`), with five seconds; and the case that cancels a held run in
-  `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. The case that leaves a
-  run of which something is owed, in `packages/server/test/saved/expiry/expiring.test.ts`, fails when
-  the pass over pending cancellations, one each second, settles what it set up before it does so itself.
-  A failure of one of them says nothing of the code until the case fails alone. A fix would wait on an
-  event where one exists and widen the bound where none does.
+  `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. A failure of one of them
+  says nothing of the code until the case fails alone. A fix would wait on an event where one exists and
+  widen the bound where none does.
 - **Two properties of the pool for sealed arguments have no test that fails for them.** In
   `packages/server/test/durable/history/read-pool.test.ts` the first case opens the pool with its
   defaults and reaches none of them, and every other case gives its own limits, so with 50 sessions
