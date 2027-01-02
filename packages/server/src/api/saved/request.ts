@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 
-import { wholeDocument } from "@quasit/api/internal";
+import { apiDocument } from "@quasit/api";
 
 import { find, parametersSchema } from "../../request/schema.js";
 import { type CheckedParameters, parameterValues } from "../../request/values.js";
@@ -45,7 +45,7 @@ export function bodyOf<Body>(component: string, also: object = {}) {
 
 /** Holds the parameters of a request to what the document says of its operation, and answers those in one place. */
 const parametersOf = (place: keyof CheckedParameters) => (operationId: string) => {
-  const found = find(wholeDocument, operationId);
+  const found = find(apiDocument, operationId);
   const areParameters = compileWire(parametersSchema(found));
   return (c: Context) => {
     const values = parameterValues(c, found);

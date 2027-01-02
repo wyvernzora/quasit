@@ -10,7 +10,7 @@ const packageRoot = join(import.meta.dirname, "..");
 // The script works on the package it sits in, so the tests run a copy of it in a copy of what it reads and writes.
 const copy = join(packageRoot, ".generate-check-test");
 const document = join(copy, "openapi.yaml");
-const generatedType = join(copy, "src", "generated", "types", "failure.ts");
+const generatedType = join(copy, "src", "generated", "types", "savedFailure.ts");
 const generatedClient = join(copy, "src", "generated", "client.ts");
 
 beforeEach(async () => {
@@ -57,7 +57,7 @@ test.each([
 
 test("generating from a document the generator cannot read fails", { timeout: slow }, async () => {
   const text = await readFile(document, "utf8");
-  const broken = text.replaceAll("#/components/schemas/Failure", "#/components/schemas/Missing");
+  const broken = text.replaceAll("#/components/schemas/SavedFailure", "#/components/schemas/Missing");
   expect(broken).not.toBe(text);
   await writeFile(document, broken);
   expect(await generate()).toBe(1);

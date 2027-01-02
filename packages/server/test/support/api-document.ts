@@ -1,7 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { type ApiDocument, type ApiOperation } from "@quasit/api";
-import { wholeDocument } from "@quasit/api/internal";
+import { apiDocument } from "@quasit/api";
 
 /** One documented operation: its method in upper case, its path as the document writes it and the operation. */
 interface Documented {
@@ -16,11 +16,11 @@ const operationsOf = ({ paths }: ApiDocument): Documented[] =>
   );
 
 /** Every operation that the API document describes. */
-const known = operationsOf(wholeDocument);
+const known = operationsOf(apiDocument);
 
 const ajv = new Ajv2020({ strict: true, discriminator: true });
 ajv.addVocabulary(["openapi", "info", "security", "tags", "paths", "components", "webhooks"]);
-ajv.addSchema(wholeDocument, "api");
+ajv.addSchema(apiDocument, "api");
 
 const pointer = (...segments: string[]) =>
   "#" + segments.map(segment => "/" + segment.replaceAll("~", "~0").replaceAll("/", "~1")).join("");
@@ -49,7 +49,7 @@ function answerAt(path: string, method: string, status: number) {
   }
   const shared = answer.$ref?.slice("#/".length).split("/");
   const content = shared
-    ? (wholeDocument.components?.[shared[1] ?? ""] as Record<string, { content?: object }>)[shared[2] ?? ""]?.content
+    ? (apiDocument.components?.[shared[1] ?? ""] as Record<string, { content?: object }>)[shared[2] ?? ""]?.content
     : answer.content;
   const at = shared ?? ["paths", path, method.toLowerCase(), "responses", String(status)];
   return { operationId: operation.operationId, content, at };

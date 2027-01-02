@@ -36,17 +36,8 @@ async function answer(response: Response): Promise<unknown> {
   throw new ApiError(response.status, code, message, details);
 }
 
-/**
- * How long the page waits for an answer: past the 60 seconds the server gives a check or a read of the workspace, its
- * wait in line included. A request that gave up sooner would lose an answer the server was still going to give: a
- * check is stopped, even one that still waits in line, and what a read finds is dropped.
- */
+/** How long the page waits for an answer: past the minute that the server can take, so that none is lost. */
 const deadlineMs = 70_000;
-
-const headers = { "Content-Type": "application/json" };
-
-/** The server refuses a `POST` that is not JSON even when it carries no body, and the client gives such a one no type. */
-const untyped = ({ method, body }: RequestInit) => method === "POST" && body === undefined;
 
 /**
  * What sends every request of the page, given as `via` to a function of the generated client: to the API on the page's
@@ -56,7 +47,6 @@ export const via: Sender = async (path, request) =>
   answer(
     await fetch(path, {
       ...request,
-      ...(untyped(request) && { headers }),
       signal: AbortSignal.any([AbortSignal.timeout(deadlineMs), ...(request.signal ? [request.signal] : [])]),
     }),
   );

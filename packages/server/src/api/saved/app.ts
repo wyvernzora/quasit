@@ -38,8 +38,8 @@ export interface SavedApi {
 type Given = Context<{ Bindings: { readonly principal: string } }>;
 
 /**
- * The operations on saved tasks that the document marks as internal, behind the same checks as those that are served,
- * but for who asks. An answer quotes nothing of what was thrown, and neither does the log.
+ * The operations of the document, behind the checks that each of them has but for who asks. An answer quotes nothing of
+ * what was thrown, and neither does the log.
  */
 export function savedApi(services: SavedServices): SavedApi {
   const app = new Hono<Asking>();

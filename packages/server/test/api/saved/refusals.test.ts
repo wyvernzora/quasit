@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { expect, it, test, vi } from "vitest";
 
-import { type SavedFailure, type StartRequest, wholeDocument } from "@quasit/api/internal";
+import { apiDocument } from "@quasit/api";
+import type { SavedFailure, StartRequest } from "@quasit/api/internal";
 
 import { failures } from "../../../src/api/saved/failures.js";
 import { refuse } from "../../../src/api/saved/answer.js";
@@ -14,7 +15,7 @@ import { requestText } from "../../support/saved/saving.js";
 import { decisions } from "../../support/durable/decisions.js";
 import { withPostgres } from "../../support/store/database.js";
 
-const operations = Object.entries(wholeDocument.paths).filter(([path]) => path.startsWith("/v2/"));
+const operations = Object.entries(apiDocument.paths).filter(([path]) => path.startsWith("/v2/"));
 const posts = operations.flatMap(([path, item]) => ("post" in item ? [path] : []));
 const gets = operations.flatMap(([path, item]) => ("get" in item ? [path] : []));
 

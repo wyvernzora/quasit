@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { wholeDocument } from "@quasit/api/internal";
+import { apiDocument } from "@quasit/api";
 
 import { historyMs, keepCollecting } from "../../../src/saved/collection/keep.js";
 import type { LogEntry } from "../../../src/server/log-sink.js";
@@ -20,7 +20,7 @@ withPostgres("the collection of what polls leave", (url, databaseName) => {
 
   it("is kept for longer than any interval", () => {
     const everyMs = { maximum: expect.toSatisfy((longest: number) => longest < historyMs) as number };
-    expect(wholeDocument).toMatchObject({ components: { schemas: { PollProducer: { properties: { everyMs } } } } });
+    expect(apiDocument).toMatchObject({ components: { schemas: { PollProducer: { properties: { everyMs } } } } });
   });
 
   it("goes once it is old, which the log counts", async () => {
