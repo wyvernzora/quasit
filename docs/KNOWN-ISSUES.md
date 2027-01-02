@@ -111,6 +111,17 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/driver-typescript/src/sandbox/reports.ts`), outside the promise that `runSandbox`
   returns, so a throw there is caught by nothing. Core's own callback does not throw. A fix would
   fail the run instead.
+- **A busy host ends a TypeScript task that computes a lot early, with `limit`.** The sandbox allows a
+  task 1,000 ms of processor time (`cpuMs`), but it takes the active time of the worker's event loop for
+  that (`packages/driver-typescript/src/sandbox/run.ts`), which goes on while the worker waits for a
+  processor. A loop that took 870 ms alone ended at the limit with eight such test runs on two cores.
+  Under more load "1,000 sequential calls succeed under the default limits" and "under the default limits
+  a task's tool arguments can total more than 4 MiB" in
+  `packages/driver-typescript/test/task/capacity.test.ts` fail so now and then, though each takes less
+  than a second alone. The README of the driver says that the limit counts so. A fix would change what it
+  counts, to the worker's own processor time: `worker.cpuUsage()` of Node 24 gave 1,420 ms for a loop
+  that was active for 5,700 ms, and it answers while the worker computes. It answers with a promise, so
+  the check of the limit would have to wait for it.
 - **A tool call that the token limit cut off is replayed as a finished one.** Pi's OpenAI Responses
   adapter refuses a call that never got its end only when the response ended as `toolUse`, so one that
   ended as `length` can hold such a call. The record cannot tell which call it is, and `replayResponse`
