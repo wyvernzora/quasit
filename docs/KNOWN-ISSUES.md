@@ -20,10 +20,14 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   past the deadline and then fails or reports. A fix would check the deadline first in both places.
 - **A child task's schema that nests too deeply ends a run as `internal`.** The descriptor of a task
   another task may call is copied for the policy before the child's `input` and `output` schemas are
-  compiled (`packages/core/src/bind/edge.ts`), and a schema thousands of levels deep cannot be
-  copied. The same schema on the run's own task is `invalid`. It bites only a catalog that hands out
-  manifests nobody has parsed; the catalog over files compiles both schemas first. A fix would
-  resolve the child before its descriptor is copied.
+  compiled (`packages/core/src/bind/edge.ts`), and a schema thousands of levels deep cannot be copied.
+  The same schema on the run's own task is `invalid`. It bites only a catalog that hands out manifests
+  nobody has parsed. A fix would resolve the child before its descriptor is copied.
+- **Core keeps an engine that no program starts.** `createEngine`
+  (`packages/core/src/engine/create.ts`) runs a task without a journal, with its own admission, writer
+  of a history and store of runs. Only tests use it, so a rule that they show there can differ from what
+  a durable run does. A fix would move those tests to the evaluation against a journal and delete the
+  engine.
 - **Counting a long array costs more than it did.** The walk that counts a value's bytes and its
   nesting takes an array's members as pairs (`packages/core/src/snapshot-json.ts`): an array of a
   million numbers takes about 180 ms where it took 120, and about twice the memory while it is
@@ -38,14 +42,15 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   (`packages/core/src/bind/pin.ts`). It bites only tasks built in code that hold getters or typed
   arrays; a manifest parsed from a file holds neither. A fix would compare the names first and tell
   a stack overflow from another range error.
-- **A value too large to count ends a journalled run where the served engine stops one task.** A
-  payload that repeats an object can count more bytes than a safe integer holds. An evaluation
-  against a journal charges such an input or output of a call as the largest safe integer
-  (`packages/core/src/journal/byte-charge.ts`), which every account above the call lacks, so the
-  root ends too. The served engine refuses the count itself (`packages/core/src/budget/run.ts`),
-  which stops only the task that made the call, and a caller that catches that failure goes on. A
-  task's own output is charged the served engine's way in both. The first and a repeated evaluation
-  agree with each other. A fix would stop the calling task alone and record that in the result.
+- **A value too large to count ends a journalled run where the other engine stops one task.** A payload
+  that repeats an object can count more bytes than a safe integer holds. An evaluation against a journal
+  charges such an input or output of a call as the largest safe integer
+  (`packages/core/src/journal/byte-charge.ts`), which every account above the call lacks, so the root
+  ends too. The [engine that no program starts](#core) refuses the count itself
+  (`packages/core/src/budget/run.ts`), which stops only the task that made the call, and a caller that
+  catches that failure goes on. A task's own output is charged the other engine's way in both. The first
+  and a repeated evaluation agree with each other. A fix would stop the calling task alone and record
+  that in the result.
 - **How a saved result ended is trusted as it was sealed.** A repeated evaluation checks a result's
   charge against the answer it holds and against the room there is, and nothing else
   (`packages/core/src/journal/saved-charge.ts`). A `limit` with a charge of zero is delivered though
@@ -221,29 +226,10 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
 
 ## Server
 
-- **The API's types allow a publish that the server refuses.** `PublishDraftBody` accepts a version
-  together with an overlay, and an overlay without its `base`, so such a client compiles and gets a
-  `400`. A fix would give the publish of a checkout an operation of its own in
-  `packages/api/openapi.yaml`.
-- **A refusal can repeat a key that the request chose.** A message names only declared fields, but it
-  goes by one list of every name in the API: a secret called `message` shows up as
-  `body/secrets/message`. Only the name is repeated, never its value. A fix would follow the schema
-  along the path in `packages/server/src/request/refusal.ts`.
 - **An optional parameter named like a member of every object would be refused when absent.**
   `packages/server/src/request/values.ts` collects parameters in plain objects, so a missing
   `constructor` reads as a function. No parameter has such a name today. A fix would use objects
   without a prototype.
-- **Listing or counting runs reads the summary of every run.** `GET /runs` and `GET /runs/stats`
-  filter and count in the server (`packages/server/src/runs/reads.ts`), and the console polls them,
-  so both slow down as history grows. A fix would hand the filters and the limit to the run store.
-- **A publish that fails late leaves a draft that cannot be published.** If the deployed commit cannot
-  be stored after the branch has moved, the answer is `503` and the draft keeps its old base. A pull
-  then deploys the commit, and publishing the draft is refused as stale over its own changes, also
-  after further edits, until it is rebased onto that commit or discarded. A fix would recognize its
-  own commit in `packages/server/src/publish/`.
-- **A git command has no time limit.** If one hangs during a publish or a pull, as on a disk that stops
-  answering, later ones are refused as busy and settings writes wait, until a restart. A fix would set
-  a limit in `packages/catalog/src/git/command.ts` and settle what a write cut short leaves behind.
 - **An error that nothing catches ends the server.** There is no handler for an unhandled rejection
   or an uncaught exception, so a stray one ends the process without a log line of the server's own
   form and cuts off the runs under way. A fix would log it and close in order, from
@@ -291,17 +277,6 @@ fixed in batches, an area at a time. Planned features belong in [ROADMAP.md](ROA
   all of them, after which the run starts afresh and its calls are made again. It bites only once
   someone else has write access to the database. A fix would seal a count or a chain of the steps with
   them, and keep the rest where that writer cannot reach it.
-- **A change in how a task is written to its row would refuse the runs of unchanged tasks.** A durable
-  run is admitted with the SHA-256 of each task's JSON text as admission writes it, and a row that is
-  there already stays as it is (`packages/server/src/durable/admission/admit.ts`,
-  `packages/server/src/store/task-revisions/store.ts`). Today one revision has one text. A release that
-  orders the members of that text differently, or adds one outside what the revision covers, would give
-  an unchanged task a new text under its old revision: its row keeps the old text, and every new run
-  that reaches the task ends as `internal` when it is prepared. A fix would store a text under its
-  digest as well as its revision.
-- **Stored task revisions are never deleted.** Admission keeps each revision a run reaches in
-  `quasit_task_revisions` (`packages/server/src/store/task-revisions/store.ts`), so the table only
-  grows. A fix would delete the revisions no run needs.
 - **A durable run is refused for names that a manifest's own depth limit would never let it record.**
   Admission counts the deepest path that a call can have under the host's `maxDepth`
   (`packages/server/src/durable/admission/names.ts`) and ignores a lower one in a manifest. It bites a
@@ -920,11 +895,6 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   untrue in a zone whose offset from UTC had seconds: in `Africa/Monrovia` before 7 January 1972,
   Croner's times fall thirty seconds after the minute. It needs a `now` before that day, as no zone has
   had such an offset since. A fix would refuse a `now` before 1972, or walk Croner's times up to `now`.
-- **The generation of a timer is compared as a number.** `isCurrentTimer` in
-  `packages/server/src/triggers/occurrences.ts` compares `generation` with `===`. Postgres returns a
-  `bigint` column as text, and the text `"3"` is not the number `3`. A caller that passes the row
-  unconverted would find no timer current, and no schedule would fire. Nothing calls the function yet.
-  A fix would convert the column where the row is read, or take the generation as text.
 - **A window for commands can be issued for an epoch that the database cannot hold.**
   `issueCommandWindow` in `packages/server/src/store/saved/receipts/request-id.ts` accepts an epoch of
   up to nineteen digits, and the largest `bigint` is `9223372036854775807`. The epoch comes from a
@@ -948,12 +918,6 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   pending or ended with an error. If the library cancels a marked run before it ends, the run is
   `failed` with the cause `timeout` or `stopped_unknown`, in its summary and in its stored failure
   alike. A fix would read the mark before the stop of a cancelled run, unless an operator stopped it.
-- **Why a workflow or a connection is broken is not kept.** `recordFailure` in
-  `packages/server/src/runs/episodes/subject.ts` keeps only a code that `safeFailure` knows, and the
-  codes of these problems, such as `unknown_task` or `unknown_secret`, are not among them. So such a
-  failure would be stored as `internal` for good, and its notice would say so. Nothing records a failure
-  of these two kinds yet. A fix would add a closed list of the codes for them, and has to come before
-  the first change that records one.
 - **A failure task whose input schema is made for one exact notice is refused.** The settings refuse it
   as `notices_refused`, since `takesNotices` in
   `packages/server/src/saved/activate/effect/failure-task.ts` tries samples in which every text is the
@@ -1165,11 +1129,10 @@ undefined }` the same as `{}`. So does an `expected.input` of `{ type: "object",
   commit was sent. The mark says too much then and never too little. The API of saved tasks tells the
   tree. A fix would save the refusal with the call, and with the result whether the commit was sent.
 - **The key-value store on the lock session reads its clock before its statement has its turn.**
-  `postgresKeyValueStore` in `packages/server/src/store/key-values/store.ts` takes the time when its
-  own queue starts an operation. On the lock session the statement then waits behind a decision, for
-  up to the limit of that decision, so a read can return an entry that expired while it waited.
-  Nothing sets a time-to-live through `lockedKeyValues` today. A fix would give the store its turn on
-  the session before it reads the clock.
+  `postgresKeyValueStore` in `packages/server/src/store/key-values/store.ts` takes the time when its own
+  queue starts an operation. On the lock session the statement then waits behind a decision, for up to
+  the limit of that decision, so a read can return an entry that expired while it waited. Only tests use
+  `lockedKeyValues` today. A fix would give the store its turn on the session before it reads the clock.
 - **An operation of several slow statements can cost the server its lock.** Once an operation of a
   decision has failed or its limit has passed, what it started has the driver's timeout of one
   statement to end, and then the session is given up (`#drain` in
@@ -1559,10 +1522,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   counts for nothing. Nothing is stored wrongly. A fix would give the reads what is left of one time
   limit.
 - **A source can turn its own type check off.** With `// @ts-nocheck` a saved task is not held to the
-  types of what it calls, so a later change of a task that it calls passes the check although the
-  caller no longer fits (`packages/server/src/saved/check/content/types.ts`). Its default export is
-  still held to its contract. The check that is served today does the same, and the README says so. A
-  fix would report the directive as a finding, under a new version of the checkers.
+  types of what it calls, so a later change of a task that it calls passes the check although the caller
+  no longer fits (`packages/server/src/saved/check/content/types.ts`). Its default export is still held
+  to its contract. The README says so. A fix would report the directive as a finding, under a new
+  version of the checkers.
 - **A finding can quote a name that is also a word of the language.** What an author wrote is taken out
   of the compiler's messages but for the words of TypeScript's own syntax
   (`packages/driver-typescript/src/excerpts.ts`), so `Cannot find name 'override'` keeps a variable of
@@ -1759,10 +1722,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   Postgres notices only once the lock is granted. Nothing is committed, but other changes to the same
   leases or the same entry wait meanwhile. A fix would cancel the backend, or set
   `client_connection_check_interval`.
-- **A durable run and a run of the served engine can hold the same lease key.** The first uses
-  `quasit_lease_acquisitions` and the second `quasit_leases`, so neither sees the other's claim. The
-  server of saved tasks has a database of its own, so it takes one that both servers used. A fix would
-  move the served tools to the new table when the engine is switched.
 - **A durable run that lost a lease cannot release its others.** Every change of a run checks the leases
   that the run holds first, and a lost one refuses the change with `lease_lost`
   (`packages/server/src/durable/changes/`), a release included. The others then run out by their time. A
@@ -1794,20 +1753,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   table between the two, and its deletion has left them, the workflow is answered as `gone`. The release
   that is pinned moves none. A fix would compare the tables again after the rows and answer `undecided`
   if they differ.
-- **A secret that is changed by its route is counted nowhere.** The routes that set and delete a secret,
-  and the one that puts the settings with new secrets (`packages/server/src/settings/put-route.ts`),
-  write `quasit_secrets` alone (`packages/server/src/store/secrets/`), while a change of the saved
-  settings also moves the count of the secret and closes what uses it
-  (`packages/server/src/saved/activate/`). The server of saved tasks does not have these routes. A
-  secret that the server of a workspace replaced in the same database, which the README rules out, would
-  leave connections with the old value, and an admission would not see that the value is another. The
-  route would also give back a secret that was deleted, and nobody would check where its connection was
-  pointed meanwhile, which a change may do while the secret is missing. The entry goes with these
-  routes. Until then a fix would have them move the count, close what uses the secret and check what can
-  start again. The routes also take no lock on the workspace, so a secret can be deleted between the
-  look at the names of the secrets and the commit of a publication that needs it. They would have to
-  take it. They cannot go through `operate` as it is, which takes a new value only for a secret that the
-  settings use, and with the account that it is for.
 - **Nothing removes old versions of the settings.** Each change of them, but for a secret that is set or
   deleted alone, stores all of them anew, up to 1 MiB, in `quasit_settings_version`, with its evidence
   and its activation. Every one of them is named by an activation, which the history of what was live
@@ -2112,15 +2057,11 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 
 ## Console
 
-- **A name of `.` or `..` in a request path is not kept on its route.** The console escapes each
-  name with `encodeURIComponent`, which leaves `.` and `..` as they are, and the browser then
-  resolves them: a run ID of `..` requests `/` instead of `/runs/..`. It bites an address typed or
-  linked with such a name. Escaping cannot fix it; the console would have to refuse those two names
-  before it builds a path.
-- **A caller's headers are dropped on a `POST` without a body.** The console's sender
-  (`packages/web/src/api/client.ts`) sets the content type of such a request in place of the headers
-  it was given. No caller passes headers today; one that did would lose them on those requests only.
-  A fix would merge the two.
+- **A name of `.` or `..` in a request path is not kept on its route.** The console escapes each name
+  with `encodeURIComponent`, which leaves `.` and `..` as they are, and the browser then resolves them:
+  a run ID of `..` requests `/v2/` instead of `/v2/runs/..`. It bites an address typed or linked with
+  such a name. Escaping cannot fix it; the console would have to refuse those two names before it builds
+  a path.
 - **Some failures show only a code.** When the server sends no message, `describe` in
   `packages/web/src/api/client.ts` shows the bare code, such as `unavailable` or `timeout`. A fix
   would give each code a sentence.
@@ -2159,12 +2100,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   from a run or a case clears the listed tests, but one whose start was sent and not answered yet is
   listed once it is (`packages/web/src/task/test-panel/store.ts`), beside an input it did not run with.
   It bites when the server is slow to answer. A fix would drop an answer for a list cleared since.
-- **A case made of a run with a hidden value expects `null` in its place.** A capture that hides part of
-  a value records `null` there and the path in `redactedPaths`, which `recordedCase`
-  (`packages/catalog/src/case/recording.ts`) does not read for `quasit run --save-case`. The replay is
-  then given the `null` or fails on it. The server captures everything
-  (`packages/server/src/engine/settled.ts`), so it bites only once capture can be narrowed. A fix would
-  refuse to make a case of a run with a hidden value.
 - **The choice for a changed source can be refused though nothing of that source changed.** It rests on
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
   read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
@@ -2198,11 +2133,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   parsed values (`JsonBlock` in `packages/web/src/code/blocks.tsx`), which writes both zeros alike, as
   the other screens do. Two answers that differ in this alone look the same. A fix would show the
   recorded text.
-- **An offer of a model request with an empty cost shows no cost.** `offerRows` in
-  `packages/web/src/review/saved/model-consent.tsx` says "Unknown, which does not mean free" only for
-  a cost that is absent, so an empty text is shown as a blank, which reads as free. An offer without
-  one of its two allowances throws while it renders. No screen uses the view yet. A fix would treat an
-  empty cost as an unknown one and give the allowances a default wording.
 - **Saving all that is typed can have to be asked for twice.** `flush` in
   `packages/web/src/saved/pending.ts` stops where the last read of the workspace failed, without trying
   it again. What is typed stays typed. A fix would call `refreshWorkspace` in `isDraftShown`.
@@ -2420,15 +2350,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 
 ## Command line
 
-- **The command line trusts the shape of a JSON object that a server answers.** It reads an answer by
-  the types generated from the API's document and checks only that the answer is a JSON object, and
-  the pattern of a run ID and of a commit's name. Against a program that answers `POST /runs` with
-  an object without `runId`, `quasit run` says that it started the run `undefined` and reads
-  `/runs/undefined`, since the pattern is tried on the text `undefined`; against one that answers
-  `GET /runs/<id>` with an object without `run`, it says "The run failed" after one read instead of
-  trying again. This server gives neither answer. A fix would check those two members in
-  `packages/client/src/runs/answer.ts`.
-
 ## Tests
 
 - **Two tests of the pass that decides cancellations cannot see what they are about.** In
@@ -2485,27 +2406,17 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   body that is neither JSON nor empty, a `TypeError` thrown while an answer's JSON is read, a body
   that fails to arrive on a refused answer or for a reason other than the deadline, and how long the
   deadline of a `POST` without a body is. A change to one of those passes the suite.
-- **What the Limits and Contract panels decide to show has no test.** Which hint a limit's field
-  has, when the Contract panel's chip is hidden, which fields and which box stay while they have the
-  focus, and that a failed read of Published's files stands over the draft's file are decided in the
-  views (`packages/web/src/task/limits/panel.tsx`, `contract/panel.tsx`, `manifest/file.tsx`,
-  `manifest/focus.ts`), which no test renders. A change to one of them passes the suite, as does one
-  that loses Published's text of a file the draft holds, in `manifest/read.ts`. A fix would move those
-  decisions into functions without a view and test them.
 - **What a description's field and the Problems strip decide has no test.** No test renders a view.
   So these changes pass the suite: typing that does not mark the text as not saved, a refused save
   that does not mark it again, the text sent with the blanks around it
   (`packages/web/src/task/description/line.tsx`), and a strip that says "Reading the check…"
   whenever it has no heading (`packages/web/src/task/code/problems-strip.tsx`), which is the fault
   that strip had. A fix would move those decisions into functions without a view and test them.
-- **Some request details of the console have no test.** The cursor of a task's history pages
-  (`packages/web/src/task/history/use-pages.ts`) and the commit of a commit's files
-  (`packages/web/src/task/history/commit-files.ts`). The tests of those screens replace the request.
 - **No test renders the console.** The suite has no DOM, so what a component shows, its effects, where
   the focus goes and how the hooks are wired to the stores are not covered; the tests call the
   functions beneath. A fix would add a DOM environment for `packages/web/test`.
 - **Some tests show that nothing happens by waiting 500 ms.** On a slow machine the thing could come
-  later and the test would still pass: `queue.test.ts`, `local-change.test.ts` and two files of
+  later and the test would still pass: `queue.test.ts`, three files of `cancellation/` and two of
   `start-up/` in `packages/server/test/durable/`. A fix would wait for an event that comes after it.
 - **Some of how a durable run's time is read has no test.** The read asks the library for the run by
   its ID, its workflow's name and the application, without its input and result
@@ -2522,16 +2433,13 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   charge. So does a check that refuses a charge saved for a call that was refused before it could
   run, which is accepted and taken from no account. A fix would repeat a run with a clock that is
   past the deadline as a saved answer is charged, and one with such a charge.
-- **Some details of a hosted durable run have no test.** No test fails when a stored task's text is
-  parsed before the digests of the other texts are compared
-  (`packages/server/src/durable/admission/catalog.ts`). In
+- **Some details of a hosted durable run have no test.** In
   `packages/server/src/durable/host/prepare.ts` the discovery can be given a policy that grants
   everything, or core's own depth in place of the envelope's, with every test green; a call is still
   refused, since the policy is asked again before each. And a journal that goes on recording after the
   library said the run was lost passes too (`packages/server/src/durable/journal/open.ts`); the library
-  checks the owner again at each write. The code does all of these rightly. A fix would count the texts
-  parsed when a later row has a wrong digest, compare a hosted run's recorded grants and depth with its
-  envelope, and count the records of a journal after such an error.
+  checks the owner again at each write. The code does both rightly. A fix would compare a hosted run's
+  recorded grants and depth with its envelope, and count the records of a journal after such an error.
 - **Some details of the mark of an interrupted durable run have no test.** These changes pass the
   suite: in `packages/server/src/durable/interruption/mark.ts`, a time stored with a fraction of a
   millisecond, another text in the line that is logged while the mark waits for the database, and a
@@ -2546,9 +2454,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   given a port that another program holds on `127.0.0.1`, and the test then reaches that program. The
   test of a refused connection also counts on its port staying free. See
   `packages/server/test/server/health-check.test.ts`.
-- **The client's default time limits have no test.** Those of a check, of reading and applying settings
-  and of listing contracts (`packages/client/src/`). The tests of a check and of listing pass a shorter
-  limit of their own, so a change to a default passes the suite.
 - **Some paths of a TypeScript task at a given instant have no test.** With `Invocation.startedAt`
   set, `packages/driver-typescript/test/sandbox/fixed-instant.test.ts` shows the CPU limit and the
   deadline. Nothing shows the memory limit or the call caps there, the instant of a child task that
@@ -2642,13 +2547,12 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   first task began last, so another write met the limit and the values differed, and both tests failed.
   Each call was made in the order in which it was issued, as it should be. A fix would let the tasks
   begin one after another, or hold the values to the order that was recorded.
-- **Some rules of the due time of a schedule have no test.** In
-  `packages/server/test/triggers/occurrences.test.ts` no case gives `isCurrentTimer` an enabled
-  generation lower than the fired one, so a comparison with `<=` passes every test. No case calls
-  `dueOccurrence` around a local hour that a clock change skips. Nor does a test fail if `decideSlot` in
+- **Some rules of the due time of a schedule have no test.** No case of
+  `packages/server/test/triggers/occurrences.test.ts` calls `dueOccurrence` around a local hour that a
+  clock change skips. Nor does a test fail if `decideSlot` in
   `packages/server/src/store/schedules/decide.ts` reads the time before it has its locks, so that a slot
-  which waits for them past its 30 seconds would still be decided. The code is right in all three today.
-  A fix would add the cases.
+  which waits for them past its 30 seconds would still be decided. The code is right in both today. A
+  fix would add the cases.
 - **No test inserts a row against the constraints on the notices of failures.** They are in
   `packages/server/src/store/notices/schema.ts` and `events.ts` and refuse a decision or a failure
   without the members of its kind. They were tried by hand. The code writes nothing that they refuse. A
@@ -2738,12 +2642,10 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **Some tests fail by their time bound alone on a loaded machine.** Each of these passes alone and has
   failed in a whole run beside other work: the cases of the journal in core, whose helper gives a
   pending step one second (`packages/core/test/support/journal.ts`); the case that reserves before each
-  retry in `packages/driver-inference/test/task/usage.test.ts`, with five seconds; three cases that run
-  git in `packages/catalog/test` (`catalog/git.test.ts`, `git/repository.test.ts`,
-  `workspace/mounts.test.ts`), with five seconds; and the case that cancels a held run in
-  `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. A failure of one of them
-  says nothing of the code until the case fails alone. A fix would wait on an event where one exists and
-  widen the bound where none does.
+  retry in `packages/driver-inference/test/task/usage.test.ts`, with five seconds; and the case that
+  cancels a held run in `packages/server/test/durable/start-up/failed-launches.test.ts`, with thirty. A
+  failure of one of them says nothing of the code until the case fails alone. A fix would wait on an
+  event where one exists and widen the bound where none does.
 - **Two properties of the pool for sealed arguments have no test that fails for them.** In
   `packages/server/test/durable/history/read-pool.test.ts` the first case opens the pool with its
   defaults and reaches none of them, and every other case gives its own limits, so with 50 sessions
@@ -2846,11 +2748,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   take its answers and clean up, with four casts to `never`. A reviewer replaced them by a `writes`
   command of `process.ts` with `durableProcess`, `startRun` and `hostedOutput`, about 70 lines fewer,
   and every test passed. A fix is that replacement.
-- **Three rules of the API document are not checked for what is not served yet.** In
-  `packages/api/test/document.test.ts` the rules that an answer is an object, which of its properties
-  can be missing, and that every object says what else it may hold read only the document that the
-  server serves. An operation marked `x-internal` can break them until it loses that mark, and the tests
-  fail then. A fix would hold both documents to the rules.
 - **The tests that a driver sends a call once do not see a repeat that comes after the next call.**
   `packages/driver-http/test/request/sends-once.test.ts` and
   `packages/driver-mcp/test/client/sends-once.test.ts` count what the server received when the lost
