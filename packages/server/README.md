@@ -2423,8 +2423,8 @@ A run goes as a whole, at most 100 in one batch and those that ended first befor
    has not ended is entered or occupies anything.
 2. The library deletes what it has of the runs, but for those whose row another session has locked: it would wait for
    one of them with the whole batch, and keep a session of its own for that.
-3. For those that are proven gone one transaction deletes the request to cancel, the mark of an interruption, what the
-   run occupied, its failure with the decision, what a schedule was told of it, and its admission.
+3. For those that are proven gone one transaction deletes the request to cancel, the mark of an interruption, its
+   waits, what the run occupied, its failure with the decision, what a schedule was told of it, and its admission.
 
 A run that was left out or is not proven gone stays as it is after the first of these, and is tried again.
 What it spent, a receipt and the decision of a slot are kept with its ID. Each of them answers for the run that there
@@ -2958,9 +2958,11 @@ since the Unix epoch, null for an entry that never expires), `quasit_lease_acqui
 (one row per secret name, with a string as `text` and the time of its last write), `quasit_run_interruption` (one row per
 run marked as interrupted, with the time of the mark, the [reason](#evaluated-runs), the position and the path of the first
 saved step that shows it, and how many do), `quasit_model_spend` (one row per [charged model request](#admission), with its
-task, its model and the tokens that it used, null until they are known) and `quasit_run_cancellation` (one row per run that
+task, its model and the tokens that it used, null until they are known), `quasit_run_cancellation` (one row per run that
 somebody [asked to cancel](#requests-to-cancel), with who asked first, when, and `confirmed` or `lost`, null while the
-request is pending).
+request is pending) and `quasit_run_wait` (one row per call that a run waits at for a time or an approval, with its path
+and position, when it began and is due by the server's clock, what became of it, and who answered with the sealed
+answer). Nothing writes to the last one yet.
 
 Key-value values are stored as `JSON.stringify` text, not `jsonb`, which
 would reject a NUL character inside a string, reorder keys and normalise numbers. JSON has no

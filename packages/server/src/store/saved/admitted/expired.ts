@@ -64,6 +64,7 @@ WHERE workflow_uuid = ANY($1::text[]) AND workflow_uuid NOT IN (SELECT workflow_
 const deleteRows = [
   "DELETE FROM quasit_run_cancellation WHERE run_id = ANY($1::text[])",
   "DELETE FROM quasit_run_interruption WHERE run_id = ANY($1::text[])",
+  "DELETE FROM quasit_run_wait WHERE run_id = ANY($1::text[])",
   "DELETE FROM quasit_workflow_occupancy WHERE execution_kind = 'run' AND execution_id = ANY($1::text[])",
   "DELETE FROM quasit_failure_event WHERE kind = 'run' AND subject = ANY($1::text[])",
   "DELETE FROM quasit_run_admission WHERE run_id = ANY($1::text[])",

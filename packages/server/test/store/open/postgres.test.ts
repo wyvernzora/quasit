@@ -23,6 +23,7 @@ withPostgres("concurrent opens on a fresh database", (url, database) => {
         { tablename: "quasit_model_spend" },
         { tablename: "quasit_run_cancellation" },
         { tablename: "quasit_run_interruption" },
+        { tablename: "quasit_run_wait" },
         { tablename: "quasit_secrets" },
       ]);
       await db.keyValues.set("flow", "schedule", { polledAt: 3 });

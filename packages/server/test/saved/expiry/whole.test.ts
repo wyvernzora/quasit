@@ -15,6 +15,7 @@ const patience = { timeout: 20_000, interval: 20 };
 const more = [
   "INSERT INTO quasit_run_cancellation VALUES ($1, 'ada', 5, 'lost')",
   "INSERT INTO quasit_run_interruption VALUES ($1, 5, 'timeout', 1, '0', 1)",
+  "INSERT INTO quasit_run_wait VALUES (gen_random_uuid(), $1, '0/0', 1, 'time', 5, 6)",
   "INSERT INTO quasit_model_spend VALUES ('run', $1, '0', 0, 't', 'r', 'p', 'm', 5, NULL, 5)",
   `INSERT INTO quasit_schedule_start SELECT run_id, workflow_id, 1, admitted_at FROM quasit_run_admission
     WHERE run_id = $1`,

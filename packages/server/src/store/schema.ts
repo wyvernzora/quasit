@@ -4,6 +4,7 @@ import { leaseAcquisitionSchema } from "./leases/acquisition.js";
 import type { Queryable } from "./queryable.js";
 import { secretsTable } from "./secrets/schema.js";
 import { spendSchema } from "./spend/schema.js";
+import { waitsTable } from "./waits/store.js";
 
 /**
  * Key-value entries are JSON text, not jsonb, which would reject a NUL character in a string, reorder keys and normalise
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS quasit_run_interruption (
   count integer NOT NULL CHECK (count > 0)
 );
 ${spendSchema}
-${cancellationTable}`;
+${cancellationTable}
+${waitsTable}`;
 
 /** One simple query, so Postgres applies it in one implicit transaction. Not safe to race without the lock. */
 export async function applySchema(db: Queryable) {
