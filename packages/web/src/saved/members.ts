@@ -2,7 +2,6 @@ import {
   type CaseVersion,
   type ReadSelection,
   readSelection,
-  type SavedCase,
   type SavedTask,
   type SavedWorkspace,
   type SelectionList,
@@ -24,7 +23,7 @@ export type NamedTask = SavedTask & {
   readonly setId: string | null;
 };
 
-/** One saved set: its tasks whole, by their IDs, and its cases by name alone, which `readCases` reads whole. */
+/** One saved set: its tasks whole, by their IDs, and its cases by name alone. */
 export interface Members {
   readonly snapshotId: string;
   readonly tasks: ReadonlyMap<string, NamedTask>;
@@ -41,23 +40,18 @@ const nothing = { taskIds: [], caseIds: [] };
  * once for as long as a set has it.
  */
 const taskVersions = new Map<string, SavedTask>();
-const caseVersions = new Map<string, SavedCase>();
 const listedVersions = new Map<SetName, ReadonlySet<string>>();
 
 const isTooLarge = (error: unknown) => error instanceof ApiError && error.details.reason === "selection_too_large";
 
-/** Read members whole, in halves where they are too large for one answer. */
-async function readWhole(
-  selected: Selected,
-  kind: "taskIds" | "caseIds",
-  ids: readonly string[],
-): Promise<SelectionRead[]> {
+/** Read tasks whole, in halves where they are too large for one answer. */
+async function readWhole(selected: Selected, ids: readonly string[]): Promise<SelectionRead[]> {
   if (ids.length === 0) {
     return [];
   }
   try {
     if (ids.length <= mostAtOnce) {
-      return [await readSelection({ ...nothing, ...selected, [kind]: ids }, { via })];
+      return [await readSelection({ ...nothing, ...selected, taskIds: [...ids] }, { via })];
     }
   } catch (error) {
     if (!isTooLarge(error) || ids.length === 1) {
@@ -65,8 +59,8 @@ async function readWhole(
     }
   }
   const middle = Math.ceil(ids.length / 2);
-  const first = await readWhole(selected, kind, ids.slice(0, middle));
-  return [...first, ...(await readWhole(selected, kind, ids.slice(middle)))];
+  const first = await readWhole(selected, ids.slice(0, middle));
+  return [...first, ...(await readWhole(selected, ids.slice(middle)))];
 }
 
 async function listMembers(selected: Selected) {
@@ -90,11 +84,9 @@ async function listMembers(selected: Selected) {
 function keepListed(name: SetName, versionIds: readonly string[]) {
   listedVersions.set(name, new Set(versionIds));
   const isListed = (versionId: string) => [...listedVersions.values()].some(listed => listed.has(versionId));
-  for (const versions of [taskVersions, caseVersions]) {
-    for (const versionId of versions.keys()) {
-      if (!isListed(versionId)) {
-        versions.delete(versionId);
-      }
+  for (const versionId of taskVersions.keys()) {
+    if (!isListed(versionId)) {
+      taskVersions.delete(versionId);
     }
   }
 }
@@ -114,10 +106,10 @@ async function readMembers(name: SetName, now: SavedWorkspace, selected: Selecte
   const { heads, snapshotId, tasks, cases } = await listMembers(selected);
   keepListed(
     name,
-    [...tasks, ...cases].map(({ versionId }) => versionId),
+    tasks.map(({ versionId }) => versionId),
   );
   const unread = tasks.filter(({ versionId }) => !taskVersions.has(versionId)).map(({ taskId }) => taskId);
-  const answers = await readWhole({ ...selected, snapshotId }, "taskIds", unread);
+  const answers = await readWhole({ ...selected, snapshotId }, unread);
   for (const task of answers.flatMap(answer => answer.tasks)) {
     taskVersions.set(task.versionId, task);
   }
@@ -145,19 +137,6 @@ export const live = followed<Members>({
   keyOf: now => keyFor(now.liveSnapshotId, now),
   read: now => inTurn(() => readMembers("live", now, { activationId: now.heads.liveId })),
 });
-
-/**
- * These cases of the Draft whole. One that the Draft has in another version by now is left out, unless the version asked
- * for was read before and is still held.
- */
-export const readCases = (cases: readonly CaseVersion[]): Promise<readonly SavedCase[]> =>
-  inTurn(async () => {
-    const unread = cases.filter(({ versionId }) => !caseVersions.has(versionId)).map(({ caseId }) => caseId);
-    for (const one of (await readWhole({}, "caseIds", unread)).flatMap(answer => answer.cases)) {
-      caseVersions.set(one.versionId, one);
-    }
-    return cases.flatMap(({ versionId }) => caseVersions.get(versionId) ?? []);
-  });
 
 /** The task of an address, which has its ID or its name: by ID in any of the sets, else by name in the first with it. */
 export function taskAt(address: string, ...sets: readonly (Members | undefined)[]) {

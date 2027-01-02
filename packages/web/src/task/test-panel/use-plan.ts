@@ -43,7 +43,7 @@ export function useTestPlan(taskId: string) {
     ...{ input: kept.input, modes, mocks, pins, pin, ...useAllowances() },
     take: (source: RunSource, recorded: RecordedAnswers) => {
       const taken = takeSource(source, recorded, mocks);
-      setPins(new Set(taken.modes.keys()));
+      setPins(new Set());
       change(taken.modes, taken.mocks, taken.input);
     },
     setInput: (input: string) => {

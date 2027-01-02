@@ -2082,10 +2082,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **A description of several lines is edited as one line.** The field in a task's header shows its line
   breaks as spaces, and saving a change writes it so. It bites a description that came with line breaks,
   by the API. A fix would give such a description a field of several lines.
-- **The last result of a case is gone once the page is loaded again.** The page holds it by the ID of
-  the case (`packages/web/src/cases/tests.ts`), since the API does not tell which run was the last test
-  of a case. The result of a case that was deleted is kept until then. The run itself is in the list of
-  runs. A fix would have the API tell it with the case.
 - **A set can stay behind when a new workflow is not saved.** The form of a workflow makes a new set
   first and then changes the settings (`packages/web/src/workflow/config/save.ts`), and the second can
   be refused. The set is empty and can be used. If somebody gives it another name before the form is
@@ -2100,18 +2096,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   a state that can be a minute old, and the server refuses it once anything else is live. The states are
   read again then, so the second try works (`packages/web/src/workflow/source-choice.tsx`). A fix would
   read them before the question, and have the server compare the source alone.
-- **No case is made of a test in which a call was refused for its input.** A caller can catch that and
-  go on, and the server could judge such a case. The panel takes the call for one that failed, or says
-  of a task that was answered for another input that it both ran and was answered
-  (`packages/web/src/cases/made.ts`), which is untrue. A fix would have the run tell such a call from
-  one that failed.
-- **Two different outputs of a case can look the same in its row.** The row shows what was expected and
-  what came in brief (`packages/web/src/cases/texts.ts`), which has the first two entries and nothing of
-  what is deeper. The whole output is on the page of the run. A fix would show where the two differ.
-- **A case with the same recorded answer twice cannot be started from the test panel.** The server takes
-  such a case by the API, and its test passes, but it refuses a test that is given the two answers
-  (`packages/web/src/cases/source.ts`). The console does not save one. A fix would pass on each answer
-  once.
 - **The controls that remove grants are out of view in a narrow window.** The overview's columns have
   fixed least widths, so at 1,024 pixels the last one is cut off at its right edge, where the controls
   are, until the page is scrolled sideways. A fix would let the columns shrink or stack.
@@ -2132,9 +2116,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
 - **Saving all that is typed can have to be asked for twice.** `flush` in
   `packages/web/src/saved/pending.ts` stops where the last read of the workspace failed, without trying
   it again. What is typed stays typed. A fix would call `refreshWorkspace` in `isDraftShown`.
-- **The edit of a case is stored although its task was changed meanwhile.** `saveEdits` lists the
-  version of a task only for a case that is new or moved. The run of the case shows that it does not
-  fit. A fix would list it for each case that is edited.
 - **A task that was typed before a restore can be saved after it.** The names that no task may have are
   looked at by the server as they are then, and a new task has no version that would be another
   (`packages/web/src/saved/command.ts`). It is in the Draft alone. A fix would drop what is typed when
@@ -2274,31 +2255,17 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   is its name alone. Two tasks have one name once a version is live again that has an earlier task of
   that name; the task that a workflow starts, the filter of the runs, the tools to grant and the rows of
   a test then show two equal entries. A task `mail/send` beside the tool `send` of a connection `mail`
-  has the same text in a sentence such as "The case has no answer for mail/send". An address with the
+  has the same text in a sentence such as "mail/send would write for real by now". An address with the
   name of a task, which somebody typed, also finds a task that is named as the ID of another one. A fix
   would add what tells two equal names apart, such as the kind and a part of the ID.
-- **A case can take a task for a tool with the same ID.** When a case is made of a test, `isAnswered` in
-  `packages/web/src/cases/made.ts` compares IDs without their kinds. It takes a task that was made on
-  purpose with the ID of a connection or of one of the server's own tools. The case then has an answer
-  for the task instead of the tool, or is refused. A fix would compare the whole target.
 - **A call in between shifts the comparison of two tests.** The calls of one target are paired by their
   position (`packages/web/src/task/test-panel/compare/calls.ts`), so once one test made a call more,
   each call after it is compared with another one. It bites a task that calls one tool several times. A
   fix would pair the calls by their inputs first.
-- **A review can show a case as running while it runs on a newer draft.** The cases of a task run once
-  at a time on the whole page (`packages/web/src/cases/tests.ts`), and a review that is open for an
-  earlier draft shows what the task's tab started. The result is then marked as one of other versions. A
-  fix would keep the draft with a run that goes on.
-- **A case in a review can save what is typed though it does not run.** A review starts a case only if
-  its draft is still the last one that the page has read. If the draft changes at that very moment, a
-  start saves what is typed anywhere before it finds this out (`runCase` in
-  `packages/web/src/cases/tests.ts`). Nothing runs. A fix would compare the draft that the workspace
-  names too.
-- **A rename is shown late in places that were read before it.** The result of a case keeps the names of
-  what it called until the case runs again, and the comparison of two tests shows a name as the first of
-  them had it. It also counts one refusal as two, since the server writes the name into the text of the
-  error (`outcomeOf` in `packages/web/src/task/test-panel/compare/calls.ts`). A fix would compare
-  refusals by their code and target.
+- **A rename is shown late in places that were read before it.** The comparison of two tests shows
+  a name as the first of them had it. It also counts one refusal as two, since the server writes the name
+  into the text of the error (`outcomeOf` in `packages/web/src/task/test-panel/compare/calls.ts`). A fix
+  would compare refusals by their code and target.
 - **The console does not show the statistics of runs.** The server tells the numbers and the tokens of
   the runs (`GET /v2/runs/stats` and `GET /v2/runs/tokens`), and the list of runs has no figures over
   it. A fix would show them there.

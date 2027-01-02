@@ -32,12 +32,12 @@ const uniqueBy = <Item>(items: readonly Item[], keyOf: (item: Item) => string) =
   ...new Map(items.map(item => [keyOf(item), item])).values(),
 ];
 
-/** The modes that can still be: a target is not pinned any more where the run or the case has no answer for it. */
+/** The modes that can still be: a target is not pinned any more where the run has no answer for it. */
 const modesWith = (modes: Modes, recorded: RecordedAnswers): Modes =>
   new Map([...modes].filter(([id, mode]) => mode !== "pinned" || recorded.has(id)));
 
 /** The answers that a test is given, each for its target. */
-export type GivenAnswers = Extract<Asked["given"], { readonly answers: unknown }>["answers"];
+type GivenAnswers = Extract<Asked["given"], { readonly answers: unknown }>["answers"];
 
 /** What is typed for the rows that the test reaches, or why it cannot be sent. */
 interface Reached {
@@ -81,7 +81,7 @@ export interface Plan extends NoteWords {
   /** As they are where what the panel was opened from has the answers that they need. */
   readonly modes: Modes;
   readonly recorded: RecordedAnswers;
-  /** What the run or the case calls that is nothing the task can call now, by name. */
+  /** What the run calls that is nothing the task can call now, by name. */
   readonly left: readonly string[];
   readonly offers: readonly ModelOffer[];
   /** What would write for real: the tools of connections alone, as one of the server's own acts on nothing shared. */

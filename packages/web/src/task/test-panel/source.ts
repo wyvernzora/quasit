@@ -3,7 +3,7 @@ import { createStore } from "../../saved/store.js";
 import type { RunSource } from "./recorded.js";
 import { clearTests, leavePanel } from "./store.js";
 
-/** The run or the case that a task's test panel was opened from. */
+/** The run that a task's test panel was opened from. */
 export interface TestSource {
   readonly run: RunSource;
   /** What the Input select shows. */
@@ -19,7 +19,7 @@ const change = (taskId: string, source: TestSource) => {
   set(new Map(store.snapshot()).set(taskId, source));
 };
 
-/** Open the panel of a task with a run or a case, in place of what it held and of the results of the tests before. */
+/** Open the panel of a task with a run, in place of what it held and of the results of the tests before. */
 export function openFrom(taskId: string, run: RunSource) {
   leavePanel(taskId);
   clearTests(taskId);
@@ -36,9 +36,6 @@ export function settleSource(taskId: string, settled: Partial<Pick<TestSource, "
 
 export const useSource = (taskId: string) => store.useSnapshot().get(taskId);
 
-/** The toast when a panel is opened from a run or a case. */
-export const openedText = ({ name, isPinned = false }: RunSource) =>
-  "Test opened with the input of " +
-  name +
-  ". Nothing has run. " +
-  (isPinned ? "Its answers are pinned." : "Recorded answers are offered as pins.");
+/** The toast when a panel is opened from a run. */
+export const openedText = ({ name }: RunSource) =>
+  "Test opened with the input of " + name + ". Nothing has run. Recorded answers are offered as pins.";

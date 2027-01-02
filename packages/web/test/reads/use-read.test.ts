@@ -1,19 +1,6 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import { firstFailure, readFor } from "../../src/reads/use-read.js";
-
-test("an answer or a failure that arrives after its read was stopped is dropped, and one before it is kept", async () => {
-  const set = vi.fn();
-  const late = Promise.withResolvers<string>();
-  readFor(() => late.promise, "w1", set)();
-  late.resolve("old");
-  const failed = Promise.withResolvers<string>();
-  readFor(() => failed.promise, "w1", set)();
-  failed.reject(new Error("gone"));
-  readFor(() => Promise.resolve("new"), "w2", set);
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(set.mock.calls).toEqual([[{ key: "w2", data: "new" }]]);
-});
+import { firstFailure } from "../../src/reads/use-read.js";
 
 test("the failure shown is the first read's that failed, with its own retry", () => {
   const reload = () => undefined;

@@ -1,8 +1,7 @@
 import { expect, test, vi } from "vitest";
 
-import { listSavedRuns } from "../../packages/api/dist/internal.js";
 import { buttonTag, markup, textOf } from "../../packages/web/test/support/markup.js";
-import { changed, published, saved } from "../../packages/server/test/support/saved/commands.js";
+import { changed } from "../../packages/server/test/support/saved/commands.js";
 
 import { openedConsole } from "./opened-console.js";
 
@@ -106,93 +105,5 @@ test("what was typed is reviewed, accepted and published, and a later save keeps
     "Publish refused Something that this review rests on was saved again since it was opened. Review again",
   );
   expect(workspace.snapshot().value?.heads.codeSeq).toBe("1");
-  close();
-}, 120_000);
-
-interface Seen {
-  readonly taskId: string;
-  readonly versionId: string;
-}
-
-/** A published task that gives `first`, with a case that expects this and one that expects `second`, and another task. */
-async function openedCases() {
-  const { via } = await openedConsole();
-  const created = ["route", "digest"].map(name => ({ ...routeOver(""), tools: [], name }));
-  const { tasks } = await saved(via, created);
-  const [task, other] = created.map(({ taskId }) => {
-    const { versionId } = tasks.find(each => each.taskId === taskId) ?? expect.fail("No task " + taskId);
-    return { taskId, versionId };
-  }) as [Seen, Seen];
-  const caseOf = ({ taskId }: Seen, name: string, end: string) => ({
-    ...{ op: "createCase", taskId, name, inputText: "{}", expectedOutputText: `{"${end}":true}` },
-  });
-  const cases = [caseOf(task, "early", "first"), caseOf(task, "late", "second"), caseOf(other, "aside", "first")];
-  await saved(via, cases, [task, other]);
-  await published(via);
-  return { via, taskId: task.taskId };
-}
-
-test("the cases of a changed task are run in its review, which can be published though one fails", async () => {
-  vi.stubGlobal("location", { hash: "#draft" });
-  const { via, taskId } = await openedCases();
-  const { draft, publish, review, showReview, close } = await page();
-  const { runCases } = await import("../../packages/web/src/cases/tests.js");
-  const { runReviewed } = await import("../../packages/web/src/review/cases/run.js");
-  const { reviewDraft } = await import("../../packages/web/src/review/opened/follow.js");
-  const draftNow = () => draft.snapshot().value ?? expect.fail("The draft is not read");
-  const cases = () => draftNow().cases.filter(one => one.taskId === taskId);
-  const shown = () => textOf(review()).replace(/^.* Cases /, "");
-  const save = async (source: string) => {
-    const versionId = draftNow().tasks.get(taskId)?.versionId;
-    await saved(via, [{ op: "editTask", taskId, source }], [{ taskId, versionId }]);
-  };
-  const edit = async (source: string) => {
-    await save(source);
-    await waitFor(() => {
-      expect(draftNow().tasks.get(taskId)?.source).toBe(source);
-    });
-  };
-  const runIds = async () => (await listSavedRuns({}, { via })).runs.map(({ runId }) => runId);
-  await waitFor(() => {
-    expect(cases()).toHaveLength(2);
-  });
-  const say = vi.fn<(text: string) => void>();
-  const fromTab = runCases(taskId, cases());
-  await runReviewed(cases(), draftNow(), say);
-  const isBusy = "Nothing was started, since cases of its task are being run already.";
-  expect(say).toHaveBeenLastCalledWith("0 of 2 cases passed. 2 were not run: " + isBusy, "info");
-  await fromTab;
-  const unlike = /^early in route Not run as it is now Another version passed\. .* late in route Not run as it is now /;
-
-  await edit(sourceOf("second"));
-  await showReview();
-  expect(shown()).toMatch(unlike);
-  const candidate = draftNow();
-  await runReviewed(cases(), candidate, say);
-  expect(say).toHaveBeenLastCalledWith("1 of 2 cases passed.", "info");
-  const results = /^early in route Failed Got second: true .* late in route Passed /;
-  expect(shown()).toMatch(results);
-  expect(textOf(review())).toContain("Some cases fail on this draft.");
-
-  const ran = await runIds();
-  const asked = cases();
-  await save("// As it was\n" + sourceOf("first"));
-  await runReviewed(asked, candidate, say);
-  expect(await runIds()).toEqual(ran);
-  const isOther = "Nothing was started, since the draft is another one by now.";
-  expect(say).toHaveBeenLastCalledWith("0 of 2 cases passed. 2 were not run: " + isOther, "info");
-  await waitFor(() => {
-    expect(shown()).toContain("The draft is another one by now, so no cases are run for this review.");
-  });
-  expect(shown()).toMatch(results);
-  expect(textOf(review())).toContain("Some cases fail on this draft.");
-  await runCases(taskId, cases());
-  expect(shown()).toMatch(unlike);
-
-  await reviewDraft();
-  expect(shown()).toMatch(/^early in route Passed .* late in route Failed Got first: true /);
-  expect(buttonTag(review(), "Publish")).not.toContain('disabled=""');
-  await publish({ message: "Routes", tasks: 1, workflows: [], say });
-  expect(say).toHaveBeenLastCalledWith("Published version 2: 1 task. It is the live version now.", "draft");
   close();
 }, 120_000);

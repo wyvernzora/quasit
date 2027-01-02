@@ -134,7 +134,7 @@ test("what was typed is saved, and the test is of that snapshot and no older one
   expect(server.heads.draftId).not.toBe("d1");
   expect(checks.map(({ snapshotId }) => snapshotId)).toEqual([server.heads.draftId]);
   expect(starts.map(({ start }) => [start.snapshotId, start.validationId])).toEqual([[server.heads.draftId, "check1"]]);
-  expect(tests).toEqual([{ n: 1, runId: "r1", versionId: server.tasks.get(reader.taskId)?.versionId, answers: [] }]);
+  expect(tests).toEqual([{ n: 1, runId: "r1", versionId: server.tasks.get(reader.taskId)?.versionId }]);
 });
 
 test("a tool that is not chosen may not be called, and a mode that changes after a check is checked anew", async () => {

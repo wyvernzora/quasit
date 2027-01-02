@@ -193,7 +193,7 @@ export async function startWanted(wanted: Wanted): Promise<Started> {
 
 /**
  * Start the test that the panel holds. One at a time for a task. What comes of it is not shown in a panel that was opened
- * from a run or a case meanwhile, as that holds another test.
+ * from a run meanwhile, as that holds another test.
  */
 export async function startTest(pressed: Pressed) {
   const { taskId } = pressed;
@@ -208,8 +208,7 @@ export async function startTest(pressed: Pressed) {
   const { run, refusal } = await startWanted({ taskId, action, testNow, panel: starting.signal });
   const isCleared = testsOf(taskId).cleared !== cleared;
   if (run && !isCleared) {
-    const { versionId, asked } = run.test;
-    addTest(taskId, { runId: run.runId, versionId, answers: "answers" in asked.given ? asked.given.answers : [] });
+    addTest(taskId, { runId: run.runId, versionId: run.test.versionId });
   }
   updateTests(taskId, { refusal: isCleared ? undefined : refusal, starting: undefined });
 }

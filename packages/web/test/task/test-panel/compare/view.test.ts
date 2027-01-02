@@ -12,7 +12,7 @@ test.each<[ToldRun, string]>([
   [toldRun({}, { selection: { state: "unproven", reason: "damaged" } }), "is damaged, so test 2 is not compared."],
   [toldRun({}, { selection: { state: "unproven", reason: "unavailable" } }), "in time, so test 2 is not compared yet."],
 ])("a test of which not all is known for sure is not compared, and the panel says why", (told, why) => {
-  const tests = ["r2", "r1"].map((runId, index) => ({ n: 2 - index, runId, versionId: "v1", answers: [] }));
+  const tests = ["r2", "r1"].map((runId, index) => ({ n: 2 - index, runId, versionId: "v1" }));
   const answers = new Map([
     ["r1", toldRun()],
     ["r2", told],

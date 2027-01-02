@@ -190,8 +190,7 @@ const placeOf = ({ installationId, restoreEpoch }: api.WorkspaceHeads) => ({ ins
 
 /**
  * Save edits, unless what they rest on is another by now, which `versions` says: of each member that is edited, the
- * version that its author began from. The edit of a case is stored also if somebody else changed its task meanwhile,
- * which the run of the case shows.
+ * version that its author began from.
  */
 export const saveEdits = (action: string, edits: Pick<api.SaveRequest, "edits" | "versions">) =>
   commandOf(action).begin(api.saveDraft, ({ heads, requestId }) => ({

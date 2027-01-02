@@ -1,14 +1,10 @@
 import { createStore } from "../../saved/store.js";
 
-import type { GivenAnswers } from "./run.js";
-
 /** A test that a task's panel started: its number, the run that it is, and the version of the task that it is of. */
 export interface TestResult {
   readonly n: number;
   readonly runId: string;
   readonly versionId: string;
-  /** The answers that it was given, as its run does not tell a task that was answered from one that ran. */
-  readonly answers: GivenAnswers;
 }
 
 interface TaskTests {

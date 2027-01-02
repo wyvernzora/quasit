@@ -1,29 +1,3 @@
-import { useEffect, useRef, useState } from "react";
-
-import { describe } from "../api/client.js";
-
-import type { PollState } from "./poll-state.js";
-
-/** Start `load` for `key` and hand `set` what it answers, unless the stop it returns was called first. */
-export function readFor<T>(load: () => Promise<T>, key: string, set: (state: PollState<T>) => void) {
-  let wanted = true;
-  load().then(
-    data => {
-      if (wanted) {
-        set({ key, data });
-      }
-    },
-    (error: unknown) => {
-      if (wanted) {
-        set({ key, error: describe(error) });
-      }
-    },
-  );
-  return () => {
-    wanted = false;
-  };
-}
-
 interface Read {
   readonly error?: string;
   readonly reload: () => void;
@@ -33,25 +7,4 @@ interface Read {
 export function firstFailure(reads: readonly (readonly [string, Read])[]) {
   const failed = reads.find(([, read]) => read.error !== undefined);
   return failed && { what: failed[0], error: failed[1].error ?? "", onRetry: failed[1].reload };
-}
-
-/**
- * Read each time `key` changes to one that is not `undefined`, and again on `reload`. An answer that arrives after the
- * key changed is dropped, and the answer held for a key stays shown while it is read again.
- */
-export function useRead<T>(load: () => Promise<T>, key: string | undefined) {
-  const [state, setState] = useState<PollState<T>>();
-  const [round, setRound] = useState(0);
-  const loader = useRef(load);
-  loader.current = load;
-  useEffect(() => {
-    if (key === undefined) {
-      return;
-    }
-    return readFor(loader.current, key, setState);
-  }, [key, round]);
-  const reload = () => {
-    setRound(previous => previous + 1);
-  };
-  return { ...(state !== undefined && state.key === key && state), reload };
 }

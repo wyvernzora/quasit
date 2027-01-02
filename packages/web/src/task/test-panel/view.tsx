@@ -28,8 +28,8 @@ interface Props {
 
 /**
  * The test panel of a task's Code tab: the typed input, a mode for each target the run can call, what the models may be
- * asked, the run button and the tests run since the page was loaded, and when it was opened from a run or a case, the
- * answers of that to pin. Ctrl or ⌘ Enter in it does what the button does.
+ * asked, the run button and the tests run since the page was loaded, and when it was opened from a run, the answers of
+ * that to pin. Ctrl or ⌘ Enter in it does what the button does.
  */
 export function TaskTestPanel({ view, shown }: Props) {
   const { taskId } = view.session.task;
@@ -59,9 +59,7 @@ export function TaskTestPanel({ view, shown }: Props) {
         </TestCallRows>
         <TestModels offers={plan.offers} isSaving={isBeingSaved(view.session.useSnapshot())} allow={panel.allow} />
         <TestFooter {...{ taskId, plan }} onRun={run} />
-        {tests.length > 0 && (
-          <TestResults {...{ taskId, tests, shown }} versionId={view.linked.tasks.get(taskId)?.versionId} />
-        )}
+        {tests.length > 0 && <TestResults {...{ tests, shown }} versionId={view.linked.tasks.get(taskId)?.versionId} />}
       </div>
     </aside>
   );
@@ -89,7 +87,7 @@ function usePlanned({ session, values, linked, faults: { found } }: TaskView) {
 
 type PlannedPanel = ReturnType<typeof usePlanned>;
 
-/** What the panel does as it comes into view and goes, and the box of its input, focused as a run or a case is taken. */
+/** What the panel does as it comes into view and goes, and the box of its input, focused as a run is taken. */
 function useOpened(taskId: string, { panel, source, plan }: PlannedPanel, shown: boolean) {
   const text = useRef<HTMLTextAreaElement>(null);
   useEffect(

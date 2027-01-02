@@ -5,7 +5,6 @@ import type { ToldRun } from "@quasit/api/internal";
 import { ReadFailure } from "../../controls/read-failure.js";
 import { useSay } from "../../controls/toast.js";
 import { isOngoing } from "../../runs/status.js";
-import { SaveTest } from "../cases/save-test.js";
 
 import { TestCompare } from "./compare/view.js";
 import { endText } from "./outcome.js";
@@ -22,7 +21,6 @@ const listed = <T,>(held: ReadonlyMap<string, T>, tests: readonly TestResult[]) 
 const told = new Set<string>();
 
 interface Props {
-  readonly taskId: string;
   /** The tests of the task, newest first. */
   readonly tests: readonly TestResult[];
   /** The version of the task that the draft has now. */
@@ -35,7 +33,7 @@ interface Props {
  * selected one, or why its run could not be read, then two of them compared. A toast tells when each ends, with the run
  * it was recorded as.
  */
-export function TestResults({ taskId, tests, versionId, shown }: Props) {
+export function TestResults({ tests, versionId, shown }: Props) {
   const say = useSay();
   const [answers, setAnswers] = useState<ReadonlyMap<string, ToldRun>>(new Map());
   const [failures, setFailures] = useState<ReadonlyMap<string, WatchFailure>>(new Map());
@@ -64,7 +62,6 @@ export function TestResults({ taskId, tests, versionId, shown }: Props) {
           versionId={versionId}
         />
       )}
-      <SaveTest {...{ taskId }} test={selected} told={selected && answers.get(selected.runId)} />
       <TestCompare {...{ tests, answers, failures }} />
     </section>
   );

@@ -1,11 +1,11 @@
 import type { SaveRequest } from "@quasit/api/internal";
 
 import { ApiError } from "../../api/client.js";
-import type { Ending } from "../../cases/edits.js";
 import { failedPrecondition, inTurn, saveToDraft } from "../../draft/save.js";
 import { writeFailure } from "../../draft/words.js";
 import type { Members, NamedTask } from "../../saved/members.js";
 import { placeErrors, type TaskPlace } from "../create/name.js";
+import type { Ending } from "../save-dialog.js";
 import { chosenName, chosenSet } from "../set-choice.js";
 import { setText, shortName } from "../sets.js";
 

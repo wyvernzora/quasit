@@ -18,8 +18,7 @@ interface Props {
 
 /**
  * The test's input as the design draws it: a select of where it comes from, **Typed** and, where the panel was opened
- * from a run or a saved case, **From** it, which takes its input and answers again; and the JSON text. Typing leaves it
- * chosen.
+ * from a run, **From** it, which takes its input and answers again; and the JSON text. Typing leaves it chosen.
  */
 export function TestInput({ taskId, source, input, error, setInput, text }: Props) {
   return (

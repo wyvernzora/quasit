@@ -5,7 +5,7 @@ import { addTest, leavePanel, testsOf, updateTests } from "../../../src/task/tes
 
 test("the last five tests of a task are kept, and none once the panel is opened from a run, numbered on after", () => {
   for (const runId of ["a", "b", "c", "d", "e", "f"]) {
-    addTest("t1", { runId, versionId: "v", answers: [] });
+    addTest("t1", { runId, versionId: "v" });
   }
   expect(testsOf("t1").tests.map(({ n, runId }) => [n, runId])).toEqual([
     [6, "f"],
@@ -16,8 +16,8 @@ test("the last five tests of a task are kept, and none once the panel is opened 
   ]);
   openFrom("t1", { name: "run a", input: {}, recorded: [] });
   expect(testsOf("t1").tests).toEqual([]);
-  addTest("t1", { runId: "g", versionId: "v", answers: [] });
-  expect(testsOf("t1").tests).toEqual([{ n: 7, runId: "g", versionId: "v", answers: [] }]);
+  addTest("t1", { runId: "g", versionId: "v" });
+  expect(testsOf("t1").tests).toEqual([{ n: 7, runId: "g", versionId: "v" }]);
 });
 
 test("why a test was not started goes with its panel, and when that is opened from a run", () => {

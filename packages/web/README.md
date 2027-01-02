@@ -92,7 +92,7 @@ the `error` of a later read that failed. While the workspace was never read, eac
 | Module         | Gives                                                                                |
 | -------------- | ------------------------------------------------------------------------------------ |
 | `workspace.ts` | `workspace`, the one poll of the page, and `onAnotherHistory`                        |
-| `members.ts`   | `draft` and `live` with their tasks whole, `readCases`, and `taskAt` for an address  |
+| `members.ts`   | `draft` and `live` with their tasks whole, and `taskAt` for an address               |
 | `settings.ts`  | `settings`, the live ones, and `connectionAt` for an address                         |
 | `sets.ts`      | `useSets`, `setNameOf`, and `setFor` for a name, with the edit for a set that is new |
 | `links.ts`     | `callersOf`, `usersOf` and `reachedFrom`, all by ID                                  |
@@ -101,18 +101,17 @@ the `error` of a later read that failed. While the workspace was never read, eac
 
 - The workspace is read every 5 seconds while the page is visible, every second while the Draft is
   checked, and after each command. An answer replaces another by its `visibleSeq`. One of another
-  installation or restore epoch drops all that is shown, but not the versions of tasks and cases that
-  were read, which are the same there.
+  installation or restore epoch drops all that is shown, but not the versions of tasks that were
+  read, which are the same there.
 - The Draft is read again with another `draftId`, what is live with another `liveSnapshotId`, and all that
   has names with another `labelSeq`, since everything is shown by the name and the set that it has now. The
   settings are read again with another `liveId` or other connections that could not be built, after each change of them
   by `changeEntry`, and after a refused `changeSettings`, since nothing tells the page that the server was
-  started again. What failed, or came too late, is read again with the next poll. A version of a task or a
-  case is read once.
+  started again. What failed, or came too late, is read again with the next poll. A version of a task is read
+  once.
 - `changeSettings` takes the settings that its author saw. `saveEdits` takes the version that the author
   began from of each member that is edited. If one of these is another by then, the change is refused.
-  Whatever an edit leads to or gives a case to, it names by its ID. After a save its answer has the new
-  versions.
+  Whatever an edit leads to, it names by its ID. After a save its answer has the new versions.
 - `flush` saves one place after the other, and before each one `draft` shows what was saved until then. If
   the Draft cannot be read, the rest stays typed. A `flush` begun meanwhile waits for the one before. All
   settings that are typed on a page are one place, since one save of them refuses another.
@@ -153,8 +152,7 @@ The left column has these panels:
 
 - **Publish** names the workflows that do something else once this is published, and has the button,
   off with why: until the check has ended, from a check that could not be read until one is, while
-  something stands against the changes, and while something is not accepted. It says so once a case
-  fails on this draft, which keeps nobody from publishing.
+  something stands against the changes, and while something is not accepted.
 - **Changed tasks** has each task that changes, or of which a case does, by name, with a link to its
   page and the fields that differ, or "New" or "Removed". One that had another name or set when what is
   live was published says so, as in "Called support/triage when the live version was published." That is no
@@ -164,11 +162,6 @@ The left column has these panels:
   with why. Nobody can accept one of these. A server that is busy or late is asked again after 1, 3,
   5 and 10 seconds, and then the panel says so with **Check again**; it is never told as a check that
   failed. The review is opened with no cases to run.
-- **Cases** lists the cases that the candidate has of the changed tasks, each with its task, its mark as
-  new or changed in the draft, and its last result in the words of the tab [Test](#saved-cases), which
-  shares it. **Run all** runs them one at a time, task after task, with the same toast as there. Once the
-  draft is another one it runs none and the panel says so. The results stay those of the
-  candidate: what a newer draft gave is "Not run as it is now".
 
 In the right column **To accept** has a box for each tool that the server could not ask for, with what
 its use was checked against instead. A box is ticked once the server has the acceptance, and stays so.
@@ -473,7 +466,7 @@ beside the button.
 ### A task's page
 
 Its address is `#tasks/<task>`, with the ID or the name, and a tab after it: **Overview**, **Code**,
-**Test**, **Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
+**Runs** or **Workflows**. Any other opens Overview. An open page stays with its task when that is
 [renamed](#renaming). The header has **Rename**, the kind, whether the Draft changes the task, and the
 description with a pencil
 to edit it, whose **Cancel** takes back what was typed, also while its save is on its way.
@@ -508,7 +501,6 @@ nothing that is typed.
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
 - **Code** is the task's one text in an editor, over the **Problems** strip and beside the
   [test panel](#the-test-panel).
-- **Test** has the [saved cases](#saved-cases) of the task.
 - **Runs** and **Workflows** are the tables of the [runs](#runs) and the [workflows](#workflows),
   narrowed to the task.
 
@@ -531,8 +523,7 @@ another by then, or the check has ended, it is checked again without a word, at 
 connection that came to write for real after the press starts nothing: the button, which says so by then, has to
 be pressed again. Nothing starts either while something typed in any task is not saved, which the panel names,
 or while the draft cannot be read after the save. A start that was not sent yet is given up once the page of
-the task is left or the panel is opened from a run or a saved case. It goes on while another tab of the task is
-shown.
+the task is left or the panel is opened from a run. It goes on while another tab of the task is shown.
 
 What is wrong with the test is told under the button for as long as the panel is open, and what the check
 finds in the task at **Problems**. A start is a [command](#saved-tasks), so one of which the answer was lost
@@ -577,17 +568,6 @@ what the run withholds is not offered. A target answers any input alike if the r
 each input with the first answer to it. A call that failed counts as an input without an answer, which the row
 tells. The run is held only while the page is loaded.
 
-Opened from a [saved case](#saved-cases), it takes the input of the case in the same way, and each answer of the
-case is pinned to its target at once, for the very input that it was recorded for. An answer whose target the
-task cannot call any more is named in the box as left out.
-
-Under a test that succeeded, **Save test 1 as a case** asks for a name and saves a new case to the draft: the
-input, the output as what is expected, and the answer to each call. A task that ran in the test runs in the case
-too, so its own calls are answered and not itself. Each answer goes to the very target of the call, also if that
-was renamed after the test. In place of the button it says why no case can be made: an input or output that the run
-does not tell, a tool that failed, two answers to one input, or a task that was answered for one input and ran for
-another. A save that would answer for something that the task cannot call any more is refused.
-
 Once two tests have started, **Compare** sets two of them side by side, the newest two at first and again after each
 new one. It says which input value changed, or how many calls differ with the same input, and whether the result
 changed. The table has each input value that differs, by its path of keys, with a key that has a dot or a space in
@@ -603,27 +583,6 @@ since the server tells no message of an error that a task throws. Two tests that
 what stopped the run, and are not told to be the same either. A test is not compared while it goes on, if its run
 cannot be read, if it is not known with which tasks it ran, or if what was kept of it does not agree with itself. Its
 run is read again while it goes on, and while those tasks could not be read in time. At most 300 rows are listed.
-
-### Saved cases
-
-The tab **Test** lists the cases of the task in the draft by name, each with its mark as new or changed there, what
-it expects in brief, and its last result. Its count is in the tab. A case of which a text is no JSON object says so,
-and can be neither run nor opened in the panel.
-
-**Run** and **Run all** go one case at a time. Each is a [test](#the-test-panel) of the case by its ID, over what is
-typed and saved first, with nothing live and no model allowed. One that comes to a prompt task without an answer for it
-is not judged, so no case of a prompt task itself is. The verdict is the server's (`GET /v2/runs/{runId}/test-result`,
-see [the result of a case](../server/README.md#the-result-of-a-case)): **Passed**, **Failed** with what stopped the run
-or what it gave, or **Not judged** with why. It is of the versions of the case and of each task that the run could
-reach. Once the draft has another one of these, the row says "Not run as it is now", and what came of the other one.
-The last result of a case stands until a new run of it was started, and also where none was. A toast counts those that
-passed of all that were asked for, and says how many were not run, and why. Results are kept while the page is loaded,
-since the API does not tell which run was the last test of a case.
-
-**Rename** and **Delete** are edits of the draft that go to the case by its ID, and only while it is the version that
-the row showed. A deletion asks first, as a case that was never published cannot be had back. The texts of a case
-cannot be edited by hand: a test that was changed in the panel is saved as a new one. All saves of the cases of a task
-are one [command](#saved-tasks), so after a lost answer none is sent twice.
 
 ## Connections
 

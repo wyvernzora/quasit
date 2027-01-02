@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import type { Ending } from "../cases/edits.js";
 import { FormDialog } from "../controls/dialog.js";
 import { FieldError } from "../controls/form.js";
 import { Icon } from "../controls/icon.js";
@@ -9,6 +8,9 @@ import { useSay } from "../controls/toast.js";
 import { NotKnown } from "../draft/not-known.js";
 import { CommandButton } from "../run/header.js";
 import { commandOf } from "../saved/command.js";
+
+/** What came of a save, which is nothing where nobody knows. */
+export type Ending = "saved" | { readonly refusal: string } | undefined;
 
 interface Props {
   readonly title: string;

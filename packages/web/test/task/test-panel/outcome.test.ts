@@ -28,12 +28,7 @@ test("a call of a test says that its effect is not known", () => {
 });
 
 test("the button of a test tells a run that is gone from one that was not read, and from one that goes on", () => {
-  const tests = ["going", "odd", "gone", "new"].map((runId, index) => ({
-    n: index + 1,
-    runId,
-    versionId: "v",
-    answers: [],
-  }));
+  const tests = ["going", "odd", "gone", "new"].map((runId, index) => ({ n: index + 1, runId, versionId: "v" }));
   const failure = { error: "offline", retry: () => undefined };
   const html = markup(resultButtons, {
     ...{ tests: tests.reverse(), selected: undefined, setPicked: () => undefined },
@@ -47,7 +42,7 @@ test("the button of a test tells a run that is gone from one that was not read, 
 });
 
 test("a test says of which version it is once the draft has another", () => {
-  const test = { n: 2, runId: "r1", versionId: "0a1b2c3d-4", answers: [] };
+  const test = { n: 2, runId: "r1", versionId: "0a1b2c3d-4" };
   expect(resultCaption(test, "succeeded", "0a1b2c3d-4")).toBe("Test 2, succeeded, against the draft");
   expect(resultCaption(test, "failed", "other")).toMatch(/^Test 2, failed, against version 0a1b2c3d, /);
 });

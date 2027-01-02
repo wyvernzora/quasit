@@ -33,12 +33,10 @@ interface RecordedTarget extends Recorded {
   readonly name: string;
 }
 
-/** What a test takes from a run or a saved case. */
+/** What a test takes from a run. */
 export interface RunSource {
   /** What it is of, such as `run 7f3a9c2e`. */
   readonly name: string;
-  /** Whether its answers are pinned at once, as they are the whole of what the test may be told. */
-  readonly isPinned?: boolean;
   readonly input: JsonObject;
   readonly recorded: readonly RecordedTarget[];
 }
@@ -86,7 +84,7 @@ export function runSource({ run: { runId }, selection, tree }: ToldRun): RunSour
   return { name: "run " + shortRun(runId), input, recorded };
 }
 
-/** The answers of a run or a case for the rows that there are, and the names of what is for none of them. */
+/** The answers of a run for the rows that there are, and the names of what is for none of them. */
 export function recordedFor(rows: readonly CallPath[], source: RunSource | undefined) {
   const answers = new Map<string, Recorded>();
   const left: string[] = [];

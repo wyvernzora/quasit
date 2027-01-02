@@ -1,8 +1,6 @@
 import type { SavedCheckReport, SavedFailure } from "@quasit/api/internal";
 
 import { ApiError } from "../../api/client.js";
-import { fieldName } from "../../cases/texts.js";
-import { faultText } from "../../draft/findings.js";
 import { failureText } from "../../review/refusals.js";
 import type { Linked } from "../../tasks/saved.js";
 
@@ -58,14 +56,11 @@ export const refusalText = (error: unknown, linked: Linked) =>
   ".";
 
 /** Why the check of a test does not let it start. What it finds in the task is told at Problems. */
-export function foundText({ tasks, cases }: SavedCheckReport, taskId: string, linked: Linked) {
+export function foundText({ tasks }: SavedCheckReport, taskId: string, linked: Linked) {
   const broken = tasks.filter(task => task.findings.length > 0).map(task => task.taskId);
   const others = broken.filter(id => id !== taskId).map(id => linked.tasks.get(id)?.name ?? id);
-  const inCase = cases.flatMap(({ findings }) => findings);
   return [
-    "Nothing was started, since the check does not let this test pass.",
-    ...inCase.map(finding => fieldName(finding.field, finding.fixture) + ": " + faultText(finding) + "."),
-    ...(broken.length > 0 || inCase.length === 0 ? ["See Problems."] : []),
+    "Nothing was started, since the check does not let this test pass. See Problems.",
     ...(others.length > 0 ? ["These have errors too: " + others.join(", ") + "."] : []),
   ].join(" ");
 }

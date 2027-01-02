@@ -9,12 +9,12 @@ interface Props {
   readonly from: string;
   /** The targets the offer pins, none when every one is pinned or none was recorded. */
   readonly targets: readonly string[];
-  /** What the run or the case calls that is nothing the task can call now, by name. */
+  /** What the run calls that is nothing the task can call now, by name. */
   readonly left: readonly string[];
   readonly onPin: (targets: readonly string[]) => void;
 }
 
-/** The offer over the rows to pin what a run or a case answers at once, as the design draws it on a blue tint. */
+/** The offer over the rows to pin what a run answers at once, as the design draws it on a blue tint. */
 export function TestOffer({ from, targets, left, onPin }: Props) {
   if (targets.length === 0 && left.length === 0) {
     return null;
