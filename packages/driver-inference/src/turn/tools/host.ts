@@ -7,6 +7,10 @@ import { SUBMIT, reminder } from "../submission.js";
 
 import type { ToolState, Validator } from "./loadout.js";
 
+const askedFirst =
+  "This was not done, since an approval was asked for in the same turn. " +
+  "Look at the answer, then call again if it is still right.";
+
 const toolResult = (text: string, terminate = false) => ({
   content: [{ type: "text" as const, text }],
   details: null,
@@ -31,6 +35,7 @@ export function hostTool(state: ToolState, name: string, description: string) {
       if (name === SUBMIT) {
         return acceptSubmission(state, call);
       }
+      refuseAfterAsking(state, call);
       requireValidArguments(state.validators.get(name), call.arguments);
       update({ type: "tool", name, status: "started" });
       try {
@@ -71,6 +76,14 @@ function acceptSubmission(state: ToolState, call: ToolCall) {
   state.submitted = call.arguments;
   finish();
   return toolResult("Accepted", true);
+}
+
+/** The model chose these calls before it could know what the person says. */
+function refuseAfterAsking({ batch, options }: ToolState, call: ToolCall) {
+  const asking = new Set(options.tools.filter(tool => tool.asksPerson === true).map(tool => tool.name));
+  if (batch.slice(0, batch.indexOf(call)).some(({ name }) => asking.has(name))) {
+    throw new Error(askedFirst);
+  }
 }
 
 function requireValidArguments(check: Validator | undefined, args: ToolCall["arguments"]): asserts args is JsonObject {

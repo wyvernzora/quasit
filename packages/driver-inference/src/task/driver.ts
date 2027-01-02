@@ -30,11 +30,12 @@ function settings({ version, payload }: Artifact, models: readonly Model[]): Ses
 }
 
 function grantedTools(invocation: Invocation) {
-  return invocation.tools.map<Tool>(({ name, description, input, schemaTier }) => ({
+  return invocation.tools.map<Tool>(({ name, description, input, schemaTier, asksPerson }) => ({
     name,
     description,
     inputSchema: input,
     ...(schemaTier && { schemaTier }),
+    asksPerson,
     execute: args => {
       const reply = invocation.call(name, args);
       // The session makes one call at a time, so it can do nothing more until this one is answered.

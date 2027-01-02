@@ -105,6 +105,10 @@ tool stops at `maxTurns`, 10,000 by default, and the task fails with `limit`, un
 `maxToolCalls` or `maxOutputBytes`, which counts each tool result, or the engine's `maxToolCalls`,
 `maxModelRequests` or `maxBytes` stops it first.
 
+After an approval request, the driver skips later calls in the same answer and tells the model that
+it can call again, whatever the person decides. This holds only for tools marked `asksPerson`, so an
+approval inside of another task does not stop later calls.
+
 ## Events and token usage
 
 Use the `onEvent` option of `invoke` for provisional text, retry reasons and incremental token

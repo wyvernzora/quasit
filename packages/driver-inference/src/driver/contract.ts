@@ -17,6 +17,8 @@ export interface Tool {
   inputSchema: JsonObject;
   /** Use "foreign" for a schema published by a third-party server. Defaults to "strict". */
   schemaTier?: SchemaTier | undefined;
+  /** The tool asks a person. Calls that come after one of it in the same answer of the model are not made. */
+  asksPerson?: true | undefined;
   /** Honor cancellation. The signal also fires when the turn ends, including on success. */
   execute: (args: JsonObject, context: { signal: AbortSignal }) => Json | Promise<Json>;
 }
