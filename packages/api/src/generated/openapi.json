@@ -5316,7 +5316,7 @@
           },
           "message": {
             "type": "string",
-            "description": "It quotes nothing of what was written."
+            "description": "It can quote what was written, as the compiler does."
           },
           "field": {
             "type": "string",

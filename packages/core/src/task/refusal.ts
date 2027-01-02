@@ -1,9 +1,9 @@
-/** What a task format cannot accept, for whoever shows it to the author. Nothing here quotes what was written. */
+/** What a task format cannot accept, for whoever shows it to the author. */
 export interface TaskProblem {
   readonly field: "source" | "options";
   /** The same for the same mistake, whatever the message says. */
   readonly reason: string;
-  /** Given where the message of the refusal quotes the author or repeats the position. */
+  /** Given where the message of the refusal repeats the position. It can quote what was written. */
   readonly explanation?: string;
   /** Where in the options, as a JSON Pointer. */
   readonly pointer?: string;

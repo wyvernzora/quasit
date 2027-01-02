@@ -2790,7 +2790,8 @@ components:
       required: [code, message]
       properties:
         code: { type: string }
-        message: { type: string, description: It quotes nothing of what was written. }
+        message:
+          { type: string, description: 'It can quote what was written, as the compiler does.' }
         field: { type: string, description: The field of the task or the test case. }
         alias: { type: string, description: What the task calls the tool that is at fault. }
         fixture: { type: integer, description: Its place among the fixtures of the case. }

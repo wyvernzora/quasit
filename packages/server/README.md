@@ -462,8 +462,9 @@ have are listed as `missing`, and a snapshot that is gone is `stale`.
   compiles, of at most 32 KiB. A task whose model is of Amazon Bedrock is refused (`model_unsupported`), as
   [no run could ask it](#admission).
 - An outcome is stored once for each version and ABI, in `quasit_task_outcome`, and never changed. A
-  version is prepared anew only for another ABI. A second result that differs rejects, and so
-  does a stored diagnostic that cannot be read.
+  version is prepared anew only for another ABI. So what a module was refused with stays as it was stored, also
+  where a later release says more of the same mistake, until its author saves another version. A second result that
+  differs rejects, and so does a stored diagnostic that cannot be read.
 - An attempt claims its version in `quasit_task_attempt` before it reads it. The claim holds
   for 60 seconds by the database's clock. While it does, the attempt can retire it and insert the outcome in
   the same transaction, which holds the lock of the workspace, so nothing takes the version over in between.
@@ -549,6 +550,10 @@ No transaction is open during steps 3, 5 and 6.
 
 A test is `refused` as an `unknown member` where the snapshot does not have the task, or the task not the case, and as
 `malformed` where no request to start it could say the same.
+
+The message of a finding has all that the compiler says. One of more than 2,048 characters is cut, and ends with `…`.
+It can quote the code, what the schemas of the tools name or list, and where a library of TypeScript is on the server.
+So it is for whoever may edit the task. The log and the operator get the code of a finding alone.
 
 `unavailable` says nothing of the content and is never stored as a verdict. A process that died, a timeout, a full
 heap, a preparation that failed and an answer that does not cover the scope all come to it. Tasks and cases in a

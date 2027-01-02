@@ -12,7 +12,7 @@
  */
 export interface CheckFinding {
   code: string;
-  /** It quotes nothing of what was written. */
+  /** It can quote what was written, as the compiler does. */
   message: string;
   /** The field of the task or the test case. */
   field?: string;

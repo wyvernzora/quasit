@@ -2,7 +2,6 @@ export type { CheckedTask, CheckTask } from "./check/job.js";
 export { checkTasks } from "./check/run.js";
 export type { SandboxOptions, SandboxTool } from "./sandbox/options.js";
 export { declarationsMarker, type TaskTypes, type ToolTypes } from "./check/declarations/generate.js";
-export { withoutExcerpts } from "./excerpts.js";
 export { SandboxError } from "./sandbox/error.js";
 export { maxBytes as maxModuleBytes } from "./sandbox/messages.js";
 export { runSandbox } from "./sandbox/run.js";

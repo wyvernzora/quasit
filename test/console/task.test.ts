@@ -63,7 +63,7 @@ test("a task is created, its fault is shown and corrected, and it is granted too
 
   const { source } = session.snapshot().edits.mine.values;
   session.edit({ source: source.replace("return {};", 'const count: number = "one";\n  return {};') });
-  await expect(found()).resolves.toEqual(["invalid", expect.stringMatching(/^Line 4: Type '…'.* TS2322$/)]);
+  await expect(found()).resolves.toEqual(["invalid", "Line 4: Type 'string' is not assignable to type 'number'."]);
   session.edit({ source });
   await expect(found()).resolves.toEqual(["valid", null]);
 

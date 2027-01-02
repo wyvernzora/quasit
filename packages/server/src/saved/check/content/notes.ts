@@ -1,6 +1,7 @@
 import type { ObjectId } from "../../identity/ids.js";
 import type { Target } from "../../link/target.js";
-import { maxFindings, maxMessage } from "../answer.js";
+import { boundedMessage } from "../../prepare/diagnostic.js";
+import { maxFindings } from "../answer.js";
 import type { CheckFinding, Findings, UnresolvedEdge } from "../result.js";
 import type { SubjectTask } from "../subject.js";
 
@@ -15,9 +16,7 @@ export interface TaskNotes {
 
 /** As many as a report lists, with a count of the others. */
 export const bounded = (found: readonly CheckFinding[]): Findings => ({
-  findings: found
-    .slice(0, maxFindings)
-    .map(finding => ({ ...finding, message: finding.message.slice(0, maxMessage).toWellFormed() })),
+  findings: found.slice(0, maxFindings).map(finding => ({ ...finding, message: boundedMessage(finding.message) })),
   omitted: Math.max(0, found.length - maxFindings),
 });
 

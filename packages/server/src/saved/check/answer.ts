@@ -1,6 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { authoredFields, caseTextFields } from "../commands/bounds.js";
+import { maxMessage } from "../prepare/diagnostic.js";
 import { unavailableReasons } from "../prepare/outcome.js";
 
 import type { CheckFailure, CheckReport, CheckResult, Findings } from "./result.js";
@@ -9,8 +10,6 @@ import type { CheckSubject } from "./subject.js";
 
 /** The most findings that a report lists of one task, of one case or of the workspace. */
 export const maxFindings = 20;
-
-export const maxMessage = 512;
 
 /**
  * The most bytes of UTF-8 in the JSON text of a report. Half of the 16 MiB that a stored record may have, so that one

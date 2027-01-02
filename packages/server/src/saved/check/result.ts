@@ -5,7 +5,7 @@ import type { UnavailableReason } from "../prepare/outcome.js";
 /** Something that an author has to correct. */
 export interface CheckFinding {
   readonly code: string;
-  /** It quotes nothing of what was written. */
+  /** One of the compiler can quote what was written. Show it to who may edit the task, and never log or throw it. */
   readonly message: string;
   /** What of a task or a case it is about. The workspace has none. */
   readonly field?: AuthoredField | "tools" | CaseField;

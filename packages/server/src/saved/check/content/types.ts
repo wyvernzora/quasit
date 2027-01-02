@@ -1,4 +1,4 @@
-import { type CheckedTask, checkTasks, type CheckTask, withoutExcerpts } from "@quasit/driver-typescript";
+import { type CheckedTask, checkTasks, type CheckTask } from "@quasit/driver-typescript";
 
 import type { PreparationLimits } from "../../prepare/limits.js";
 
@@ -34,9 +34,7 @@ function noteTypes({ notes }: TypedTask, checked: CheckedTask | undefined) {
     const message = "The schemas of this tool cannot be turned into types";
     findings.push({ code: "untyped_tool", message, field: "tools", alias });
   }
-  for (const { file, line, column, code, message: said } of checked.problems) {
-    // First without excerpts, since a name that is quoted can have a line break itself.
-    const message = withoutExcerpts(said).split("\n", 1)[0] ?? "";
+  for (const { file, line, column, code, message } of checked.problems) {
     // The author never sees the types that were made of the schemas, so a position in them says nothing.
     findings.push(
       file === "task.ts" ? { code, message, field: "source", line, column } : { code, message, field: "tools" },

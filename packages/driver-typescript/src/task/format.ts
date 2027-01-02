@@ -3,8 +3,6 @@ import ts from "typescript";
 
 import { type TaskFormat, TaskRefusal } from "@quasit/core";
 
-import { withoutExcerpts } from "../excerpts.js";
-
 import { checkModule, notSelfContained } from "./module-shape.js";
 
 function positionOf(file: ts.SourceFile, start: number) {
@@ -58,7 +56,7 @@ function refuseDiagnostic(problem: ts.Diagnostic | undefined) {
   throw new TaskRefusal("task.ts" + location + ": " + text, {
     field: "source",
     reason: "TS" + String(problem.code),
-    explanation: withoutExcerpts(text),
+    explanation: text,
     ...position,
   });
 }
@@ -75,7 +73,7 @@ function parseModule(code: string) {
       throw error;
     }
     // The position is one in the compiled text, which the author never sees.
-    const explanation = withoutExcerpts(error.message.replace(/ \(\d+:\d+\)$/, ""));
+    const explanation = error.message.replace(/ \(\d+:\d+\)$/, "");
     throw new TaskRefusal(error.message, { field: "source", reason: "invalid_module", explanation });
   }
 }

@@ -1526,11 +1526,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   no longer fits (`packages/server/src/saved/check/content/types.ts`). Its default export is still held
   to its contract. The README says so. A fix would report the directive as a finding, under a new
   version of the checkers.
-- **A finding can quote a name that is also a word of the language.** What an author wrote is taken out
-  of the compiler's messages but for the words of TypeScript's own syntax
-  (`packages/driver-typescript/src/excerpts.ts`), so `Cannot find name 'override'` keeps a variable of
-  that name. Nothing but such a word can be read this way. A fix would blank them in the findings of a
-  saved check.
 - **A check of a saved selection trusts the code that starts it in two places.** `CheckGrant`
   (`packages/server/src/saved/check/grant.ts`) keeps the caller's subject and does not copy it, and its
   constructor is private only to TypeScript. `reportIn` (`answer.ts` beside it) binds a report to its
@@ -2085,6 +2080,14 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   `packages/web/src/notifications/` read and write it without catching an error, one of them while
   the page loads. It bites where site data is blocked or storage is full. A fix would fall back to
   memory.
+- **A problem with odd text can take much room.** The review shows all lines of each finding, so the name of
+  a module with hundreds of line breaks makes it very long, and a name of hundreds of letters makes the
+  tooltip in the editor wider than the window (`packages/web/src/review/check-panel.tsx`). The strip under
+  the editor scrolls and breaks such a name. A fix would bound both as the strip is.
+- **The cause of a very long compiler message can be cut away.** The compiler names it at the end, and a
+  message keeps its first 2,048 characters (`packages/server/src/saved/prepare/diagnostic.ts`). It bites an
+  output that is a list of objects that have a list of objects in turn. The return type `Promise<Output>` at
+  the function makes the same mistake a short message. A fix would keep the end of the message too.
 - **A description of several lines is edited as one line.** The field in a task's header shows its line
   breaks as spaces, and saving a change writes it so. It bites a description that came with line breaks,
   by the API. A fix would give such a description a field of several lines.

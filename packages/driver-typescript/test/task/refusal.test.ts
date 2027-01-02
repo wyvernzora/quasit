@@ -27,15 +27,16 @@ it.each([
 });
 
 it.each([
-  ["const own = 1; const own = 2;", "Identifier '…' has already been declared", "own"],
-  ["export default () => /(own[/]'/", "Invalid regular expression: /…/: Unterminated group", "(own[/]'"],
-  [`const a = 1; export { a as "if'SECRET", a as "if'SECRET" };`, "Duplicate export '…'", "SECRET"],
-  [`const a = 1; export { a as "if' SECRET 'if", a as "if' SECRET 'if" };`, "Duplicate export '…'", "SECRET"],
-])("only the message for the author's own file quotes the source: %s", (source, explanation, quoted) => {
-  const refusal = refusalOf(source) as TaskRefusal;
-  expect(refusal.message).toContain(quoted);
-  expect(refusal.problem.explanation).toBe(explanation);
-});
+  ["const own = 1; const own = 2;", "Identifier 'own' has already been declared"],
+  ["export default () => /(own[/]'/", "Invalid regular expression: /(own[/]'/: Unterminated group"],
+])(
+  "says in full why a module does not load, without the position in what it compiles to: %s",
+  (source, explanation) => {
+    const { message, problem } = refusalOf(source) as TaskRefusal;
+    expect(message).toMatch(/ \(\d+:\d+\)$/);
+    expect(problem.explanation).toBe(explanation);
+  },
+);
 
 it("a failure of the compiler itself is not a refusal", () => {
   expect(refusalOf("export default () => " + "(".repeat(20_000) + "1" + ")".repeat(20_000))).not.toBeInstanceOf(
