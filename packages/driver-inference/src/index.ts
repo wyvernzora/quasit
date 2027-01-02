@@ -13,3 +13,4 @@ export type {
   SendRequest,
   TransportEnd,
 } from "./driver/recorder.js";
+export type { ModelProvider } from "./sign-in/providers.js";

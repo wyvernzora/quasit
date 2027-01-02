@@ -181,8 +181,49 @@ Bedrock takes no `fetch`, so a request to it fails.
 
 ## OpenAI Codex OAuth
 
-Sign in on the host with the intended account. From the repository root after building, use the
-bundled Pi CLI in a dedicated directory outside the checkout. Skip login if you already have a
+With `authPath`, the driver can sign in itself, and it runs with the new credential at once. The path
+must be absolute and its directory writable. `providers` lists what one can sign in to, which is
+`openai-codex` today. The `signIn` of each has four functions:
+
+- `begin(onEnded)` asks the provider for a code and answers the code, the address to enter it at and
+  when it ends. It fails with `codes.unavailable` if there is none within 20 seconds. The person enters
+  the code on any machine. Then Pi stores the credential, and `onEnded` hears once what came of it.
+- `status()` says in `state` whether a credential is stored, and in `attempt` until when the newest
+  sign-in is under way or what came of it. It never has the code, and it asks nothing of the provider:
+  only a request shows whether a credential is still good.
+- `stop()` ends the sign-in that is under way.
+- `signOut()` ends it too, and removes the credential.
+
+One sign-in of a provider is under way at a time, in the memory of the process. Another `begin` ends it,
+and so does `close` of the driver. Nothing of it is stored after that. A credential that is there serves
+until the next one is complete.
+
+| What came of it | Meaning                                                                         |
+| --------------- | ------------------------------------------------------------------------------- |
+| `signed_in`     | The credential is stored.                                                       |
+| `expired`       | It was not finished in the time of the code, less a second.                     |
+| `stopped`       | It was ended here.                                                              |
+| `unavailable`   | The provider refused, did not answer or has no sign-in with a code.             |
+| `unstored`      | The file could not be read or written. The credential before it is still there. |
+
+The `state` is `signed_in`, `signed_out`, or one of two where it is not known:
+
+- `damaged`: what the file has for the provider is no credential, or the file is no JSON object. A sign-in that is
+  complete replaces it, and a refresh does not. Of other providers all is kept, but nothing if the file is no JSON
+  object, in which case `signOut()` fails.
+- `unreadable`: the file could not be read, by its permissions for one. No sign-in replaces it.
+
+Each change writes a new file with mode `0600` beside the old one, `auth.json.tmp`, and puts it in its place, so one
+that fails leaves the old file whole. For that, mount the directory and not the file alone, and do not make the
+path a symbolic link, which would be replaced too. Nothing locks the file: **only one process may use it at a
+time**. An API key in it is taken literally: no command is run and no variable looked up, as the Pi CLI would.
+
+Pi tells a refusal from an outage only by a text that can quote the provider, which is passed on to nobody.
+
+Without `authPath` a credential would be lost with the process, so the providers have no `signIn`.
+
+The bundled Pi CLI can make the file too. From the repository root after building, use it with the
+intended account, in a dedicated directory outside the checkout. Skip login if you already have a
 writable Pi credential store and pass its absolute path as `authPath` to `createInferenceDriver`.
 
 ```sh
@@ -193,11 +234,11 @@ pi_ai="$PWD/packages/driver-inference/node_modules/.bin/pi-ai"
 export QUASIT_AUTH_PATH="$auth_dir/auth.json"
 ```
 
-Pi refreshes expiring credentials on demand. Keep the file and its parent directory writable for
-locking and token rotation. Invocations share the credentials. Each new session starts with an empty
+Pi refreshes expiring credentials on demand. Keep the parent directory writable for
+token rotation. Each new session starts with an empty
 conversation, including after a restart.
 
-Pass `authPath: process.env.QUASIT_AUTH_PATH` when creating the driver. Before signing in again,
+Pass `authPath: process.env.QUASIT_AUTH_PATH` when creating the driver. Before signing in again with the CLI,
 close every driver using this file so pending refreshes finish before the CLI replaces credentials.
 
 ### Optional account smoke test
