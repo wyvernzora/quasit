@@ -1,4 +1,4 @@
-import type { Payload } from "@quasit/api";
+import type { Payload } from "../trace/payload.js";
 
 /** One line of a JSON value as the console's design prints it: its depth, key, value and the comma after it. */
 export interface JsonLine {

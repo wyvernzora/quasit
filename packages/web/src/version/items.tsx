@@ -4,7 +4,7 @@ import { counted } from "../draft/words.js";
 import { draft, live } from "../saved/members.js";
 import { refreshWorkspace } from "../saved/workspace.js";
 
-import { row } from "./changes.js";
+import { row } from "./row.js";
 import { liveVersion } from "./live-version.js";
 import { type Shown, versionSub } from "./words.js";
 

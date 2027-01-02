@@ -4,23 +4,8 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
-// The page calls the API on the server's own origin, so the development server forwards those paths to a local one.
-const api = 'http://127.0.0.1:8081';
-const proxied = [
-  '/runs',
-  '/files',
-  '/check',
-  '/contracts',
-  '/commit',
-  '/draft',
-  '/history',
-  '/settings',
-  '/tasks',
-  '/workflows',
-  '/server',
-  '/secrets',
-  '/v2',
-];
+// The page calls the API on the server's own origin, so the development server forwards its path to a local one.
+const proxy = { '/v2': 'http://127.0.0.1:8081' };
 
 // The fonts are under the SIL Open Font License, whose text goes with every copy of them.
 const fonts = ['hanken-grotesk', 'jetbrains-mono'];
@@ -44,5 +29,5 @@ export default defineConfig({
   plugins: [tailwindcss(), fontLicenses],
   // One bundle, mostly CodeMirror's languages, served from the same machine.
   build: { outDir: '../dist/page', emptyOutDir: true, chunkSizeWarningLimit: 1024 },
-  server: { proxy: Object.fromEntries(proxied.map((path) => [path, api])) },
+  server: { proxy },
 });

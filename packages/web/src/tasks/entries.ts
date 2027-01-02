@@ -1,4 +1,4 @@
-import type { ListedTask, WorkspaceTasks } from "@quasit/api";
+import type { WorkspaceTasks } from "@quasit/api";
 
 import { callersOf } from "../saved/links.js";
 import type { Members, NamedTask } from "../saved/members.js";
@@ -7,15 +7,14 @@ import type { LiveWorkflow } from "../workflows/live/entries.js";
 
 import { byName } from "./sets.js";
 
-/** A task that does not load, described by why and without a driver. */
-interface UnloadedTask extends Pick<ListedTask, "name" | "description" | "tools"> {
-  readonly path: string;
-  readonly driver?: never;
-  readonly unlisted?: never;
+/** A task as the list and its page show it. One without a driver does not load and is described by why. */
+export interface TaskEntry {
+  readonly name: string;
+  readonly driver?: string;
+  readonly description: string;
+  readonly path?: string;
+  readonly tools: readonly { readonly alias: string; readonly target: string; readonly pinned?: readonly string[] }[];
 }
-
-/** A task as `GET /tasks` lists it, or one that does not load. */
-export type TaskEntry = ListedTask | UnloadedTask;
 
 /** What `GET /tasks` answers: the tasks that load, and the directories whose task does not, each with why. */
 export type TasksAnswer = WorkspaceTasks;

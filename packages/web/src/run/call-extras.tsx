@@ -1,14 +1,13 @@
-import type { CallStartedMode } from "@quasit/api";
-
 import { Part } from "../code/blocks.js";
 import type { IconName } from "../controls/icons.js";
+import type { TestMode } from "../task/test-panel/modes.js";
 import type { Call } from "../trace/call-tree.js";
 
 import { ConversationView } from "./conversation-view.js";
 import { noConversation } from "./conversation-note.js";
 
 /** How a test run answered a call, in words, by its icon and in its colour. */
-export const modes: Readonly<Record<CallStartedMode, { word: string; icon: IconName; tone: string }>> = {
+export const modes: Readonly<Record<TestMode, { word: string; icon: IconName; tone: string }>> = {
   live: { word: "Live", icon: "live", tone: "text-ok" },
   pinned: { word: "Pinned", icon: "pinned", tone: "text-run" },
   mocked: { word: "Mocked", icon: "mocked", tone: "text-warn" },

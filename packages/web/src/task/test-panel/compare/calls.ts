@@ -96,7 +96,7 @@ export function sideOf(told: ToldRun) {
   const isWhole = (incomplete.length === 0 && !tree.incomplete) || endingWithoutCall(told) !== undefined;
   const [own] = callsOf(tree);
   return {
-    input: own?.input?.value as unknown,
+    input: own?.input?.value,
     calls: own
       ? placedCalls(own, run)
       : [{ place: ownPlace, label: run.task ?? "Result", ending: endingBeforeCalls(told) } satisfies PlacedCall],

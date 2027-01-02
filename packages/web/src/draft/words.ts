@@ -19,16 +19,3 @@ export const savingText = "Saving to the draft…";
 
 /** A count of things: "1 file", "3 files". */
 export const counted = (count: number, noun: string) => String(count) + " " + noun + (count === 1 ? "" : "s");
-
-/** How many files a revert is of: "1 changed file", "3 changed files". */
-const changedFiles = (count: number) => counted(count, "changed file");
-
-/** A changed-task row's count in the header menu: "1 file", "3 files". */
-export const fileCount = (count: number) => counted(count, "file");
-
-/** The question before every change is reverted, and the toast after. */
-export const revertAllWords = (count: number) => ({
-  title: "Revert every change?",
-  body: "The draft's " + changedFiles(count) + (count === 1 ? " is" : " are") + " discarded. This cannot be undone.",
-  done: "Reverted all changes.",
-});

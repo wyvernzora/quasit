@@ -1,8 +1,9 @@
-import type { Payload, TokenUsage } from "@quasit/api";
+import type { TokenUsage } from "@quasit/api";
 
 import { connectionOf } from "../trace/call-facts.js";
 import { isHidden, type JsonPath, maxDepth, payloadShown } from "../format/json-lines.js";
 import type { Call } from "../trace/call-tree.js";
+import type { Payload } from "../trace/payload.js";
 
 const number = (value: number | undefined) => (value === undefined ? "—" : value.toLocaleString("en-US"));
 

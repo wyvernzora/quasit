@@ -1,9 +1,8 @@
-import type { Payload } from "@quasit/api";
-
 import { JsonBlock, Part } from "../../code/blocks.js";
 import { Icon } from "../../controls/icon.js";
 import type { IconName } from "../../controls/icons.js";
 import { Help, Panel, PanelTitle } from "../../controls/panel.js";
+import type { Payload } from "../../trace/payload.js";
 
 import { type Disclosed, RecordedText } from "./disclosed.js";
 

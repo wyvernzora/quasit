@@ -1,13 +1,12 @@
-import type { Payload } from "@quasit/api";
 import type { RunCall, RunTurn, SavedTask, ToldRun } from "@quasit/api/internal";
 
 import type { Call } from "./call-tree.js";
+import type { Payload } from "./payload.js";
 
 /** What carries out tasks. Anything else carries out a tool. */
 const taskDrivers: readonly string[] = ["typescript", "inference"] satisfies SavedTask["driver"][];
 
-/** A recorded value, which for an input can be any JSON value, though the type of a payload says an object. */
-const payloadOf = (value: unknown) => ({ value }) as Payload;
+const payloadOf = (value: unknown): Payload => ({ value });
 
 /**
  * What the model of a call was told and answered. A turn that was made again has its prompts once, with its first
