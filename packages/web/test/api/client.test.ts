@@ -33,6 +33,19 @@ test("a body that stops arriving at the deadline fails the read, though the answ
   expect(failure).toBe("The operation timed out.");
 });
 
+test.each([
+  ["a code alone", new ApiError(503, "unavailable", undefined), "The server cannot do this now."],
+  ["a code that is not known", new ApiError(418, "teapot", undefined), "teapot"],
+  [
+    "what a proxy answered",
+    new ApiError(502, "internal", undefined),
+    "The answer did not come from the server (status 502).",
+  ],
+  ["a message", new ApiError(409, "conflict", "Moved"), "conflict: Moved"],
+])("a failure with %s is told in words where there are some", (_, error, text) => {
+  expect(describe(error)).toBe(text);
+});
+
 test("an empty body reads as nothing when OK, and as a refusal coded internal when refused", async () => {
   vi.stubGlobal("fetch", () => Promise.resolve(new Response("", { status: 200 })));
   await expect(api.listSavedRuns({}, { via })).resolves.toBeUndefined();

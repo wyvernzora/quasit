@@ -51,7 +51,7 @@ test("a read that came too late is made again with the next poll, not at once", 
 test("why the workspace cannot be read is told until it is read once", async () => {
   const late = () => refusal(409, "stale");
   const { server, thing } = await followingOn({ ...serverState(), isDown: true }, late);
-  expect(thing.snapshot()).toEqual({ error: "internal" });
+  expect(thing.snapshot()).toEqual({ error: "The server failed. Its log says why." });
   server.isDown = false;
   await vi.advanceTimersByTimeAsync(5_000);
   expect([thing.snapshot(), server.reads]).toEqual([{}, 1]);
@@ -88,7 +88,10 @@ test("what is held is told without an error once it is selected again", async ()
   );
   server.selected = "s2";
   await vi.advanceTimersByTimeAsync(5_000);
-  expect(thing.snapshot()).toEqual({ value: "value of s1", error: "unavailable" });
+  expect(thing.snapshot()).toEqual({
+    value: "value of s1",
+    error: "The server cannot do this now.",
+  });
   server.selected = "s1";
   await vi.advanceTimersByTimeAsync(5_000);
   expect(thing.snapshot()).toEqual({ value: "value of s1" });

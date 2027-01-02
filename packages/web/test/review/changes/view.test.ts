@@ -84,7 +84,7 @@ test("says that the versions could not be read, and reads them with the next loo
   );
   const { look, review, text } = await page();
   await review();
-  expect(text()).toContain("The changes could not be read: internal Try again");
+  expect(text()).toContain("The changes could not be read: The server failed. Its log says why. Try again");
   vi.stubGlobal("fetch", fetch);
   await look();
   expect(text()).toContain("Code -was\n+is");

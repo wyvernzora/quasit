@@ -1,4 +1,4 @@
-import type { Sender } from "@quasit/api";
+import type { SavedFailure, Sender } from "@quasit/api";
 
 /**
  * A refusal, with the code the API answered, the catalog's message when it gave one, and what else its body held, such
@@ -51,10 +51,34 @@ export const via: Sender = async (path, request) =>
 /** Whether a request failed with no answer, at its deadline or cut off: a write that fails so may have applied. */
 export const unanswered = (error: unknown) => !(error instanceof ApiError);
 
-/** A failure as one line of text: the API's code and message, or the error's own message. */
+const sentences: Readonly<Record<SavedFailure["code"], string>> = {
+  invalid: "The request was not valid.",
+  unauthenticated: "You are not signed in. Load the page again.",
+  forbidden: "You may not do this.",
+  not_found: "It is not there, or not any more.",
+  method_not_allowed: "The server does not know this request. Load the page again.",
+  conflict: "Something changed meanwhile. Try again.",
+  expired: "The request came too late. Try again.",
+  limit: "It is too large for the server to take.",
+  unsupported_media_type: "The server cannot read this form of request.",
+  rejected: "It does not fit what the server has.",
+  internal: "The server failed. Its log says why.",
+  busy: "The server is busy.",
+  unavailable: "The server cannot do this now.",
+  timeout: "The server took too long.",
+};
+
+/** Whether something between the page and the server answered, which gives no code. */
+const isForeign = ({ status, code }: ApiError) => code === "internal" && status !== 500;
+
+/** A failure in words: a sentence for the API's code alone, the code with its message, or the error's own message. */
 export function describe(error: unknown) {
   if (error instanceof ApiError) {
-    return error.message === error.code ? error.code : error.code + ": " + error.message;
+    if (isForeign(error)) {
+      return "The answer did not come from the server (status " + String(error.status) + ").";
+    }
+    const sentence = (sentences as Readonly<Record<string, string>>)[error.code] ?? error.code;
+    return error.message === error.code ? sentence : error.code + ": " + error.message;
   }
   return error instanceof Error ? error.message : String(error);
 }

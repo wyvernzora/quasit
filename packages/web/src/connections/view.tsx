@@ -68,7 +68,7 @@ const missingPage = (name: string, isRead: boolean, error: string | undefined) =
         ? "The settings have no connection named " + name + ". "
         : error === undefined
           ? "Reading the connections… "
-          : "The settings could not be read: " + error + ". "}
+          : "The settings could not be read: " + error.replace(/\.$/, "") + ". "}
       <TextLink href={connectionHash()}>Back to the connections</TextLink>
     </p>
   </Page>

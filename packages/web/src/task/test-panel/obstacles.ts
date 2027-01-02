@@ -48,12 +48,11 @@ const inexactText =
 const isInexact = (error: unknown) => error instanceof ApiError && error.details.reason === "inexact_number";
 
 /** Why the server did not check or start a test. */
-export const refusalText = (error: unknown, linked: Linked) =>
-  "Nothing was started: " +
-  (obstaclesOf(error)
-    .map(obstacle => obstacleText(obstacle, linked))
-    .join("; ") || (isInexact(error) ? inexactText : failureText(error))) +
-  ".";
+export function refusalText(error: unknown, linked: Linked) {
+  const obstacles = obstaclesOf(error).map(obstacle => obstacleText(obstacle, linked));
+  const why = isInexact(error) ? [inexactText] : obstacles;
+  return "Nothing was started: " + (why.length > 0 ? why.join("; ") + "." : failureText(error));
+}
 
 /** Why the check of a test does not let it start. What it finds in the task is told at Problems. */
 export function foundText({ tasks }: SavedCheckReport, taskId: string, linked: Linked) {

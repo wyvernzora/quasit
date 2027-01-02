@@ -2069,9 +2069,6 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   a run ID of `..` requests `/v2/` instead of `/v2/runs/..`. It bites an address typed or linked with
   such a name. Escaping cannot fix it; the console would have to refuse those two names before it builds
   a path.
-- **Some failures show only a code.** When the server sends no message, `describe` in
-  `packages/web/src/api/client.ts` shows the bare code, such as `unavailable` or `timeout`. A fix
-  would give each code a sentence.
 - **The Code tab is too wide for a small window.** Its editor and test panel need about 840 px
   (`packages/web/src/task/code/view.tsx`), and a window of 1,024 px leaves about 816 px beside the open
   sidebar, so the page scrolls sideways below about 1,080 px. Folding the sidebar avoids it. A fix would

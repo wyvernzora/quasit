@@ -42,10 +42,10 @@ function overText(error: unknown) {
   return isGone ? noLonger : overBy.get(reasonOf(error));
 }
 
-/** The code of a failure, with the reason that the API gives beside it. */
+/** A failure in words, with the reason that the API gives beside its code. */
 export function failureText(error: unknown) {
   const reason = reasonOf(error);
-  return describe(error) + (typeof reason === "string" ? ", " + reason.replaceAll("_", " ") : "");
+  return describe(error) + (typeof reason === "string" ? " (" + reason.replaceAll("_", " ") + ")" : "");
 }
 
 export const isNothingChanged = (error: unknown) => reasonOf(error) === "nothing_changed";

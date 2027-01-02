@@ -194,7 +194,7 @@ test("has Publish and the boxes off from a check that could not be read until on
   await ended(reviewDraft());
   await accept("one");
   await ended(look());
-  expect(text()).toContain("The check could not be read: internal Try again");
+  expect(text()).toContain("The check could not be read: The server failed. Its log says why. Try again");
   expect(buttonTag(html(), "Publish")).toContain(off);
   const again = look();
   await vi.runAllTimersAsync();
