@@ -143,7 +143,7 @@ quasit serve --health-port 8080 --api-port 8081
   [same two checks](#http-api). If the server asks for a [token](#behind-a-proxy-that-signs-who-asks), the check of that
   takes the place of the one of the `Host`. The other operations of the [HTTP API](#http-api), such as `/runs` and
   `/tasks`, are `404`.
-- The [web page](#web-page) is not for this server yet. It is served, but all that it asks for is `404` here.
+- The [web page](#web-page) goes by these operations. Its notifications do not yet: what they ask for is `404` here.
 - There is no login. Whoever reaches the port may do everything, which is why it listens on `127.0.0.1` alone, unless
   the server is [behind a proxy](#behind-a-proxy-that-signs-who-asks) that lets people in.
 - `/metrics` has the [metrics](#metrics) that begin with `quasit_inference_`, and no count of runs.
