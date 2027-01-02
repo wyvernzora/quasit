@@ -52,7 +52,7 @@ const inertLook =
 
 type CommandButtonProps = Pick<
   ComponentProps<typeof ConsoleButton>,
-  "look" | "className" | "disabled" | "title" | "children"
+  "look" | "small" | "className" | "disabled" | "title" | "aria-label" | "children"
 > & {
   /** It does nothing now, and keeps the focus that a disabled button would lose. */
   readonly isInert: boolean;
