@@ -79,7 +79,7 @@ withPostgres("a change of the settings", (url, databaseName) => {
   it("has what it lets an automation do checked, and keeps which interfaces were only seen before", async () => {
     const { change, n, evidence, answers, mailId, result, tasks } = await running();
     expect(await evidence(result.validationId)).toMatchObject({
-      ...{ scope: "operation", rule: "configuration", ruleVersion: 1, blocked: [] },
+      ...{ scope: "operation", rule: "configuration", ruleVersion: 2, blocked: [] },
       expansions: [{ kind: "workflow" }, { kind: "workflow" }],
       check: { taskIds: [tasks.notify, tasks.healthy].sort(), assumed: [] },
     });

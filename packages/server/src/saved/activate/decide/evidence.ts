@@ -20,7 +20,7 @@ const formVersion = 2;
  * - `configuration`: nothing that an enabled automation or the failure task names anew has anything against it, what it
  *   keeps has nothing against it that it did not have before, and whatever one of them reaches anew was checked.
  */
-export const ruleVersions = { restriction: 1, configuration: 1 } as const;
+export const ruleVersions = { restriction: 1, configuration: 2 } as const;
 
 export type OperationRule = keyof typeof ruleVersions;
 
