@@ -14,8 +14,7 @@ withPostgres("an idle pool connection", (url, database) => {
     });
     const db = await openPostgres(url(), limits);
     onTestFinished(() => db.close());
-    const header = { runId: "run-1", task: "example", startedAt: 1 };
-    await db.runs.create(header);
+    await db.keyValues.set("run", "1", "running");
     // Every session on the database but this one and the lock session: the pool's idle connection.
     const pool = `SELECT pg_terminate_backend(pid) AS ended FROM pg_stat_activity
       WHERE datname = current_database() AND pid <> pg_backend_pid()
@@ -27,7 +26,7 @@ withPostgres("an idle pool connection", (url, database) => {
     // Long enough for the client to read the termination and fail the idle connection.
     await new Promise(resolve => setTimeout(resolve, 200));
     expect(uncaught).toEqual([]);
-    await db.runs.append(header.runId, { type: "ended", at: 2, status: "succeeded" });
-    expect(await db.runs.read(header.runId)).toMatchObject({ status: "succeeded" });
+    await db.keyValues.set("run", "1", "ended");
+    expect(await db.keyValues.get("run", "1")).toEqual({ value: "ended" });
   });
 });

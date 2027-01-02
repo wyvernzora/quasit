@@ -16,7 +16,7 @@ import {
 withPostgres("errors the stores throw", () => {
   const role = { user: randomName("planted_user"), password: randomName("planted_password") };
   const database = randomName("planted_database");
-  const task = randomName("planted_task");
+  const key = randomName("planted_key");
 
   beforeAll(() => createRole(role));
   beforeAll(() => createDatabase(database, `OWNER ${role.user}`));
@@ -44,27 +44,21 @@ withPostgres("errors the stores throw", () => {
     const db = await openPostgres(url, limits);
     try {
       errors.push(await rejection(openPostgres(url, limits)));
-      const header = { runId: "run-1", task, startedAt: 1 };
-      await db.runs.create(header);
-      errors.push(await rejection(db.runs.create(header)));
-      errors.push(await rejection(db.runs.append("missing", { type: "ended", at: 2, status: "failed" })));
-      await asAdmin(`ALTER TABLE quasit_runs ADD CONSTRAINT planted CHECK (task <> '${task}x')`, database);
-      errors.push(await rejection(db.runs.create({ runId: "run-2", task: `${task}x`, startedAt: 1 })));
-      await asAdmin("DROP TABLE quasit_run_events, quasit_trigger_states", database);
-      errors.push(await rejection(db.runs.read(header.runId)));
-      errors.push(await rejection(db.runs.append(header.runId, { type: "ended", at: 2, status: "failed" })));
-      errors.push(await rejection(db.triggers.set("flow#schedule", { cursor: task })));
-      errors.push(await rejection(db.triggers.get("flow#schedule")));
+      await asAdmin(`ALTER TABLE quasit_kv ADD CONSTRAINT planted CHECK (key <> '${key}')`, database);
+      errors.push(await rejection(db.keyValues.set("flow", key, 1)));
+      await asAdmin("DROP TABLE quasit_kv", database);
+      errors.push(await rejection(db.keyValues.get("flow", key)));
+      errors.push(await rejection(db.keyValues.set("flow", "cursor", key)));
     } finally {
       await db.close();
     }
-    const planted = [role.user, role.password, database, task, hostname, `:${port}`, "quasit_", "SELECT", "INSERT"];
+    const planted = [role.user, role.password, database, key, hostname, `:${port}`, "quasit_", "SELECT", "INSERT"];
     for (const error of errors) {
       const text = `${error.message}\n${String(error.stack)}`;
       for (const secret of planted) {
         expect(text).not.toContain(secret);
       }
     }
-    expect(errors).toHaveLength(12);
+    expect(errors).toHaveLength(8);
   });
 });

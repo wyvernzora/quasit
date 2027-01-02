@@ -123,7 +123,11 @@ withPostgres("the queue of the lock session", (url, databaseName) => {
         enqueue(runNamed(second), "input"),
       ]),
     );
-    await Promise.all([deciding, stores.lockedKeyValues.set("beside", id, 1), stores.runs.interruptUnfinished()]);
+    await Promise.all([
+      deciding,
+      stores.lockedKeyValues.set("beside", id, 1),
+      stores.lockedKeyValues.get("beside", id),
+    ]);
     expect(most).toBe(1);
     expect(await seenNames(id)).toEqual(whole);
     expect(await seenNames(second)).toEqual(whole);

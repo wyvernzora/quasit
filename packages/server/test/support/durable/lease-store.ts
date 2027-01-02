@@ -1,7 +1,12 @@
 import type { LeaseStore } from "@quasit/core";
 
-import { guarded, validText } from "../failure.js";
-import type { Queryable } from "../queryable.js";
+import { guarded, validText } from "../../../dist/store/failure.js";
+import type { Queryable } from "../../../dist/store/queryable.js";
+
+export const leaseTable = `CREATE TABLE IF NOT EXISTS quasit_leases (
+  key text PRIMARY KEY,
+  expires_at double precision NOT NULL
+)`;
 
 /**
  * One statement, so the claim is atomic on any connection a pool hands out. The first data-modifying part removes

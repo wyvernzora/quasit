@@ -4,8 +4,11 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { codes } from "@quasit/core";
 
 import type { Queryable } from "../../../src/store/queryable.js";
-import { applySchema } from "../../../src/store/schema.js";
-import { postgresTaskRevisionStore, type TaskText } from "../../../src/store/task-revisions/store.js";
+import {
+  postgresTaskRevisionStore,
+  taskRevisionTable,
+  type TaskText,
+} from "../../../src/store/task-revisions/store.js";
 import { openPool, withPostgres } from "../../support/store/database.js";
 
 const revisionOf = (character: string) => character.repeat(64);
@@ -17,7 +20,7 @@ withPostgres("postgresTaskRevisionStore", url => {
 
   beforeAll(async () => {
     pool = openPool(url());
-    await applySchema(pool);
+    await pool.query(taskRevisionTable);
   });
 
   afterAll(() => pool.end());

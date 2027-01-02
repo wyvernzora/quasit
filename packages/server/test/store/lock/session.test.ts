@@ -30,7 +30,7 @@ withPostgres("the advisory lock", (url, database) => {
       await first.close();
     }
     const third = await openPostgres(url(), limits);
-    await third.runs.create({ runId: "after", task: "example", startedAt: 1 });
+    await third.keyValues.set("run", "after", 1);
     await third.close();
     await third.close();
   });
@@ -78,25 +78,5 @@ withPostgres("the advisory lock", (url, database) => {
     } finally {
       await db.close();
     }
-  });
-
-  it("marks no run once the lock session is gone, though the pool still works", async () => {
-    const first = await openPostgres(url(), limits);
-    onTestFinished(() => first.close());
-    await first.runs.create({ runId: "first", task: "example", startedAt: 1 });
-    const holder = `SELECT pg_terminate_backend(pid) AS ended FROM pg_locks WHERE locktype = 'advisory' AND granted
-      AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`;
-    expect((await asAdmin(holder, database)).rows).toEqual([{ ended: true }]);
-    // A replacement takes the lock and starts a run before the first server gets to mark unfinished runs.
-    const second = await openPostgres(url(), limits);
-    onTestFinished(() => second.close());
-    await second.runs.create({ runId: "second", task: "example", startedAt: 2 });
-    const marking = first.runs.interruptUnfinished();
-    await expect(marking).rejects.toBeInstanceOf(QuasitError);
-    await expect(marking).rejects.toMatchObject({ code: "unavailable", message: "Lost the database lock" });
-    expect(await second.runs.read("second")).toMatchObject({ status: "running" });
-    expect(await second.runs.read("first")).toMatchObject({ status: "running" });
-    await second.runs.append("second", { type: "ended", at: 3, status: "succeeded" });
-    expect(await second.runs.read("second")).toMatchObject({ status: "succeeded" });
   });
 });

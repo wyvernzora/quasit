@@ -42,7 +42,7 @@ async function failedRun(workspace: RunningWorkspace, runs: Awaited<ReturnType<t
 async function tablesNamingRuns({ pool }: RunningWorkspace) {
   const { rows } = await pool.query(`SELECT DISTINCT table_name AS name
     FROM information_schema.columns WHERE table_schema = current_schema() AND column_name ~ '(run|run_id|execution_id|subject)$'
-      AND table_name NOT IN ('quasit_runs', 'quasit_run_events', 'quasit_failure_episode') ORDER BY name`);
+      AND table_name <> 'quasit_failure_episode' ORDER BY name`);
   return (rows as { name: string }[]).map(({ name }) => name);
 }
 

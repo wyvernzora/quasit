@@ -2,12 +2,8 @@ import { type Client, Pool, type PoolConfig } from "pg";
 
 import type { Ownership } from "../lock/ownership.js";
 import { SerializedSession } from "../lock/serialized.js";
-import { lockStores } from "../lock/stores.js";
+import { lockedKeyValueStore } from "../lock/key-values.js";
 import { postgresKeyValueStore } from "../key-values/store.js";
-import { postgresLeaseStore } from "../leases/store.js";
-import { postgresRunStore } from "../runs/store.js";
-import { postgresSecretStore } from "../secrets/store.js";
-import { postgresTriggerStore } from "../triggers/store.js";
 
 import type { PostgresStores } from "./postgres.js";
 import type { TrackedSockets } from "./sockets.js";
@@ -33,8 +29,6 @@ export function storesOnPool(setup: PoolSetup): PostgresStores {
   pool.on("error", () => undefined);
   let ended: Promise<void> | undefined;
   const session = new SerializedSession(lockClient, ownership, decisionTimeoutMs);
-  // Marked on the lock session, so that once it is gone, and another server may hold the lock, nothing is marked.
-  const locked = lockStores(session, ownership.dropped);
   async function end() {
     await session.drain();
     // Not sooner, since a session lost under work that was admitted is a loss.
@@ -42,12 +36,8 @@ export function storesOnPool(setup: PoolSetup): PostgresStores {
     await sockets.end(() => pool.end().then(() => lockClient.end()), endTimeoutMs);
   }
   return {
-    runs: { ...postgresRunStore(pool), interruptUnfinished: locked.interruptUnfinished },
-    triggers: postgresTriggerStore(pool),
-    leases: postgresLeaseStore(pool),
     keyValues: postgresKeyValueStore(pool),
-    lockedKeyValues: locked.keyValues,
-    secrets: postgresSecretStore(pool),
+    lockedKeyValues: lockedKeyValueStore(session, ownership.dropped),
     decide: work => session.decide(work),
     lost: ownership.lost,
     close() {

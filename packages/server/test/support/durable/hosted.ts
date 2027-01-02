@@ -13,7 +13,7 @@ import { type FrameHead, openFrame } from "../../../dist/durable/frames/seal.js"
 import type { EnvelopeBody, FrameKind } from "../../../dist/durable/frames/kinds.js";
 import { applySchema } from "../../../dist/store/schema.js";
 import { postgresKeyValueStore } from "../../../dist/store/key-values/store.js";
-import { postgresTaskRevisionStore } from "../../../dist/store/task-revisions/store.js";
+import { postgresTaskRevisionStore, taskRevisionTable } from "../../../dist/store/task-revisions/store.js";
 import { admissionHost, catalogAt } from "../admission.js";
 import { binding, manifest } from "../check-workspace.js";
 import { asAdmin, createDatabase, databaseUrl, openPool, randomName } from "../store/database.js";
@@ -52,6 +52,7 @@ export async function hostedDatabase() {
   const pool = openPool(databaseUrl(database));
   onTestFinished(() => pool.end());
   await applySchema(pool);
+  await pool.query(taskRevisionTable);
   return { database, revisions: postgresTaskRevisionStore(pool), keyValues: postgresKeyValueStore(pool) };
 }
 

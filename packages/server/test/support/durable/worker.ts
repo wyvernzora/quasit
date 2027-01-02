@@ -9,6 +9,7 @@ import { asAdmin, databaseUrl } from "../store/admin.ts";
 import { admissions, admittedBody } from "./admitted.ts";
 import { changingBody, isChangeScript } from "./changing.ts";
 import { evaluatedBody, isEnvelope } from "./evaluated.ts";
+import { leaseTable } from "./lease-store.ts";
 import { recordedBody, recordTables } from "./recorded.ts";
 
 /** The library keeps one of these to listen for notifications and one for its background jobs. */
@@ -87,7 +88,7 @@ export async function reopenDurableWorker(
 async function createTables(database: string) {
   const stores = await openPostgres(databaseUrl(database));
   await stores.close();
-  await asAdmin(recordTables, database);
+  await asAdmin(`${leaseTable}; ${recordTables}`, database);
 }
 
 export type DurableWorker = Awaited<ReturnType<typeof openDurableWorker>>;

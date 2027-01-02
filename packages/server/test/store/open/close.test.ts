@@ -29,7 +29,7 @@ withPostgres("a database that stops answering", url => {
     onTestFinished(() => relay.close());
     const sockets = socketsTo(relay);
     const db = await openPostgres(relay.url, limits);
-    await db.runs.create({ runId: "run-1", task: "example", startedAt: 1 });
+    await db.keyValues.set("run", "1", 1);
     // The lock connection and one pool connection.
     expect(sockets().map(socket => socket.destroyed)).toEqual([false, false]);
     relay.silence();
@@ -44,7 +44,7 @@ withPostgres("a database that stops answering", url => {
     onTestFinished(() => relay.close());
     const sockets = socketsTo(relay);
     const db = await openPostgres(relay.url, limits);
-    await db.runs.create({ runId: "run-2", task: "example", startedAt: 1 });
+    await db.keyValues.set("run", "2", 1);
     expect(sockets().map(socket => socket.destroyed)).toEqual([false, false]);
     // The pool's connection was made after the lock's. The lock connection still ends at once.
     relay.silence(1);
@@ -60,10 +60,10 @@ withPostgres("a database that stops answering", url => {
     const db = await openPostgres(relay.url, limits);
     onTestFinished(() => db.close());
     // The pool holds a connection, so the call below waits on a query, not on a new connection.
-    expect(await db.triggers.get("flow#claim")).toBeUndefined();
+    expect(await db.keyValues.get("flow", "claim")).toBeUndefined();
     relay.silence();
     const started = performance.now();
-    const call = db.triggers.get("flow#claim").catch((error: unknown) => error);
+    const call = db.keyValues.get("flow", "claim").catch((error: unknown) => error);
     const error = await Promise.race([call, new Promise(resolve => setTimeout(resolve, 4_000, "still waiting"))]);
     const elapsed = performance.now() - started;
     expect(error).toBeInstanceOf(QuasitError);

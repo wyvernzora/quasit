@@ -12,20 +12,19 @@ withPostgres("the statement timeout", (url, database) => {
     const blocker = openPool(databaseUrl(database));
     const holder = await blocker.connect();
     try {
-      // Another session holds the table, so the store's insert waits on the lock until the server cancels it.
+      // Another session holds the table, so the store's write waits on the lock until the server cancels it.
       await holder.query("BEGIN");
-      await holder.query("LOCK TABLE quasit_runs IN ACCESS EXCLUSIVE MODE");
+      await holder.query("LOCK TABLE quasit_kv IN ACCESS EXCLUSIVE MODE");
       const started = performance.now();
-      const header = { runId: "run-1", task: "example", startedAt: 1 };
-      const error: unknown = await db.runs.create(header).catch((rejection: unknown) => rejection);
+      const error: unknown = await db.keyValues.set("run", "1", 1).catch((rejection: unknown) => rejection);
       const elapsed = performance.now() - started;
       expect(error).toBeInstanceOf(QuasitError);
       expect(elapsed).toBeGreaterThanOrEqual(statementTimeoutMs - 50);
       // The client-side query timeout is one second later. The server must have cancelled the statement.
       expect(elapsed).toBeLessThan(statementTimeoutMs + 700);
       await holder.query("ROLLBACK");
-      await db.runs.create(header);
-      expect(await db.runs.read(header.runId)).toMatchObject({ ...header, status: "running" });
+      await db.keyValues.set("run", "1", 2);
+      expect(await db.keyValues.get("run", "1")).toEqual({ value: 2 });
     } finally {
       holder.release();
       await blocker.end();

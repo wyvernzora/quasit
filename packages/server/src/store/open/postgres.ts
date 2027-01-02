@@ -1,12 +1,11 @@
 import { Client } from "pg";
 
-import type { KeyValueStore, LeaseStore, RunStore, TriggerStore } from "@quasit/core";
+import type { KeyValueStore } from "@quasit/core";
 
 import { failure } from "../failure.js";
 import type { DecisionScope } from "../lock/decision.js";
 import { type Ownership, watchOwnership } from "../lock/ownership.js";
 import { startLockSession } from "../lock/session.js";
-import type { StoredSecrets } from "../secrets/store.js";
 
 import { trackedSockets, type TrackedSockets } from "./sockets.js";
 import { endTimeoutMs, storesOnPool } from "./stores.js";
@@ -24,9 +23,6 @@ export interface PostgresOptions {
 }
 
 export interface PostgresStores {
-  readonly runs: RunStore;
-  readonly triggers: TriggerStore;
-  readonly leases: LeaseStore;
   readonly keyValues: KeyValueStore;
   /**
    * Key-value entries on the lock session, for a write that only the server holding the lock may make. Once the session
@@ -42,8 +38,6 @@ export interface PostgresStores {
    * known. The session is given up then, and `lost` resolves, as it does when a rollback is not confirmed.
    */
   readonly decide: <Result>(work: (scope: DecisionScope) => Promise<Result>) => Promise<Result>;
-  /** Kept as Postgres keeps text and not sealed, so the caller seals a value before it sets it. */
-  readonly secrets: StoredSecrets;
   /**
    * Resolves if the connection that holds the lock ends or fails before `close()` has waited for what uses it, or if it
    * is given up, since a statement on it was not answered, the begin or end of a decision was not confirmed, or what a

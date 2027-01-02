@@ -1,6 +1,12 @@
 import { guarded } from "../failure.js";
 import type { Queryable } from "../queryable.js";
 
+/** Not among the tables that the server makes, since nothing of it keeps a task here. */
+export const taskRevisionTable = `CREATE TABLE IF NOT EXISTS quasit_task_revisions (
+  revision text PRIMARY KEY,
+  task text NOT NULL
+)`;
+
 /**
  * A row that is there already stays, whatever its text. Two statements that insert the same rows wait for each other,
  * and the order keeps that from being a deadlock.

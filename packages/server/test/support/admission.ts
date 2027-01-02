@@ -10,8 +10,11 @@ import type { TaskPin } from "../../src/durable/frames/kinds.js";
 import { keyValueTools } from "../../src/engine/tools/key-value.js";
 import { leaseTools } from "../../src/engine/tools/lease.js";
 import { toolPolicy } from "../../src/engine/tools/policy.js";
-import { applySchema } from "../../src/store/schema.js";
-import { postgresTaskRevisionStore, type TaskRevisionStore } from "../../src/store/task-revisions/store.js";
+import {
+  postgresTaskRevisionStore,
+  type TaskRevisionStore,
+  taskRevisionTable,
+} from "../../src/store/task-revisions/store.js";
 
 import { openPool, withPostgres } from "./store/database.js";
 import { binding, manifest } from "./check-workspace.js";
@@ -32,7 +35,7 @@ export function withRevisions(name: string, tests: (stored: () => StoredRevision
     let pool: ReturnType<typeof openPool>;
     beforeAll(async () => {
       pool = openPool(url());
-      await applySchema(pool);
+      await pool.query(taskRevisionTable);
     });
     afterAll(() => pool.end());
     beforeEach(async () => {
