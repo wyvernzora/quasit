@@ -112,8 +112,8 @@ in it. Each screen reads again what it shows.
 
 What is edited on a [task's page](#tasks) is saved to the Draft of the [saved tasks](#saved-tasks), which
 the header and the [review](#draft-review) tell of. The code that edits the draft of a git workspace
-(`src/draft/store.ts` and what it uses) is left for the tests and the history of a task, which are not on
-its page yet.
+(`src/draft/store.ts` and what it uses) is left for the saved cases and the history of a task, which are
+not on its page yet.
 
 ## Saved tasks
 
@@ -329,7 +329,9 @@ shows the short ID and the status, and under it the task, who started it ("start
 is what the status does not tell: that the run was stopped at its time limit, why it did nothing,
 that it ended or was stopped before its first call, or that it is not known what became of one of
 its calls. A test run says there that the test can have answered its calls in place of the tools, as
-the API does not tell that of each call. **Open task** opens the task's page.
+the API does not tell that of each call. **Open task** opens the task's page. **Start a test from this
+run** opens it on **Code** with the [test panel](#the-test-panel) set to the run, and starts nothing. It is
+off, with why, where the run does not tell its tasks or its input, and where the draft has the task no more.
 
 **Stop run** is there while the run is not over, and sends `POST /v2/runs/<runId>/cancel`. The page
 then says that the run is asked to stop, and says so if it was too late because the run had ended by
@@ -488,7 +490,8 @@ nothing that is typed.
   of no other.
 - **Options and limits** and **Contract** have a box of JSON for the driver's options, the limits and the
   two schemas. Each keeps whatever is typed, and a broken text is saved as it is.
-- **Code** is the task's one text in an editor, over the **Problems** strip.
+- **Code** is the task's one text in an editor, over the **Problems** strip and beside the
+  [test panel](#the-test-panel).
 - **Runs** and **Workflows** are the tables of the [runs](#runs) and the [workflows](#workflows),
   narrowed to the task.
 
@@ -498,10 +501,65 @@ message quotes. The check that follows a save is of the tasks concerned alone, s
 one can say that the last check was not of it, and **Check** then checks the whole Draft. What is wrong
 with the names of the workspace, which keeps every save from the Draft, is on the strip of each task.
 
-Not on the page for now, and to come back with a later change: the tabs **Test**, with the test panel and
-the saved cases, and **History**; a control for each limit; **Grant to a task**, which grants this one to
-others; the revert of a task; that the code never calls a grant; and that a workflow is broken. Until
-then **Start a test from this run** opens the Code tab without a test panel.
+Not on the page for now, and to come back with a later change: the tabs **Test**, with the saved cases, and
+**History**; a control for each limit; **Grant to a task**, which grants this one to others; the revert of a
+task; that the code never calls a grant; and that a workflow is broken.
+
+### The test panel
+
+The panel beside the code runs the task once, as the draft has it. Each test is a run with everything
+refused that was not allowed. **Run test**, or Ctrl or ⌘ Enter in the panel, saves what is typed, has the
+server check the test for the snapshot that the draft then has (`POST /v2/checks/test`), and starts the very
+test that was checked (`POST /v2/runs`). If the draft, the input, a mode or whether a live tool writes is
+another by then, or the check has ended, it is checked again without a word, at most five times. A tool of a
+connection that came to write for real after the press starts nothing: the button, which says so by then, has to
+be pressed again. Nothing starts either while something typed in any task is not saved, which the panel names,
+or while the draft cannot be read after the save. A start that was not sent yet is given up once the page of
+the task is left or the panel is opened from a run. It goes on while another tab of the task is shown.
+
+What is wrong with the test is told under the button for as long as the panel is open, and what the check
+finds in the task at **Problems**. A start is a [command](#saved-tasks), so one of which the answer was lost
+is looked up. If nobody can tell whether it was carried out, the panel says that, with **Ask again** and
+**Leave it**.
+
+**Input** is a JSON object, `{}` at first. **Calls this run can make** has a row for each target on each path
+through what the task may call. The targets of a called task are nested under it, and a task already above
+itself is drawn once more and not followed. At most 300 rows are listed, which a sentence under them says. A
+mode holds for a target, by its ID, so every row of it shares its select:
+
+- A task is **Live**, which runs it, or **Mocked**.
+- A tool is **Refused**, **Live** or **Mocked**, and begins as refused. A live tool of a connection that writes
+  is told in amber, and the button turns red with the count of them. Which tools only read comes from
+  `GET /v2/tools`, and one that this does not tell counts as one that writes. The server's own tools act on a
+  storage of the test alone, which starts empty, so none of them counts as a write.
+- A mocked row takes the JSON object to answer. A target for which the run that the panel was opened from has
+  an answer can be **Pinned** to it too.
+
+Rows under a task that never runs are "Not reached". Only what is reached is sent, and each target once. The
+input and the mocked answers are kept in the browser for each task. Which tools are live is not, so no write
+stays armed over a reload.
+
+A prompt task that is reached asks for its model under **Models this run may ask**, with a ceiling of requests
+and of tokens: the task's own limits at first, or else 50 requests and 1,000,000 tokens. The consent is for that
+version of the task, so an edit asks again, but leaves the ceilings as they are typed. Both are kept only while
+the panel is open.
+
+Each test is a button under **Results**, the newest selected and the last five kept while the page is loaded.
+It has the status of the run, or that the run is gone or is not read. Its run is read as the [page of a
+run](#runs) reads it, and **Stop run** is the same command as there. It shows the calls as a tree, the input
+and output of the one selected and whether its effect is not known, a link to the run, if the test failed the
+call that failed first or else the code of the run, and which version of the task ran once the draft has
+another. How each call was answered is not told, as the API tells it only for a test of a saved case. A toast
+tells when a test ends.
+
+Opened from a run, the panel removes the tests listed and takes the run's input, with every mode as it
+begins. A box over the rows offers to pin at once what the run's prompt tasks and the tools that only read
+answered, and each other row offers its own answer. A call of a run has a name and no ID. That of a task is
+looked up among the tasks of that very run, so its answers are found after a rename too. That of a tool has to
+be the name that it has now. What is found for no target, or for more than one, is named in the box as left out,
+and what the run withholds is not offered. A target answers any input alike if the run gave it only one, and else
+each input with the first answer to it. A call that failed counts as an input without an answer, which the row
+tells. The run is held only while the page is loaded.
 
 ## Connections
 
