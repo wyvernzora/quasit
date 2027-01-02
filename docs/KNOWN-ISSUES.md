@@ -2254,11 +2254,9 @@ export default () => 1` makes the compiler itself throw. The preparation is then
   tells that, by asking the services, which the page does not do on a timer
   (`packages/web/src/notifications/problems.ts`). A run or a source that fails for it is listed. A fix
   would have the server tell what it found last with the live settings.
-- **A problem that was repaired can stay among the notifications for a minute.** The state of the
-  workflows and the failures that wait are read once a minute
-  (`packages/web/src/notifications/each-minute.ts`). Opening the screen reads them at once. A choice of
-  where a changed source goes on reads the state of the workflows. A fix would read them again when
-  other settings are live.
+- **A failure that could not be told can stay among the notifications for a minute after the repair.**
+  The failures that wait are read once a minute (`packages/web/src/notifications/each-minute.ts`).
+  Opening the screen reads them at once. A fix would read them again when other settings are live.
 - **The notification of failures that cannot be told does not say which connection is at fault.** The
   answer of `GET /v2/notices` has only codes, so the row opens the list of the connections
   (`packages/web/src/notifications/problems.ts`). A fix would have it name what each code is about.

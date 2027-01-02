@@ -21,12 +21,18 @@ const outcomeOf = <Value>(load: () => Promise<Value>, before: () => Read<Value>)
     (error: unknown) => ({ ...before(), error: describe(error) }),
   );
 
+type Judge<Value> = (value: Value) => boolean;
+
+/** Whether this holds for what was read last. Of what could not be read since, nobody knows. */
+const isKnown = <Value>({ value, error }: Read<Value>, judge?: Judge<Value>) =>
+  value !== undefined && error === undefined && judge?.(value) === true;
+
 /**
  * What is read as somebody begins to listen and then each minute, while the page is visible. The poll of the workspace
  * is the clock. A read that fails leaves what was read before, and `refresh` makes it due at once unless a read goes on:
- * on a hidden page that is with the first poll once it is shown.
+ * on a hidden page that is with the first poll once it is shown. What `isPast` is read again with the next poll.
  */
-export function readEachMinute<Value>(load: () => Promise<Value>): EachMinute<Value> {
+export function readEachMinute<Value>(load: () => Promise<Value>, isPast?: Judge<Value>): EachMinute<Value> {
   let askedAt = -Infinity;
   let reading: Promise<Read<Value>> | undefined;
   const { store, set } = createStore<Read<Value>>({}, () => {
@@ -53,7 +59,8 @@ export function readEachMinute<Value>(load: () => Promise<Value>): EachMinute<Va
     return next.error === undefined;
   }
   function readIfDue() {
-    if (!reading && performance.now() - askedAt >= minute && isPageShown()) {
+    const isDue = performance.now() - askedAt >= minute || isKnown(store.snapshot(), isPast);
+    if (!reading && isDue && isPageShown()) {
       void read();
     }
   }

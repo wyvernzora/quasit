@@ -21,6 +21,9 @@ const passing: readonly string[] = ["closed", "changed"];
 /** Whether somebody has to do something about it. The rest passes by itself. */
 export const isLasting = (code: string) => !passing.includes(code);
 
+/** Whether the server may be about to end it, as after a new version of it. It is told all the same, as it can fail. */
+export const canPass = (code: string) => !isLasting(code) || ["unprepared_task", "not_checked"].includes(code);
+
 /** Whether it is wrong in the workflow: what it gives its task, or that it names something that is gone. */
 const isOfWorkflow = (code: string) =>
   code.startsWith("input_") || ["unrecordable", "unknown_task", "unknown_connection"].includes(code);

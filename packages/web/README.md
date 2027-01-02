@@ -240,9 +240,10 @@ workflow, and the row how many more there are.
 What is listed comes from the live settings, `GET /v2/workflows/state` and the first page of
 `GET /v2/notices`, and the names from the live tasks. The settings and the tasks are read when others are
 live. The runs, the states and the notices are read when the page loads, when the screen is opened, and once
-a minute, by the poll of the workspace. Nothing is read while the page is hidden: what is due then is read
-once it is shown. So a problem that was repaired can stay for a minute, except for a source of which it was
-chosen on the [page of its workflow](#workflows) where it goes on. The sidebar's count and the header's
+a minute, by the poll of the workspace. The states are also read with the next poll once others are live, and
+while a workflow waits for what opens by itself. Nothing is read while the page is hidden: what is due then is
+read once it is shown. So a failure that could not be told can stay for a minute after what kept it was
+repaired. The sidebar's count and the header's
 button go by the same reads. Each read that fails is told with **Try again** and keeps what it answered
 before: its rows stay listed, as do those of the other reads, but with no row left the panel is not drawn,
 since the sentence for nothing to attend to would speak for the read that failed.
@@ -391,8 +392,8 @@ A note above the tabs then says what changed, also of a workflow that is switche
 
 Each asks first. The choice is about what the page showed when its question was opened. If anything that it
 rests on changed since, it is not applied, a toast says so, and the note shows how it is now. Once a choice is
-applied, the note goes, and its notification too. It can take a minute until the note comes up after a
-change, as it goes by the same read as the [notifications](#notifications).
+applied, the note goes, and its notification too. The note comes up within some seconds of a change, as it
+goes by the same read as the [notifications](#notifications).
 
 ### A workflow's form
 
