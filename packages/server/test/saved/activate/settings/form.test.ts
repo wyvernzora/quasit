@@ -16,7 +16,7 @@ import { httpConnection, scheduledWorkflow, settingsOf } from "../../../support/
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex") as Digest;
 
 const polled = scheduledWorkflow("w2", "target", {
-  folder: "mail/daily",
+  set: "mail",
   producer: { kind: "poll", taskId: "source", everyMs: 60_000, settings: { since: -0 } },
   input: { b: 1, a: [-0, 1.5] },
 });

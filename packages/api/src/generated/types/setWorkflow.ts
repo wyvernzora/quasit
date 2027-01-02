@@ -18,7 +18,8 @@ export interface SetWorkflow {
   /** Without it the workflow is a new one. */
   workflowId?: SavedId;
   name: string;
-  folder?: string;
+  /** The one set that the workflow is in, the default set without it. It is one name without a `/`, which starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters. */
+  set?: SavedId;
   enabled: boolean;
   taskId: SavedId;
   producer: WorkflowProducer;

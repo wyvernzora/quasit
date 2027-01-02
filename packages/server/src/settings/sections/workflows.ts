@@ -18,7 +18,7 @@ export function validName(value: Json | undefined): value is string {
 }
 
 /** A folder for people to file the workflow under: one to eight names joined by `/`, each one a workflow could have. */
-export function validFolder(value: Json | undefined): value is string {
+function validFolder(value: Json | undefined): value is string {
   if (typeof value !== "string") {
     return false;
   }

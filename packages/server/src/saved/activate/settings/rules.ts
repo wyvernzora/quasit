@@ -1,7 +1,8 @@
 import type { JsonObject } from "@quasit/core";
 
 import { settingsConnections } from "../../../settings/sections/connections.js";
-import { validFolder, validName } from "../../../settings/sections/workflows.js";
+import { validName } from "../../../settings/sections/workflows.js";
+import { isSetName } from "../../identity/names.js";
 
 import type { SavedConnection, SavedSettings, SavedWorkflow } from "./form.js";
 
@@ -9,7 +10,7 @@ import type { SavedConnection, SavedSettings, SavedWorkflow } from "./form.js";
 export interface SettingsFault {
   readonly code:
     | "workflow_name"
-    | "workflow_folder"
+    | "workflow_set"
     /** Another workflow has the name. */
     | "workflow_name_taken"
     /** Its name, its driver, its address or its header is none that its driver or the server takes. */
@@ -40,12 +41,12 @@ const isAccepted = (connection: SavedConnection) =>
     () => false,
   );
 
-function workflowFault({ name, folder }: SavedWorkflow, names: ReadonlySet<string>): SettingsFault["code"] | undefined {
+function workflowFault({ name, set }: SavedWorkflow, names: ReadonlySet<string>): SettingsFault["code"] | undefined {
   if (!name.isWellFormed() || !validName(name)) {
     return "workflow_name";
   }
-  if (folder !== null && !(folder.isWellFormed() && validFolder(folder))) {
-    return "workflow_folder";
+  if (set !== null && !isSetName(set)) {
+    return "workflow_set";
   }
   return names.has(name) ? "workflow_name_taken" : undefined;
 }

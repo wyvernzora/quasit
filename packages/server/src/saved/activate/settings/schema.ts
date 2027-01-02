@@ -14,7 +14,7 @@ const producer = {
   ],
 };
 const workflow = object({
-  ...{ id: text, name: text, folder: textOrNull, enabled: flag, taskId: text, producer },
+  ...{ id: text, name: text, set: textOrNull, enabled: flag, taskId: text, producer },
   ...{ input: anyObject, overlap: flag },
 });
 const connection = object({

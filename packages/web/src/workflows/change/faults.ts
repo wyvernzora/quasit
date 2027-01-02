@@ -7,7 +7,7 @@ import { settings } from "../../saved/settings.js";
 /** What each code of the server says. `{}` stands for the name of what is at fault, `{tool}` for the tool of it. */
 const sentences: Readonly<Record<string, string>> = {
   workflow_name: "A name has 1 to 100 characters, and no space at either end.",
-  workflow_folder: "It cannot be filed in its folder.",
+  workflow_set: "A set has one name of letters, digits, hyphens, underscores and dots, and not “default”.",
   workflow_name_taken: "Another workflow has this name.",
   connection_name_taken: "Another connection has this name.",
   connection_refused: "{} has a name, a URL or a header that is not valid.",

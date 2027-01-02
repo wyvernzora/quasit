@@ -13,7 +13,7 @@ export const connectionOf = (given: Partial<LiveConnection> = {}): LiveConnectio
 });
 
 export const workflowOf = (given: Partial<LiveWorkflow> = {}): LiveWorkflow => ({
-  ...{ workflowId: "w1", name: "nightly", folder: "ops", enabled: false, taskId: "report", input: {} },
+  ...{ workflowId: "w1", name: "nightly", set: "ops", enabled: false, taskId: "report", input: {} },
   ...{ producer: { kind: "schedule", cron: "@daily", timezone: "UTC" }, overlap: true, ...given },
 });
 

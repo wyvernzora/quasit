@@ -13,8 +13,11 @@ import type { WorkflowProducer } from './workflowProducer.js';
 export interface LiveWorkflow {
   workflowId: SavedId;
   name: string;
-  /** @nullable */
-  folder: string | null;
+  /**
+     * The one set that the workflow is in, or null for the default set.
+     * @nullable
+     */
+  set: string | null;
   enabled: boolean;
   taskId: SavedId;
   producer: WorkflowProducer;

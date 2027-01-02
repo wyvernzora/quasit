@@ -7,14 +7,15 @@ const auth = { header: "Authorization", secret: "token", account: "billing" };
 
 it("finds nothing wrong with settings that keep the rules", async () => {
   const connections = [httpConnection("c1", { auth }), mcpConnection("c2", { auth }), httpConnection("c3")];
-  const workflows = [scheduledWorkflow("w1", "t", { folder: "a/b" }), scheduledWorkflow("w2", "t")];
+  const workflows = [scheduledWorkflow("w1", "t", { set: "a.b" }), scheduledWorkflow("w2", "t")];
   expect(await settingsFaults(settingsOf({ workflows, connections }))).toEqual([]);
 });
 
 it.each<[SettingsFault["code"], Parameters<typeof settingsOf>[0]]>([
   ["workflow_name", { workflows: [scheduledWorkflow("x", "t", { name: " padded" })] }],
   ["workflow_name", { workflows: [scheduledWorkflow("x", "t", { name: "\ud800" })] }],
-  ["workflow_folder", { workflows: [scheduledWorkflow("x", "t", { folder: "a//b" })] }],
+  ["workflow_set", { workflows: [scheduledWorkflow("x", "t", { set: "a/b" })] }],
+  ["workflow_set", { workflows: [scheduledWorkflow("x", "t", { set: "DEFAULT" })] }],
   [
     "workflow_name_taken",
     { workflows: [scheduledWorkflow("w1", "t", { name: "one" }), scheduledWorkflow("x", "t", { name: "one" })] },

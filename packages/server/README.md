@@ -1373,6 +1373,11 @@ A request has up to 200 changes, each of another thing, and names the activation
 | `setSecret`, `deleteSecret`                       | Gives a secret a new value and says whose it is, or deletes it.       |
 | `setServer`                                       | Writes the limits, what is kept, the sessions and the failure task.   |
 
+A workflow is in exactly one `set`, or in the default set without one. A set is one name by the rule for the
+[set of a task](#saved-tasks-and-cases), and any other is rejected as `workflow_set`. Nothing that a workflow does goes
+by its set, and the name of a workflow is unique among all of them. The settings of a server with a workspace have a
+[`folder`](#settings) instead.
+
 The value of a secret has at most 8,192 characters, settings have at most 1 MiB, and `maxBytes` is at most the
 67,108,864 that a durable run can have. A request is told apart by its ID like a save, and its receipt is bound to the
 values of its secrets by a keyed digest.

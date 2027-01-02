@@ -57,8 +57,8 @@ function settingOf(workflow: EditedWorkflow, stored?: LiveWorkflow): SettingsCha
   if (!stored) {
     return { op: "setWorkflow", enabled: true, ...workflow };
   }
-  const { workflowId, enabled, overlap, folder } = stored;
-  return { op: "setWorkflow", workflowId, enabled, overlap, ...(folder !== null && { folder }), ...workflow };
+  const { workflowId, enabled, overlap, set } = stored;
+  return { op: "setWorkflow", workflowId, enabled, overlap, ...(set !== null && { set }), ...workflow };
 }
 
 /** Whether a browser knows a time zone, which the server's one refusal of a schedule does not tell. None is UTC. */

@@ -38,7 +38,7 @@ function producerOf({ producer }: SetWorkflow): SavedProducer {
 }
 
 const workflowOf = (id: string, change: SetWorkflow): SavedWorkflow => ({
-  ...{ id, name: change.name, folder: change.folder ?? null, enabled: change.enabled, taskId: change.taskId },
+  ...{ id, name: change.name, set: change.set ?? null, enabled: change.enabled, taskId: change.taskId },
   ...{ producer: producerOf(change), input: change.input ?? {}, overlap: change.overlap ?? false },
 });
 

@@ -20,11 +20,11 @@ async function opened(workflows: LiveSettings["workflows"], answer?: () => Respo
 
 test("a save sends the whole workflow with what the form does not show as it is by now, a new one as on", async () => {
   const { server, settings, form, save } = await opened([nightly]);
-  server.now = { ...server.now, workflows: [{ ...nightly, folder: "new", overlap: true }] };
+  server.now = { ...server.now, workflows: [{ ...nightly, set: "new", overlap: true }] };
   await settings.refresh();
   expect(await save(form)).toMatchObject({ isSaved: true });
   const { workflowId, ...typed } = { ...nightly, name: "weekly" };
-  expect(server.sent[0]?.changes).toEqual([{ op: "setWorkflow", workflowId, ...typed, folder: "new", overlap: true }]);
+  expect(server.sent[0]?.changes).toEqual([{ op: "setWorkflow", workflowId, ...typed, set: "new", overlap: true }]);
   const { name, taskId, producer, input } = typed;
   expect(await save({ ...form, base: { name, taskId, producer, input } }, true)).toMatchObject({ createdId: "new" });
   expect(server.sent[1]?.changes).toEqual([{ op: "setWorkflow", enabled: true, name, taskId, producer, input }]);

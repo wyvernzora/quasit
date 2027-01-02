@@ -36,7 +36,7 @@ export interface Rejection {
      * Only a change of the settings tells these:
      *
      * - `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.
-     * - `workflow_name`, `workflow_folder`: the workflow cannot be called so or filed there.
+     * - `workflow_name`, `workflow_set`: the workflow or its set cannot be called so.
      * - `workflow_name_taken`, `connection_name_taken`: another one has the name.
      * - `connection_refused`: its name, driver, address or header is not valid.
      * - `account_contradicted`: two connections name different accounts for one secret.

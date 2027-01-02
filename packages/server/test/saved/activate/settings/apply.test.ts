@@ -34,7 +34,7 @@ test("the changes are made to what is there, and a new thing has the ID that was
   ]) as AppliedChanges;
   expect(applied.settings.workflows).toMatchObject([
     { id: "w1", enabled: false },
-    { id: "new1", name: "second", folder: null, input: {}, overlap: false },
+    { id: "new1", name: "second", set: null, input: {}, overlap: false },
   ]);
   expect(applied).toMatchObject({ settings: { connections: [] }, held: new Set(["other"]), deleted: ["token"] });
   expect(settings.workflows[0]?.enabled).toBe(true);

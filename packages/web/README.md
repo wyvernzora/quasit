@@ -406,7 +406,7 @@ is not published is named and none is chosen. The form has the name, the publish
 or a published task to poll with its settings and interval, and the fixed input. Settings and input have a
 field for each property where the task's schema can be drawn so, and are one JSON text otherwise.
 
-- Whether a workflow is on, its folder and its overlap the form does not show, and a save keeps them as
+- Whether a workflow is on, its set and its overlap the form does not show, and a save keeps them as
   they are by then. A new workflow is on. Before a save of one that is on, the form says what it will do and
   asks.
 - What was typed for a saved workflow stays when its tab or page is left, until it is saved, the server's

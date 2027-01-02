@@ -33,7 +33,7 @@ const idsIn = (changes: readonly OperationChange[]) =>
 /** A fault with what it can be about, as text. Whether a workflow is on or what a connection grants is no part of that. */
 function withSubjects({ workflows, connections }: SavedSettings, faults: readonly SettingsFault[]) {
   const subjects: Record<SettingsFault["kind"], ReadonlyMap<string, unknown>> = {
-    workflow: new Map(workflows.map(({ id, name, folder }) => [id, [name, folder]])),
+    workflow: new Map(workflows.map(({ id, name, set }) => [id, [name, set]])),
     connection: new Map(connections.map(({ id, name, driver, address, auth }) => [id, [name, driver, address, auth]])),
   };
   return faults.map(fault => ({ fault, text: JSON.stringify([fault, subjects[fault.kind].get(fault.id)]) }));

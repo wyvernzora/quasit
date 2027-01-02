@@ -31,7 +31,7 @@ const refused = async (sent: SentOperation & Record<string, unknown>) => {
 it("accepts every kind of change, with an ID for each", async () => {
   const changes = [
     setWorkflow,
-    { ...setWorkflow, workflowId: "w1", producer: { kind: "poll", taskId: "t2", everyMs: 60_000 }, folder: "a" },
+    { ...setWorkflow, workflowId: "w1", producer: { kind: "poll", taskId: "t2", everyMs: 60_000 }, set: "a" },
     { op: "switchWorkflow", workflowId: "w2", enabled: false },
     { op: "removeWorkflow", workflowId: "w3" },
     setConnection,

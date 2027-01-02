@@ -20,7 +20,8 @@ export interface SavedWorkflow {
   /** It stays the same whatever else of the workflow changes. */
   readonly id: string;
   readonly name: string;
-  readonly folder: string | null;
+  /** The one set that it is in, or null for the default set. Nothing that it does goes by it. */
+  readonly set: string | null;
   readonly enabled: boolean;
   /** The task it starts, by its ID. */
   readonly taskId: string;
@@ -96,8 +97,8 @@ const producerText = (producer: SavedProducer): JsonObject =>
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
     : { kind: producer.kind, taskId: producer.taskId, everyMs: producer.everyMs, settings: producer.settings };
 
-const workflowText = ({ id, name, folder, enabled, taskId, producer, input, overlap }: SavedWorkflow): JsonObject => ({
-  ...{ id, name, folder, enabled, taskId },
+const workflowText = ({ id, name, set, enabled, taskId, producer, input, overlap }: SavedWorkflow): JsonObject => ({
+  ...{ id, name, set, enabled, taskId },
   ...{ producer: producerText(producer), input, overlap },
 });
 

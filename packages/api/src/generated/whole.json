@@ -9754,7 +9754,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "What is wrong. A review and a change of the settings tell of a workflow or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `ambiguous_name`: two things that tasks can call have one name.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the workflow sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the workflow sets.\n- `input_incomplete`: the workflow leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.\n- `workflow_name`, `workflow_folder`: the workflow cannot be called so or filed there.\n- `workflow_name_taken`, `connection_name_taken`: another one has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `invalid_workspace`: a name that the checked tasks use is of more than one thing.\n- `unauthorized`: the caller may not change the settings any more.\n"
+            "description": "What is wrong. A review and a change of the settings tell of a workflow or of the\nfailure task:\n\n- `unknown_task`: there is no such task.\n- `unprepared_task`: there is no code of the task that this server can run.\n- `broken_link`: the task calls something that is not there.\n- `ambiguous_name`: two things that tasks can call have one name.\n- `unknown_connection`: there is no such connection.\n- `unknown_account`: the settings do not say whose account the connection uses.\n- `missing_secret`: the secret of the connection has no value.\n- `no_grant`: the connection does not let tasks call the `tool`.\n- `notices_refused`: the failure task takes no notice of a failure.\n- `input_without_items`: the input of the task has no `items`.\n- `input_holds_items`: the workflow sets `items`, which only what starts it may do.\n- `input_refused`: the task does not take the input that the workflow sets.\n- `input_incomplete`: the workflow leaves out something that the task requires.\n- `schedule_invalid`: the expression or the time zone is not valid, or never comes due.\n- `source_without_items`: the output of the task that is polled has no list `items`.\n\nOnly a change of the settings tells these:\n\n- `unknown_workflow`, `unknown_secret`: there is none to change, as with a connection.\n- `workflow_name`, `workflow_set`: the workflow or its set cannot be called so.\n- `workflow_name_taken`, `connection_name_taken`: another one has the name.\n- `connection_refused`: its name, driver, address or header is not valid.\n- `account_contradicted`: two connections name different accounts for one secret.\n- `account_mismatch`: the value is said to be of another account than a connection names.\n- `unused_secret`: no connection uses the secret that is given a value.\n- `secret_required`: a connection uses the secret for an account that it was not given for.\n- `settings_too_large`: the settings would have more than 1 MiB.\n- `nothing_changed`: the settings are so already.\n- `not_a_restriction`: it does more than take away, which `restrict` may not.\n- `invalid_task`: the check found something wrong with the task.\n- `blocked_task`: a task that it calls cannot be used.\n- `unverified_task`: not all of the task could be checked.\n- `invalid_workspace`: a name that the checked tasks use is of more than one thing.\n- `unauthorized`: the caller may not change the settings any more.\n"
           },
           "kind": {
             "type": "string",
@@ -10433,7 +10433,7 @@
         "required": [
           "workflowId",
           "name",
-          "folder",
+          "set",
           "enabled",
           "taskId",
           "producer",
@@ -10447,11 +10447,12 @@
           "name": {
             "type": "string"
           },
-          "folder": {
+          "set": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The one set that the workflow is in, or null for the default set."
           },
           "enabled": {
             "type": "boolean"
@@ -10830,8 +10831,9 @@
           "name": {
             "type": "string"
           },
-          "folder": {
-            "type": "string"
+          "set": {
+            "$ref": "#/components/schemas/SavedId",
+            "description": "The one set that the workflow is in, the default set without it. It is one name without a `/`, which starts with an ASCII letter or digit, `_` or `-` and goes on with these and `.`. No set is called `default`, in any case of letters.\n"
           },
           "enabled": {
             "type": "boolean"

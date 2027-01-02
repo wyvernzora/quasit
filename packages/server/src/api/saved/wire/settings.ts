@@ -15,17 +15,8 @@ const wireProducer = (producer: SavedProducer): WireWorkflow["producer"] =>
     ? { kind: producer.kind, cron: producer.cron, timezone: producer.timezone }
     : { kind: producer.kind, taskId: producer.taskId, everyMs: producer.everyMs, settings: producer.settings };
 
-const wireWorkflow = ({
-  id,
-  name,
-  folder,
-  enabled,
-  taskId,
-  producer,
-  input,
-  overlap,
-}: SavedWorkflow): WireWorkflow => ({
-  ...{ workflowId: id, name, folder, enabled, taskId },
+const wireWorkflow = ({ id, name, set, enabled, taskId, producer, input, overlap }: SavedWorkflow): WireWorkflow => ({
+  ...{ workflowId: id, name, set, enabled, taskId },
   ...{ producer: wireProducer(producer), input, overlap },
 });
 
