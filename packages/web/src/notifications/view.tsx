@@ -5,7 +5,7 @@ import { useSay } from "../controls/toast.js";
 import { standingText } from "../run/notices.js";
 
 import { canMissRuns } from "./attention.js";
-import { readingText } from "./details.js";
+import { readingText, unreadText } from "./details.js";
 import { AttentionPanel, ShowFilter } from "./panel.js";
 import { markButton, useReads } from "./reads.js";
 import { runRow } from "./rows.js";
@@ -29,11 +29,12 @@ export function NotificationsView({ show }: { readonly show: Show }) {
   const problems = useProblems();
   const ended = endedRuns.useSnapshot().value;
   const heading = useRef<HTMLHeadingElement>(null);
-  const read = details.useSnapshot();
+  const { value: read, error: unread } = details.useSnapshot();
   useEffect(readNow, []);
   const drawn = show === "problems" ? [] : unseen;
+  const waiting = unread === undefined ? readingText : unreadText;
   const now = Date.now();
-  const runs = drawn.map(run => runRow(run, standingText(run) ?? read.get(run.runId) ?? readingText, now));
+  const runs = drawn.map(run => runRow(run, standingText(run) ?? read?.get(run.runId) ?? waiting, now));
   const reads = useReads(show);
   const rows = [...runs, ...(show === "failed" ? [] : problems)];
   const ready = panelDrawn(
